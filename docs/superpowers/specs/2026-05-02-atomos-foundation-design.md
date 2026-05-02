@@ -203,18 +203,71 @@ atomos:
 
 ### 7.1 Required vs optional
 
-| Module | Required? | One-line purpose |
-|---|---|---|
-| `kernel-install` | **yes** | kernel + systemd + UKI stub |
-| `hostname` | **yes** | sets `/etc/hostname` and `/etc/hosts` |
-| `apt-install` | optional | install arbitrary packages |
-| `file-copy` | optional | copy host files into rootfs |
-| `btrfs-mount` | optional | fstab entry for labeled btrfs volume + subvol binds |
-| `timezone` | optional | set system timezone |
-| `keyboard` | optional | set keyboard layout |
-| `locale` | optional | generate + set locales |
+Two modules are **mandatory** in every config because without them the produced UKI cannot boot or cannot be uniquely identified on a network:
 
-The engine refuses configs that lack any required module. Error message names the missing module(s).
+| Module | Required? | Why required (cannot be optional) |
+|---|---|---|
+| `kernel-install` | **yes — always** | Without `linux-image-*`, `systemd`, and `systemd-boot-efi` in the rootfs, there is no kernel to embed in the UKI and no `linuxx64.efi.stub` to wrap it. The output stage fails late and confusingly without these. |
+| `hostname` | **yes — always** | A booted system without `/etc/hostname` defaults to `localhost`, which makes networking, logs, and any centralised identity story (LDAP/Kerberos/etc.) ambiguous. Forcing the user to declare a hostname at build time prevents this silent footgun. |
+
+The remaining modules are optional and chosen per project:
+
+| Module | One-line purpose |
+|---|---|
+| `apt-install` | install arbitrary packages |
+| `file-copy` | copy host files into rootfs |
+| `btrfs-mount` | fstab entry for labeled btrfs volume + subvol binds |
+| `timezone` | set system timezone |
+| `keyboard` | set keyboard layout |
+| `locale` | generate + set locales |
+
+#### Enforcement (load-bearing)
+
+Required-module enforcement is a **hard check in `internal/config.Validate`**, run before any cache lookup, OCI fetch, or executor spin-up. There is no flag to bypass it.
+
+Concretely:
+
+```go
+// internal/config/validate.go
+var requiredModules = []string{"kernel-install", "hostname"}
+
+func (c *Config) checkRequiredModules() error {
+    present := make(map[string]bool, len(c.Steps))
+    for _, s := range c.Steps {
+        present[s.Module] = true
+    }
+    var missing []string
+    for _, m := range requiredModules {
+        if !present[m] {
+            missing = append(missing, m)
+        }
+    }
+    if len(missing) > 0 {
+        return &MissingRequiredModulesError{Missing: missing}
+    }
+    return nil
+}
+```
+
+`MissingRequiredModulesError.Error()` produces a message that names every missing module **and explains why each is required**, e.g.:
+
+```
+config validation failed: 2 required modules missing from `steps`:
+  - kernel-install: a kernel and the systemd UKI stub must be installed for
+    the output stage to assemble a bootable .efi
+  - hostname: every image must declare its hostname; defaulting to localhost
+    is treated as a configuration error
+add these modules to `steps` and re-run `atomos build`.
+```
+
+Test coverage:
+
+- `TestRequiredModules_AllMissing` — empty steps list → error names both.
+- `TestRequiredModules_OneMissing_Kernel` — only `hostname` present → error names `kernel-install`.
+- `TestRequiredModules_OneMissing_Hostname` — only `kernel-install` present → error names `hostname`.
+- `TestRequiredModules_BothPresent` — both present in any order → no error.
+- `TestRequiredModules_DuplicateAllowed` — listing a required module twice is allowed (each step is independent).
+- `TestRequiredModules_RunsBeforeOtherChecks` — even if other validation also fails, missing required modules surface so users see them on the same run.
 
 ### 7.2 Module interface (`internal/modulekit`)
 
