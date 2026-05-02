@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"os"
 
+	_ "atomos/internal/modules/all" // register all built-in modules
+
 	"atomos/internal/executor"
 )
 

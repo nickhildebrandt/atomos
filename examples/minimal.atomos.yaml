@@ -1,0 +1,34 @@
+schema: 1
+name: minimal
+
+bootstrap:
+  source: oci
+  image: debian:stable
+
+cache:
+  dir: ~/.cache/atomos
+  backend: auto
+
+output:
+  dir: ./artifacts
+  initramfs:
+    compression: zstd
+    level: 9
+  uki:
+    cmdline: [rw, quiet, loglevel=3]
+
+steps:
+  - id: kernel
+    module: kernel-install
+    with:
+      packages:
+        - linux-image-amd64
+        - systemd
+        - systemd-sysv
+        - systemd-boot-efi
+        - fakeroot
+
+  - id: host
+    module: hostname
+    with:
+      hostname: minimal

@@ -1,0 +1,72 @@
+schema: 1
+name: client-base
+
+bootstrap:
+  source: oci
+  image: debian:stable
+
+cache:
+  dir: ~/.cache/atomos
+  backend: auto
+
+output:
+  dir: ./artifacts
+  initramfs:
+    compression: zstd
+    level: 9
+  uki:
+    cmdline: [rw, quiet, loglevel=3]
+
+steps:
+  - id: kernel
+    module: kernel-install
+    with:
+      packages:
+        - linux-image-amd64
+        - firmware-linux
+        - amd64-microcode
+        - intel-microcode
+        - systemd
+        - systemd-sysv
+        - systemd-boot-efi
+        - fakeroot
+
+  - id: utils
+    module: apt-install
+    with:
+      packages: [vim, htop, rsync, network-manager, curl, ca-certificates]
+
+  - id: tz
+    module: timezone
+    with:
+      timezone: Europe/Berlin
+
+  - id: kb
+    module: keyboard
+    with:
+      layout: de
+      variant: nodeadkeys
+      options: [ctrl:nocaps]
+
+  - id: locales
+    module: locale
+    with:
+      generate:
+        - en_US.UTF-8 UTF-8
+        - de_DE.UTF-8 UTF-8
+      default: en_US.UTF-8
+
+  - id: persistent-data
+    module: btrfs-mount
+    with:
+      label: TSSH_ROOTFS
+      mountpoint: /tsroot
+      mountOptions: [x-systemd.automount, x-systemd.device-timeout=30s]
+      subvolumes:
+        - { subvol: "@home", target: /home }
+        - { subvol: "@data", target: /data }
+
+  - id: host
+    module: hostname
+    with:
+      hostname: client-base
