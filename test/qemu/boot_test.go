@@ -35,9 +35,10 @@ func TestMain(m *testing.M) {
 }
 
 // TestUKIBootsUnderQEMU is the load-bearing acceptance test. It builds a
-// minimal image with serial-console + auto-poweroff, attaches the
-// resulting .efi to QEMU via the virtual-FAT directory mode, and asserts
-// that systemd reaches our hostname and powers the machine off cleanly.
+// minimal image with serial-console + auto-poweroff, hands the resulting
+// .efi straight to `qemu-system-x86_64 -kernel` (OVMF picks it up via
+// QemuKernelLoaderFsDxe — no FAT staging required), and asserts that
+// systemd reaches our hostname and powers the machine off cleanly.
 func TestUKIBootsUnderQEMU(t *testing.T) {
 	if _, err := exec.LookPath("qemu-system-x86_64"); err != nil {
 		t.Skip("qemu-system-x86_64 not on PATH")
@@ -60,9 +61,6 @@ func TestUKIBootsUnderQEMU(t *testing.T) {
 	ukiPath := filepath.Join(dir, "artifacts", mfst.Outputs.UKI.Path)
 	t.Logf("built UKI at %s (%d bytes)", ukiPath, mustSize(t, ukiPath))
 
-	espDir, err := PrepareEFIDir(dir, ukiPath)
-	require.NoError(t, err)
-
 	varsPath := filepath.Join(dir, "OVMF_VARS.fd")
 	require.NoError(t, CopyOVMFVars(varsPath))
 
@@ -75,7 +73,7 @@ func TestUKIBootsUnderQEMU(t *testing.T) {
 		"-m", "2G",
 		"-drive", "if=pflash,format=raw,readonly=on,file=" + ovmfCode,
 		"-drive", "if=pflash,format=raw,file=" + varsPath,
-		"-drive", "format=raw,file=fat:rw:" + espDir,
+		"-kernel", ukiPath,
 		"-display", "none",
 		"-monitor", "none",
 		"-serial", "stdio",

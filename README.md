@@ -217,11 +217,10 @@ bootable image. It does the full thing end to end in a single Go test:
 2. Runs `engine.BuildAll` which pulls Debian from OCI, installs a kernel +
    systemd + the UKI stub via `apt-get` inside a rootless namespace, and
    assembles a `.efi`.
-3. Stages the EFI at `EFI/BOOT/BOOTX64.EFI` in a temporary directory.
-4. Launches `qemu-system-x86_64` with OVMF firmware and that directory
-   served as a virtual FAT32 volume (`-drive file=fat:rw:<dir>`); no real
-   FAT32 image is built — QEMU exposes the directory directly to UEFI.
-5. Captures the serial console and asserts that:
+3. Launches `qemu-system-x86_64` with OVMF firmware and the UKI passed
+   straight to `-kernel`; OVMF's `QemuKernelLoaderFsDxe` driver picks it
+   up via fw_cfg, so no FAT staging or virtual filesystem is required.
+4. Captures the serial console and asserts that:
    - `systemd[1]:` appears (the kernel handed off to userspace)
    - `Hostname set to <minimal>` appears (the `hostname` module took effect)
    - `Reached target poweroff.target` appears (clean shutdown)
@@ -233,7 +232,7 @@ not present, so a partial install does not turn into a hard failure.
 Typical timings on a developer laptop with KVM:
 
 - First run (cold cache, full OCI pull + apt install): ~30 seconds
-- Subsequent runs (cache hit): ~8 seconds
+- Subsequent runs (cache hit): ~7 seconds
 
 ### Coverage
 

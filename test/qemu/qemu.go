@@ -1,42 +1,14 @@
-// Package qemu locates the OVMF firmware files we need to boot a UKI in
-// QEMU and lets the test launch QEMU with a virtual FAT directory holding
-// the EFI binary. We avoid building a real FAT32 filesystem image because
-// QEMU's `-drive file=fat:rw:<dir>` mode treats a host directory as a FAT
-// volume directly; this keeps the test free of dosfstools, mtools, and
-// pure-Go diskfs libraries.
+// Package qemu locates the OVMF firmware files needed to boot a UKI under
+// QEMU. The test passes the .efi straight to `qemu-system-x86_64 -kernel`,
+// which OVMF picks up via its QemuKernelLoaderFsDxe driver, so no FAT
+// staging or virtual filesystem plumbing is required.
 package qemu
 
 import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 )
-
-// PrepareEFIDir returns a directory containing EFI/BOOT/BOOTX64.EFI =
-// a copy of ukiPath. QEMU is started with `-drive file=fat:rw:<dir>` so
-// it serves the directory as a virtual FAT32 volume.
-func PrepareEFIDir(parent, ukiPath string) (string, error) {
-	dir := filepath.Join(parent, "esp")
-	bootDir := filepath.Join(dir, "EFI", "BOOT")
-	if err := os.MkdirAll(bootDir, 0o755); err != nil {
-		return "", err
-	}
-	src, err := os.Open(ukiPath)
-	if err != nil {
-		return "", err
-	}
-	defer src.Close()
-	dst, err := os.Create(filepath.Join(bootDir, "BOOTX64.EFI"))
-	if err != nil {
-		return "", err
-	}
-	defer dst.Close()
-	if _, err := io.Copy(dst, src); err != nil {
-		return "", err
-	}
-	return dir, nil
-}
 
 // FindOVMFCode returns the path to a usable OVMF firmware code image, or
 // an error if none is found. It walks a few common Debian / Fedora paths.
@@ -51,8 +23,8 @@ func FindOVMFCode() (string, error) {
 }
 
 // CopyOVMFVars writes a writable copy of the OVMF variables image to dst.
-// QEMU needs both a code image (FindOVMFCode) and a writable variable
-// store; the system one is read-only so we duplicate it.
+// OVMF refuses to boot without a writable variable store; the distro's
+// copy is read-only so we duplicate it for each test run.
 func CopyOVMFVars(dst string) error {
 	candidates := []string{
 		"/usr/share/OVMF/OVMF_VARS_4M.fd",
