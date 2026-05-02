@@ -6,6 +6,16 @@ import (
 	"strings"
 )
 
+// AppliedDefaults is the list of module-id → human-readable summary
+// pairs describing every step that applyStepDefaults synthesised
+// because the user did not list it. It is exposed so the CLI can
+// report which fields are using built-in fallbacks.
+func (c *Config) AppliedDefaults() []string {
+	out := make([]string, len(c.appliedDefaults))
+	copy(out, c.appliedDefaults)
+	return out
+}
+
 // applyStepDefaults injects implicit steps for the system-identity
 // modules (kernel-install, timezone, keyboard, locale, hostname) when the
 // user did not list them. The user's explicit steps are preserved
@@ -23,6 +33,8 @@ func (c *Config) applyStepDefaults() {
 	}
 
 	var prepend, append_ []Step
+	var notes []string
+	note := func(s string) { notes = append(notes, s) }
 
 	if !have["kernel-install"] {
 		// Empty `with` lets the kernel-install module fall through to its
@@ -32,6 +44,7 @@ func (c *Config) applyStepDefaults() {
 			Module: "kernel-install",
 			With:   json.RawMessage(`{}`),
 		})
+		note("kernel-install: linux-image-amd64 + systemd + UKI stub + fakeroot")
 	}
 
 	if !have["timezone"] {
@@ -40,6 +53,7 @@ func (c *Config) applyStepDefaults() {
 			Module: "timezone",
 			With:   json.RawMessage(`{"timezone":"Etc/UTC"}`),
 		})
+		note("timezone: Etc/UTC")
 	}
 	if !have["keyboard"] {
 		append_ = append(append_, Step{
@@ -47,6 +61,7 @@ func (c *Config) applyStepDefaults() {
 			Module: "keyboard",
 			With:   json.RawMessage(`{"layout":"us","model":"pc105"}`),
 		})
+		note("keyboard: layout=us model=pc105")
 	}
 	if !have["locale"] {
 		append_ = append(append_, Step{
@@ -54,6 +69,7 @@ func (c *Config) applyStepDefaults() {
 			Module: "locale",
 			With:   json.RawMessage(`{"generate":["en_US.UTF-8 UTF-8"],"default":"en_US.UTF-8"}`),
 		})
+		note("locale: en_US.UTF-8")
 	}
 	if !have["hostname"] {
 		host := SanitizeHostname(c.Name)
@@ -62,8 +78,10 @@ func (c *Config) applyStepDefaults() {
 			Module: "hostname",
 			With:   json.RawMessage(fmt.Sprintf(`{"hostname":%q}`, host)),
 		})
+		note(fmt.Sprintf("hostname: %s (derived from name)", host))
 	}
 
+	c.appliedDefaults = notes
 	if len(prepend) == 0 && len(append_) == 0 {
 		return
 	}

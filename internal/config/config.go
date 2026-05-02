@@ -31,6 +31,10 @@ type Config struct {
 	Cache     Cache     `json:"cache,omitempty"`
 	Output    Output    `json:"output"`
 	Steps     []Step    `json:"steps"`
+
+	// appliedDefaults is the list of module summaries that were
+	// auto-injected by applyStepDefaults. Read it via AppliedDefaults().
+	appliedDefaults []string `json:"-"`
 }
 
 // Bootstrap describes where the layer-0 root filesystem comes from.

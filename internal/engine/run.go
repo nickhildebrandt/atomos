@@ -12,6 +12,7 @@ import (
 	"atomos/internal/executor"
 	"atomos/internal/logr"
 	"atomos/internal/modulekit"
+	"atomos/internal/progress"
 )
 
 // RunCounters records what the runner actually did. Tests assert on these
@@ -43,8 +44,11 @@ func (c *stepContext) Vars() map[string]string   { return nil }
 // On success, workdir contains the final rootfs and counters report the
 // number of cache hits / misses.
 func Run(ctx context.Context, plan []PlannedStep, store cache.LayerStore,
-	bootstrapDir, workdir string, log *slog.Logger) (*RunCounters, error) {
+	bootstrapDir, workdir string, log *slog.Logger, ui progress.UI) (*RunCounters, error) {
 
+	if ui == nil {
+		ui = progress.Discard
+	}
 	counters := &RunCounters{}
 
 	// Restore the OCI base into workdir to start.
@@ -58,23 +62,28 @@ func Run(ctx context.Context, plan []PlannedStep, store cache.LayerStore,
 	// Walk the plan.
 	for _, step := range plan {
 		stepLog := logr.WithStep(log, step.StepID)
+		stepStart := time.Now()
+		ui.StepStart(step.StepID, step.ModuleID)
 
 		if has, err := store.Has(step.Key); err != nil {
+			ui.StepError(step.StepID, step.ModuleID, time.Since(stepStart), err)
 			return counters, err
 		} else if has {
-			stepLog.Info("cache hit", "module", step.ModuleID, "key", step.Key.String())
 			counters.Hits++
 			counters.Restored++
 			if err := store.Restore(step.Key, workdir); err != nil {
+				ui.StepError(step.StepID, step.ModuleID, time.Since(stepStart), err)
 				return counters, fmt.Errorf("engine: restore %s: %w", step.StepID, err)
 			}
+			ui.StepHit(step.StepID, step.ModuleID, time.Since(stepStart))
 			continue
 		}
 
 		counters.Misses++
-		stepLog.Info("cache miss; running module", "module", step.ModuleID, "key", step.Key.String())
 
 		exe := executor.New(workdir, stepLog)
+		exe.SetIO(progress.NewLineForwarder(ui, step.StepID, slog.LevelInfo),
+			progress.NewLineForwarder(ui, step.StepID, slog.LevelWarn))
 		modCtx := &stepContext{
 			ctx: ctx,
 			log: stepLog,
@@ -82,6 +91,7 @@ func Run(ctx context.Context, plan []PlannedStep, store cache.LayerStore,
 			exe: exe,
 		}
 		if err := step.Module.Run(modCtx, step.Config); err != nil {
+			ui.StepError(step.StepID, step.ModuleID, time.Since(stepStart), err)
 			// Preserve scratch by leaving workdir intact for inspection.
 			return counters, fmt.Errorf("engine: step %s failed: %w", step.StepID, err)
 		}
@@ -102,8 +112,10 @@ func Run(ctx context.Context, plan []PlannedStep, store cache.LayerStore,
 			CreatedAt: time.Now(),
 		}
 		if err := store.Commit(step.Parent, step.Key, workdir, meta); err != nil {
+			ui.StepError(step.StepID, step.ModuleID, time.Since(stepStart), err)
 			return counters, fmt.Errorf("engine: commit %s: %w", step.StepID, err)
 		}
+		ui.StepDone(step.StepID, step.ModuleID, time.Since(stepStart))
 	}
 	return counters, nil
 }
@@ -138,8 +150,17 @@ func postStepCleanup(ctx modulekit.Context) error {
 		"/var/cache/apt/archives/partial",
 		"/var/log/apt",
 	}, cleanEnv)
-	_ = ctx.Exec().Run([]string{
-		"find", "/", "-xdev", "-exec", "chown", "0:0", "--", "{}", "+",
+	// Chown every file in the rootfs to ns-root so subuids do not survive
+	// into committed layers. We:
+	//   * skip the bind-mounted kernel filesystems (/proc /sys /dev) at the
+	//     mountpoint level — find -xdev does not enter them but still
+	//     visits the mountpoint inode itself, which is not chown-able;
+	//   * pass `-h` to chown so it never follows symlinks (Debian ships
+	//     several systemd unit symlinks → /dev/null which would otherwise
+	//     resolve into the bind-mounted /dev and fail).
+	_ = ctx.Exec().Run([]string{"sh", "-c",
+		`find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run/shm \) -prune \
+		  -o -exec chown -h 0:0 -- {} +`,
 	}, cleanEnv)
 	return nil
 }

@@ -1,11 +1,6 @@
-# Minimal atomos config. Almost everything has sensible defaults; only
-# `name` is required. The cmdline below makes the resulting image power
-# the VM off cleanly when booted under QEMU for the smoke test — for a
-# real install, drop the systemd.unit override and the consoles you do
-# not need.
+# Minimal atomos config. The build defaults handle everything else:
+# bootstrap pulls debian:stable, the kernel/timezone/keyboard/locale and
+# hostname modules are auto-injected with safe values, the cache lives
+# under ~/.cache/atomos, and the UKI gets a `rw` command line.
 schema: 1
 name: minimal
-
-output:
-  uki:
-    cmdline: [rw, console=ttyS0, console=tty0, systemd.unit=poweroff.target]

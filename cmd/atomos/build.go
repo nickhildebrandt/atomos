@@ -2,20 +2,20 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"log/slog"
+	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"atomos/internal/engine"
 	"atomos/internal/logr"
+	"atomos/internal/progress"
 
 	"github.com/spf13/cobra"
 )
 
 func newBuildCmd() *cobra.Command {
 	var refresh bool
+	var plain bool
 	cmd := &cobra.Command{
 		Use:   "build <config.yaml>",
 		Short: "Run the build pipeline and emit a UKI",
@@ -27,33 +27,34 @@ func newBuildCmd() *cobra.Command {
 			}
 			log := logr.New(level)
 
+			// UI selection: pretty when stdout is a TTY and the user did
+			// not opt into plain logging or a non-info log level.
+			var ui progress.UI
+			usePlain := plain || flagLogLevel == "debug" || !progress.IsTerminal(os.Stdout)
+			if usePlain {
+				ui = progress.NewPlain(log, os.Stderr)
+			} else {
+				ui = progress.NewPretty(os.Stdout)
+			}
+
 			ctx, cancel := signal.NotifyContext(context.Background(),
 				syscall.SIGINT, syscall.SIGTERM)
 			defer cancel()
 
-			start := time.Now()
-			mfst, counters, err := engine.BuildAll(ctx, engine.Opts{
+			_, _, err = engine.BuildAll(ctx, engine.Opts{
 				ConfigPath:    args[0],
 				Refresh:       refresh,
 				AtomosVersion: version,
 				CacheDir:      flagCacheDir,
 				Log:           log,
+				UI:            ui,
 			})
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(cmd.OutOrStdout(),
-				"\nBuilt %s in %s (%d cache hits, %d misses)\n",
-				mfst.Outputs.UKI.Path, time.Since(start).Round(time.Millisecond),
-				counters.Hits, counters.Misses)
-			fmt.Fprintf(cmd.OutOrStdout(),
-				"  digest: %s\n  manifest: build.manifest.json\n",
-				mfst.Outputs.UKI.Digest)
-			_ = slog.Default
-			return nil
+			return err
 		},
 	}
 	cmd.Flags().BoolVar(&refresh, "refresh", false,
 		"re-resolve bootstrap.image instead of consulting atomos.lock")
+	cmd.Flags().BoolVar(&plain, "plain", false,
+		"force plain log output instead of the spinner UI")
 	return cmd
 }

@@ -1,0 +1,184 @@
+package progress
+
+import (
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/pterm/pterm"
+)
+
+// Pretty is the colourful, spinner-driven UI used when stdout is a TTY.
+// Each step is rendered as one line that animates while the module runs
+// and switches to a final glyph (✓/⏵/✗) when the step completes.
+type Pretty struct {
+	out      io.Writer
+	spinner  *pterm.SpinnerPrinter
+	curStep  string
+	stepStart time.Time
+	tailLines int
+}
+
+// NewPretty constructs a Pretty UI bound to the given output.
+func NewPretty(out io.Writer) *Pretty {
+	return &Pretty{out: out, tailLines: 4}
+}
+
+func (p *Pretty) Stderr() io.Writer { return p.out }
+
+func (p *Pretty) Header(name, image, backend string) {
+	pterm.DefaultBox.WithTitle(pterm.LightBlue("atomos build")).
+		WithTitleTopCenter().
+		Println(
+			pterm.Bold.Sprint(name) + "\n" +
+				pterm.Gray("  base    ") + image + "\n" +
+				pterm.Gray("  cache   ") + backend,
+		)
+}
+
+func (p *Pretty) Defaults(items []string) {
+	if len(items) == 0 {
+		return
+	}
+	pterm.Info.Println("Using default values for fields you did not set:")
+	for _, it := range items {
+		pterm.FgGray.Print("    • ")
+		pterm.Println(it)
+	}
+}
+
+func (p *Pretty) StepStart(id, module string) {
+	p.curStep = id
+	p.stepStart = time.Now()
+	label := fmt.Sprintf("%s %s", pterm.Bold.Sprint(id), pterm.Gray("("+module+")"))
+	sp, _ := pterm.DefaultSpinner.
+		WithRemoveWhenDone(false).
+		WithShowTimer(false).
+		WithText(label).
+		Start()
+	p.spinner = sp
+}
+
+func (p *Pretty) StepHit(id, module string, dur time.Duration) {
+	if p.spinner != nil {
+		p.spinner.Success(fmt.Sprintf("%s %s %s",
+			pterm.Bold.Sprint(id),
+			pterm.Gray("("+module+")"),
+			pterm.LightCyan("cached "+formatDuration(dur))))
+		p.spinner = nil
+	} else {
+		pterm.Println(pterm.LightCyan("⏵ "), pterm.Bold.Sprint(id), pterm.Gray("("+module+")"), pterm.LightCyan("cached"))
+	}
+	p.curStep = ""
+}
+
+func (p *Pretty) StepDone(id, module string, dur time.Duration) {
+	if p.spinner != nil {
+		p.spinner.Success(fmt.Sprintf("%s %s %s",
+			pterm.Bold.Sprint(id),
+			pterm.Gray("("+module+")"),
+			pterm.LightGreen("done "+formatDuration(dur))))
+		p.spinner = nil
+	}
+	p.curStep = ""
+}
+
+func (p *Pretty) StepError(id, module string, dur time.Duration, err error) {
+	if p.spinner != nil {
+		p.spinner.Fail(fmt.Sprintf("%s %s %s",
+			pterm.Bold.Sprint(id),
+			pterm.Gray("("+module+")"),
+			pterm.LightRed("failed "+formatDuration(dur))))
+		p.spinner = nil
+	}
+	pterm.Error.Println(err.Error())
+	p.curStep = ""
+}
+
+func (p *Pretty) CommandOutput(stepID, line string, lvl slog.Level) {
+	if line == "" {
+		return
+	}
+	// Pterm's spinner repaints on every Println we send, which would
+	// flood the screen for verbose apt output. Instead we update the
+	// spinner's tagline with the most recent line so the developer
+	// sees it without losing the spinner animation.
+	if p.spinner != nil {
+		short := strings.TrimSpace(line)
+		if len(short) > 90 {
+			short = short[:87] + "…"
+		}
+		p.spinner.UpdateText(fmt.Sprintf("%s %s %s",
+			pterm.Bold.Sprint(stepID),
+			pterm.Gray(short), ""))
+	}
+}
+
+func (p *Pretty) Outputs(efiPath, efiDigest string) {
+	pterm.DefaultSection.Println("Artifacts")
+	pterm.Println("  ", pterm.LightGreen("✓"), pterm.Bold.Sprint(efiPath))
+	pterm.Println("  ", pterm.Gray("digest "), efiDigest)
+}
+
+func (p *Pretty) Summary(total time.Duration, hits, misses int) {
+	pterm.DefaultSection.Println("Done")
+	parts := []string{
+		pterm.LightGreen(fmt.Sprintf("%d steps run", misses)),
+		pterm.LightCyan(fmt.Sprintf("%d cache hits", hits)),
+		pterm.Bold.Sprint(formatDuration(total) + " total"),
+	}
+	pterm.Println("  " + strings.Join(parts, pterm.Gray("  ·  ")))
+}
+
+func (p *Pretty) Info(msg string, args ...any) {
+	pterm.Info.Println(formatKV(msg, args))
+}
+
+func (p *Pretty) Warn(msg string, args ...any) {
+	pterm.Warning.Println(formatKV(msg, args))
+}
+
+// formatDuration renders durations as humans want to read them: ms below a
+// second, s.x between a second and a minute, m:ss above.
+func formatDuration(d time.Duration) string {
+	switch {
+	case d < time.Second:
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	case d < time.Minute:
+		return fmt.Sprintf("%.1fs", d.Seconds())
+	default:
+		min := int(d / time.Minute)
+		sec := int((d % time.Minute) / time.Second)
+		return fmt.Sprintf("%dm%02ds", min, sec)
+	}
+}
+
+func formatKV(msg string, args []any) string {
+	if len(args) == 0 {
+		return msg
+	}
+	var b strings.Builder
+	b.WriteString(msg)
+	b.WriteString("  ")
+	for i := 0; i+1 < len(args); i += 2 {
+		fmt.Fprintf(&b, "%s=%v ", pterm.Gray(fmt.Sprint(args[i])), args[i+1])
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// IsTerminal reports whether the given file looks like an interactive
+// terminal (so we should pick the Pretty UI). It is intentionally
+// permissive: we accept any non-pipe writer.
+func IsTerminal(f *os.File) bool {
+	if f == nil {
+		return false
+	}
+	st, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return st.Mode()&os.ModeCharDevice != 0
+}

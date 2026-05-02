@@ -126,12 +126,19 @@ run is sub-second — every layer is a cache hit.
 |---|---|
 | `atomos build <config.yaml>` | Run the pipeline. Writes `<output.dir>/<name>.efi` and updates `atomos.lock`. |
 | `atomos build <config.yaml> --refresh` | Re-resolve `bootstrap.image` tag → digest before building. Drops the lockfile pin. |
+| `atomos build <config.yaml> --plain` | Force the structured-log UI instead of the default spinner UI. |
 | `atomos validate <config.yaml>` | Validate config and every module's `with:` schema. No build, no network. |
 | `atomos cache prune` | Garbage-collect cached layers no longer reachable from any recent build manifest. |
 | `atomos cache info` | Print cache dir, selected backend (tar/btrfs), total size, layer count. |
 | `atomos version` | Print atomos version, Go runtime, selected cache backend. |
 
 Global flags: `--log-level={debug,info,warn,error}`, `--cache-dir=<path>`, `--no-color`.
+
+`atomos build` chooses its UI automatically: a styled spinner-and-checkmark
+display when stdout is a TTY, or one structured-log line per event when it
+is not (CI, log files, pipes). Pass `--plain` to force the latter even from
+an interactive shell, or `--log-level=debug` to surface every detail
+(implies plain).
 
 ## YAML reference
 
@@ -152,21 +159,53 @@ formula. A short summary:
 
 ## Built-in modules
 
-| Module | Required | Purpose |
+| Module | Auto | Purpose |
 |---|---|---|
-| `kernel-install` | yes | install kernel, systemd, UKI stub, and microcode/firmware |
+| `kernel-install` | yes | install kernel, systemd, UKI stub, microcode/firmware (auto-enables `contrib` + `non-free-firmware` apt components) |
 | `hostname` | yes | write `/etc/hostname` and `/etc/hosts` |
+| `timezone` | yes | set system timezone |
+| `keyboard` | yes | set keyboard layout (XKB) |
+| `locale` | yes | generate locales and set the default |
 | `apt-install` | no | install arbitrary `.deb` packages |
 | `file-copy` | no | copy host files into the rootfs |
 | `btrfs-mount` | no | add fstab entries for a labeled btrfs volume + subvolume binds |
-| `timezone` | no | set system timezone |
-| `keyboard` | no | set keyboard layout (XKB) |
-| `locale` | no | generate locales and set the default |
+| `users` | no | manage groups, users, and the root password |
 
-The engine **refuses to build** if either required module is missing from
-`steps`. Adding a third-party module means writing a Go package that imports
-`internal/modulekit` and registers itself; the build tag for first-party
-modules lives at `internal/modules/all`.
+Modules in the **Auto** column are auto-injected by the engine if the user
+omits them, so a config with just `name:` still produces a working bootable
+image. The CLI logs a one-line summary of every default that was applied so
+you can see what fell back to which value.
+
+Adding a third-party module means writing a Go package that imports
+`internal/modulekit` and registers itself; the bundle that wires first-party
+modules into the binary lives at `internal/modules/all`.
+
+### `users` module
+
+Defines local groups, user accounts, and the root password. Users can be
+defined whether they exist yet or not — the module figures out whether to
+`useradd`, `usermod`, or do nothing. Passwords starting with `$<id>$...$...`
+are forwarded to `chpasswd -e` (already-hashed, /etc/shadow format);
+plaintext is hashed by `chpasswd` using the system's default scheme.
+
+```yaml
+- id: accounts
+  module: users
+  with:
+    groups:
+      - { name: developers }
+      - { name: video, gid: 44 }
+    users:
+      - name: alice
+        password: hunter2                    # plaintext, hashed by chpasswd
+        groups: [developers, sudo]
+        shell: /bin/zsh
+      - { name: bob }                        # no password set, supplementary groups only
+    rootPassword: $6$rounds=4096$saltsalt$xKW.IKSXr1jOkhAqj3SBIyGNJOf...
+```
+
+`root` is rejected from the `users:` list — set the root password via
+`rootPassword` instead.
 
 ## Testing
 

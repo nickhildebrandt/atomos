@@ -15,6 +15,7 @@ import (
 	"atomos/internal/config"
 	"atomos/internal/manifest"
 	"atomos/internal/modulekit"
+	"atomos/internal/progress"
 )
 
 // Opts collects the build's command-line knobs.
@@ -24,14 +25,19 @@ type Opts struct {
 	AtomosVersion string
 	CacheDir      string // overrides cfg.Cache.Dir if non-empty
 	Log           *slog.Logger
+	UI            progress.UI // optional; defaults to progress.Discard
 }
 
 // BuildAll is the top-level entry point used by `atomos build`. It runs
 // the full pipeline and writes the artifact + manifest. Returns the
 // produced manifest and a counters summary.
 func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCounters, error) {
+	start := time.Now()
 	if opts.Log == nil {
 		opts.Log = slog.Default()
+	}
+	if opts.UI == nil {
+		opts.UI = progress.Discard
 	}
 
 	cfg, err := config.LoadFile(opts.ConfigPath)
@@ -62,7 +68,9 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 	if err != nil {
 		return nil, nil, err
 	}
-	opts.Log.Info("cache opened", "dir", cacheDir, "backend", store.Backend())
+
+	opts.UI.Header(cfg.Name, pinned, store.Backend())
+	opts.UI.Defaults(cfg.AppliedDefaults())
 
 	// Bootstrap layer 0.
 	bootRoot := filepath.Join(cacheDir, "bootstrap")
@@ -71,7 +79,7 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 	}
 	bootDir := filepath.Join(bootRoot, strings.ReplaceAll(pinned, ":", "_"))
 	if _, err := os.Stat(bootDir); err != nil {
-		opts.Log.Info("pulling bootstrap image", "image", pinned)
+		opts.UI.Info("Pulling bootstrap image", "image", pinned)
 		tmp, err := os.MkdirTemp(bootRoot, "tmp-*")
 		if err != nil {
 			return nil, nil, err
@@ -85,8 +93,6 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 		if err := os.Rename(tmp, bootDir); err != nil {
 			return nil, nil, err
 		}
-	} else {
-		opts.Log.Info("bootstrap cached", "dir", bootDir)
 	}
 
 	// Plan.
@@ -104,7 +110,7 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 	if err != nil {
 		return nil, nil, err
 	}
-	counters, runErr := Run(ctx, plan, store, bootDir, workdir, opts.Log)
+	counters, runErr := Run(ctx, plan, store, bootDir, workdir, opts.Log, opts.UI)
 	if runErr != nil {
 		return nil, counters, runErr
 	}
@@ -114,6 +120,7 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 	if err != nil {
 		return nil, counters, err
 	}
+	opts.UI.Outputs(out.UKIPath, out.UKIDigest)
 
 	// Build manifest.
 	mfst := &manifest.BuildManifest{
@@ -163,6 +170,7 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 	// cache, the EFI is in artifacts, scratch is no longer needed.
 	_ = store.RemoveWorkdir(workdir)
 
+	opts.UI.Summary(time.Since(start), counters.Hits, counters.Misses)
 	return mfst, counters, nil
 }
 
