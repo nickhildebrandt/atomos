@@ -41,10 +41,13 @@ func (c *stepContext) Vars() map[string]string   { return nil }
 // modules when not. After each step the resulting rootfs is committed to
 // the cache and the parent pointer for the next step is updated.
 //
+// noCache forces every step to re-execute its module: existing cache
+// entries are invalidated up-front so the new commit can replace them.
+//
 // On success, workdir contains the final rootfs and counters report the
 // number of cache hits / misses.
 func Run(ctx context.Context, plan []PlannedStep, store cache.LayerStore,
-	bootstrapDir, workdir string, log *slog.Logger, ui progress.UI) (*RunCounters, error) {
+	bootstrapDir, workdir string, log *slog.Logger, ui progress.UI, noCache bool) (*RunCounters, error) {
 
 	if ui == nil {
 		ui = progress.Discard
@@ -65,7 +68,15 @@ func Run(ctx context.Context, plan []PlannedStep, store cache.LayerStore,
 		stepStart := time.Now()
 		ui.StepStart(step.StepID, step.ModuleID)
 
-		if has, err := store.Has(step.Key); err != nil {
+		if noCache {
+			// Drop any existing layer at this key so the upcoming commit
+			// produces a fresh one. Errors are non-fatal because the
+			// commit will surface a clearer error if the cache is in a
+			// state that prevents replacement.
+			if err := store.Invalidate(step.Key); err != nil {
+				stepLog.Warn("invalidate failed", "err", err)
+			}
+		} else if has, err := store.Has(step.Key); err != nil {
 			ui.StepError(step.StepID, step.ModuleID, time.Since(stepStart), err)
 			return counters, err
 		} else if has {

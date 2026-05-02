@@ -116,3 +116,22 @@ func TestGarbageCollect_RemovesUnreachable(t *testing.T) {
 func TestBackend_Identifier(t *testing.T) {
 	require.Equal(t, "tar", newStore(t).Backend())
 }
+
+func TestInvalidate_RemovesBlobAndManifest(t *testing.T) {
+	s := newStore(t)
+	work := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(work, "f"), []byte("x"), 0o644))
+
+	k := cache.New([]byte("L"))
+	require.NoError(t, s.Commit(cache.Digest{}, k, work, cache.LayerMeta{CreatedAt: time.Now()}))
+
+	require.NoError(t, s.Invalidate(k))
+	has, err := s.Has(k)
+	require.NoError(t, err)
+	require.False(t, has, "blob must be gone after Invalidate")
+}
+
+func TestInvalidate_IdempotentOnMissing(t *testing.T) {
+	s := newStore(t)
+	require.NoError(t, s.Invalidate(cache.New([]byte("never-existed"))))
+}

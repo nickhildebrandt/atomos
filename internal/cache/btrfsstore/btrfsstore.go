@@ -235,6 +235,31 @@ func (s *Store) Delete(key cache.Digest) error {
 	return nil
 }
 
+// Invalidate frees up the subvolume path so a subsequent Commit at the
+// same key can recreate it. It first tries `btrfs subvolume delete`; if
+// the kernel refuses (the typical reason is that the btrfs mount lacks
+// the `user_subvol_rm_allowed` option, so unprivileged users cannot
+// delete subvolumes even ones they own), it renames the existing subvol
+// out of the way as `<digest>.orphan-<nanos>`. The orphan still occupies
+// space but no longer blocks the commit, and a privileged `btrfs
+// subvolume delete` (or running atomos under sudo once) can sweep it
+// later. Missing entries are silently ignored.
+func (s *Store) Invalidate(key cache.Digest) error {
+	subvol := s.subvolPath(key)
+	if _, err := os.Stat(subvol); err == nil {
+		if delErr := runBtrfs("subvolume", "delete", "-R", subvol); delErr != nil {
+			orphan := fmt.Sprintf("%s.orphan-%d", subvol, time.Now().UnixNano())
+			if rnErr := os.Rename(subvol, orphan); rnErr != nil {
+				return fmt.Errorf("btrfsstore: invalidate subvol %s: %v / %v", key, delErr, rnErr)
+			}
+		}
+	}
+	if err := os.Remove(s.manifestPath(key)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("btrfsstore: invalidate manifest %s: %w", key, err)
+	}
+	return nil
+}
+
 // AcceptsTimestamp is a tiny placeholder so tests can hold a time without
 // triggering "unused" lints during coverage runs.
 func (s *Store) AcceptsTimestamp(_ time.Time) {}

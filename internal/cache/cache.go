@@ -70,6 +70,11 @@ type LayerStore interface {
 	Restore(key Digest, dst string) error
 	// Commit captures the contents of workdir as the layer at key.
 	Commit(parent, key Digest, workdir string, meta LayerMeta) error
+	// Invalidate removes a single layer (blob/subvol + manifest) so a
+	// subsequent Commit at the same key produces a fresh entry. It is a
+	// no-op when the layer is already absent. Used by `--no-cache`
+	// rebuilds; backends are expected to be tolerant of partial state.
+	Invalidate(key Digest) error
 	// GarbageCollect removes layers not reachable from any key in
 	// keepRefs. Reachability follows parent pointers.
 	GarbageCollect(keepRefs []Digest) error

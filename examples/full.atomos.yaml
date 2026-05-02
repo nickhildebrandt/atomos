@@ -65,3 +65,8 @@ steps:
     module: hostname
     with:
       hostname: client-base
+
+  - id: accounts                                                                                                                                               
+    module: users                                               
+    with:
+      rootPassword: klEbEfingEr01

@@ -126,6 +126,7 @@ run is sub-second — every layer is a cache hit.
 |---|---|
 | `atomos build <config.yaml>` | Run the pipeline. Writes `<output.dir>/<name>.efi` and updates `atomos.lock`. |
 | `atomos build <config.yaml> --refresh` | Re-resolve `bootstrap.image` tag → digest before building. Drops the lockfile pin. |
+| `atomos build <config.yaml> --no-cache` | Ignore cache hits and re-execute every step from scratch. Existing cache layers at the same key are replaced (or, on btrfs without `user_subvol_rm_allowed`, renamed out of the way as `<digest>.orphan-<nanos>` for later sweeping). |
 | `atomos build <config.yaml> --plain` | Force the structured-log UI instead of the default spinner UI. |
 | `atomos validate <config.yaml>` | Validate config and every module's `with:` schema. No build, no network. |
 | `atomos cache prune` | Garbage-collect cached layers no longer reachable from any recent build manifest. |
@@ -306,6 +307,12 @@ pulled on every invocation.
 - Failed builds preserve the failing step's working rootfs at
   `<cache-dir>/scratch/<step-id>-<short-key>/` for inspection. `cache prune`
   cleans these up.
+- `atomos build --no-cache` re-runs every step in the plan even when its
+  key is in the cache. The pre-existing layer is freed first (deleted on
+  the tar backend; deleted-or-renamed on the btrfs backend depending on
+  whether the mount allows unprivileged subvolume removal). Use it to
+  pick up changes to upstream packages or to verify a build is
+  reproducible from scratch.
 
 ## Dependencies
 

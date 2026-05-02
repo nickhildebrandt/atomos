@@ -165,6 +165,17 @@ func (s *Store) Restore(key cache.Digest, dst string) error {
 	return readTarTree(tar.NewReader(zr), dst)
 }
 
+// Invalidate removes both the blob and manifest for key. Missing entries
+// are silently ignored so callers can use it idempotently.
+func (s *Store) Invalidate(key cache.Digest) error {
+	for _, p := range []string{s.blobPath(key), s.manifestPath(key)} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("tarstore: invalidate %s: %w", p, err)
+		}
+	}
+	return nil
+}
+
 // LoadMeta reads the manifest for a layer.
 func (s *Store) LoadMeta(key cache.Digest) (cache.LayerMeta, error) {
 	var m cache.LayerMeta

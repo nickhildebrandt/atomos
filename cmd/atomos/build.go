@@ -14,8 +14,7 @@ import (
 )
 
 func newBuildCmd() *cobra.Command {
-	var refresh bool
-	var plain bool
+	var refresh, plain, noCache bool
 	cmd := &cobra.Command{
 		Use:   "build <config.yaml>",
 		Short: "Run the build pipeline and emit a UKI",
@@ -44,6 +43,7 @@ func newBuildCmd() *cobra.Command {
 			_, _, err = engine.BuildAll(ctx, engine.Opts{
 				ConfigPath:    args[0],
 				Refresh:       refresh,
+				NoCache:       noCache,
 				AtomosVersion: version,
 				CacheDir:      flagCacheDir,
 				Log:           log,
@@ -56,5 +56,7 @@ func newBuildCmd() *cobra.Command {
 		"re-resolve bootstrap.image instead of consulting atomos.lock")
 	cmd.Flags().BoolVar(&plain, "plain", false,
 		"force plain log output instead of the spinner UI")
+	cmd.Flags().BoolVar(&noCache, "no-cache", false,
+		"ignore cached layers and re-execute every step (existing layers at the same key are replaced)")
 	return cmd
 }
