@@ -1,0 +1,202 @@
+package engine
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"atomos/internal/bootstrap"
+	"atomos/internal/cache"
+	_ "atomos/internal/cache/all"
+	"atomos/internal/config"
+	"atomos/internal/manifest"
+	"atomos/internal/modulekit"
+)
+
+// Opts collects the build's command-line knobs.
+type Opts struct {
+	ConfigPath    string
+	Refresh       bool   // re-resolve OCI tag instead of consulting lockfile
+	AtomosVersion string
+	CacheDir      string // overrides cfg.Cache.Dir if non-empty
+	Log           *slog.Logger
+}
+
+// BuildAll is the top-level entry point used by `atomos build`. It runs
+// the full pipeline and writes the artifact + manifest. Returns the
+// produced manifest and a counters summary.
+func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCounters, error) {
+	if opts.Log == nil {
+		opts.Log = slog.Default()
+	}
+
+	cfg, err := config.LoadFile(opts.ConfigPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := cfg.Validate(modulekit.RegisteredSet()); err != nil {
+		return nil, nil, err
+	}
+
+	// Resolve OCI image (consult lockfile unless --refresh).
+	lockPath := lockfilePath(opts.ConfigPath)
+	pinned, err := resolvePinned(ctx, cfg, lockPath, opts.Refresh, opts.Log)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// Open cache.
+	cacheDir := opts.CacheDir
+	if cacheDir == "" {
+		cacheDir = cfg.Cache.Dir
+	}
+	cacheDir = expandTilde(cacheDir)
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		return nil, nil, err
+	}
+	store, err := cache.Open(cacheDir, cfg.Cache.Backend)
+	if err != nil {
+		return nil, nil, err
+	}
+	opts.Log.Info("cache opened", "dir", cacheDir, "backend", store.Backend())
+
+	// Bootstrap layer 0.
+	bootDir := filepath.Join(cacheDir, "bootstrap", strings.ReplaceAll(pinned, ":", "_"))
+	if _, err := os.Stat(bootDir); err != nil {
+		opts.Log.Info("pulling bootstrap image", "image", pinned)
+		tmp, err := os.MkdirTemp(filepath.Join(cacheDir, "bootstrap"), "tmp-*")
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := bootstrap.Fetch(ctx, bootstrap.Resolved{Image: imageBaseFromPinned(pinned), Digest: digestFromPinned(pinned)}, tmp); err != nil {
+			return nil, nil, fmt.Errorf("engine: bootstrap fetch: %w", err)
+		}
+		if err := os.MkdirAll(filepath.Dir(bootDir), 0o755); err != nil {
+			return nil, nil, err
+		}
+		if err := os.Rename(tmp, bootDir); err != nil {
+			return nil, nil, err
+		}
+	} else {
+		opts.Log.Info("bootstrap cached", "dir", bootDir)
+	}
+
+	// Plan.
+	plan, err := Plan(opts.AtomosVersion, pinned, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// Run.
+	workdir, err := os.MkdirTemp(cacheDir, "work-*")
+	if err != nil {
+		return nil, nil, err
+	}
+	counters, runErr := Run(ctx, plan, store, bootDir, workdir, opts.Log)
+	if runErr != nil {
+		return nil, counters, runErr
+	}
+
+	// Output stage.
+	out, err := BuildOutputs(workdir, cfg)
+	if err != nil {
+		return nil, counters, err
+	}
+
+	// Build manifest.
+	mfst := &manifest.BuildManifest{
+		Schema:        manifest.SchemaVersion,
+		Name:          cfg.Name,
+		AtomosVersion: opts.AtomosVersion,
+		Bootstrap:     manifest.BootstrapRecord{Image: pinned},
+		Steps:         make([]manifest.StepRecord, 0, len(plan)),
+		Outputs: manifest.OutputsRecord{
+			Initramfs: manifest.ArtifactRecord{Path: filepath.Base(out.InitramfsPath), Digest: out.InitramfsDigest},
+			UKI:       manifest.ArtifactRecord{Path: filepath.Base(out.UKIPath), Digest: out.UKIDigest},
+		},
+		BuiltAt: time.Now(),
+	}
+	for _, p := range plan {
+		mfst.Steps = append(mfst.Steps, manifest.StepRecord{
+			ID: p.StepID, Module: p.ModuleID, Key: p.Key.String(),
+		})
+	}
+	mfPath := filepath.Join(cfg.Output.Dir, "build.manifest.json")
+	mf, err := os.Create(mfPath)
+	if err != nil {
+		return nil, counters, err
+	}
+	if err := mfst.Save(mf); err != nil {
+		_ = mf.Close()
+		return nil, counters, err
+	}
+	if err := mf.Close(); err != nil {
+		return nil, counters, err
+	}
+
+	// Lockfile.
+	lf := &config.Lockfile{
+		Schema: config.LockfileSchemaVersion,
+		Bootstrap: config.ResolvedBootstrap{
+			ResolvedImage: pinned,
+			ResolvedAt:    time.Now(),
+		},
+		Atomos: config.ResolvedAtomosBuild{Version: opts.AtomosVersion},
+	}
+	if err := lf.Save(lockPath); err != nil {
+		opts.Log.Warn("could not write lockfile", "err", err)
+	}
+
+	// Best-effort cleanup of the working directory; layers are in the
+	// cache, the EFI is in artifacts, scratch is no longer needed.
+	_ = os.RemoveAll(workdir)
+
+	return mfst, counters, nil
+}
+
+func lockfilePath(configPath string) string {
+	dir := filepath.Dir(configPath)
+	return filepath.Join(dir, "atomos.lock")
+}
+
+func resolvePinned(ctx context.Context, cfg *config.Config, lockPath string, refresh bool, log *slog.Logger) (string, error) {
+	if !refresh {
+		lf, err := config.LoadLockfile(lockPath)
+		if err == nil && lf != nil && lf.Bootstrap.ResolvedImage != "" {
+			log.Debug("using pinned image from lockfile", "image", lf.Bootstrap.ResolvedImage)
+			return lf.Bootstrap.ResolvedImage, nil
+		}
+	}
+	r, err := bootstrap.Resolve(ctx, cfg.Bootstrap)
+	if err != nil {
+		return "", err
+	}
+	return r.PinnedReference(), nil
+}
+
+func imageBaseFromPinned(pinned string) string {
+	if i := strings.Index(pinned, "@"); i >= 0 {
+		return pinned[:i]
+	}
+	return pinned
+}
+
+func digestFromPinned(pinned string) string {
+	if i := strings.Index(pinned, "@"); i >= 0 {
+		return pinned[i+1:]
+	}
+	return ""
+}
+
+func expandTilde(p string) string {
+	if strings.HasPrefix(p, "~/") {
+		if h, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(h, p[2:])
+		}
+	}
+	return p
+}
