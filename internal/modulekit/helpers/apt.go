@@ -32,20 +32,20 @@ func AptInstall(ctx modulekit.Context, packages []string, recommends bool) error
 	return ctx.Exec().RunFakeroot(args, modulekit.RunOptions{Env: defaultAptEnv()})
 }
 
-// AptEnsureInstalled installs packages only if at least one of them is
-// missing. Packages are detected via `dpkg-query -W` exit codes.
+// AptEnsureInstalled installs the given packages, refreshing the apt
+// index first. Packages already at the newest version are a no-op for
+// apt-get install, so we let apt make that decision rather than checking
+// `dpkg-query -W` ourselves: dpkg-query reports a package as "known"
+// even when its state is config-files only (binaries removed but config
+// retained), which previously produced ghost-installed packages.
 func AptEnsureInstalled(ctx modulekit.Context, packages ...string) error {
-	missing := []string{}
-	for _, p := range packages {
-		err := ctx.Exec().Run([]string{"dpkg-query", "-W", p}, modulekit.RunOptions{})
-		if err != nil {
-			missing = append(missing, p)
-		}
-	}
-	if len(missing) == 0 {
+	if len(packages) == 0 {
 		return nil
 	}
-	return AptInstall(ctx, missing, false)
+	if err := AptUpdate(ctx); err != nil {
+		return err
+	}
+	return AptInstall(ctx, packages, false)
 }
 
 func defaultAptEnv() map[string]string {

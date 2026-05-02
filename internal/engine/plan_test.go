@@ -31,8 +31,10 @@ func TestPlan_BuildsChain(t *testing.T) {
 	require.NoError(t, cfg.Validate(modulekit.RegisteredSet()))
 	plan, err := Plan("0.1.0", "debian@sha256:abc", cfg)
 	require.NoError(t, err)
-	require.Len(t, plan, 2)
 
+	// User listed kernel + host explicitly; defaults inject timezone,
+	// keyboard, and locale → five total.
+	require.Len(t, plan, 5)
 	require.Equal(t, "kernel", plan[0].StepID)
 	require.Equal(t, "host", plan[1].StepID)
 
@@ -40,8 +42,11 @@ func TestPlan_BuildsChain(t *testing.T) {
 	expectedL0 := DeriveLayer0Key("0.1.0", "debian@sha256:abc")
 	require.Equal(t, expectedL0, plan[0].Parent)
 
-	// Second step's parent is the first step's key.
-	require.Equal(t, plan[0].Key, plan[1].Parent)
+	// Each subsequent step's parent is the previous step's key.
+	for i := 1; i < len(plan); i++ {
+		require.Equal(t, plan[i-1].Key, plan[i].Parent,
+			"step %d (%s) parent must be step %d's key", i, plan[i].StepID, i-1)
+	}
 }
 
 func TestPlan_RejectsUnknownModule(t *testing.T) {

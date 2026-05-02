@@ -1,10 +1,8 @@
 package helpers
 
 import (
-	"errors"
 	"testing"
 
-	"atomos/internal/modulekit"
 	"atomos/internal/modulekit/mockctx"
 
 	"github.com/stretchr/testify/require"
@@ -41,24 +39,33 @@ func TestAptInstall_RejectsEmpty(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestAptEnsureInstalled_SkipsAllPresent(t *testing.T) {
+func TestAptEnsureInstalled_RunsUpdateThenInstall(t *testing.T) {
 	c := mockctx.New(t)
-	c.Exe.On("dpkg-query", func(_ []string, _ modulekit.RunOptions) error { return nil })
-	require.NoError(t, AptEnsureInstalled(c, "vim"))
-	_, installed := c.Exe.Find("apt-get", "install")
-	require.False(t, installed)
+	require.NoError(t, AptEnsureInstalled(c, "vim", "htop"))
+
+	updateCall, updateOK := c.Exe.Find("apt-get", "update")
+	require.True(t, updateOK)
+	installCall, installOK := c.Exe.Find("apt-get", "install")
+	require.True(t, installOK)
+
+	require.Equal(t, []string{"apt-get", "install", "-y", "--no-install-recommends", "--", "vim", "htop"}, installCall.Argv)
+	// Order: update should come before install.
+	calls := c.Exe.Calls()
+	var updateIdx, installIdx int
+	for i, call := range calls {
+		switch {
+		case call.Argv[0] == "apt-get" && len(call.Argv) > 1 && call.Argv[1] == "update":
+			updateIdx = i
+		case call.Argv[0] == "apt-get" && len(call.Argv) > 1 && call.Argv[1] == "install":
+			installIdx = i
+		}
+	}
+	require.Less(t, updateIdx, installIdx)
+	_ = updateCall
 }
 
-func TestAptEnsureInstalled_InstallsMissing(t *testing.T) {
+func TestAptEnsureInstalled_NoOpOnEmpty(t *testing.T) {
 	c := mockctx.New(t)
-	c.Exe.On("dpkg-query", func(argv []string, _ modulekit.RunOptions) error {
-		if argv[len(argv)-1] == "vim" {
-			return errors.New("not installed")
-		}
-		return nil
-	})
-	require.NoError(t, AptEnsureInstalled(c, "vim", "htop"))
-	call, ok := c.Exe.Find("apt-get", "install")
-	require.True(t, ok, "calls: %s", c.Exe.String())
-	require.Equal(t, []string{"apt-get", "install", "-y", "--no-install-recommends", "--", "vim"}, call.Argv)
+	require.NoError(t, AptEnsureInstalled(c))
+	require.Empty(t, c.Exe.Calls())
 }

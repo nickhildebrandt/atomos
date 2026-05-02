@@ -1,34 +1,11 @@
+# Minimal atomos config. Almost everything has sensible defaults; only
+# `name` is required. The cmdline below makes the resulting image power
+# the VM off cleanly when booted under QEMU for the smoke test — for a
+# real install, drop the systemd.unit override and the consoles you do
+# not need.
 schema: 1
 name: minimal
 
-bootstrap:
-  source: oci
-  image: debian:stable
-
-cache:
-  dir: ~/.cache/atomos
-  backend: auto
-
 output:
-  dir: ./artifacts
-  initramfs:
-    compression: zstd
-    level: 9
   uki:
     cmdline: [rw, console=ttyS0, console=tty0, systemd.unit=poweroff.target]
-
-steps:
-  - id: kernel
-    module: kernel-install
-    with:
-      packages:
-        - linux-image-amd64
-        - systemd
-        - systemd-sysv
-        - systemd-boot-efi
-        - fakeroot
-
-  - id: host
-    module: hostname
-    with:
-      hostname: minimal

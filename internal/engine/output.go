@@ -28,6 +28,17 @@ func BuildOutputs(rootfsDir string, cfg *config.Config) (*OutputResult, error) {
 		return nil, err
 	}
 
+	// Strip apt's package index. We keep it between pipeline steps so
+	// modules can apt-get install without re-downloading every time, but
+	// the runtime image has no use for it and it adds ~50 MB to the
+	// initramfs.
+	for _, p := range []string{
+		filepath.Join(rootfsDir, "var/lib/apt/lists"),
+		filepath.Join(rootfsDir, "var/cache/apt/archives"),
+	} {
+		_ = wipeDirContents(p)
+	}
+
 	initrdPath := filepath.Join(cfg.Output.Dir, cfg.Name+".initramfs.zst")
 	if err := initramfs.Build(rootfsDir, initrdPath, cfg.Output.Initramfs.Level); err != nil {
 		return nil, fmt.Errorf("engine: initramfs: %w", err)
@@ -60,6 +71,25 @@ func BuildOutputs(rootfsDir string, cfg *config.Config) (*OutputResult, error) {
 		UKIPath:         ukiPath,
 		UKIDigest:       ukiDigest,
 	}, nil
+}
+
+// wipeDirContents removes everything inside dir but keeps dir itself.
+// Missing directories are silently ignored so callers do not need to
+// stat first.
+func wipeDirContents(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func sha256OfFile(path string) (string, error) {

@@ -1,23 +1,18 @@
+# Full atomos example. Everything you do not write is filled in by
+# applyDefaults / applyStepDefaults: kernel-install, hostname, timezone,
+# keyboard, and locale modules are auto-injected when missing, and
+# bootstrap / cache / output fields default to sensible values.
 schema: 1
 name: client-base
 
-bootstrap:
-  source: oci
-  image: debian:stable
-
-cache:
-  dir: ~/.cache/atomos
-  backend: auto
-
 output:
-  dir: ./artifacts
-  initramfs:
-    compression: zstd
-    level: 9
   uki:
-    cmdline: [rw, quiet, loglevel=3]
+    cmdline: [rw]
 
 steps:
+  # Replace the auto-injected kernel-install with our own list to pull in
+  # firmware and microcode (kernel-install enables non-free-firmware in
+  # apt sources automatically so these packages are reachable).
   - id: kernel
     module: kernel-install
     with:

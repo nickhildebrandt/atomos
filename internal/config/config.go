@@ -74,8 +74,10 @@ type Step struct {
 	With   json.RawMessage `json:"with,omitempty"`
 }
 
-// Load reads and parses a config from r. It does NOT validate; call Validate
-// after applying any defaults.
+// Load reads and parses a config from r. Defaults are applied (so users can
+// omit most fields) and missing standard system-identity steps (timezone,
+// keyboard, locale, hostname, kernel-install) are auto-injected with safe
+// values. Validate must still be called explicitly.
 func Load(r io.Reader) (*Config, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
@@ -86,6 +88,7 @@ func Load(r io.Reader) (*Config, error) {
 		return nil, fmt.Errorf("config: parse: %w", err)
 	}
 	c.applyDefaults()
+	c.applyStepDefaults()
 	return &c, nil
 }
 
@@ -99,12 +102,24 @@ func LoadFile(path string) (*Config, error) {
 	return Load(f)
 }
 
-// applyDefaults fills in fields that may be omitted in the YAML.
+// applyDefaults fills in fields that may be omitted in the YAML. The
+// build name (which becomes the .efi filename) is intentionally NOT
+// defaulted: validation later requires it, so users always make a
+// deliberate choice about what their image is called.
 func (c *Config) applyDefaults() {
+	if c.Schema == 0 {
+		c.Schema = SchemaVersion
+	}
+	if c.Bootstrap.Source == "" {
+		c.Bootstrap.Source = "oci"
+	}
+	if c.Bootstrap.Image == "" {
+		c.Bootstrap.Image = "debian:stable"
+	}
 	if c.Bootstrap.Arch == "" {
 		c.Bootstrap.Arch = "amd64"
 	}
-	if c.Bootstrap.Registry == "" && c.Bootstrap.Image != "" {
+	if c.Bootstrap.Registry == "" {
 		c.Bootstrap.Registry = "docker.io/library/debian"
 	}
 	if c.Cache.Dir == "" {
@@ -113,10 +128,16 @@ func (c *Config) applyDefaults() {
 	if c.Cache.Backend == "" {
 		c.Cache.Backend = "auto"
 	}
+	if c.Output.Dir == "" {
+		c.Output.Dir = "./artifacts"
+	}
 	if c.Output.Initramfs.Compression == "" {
 		c.Output.Initramfs.Compression = "zstd"
 	}
 	if c.Output.Initramfs.Level == 0 {
 		c.Output.Initramfs.Level = 9
+	}
+	if len(c.Output.UKI.Cmdline) == 0 {
+		c.Output.UKI.Cmdline = []string{"rw"}
 	}
 }

@@ -109,36 +109,38 @@ func Run(ctx context.Context, plan []PlannedStep, store cache.LayerStore,
 }
 
 // postStepCleanup runs inside the same namespace as the module (via the
-// Executor) and: (a) cleans apt caches and partial state, (b) chowns
-// everything in the rootfs back to root so the host user can later walk
-// the tree without permission errors. Both passes are idempotent.
+// Executor) and:
+//
+//  1. removes apt's downloaded `.deb` cache (which can be hundreds of MB
+//     and is useless at runtime),
+//  2. removes /var/cache/apt/archives/partial whose contents may be owned
+//     by the chrooted `_apt` user and which cannot be cleaned from outside
+//     the namespace,
+//  3. chowns every file in the rootfs back to ns-root so the host user
+//     can subsequently walk the tree without permission errors.
+//
+// /var/lib/apt/lists is intentionally NOT removed: subsequent steps still
+// need a populated index to call apt-get install. The output stage strips
+// it again right before packing the initramfs.
 func postStepCleanup(ctx modulekit.Context) error {
 	// Skip if apt is not in the rootfs (very early bootstrap, very unusual).
 	if _, err := ctx.Rootfs().Stat("usr/bin/apt-get"); err != nil {
 		return nil
 	}
-	// 1. apt clean (removes /var/cache/apt/archives contents but keeps the
-	// directory). Errors are non-fatal so the log entry is enough.
-	_ = ctx.Exec().Run([]string{"apt-get", "clean"}, modulekit.RunOptions{
-		Env: map[string]string{"DEBIAN_FRONTEND": "noninteractive", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"},
-	})
-	// 2. wipe partial / lists / log dirs owned by _apt that the host user
-	// cannot remove from outside the namespace.
+	cleanEnv := modulekit.RunOptions{
+		Env: map[string]string{
+			"DEBIAN_FRONTEND": "noninteractive",
+			"PATH":            "/usr/sbin:/usr/bin:/sbin:/bin",
+		},
+	}
+	_ = ctx.Exec().Run([]string{"apt-get", "clean"}, cleanEnv)
 	_ = ctx.Exec().Run([]string{"rm", "-rf",
 		"/var/cache/apt/archives/partial",
-		"/var/lib/apt/lists",
 		"/var/log/apt",
-	}, modulekit.RunOptions{Env: map[string]string{"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}})
-	// 3. chown everything to root so non-root subuids do not survive into
-	// the layer; this is what makes the host-side tarball/initramfs walk
-	// trustworthy. We use `find … -xdev` so we never cross into /proc,
-	// /sys, or /dev — those are bind-mounted in from the host and are not
-	// chown-able from our user namespace.
+	}, cleanEnv)
 	_ = ctx.Exec().Run([]string{
 		"find", "/", "-xdev", "-exec", "chown", "0:0", "--", "{}", "+",
-	}, modulekit.RunOptions{
-		Env: map[string]string{"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"},
-	})
+	}, cleanEnv)
 	return nil
 }
 

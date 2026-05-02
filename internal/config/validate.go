@@ -5,13 +5,17 @@ import (
 	"regexp"
 )
 
-// requiredModules names the modules that every config must include. This is
-// the canonical list referenced in the design spec; it is intentionally
-// short and load-bearing.
+// requiredModules names the modules that the engine guarantees are present
+// in every build. They are no longer enforced via a "must be in user
+// steps" check — applyStepDefaults injects them with safe defaults when
+// the user omits them — but the list is still exported so the CLI and
+// docs can describe atomos' system-identity guarantees.
 var requiredModules = []string{"kernel-install", "hostname"}
 
-// stepIDPattern enforces the kebab-case rule from the spec.
-var stepIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+// stepIDPattern enforces the kebab-case rule from the spec. A leading
+// underscore is permitted so the engine can name its auto-injected steps
+// (e.g. "_default-kernel") in a way that cannot collide with user IDs.
+var stepIDPattern = regexp.MustCompile(`^[_a-z][a-z0-9-]*$`)
 
 // Validate runs every config-level check that does not require the module
 // registry. The caller should subsequently invoke each module's typed
@@ -38,19 +42,6 @@ func (c *Config) Validate(registered map[string]bool) error {
 	c.validateBootstrap(v)
 	c.validateCache(v)
 	c.validateSteps(v, registered)
-
-	// Required-modules check: surfaces alongside other issues so users see
-	// every problem on one validation run, not one at a time.
-	if err := c.checkRequiredModules(); err != nil {
-		var miss *MissingRequiredModulesError
-		if errors.As(err, &miss) {
-			// Wrap into a single combined error so users still see other
-			// validation issues. The required-modules error is preserved as
-			// a structured Issues entry; tests that need to detect it can
-			// also call checkRequiredModules directly.
-			v.Issues = append(v.Issues, miss.Error())
-		}
-	}
 	return v.errOrNil()
 }
 
@@ -89,7 +80,7 @@ func (c *Config) validateSteps(v *ValidationError, registered map[string]bool) {
 		if s.ID == "" {
 			v.add("steps[%d].id: required", i)
 		} else if !stepIDPattern.MatchString(s.ID) {
-			v.add("steps[%d].id: %q must match ^[a-z][a-z0-9-]*$", i, s.ID)
+			v.add("steps[%d].id: %q must match ^[_a-z][a-z0-9-]*$", i, s.ID)
 		} else if seen[s.ID] {
 			v.add("steps[%d].id: %q duplicated", i, s.ID)
 		} else {
@@ -103,29 +94,10 @@ func (c *Config) validateSteps(v *ValidationError, registered map[string]bool) {
 	}
 }
 
-// checkRequiredModules enforces the spec's mandatory module list. It is
-// exposed as its own method so tests (and a future `atomos lint` command)
-// can call it without the wider Validate ceremony.
-func (c *Config) checkRequiredModules() error {
-	present := make(map[string]bool, len(c.Steps))
-	for _, s := range c.Steps {
-		present[s.Module] = true
-	}
-	var missing []string
-	for _, m := range requiredModules {
-		if !present[m] {
-			missing = append(missing, m)
-		}
-	}
-	if len(missing) > 0 {
-		return &MissingRequiredModulesError{Missing: missing}
-	}
-	return nil
-}
-
-// RequiredModules is the package-level accessor for tests and any consumer
-// that wants to enumerate the mandatory module list. It is intentionally a
-// function (not a slice) so callers cannot mutate the canonical list.
+// RequiredModules returns the modules whose presence atomos guarantees in
+// every produced image. The engine auto-injects them when a user config
+// omits them; the slice exists so docs and the CLI can enumerate the
+// guarantee without reaching into private state.
 func RequiredModules() []string {
 	out := make([]string, len(requiredModules))
 	copy(out, requiredModules)

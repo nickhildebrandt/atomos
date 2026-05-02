@@ -39,9 +39,14 @@ func TestLoad_Minimal(t *testing.T) {
 	require.Equal(t, "auto", c.Cache.Backend, "default cache.backend should be auto")
 	require.Equal(t, "zstd", c.Output.Initramfs.Compression)
 	require.Equal(t, 9, c.Output.Initramfs.Level)
-	require.Len(t, c.Steps, 2)
+
+	// User listed kernel + host explicitly; defaults inject timezone,
+	// keyboard, and locale. Five total.
+	require.Len(t, c.Steps, 5)
 	require.Equal(t, "kernel", c.Steps[0].ID)
 	require.Equal(t, "kernel-install", c.Steps[0].Module)
+	require.Equal(t, "host", c.Steps[1].ID,
+		"user-supplied hostname step preserves its position")
 }
 
 func TestLoad_RejectsInvalidYAML(t *testing.T) {

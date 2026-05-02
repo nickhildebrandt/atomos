@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -62,6 +61,14 @@ func TestValidate_StepIDFormat(t *testing.T) {
 	require.Contains(t, err.Error(), "must match")
 }
 
+func TestValidate_StepIDAllowsLeadingUnderscore(t *testing.T) {
+	// Auto-injected steps use names like "_default-kernel"; the validator
+	// must accept them.
+	body := strings.Replace(minimalYAML, "id: kernel", "id: _default-kernel", 1)
+	c := loadOK(t, body)
+	require.NoError(t, c.Validate(allRegistered))
+}
+
 func TestValidate_DuplicateStepID(t *testing.T) {
 	body := strings.Replace(minimalYAML, "id: host", "id: kernel", 1)
 	c := loadOK(t, body)
@@ -85,97 +92,44 @@ func TestValidate_CacheBackend(t *testing.T) {
 	require.Contains(t, err.Error(), "cache.backend")
 }
 
-// ----- Required-modules tests (load-bearing per spec §7.1) -------------------
+// ----- Required modules: now auto-injected, so verify presence. ------------
 
-const noRequiredYAML = `
+func TestRequiredModules_AutoInjectedForBareConfig(t *testing.T) {
+	body := `
+schema: 1
+name: bare
+`
+	c := loadOK(t, body)
+	require.NoError(t, c.Validate(allRegistered))
+
+	mods := map[string]int{}
+	for _, s := range c.Steps {
+		mods[s.Module]++
+	}
+	for _, req := range RequiredModules() {
+		require.Equal(t, 1, mods[req], "%s must be auto-injected exactly once", req)
+	}
+}
+
+func TestRequiredModules_AutoInjectedAroundUserSteps(t *testing.T) {
+	body := `
 schema: 1
 name: nope
-bootstrap:
-  source: oci
-  image: debian:stable
-output:
-  dir: ./artifacts
 steps:
   - id: utils
     module: apt-install
     with: {packages: [vim]}
 `
-
-func TestRequiredModules_AllMissing(t *testing.T) {
-	c := loadOK(t, noRequiredYAML)
-	err := c.checkRequiredModules()
-	require.Error(t, err)
-	var miss *MissingRequiredModulesError
-	require.True(t, errors.As(err, &miss))
-	require.ElementsMatch(t, []string{"kernel-install", "hostname"}, miss.Missing)
-	require.Contains(t, err.Error(), "kernel-install")
-	require.Contains(t, err.Error(), "hostname")
-	require.Contains(t, err.Error(), "must declare its hostname")
-}
-
-func TestRequiredModules_OneMissing_Kernel(t *testing.T) {
-	body := `
-schema: 1
-name: nokernel
-bootstrap: {source: oci, image: debian:stable}
-output: {dir: ./artifacts}
-steps:
-  - id: host
-    module: hostname
-    with: {hostname: x}
-`
 	c := loadOK(t, body)
-	err := c.checkRequiredModules()
-	require.Error(t, err)
-	var miss *MissingRequiredModulesError
-	require.True(t, errors.As(err, &miss))
-	require.Equal(t, []string{"kernel-install"}, miss.Missing)
-}
+	require.NoError(t, c.Validate(allRegistered))
 
-func TestRequiredModules_OneMissing_Hostname(t *testing.T) {
-	body := `
-schema: 1
-name: nohost
-bootstrap: {source: oci, image: debian:stable}
-output: {dir: ./artifacts}
-steps:
-  - id: kernel
-    module: kernel-install
-    with: {}
-`
-	c := loadOK(t, body)
-	err := c.checkRequiredModules()
-	require.Error(t, err)
-	var miss *MissingRequiredModulesError
-	require.True(t, errors.As(err, &miss))
-	require.Equal(t, []string{"hostname"}, miss.Missing)
-}
-
-func TestRequiredModules_BothPresent(t *testing.T) {
-	c := loadOK(t, minimalYAML)
-	require.NoError(t, c.checkRequiredModules())
-}
-
-func TestRequiredModules_DuplicateAllowed(t *testing.T) {
-	// Listing a required module twice is permitted; each step is independent
-	// and steps with the same module id are valid (different step ids).
-	body := strings.Replace(minimalYAML,
-		"  - id: host\n    module: hostname\n    with:\n      hostname: minimal",
-		"  - id: host\n    module: hostname\n    with: {hostname: a}\n  - id: host2\n    module: hostname\n    with: {hostname: b}",
-		1)
-	c := loadOK(t, body)
-	require.NoError(t, c.checkRequiredModules())
-}
-
-func TestRequiredModules_RunsAlongsideOtherChecks(t *testing.T) {
-	// Even though the schema is wrong, the required-modules error must be
-	// included — users should see every problem in one run.
-	c := loadOK(t, strings.Replace(noRequiredYAML, "schema: 1", "schema: 99", 1))
-	err := c.Validate(allRegistered)
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "schema: version 99")
-	require.Contains(t, err.Error(), "kernel-install")
-	require.Contains(t, err.Error(), "hostname")
+	// kernel-install must come BEFORE apt-install; hostname AFTER.
+	idx := map[string]int{}
+	for i, s := range c.Steps {
+		idx[s.Module] = i
+	}
+	require.Less(t, idx["kernel-install"], idx["apt-install"])
+	require.Greater(t, idx["hostname"], idx["apt-install"])
 }
 
 func TestRequiredModules_PublicAccessor(t *testing.T) {
