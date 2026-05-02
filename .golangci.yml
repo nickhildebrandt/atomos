@@ -1,0 +1,27 @@
+# golangci-lint configuration for atomos.
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  disable-all: true
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - gofmt
+    - goimports
+    - gosec
+    - misspell
+    - unconvert
+
+linters-settings:
+  goimports:
+    local-prefixes: atomos
+
+issues:
+  exclude-use-default: false
+  max-same-issues: 0
