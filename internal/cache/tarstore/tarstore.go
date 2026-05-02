@@ -45,6 +45,16 @@ func New(root string) (*Store, error) {
 // Backend implements cache.LayerStore.
 func (s *Store) Backend() string { return "tar" }
 
+// NewWorkdir creates a fresh empty scratch directory under parent.
+func (s *Store) NewWorkdir(parent string) (string, error) {
+	return os.MkdirTemp(parent, "work-")
+}
+
+// RemoveWorkdir removes a directory created by NewWorkdir.
+func (s *Store) RemoveWorkdir(path string) error {
+	return os.RemoveAll(path)
+}
+
 func (s *Store) blobPath(d cache.Digest) string {
 	return filepath.Join(s.root, "blobs", "sha256", d.Hex()+".tar.zst")
 }

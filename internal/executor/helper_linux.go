@@ -33,19 +33,11 @@ func runHelper(args []string) error {
 	}
 	rootfs, userArgv := args[0], args[1:]
 
-	// 1. Make root mount private so propagation does not leak our setup
-	// back to the host or to peer mount namespaces.
-	if err := syscall.Mount("none", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
-		return fmt.Errorf("mount root private: %w", err)
-	}
+	// 1. Mount propagation is set to private by `unshare --propagation=private`
+	// before we are reached. We do not self-bind rootfs because we use
+	// chroot (not pivot_root), which has no such requirement.
 
-	// 2. Bind-mount rootfs onto itself; pivot_root requires the new root to
-	// be a mountpoint distinct from its parent.
-	if err := syscall.Mount(rootfs, rootfs, "bind", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
-		return fmt.Errorf("bind rootfs: %w", err)
-	}
-
-	// 3. Mount kernel filesystems inside the rootfs.
+	// 2. Mount kernel filesystems inside the rootfs.
 	if err := setupRootfsMounts(rootfs); err != nil {
 		return err
 	}
@@ -79,37 +71,50 @@ func runHelper(args []string) error {
 	return nil
 }
 
-// setupRootfsMounts creates and populates /proc, /sys, and /dev under
-// rootfs. Anything we cannot mount is reported but does not abort: a build
-// step that does not need /sys (for example) will still succeed.
+// setupRootfsMounts populates /proc, /sys, and /dev under rootfs by
+// bind-mounting the namespace's own /proc (already mounted by unshare
+// --mount-proc) plus the host's /sys and /dev. Bind-mounting works inside
+// our user namespace because the source mounts already exist; mounting a
+// fresh proc/sysfs from within an unprivileged userns is not permitted by
+// every kernel and is unnecessary when the source is already accessible.
 func setupRootfsMounts(rootfs string) error {
-	// /proc — required by every dpkg postinst, apt, and most modules.
 	procDir := filepath.Join(rootfs, "proc")
 	if err := os.MkdirAll(procDir, 0o755); err != nil {
 		return err
 	}
-	if err := syscall.Mount("proc", procDir, "proc", 0, ""); err != nil {
-		return fmt.Errorf("mount proc: %w", err)
+	// `unshare --mount-proc` already mounted procfs at /proc inside our
+	// mount namespace; bind-mount it into rootfs/proc. Use a non-recursive
+	// bind so we do not pull in the parent's /proc/sys submount.
+	if err := syscall.Mount("/proc", procDir, "", syscall.MS_BIND, ""); err != nil {
+		return fmt.Errorf("bind /proc: %w", err)
 	}
 
-	// /sys — best effort; some apt postinst scripts read /sys/firmware.
 	sysDir := filepath.Join(rootfs, "sys")
-	_ = os.MkdirAll(sysDir, 0o755)
-	if err := syscall.Mount("sysfs", sysDir, "sysfs", 0, ""); err != nil {
-		// Single-uid userns sometimes refuses sysfs; bind-mount host /sys
-		// read-only as a fallback so well-known paths still resolve.
-		_ = syscall.Mount("/sys", sysDir, "bind", syscall.MS_BIND|syscall.MS_REC|syscall.MS_RDONLY, "")
+	if err := os.MkdirAll(sysDir, 0o755); err != nil {
+		return err
 	}
+	// /sys is best-effort: some sandboxes do not expose it. We carry on if
+	// the bind fails.
+	_ = syscall.Mount("/sys", sysDir, "bind", syscall.MS_BIND|syscall.MS_REC, "")
 
-	// /dev — bind-mount the host's /dev tree. Single-uid namespaces cannot
-	// mknod, so a fresh tmpfs would not expose /dev/null etc. Bind-mount is
-	// the simplest correct path and matches what bubblewrap does.
 	devDir := filepath.Join(rootfs, "dev")
 	if err := os.MkdirAll(devDir, 0o755); err != nil {
 		return err
 	}
 	if err := syscall.Mount("/dev", devDir, "bind", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
 		return fmt.Errorf("bind /dev: %w", err)
+	}
+
+	// /tmp — fresh tmpfs with proper 1777 mode. The OCI base ships /tmp
+	// as a plain mode-0775 directory, which apt's _apt user cannot write
+	// to; mounting a fresh tmpfs solves that and gives every step a clean
+	// /tmp without leaking files into committed layers.
+	tmpDir := filepath.Join(rootfs, "tmp")
+	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+		return err
+	}
+	if err := syscall.Mount("tmpfs", tmpDir, "tmpfs", 0, "mode=1777"); err != nil {
+		return fmt.Errorf("mount /tmp: %w", err)
 	}
 
 	return nil

@@ -14,6 +14,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 
 	"atomos/internal/modulekit"
 )
@@ -67,10 +69,19 @@ func (e *Executor) Run(argv []string, opts modulekit.RunOptions) error {
 }
 
 // RunFakeroot implements modulekit.Executor by prepending "fakeroot --" to
-// argv. fakeroot must already be installed inside the rootfs (kernel-install
-// includes it in its default package set).
+// argv when fakeroot is available inside the chroot. When it is not yet
+// installed (typical during the very first kernel-install step), the call
+// falls back to plain Run; this is safe because the namespace already
+// carries a multi-uid mapping that lets dpkg postinst chowns succeed.
 func (e *Executor) RunFakeroot(argv []string, opts modulekit.RunOptions) error {
-	return e.run(context.Background(), argv, opts, true)
+	useFakeroot := false
+	for _, p := range []string{"usr/bin/fakeroot", "usr/sbin/fakeroot"} {
+		if _, err := os.Stat(filepath.Join(e.rootfs, p)); err == nil {
+			useFakeroot = true
+			break
+		}
+	}
+	return e.run(context.Background(), argv, opts, useFakeroot)
 }
 
 func (e *Executor) run(ctx context.Context, argv []string, opts modulekit.RunOptions, fakeroot bool) error {

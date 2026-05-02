@@ -65,10 +65,14 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 	opts.Log.Info("cache opened", "dir", cacheDir, "backend", store.Backend())
 
 	// Bootstrap layer 0.
-	bootDir := filepath.Join(cacheDir, "bootstrap", strings.ReplaceAll(pinned, ":", "_"))
+	bootRoot := filepath.Join(cacheDir, "bootstrap")
+	if err := os.MkdirAll(bootRoot, 0o755); err != nil {
+		return nil, nil, err
+	}
+	bootDir := filepath.Join(bootRoot, strings.ReplaceAll(pinned, ":", "_"))
 	if _, err := os.Stat(bootDir); err != nil {
 		opts.Log.Info("pulling bootstrap image", "image", pinned)
-		tmp, err := os.MkdirTemp(filepath.Join(cacheDir, "bootstrap"), "tmp-*")
+		tmp, err := os.MkdirTemp(bootRoot, "tmp-*")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -92,7 +96,11 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 	}
 
 	// Run.
-	workdir, err := os.MkdirTemp(cacheDir, "work-*")
+	workParent := filepath.Join(cacheDir, "scratch")
+	if err := os.MkdirAll(workParent, 0o755); err != nil {
+		return nil, nil, err
+	}
+	workdir, err := store.NewWorkdir(workParent)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -153,7 +161,7 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 
 	// Best-effort cleanup of the working directory; layers are in the
 	// cache, the EFI is in artifacts, scratch is no longer needed.
-	_ = os.RemoveAll(workdir)
+	_ = store.RemoveWorkdir(workdir)
 
 	return mfst, counters, nil
 }

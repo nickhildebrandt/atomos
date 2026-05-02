@@ -62,6 +62,38 @@ func New(root string) (*Store, error) {
 // Backend implements cache.LayerStore.
 func (s *Store) Backend() string { return "btrfs" }
 
+// NewWorkdir creates a fresh btrfs subvolume under parent. The path is
+// generated from a millisecond timestamp + a small counter; collisions are
+// resolved by retrying.
+func (s *Store) NewWorkdir(parent string) (string, error) {
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return "", err
+	}
+	for i := 0; i < 16; i++ {
+		name := fmt.Sprintf("work-%d-%d", time.Now().UnixNano(), i)
+		path := filepath.Join(parent, name)
+		if _, err := os.Stat(path); err == nil {
+			continue
+		}
+		if err := runBtrfs("subvolume", "create", path); err != nil {
+			return "", err
+		}
+		return path, nil
+	}
+	return "", fmt.Errorf("btrfsstore: could not allocate workdir under %s", parent)
+}
+
+// RemoveWorkdir deletes a subvolume created by NewWorkdir.
+func (s *Store) RemoveWorkdir(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		return nil
+	}
+	// Some module steps may have created their own nested subvolumes (none
+	// today, but be defensive). `btrfs subvolume delete -R` recursively
+	// deletes nested subvolumes too.
+	return runBtrfs("subvolume", "delete", "-R", path)
+}
+
 func (s *Store) subvolPath(d cache.Digest) string {
 	return filepath.Join(s.root, "subvols", d.Hex())
 }
@@ -70,24 +102,41 @@ func (s *Store) manifestPath(d cache.Digest) string {
 	return filepath.Join(s.root, "manifests", d.Hex()+".json")
 }
 
-// Has reports subvolume existence.
+// Has reports whether the layer is fully present. Both the subvolume and
+// the JSON manifest must exist; orphan subvols (left behind by interrupted
+// commits or out-of-band cleanup that removed the manifest) are treated
+// as misses so the runner re-creates a clean layer.
 func (s *Store) Has(key cache.Digest) (bool, error) {
-	if _, err := os.Stat(s.subvolPath(key)); err == nil {
-		return true, nil
-	} else if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	} else {
+	if _, err := os.Stat(s.subvolPath(key)); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
 		return false, err
 	}
+	if _, err := os.Stat(s.manifestPath(key)); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 // Commit takes a read-only snapshot of workdir under the layer's subvolume
-// path, then writes a JSON manifest noting the parent pointer.
+// path, then writes a JSON manifest noting the parent pointer. If a
+// previous orphan subvolume exists at the target path (e.g. from a
+// previous run that crashed before writing the manifest), commit fails
+// loudly so the operator can clean up rather than silently shadowing it.
 func (s *Store) Commit(parent, key cache.Digest, workdir string, meta cache.LayerMeta) error {
 	meta.Parent = parent
 	dst := s.subvolPath(key)
 	if _, err := os.Stat(dst); err == nil {
-		return fmt.Errorf("btrfsstore: layer %s already exists", key)
+		// An orphan subvol is here. Commit refuses to overwrite it because
+		// we cannot reliably delete it without ns privileges; tell the user.
+		if _, err := os.Stat(s.manifestPath(key)); err == nil {
+			return fmt.Errorf("btrfsstore: layer %s already exists", key)
+		}
+		return fmt.Errorf("btrfsstore: orphan subvolume at %s — delete manually (sudo btrfs subvolume delete -R %s)", dst, dst)
 	}
 	if err := runBtrfs("subvolume", "snapshot", "-r", workdir, dst); err != nil {
 		return err
@@ -103,16 +152,22 @@ func (s *Store) Commit(parent, key cache.Digest, workdir string, meta cache.Laye
 }
 
 // Restore creates a writable snapshot of the cached subvolume at dst.
-// dst must NOT already exist as a directory; btrfs creates it.
+// If dst already exists (as a subvolume or directory) it is removed first
+// so the snapshot can recreate it; we use `btrfs subvolume delete` for
+// subvolumes (necessary when the contents include non-host-owned uids).
 func (s *Store) Restore(key cache.Digest, dst string) error {
 	if exists, err := s.Has(key); err != nil {
 		return err
 	} else if !exists {
 		return cache.ErrNotFound
 	}
-	// btrfs snapshot will refuse if dst already exists; remove first.
-	if err := os.RemoveAll(dst); err != nil {
-		return err
+	if _, err := os.Stat(dst); err == nil {
+		// Try as subvolume first (the typical case); fall back to RemoveAll.
+		if delErr := runBtrfs("subvolume", "delete", "-R", dst); delErr != nil {
+			if rmErr := os.RemoveAll(dst); rmErr != nil {
+				return fmt.Errorf("btrfsstore: remove %s: %v / %v", dst, delErr, rmErr)
+			}
+		}
 	}
 	return runBtrfs("subvolume", "snapshot", s.subvolPath(key), dst)
 }

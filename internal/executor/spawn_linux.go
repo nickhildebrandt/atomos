@@ -3,52 +3,63 @@
 package executor
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
+	"strconv"
 	"strings"
-	"syscall"
 
 	"atomos/internal/modulekit"
 )
 
-// spawn runs argv inside the chroot at e.rootfs, setting up the user
-// namespace and mount tree via a re-exec into HelperSentinel.
+// spawn runs argv inside the chroot at e.rootfs by:
 //
-// The atomos binary is re-execed with arguments:
+//  1. invoking util-linux `unshare --user --mount --pid --uts --ipc
+//     --map-auto --kill-child --fork` to enter a new set of namespaces
+//     with multi-uid mapping derived from /etc/subuid;
+//  2. re-execing the atomos binary inside that namespace with our
+//     HelperSentinel sentinel;
+//  3. having the helper set up bind-mounts in the rootfs and chroot before
+//     exec'ing the user's argv.
 //
-//	HelperSentinel <rootfs> <argv...>
-//
-// main.go intercepts that sentinel and runs RunNamespaceHelper before any
-// cobra wiring, so the helper code path does not depend on cobra or any
-// other userspace state.
+// Multi-uid mapping eliminates the chicken-and-egg problem of installing
+// fakeroot before any apt postinst can chown to non-root: every host
+// subuid in /etc/subuid is mapped into the namespace so dpkg's chown to
+// _apt:_apt etc. just works.
 func (e *Executor) spawn(ctx context.Context, argv []string, opts modulekit.RunOptions) error {
 	self, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("executor: locate self: %w", err)
 	}
 
-	helperArgs := append([]string{HelperSentinel, e.rootfs}, argv...)
-	cmd := exec.CommandContext(ctx, self, helperArgs...)
-
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Cloneflags: syscall.CLONE_NEWUSER |
-			syscall.CLONE_NEWNS |
-			syscall.CLONE_NEWPID |
-			syscall.CLONE_NEWUTS |
-			syscall.CLONE_NEWIPC,
-		UidMappings: []syscall.SysProcIDMap{
-			{ContainerID: 0, HostID: os.Getuid(), Size: 1},
-		},
-		GidMappings: []syscall.SysProcIDMap{
-			{ContainerID: 0, HostID: os.Getgid(), Size: 1},
-		},
-		GidMappingsEnableSetgroups: false,
+	// Build the unshare invocation. We always map host uid → root inside
+	// the namespace; if /etc/subuid carries a sub-range for this user we
+	// additionally map it as inner uids 1..N so dpkg postinst chowns to
+	// non-root succeed without fakeroot.
+	unshareArgs := []string{
+		"--user", "--mount", "--pid", "--uts", "--ipc",
+		"--map-root-user", "--kill-child", "--fork",
+		"--propagation=private",
+		"--mount-proc",
 	}
+	if subUID, subGID, ok := readSubID(); ok {
+		unshareArgs = append(unshareArgs,
+			"--map-users=1:"+strconv.FormatUint(uint64(subUID.Start), 10)+
+				":"+strconv.FormatUint(uint64(subUID.Count), 10),
+			"--map-groups=1:"+strconv.FormatUint(uint64(subGID.Start), 10)+
+				":"+strconv.FormatUint(uint64(subGID.Count), 10),
+		)
+	}
+	unshareArgs = append(unshareArgs, "--", self)
+	unshareArgs = append(unshareArgs, HelperSentinel, e.rootfs)
+	unshareArgs = append(unshareArgs, argv...)
 
+	cmd := exec.CommandContext(ctx, "unshare", unshareArgs...)
 	cmd.Env = optsEnv(opts)
 	cmd.Stdin = opts.Stdin
 	if e.stdout != nil {
@@ -86,6 +97,64 @@ func optsEnv(opts modulekit.RunOptions) []string {
 		out = append(out, k+"="+v)
 	}
 	return out
+}
+
+// subIDRange describes one /etc/subuid (or subgid) entry.
+type subIDRange struct {
+	Start uint32
+	Count uint32
+}
+
+// readSubID looks up the current user's /etc/subuid and /etc/subgid
+// entries. Returns ok=false if either file lacks an entry; callers fall
+// back to single-uid mapping which is also functional (just no chown to
+// non-zero uids inside the namespace).
+func readSubID() (subIDRange, subIDRange, bool) {
+	u, err := user.Current()
+	if err != nil {
+		return subIDRange{}, subIDRange{}, false
+	}
+	uid, err := readSubIDFile("/etc/subuid", u.Username, u.Uid)
+	if err != nil {
+		return subIDRange{}, subIDRange{}, false
+	}
+	gid, err := readSubIDFile("/etc/subgid", u.Username, u.Gid)
+	if err != nil {
+		return subIDRange{}, subIDRange{}, false
+	}
+	return uid, gid, true
+}
+
+func readSubIDFile(path, username, idStr string) (subIDRange, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return subIDRange{}, err
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, ":")
+		if len(fields) != 3 {
+			continue
+		}
+		if fields[0] != username && fields[0] != idStr {
+			continue
+		}
+		start, err := strconv.ParseUint(fields[1], 10, 32)
+		if err != nil {
+			continue
+		}
+		count, err := strconv.ParseUint(fields[2], 10, 32)
+		if err != nil {
+			continue
+		}
+		return subIDRange{Start: uint32(start), Count: uint32(count)}, nil
+	}
+	return subIDRange{}, errors.New("no entry")
 }
 
 // streamLines is a small helper that wraps a writer to log each newline-

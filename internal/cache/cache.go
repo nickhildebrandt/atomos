@@ -64,7 +64,8 @@ type LayerStore interface {
 	// Has reports whether the layer with the given key already exists.
 	Has(key Digest) (bool, error)
 	// Restore populates dst with the rootfs of the layer at key. dst must
-	// be an empty directory. Each backend interprets "restore" differently:
+	// be a directory that NewWorkdir produced (or an empty directory for
+	// the tar backend). Each backend interprets "restore" differently:
 	// tarstore extracts a tarball, btrfsstore takes a CoW snapshot.
 	Restore(key Digest, dst string) error
 	// Commit captures the contents of workdir as the layer at key.
@@ -75,6 +76,16 @@ type LayerStore interface {
 	// Backend returns a short string identifier ("tar" or "btrfs") used for
 	// `atomos cache info` output.
 	Backend() string
+	// NewWorkdir creates a fresh scratch directory suitable as the target
+	// of Restore and Commit for this backend. The tar backend just makes a
+	// regular directory; the btrfs backend creates a fresh subvolume so it
+	// can later be snapshot-committed. The caller is responsible for
+	// removing the workdir via RemoveWorkdir when done.
+	NewWorkdir(parent string) (string, error)
+	// RemoveWorkdir cleans up a workdir created by NewWorkdir. Backends
+	// that allocate special objects (subvolumes) override the default
+	// recursive RemoveAll behaviour here.
+	RemoveWorkdir(path string) error
 }
 
 // LayerMeta is the per-layer metadata stored alongside the blob/subvol so a

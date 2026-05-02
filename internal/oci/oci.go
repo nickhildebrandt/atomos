@@ -130,6 +130,8 @@ func extractTar(r io.Reader, dst string) error {
 			if err := os.MkdirAll(target, os.FileMode(hdr.Mode)&os.ModePerm); err != nil {
 				return err
 			}
+			// Preserve setuid/setgid/sticky bits, which os.MkdirAll drops.
+			_ = syscallChmod(target, uint32(hdr.Mode)&07777)
 		case tar.TypeReg, tar.TypeRegA:
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
@@ -145,6 +147,7 @@ func extractTar(r io.Reader, dst string) error {
 			if err := f.Close(); err != nil {
 				return err
 			}
+			_ = syscallChmod(target, uint32(hdr.Mode)&07777)
 		case tar.TypeSymlink:
 			_ = os.MkdirAll(filepath.Dir(target), 0o755)
 			_ = os.Remove(target)
@@ -170,6 +173,13 @@ func extractTar(r io.Reader, dst string) error {
 			_ = os.Chtimes(target, time.Now(), hdr.ModTime)
 		}
 	}
+}
+
+// syscallChmod sets the full 12-bit Unix mode (perms + setuid/setgid/sticky)
+// on path. We cannot use os.Chmod because it strips the special bits when
+// converting through os.FileMode on some platforms.
+func syscallChmod(path string, mode uint32) error {
+	return chmodRaw(path, mode)
 }
 
 // EnsureExtractedAt is a tiny helper used by tests asserting Pull's effects.
