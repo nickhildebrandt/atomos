@@ -1,0 +1,7 @@
+/atomos
+/artifacts/
+/.cache/
+*.test
+*.out
+*.efi
+*.efi.sha256
