@@ -36,9 +36,10 @@ small project a third option:
 - **One Go binary, no host packages.** No `mmdebstrap`, no `systemd-nspawn`,
   no `cpio`, no `ukify`, no `objcopy`. The Debian rootfs comes from the
   official OCI image.
-- **Rootless builds.** A user namespace with a single-uid map plus `fakeroot`
-  inside the chroot — the same model `mmdebstrap --mode=unshare` uses. No
-  setuid helpers required on the host.
+- **Rootless builds.** A user namespace mapped via `unshare --map-root-user`
+  plus the user's `/etc/subuid` range so dpkg postinst chowns to non-root
+  succeed without `fakeroot` gymnastics. Same model as `mmdebstrap
+  --mode=unshare`, with the multi-uid mapping that mmdebstrap also uses.
 - **Docker-style caching.** Re-running after editing one step is fast.
   Failed builds resume from the last successful step.
 - **Custom modules in Go, not shell.** A module is a typed Go package that
@@ -167,6 +168,93 @@ The engine **refuses to build** if either required module is missing from
 `internal/modulekit` and registers itself; the build tag for first-party
 modules lives at `internal/modules/all`.
 
+## Testing
+
+The test suite has three layers, each addressing a different blast radius.
+
+### Unit tests (fast, run on every commit)
+
+```
+make test
+# or
+go test -short ./...
+```
+
+Every internal package has a `_test.go` file colocated with its code. Tests
+are written against the public interface of the package and use mocks
+(`internal/modulekit/mockctx` for the executor / rootfs / context surface)
+rather than spawning processes, so the suite finishes in well under a second.
+
+| Package | What its tests verify |
+|---|---|
+| `internal/config` | YAML parse + validation; required-modules enforcement (six dedicated tests for `kernel-install` + `hostname`); schema versioning; lockfile round-trip |
+| `internal/manifest` | Build manifest JSON round-trip |
+| `internal/oci` | Tar extractor (file + symlink + dir + traversal rejection); reference parsing |
+| `internal/cache` | `Digest` parse / format / equality |
+| `internal/cache/tarstore` | Layer commit, restore, garbage collection on real tmp dirs |
+| `internal/cache/btrfsstore` | Negative-path test for non-btrfs hosts; round-trip skipped when btrfs is unavailable |
+| `internal/modulekit` | Registry register/get/duplicates/sort; path-traversal-safe rootfs (write/read/symlink/chmod with negative tests for `..` escape and absolute paths) |
+| `internal/modulekit/helpers` | `Apt.Install`, `Apt.EnsureInstalled`, `Dpkg.Reconfigure`, `Files.WriteIfChanged`, `Files.EnsureLine` — argv assembly checked against a recording mock executor |
+| `internal/executor` | Argv assembly with and without the `fakeroot` prefix |
+| `internal/initramfs` | cpio newc round-trip; init symlink discovery (`/sbin/init`, `/lib/systemd/systemd`, error if neither, idempotent); zstd end-to-end |
+| `internal/uki` | PE32+ parse + section append against a hand-built fixture; rejection when the stub has no header padding; section name overflow; null-termination of textual sections; kernel-version discovery |
+| `internal/engine` | Cache key derivation (stable for canonical-equal `with`, changes on any input); planner chains parents correctly; rejection of unknown modules |
+| `internal/modules/*` | Each of the eight modules has its own test file covering `Validate`, `Run` (against mock executor), and idempotency where relevant |
+
+### QEMU boot smoke test (the load-bearing acceptance test)
+
+```
+make test-all
+# or, more focused:
+go test -tags=qemu -timeout=10m ./test/qemu/...
+```
+
+`test/qemu/boot_test.go` is the test that proves atomos actually produces a
+bootable image. It does the full thing end to end in a single Go test:
+
+1. Writes a small YAML config with `console=ttyS0` and
+   `systemd.unit=poweroff.target` in the kernel command line.
+2. Runs `engine.BuildAll` which pulls Debian from OCI, installs a kernel +
+   systemd + the UKI stub via `apt-get` inside a rootless namespace, and
+   assembles a `.efi`.
+3. Stages the EFI at `EFI/BOOT/BOOTX64.EFI` in a temporary directory.
+4. Launches `qemu-system-x86_64` with OVMF firmware and that directory
+   served as a virtual FAT32 volume (`-drive file=fat:rw:<dir>`); no real
+   FAT32 image is built — QEMU exposes the directory directly to UEFI.
+5. Captures the serial console and asserts that:
+   - `systemd[1]:` appears (the kernel handed off to userspace)
+   - `Hostname set to <minimal>` appears (the `hostname` module took effect)
+   - `Reached target poweroff.target` appears (clean shutdown)
+
+The test is gated by `//go:build qemu` so it never runs on hosts without
+QEMU. It also calls `t.Skip` if `qemu-system-x86_64` or OVMF firmware is
+not present, so a partial install does not turn into a hard failure.
+
+Typical timings on a developer laptop with KVM:
+
+- First run (cold cache, full OCI pull + apt install): ~30 seconds
+- Subsequent runs (cache hit): ~8 seconds
+
+### Coverage
+
+```
+make coverage
+# go test -short -count=1 -coverprofile=cover.out -covermode=atomic ./internal/...
+# prints summary
+```
+
+Pure-Go logic targets 100% line coverage. The executor and the btrfs cache
+driver are honest about their numbers: the executor's interesting behaviour
+is in the kernel (namespace + chroot + exec), and the btrfs driver shells
+out to `btrfs(8)`. Both are exercised end to end by the QEMU smoke test.
+
+### Test isolation
+
+Every test that touches the filesystem uses `t.TempDir()`. Cache state
+between tests is isolated via the same mechanism, except the QEMU smoke
+test which deliberately reuses `~/.cache/atomos` so the OCI image is not
+pulled on every invocation.
+
 ## Caching and reproducibility
 
 - Cache layout: `<cache-dir>/blobs/sha256/<digest>.tar.zst` (tar driver) or
@@ -192,9 +280,19 @@ modules lives at `internal/modules/all`.
 | btrfs filesystem under cache dir | optional | Enables the btrfs cache backend. Without it the tar backend is used automatically. |
 | btrfs kernel module loaded | optional | Same — only needed for btrfs backend. |
 
-There are **no required userspace packages** on the host. Everything atomos
-needs at build time — OCI client, cpio writer, zstd compressor, btrfs ioctls,
-PE writer, FAT32 image creation — is linked into the binary.
+**No required userspace packages** for plain `atomos build`. The OCI client,
+cpio writer, zstd compressor, and PE writer are all linked into the binary.
+
+`util-linux` provides `unshare(8)` and `newuidmap(1)` / `newgidmap(1)`, which
+the executor uses to set up the rootless namespace with a multi-uid mapping
+from `/etc/subuid`. These are present on every Debian/Ubuntu/Fedora install
+by default; if `/etc/subuid` is empty for your user, the executor falls back
+to single-uid mapping (which limits some Debian package installs that try to
+chown to non-root inside the chroot — `fakeroot` inside the rootfs can
+mediate, mirroring `mmdebstrap --mode=unshare`).
+
+The btrfs cache backend additionally requires the `btrfs(8)` userspace tool;
+without it the auto-selector falls back to the tar backend.
 
 ### To build `atomos` from source
 
@@ -209,8 +307,9 @@ PE writer, FAT32 image creation — is linked into the binary.
 | Requirement | Mandatory | Notes |
 |---|---|---|
 | `go` toolchain | yes | Same version as for build. |
-| `qemu-system-x86_64` | only for QEMU smoke test | The QEMU test calls `t.Skip()` if absent. Other tests run without it. |
-| `ovmf` package (UEFI firmware) | only for QEMU smoke test | Same — skipped if absent. Path is auto-discovered (`/usr/share/OVMF/OVMF_CODE.fd`). |
+| `qemu-system-x86_64` | only for QEMU smoke test | Built tag `qemu` gates `test/qemu/...`. The test calls `t.Skip()` if absent. Other tests run without it. |
+| `ovmf` package (UEFI firmware) | only for QEMU smoke test | Same — skipped if absent. Path is auto-discovered (`/usr/share/OVMF/OVMF_CODE_4M.fd` on Debian 13+, `/usr/share/OVMF/OVMF_CODE.fd` on older releases). |
+| KVM kernel module | recommended for QEMU smoke test | The test passes `accel=kvm:tcg`, so without `/dev/kvm` it falls back to TCG (still works, ~3× slower). |
 
 ### Inside the produced rootfs (installed automatically by `kernel-install`)
 
