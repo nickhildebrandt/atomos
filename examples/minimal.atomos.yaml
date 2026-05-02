@@ -15,7 +15,7 @@ output:
     compression: zstd
     level: 9
   uki:
-    cmdline: [rw, quiet, loglevel=3]
+    cmdline: [rw, console=ttyS0, console=tty0, systemd.unit=poweroff.target]
 
 steps:
   - id: kernel

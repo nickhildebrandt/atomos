@@ -3,6 +3,7 @@ module atomos
 go 1.25.7
 
 require (
+	github.com/cavaliergopher/cpio v1.0.1
 	github.com/google/go-containerregistry v0.21.5
 	github.com/klauspost/compress v1.18.5
 	github.com/spf13/cobra v1.10.2
@@ -11,7 +12,6 @@ require (
 )
 
 require (
-	github.com/cavaliergopher/cpio v1.0.1 // indirect
 	github.com/containerd/stargz-snapshotter/estargz v0.18.2 // indirect
 	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/docker/cli v29.4.0+incompatible // indirect

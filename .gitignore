@@ -1,7 +1,10 @@
 /atomos
 /artifacts/
 /.cache/
+**/.cache/
 *.test
 *.out
 *.efi
 *.efi.sha256
+/examples/atomos.lock
+/test/qemu/.cache/
