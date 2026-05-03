@@ -145,6 +145,8 @@ run is sub-second — every layer is a cache hit.
 | `atomos build <config.yaml> --plain` | Force the structured-log UI instead of the default spinner UI. |
 | `atomos build <config.yaml> -v / --verbose` | Stream every command's stdout/stderr to the console verbatim, prefixed by `[step-id]`. Implies `--plain` and `--log-level=debug`. |
 | `atomos validate <config.yaml>` | Validate config and every module's `with:` schema. No build, no network. |
+| `atomos test <config.yaml>` | Build a test variant (with the in-VM daemon injected), boot under QEMU, run every module's auto-derived assertions. Exit non-zero on any failure. See [docs/modules/](docs/modules/README.md) for what each module asserts. |
+| `atomos test <config.yaml> --skip <name>` | Exclude one or more test names. Repeatable. Unknown names are an error. |
 | `atomos cache prune` | Garbage-collect cached layers no longer reachable from any recent build manifest. |
 | `atomos cache info` | Print cache dir, selected backend (tar/btrfs), total size, layer count. |
 | `atomos version` | Print atomos version, Go runtime, selected cache backend. |
@@ -187,51 +189,27 @@ formula. A short summary:
 
 | Module | Auto | Purpose |
 |---|---|---|
-| `kernel-install` | yes | install kernel, systemd, UKI stub, microcode/firmware (auto-enables `contrib` + `non-free-firmware` apt components) |
-| `hostname` | yes | write `/etc/hostname` and `/etc/hosts` |
-| `timezone` | yes | set system timezone |
-| `keyboard` | yes | set keyboard layout (XKB) |
-| `locale` | yes | generate locales and set the default |
-| `apt-install` | no | install arbitrary `.deb` packages |
-| `file-copy` | no | copy host files into the rootfs |
-| `btrfs-mount` | no | add fstab entries for a labeled btrfs volume + subvolume binds |
-| `users` | no | manage groups, users, and the root password |
+| [`kernel-install`](docs/modules/kernel-install.md) | yes | install kernel, systemd, UKI stub, microcode/firmware |
+| [`hostname`](docs/modules/hostname.md) | yes | write `/etc/hostname` and `/etc/hosts` |
+| [`timezone`](docs/modules/timezone.md) | yes | set system timezone |
+| [`keyboard`](docs/modules/keyboard.md) | yes | set keyboard layout (XKB) |
+| [`locale`](docs/modules/locale.md) | yes | generate locales and set the default |
+| [`apt-install`](docs/modules/apt-install.md) | no | install arbitrary `.deb` packages |
+| [`file-copy`](docs/modules/file-copy.md) | no | copy host files into the rootfs |
+| [`btrfsmount`](docs/modules/btrfsmount.md) | no | mount a btrfs subvolume at boot |
+| [`users`](docs/modules/users.md) | no | manage groups, users, and the root password |
+| [`systemd-units`](docs/modules/systemd-units.md) | no | install / enable / disable / mask systemd units |
+| [`tests`](docs/modules/tests.md) | no | user-authored runtime assertions for `atomos test` |
 
 Modules in the **Auto** column are auto-injected by the engine if the user
 omits them, so a config with just `name:` still produces a working bootable
 image. The CLI logs a one-line summary of every default that was applied so
 you can see what fell back to which value.
 
-Adding a third-party module means writing a Go package that imports
-`internal/modulekit` and registers itself; the bundle that wires first-party
-modules into the binary lives at `internal/modules/all`.
-
-### `users` module
-
-Defines local groups, user accounts, and the root password. Users can be
-defined whether they exist yet or not — the module figures out whether to
-`useradd`, `usermod`, or do nothing. Passwords starting with `$<id>$...$...`
-are forwarded to `chpasswd -e` (already-hashed, /etc/shadow format);
-plaintext is hashed by `chpasswd` using the system's default scheme.
-
-```yaml
-- id: accounts
-  module: users
-  with:
-    groups:
-      - { name: developers }
-      - { name: video, gid: 44 }
-    users:
-      - name: alice
-        password: hunter2                    # plaintext, hashed by chpasswd
-        groups: [developers, sudo]
-        shell: /bin/zsh
-      - { name: bob }                        # no password set, supplementary groups only
-    rootPassword: $6$rounds=4096$saltsalt$xKW.IKSXr1jOkhAqj3SBIyGNJOf...
-```
-
-`root` is rejected from the `users:` list — set the root password via
-`rootPassword` instead.
+Each module's full schema, examples, and the auto-derived test
+endpoints it exposes are documented under [docs/modules/](docs/modules/README.md).
+Adding a third-party module is described in
+[docs/contributing-modules.md](docs/contributing-modules.md).
 
 ## Testing
 

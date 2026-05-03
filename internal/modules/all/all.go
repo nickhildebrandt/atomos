@@ -13,6 +13,7 @@ import (
 	_ "atomos/internal/modules/keyboard"
 	_ "atomos/internal/modules/locale"
 	_ "atomos/internal/modules/systemdunits"
+	_ "atomos/internal/modules/tests"
 	_ "atomos/internal/modules/timezone"
 	_ "atomos/internal/modules/users"
 )
