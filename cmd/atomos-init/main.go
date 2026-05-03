@@ -174,7 +174,7 @@ func mountInitFs() error {
 // usually built-in so we tolerate its absence.
 func loadModules() error {
 	for _, name := range []string{"loop", "squashfs", "overlay"} {
-		path, err := findModule(name)
+		path, err := findModule("/modules", name)
 		if err != nil {
 			if name == "loop" {
 				logf("loop module not in initramfs (built-in?), continuing")
@@ -191,15 +191,17 @@ func loadModules() error {
 
 // findModule returns the path to a kernel module file in /modules
 // regardless of compression suffix (kmod-decompress understands .ko,
-// .ko.zst, .ko.xz).
-func findModule(name string) (string, error) {
+// .ko.zst, .ko.xz). dir is the directory to look in — at runtime
+// always /modules (where the output stage stages them); the parameter
+// exists so unit tests can drive the lookup against a t.TempDir.
+func findModule(dir, name string) (string, error) {
 	for _, ext := range []string{".ko", ".ko.zst", ".ko.xz", ".ko.gz"} {
-		p := filepath.Join("/modules", name+ext)
+		p := filepath.Join(dir, name+ext)
 		if _, err := os.Stat(p); err == nil {
 			return p, nil
 		}
 	}
-	return "", fmt.Errorf("module %s not found in /modules", name)
+	return "", fmt.Errorf("module %s not found in %s", name, dir)
 }
 
 // MODULE_INIT_COMPRESSED_FILE is the third-arg flag for finit_module(2)
@@ -471,13 +473,20 @@ func panicOnFailure() bool {
 
 // cmdlineToken returns the value of `key<value>` on /proc/cmdline, or
 // def when the token is absent. Used by upperSizeFromCmdline and
-// panicOnFailure to share a tiny parser.
+// panicOnFailure to share a tiny parser. Read errors degrade to def
+// silently — at PID 1 we cannot do anything more useful.
 func cmdlineToken(key, def string) string {
 	data, err := os.ReadFile("/proc/cmdline")
 	if err != nil {
 		return def
 	}
-	for _, tok := range strings.Fields(string(data)) {
+	return parseCmdlineToken(string(data), key, def)
+}
+
+// parseCmdlineToken is the pure-function half of cmdlineToken,
+// extracted so unit tests can drive it without a real /proc/cmdline.
+func parseCmdlineToken(cmdline, key, def string) string {
+	for _, tok := range strings.Fields(cmdline) {
 		if strings.HasPrefix(tok, key) {
 			return strings.TrimPrefix(tok, key)
 		}

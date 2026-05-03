@@ -130,13 +130,10 @@ func TestValidate_RequiresOneArg(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestVersion_DefaultIsDev confirms the default value baked into the
-// binary when no -ldflags injection happened (e.g. `go install`
-// users). This catches the regression class where someone makes the
-// default empty and `--version` prints whitespace.
-func TestVersion_DefaultIsDev(t *testing.T) {
-	// `version` is overwritten at link time; in `go test` we see the
-	// source default. If someone changes the default to "" they
-	// break this test, which is the point.
-	require.NotEmpty(t, version, "the source-level version default must not be empty")
+// TestVersion_NotEmpty fences the `version` const so a future edit
+// that empties it (or leaves it as a placeholder template) breaks
+// this test — `--version` printing whitespace is a release-blocking
+// regression.
+func TestVersion_NotEmpty(t *testing.T) {
+	require.NotEmpty(t, version, "the version constant must not be empty")
 }

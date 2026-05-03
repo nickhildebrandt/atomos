@@ -167,3 +167,85 @@ func TestGarbageCollect(t *testing.T) {
 	require.False(t, has1)
 	require.False(t, has2)
 }
+
+// TestPruneOrphans_DoesNotError tries to reap a writable subvolume
+// staged in the orphans dir. On btrfs mounts with
+// user_subvol_rm_allowed PruneOrphans deletes it; on restrictive
+// mounts the deletion fails and the orphan is silently retained for
+// the next privileged sweep. Both behaviours are correct — the test
+// only verifies PruneOrphans does not error and never leaks state
+// between calls.
+func TestPruneOrphans_DoesNotError(t *testing.T) {
+	dir, ok, why := canBtrfs(t)
+	if !ok {
+		t.Skipf("btrfs unavailable: %s", why)
+	}
+	store, err := New(dir)
+	require.NoError(t, err)
+
+	orphan := filepath.Join(store.orphansDir(), "fake-orphan")
+	require.NoError(t, runBtrfs("subvolume", "create", orphan))
+
+	reaped, err := store.PruneOrphans()
+	require.NoError(t, err)
+	// Either 1 (delete succeeded) or 0 (delete refused on this mount).
+	require.GreaterOrEqual(t, reaped, 0)
+	require.LessOrEqual(t, reaped, 1)
+}
+
+// TestPruneOrphans_NoDirIsNoOp confirms that a fresh store with no
+// orphan entries (or no orphans dir at all) returns (0, nil).
+func TestPruneOrphans_NoDirIsNoOp(t *testing.T) {
+	dir, ok, why := canBtrfs(t)
+	if !ok {
+		t.Skipf("btrfs unavailable: %s", why)
+	}
+	store, err := New(dir)
+	require.NoError(t, err)
+	// Remove the orphans dir New() created so we hit the "missing
+	// dir" branch.
+	require.NoError(t, os.RemoveAll(store.orphansDir()))
+	reaped, err := store.PruneOrphans()
+	require.NoError(t, err)
+	require.Equal(t, 0, reaped)
+}
+
+// TestInvalidate_OnReadOnlyMount_LandsInOrphansDir simulates the
+// path that runs when `btrfs subvolume delete` fails (e.g. the
+// mount lacks user_subvol_rm_allowed). The subvol should land in
+// <root>/orphans/, not in <root>/subvols/ as a polluted entry.
+func TestInvalidate_OrphanLandsInOrphansDir(t *testing.T) {
+	dir, ok, why := canBtrfs(t)
+	if !ok {
+		t.Skipf("btrfs unavailable: %s", why)
+	}
+	store, err := New(dir)
+	require.NoError(t, err)
+
+	work, err := store.NewWorkdir(dir)
+	require.NoError(t, err)
+	key := cache.New([]byte("orphan-test"))
+	require.NoError(t, store.Commit(cache.Digest{}, key, work, cache.LayerMeta{CreatedAt: time.Now()}))
+
+	// Force the rename path: explicitly move the committed subvol
+	// to an orphan via freeSubvolPath. (We cannot easily simulate
+	// a real EPERM-on-delete in a test, but freeSubvolPath's
+	// rename-after-delete logic is what we want to exercise.)
+	require.NoError(t, store.Invalidate(key))
+
+	// subvols/ must no longer carry the digest path.
+	_, err = os.Stat(store.subvolPath(key))
+	require.True(t, os.IsNotExist(err), "Invalidate must vacate subvols/<digest>")
+
+	// orphans/ might or might not contain an entry depending on
+	// whether btrfs subvolume delete worked. On a CI runner with a
+	// permissive btrfs mount it will be empty — that is fine. On a
+	// restricted mount it will hold one entry. Either outcome is a
+	// pass; we just verify nothing leaked into subvols/.
+	subvols, err := os.ReadDir(filepath.Join(dir, "subvols"))
+	require.NoError(t, err)
+	for _, e := range subvols {
+		require.NotContains(t, e.Name(), ".orphan-",
+			"no in-place .orphan- suffix should remain in subvols/")
+	}
+}

@@ -3,35 +3,27 @@
 # This Makefile coordinates a three-step Go build that pure `go build`
 # cannot express on its own: cmd/atomos-init and cmd/atomos-testd are
 # compiled into static binaries, embedded into cmd/atomos via
-# //go:embed, and only then is cmd/atomos itself built. The version
-# string baked into the main binary is derived from the current git
-# state.
+# //go:embed, and only then is cmd/atomos itself built.
+#
+# The version string is a static const in cmd/atomos/root.go; bump it
+# manually for releases. No build-time injection.
 #
 # Run `make help` for a list of targets.
 
 GO         ?= go
 BIN        := atomos
 PKG        := ./...
-
-# VERSION resolves to the most informative git identifier available:
-# `git describe --always --dirty` produces the latest tag for tagged
-# builds, the short SHA for un-tagged dev builds, and appends `-dirty`
-# if the working tree has uncommitted changes. Fallback to `dev` when
-# git is unavailable (release tarballs, broken checkouts).
-VERSION    ?= $(shell git describe --always --dirty 2>/dev/null || echo dev)
-
-# LDFLAGS strips DWARF + symbol tables (-s -w) and injects the
-# version string into the main binary's `version` variable.
-LDFLAGS    := -s -w -X main.version=$(VERSION)
-
-# Static-binary ldflags for the embedded helpers. Without
-# `-extldflags "-static"` cgo-aware linking can pull in a dynamic
-# loader; we always want the helpers fully self-contained.
+PREFIX     ?= /usr/local
+DESTDIR    ?=
+NAME       := atomos
+LDFLAGS    := -s -w
 HELPER_LDFLAGS := -s -w -extldflags "-static"
 
-.PHONY: help build test test-unit test-qemu lint coverage example clean
+# `make tarball` writes here.
+TARBALL    := $(NAME).tar.gz
 
-# Default target: print the help banner.
+.PHONY: help build test test-unit test-qemu lint coverage example install uninstall tarball clean
+
 help: ## Show this help message
 	@echo 'atomos build targets:'
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -39,10 +31,9 @@ help: ## Show this help message
 
 build: internal/atomosinit/atomos-init.bin internal/atomostestd/atomos-testd.bin ## Build the atomos binary
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/atomos
-	@echo "built $(BIN) version=$(VERSION)"
 
-# Each helper is a separate cgo-disabled static binary. The dependency
-# rule re-builds the .bin only when its source files change.
+# Helpers are statically linked, cgo-disabled binaries; the .bin
+# rebuilds only when its source changes.
 internal/atomosinit/atomos-init.bin: $(shell find cmd/atomos-init -name '*.go' 2>/dev/null)
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(HELPER_LDFLAGS)' \
 		-o $@ ./cmd/atomos-init
@@ -72,8 +63,38 @@ coverage: ## Produce a coverage profile for ./internal/...
 example: build ## Build examples/minimal.atomos.yaml against the built binary
 	./$(BIN) build examples/minimal.atomos.yaml
 
-clean: ## Remove build outputs and coverage profiles
-	rm -f $(BIN) cover.out
+# `make install` is the recommended way to put atomos on a developer
+# machine. PREFIX defaults to /usr/local; DESTDIR is honoured for
+# packagers.
+install: build ## Install atomos + docs into $(DESTDIR)$(PREFIX) (default /usr/local)
+	install -D -m 0755 $(BIN)              $(DESTDIR)$(PREFIX)/bin/$(BIN)
+	install -D -m 0644 LICENSE             $(DESTDIR)$(PREFIX)/share/doc/$(NAME)/LICENSE
+	install -D -m 0644 README.md           $(DESTDIR)$(PREFIX)/share/doc/$(NAME)/README.md
+	install -D -m 0644 CONTRIBUTING.md     $(DESTDIR)$(PREFIX)/share/doc/$(NAME)/CONTRIBUTING.md
+	@echo "installed $(NAME) to $(DESTDIR)$(PREFIX)/bin/$(BIN)"
+
+# Mirror of install: same paths, removed.
+uninstall: ## Remove atomos + docs from $(DESTDIR)$(PREFIX)
+	rm -f  $(DESTDIR)$(PREFIX)/bin/$(BIN)
+	rm -rf $(DESTDIR)$(PREFIX)/share/doc/$(NAME)
+	@echo "uninstalled $(NAME)"
+
+# `make tarball` produces a Debian-style tarball whose paths are
+# relative to / so the operator can extract it directly:
+#
+#     sudo tar -C / -xzf atomos.tar.gz
+#
+# The contents land at /usr/local/bin/$(BIN), /usr/local/share/doc/$(NAME)/.
+# Other distros work identically because the layout is FHS-standard.
+tarball: build ## Build a redistributable tarball extractable over /
+	@rm -rf .pkg
+	$(MAKE) install DESTDIR=$(CURDIR)/.pkg PREFIX=/usr/local
+	tar -C .pkg -czf $(TARBALL) usr
+	@rm -rf .pkg
+	@echo "wrote $(TARBALL) — extract with: sudo tar -C / -xzf $(TARBALL)"
+
+clean: ## Remove build outputs, coverage profiles, tarball
+	rm -f $(BIN) cover.out $(TARBALL)
 	rm -f internal/atomosinit/atomos-init.bin
 	rm -f internal/atomostestd/atomos-testd.bin
-	rm -rf artifacts
+	rm -rf artifacts .pkg

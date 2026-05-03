@@ -299,11 +299,6 @@ top-level shape:
   (the auto-injector produces them for you when missing). The CLI
   prints a one-line summary of every default that was filled in.
 
-The historical foundation-design spec at
-[`docs/superpowers/specs/2026-05-02-atomos-foundation-design.md`](docs/superpowers/specs/2026-05-02-atomos-foundation-design.md)
-captures the original architecture; the per-module docs above are the
-authoritative current reference.
-
 ## Built-in modules
 
 | Module | Auto | Purpose |
@@ -481,46 +476,99 @@ configured `output.dir`.
 
 ## Dependencies
 
-### To run `atomos build` (after the binary is built)
+`atomos` checks for every required host command at the top of
+`atomos build` and refuses to start when one is missing, with an
+error listing the failures and the apt package that provides them
+on Debian. The tables below document the same set so you can
+provision a host before running the binary.
 
-| Requirement | Mandatory | Notes |
+### Host commands invoked at build time
+
+These are required for **every** build; `atomos build` exits with a
+preflight error when any of them is missing on `PATH`.
+
+| Command | Used by | Debian package |
 |---|---|---|
-| Linux kernel with `unprivileged_userns_clone=1` | **yes** | Default on Debian, Fedora, Arch. Ubuntu may need a sysctl flip. |
-| `mksquashfs` from `squashfs-tools` | **yes** | Builds the read-only rootfs image. Atomos has no pure-Go alternative. |
-| Internet (first build only) | **yes (once)** | To pull the Debian OCI image. Subsequent builds are offline. |
-| btrfs filesystem under cache dir | optional | Enables the btrfs cache backend. Without it the tar backend is used automatically. |
-| btrfs kernel module loaded | optional | Same — only needed for btrfs backend. |
+| `unshare` | rootless build sandbox (user/mount/pid namespaces) | `util-linux` (default) |
+| `newuidmap` | multi-uid mapping for dpkg postinst chowns | `uidmap` |
+| `newgidmap` | multi-gid mapping (companion to newuidmap) | `uidmap` |
+| `mksquashfs` | compress the rootfs into the read-only squashfs image | `squashfs-tools` |
 
-**No required userspace packages** for plain `atomos build`. The OCI client,
-cpio writer, zstd compressor, and PE writer are all linked into the binary.
+Install on Debian / Ubuntu in one shot:
 
-`util-linux` provides `unshare(8)` and `newuidmap(1)` / `newgidmap(1)`, which
-the executor uses to set up the rootless namespace with a multi-uid mapping
-from `/etc/subuid`. These are present on every Debian/Ubuntu/Fedora install
-by default; if `/etc/subuid` is empty for your user, the executor falls back
-to single-uid mapping (which limits some Debian package installs that try to
-chown to non-root inside the chroot — `fakeroot` inside the rootfs can
-mediate, mirroring `mmdebstrap --mode=unshare`).
+```sh
+sudo apt install util-linux uidmap squashfs-tools
+```
 
-The btrfs cache backend additionally requires the `btrfs(8)` userspace tool;
-without it the auto-selector falls back to the tar backend.
+### Host commands optionally invoked
 
-### To build `atomos` from source
+| Command | When | Debian package | Fallback |
+|---|---|---|---|
+| `btrfs` | only when the cache directory lives on btrfs | `btrfs-progs` | tar cache backend (transparent fallback) |
+| `qemu-system-x86_64` | only `atomos build --test` | `qemu-system-x86` | none — `--test` errors if missing |
+| OVMF firmware | only `atomos build --test` | `ovmf` | none — `--test` errors if missing |
+| KVM (`/dev/kvm`) | recommended for `--test`, optional otherwise | provided by `qemu-kvm` package | TCG software emulation (~3× slower) |
 
-| Requirement | Mandatory | Notes |
+### Linux kernel features
+
+| Feature | Mandatory | Notes |
 |---|---|---|
-| Go ≥ 1.25 | yes | The `go.mod` pins the toolchain. `make build` cross-compiles `cmd/atomos-init` and `cmd/atomos-testd` first (both with `CGO_ENABLED=0` for static linking) and embeds them into the main `atomos` binary via `//go:embed`. |
-| `make` | yes | Drives `make build`, `make test`, `make lint`. |
-| `git` | yes | Just to clone. |
+| `unprivileged_userns_clone=1` | **yes** | Default on Debian, Fedora, Arch; Ubuntu may need `sysctl kernel.unprivileged_userns_clone=1`. |
+| btrfs kernel module | optional | Only needed for the btrfs cache backend. |
 
-### To run the test suite
+### First build only
 
-| Requirement | Mandatory | Notes |
+The first build pulls the Debian rootfs from `index.docker.io` so an
+internet connection is required once. Subsequent builds reuse the
+local cache and run offline.
+
+### Development commands
+
+These are needed only when working on atomos itself (not when
+running the produced binary).
+
+| Command | Used by | Debian package |
 |---|---|---|
-| `go` toolchain | yes | Same version as for build. |
-| `qemu-system-x86_64` | only for QEMU smoke test | Built tag `qemu` gates `test/qemu/...`. The test calls `t.Skip()` if absent. Other tests run without it. |
-| `ovmf` package (UEFI firmware) | only for QEMU smoke test | Same — skipped if absent. Path is auto-discovered (`/usr/share/OVMF/OVMF_CODE_4M.fd` on Debian 13+, `/usr/share/OVMF/OVMF_CODE.fd` on older releases). |
-| KVM kernel module | recommended for QEMU smoke test | The test passes `accel=kvm:tcg`, so without `/dev/kvm` it falls back to TCG (still works, ~3× slower). |
+| `go` ≥ 1.25 | `make build`, `make test`, `make lint` | `golang-go` (or upstream tarball) |
+| `make` | drives every build target | `build-essential` |
+| `git` | clone the source | `git` |
+| `gofmt` (ships with Go) | formatting check in `make lint` | (with `golang-go`) |
+| `golangci-lint` (optional) | extra static checks via `make lint` | `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest` |
+| `qemu-system-x86_64` + `ovmf` | `make test-qemu` | `qemu-system-x86 ovmf` |
+
+Common workflow:
+
+```sh
+make build       # produce ./atomos with embedded helpers
+make test        # in-process unit suite (well under a second)
+make test-qemu   # full QEMU integration run (~20 s with cached layers)
+make lint        # go vet (+ golangci-lint if installed)
+make help        # list every target with a short description
+```
+
+### Installing
+
+`make install` puts the binary and docs in `$DESTDIR$PREFIX`
+(default `/usr/local`):
+
+```sh
+sudo make install                        # → /usr/local/bin/atomos
+sudo make install PREFIX=/usr            # → /usr/bin/atomos
+make install DESTDIR=/tmp/staging        # → /tmp/staging/usr/local/bin/atomos (for packaging)
+```
+
+`make tarball` produces a redistributable tarball whose paths are
+relative to `/`. Extract it directly over an FHS-compliant
+filesystem (Debian, Ubuntu, Fedora, Arch — anything with
+`/usr/local/bin`):
+
+```sh
+make tarball                             # writes ./atomos.tar.gz
+sudo tar -C / -xzf atomos.tar.gz         # installs into /usr/local
+```
+
+`make uninstall` (with the same `PREFIX` / `DESTDIR` you used to
+install) removes everything `make install` placed.
 
 ### Inside the produced rootfs (installed automatically by `kernel-install`)
 

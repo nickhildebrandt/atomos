@@ -44,6 +44,17 @@ var ErrNoBtrfsBinary = errors.New("btrfsstore: btrfs binary not found on PATH")
 
 // New verifies that root is on btrfs and that the userspace binary is
 // available, then prepares the store layout.
+//
+// The on-disk layout is:
+//
+//	<root>/subvols/<digest>      — committed read-only layer subvolume
+//	<root>/manifests/<digest>.json — sidecar parent + metadata
+//	<root>/orphans/<digest>-<nanos> — moved-aside subvolumes that
+//	                                   could not be deleted at the
+//	                                   moment they got in the way
+//	                                   (typical when the btrfs mount
+//	                                   lacks user_subvol_rm_allowed).
+//	                                   `atomos cache prune` reaps them.
 func New(root string) (*Store, error) {
 	if err := requireBtrfs(root); err != nil {
 		return nil, err
@@ -51,7 +62,7 @@ func New(root string) (*Store, error) {
 	if _, err := exec.LookPath("btrfs"); err != nil {
 		return nil, ErrNoBtrfsBinary
 	}
-	for _, sub := range []string{"subvols", "manifests"} {
+	for _, sub := range []string{"subvols", "manifests", "orphans"} {
 		if err := os.MkdirAll(filepath.Join(root, sub), 0o755); err != nil {
 			return nil, fmt.Errorf("btrfsstore: mkdir %s: %w", sub, err)
 		}
@@ -102,6 +113,82 @@ func (s *Store) manifestPath(d cache.Digest) string {
 	return filepath.Join(s.root, "manifests", d.Hex()+".json")
 }
 
+func (s *Store) orphansDir() string {
+	return filepath.Join(s.root, "orphans")
+}
+
+// freeSubvolPath makes path available so a subsequent snapshot can
+// land there. Strategy:
+//
+//  1. Try `btrfs subvolume delete -R path`. Works on most mounts.
+//  2. On EPERM (typical: mount lacks user_subvol_rm_allowed), move
+//     the subvol into <root>/orphans/<basename>-<nanos> so it is no
+//     longer in the way. Read-only snapshots cannot be renamed
+//     across directories on btrfs, so we flip the `ro` property to
+//     false first; the orphan is going to be deleted anyway, so
+//     making it writable is harmless.
+//
+// Missing path is a silent no-op so callers can call this
+// unconditionally before a snapshot. The orphan still occupies disk
+// space until `atomos cache prune` (or a privileged hand) reaps it
+// via PruneOrphans.
+func (s *Store) freeSubvolPath(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if err := runBtrfs("subvolume", "delete", "-R", path); err == nil {
+		return nil
+	}
+	// Make the subvol writable so the kernel allows a cross-dir
+	// rename. Errors here are non-fatal: an already-writable subvol
+	// (work-* dirs) returns no-op success, and a kernel that refuses
+	// the property change still lets us try the rename below.
+	_ = runBtrfs("property", "set", path, "ro", "false")
+
+	if err := os.MkdirAll(s.orphansDir(), 0o755); err != nil {
+		return fmt.Errorf("btrfsstore: prepare orphans dir: %w", err)
+	}
+	orphan := filepath.Join(s.orphansDir(),
+		fmt.Sprintf("%s-%d", filepath.Base(path), time.Now().UnixNano()))
+	if err := os.Rename(path, orphan); err != nil {
+		return fmt.Errorf("btrfsstore: free %s (rename to orphan): %w", path, err)
+	}
+	return nil
+}
+
+// PruneOrphans tries to delete every entry in <root>/orphans/. Each
+// deletion that fails is left in place; the function does not stop
+// at the first error. Returns the number of orphans successfully
+// reaped.
+//
+// Called by GarbageCollect (and therefore by `atomos cache prune`)
+// so a single command sweeps both unreachable layers and orphan
+// subvolumes. Running atomos under sudo, or remounting btrfs with
+// user_subvol_rm_allowed, lets this actually delete entries that
+// would otherwise need a privileged hand.
+func (s *Store) PruneOrphans() (int, error) {
+	dir := s.orphansDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	reaped := 0
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		if err := runBtrfs("subvolume", "delete", "-R", path); err != nil {
+			continue
+		}
+		reaped++
+	}
+	return reaped, nil
+}
+
 // Has reports whether the layer is fully present. Both the subvolume and
 // the JSON manifest must exist; orphan subvols (left behind by interrupted
 // commits or out-of-band cleanup that removed the manifest) are treated
@@ -122,22 +209,13 @@ func (s *Store) Has(key cache.Digest) (bool, error) {
 	return true, nil
 }
 
-// Commit takes a read-only snapshot of workdir under the layer's subvolume
-// path, then writes a JSON manifest noting the parent pointer.
-//
-// If a previous orphan subvolume (subvolume present, manifest missing —
-// usually from a run that was killed between snapshot and manifest write)
-// exists at the target path, Commit moves it aside as <path>.orphan-<nanos>
-// and proceeds. We mirror Restore's rename-fallback rather than failing
-// loudly because the orphan blocks every future commit at this key and
-// the user cannot delete it without root when the btrfs mount lacks
-// user_subvol_rm_allowed. Cleanup of `.orphan-*` directories is left to
-// `atomos cache prune` or a privileged `btrfs subvolume delete -R`.
-//
-// If a manifest *also* exists at the key, the layer is considered
-// already present and Commit returns an error — the engine should have
-// short-circuited via Has() before calling Commit, so reaching this
-// branch is a programmer error worth surfacing.
+// Commit takes a read-only snapshot of workdir under the layer's
+// subvolume path, then writes a JSON manifest noting the parent
+// pointer. An orphan at the target path (subvolume present, manifest
+// missing — typically from a run killed between snapshot and
+// manifest write) is moved aside via freeSubvolPath. If a manifest
+// exists too the engine should have short-circuited via Has(); the
+// returned error surfaces that programming mistake.
 func (s *Store) Commit(parent, key cache.Digest, workdir string, meta cache.LayerMeta) error {
 	meta.Parent = parent
 	dst := s.subvolPath(key)
@@ -145,12 +223,8 @@ func (s *Store) Commit(parent, key cache.Digest, workdir string, meta cache.Laye
 		if _, err := os.Stat(s.manifestPath(key)); err == nil {
 			return fmt.Errorf("btrfsstore: layer %s already exists", key)
 		}
-		// Orphan: move aside so the snapshot can land at dst.
-		if delErr := runBtrfs("subvolume", "delete", "-R", dst); delErr != nil {
-			orphan := fmt.Sprintf("%s.orphan-%d", dst, time.Now().UnixNano())
-			if rnErr := os.Rename(dst, orphan); rnErr != nil {
-				return fmt.Errorf("btrfsstore: free orphan %s: %v / %v", dst, delErr, rnErr)
-			}
+		if err := s.freeSubvolPath(dst); err != nil {
+			return err
 		}
 	}
 	if err := runBtrfs("subvolume", "snapshot", "-r", workdir, dst); err != nil {
@@ -166,31 +240,17 @@ func (s *Store) Commit(parent, key cache.Digest, workdir string, meta cache.Laye
 	return enc.Encode(meta)
 }
 
-// Restore creates a writable snapshot of the cached subvolume at dst.
-// If dst already exists (as a subvolume or directory) it is removed first
-// so the snapshot can recreate it. We try `btrfs subvolume delete -R`
-// first; if the kernel refuses (typical when the mount lacks
-// user_subvol_rm_allowed), we rename the existing subvol out of the
-// way as `<dst>.orphan-<nanos>` and let it be reaped by the next
-// `atomos cache prune` (or a privileged `btrfs subvolume delete`).
-//
-// Renaming is necessary because plain os.RemoveAll cannot delete
-// files owned by sub-uids when atomos runs as the host user; the
-// rename frees the path so the snapshot can land where Restore
-// promised.
+// Restore creates a writable snapshot of the cached subvolume at
+// dst. Any existing subvol at dst is moved aside via freeSubvolPath
+// before the snapshot.
 func (s *Store) Restore(key cache.Digest, dst string) error {
 	if exists, err := s.Has(key); err != nil {
 		return err
 	} else if !exists {
 		return cache.ErrNotFound
 	}
-	if _, err := os.Stat(dst); err == nil {
-		if delErr := runBtrfs("subvolume", "delete", "-R", dst); delErr != nil {
-			orphan := fmt.Sprintf("%s.orphan-%d", dst, time.Now().UnixNano())
-			if rnErr := os.Rename(dst, orphan); rnErr != nil {
-				return fmt.Errorf("btrfsstore: free %s: %v / %v", dst, delErr, rnErr)
-			}
-		}
+	if err := s.freeSubvolPath(dst); err != nil {
+		return err
 	}
 	return runBtrfs("subvolume", "snapshot", s.subvolPath(key), dst)
 }
@@ -209,7 +269,8 @@ func (s *Store) LoadMeta(key cache.Digest) (cache.LayerMeta, error) {
 	return m, nil
 }
 
-// GarbageCollect removes any subvolume not reachable from keepRefs.
+// GarbageCollect removes any subvolume not reachable from keepRefs
+// and reaps any pending orphans.
 func (s *Store) GarbageCollect(keepRefs []cache.Digest) error {
 	reachable := make(map[cache.Digest]bool)
 	for _, k := range keepRefs {
@@ -230,8 +291,18 @@ func (s *Store) GarbageCollect(keepRefs []cache.Digest) error {
 		if reachable[d] {
 			continue
 		}
-		_ = runBtrfs("subvolume", "delete", s.subvolPath(d))
-		_ = os.Remove(s.manifestPath(d))
+		// Best-effort: a subvol that cannot be deleted (typically
+		// the user_subvol_rm_allowed case) becomes an orphan that
+		// the next prune will retry.
+		if err := s.freeSubvolPath(s.subvolPath(d)); err != nil {
+			return fmt.Errorf("btrfsstore: gc subvol %s: %w", d, err)
+		}
+		if err := os.Remove(s.manifestPath(d)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("btrfsstore: gc manifest %s: %w", d, err)
+		}
+	}
+	if _, err := s.PruneOrphans(); err != nil {
+		return fmt.Errorf("btrfsstore: prune orphans: %w", err)
 	}
 	return nil
 }
@@ -258,24 +329,14 @@ func (s *Store) Delete(key cache.Digest) error {
 	return nil
 }
 
-// Invalidate frees up the subvolume path so a subsequent Commit at the
-// same key can recreate it. It first tries `btrfs subvolume delete`; if
-// the kernel refuses (the typical reason is that the btrfs mount lacks
-// the `user_subvol_rm_allowed` option, so unprivileged users cannot
-// delete subvolumes even ones they own), it renames the existing subvol
-// out of the way as `<digest>.orphan-<nanos>`. The orphan still occupies
-// space but no longer blocks the commit, and a privileged `btrfs
-// subvolume delete` (or running atomos under sudo once) can sweep it
-// later. Missing entries are silently ignored.
+// Invalidate frees the subvolume path so a subsequent Commit at the
+// same key can recreate it, and removes the sidecar manifest.
+// Missing entries are silently ignored. Orphan subvolumes that
+// could not be deleted at this point land in the orphans dir and
+// are reaped by `atomos cache prune`.
 func (s *Store) Invalidate(key cache.Digest) error {
-	subvol := s.subvolPath(key)
-	if _, err := os.Stat(subvol); err == nil {
-		if delErr := runBtrfs("subvolume", "delete", "-R", subvol); delErr != nil {
-			orphan := fmt.Sprintf("%s.orphan-%d", subvol, time.Now().UnixNano())
-			if rnErr := os.Rename(subvol, orphan); rnErr != nil {
-				return fmt.Errorf("btrfsstore: invalidate subvol %s: %v / %v", key, delErr, rnErr)
-			}
-		}
+	if err := s.freeSubvolPath(s.subvolPath(key)); err != nil {
+		return fmt.Errorf("btrfsstore: invalidate subvol %s: %w", key, err)
 	}
 	if err := os.Remove(s.manifestPath(key)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("btrfsstore: invalidate manifest %s: %w", key, err)

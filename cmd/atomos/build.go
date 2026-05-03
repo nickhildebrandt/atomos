@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"atomos/internal/engine"
+	"atomos/internal/preflight"
 	"atomos/internal/testharness"
 	"atomos/internal/testrunner"
 
@@ -38,6 +39,12 @@ Use --test as a CI gate before shipping a production image.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			r, err := flags.Resolve()
 			if err != nil {
+				return err
+			}
+			// Fail loud and early if a host tool is missing. The
+			// alternative is a partial build that dies halfway
+			// through with a more confusing error.
+			if err := preflight.Check(preflight.BuildTools); err != nil {
 				return err
 			}
 			ctx, cancel := signal.NotifyContext(context.Background(),

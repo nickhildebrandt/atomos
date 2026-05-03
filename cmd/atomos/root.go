@@ -5,16 +5,11 @@ import (
 )
 
 // version is the build identifier shown by `atomos --version` and
-// `atomos version`. It is overridden at link time via
-//
-//	-ldflags '-X main.version=<git-rev>'
-//
-// (see the Makefile, which uses `git describe --always --dirty` so
-// release builds get the tag, dev builds get the short SHA, and a
-// dirty working tree is flagged with a `-dirty` suffix). The "dev"
-// fallback is what `go install` users see when they bypass the
-// Makefile.
-var version = "dev"
+// `atomos version`. It is bumped manually with each release; the
+// repo state is captured in git tags rather than baked into the
+// binary so that `go install` users see the same string as Makefile
+// builds.
+const version = "0.0.1"
 
 // Persistent flags on the root command. Subcommands read these
 // directly rather than receiving them as parameters.

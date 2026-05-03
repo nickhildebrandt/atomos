@@ -33,7 +33,7 @@ func (c *Config) applyStepDefaults() {
 		have[s.Module] = true
 	}
 
-	var prepend, append_ []Step
+	var prepend, postSteps []Step
 	var notes []string
 	note := func(s string) { notes = append(notes, s) }
 
@@ -49,7 +49,7 @@ func (c *Config) applyStepDefaults() {
 	}
 
 	if !have["timezone"] {
-		append_ = append(append_, Step{
+		postSteps = append(postSteps, Step{
 			ID:     "_default-timezone",
 			Module: "timezone",
 			With:   json.RawMessage(`{"timezone":"Etc/UTC"}`),
@@ -57,7 +57,7 @@ func (c *Config) applyStepDefaults() {
 		note("timezone: Etc/UTC")
 	}
 	if !have["keyboard"] {
-		append_ = append(append_, Step{
+		postSteps = append(postSteps, Step{
 			ID:     "_default-keyboard",
 			Module: "keyboard",
 			With:   json.RawMessage(`{"layout":"us","model":"pc105"}`),
@@ -65,7 +65,7 @@ func (c *Config) applyStepDefaults() {
 		note("keyboard: layout=us model=pc105")
 	}
 	if !have["locale"] {
-		append_ = append(append_, Step{
+		postSteps = append(postSteps, Step{
 			ID:     "_default-locale",
 			Module: "locale",
 			With:   json.RawMessage(`{"generate":["en_US.UTF-8 UTF-8"],"default":"en_US.UTF-8"}`),
@@ -74,7 +74,7 @@ func (c *Config) applyStepDefaults() {
 	}
 	if !have["hostname"] {
 		host := SanitizeHostname(c.Name)
-		append_ = append(append_, Step{
+		postSteps = append(postSteps, Step{
 			ID:     "_default-hostname",
 			Module: "hostname",
 			With:   json.RawMessage(fmt.Sprintf(`{"hostname":%q}`, host)),
@@ -83,13 +83,13 @@ func (c *Config) applyStepDefaults() {
 	}
 
 	c.appliedDefaults = notes
-	if len(prepend) == 0 && len(append_) == 0 {
+	if len(prepend) == 0 && len(postSteps) == 0 {
 		return
 	}
-	out := make([]Step, 0, len(prepend)+len(c.Steps)+len(append_))
+	out := make([]Step, 0, len(prepend)+len(c.Steps)+len(postSteps))
 	out = append(out, prepend...)
 	out = append(out, c.Steps...)
-	out = append(out, append_...)
+	out = append(out, postSteps...)
 	c.Steps = out
 }
 
