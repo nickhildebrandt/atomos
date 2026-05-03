@@ -137,7 +137,7 @@ func (Module) Tests(cfg modulekit.Config) []testkit.Test {
     if err != nil {
         // Defer host-side error to a test failure rather than a
         // panic during plan walk.
-        return []testkit.Test{failingTest{name: "motd:/etc/motd", err: err}}
+        return []testkit.Test{testkit.Failing("motd:/etc/motd", err)}
     }
     return []testkit.Test{
         testkit.File{
@@ -147,14 +147,6 @@ func (Module) Tests(cfg modulekit.Config) []testkit.Test {
         },
     }
 }
-
-type failingTest struct {
-    name string
-    err  error
-}
-
-func (f failingTest) Name() string                { return f.name }
-func (f failingTest) Run(testkit.Client) error    { return f.err }
 
 func init() { modulekit.Register(Module{}) }
 ```

@@ -213,10 +213,10 @@ func (Module) Tests(cfg modulekit.Config) []testkit.Test {
 		"ProtectHome=yes",
 	} {
 		if !strings.Contains(body, directive) {
-			out = append(out, failingTest{
-				name: "systemd-service:hardening/" + directive,
-				err:  fmt.Errorf("generated unit missing %q", directive),
-			})
+			out = append(out, testkit.Failing(
+				"systemd-service:hardening/"+directive,
+				fmt.Errorf("generated unit missing %q", directive),
+			))
 		}
 	}
 	return out
@@ -322,15 +322,5 @@ var hardeningDirectives = []string{
 	"MemoryDenyWriteExecute=yes",
 	"SystemCallArchitectures=native",
 }
-
-// failingTest is the deferred-failure shim used elsewhere; mirrored
-// here so this module has no test-time dependency on a sibling.
-type failingTest struct {
-	name string
-	err  error
-}
-
-func (f failingTest) Name() string             { return f.name }
-func (f failingTest) Run(testkit.Client) error { return f.err }
 
 func init() { modulekit.Register(Module{}) }

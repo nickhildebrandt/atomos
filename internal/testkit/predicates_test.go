@@ -217,3 +217,10 @@ func TestName_FromTestName(t *testing.T) {
 	require.Equal(t, "y", Link{TestName: "y"}.Name())
 	require.Equal(t, "z", Command{TestName: "z"}.Name())
 }
+
+func TestFailing(t *testing.T) {
+	want := errors.New("boom")
+	tt := Failing("mod:bad", want)
+	require.Equal(t, "mod:bad", tt.Name())
+	require.Same(t, want, tt.Run(nil))
+}

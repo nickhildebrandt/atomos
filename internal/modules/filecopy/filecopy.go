@@ -46,10 +46,6 @@ func (c *Config) Validate() error {
 		if e.Dst == "" {
 			return fmt.Errorf("file-copy: entries[%d].dst required", i)
 		}
-		if !filepath.IsAbs(e.Dst) && !startsWithSlash(e.Dst) {
-			// Relative dst is allowed; it is taken as relative to /.
-			continue
-		}
 	}
 	return nil
 }
@@ -133,13 +129,10 @@ func (Module) Tests(cfg modulekit.Config) []testkit.Test {
 		}
 		body, err := os.ReadFile(e.Src)
 		if err != nil {
-			// Defer the surfacing: emit a test that always fails
-			// with this error so the runner reports it cleanly
-			// instead of panicking during plan walk.
-			out = append(out, failingTest{
-				name: "file-copy:" + dst,
-				err:  fmt.Errorf("read source %s: %w", e.Src, err),
-			})
+			out = append(out, testkit.Failing(
+				"file-copy:"+dst,
+				fmt.Errorf("read source %s: %w", e.Src, err),
+			))
 			continue
 		}
 		mode := e.Mode
@@ -155,16 +148,5 @@ func (Module) Tests(cfg modulekit.Config) []testkit.Test {
 	}
 	return out
 }
-
-// failingTest is a small Test that just returns its stored error. Used
-// when Tests() needs to defer a host-side problem (unreadable source
-// file) into a test failure.
-type failingTest struct {
-	name string
-	err  error
-}
-
-func (f failingTest) Name() string             { return f.name }
-func (f failingTest) Run(testkit.Client) error { return f.err }
 
 func init() { modulekit.Register(Module{}) }

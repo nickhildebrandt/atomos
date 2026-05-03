@@ -131,21 +131,17 @@ func (Module) Tests(cfg modulekit.Config) []testkit.Test {
 	c := cfg.(*Config)
 	body := generateTimerBody(c)
 	out := []testkit.Test{}
-	if c.OnCalendar != "" {
-		if !strings.Contains(body, "OnCalendar="+c.OnCalendar) {
-			out = append(out, failingTest{
-				name: "systemd-timer:onCalendar",
-				err:  fmt.Errorf("generated body missing OnCalendar=%s", c.OnCalendar),
-			})
-		}
+	if c.OnCalendar != "" && !strings.Contains(body, "OnCalendar="+c.OnCalendar) {
+		out = append(out, testkit.Failing(
+			"systemd-timer:onCalendar",
+			fmt.Errorf("generated body missing OnCalendar=%s", c.OnCalendar),
+		))
 	}
-	if c.OnBootSec != "" {
-		if !strings.Contains(body, "OnBootSec="+c.OnBootSec) {
-			out = append(out, failingTest{
-				name: "systemd-timer:onBootSec",
-				err:  fmt.Errorf("generated body missing OnBootSec=%s", c.OnBootSec),
-			})
-		}
+	if c.OnBootSec != "" && !strings.Contains(body, "OnBootSec="+c.OnBootSec) {
+		out = append(out, testkit.Failing(
+			"systemd-timer:onBootSec",
+			fmt.Errorf("generated body missing OnBootSec=%s", c.OnBootSec),
+		))
 	}
 	return out
 }
@@ -186,13 +182,5 @@ func generateTimerBody(c *Config) string {
 	}
 	return b.String()
 }
-
-type failingTest struct {
-	name string
-	err  error
-}
-
-func (f failingTest) Name() string             { return f.name }
-func (f failingTest) Run(testkit.Client) error { return f.err }
 
 func init() { modulekit.Register(Module{}) }

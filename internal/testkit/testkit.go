@@ -68,3 +68,19 @@ type Test interface {
 	// error describes what differed from the expectation.
 	Run(c Client) error
 }
+
+// Failing returns a Test whose Run always returns err. Modules use this
+// to defer host-side problems detected at plan time (e.g. an unreadable
+// source file referenced by file-copy) into a clean test failure at
+// run time, instead of panicking during plan walk.
+func Failing(name string, err error) Test {
+	return failingTest{name: name, err: err}
+}
+
+type failingTest struct {
+	name string
+	err  error
+}
+
+func (f failingTest) Name() string     { return f.name }
+func (f failingTest) Run(Client) error { return f.err }

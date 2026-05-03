@@ -233,12 +233,7 @@ func (Module) Tests(cfg modulekit.Config) []testkit.Test {
 	for _, u := range c.Units {
 		body, err := unitBody(u, nil)
 		if err != nil {
-			// Defer to a test failure rather than panicking during
-			// plan walk; matches file-copy's behaviour.
-			out = append(out, failingTest{
-				name: "systemd-units:file/" + u.Name,
-				err:  err,
-			})
+			out = append(out, testkit.Failing("systemd-units:file/"+u.Name, err))
 		} else {
 			out = append(out, testkit.File{
 				TestName: "systemd-units:file/" + u.Name,
@@ -274,16 +269,5 @@ func isEnabledTest(testName, unit, want string) testkit.Test {
 		StdoutEquals: want,
 	}
 }
-
-// failingTest is the same defer-failure shim file-copy uses. Inlined
-// here so the systemd-units module has no test-time dependency on
-// another module.
-type failingTest struct {
-	name string
-	err  error
-}
-
-func (f failingTest) Name() string             { return f.name }
-func (f failingTest) Run(testkit.Client) error { return f.err }
 
 func init() { modulekit.Register(Module{}) }
