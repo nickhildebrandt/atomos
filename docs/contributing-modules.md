@@ -233,6 +233,111 @@ shell wrapper or hand-written assertion needed.
   `AuxInputs` recording their hashes), but must never write outside
   the rootfs.
 
+## Writing tests for a module
+
+Atomos has one test pipeline. `atomos build --test` and the project's
+own QEMU smoke test (`test/qemu/combined_test.go`) both call
+`internal/testharness.Run`, which goes through `engine.BuildAll` and
+then iterates every module's `TestProducer.Tests(cfg)` via
+`internal/testrunner`. There is no separate "internal" test framework
+to keep in sync — the assertions you write in `Tests()` are exactly
+what users see when they invoke `--test` against their YAML. This
+section is about how to write GOOD assertions there.
+
+### The principle: validate the desired state, not the mechanic
+
+The module's `Run` writes a config file, sets a symlink, runs an apt
+command. Those are mechanics — what the module *does*. The test
+should confirm the system is in the state the user asked for, not
+that the mechanic ran. A module is only valuable if the system
+actually behaves the way the YAML described.
+
+A test that reads back the file the module just wrote is a tautology:
+the file says what the module wrote because the module wrote it.
+Useful as a sanity check, not sufficient as a guarantee.
+
+The reachable assertion levels, in order from weakest to strongest:
+
+| Level | What it proves | Example |
+|---|---|---|
+| 1. File exists / contains string | The mechanic ran | `/etc/hostname` equals `alpha\n` |
+| 2. System reflects the change in its own state DB | The OS picked it up | `getent passwd alpha` lists the user |
+| 3. A program that uses the setting reports it correctly | The setting is actually in effect | `bash -lc 'echo $LANG'` returns `de_DE.UTF-8` |
+| 4. A program that depends on the setting BEHAVES correctly | The whole stack works | `curl http://localhost/` returns the deployed page |
+
+Aim for the highest level you can reach soundly. Cover lower levels
+too where they catch a different failure mode (e.g. file-content
+checks reveal renderer bugs that level-2+ checks would not).
+
+### Examples from the built-in modules
+
+- **`hostname`** writes `/etc/hostname` (level 1) and asserts
+  `127.0.1.1 <name>` is in `/etc/hosts` (level 1). It also runs the
+  live `hostname` command (level 3) so a typo anywhere in the
+  pipeline that prevents systemd from picking up the hostname is
+  caught.
+- **`locale`** writes `/etc/default/locale` (level 1) and runs
+  `bash -lc 'echo $LANG'` (level 3). The level-3 check is the one
+  that exposed the original "is locale really configured?" question
+  early in the project — the file alone would have lied.
+- **`apt-install`** runs `dpkg -s <pkg>` (level 2). The package
+  database IS dpkg's source of truth, and querying it reveals
+  download/install failures that a presence check on `/var/lib/dpkg`
+  would miss.
+- **`users`** queries `getent passwd` and `getent shadow` (level 2);
+  it does NOT spawn `su` or attempt a login (level 3) because that
+  needs a tty and would slow every test run.
+- **`timezone`** writes `/etc/timezone` and `/etc/localtime` (level 1
+  + level 1). It does NOT auto-assert on `date +%Z` (level 3) because
+  the expected abbreviation is config-specific (CET/CEST for Berlin,
+  EST/EDT for New_York, single letters for some). The reasoning is
+  in the module's `Tests()` source.
+- **`keyboard`** asserts the XKB fields are written to
+  `/etc/default/keyboard` (level 1) and that `keyboard-setup.service`
+  did not end in a failed state (level 2-ish, via systemctl). A real
+  level-3 check would need an X server in the test image, which is
+  not in scope.
+- **`systemd-units`** asserts the installed unit file's content
+  (level 1) and `systemctl is-enabled` (level 2). The runner does
+  NOT assert `is-active` because a unit installed with `enable: true`
+  may legitimately wait for a target it doesn't reach during the
+  test boot. Add a manual `module: tests` step when "must be
+  running" is the actual intent.
+
+### When a level-1 file check is the right answer
+
+Three cases:
+
+1. **The file IS the canonical state.** `/etc/timezone` is read by
+   tools that don't go through any abstraction — querying its content
+   is querying the timezone setting.
+2. **The level-3 check would need infrastructure the test image
+   does not have.** Examples: a DBus-only query (`localectl`,
+   `timedatectl`) needing `dbus-broker`; a graphical setting needing
+   a display server. Document the omission in the module's `Tests()`
+   source so the next maintainer knows it was deliberate.
+3. **The setting only takes effect after a reboot or specific
+   trigger that the test boot does not exercise.** Same: assert what
+   you can; document what you can't.
+
+### Multiple assertions per module are encouraged
+
+A `Tests()` returning five small predicates is more useful than one
+returning a single mega-check. Each one has a stable name and
+appears as its own subtest, so a regression points directly at the
+broken facet. Look at `internal/modules/hostname/hostname.go` —
+four assertions cover the file, both `/etc/hosts` lines, and the
+live `hostname` command. A failure in any one localises the bug
+immediately.
+
+### The manual escape hatch
+
+When the assertion is image-specific and not derivable from any
+module's config (e.g., "the deployed nginx serves the right page"),
+that goes in a `module: tests` step in the user's YAML — see
+[modules/tests.md](modules/tests.md). The `tests` module is for the
+exotic 1%; everything else belongs in a built-in module's `Tests()`.
+
 ## CLI surface: build vs build --test
 
 There is exactly one command that builds an image: `atomos build`. A

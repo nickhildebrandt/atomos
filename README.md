@@ -245,7 +245,7 @@ rather than spawning processes, so the suite finishes in well under a second.
 | `internal/engine` | Cache key derivation (stable for canonical-equal `with`, changes on any input); planner chains parents correctly; rejection of unknown modules |
 | `internal/modules/*` | Each of the eight modules has its own test file covering `Validate`, `Run` (against mock executor), and idempotency where relevant |
 
-### QEMU boot smoke test (the load-bearing acceptance test)
+### QEMU integration tests (the load-bearing acceptance tests)
 
 ```
 make test-all
@@ -253,30 +253,45 @@ make test-all
 go test -tags=qemu -timeout=10m ./test/qemu/...
 ```
 
-`test/qemu/boot_test.go` is the test that proves atomos actually produces a
-bootable image. It does the full thing end to end in a single Go test:
+There are two integration tests, both `//go:build qemu`-gated and both
+auto-skipped if `qemu-system-x86_64` or OVMF is missing.
 
-1. Writes a small YAML config with `console=ttyS0` and
-   `systemd.unit=poweroff.target` in the kernel command line.
-2. Runs `engine.BuildAll` which pulls Debian from OCI, installs a kernel +
-   systemd + the UKI stub via `apt-get` inside a rootless namespace, and
-   assembles a `.efi`.
-3. Launches `qemu-system-x86_64` with OVMF firmware and the UKI passed
-   straight to `-kernel`; OVMF's `QemuKernelLoaderFsDxe` driver picks it
-   up via fw_cfg, so no FAT staging or virtual filesystem is required.
-4. Captures the serial console and asserts that:
-   - `systemd[1]:` appears (the kernel handed off to userspace)
-   - `Hostname set to <minimal>` appears (the `hostname` module took effect)
-   - `Reached target poweroff.target` appears (clean shutdown)
+**`test/qemu/boot_test.go` — kernel boot smoke test.** Builds a minimal
+image via `engine.BuildAll`, hands the UKI to QEMU + OVMF directly with
+`-kernel`, and asserts that the serial console shows `systemd[1]:`, the
+configured hostname, and a clean `Reached target poweroff.target`. This
+test is the floor: if the kernel does not boot, nothing else is worth
+running.
 
-The test is gated by `//go:build qemu` so it never runs on hosts without
-QEMU. It also calls `t.Skip` if `qemu-system-x86_64` or OVMF firmware is
-not present, so a partial install does not turn into a hard failure.
+**`test/qemu/combined_test.go` — module assertion sweep.** This is
+where the per-module behaviour is verified end-to-end. It writes a
+fixture YAML that exercises every module's canonical configuration,
+calls `internal/testharness.Run` (the same code path
+`atomos build --test` uses — there is no separate "internal" test
+framework), and reports each module's auto-derived assertion as a
+named subtest:
+
+```
+=== RUN   TestCombinedImage/timezone:/etc/timezone
+=== RUN   TestCombinedImage/timezone:/etc/localtime
+=== RUN   TestCombinedImage/locale:/etc/default/locale
+=== RUN   TestCombinedImage/hostname:running
+=== RUN   TestCombinedImage/users:passwd/tester
+…
+```
+
+Adding a new module to this test is one entry in `combinedYAML(...)`;
+its `TestProducer.Tests()` is picked up automatically, so contributors
+do not write per-module test wiring by hand. The principle behind what
+each `Tests()` should assert is in
+[docs/contributing-modules.md](docs/contributing-modules.md#writing-tests-for-a-module).
 
 Typical timings on a developer laptop with KVM:
 
-- First run (cold cache, full OCI pull + apt install): ~30 seconds
-- Subsequent runs (cache hit): ~7 seconds
+- First run (cold cache, full OCI pull + apt install): ~50 seconds for
+  the kernel boot test, ~90 seconds for the combined sweep
+- Subsequent runs (cache hit): ~7 seconds for kernel boot, ~18 seconds
+  for the combined sweep
 
 ### Coverage
 
