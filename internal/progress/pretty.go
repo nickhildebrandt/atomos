@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/pterm/pterm"
 )
@@ -38,19 +39,28 @@ func (p *Pretty) Header(name, image, backend string) {
 		)
 }
 
-// TestBanner draws a small red-bordered notice above the standard
-// build header. The notice is intentionally compact: a one-line
-// callout is plenty to communicate "this build is for testing", and
-// the production header that follows still tells the operator what
-// is being built.
+// TestBanner draws a single full-width horizontal rule with a
+// centered TEST IMAGE label. A line is the right shape for a "this
+// is the test variant" notice — it spans the terminal so it cannot
+// be missed, but does not occupy the vertical real estate a box
+// would, leaving room for the build header underneath.
 func (p *Pretty) TestBanner() {
-	red := pterm.NewStyle(pterm.FgLightRed, pterm.Bold)
-	pterm.DefaultBox.
-		WithTitle(red.Sprint("TEST IMAGE")).
-		WithTitleTopCenter().
-		WithRightPadding(2).
-		WithLeftPadding(2).
-		Println(pterm.Gray("ephemeral build — discarded after assertions run"))
+	const label = " TEST IMAGE  ·  ephemeral build, discarded after assertions run "
+	width := pterm.GetTerminalWidth()
+	if width <= 0 {
+		width = 80
+	}
+	labelW := utf8.RuneCountInString(label)
+	if width < labelW+2 {
+		width = labelW + 2
+	}
+	leftFill := (width - labelW) / 2
+	rightFill := width - labelW - leftFill
+	line := strings.Repeat("━", leftFill) + label + strings.Repeat("━", rightFill)
+	style := pterm.NewStyle(pterm.FgLightRed, pterm.Bold)
+	pterm.Println()
+	pterm.Println(style.Sprint(line))
+	pterm.Println()
 }
 
 func (p *Pretty) Defaults(items []string) {

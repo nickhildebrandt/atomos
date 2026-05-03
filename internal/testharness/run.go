@@ -154,11 +154,18 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 		}
 	}()
 
+	// Booting and waiting for the in-VM daemon to answer can take
+	// 5–15 s on a cold cache. Render it as a phase so the operator
+	// sees a spinner rather than a hung terminal.
+	bootStart := time.Now()
+	opts.UI.PhaseStart("boot", "Booting test image")
 	c, err := testclient.Dial(sock, 60*time.Second)
 	if err != nil {
+		opts.UI.PhaseError("boot", time.Since(bootStart), err)
 		return testrunner.Summary{}, fmt.Errorf("testharness: connect testd: %w (qemu output: %s)", err, qemuOut.String())
 	}
 	defer c.Close()
+	opts.UI.PhaseDone("boot", time.Since(bootStart), "")
 
 	// opts.UI satisfies testrunner.Reporter via its Test* methods,
 	// so each assertion renders as a step (blue PASS / red FAIL) in
