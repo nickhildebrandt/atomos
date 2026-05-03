@@ -4,26 +4,34 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Build-time variables, populated via -ldflags '-X main.version=...'.
-var (
-	version    = "0.1.0-dev"
-	commitHash = "unknown"
-)
+// version is the build identifier shown by `atomos --version` and
+// `atomos version`. It is overridden at link time via
+//
+//	-ldflags '-X main.version=<git-rev>'
+//
+// (see the Makefile, which uses `git describe --always --dirty` so
+// release builds get the tag, dev builds get the short SHA, and a
+// dirty working tree is flagged with a `-dirty` suffix). The "dev"
+// fallback is what `go install` users see when they bypass the
+// Makefile.
+var version = "dev"
 
-// Global flags accessible to every subcommand.
+// Persistent flags on the root command. Subcommands read these
+// directly rather than receiving them as parameters.
 var (
 	flagLogLevel string
 	flagCacheDir string
 	flagNoColor  bool
 )
 
-// NewRoot returns the top-level cobra command. It is exported via package
-// scope only because tests construct it to assert flag wiring; users of the
-// binary never see it.
+// NewRoot returns the top-level cobra command. Exported because
+// tests construct it to assert the flag wiring; users only see it
+// indirectly via the binary.
 func NewRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "atomos",
 		Short:         "Build embedded OS images from a YAML config",
+		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
