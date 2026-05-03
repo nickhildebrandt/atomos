@@ -63,7 +63,7 @@ func (p *Pretty) TestBanner() { p.testBannerPending = true }
 // `width` is the rune count of the box's top border, including the
 // corner characters.
 func (p *Pretty) printTestBanner(width int) {
-	const label = " TEST IMAGE  ·  ephemeral build, discarded after assertions run "
+	const label = " TEST IMAGE "
 	labelW := utf8.RuneCountInString(label)
 	if width < labelW+2 {
 		width = labelW + 2
