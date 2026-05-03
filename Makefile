@@ -18,7 +18,7 @@ INTEG_TAGS  := integration
 
 .PHONY: build test test-all lint coverage example clean
 
-build: internal/atomosinit/atomos-init.bin
+build: internal/atomosinit/atomos-init.bin internal/atomostestd/atomos-testd.bin
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/atomos
 
 # Compile the boot-time init binary first; it gets embedded into the
@@ -26,6 +26,13 @@ build: internal/atomosinit/atomos-init.bin
 internal/atomosinit/atomos-init.bin: $(shell find cmd/atomos-init -name '*.go' 2>/dev/null)
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '-s -w -extldflags "-static"' \
 		-o internal/atomosinit/atomos-init.bin ./cmd/atomos-init
+
+# Compile the in-VM test daemon; embedded into atomos for the
+# `atomos test` subcommand and the QEMU smoke tests (see
+# internal/atomostestd/embed.go).
+internal/atomostestd/atomos-testd.bin: $(shell find cmd/atomos-testd internal/testdproto -name '*.go' 2>/dev/null)
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '-s -w -extldflags "-static"' \
+		-o internal/atomostestd/atomos-testd.bin ./cmd/atomos-testd
 
 test:
 	$(GO) test -short -count=1 $(PKG)
