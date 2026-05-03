@@ -31,11 +31,17 @@ The module auto-injects with `layout: us` when the YAML omits it.
 
 ## Auto-derived tests
 
-- `keyboard:XKBLAYOUT` — `/etc/default/keyboard` contains
+**What is verified:** the XKB fields that Debian's `keyboard-setup`
+service reads at boot (`/etc/default/keyboard`) carry the values
+the user requested. A level-3 check ("layout is actually live")
+would require an X server in the test image, so it is documented as
+a manual escape hatch.
+
+- `keyboard:XKBLAYOUT` (level 1) — `/etc/default/keyboard` contains
   `XKBLAYOUT="<layout>"`.
-- `keyboard:XKBVARIANT` (only when `variant` is set) — file contains
+- `keyboard:XKBVARIANT` (level 1, only when `variant` is set) — file contains
   `XKBVARIANT="<variant>"`.
-- `keyboard:XKBOPTIONS` (only when `options` is non-empty) — file
+- `keyboard:XKBOPTIONS` (level 1, only when `options` is non-empty) — file
   contains `XKBOPTIONS="<comma-joined>"`.
 
 Atomos does not auto-assert via `localectl status` because that

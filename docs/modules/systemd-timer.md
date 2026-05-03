@@ -60,11 +60,17 @@ nightly.unit     systemd-units       (writes file, runs systemctl enable, file+i
 
 ## Auto-derived tests
 
+**What is verified:** the schedule directives the user requested
+actually appear in the generated body (so a renderer regression
+cannot silently produce a timer that never fires), AND — via the
+composed `systemd-units` sub-step — the timer is installed where
+systemd loads it from and is enabled.
+
 This module:
 
-- `systemd-timer:onCalendar` (when set) — generated body contains
-  `OnCalendar=<value>`.
-- `systemd-timer:onBootSec` (when set) — generated body contains
+- `systemd-timer:onCalendar` (level 1, when set) — generated body
+  contains `OnCalendar=<value>`.
+- `systemd-timer:onBootSec` (level 1, when set) — generated body contains
   `OnBootSec=<value>`.
 
 The composed `systemd-units` sub-step adds the standard

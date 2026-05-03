@@ -29,11 +29,17 @@ The module auto-injects with `["en_US.UTF-8 UTF-8"]` and
 
 ## Auto-derived tests
 
-- `locale:/etc/default/locale` — file contains `LANG=<default>`.
-- `locale:locale-a/<name>` (one per generated entry) — `locale -a`
-  output contains a line matching `<name>` case-insensitively
-  (libc renders `de_DE.UTF-8` as `de_DE.utf8` so the assertion
-  matches the prefix only, accepting both forms).
+**What is verified:** the requested locales are actually generated
+into glibc's binary store and the default takes effect when a shell
+queries it — not just that the source files were written.
+
+- `locale:/etc/default/locale` (level 1) — file contains `LANG=<default>`.
+- `locale:locale-a/<name>` (level 2, one per generated entry) —
+  `locale -a` output contains a line matching `<name>`
+  case-insensitively. `locale -a` reads glibc's compiled archive,
+  so this catches a `locale-gen` failure that the file check would
+  miss. (libc renders `de_DE.UTF-8` as `de_DE.utf8`; the assertion
+  accepts both forms.)
 
 ## See also
 

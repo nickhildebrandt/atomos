@@ -32,11 +32,13 @@ self-explanatory and unlikely to grow). Typical fields:
 
 ## Auto-derived tests
 
-This module does **not** currently expose auto-derived tests: the
-mounted filesystem only appears at runtime (the build chroot has no
-btrfs device to inspect), so the assertion belongs in a manual
-[tests](tests.md) step against a known-present file under the
-mountpoint or a `findmnt` command.
+**What would be verified:** the configured subvolume is mounted at
+the requested path with the requested options. We do not expose any
+auto-derived tests because the only sound assertion runs against a
+real btrfs device that the build chroot does not have, and a level-1
+file check on `/etc/fstab` would only prove the line was written —
+not that the kernel honours it. The recommended pattern is a manual
+[tests](tests.md) step using `findmnt`:
 
 ```yaml
 - id: home-mount-asserts

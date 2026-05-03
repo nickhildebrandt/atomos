@@ -96,9 +96,12 @@ Common (every kind):
 
 ## Auto-derived tests
 
-The `tests` module's auto-derived assertions are the user's checks
-themselves: each entry in `checks[]` becomes one test named
-`tests:<name>`.
+**What is verified:** whatever the user wrote in `checks[]`. This
+module IS the manual escape hatch — it does not derive its own
+assertions from a config the way a state-bearing module does;
+instead each user-written check becomes one test named
+`tests:<name>` and runs at the same level the user chose
+(`command` is level 3, `file` / `link` are level 1).
 
 User checks can be skipped with the same flag as auto-derived ones:
 

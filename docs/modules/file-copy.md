@@ -34,16 +34,23 @@ the layer even when the YAML referencing them is unchanged.
 
 ## Auto-derived tests
 
+**What is verified:** every requested destination in the booted
+image has the byte-exact content of the host source AND the
+configured mode. A renderer that wrote the file but corrupted the
+content, or wrote the right content but with the wrong permissions,
+fails this check.
+
 For each entry:
 
-- `file-copy:<dst>` — runs against the booted image:
+- `file-copy:<dst>` (level 1) — runs against the booted image:
   - reads the file at `dst`,
   - asserts `Equals` matches the host file's content,
   - asserts the file's mode matches (`0o644` if not specified).
 
 The host file is read at test-derivation time, so editing the source
 file between two `atomos build --test` runs is detected as a content
-mismatch.
+mismatch — the test catches the difference even though the YAML did
+not change.
 
 ## See also
 

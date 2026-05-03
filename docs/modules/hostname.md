@@ -25,10 +25,14 @@ hostname from the build's `name` field
 
 ## Auto-derived tests
 
-- `hostname:/etc/hostname` — file equals `<name>\n`.
-- `hostname:/etc/hosts/loopback` — `/etc/hosts` contains `127.0.0.1\tlocalhost`.
-- `hostname:/etc/hosts/alias` — `/etc/hosts` contains `127.0.1.1\t<name>`.
-- `hostname:running` — running `hostname` command outputs `<name>`.
+**What is verified:** the running system identifies as `<name>` —
+both on disk (where Debian tools read it) and at runtime (what
+processes see when they call `gethostname(2)`).
+
+- `hostname:/etc/hostname` (level 1) — file equals `<name>\n`.
+- `hostname:/etc/hosts/loopback` (level 1) — `/etc/hosts` contains `127.0.0.1\tlocalhost`.
+- `hostname:/etc/hosts/alias` (level 1) — `/etc/hosts` contains `127.0.1.1\t<name>`.
+- `hostname:running` (level 3) — running `hostname` command outputs `<name>`. This is the load-bearing assertion: a renderer bug or a broken hostname service would pass the file checks and fail this one.
 
 ## See also
 

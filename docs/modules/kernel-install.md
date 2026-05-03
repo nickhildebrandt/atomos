@@ -64,14 +64,22 @@ Custom (e.g. backports kernel):
 
 ## Auto-derived tests
 
+**What is verified:** the kernel and the systemd packages we depend
+on are actually installed, AND the on-disk artifacts the UKI builder
+needs (the kernel image and the systemd-boot stub) are present.
+Without all three, the build still produces an EFI but the image
+will not boot.
+
 For each package in the effective list:
 
-- `kernel-install:dpkg-s/<pkg>` — `dpkg -s <pkg>` reports `Status: install ok installed`.
+- `kernel-install:dpkg-s/<pkg>` (level 2) — `dpkg -s <pkg>` reports
+  `Status: install ok installed`.
 
 Plus two artifact checks:
 
-- `kernel-install:vmlinuz-present` — `/boot/vmlinuz-*` glob resolves to
-  at least one path.
-- `kernel-install:linuxx64-stub` — `/usr/lib/systemd/boot/efi/linuxx64.efi.stub`
-  exists and is a regular file (the systemd-boot UKI stub the output
-  stage appends sections to).
+- `kernel-install:vmlinuz-present` (level 1) — `/boot/vmlinuz-*` glob
+  resolves to at least one path.
+- `kernel-install:linuxx64-stub` (level 1) —
+  `/usr/lib/systemd/boot/efi/linuxx64.efi.stub` exists and is a
+  regular file (the systemd-boot UKI stub the output stage appends
+  sections to).

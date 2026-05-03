@@ -7,6 +7,22 @@ directory documents every built-in module: what it does, the YAML
 schema it accepts, and the runtime assertions it exposes to
 `atomos build --test`.
 
+## Testing philosophy in one paragraph
+
+Every built-in module produces auto-derived tests, and every page in
+this directory describes them under **Auto-derived tests**. The
+goal is to verify the *concept* the user wrote down, not the
+mechanic the module ran: if a module configures a hostname, the test
+must confirm the system identifies as that hostname — not merely
+that `/etc/hostname` was written. A test that reads back the file
+the module just wrote is a tautology and is not enough on its own.
+Each module page leads with one sentence stating the concept being
+verified, and annotates each assertion with its level (1 = file
+exists, 2 = system reflects the change, 3 = a program reports the
+setting correctly, 4 = the dependent program behaves correctly). The
+hierarchy and the engineering reasoning are in
+[../contributing-modules.md#writing-tests-for-a-module](../contributing-modules.md#writing-tests-for-a-module).
+
 High-level (composers — recommended for most users):
 
 | Module | Purpose | Auto-derived tests |

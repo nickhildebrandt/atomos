@@ -36,10 +36,14 @@ companions):
 
 ## Auto-derived tests
 
+**What is verified:** every requested package is actually installed
+according to dpkg's own database — not just that an apt command
+returned success during build.
+
 For each entry in `packages`:
 
-- `apt-install:dpkg-s/<pkg>` — runs `dpkg -s <pkg>` and checks the
-  output contains `Status: install ok installed`.
+- `apt-install:dpkg-s/<pkg>` (level 2) — runs `dpkg -s <pkg>` and
+  checks the output contains `Status: install ok installed`.
 
 The module does not assert package versions (no version pins in the
 schema). For "must be at least version X" guarantees, use a manual

@@ -66,26 +66,37 @@ and containing at least three `$` separators) are forwarded with
 
 ## Auto-derived tests
 
+**What is verified:** every requested user and group exists
+according to the system's name-service switch (NSS) — which is what
+`login`, `sshd`, and any setuid program actually consult. We do
+**not** read `/etc/passwd` directly, because that would only prove
+the file was written, not that NSS resolves the user; a malformed
+record would pass the file check and break logins.
+
 For each group:
 
-- `users:group/<name>` — `getent group <name>` succeeds; if `gid` is
-  pinned, the output contains `:<gid>:`.
+- `users:group/<name>` (level 2) — `getent group <name>` succeeds;
+  if `gid` is pinned, the output contains `:<gid>:`.
 
 For each user:
 
-- `users:passwd/<name>` — `getent passwd <name>` succeeds; if `uid`
-  is pinned, the output contains `:<uid>:`.
-- `users:shell/<name>` — `getent passwd <name>` output contains the
+- `users:passwd/<name>` (level 2) — `getent passwd <name>` succeeds;
+  if `uid` is pinned, the output contains `:<uid>:`.
+- `users:shell/<name>` (level 2) — `getent passwd <name>` output contains the
   configured shell (or `/bin/bash` if unset).
-- `users:groups/<name>/<group>` — `id -nG <name>` lists the group.
-- `users:password/<name>` (only when `password` is set) — `getent
+- `users:groups/<name>/<group>` (level 2) — `id -nG <name>` lists the group.
+- `users:password/<name>` (level 2, only when `password` is set) — `getent
   shadow <name>` reports a non-empty hash field (rejects `!`, `*`,
   empty).
 
 For root:
 
-- `users:password/root` (only when `rootPassword` is set) — same
+- `users:password/root` (level 2, only when `rootPassword` is set) — same
   shadow-hash assertion against `getent shadow root`.
+
+We deliberately do not run `su <name>` (level 3): it needs a tty,
+slows every test run, and the NSS round-trip already catches the
+failure modes we care about.
 
 ## See also
 

@@ -119,12 +119,20 @@ Both layers contribute auto-derived tests under
 
 ## Auto-derived tests
 
+**What is verified:** the security baseline survives unit-body
+generation (so a refactor cannot silently drop a hardening
+directive), AND — via the composed `systemd-units` sub-step — the
+generated unit ends up where systemd loads it from, in the requested
+enable state. The composition delivers both layers of the
+assertion stack from one YAML step.
+
 This module:
 
 - For each hardening directive in the baseline:
-  `systemd-service:hardening/<directive>` — verifies the generated body
-  contains the directive. (A regression in body generation that
-  silently drops a hardening flag would fail this test.)
+  `systemd-service:hardening/<directive>` (level 1, body assertion)
+  — verifies the generated body contains the directive. (A
+  regression in body generation that silently drops a hardening flag
+  would fail this test.)
 
 The composed `systemd-units` sub-step adds the per-instance assertions:
 

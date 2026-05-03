@@ -26,8 +26,14 @@ it.
 
 ## Auto-derived tests
 
-- `timezone:/etc/timezone` — file equals `<zone>\n`.
-- `timezone:/etc/localtime` — symlink target equals
+**What is verified:** the system's timezone setting is `<zone>` —
+covered at level 1 only because `/etc/timezone` and the
+`/etc/localtime` symlink ARE the canonical state in Debian
+(everything from `date` to libc reads them directly). A level-3
+`date +%Z` check is opt-in via `module: tests`, see below.
+
+- `timezone:/etc/timezone` (level 1) — file equals `<zone>\n`.
+- `timezone:/etc/localtime` (level 1) — symlink target equals
   `/usr/share/zoneinfo/<zone>`.
 
 Atomos does **not** auto-assert on `date +%Z` output: the expected

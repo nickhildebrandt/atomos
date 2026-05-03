@@ -63,19 +63,26 @@ error so typos are loud, not silent.
 
 ## Auto-derived tests
 
+**What is verified:** every unit landed at the path systemd actually
+loads from (`/etc/systemd/system/<name>`) and is in the enable state
+the user asked for, queried through systemctl rather than by reading
+the symlink farm under `/etc/systemd/system/*.wants/`. A bad unit
+file or a botched enable would pass a file-existence check and fail
+these.
+
 For each entry in `units[]`:
 
-- `systemd-units:file/<name>` — file at
+- `systemd-units:file/<name>` (level 1) — file at
   `/etc/systemd/system/<name>` equals the rendered content of
   `<src>`.
-- `systemd-units:enabled/<name>` (only when `enable: true`) —
+- `systemd-units:enabled/<name>` (level 2, only when `enable: true`) —
   `systemctl is-enabled <name>` reports `enabled`.
 
 For each name in the explicit lists:
 
-- `systemd-units:enabled/<name>` — `is-enabled` reports `enabled`.
-- `systemd-units:disabled/<name>` — `is-enabled` reports `disabled`.
-- `systemd-units:masked/<name>` — `is-enabled` reports `masked`.
+- `systemd-units:enabled/<name>` (level 2) — `is-enabled` reports `enabled`.
+- `systemd-units:disabled/<name>` (level 2) — `is-enabled` reports `disabled`.
+- `systemd-units:masked/<name>` (level 2) — `is-enabled` reports `masked`.
 
 Atomos does **not** auto-assert that enabled units are currently
 active: a unit installed with `enable: true` may legitimately fire
