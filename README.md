@@ -180,7 +180,7 @@ Or run without installing:
 ## Hello world
 
 ```yaml
-# atomos.yaml
+# hello.atomos.yaml
 schema: 1
 name: hello
 ```
@@ -192,7 +192,7 @@ timezone / keyboard / hostname (all auto-injected), output to
 prints a one-line summary of every default it filled in.
 
 ```
-atomos build atomos.yaml
+atomos build hello.atomos.yaml
 ls artifacts/
 # hello.efi  hello.efi.sha256  build.manifest.json
 ```
@@ -228,14 +228,15 @@ steps:
 Build, then test:
 
 ```
-atomos build atomos.yaml --test
+atomos build nightly-bench.atomos.yaml --test
 ```
 
 The `--test` flag builds a test variant of the same image, boots it
 under QEMU, and runs every module's auto-derived assertions: the
 package is installed, the service unit's body has the security
 hardening directives, the timer is enabled and scheduled. Pass before
-running `atomos build atomos.yaml` for the production image.
+running `atomos build nightly-bench.atomos.yaml` for the production
+image.
 
 The first build downloads the Debian OCI image and runs every step.
 Subsequent builds are sub-second when nothing changed.
@@ -253,9 +254,9 @@ Subsequent builds are sub-second when nothing changed.
 | `atomos build … --test --skip <name>` | Exclude one or more test names. Repeatable. Unknown names are an error. Only valid alongside `--test`. |
 | `atomos build … --test --keep-artifacts` | Keep the augmented YAML and built test UKI on disk for debugging. Only valid alongside `--test`. |
 | `atomos validate <config.yaml>` | Validate config and every module's `with:` schema. No build, no network. |
-| `atomos cache prune` | Garbage-collect cached layers no longer reachable from any recent build manifest. |
-| `atomos cache info` | Print cache dir, selected backend (tar/btrfs), total size, layer count. |
-| `atomos --version` | Print the build version (git describe of the source the binary was built from, `dev` for `go install` builds). |
+| `atomos cache info` | Print cache dir, selected backend (tar/btrfs), total size, layer count, and (btrfs only) the orphan-subvolume count. |
+| `atomos cache prune` | Garbage-collect cached layers no longer reachable from any recent build manifest. On btrfs, additionally reaps any pending orphan subvolumes and reports the count. |
+| `atomos --version` | Print the version constant baked into the binary. |
 | `atomos version` | Same as above plus Go runtime and target platform. |
 
 Global flags: `--log-level={debug,info,warn,error}`, `--cache-dir=<path>`, `--no-color`.
@@ -527,14 +528,21 @@ local cache and run offline.
 These are needed only when working on atomos itself (not when
 running the produced binary).
 
-| Command | Used by | Debian package |
+| Command | Used by | How to install |
 |---|---|---|
-| `go` ≥ 1.25 | `make build`, `make test`, `make lint` | `golang-go` (or upstream tarball) |
-| `make` | drives every build target | `build-essential` |
-| `git` | clone the source | `git` |
-| `gofmt` (ships with Go) | formatting check in `make lint` | (with `golang-go`) |
-| `golangci-lint` (optional) | extra static checks via `make lint` | `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest` |
-| `qemu-system-x86_64` + `ovmf` | `make test-qemu` | `qemu-system-x86 ovmf` |
+| `go` ≥ 1.25 | `make build`, `make test`, `make lint` | Debian: `golang-go`; or the upstream tarball at <https://go.dev/dl> |
+| `make` | drives every build target | Debian: `build-essential` |
+| `git` | clone the source | Debian: `git` |
+| `gofmt` (ships with Go) | enforced formatting check in `make lint` | (with the Go toolchain) |
+| `goimports` (optional) | enforced import-grouping check in `make lint` when installed | `go install golang.org/x/tools/cmd/goimports@latest` |
+| `golangci-lint` (optional) | extra static checks (errcheck, staticcheck, gosec, …) in `make lint` when installed | `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest` |
+| `qemu-system-x86_64` + `ovmf` | `make test-qemu` | Debian: `qemu-system-x86 ovmf` |
+
+`make lint` always runs `go vet` and `gofmt`. If `goimports` or
+`golangci-lint` are present they run too; if not, the target prints
+the install command and continues. CI is configured with the full
+set; local runs without the optional tools still catch the
+formatting and vet floor.
 
 Common workflow:
 
@@ -542,7 +550,7 @@ Common workflow:
 make build       # produce ./atomos with embedded helpers
 make test        # in-process unit suite (well under a second)
 make test-qemu   # full QEMU integration run (~20 s with cached layers)
-make lint        # go vet (+ golangci-lint if installed)
+make lint        # vet + gofmt (+ goimports / golangci-lint if installed)
 make help        # list every target with a short description
 ```
 

@@ -35,10 +35,12 @@ require them.
 - **Idiomatic Go**, period. The team-maintained version is whatever
   `go.mod` pins (currently 1.25). Use the standard library before
   reaching for a dependency.
-- **Files match `gofmt -s` output.** `make lint` runs `go vet` and, if
-  installed, `golangci-lint`. The lint config (`.golangci.yml`) lists
-  every linter that runs and why; don't disable one without saying why
-  in the commit message.
+- **Files match `gofmt` output.** `make lint` always runs `go vet`
+  and `gofmt`, and additionally runs `goimports` and `golangci-lint`
+  when those are installed (it prints their install commands when
+  they are not). The lint config (`.golangci.yml`) lists every
+  linter that runs and why; don't disable one without saying why in
+  the commit message.
 - **Errors wrap context.** Wrap with `fmt.Errorf("<package>: <op>: %w", err)`
   so the originating layer is identifiable. The error chain reaches
   the user verbatim through the engine — make it actionable.

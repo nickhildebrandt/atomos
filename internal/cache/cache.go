@@ -93,6 +93,26 @@ type LayerStore interface {
 	RemoveWorkdir(path string) error
 }
 
+// Orphaner is an optional capability for backends whose Invalidate /
+// GarbageCollect path can leave moved-aside artefacts behind that
+// could not be deleted in-process. The btrfs backend implements it
+// (a btrfs subvolume can be undeletable when the mount lacks
+// `user_subvol_rm_allowed`); the tar backend does not — tarballs
+// delete cleanly.
+//
+// `atomos cache info` and `atomos cache prune` use this interface
+// via type assertion to surface orphan accounting to the operator.
+// Backends that do not implement Orphaner are reported as having no
+// orphans, which matches reality for tarstore.
+type Orphaner interface {
+	// CountOrphans returns the number of pending orphans.
+	CountOrphans() (int, error)
+	// PruneOrphans tries to delete every pending orphan and returns
+	// the count successfully reaped. Failures are silent (the
+	// orphan stays put and the next prune retries).
+	PruneOrphans() (int, error)
+}
+
 // LayerMeta is the per-layer metadata stored alongside the blob/subvol so a
 // later GarbageCollect call can walk parent chains, and so `cache info` can
 // surface human-readable details.

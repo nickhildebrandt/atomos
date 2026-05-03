@@ -8,3 +8,7 @@
 *.efi.sha256
 /examples/atomos.lock
 /test/qemu/.cache/
+
+# `make tarball` artefacts
+*.tar.gz
+/.pkg/

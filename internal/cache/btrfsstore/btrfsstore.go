@@ -159,6 +159,21 @@ func (s *Store) freeSubvolPath(path string) error {
 	return nil
 }
 
+// CountOrphans returns the number of pending orphans currently
+// staged under <root>/orphans/. A missing directory is reported as
+// zero. Implements the cache.Orphaner interface so `atomos cache
+// info` can surface the count.
+func (s *Store) CountOrphans() (int, error) {
+	entries, err := os.ReadDir(s.orphansDir())
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return len(entries), nil
+}
+
 // PruneOrphans tries to delete every entry in <root>/orphans/. Each
 // deletion that fails is left in place; the function does not stop
 // at the first error. Returns the number of orphans successfully
@@ -269,8 +284,10 @@ func (s *Store) LoadMeta(key cache.Digest) (cache.LayerMeta, error) {
 	return m, nil
 }
 
-// GarbageCollect removes any subvolume not reachable from keepRefs
-// and reaps any pending orphans.
+// GarbageCollect removes any subvolume not reachable from keepRefs.
+// Orphan reaping is the caller's responsibility (PruneOrphans);
+// keeping the two operations separate lets `atomos cache prune`
+// report the orphan count distinctly from the GC count.
 func (s *Store) GarbageCollect(keepRefs []cache.Digest) error {
 	reachable := make(map[cache.Digest]bool)
 	for _, k := range keepRefs {
@@ -300,9 +317,6 @@ func (s *Store) GarbageCollect(keepRefs []cache.Digest) error {
 		if err := os.Remove(s.manifestPath(d)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("btrfsstore: gc manifest %s: %w", d, err)
 		}
-	}
-	if _, err := s.PruneOrphans(); err != nil {
-		return fmt.Errorf("btrfsstore: prune orphans: %w", err)
 	}
 	return nil
 }

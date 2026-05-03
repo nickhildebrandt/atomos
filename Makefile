@@ -50,11 +50,31 @@ test-unit: ## Run the in-process unit suite (no QEMU)
 test-qemu: build ## Run the QEMU integration tests (requires qemu + OVMF)
 	$(GO) test -count=1 -tags=qemu -timeout=20m ./test/qemu/...
 
-lint: ## Run go vet + golangci-lint (the latter is optional)
+lint: ## Run go vet + gofmt + (optional) goimports + (optional) golangci-lint
 	$(GO) vet $(PKG)
-	@command -v golangci-lint >/dev/null 2>&1 \
-		&& golangci-lint run \
-		|| echo 'golangci-lint not installed; ran go vet only'
+	@bad=$$(gofmt -l . | grep -v '^vendor/' || true); \
+	if [ -n "$$bad" ]; then \
+		echo 'gofmt: the following files need formatting:'; \
+		echo "$$bad"; \
+		exit 1; \
+	fi
+	@if command -v goimports >/dev/null 2>&1; then \
+		bad=$$(goimports -l -local atomos . | grep -v '^vendor/' || true); \
+		if [ -n "$$bad" ]; then \
+			echo 'goimports: the following files need import grouping:'; \
+			echo "$$bad"; \
+			exit 1; \
+		fi; \
+	else \
+		echo 'goimports not installed; install with:'; \
+		echo '  go install golang.org/x/tools/cmd/goimports@latest'; \
+	fi
+	@if command -v golangci-lint >/dev/null 2>&1; then \
+		golangci-lint run; \
+	else \
+		echo 'golangci-lint not installed; install with:'; \
+		echo '  go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest'; \
+	fi
 
 coverage: ## Produce a coverage profile for ./internal/...
 	$(GO) test -short -count=1 -coverprofile=cover.out -covermode=atomic ./internal/...

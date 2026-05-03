@@ -27,7 +27,7 @@ func newCacheCmd() *cobra.Command {
 func newCacheInfoCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "info",
-		Short: "Print cache directory, backend, size, and layer count",
+		Short: "Print cache directory, backend, size, layer count, and orphan count",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir := resolveCacheDir()
 			store, err := cache.Open(dir, "auto")
@@ -38,9 +38,21 @@ func newCacheInfoCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(),
+			out := cmd.OutOrStdout()
+			fmt.Fprintf(out,
 				"directory: %s\nbackend: %s\nlayers: %d\nsize: %d bytes\n",
 				dir, store.Backend(), count, size)
+			if orph, ok := store.(cache.Orphaner); ok {
+				n, err := orph.CountOrphans()
+				if err != nil {
+					return fmt.Errorf("count orphans: %w", err)
+				}
+				fmt.Fprintf(out, "orphans: %d\n", n)
+				if n > 0 {
+					fmt.Fprintln(out,
+						"  (run `atomos cache prune`, or once with sudo, to reap)")
+				}
+			}
 			return nil
 		},
 	}
@@ -49,7 +61,7 @@ func newCacheInfoCmd() *cobra.Command {
 func newCachePruneCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "prune",
-		Short: "Remove layers not referenced by any recent build manifest",
+		Short: "Remove unreachable layers and reap pending orphans",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir := resolveCacheDir()
 			store, err := cache.Open(dir, "auto")
@@ -63,7 +75,23 @@ func newCachePruneCmd() *cobra.Command {
 			if err := store.GarbageCollect(keep); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "pruned (kept %d roots)\n", len(keep))
+			out := cmd.OutOrStdout()
+			fmt.Fprintf(out, "pruned (kept %d roots)\n", len(keep))
+			if orph, ok := store.(cache.Orphaner); ok {
+				reaped, err := orph.PruneOrphans()
+				if err != nil {
+					return fmt.Errorf("prune orphans: %w", err)
+				}
+				remaining, err := orph.CountOrphans()
+				if err != nil {
+					return fmt.Errorf("count orphans: %w", err)
+				}
+				fmt.Fprintf(out, "reaped %d orphan(s)", reaped)
+				if remaining > 0 {
+					fmt.Fprintf(out, "; %d remain (require sudo or btrfs user_subvol_rm_allowed)", remaining)
+				}
+				fmt.Fprintln(out)
+			}
 			return nil
 		},
 	}
@@ -81,8 +109,17 @@ func resolveCacheDir() string {
 
 func scanCache(dir string) (size int64, count int, err error) {
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		// Tolerate permission errors during the walk: scratch
+		// directories under the btrfs cache contain files owned by
+		// dpkg sub-uids the host user cannot stat. They are not
+		// what `cache info` is reporting on (we only count
+		// `.tar.zst` blobs), so skipping them produces the right
+		// answer.
 		if err != nil {
-			return err
+			if d != nil && d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if d.IsDir() {
 			return nil
@@ -91,7 +128,7 @@ func scanCache(dir string) (size int64, count int, err error) {
 			count++
 			info, e := d.Info()
 			if e != nil {
-				return e
+				return nil
 			}
 			size += info.Size()
 		}
