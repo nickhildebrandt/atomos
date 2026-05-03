@@ -1,37 +1,50 @@
 // Command atomos-init is the tiny static program that runs as PID 1
 // inside the initramfs of an atomos-built UKI. It loads the kernel
 // modules required for squashfs and overlayfs, mounts a writable
-// overlay over the embedded read-only squashfs image, pivot_roots into
-// the merged tree, and execs the real init (typically systemd).
+// overlay over the embedded read-only squashfs image, switches root
+// into the merged tree, and execs the real init (typically systemd).
 //
 // Why a custom init: the default Debian initramfs flow uses
 // initramfs-tools or dracut which want a discoverable on-disk root
 // filesystem (`root=…`). atomos boots from a self-contained UKI; the
 // rootfs lives _inside_ the initramfs as `/rootfs.squashfs`. Standard
-// tooling does not handle that, so we ship a ~5 MB static binary that
+// tooling does not handle that, so we ship a ~5 MiB static binary that
 // performs exactly the steps we need and nothing else.
 //
-// Boot sequence:
+// Boot sequence (paralleling Debian's initramfs-tools `init` script
+// where it makes sense for our use case):
 //
-//  1. mount /proc, /sys, /dev (devtmpfs auto-populates for us);
+//  1. Mount the kernel pseudo-filesystems with the same security
+//     options Debian uses: /proc and /sys are nodev,noexec,nosuid;
+//     /dev is a devtmpfs with mode 0755,nosuid; /dev/pts is a devpts
+//     with the standard tty options; /run is a tmpfs sized at 10 % of
+//     RAM. Symlinks for /dev/{fd,stdin,stdout,stderr} are created so
+//     scripts and CGI-style programs that rely on them work before
+//     systemd-tmpfiles creates them.
 //  2. finit_module() the kernel modules baked into the initramfs at
-//     /modules/squashfs.ko and /modules/overlay.ko (loop is usually
-//     compiled in, we try regardless);
-//  3. find a free /dev/loopN device, attach /rootfs.squashfs to it;
-//  4. mount the loop device as squashfs at /mnt/lower;
-//  5. mount a tmpfs at /mnt/upper sized per cmdline (default 80%);
-//     its `upper/` and `work/` subdirs are the overlay's writable side;
-//  6. mount overlayfs at /mnt/merged;
-//  7. move /proc, /sys, /dev mounts under /mnt/merged so the next
-//     userspace can find them;
-//  8. pivot_root /mnt/merged ← /mnt/merged/old_root, lazy-unmount
-//     /old_root so the kernel can later free the initramfs tmpfs;
-//  9. exec the real init: respect `init=` on the cmdline, otherwise
-//     try /sbin/init, /usr/sbin/init, /lib/systemd/systemd in order.
+//     /modules. Compressed modules (.ko.zst / .ko.xz / .ko.gz) get
+//     the MODULE_INIT_COMPRESSED_FILE flag so the kernel handles the
+//     decompression — that is how kmod >= 31 talks to recent kernels.
+//  3. Find a free /dev/loopN device and attach /rootfs.squashfs to it.
+//  4. Mount the loop device as squashfs at /mnt/lower (read-only).
+//  5. Mount a tmpfs at /mnt/upper sized per the `atomos.upper_size=`
+//     cmdline parameter (default 80 %) — its `upper/` and `work/`
+//     subdirectories form the overlay's writable side.
+//  6. Mount overlayfs at /mnt/merged.
+//  7. Move /proc, /sys, /dev, /run, /dev/pts mounts under /mnt/merged
+//     so the next userspace finds them at the canonical locations.
+//  8. busybox-style switch_root: recursively delete the initramfs
+//     ramfs (skipping mountpoints by st_dev), move-mount /mnt/merged
+//     onto /, chroot into it.
+//  9. Redirect stdin/stdout/stderr to /dev/console (the default
+//     run-init behaviour) so systemd's stdio lands on the right tty.
+// 10. Exec the real init: respect `init=` on the cmdline, otherwise
+//     try /sbin/init, /lib/systemd/systemd, /usr/lib/systemd/systemd.
 //
-// On any error the binary prints a short diagnostic and execs /bin/sh
-// for an interactive rescue shell — easier to debug a broken image
-// than a kernel panic with no console output.
+// On error the binary either drops to /bin/sh for an interactive
+// rescue shell (default, useful in development) or exits non-zero so
+// the kernel panics — controlled by the `atomos.panic=` cmdline
+// parameter.
 package main
 
 import (
@@ -48,10 +61,18 @@ import (
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "atomos-init:", err)
-		// Drop into a rescue shell so the operator can inspect the
-		// half-set-up state. exec(2) replaces our process so the
-		// kernel does not panic on PID 1 exit.
-		_ = syscall.Exec("/bin/sh", []string{"sh"}, []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "PS1=atomos-rescue# "})
+		if panicOnFailure() {
+			// Returning from PID 1 (or os.Exit) makes the kernel
+			// panic with a clear message. Production-style images
+			// set atomos.panic=1 so they fail loudly.
+			os.Exit(1)
+		}
+		// Development default: drop into a rescue shell so the
+		// operator can inspect the half-set-up state. exec(2)
+		// replaces our process so the kernel does not panic on the
+		// PID 1 exit.
+		_ = syscall.Exec("/bin/sh", []string{"sh"},
+			[]string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "PS1=atomos-rescue# "})
 		os.Exit(1)
 	}
 }
@@ -73,23 +94,78 @@ func run() error {
 	return nil
 }
 
-// mountInitFs mounts the kernel pseudo-filesystems we need. devtmpfs is
-// what populates /dev with the loop devices we will need shortly.
+// mountInitFs mounts the kernel pseudo-filesystems we need with the
+// security flags Debian's init script uses. devtmpfs is what populates
+// /dev with the loop devices we will need shortly; /dev/pts and /run
+// are mounted up-front so the booted system never has to wonder
+// whether they exist.
 func mountInitFs() error {
-	mounts := []struct{ src, target, fstype string }{
-		{"proc", "/proc", "proc"},
-		{"sys", "/sys", "sysfs"},
-		{"dev", "/dev", "devtmpfs"},
+	type m struct {
+		src, target, fstype, opts string
+		flags                     uintptr
 	}
-	for _, m := range mounts {
-		_ = os.MkdirAll(m.target, 0o755)
-		if err := syscall.Mount(m.src, m.target, m.fstype, 0, ""); err != nil {
-			// Some kernels auto-mount these; an EBUSY here is benign.
+	mounts := []m{
+		// Hardening flags match what Debian's init does:
+		// nodev,noexec,nosuid for the kernel pseudo-fs, and the
+		// standard 0600/gid=5 for /dev/pts so PTYs are tty-group only.
+		{"proc", "/proc", "proc", "", syscall.MS_NODEV | syscall.MS_NOEXEC | syscall.MS_NOSUID},
+		{"sysfs", "/sys", "sysfs", "", syscall.MS_NODEV | syscall.MS_NOEXEC | syscall.MS_NOSUID},
+		{"udev", "/dev", "devtmpfs", "mode=0755", syscall.MS_NOSUID},
+	}
+	for _, e := range mounts {
+		_ = os.MkdirAll(e.target, 0o755)
+		if err := syscall.Mount(e.src, e.target, e.fstype, e.flags, e.opts); err != nil {
 			if !errors.Is(err, syscall.EBUSY) {
-				return fmt.Errorf("%s on %s: %w", m.fstype, m.target, err)
+				return fmt.Errorf("%s on %s: %w", e.fstype, e.target, err)
 			}
 		}
 	}
+
+	// /dev/{fd,stdin,stdout,stderr} → /proc/self/fd/* — these are
+	// expected by a lot of CLI tooling (shell `<(…)` redirection,
+	// CGI, scripts that read /dev/stdin). systemd-tmpfiles also
+	// recreates them later but we set them up early.
+	for from, to := range map[string]string{
+		"/proc/self/fd":   "/dev/fd",
+		"/proc/self/fd/0": "/dev/stdin",
+		"/proc/self/fd/1": "/dev/stdout",
+		"/proc/self/fd/2": "/dev/stderr",
+	} {
+		_ = os.Remove(to)
+		_ = os.Symlink(from, to)
+	}
+
+	// /dev/pts: PTY master/slave allocator. systemd-tmpfiles would
+	// create it later, but anything that accesses a tty before then
+	// (early agetty, container engines, debug shells) needs it now.
+	if err := os.MkdirAll("/dev/pts", 0o755); err != nil {
+		return err
+	}
+	if err := syscall.Mount("devpts", "/dev/pts", "devpts",
+		syscall.MS_NOEXEC|syscall.MS_NOSUID, "gid=5,mode=0620,ptmxmode=0666"); err != nil {
+		// devpts may already be mounted by the kernel on some
+		// configurations; tolerate EBUSY but report anything else.
+		if !errors.Is(err, syscall.EBUSY) {
+			return fmt.Errorf("devpts: %w", err)
+		}
+	}
+
+	// /run as a tmpfs: systemd's services and runtime state live
+	// here. Without it, every write would land in the overlay upper,
+	// which works but accumulates 'whiteouts' for things that should
+	// be ephemeral. Sized at 10 % of RAM to match Debian's default.
+	if err := os.MkdirAll("/run", 0o755); err != nil {
+		return err
+	}
+	if err := syscall.Mount("tmpfs", "/run", "tmpfs",
+		syscall.MS_NODEV|syscall.MS_NOEXEC|syscall.MS_NOSUID,
+		"mode=0755,size=10%"); err != nil {
+		if !errors.Is(err, syscall.EBUSY) {
+			return fmt.Errorf("tmpfs /run: %w", err)
+		}
+	}
+	_ = os.MkdirAll("/run/initramfs", 0o700)
+
 	return nil
 }
 
@@ -194,9 +270,10 @@ func mountOverlay() error {
 }
 
 // pivotAndExec performs a busybox-style switch_root: it moves /proc,
-// /sys, /dev into the merged tree, recursively deletes everything on
-// the initramfs ramfs except the merged tree, move-mounts the merged
-// tree onto /, chroots into it, and execs the real init.
+// /sys, /dev, /run, /dev/pts into the merged tree, recursively deletes
+// everything on the initramfs ramfs except the merged tree, move-mounts
+// the merged tree onto /, chroots into it, redirects stdio to
+// /dev/console, and execs the real init.
 //
 // We cannot use pivot_root(2) here: the kernel forbids it on the
 // initial rootfs and returns EINVAL. switch_root semantics are the
@@ -212,8 +289,9 @@ func pivotAndExec() error {
 
 	// Re-parent the kernel filesystems we mounted earlier so the next
 	// userspace finds them at the usual locations inside the merged
-	// tree.
-	for _, p := range []string{"proc", "sys", "dev"} {
+	// tree. /dev/pts must be moved before /dev because moving /dev
+	// would leave /dev/pts dangling.
+	for _, p := range []string{"dev/pts", "proc", "sys", "dev", "run"} {
 		dst := newRoot + "/" + p
 		_ = os.MkdirAll(dst, 0o755)
 		if err := syscall.Mount("/"+p, dst, "", syscall.MS_MOVE, ""); err != nil {
@@ -223,7 +301,7 @@ func pivotAndExec() error {
 
 	// Recursively delete everything on the initramfs ramfs except the
 	// path leading to newRoot. Kernel-internal mountpoints (proc, sys,
-	// dev, the overlay, the upper tmpfs, the squashfs) are all on
+	// dev, run, the overlay, the upper tmpfs, the squashfs) are all on
 	// different st_dev's and so are skipped automatically.
 	if err := emptyRamfs(newRoot); err != nil {
 		return fmt.Errorf("empty ramfs: %w", err)
@@ -244,7 +322,45 @@ func pivotAndExec() error {
 
 	prog, argv := chooseInit()
 	logf("execing %s", prog)
-	return syscall.Exec(prog, argv, os.Environ())
+
+	// Redirect stdin/stdout/stderr to /dev/console. systemd inherits
+	// our file descriptors; without this redirect they point at
+	// whatever the kernel handed atomos-init originally (often a
+	// closed/limited handle), which makes systemd-output land in the
+	// wrong place or be silently dropped. Debian's run-init does the
+	// same: `<rootmnt/dev/console >rootmnt/dev/console 2>&1`.
+	if err := redirectStdioToConsole(); err != nil {
+		// Non-fatal: systemd is robust enough to recover, but log
+		// for diagnostics.
+		logf("warning: stdio redirect to /dev/console failed: %v", err)
+	}
+
+	// Drop debug-only env vars that the user might have leaked in,
+	// keeping only the standard PATH so the exec'd binary can find
+	// utilities. systemd reads its config from /proc/cmdline anyway.
+	env := []string{
+		"PATH=/usr/sbin:/usr/bin:/sbin:/bin",
+		"TERM=" + envOr("TERM", "linux"),
+	}
+
+	return syscall.Exec(prog, argv, env)
+}
+
+// redirectStdioToConsole opens /dev/console and dup2's it onto fds
+// 0/1/2 so the exec'd init inherits them. Has to happen after chroot
+// so we use the merged tree's /dev/console, not the initramfs's.
+func redirectStdioToConsole() error {
+	fd, err := syscall.Open("/dev/console", syscall.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+	for _, target := range []int{0, 1, 2} {
+		if err := syscall.Dup2(fd, target); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // emptyRamfs deletes every file and directory on the initramfs ramfs
@@ -340,29 +456,41 @@ func setupLoop(backingFile string) (string, error) {
 // falls back to "80%". The value is passed verbatim to tmpfs's size=
 // option, so anything tmpfs accepts (e.g. "2G", "75%") works.
 func upperSizeFromCmdline() string {
+	return cmdlineToken("atomos.upper_size=", "80%")
+}
+
+// panicOnFailure reports whether atomos-init should exit (causing a
+// kernel panic on PID 1 exit) instead of dropping into a rescue shell
+// when initial setup fails. Operators turn this on with
+// `atomos.panic=1` for production images where an unattended failure
+// should fail loudly rather than wait at a shell prompt.
+func panicOnFailure() bool {
+	v := cmdlineToken("atomos.panic=", "")
+	return v == "1" || v == "yes" || v == "true"
+}
+
+// cmdlineToken returns the value of `key<value>` on /proc/cmdline, or
+// def when the token is absent. Used by upperSizeFromCmdline and
+// panicOnFailure to share a tiny parser.
+func cmdlineToken(key, def string) string {
 	data, err := os.ReadFile("/proc/cmdline")
 	if err != nil {
-		return "80%"
+		return def
 	}
 	for _, tok := range strings.Fields(string(data)) {
-		if strings.HasPrefix(tok, "atomos.upper_size=") {
-			return strings.TrimPrefix(tok, "atomos.upper_size=")
+		if strings.HasPrefix(tok, key) {
+			return strings.TrimPrefix(tok, key)
 		}
 	}
-	return "80%"
+	return def
 }
 
 // chooseInit returns (path, argv) for the real init. It honours
 // `init=` on the cmdline and falls back to a small set of usual
 // suspects.
 func chooseInit() (string, []string) {
-	if data, err := os.ReadFile("/proc/cmdline"); err == nil {
-		for _, tok := range strings.Fields(string(data)) {
-			if strings.HasPrefix(tok, "init=") {
-				p := strings.TrimPrefix(tok, "init=")
-				return p, []string{p}
-			}
-		}
+	if v := cmdlineToken("init=", ""); v != "" {
+		return v, []string{v}
 	}
 	for _, p := range []string{
 		"/sbin/init",
@@ -374,6 +502,13 @@ func chooseInit() (string, []string) {
 		}
 	}
 	return "/bin/sh", []string{"/bin/sh"}
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
 }
 
 func logf(format string, args ...any) {
