@@ -9,6 +9,8 @@ import (
 	"context"
 	"io"
 	"log/slog"
+
+	"atomos/internal/testkit"
 )
 
 // Module is the contract every built-in or external module satisfies. The
@@ -39,6 +41,21 @@ type Config interface {
 // returned digests so changing input files invalidates the relevant layer.
 type AuxInputter interface {
 	AuxInputs(cfg Config) ([]InputDigest, error)
+}
+
+// TestProducer is implemented by modules that can derive runtime
+// assertions from their config. The test runner calls Tests after a
+// module's image has been built and booted; each returned Test is
+// executed against the in-VM daemon. Tests must be sound — every
+// returned assertion must hold true whenever the module's Run
+// completed successfully against the same config.
+//
+// Modules that have nothing meaningful to assert (or whose effects
+// are entirely covered by a sibling module) may simply not implement
+// this interface; the runner treats a missing TestProducer as
+// "module produces no derived tests".
+type TestProducer interface {
+	Tests(cfg Config) []testkit.Test
 }
 
 // InputDigest names a side input and its content digest. Engine code

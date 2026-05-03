@@ -22,6 +22,7 @@ import (
 
 	"atomos/internal/modulekit"
 	"atomos/internal/modulekit/helpers"
+	"atomos/internal/testkit"
 )
 
 // ID is the registered module name.
@@ -180,5 +181,78 @@ func env() map[string]string {
 		"DEBIAN_FRONTEND": "noninteractive",
 	}
 }
+
+// Tests returns assertions that:
+//
+//   - each installed unit's file exists at /etc/systemd/system/<name>
+//     with the rendered content,
+//   - each unit installed with Enable=true is reported `enabled` by
+//     systemctl is-enabled,
+//   - each name in the explicit Enable / Disable / Mask lists has the
+//     matching state.
+//
+// We do NOT assert that enabled units are currently active: a unit
+// installed with Enable=true still runs only when its WantedBy/After
+// graph fires, and image authors may legitimately enable a unit they
+// expect to start later (oneshot timer payload, etc.). Use a manual
+// `tests` step to assert is-active when that is the intent.
+func (Module) Tests(cfg modulekit.Config) []testkit.Test {
+	c := cfg.(*Config)
+	out := []testkit.Test{}
+	for _, u := range c.Units {
+		body, err := helpers.RenderTemplate(u.Src, nil)
+		if err != nil {
+			// Defer to a test failure rather than panicking during
+			// plan walk; matches file-copy's behaviour.
+			out = append(out, failingTest{
+				name: "systemd-units:file/" + u.Name,
+				err:  fmt.Errorf("render %s: %w", u.Src, err),
+			})
+		} else {
+			out = append(out, testkit.File{
+				TestName: "systemd-units:file/" + u.Name,
+				Path:     "/etc/systemd/system/" + u.Name,
+				Equals:   body,
+			})
+		}
+		if u.Enable {
+			out = append(out, isEnabledTest("systemd-units:enabled/"+u.Name, u.Name, "enabled"))
+		}
+	}
+	for _, name := range c.Enable {
+		out = append(out, isEnabledTest("systemd-units:enabled/"+name, name, "enabled"))
+	}
+	for _, name := range c.Disable {
+		out = append(out, isEnabledTest("systemd-units:disabled/"+name, name, "disabled"))
+	}
+	for _, name := range c.Mask {
+		out = append(out, isEnabledTest("systemd-units:masked/"+name, name, "masked"))
+	}
+	return out
+}
+
+// isEnabledTest builds a `systemctl is-enabled <name>` assertion. The
+// command exits 0 for "enabled" / "alias" / "static" / "indirect" and
+// non-zero for "disabled" / "masked", so we cannot rely on exit code
+// alone — we assert on the trimmed stdout instead.
+func isEnabledTest(testName, unit, want string) testkit.Test {
+	return testkit.Command{
+		TestName:     testName,
+		Argv:         []string{"systemctl", "is-enabled", unit},
+		IgnoreExit:   true,
+		StdoutEquals: want,
+	}
+}
+
+// failingTest is the same defer-failure shim file-copy uses. Inlined
+// here so the systemd-units module has no test-time dependency on
+// another module.
+type failingTest struct {
+	name string
+	err  error
+}
+
+func (f failingTest) Name() string             { return f.name }
+func (f failingTest) Run(testkit.Client) error { return f.err }
 
 func init() { modulekit.Register(Module{}) }

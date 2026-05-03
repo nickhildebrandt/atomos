@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"atomos/internal/testdproto"
+	"atomos/internal/testkit"
 
 	"github.com/stretchr/testify/require"
 )
@@ -118,7 +119,7 @@ func TestExec_DecodesStdoutStderr(t *testing.T) {
 		require.Equal(t, []string{"echo", "hi"}, req.Argv)
 		return testdproto.Response{Ok: true, ExitCode: 0, Stdout: b64("hi\n"), Stderr: b64("")}
 	})
-	r, err := c.Exec([]string{"echo", "hi"})
+	r, err := c.Exec([]string{"echo", "hi"}, testkit.ExecOptions{})
 	require.NoError(t, err)
 	require.Equal(t, 0, r.ExitCode)
 	require.Equal(t, "hi\n", string(r.Stdout))
@@ -128,7 +129,7 @@ func TestExec_NonZeroExitIsNotError(t *testing.T) {
 	c := startFakeDaemon(t, func(req *testdproto.Request) testdproto.Response {
 		return testdproto.Response{Ok: true, ExitCode: 1, Stdout: b64(""), Stderr: b64("nope\n")}
 	})
-	r, err := c.Exec([]string{"false"})
+	r, err := c.Exec([]string{"false"}, testkit.ExecOptions{})
 	require.NoError(t, err, "non-zero exit must not be a transport error")
 	require.Equal(t, 1, r.ExitCode)
 	require.Equal(t, "nope\n", string(r.Stderr))
@@ -138,7 +139,7 @@ func TestExec_TransportErrorBubblesUp(t *testing.T) {
 	c := startFakeDaemon(t, func(req *testdproto.Request) testdproto.Response {
 		return testdproto.Response{Ok: false, Error: "exec: no such file"}
 	})
-	_, err := c.Exec([]string{"/no/such/binary"})
+	_, err := c.Exec([]string{"/no/such/binary"}, testkit.ExecOptions{})
 	require.Error(t, err)
 }
 
@@ -150,9 +151,11 @@ func TestExec_PassesStdinAndEnvAndDir(t *testing.T) {
 	})
 	_, err := c.Exec(
 		[]string{"jq", "-r", ".k"},
-		WithStdin([]byte(`{"k":"v"}`)),
-		WithEnv(map[string]string{"FOO": "bar"}),
-		WithDir("/tmp"),
+		testkit.ExecOptions{
+			Stdin: []byte(`{"k":"v"}`),
+			Env:   map[string]string{"FOO": "bar"},
+			Dir:   "/tmp",
+		},
 	)
 	require.NoError(t, err)
 	require.Equal(t, b64(`{"k":"v"}`), got.Stdin)

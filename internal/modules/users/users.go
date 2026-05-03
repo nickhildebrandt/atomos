@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"atomos/internal/modulekit"
+	"atomos/internal/testkit"
 )
 
 // ID is the registered module name.
@@ -256,6 +257,71 @@ func passwdEnv() map[string]string {
 		"LC_ALL":          "C.UTF-8",
 		"LANG":            "C.UTF-8",
 	}
+}
+
+// Tests returns assertions that each configured group exists at the
+// pinned GID, each user exists at the pinned UID with the configured
+// shell, group memberships are present, and any account with a
+// password has a non-trivial shadow hash.
+func (Module) Tests(cfg modulekit.Config) []testkit.Test {
+	c := cfg.(*Config)
+	out := []testkit.Test{}
+	for _, g := range c.Groups {
+		// `getent group <name>` prints "<name>:x:<gid>:<members>".
+		// When a GID is pinned we assert the line contains ":<gid>:".
+		t := testkit.Command{
+			TestName: "users:group/" + g.Name,
+			Argv:     []string{"getent", "group", g.Name},
+		}
+		if g.GID > 0 {
+			t.StdoutContains = fmt.Sprintf(":%d:", g.GID)
+		}
+		out = append(out, t)
+	}
+	for _, u := range c.Users {
+		t := testkit.Command{
+			TestName: "users:passwd/" + u.Name,
+			Argv:     []string{"getent", "passwd", u.Name},
+		}
+		if u.UID > 0 {
+			t.StdoutContains = fmt.Sprintf(":%d:", u.UID)
+		}
+		out = append(out, t)
+		shell := u.Shell
+		if shell == "" {
+			shell = "/bin/bash"
+		}
+		out = append(out, testkit.Command{
+			TestName:       "users:shell/" + u.Name,
+			Argv:           []string{"getent", "passwd", u.Name},
+			StdoutContains: ":" + shell,
+		})
+		for _, gname := range u.Groups {
+			out = append(out, testkit.Command{
+				TestName:       "users:groups/" + u.Name + "/" + gname,
+				Argv:           []string{"id", "-nG", u.Name},
+				StdoutMatches:  `(^| )` + gname + `( |$)`,
+			})
+		}
+		if u.Password != "" {
+			// `getent shadow <name>` prints
+			// "<name>:<hash>:<lastchg>:..." — the hash field must
+			// not be empty/!/* (which mean "no password").
+			out = append(out, testkit.Command{
+				TestName:      "users:password/" + u.Name,
+				Argv:          []string{"getent", "shadow", u.Name},
+				StdoutMatches: `^` + u.Name + `:[^:!*]+\$[^:]+:`,
+			})
+		}
+	}
+	if c.RootPassword != "" {
+		out = append(out, testkit.Command{
+			TestName:      "users:password/root",
+			Argv:          []string{"getent", "shadow", "root"},
+			StdoutMatches: `^root:[^:!*]+\$[^:]+:`,
+		})
+	}
+	return out
 }
 
 func init() { modulekit.Register(Module{}) }

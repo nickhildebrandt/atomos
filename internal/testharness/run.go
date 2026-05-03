@@ -1,0 +1,189 @@
+package testharness
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"atomos/internal/atomostestd"
+	"atomos/internal/engine"
+	"atomos/internal/testdproto"
+	"atomos/internal/testkit"
+	"atomos/internal/testrunner"
+	"atomos/test/qemu/testclient"
+)
+
+// Opts controls one `atomos test` run.
+type Opts struct {
+	// ConfigPath is the user's YAML.
+	ConfigPath string
+
+	// AtomosVersion is forwarded to engine.BuildAll for the cache
+	// key derivation.
+	AtomosVersion string
+
+	// Skip is the list of test names to mark as skipped without
+	// running. Names that do not match any auto-derived test are
+	// reported via Summary.
+	Skip []string
+
+	// CacheDir overrides the YAML's cache.dir.
+	CacheDir string
+
+	// QEMUTimeout caps the boot + assertion phase. Zero uses the
+	// default of 5 minutes.
+	QEMUTimeout time.Duration
+
+	// KeepArtifacts, when true, leaves the augmented YAML and built
+	// UKI on disk for debugging instead of cleaning them up.
+	KeepArtifacts bool
+
+	// Stdout receives progress messages (one line per phase). Nil
+	// means io.Discard.
+	Stdout io.Writer
+}
+
+// Run is the full `atomos test` cycle: augment the user's YAML,
+// build the test variant, boot QEMU with a virtio-serial channel
+// wired to atomos-testd, run every module's auto-derived assertions
+// against the daemon, and return the result.
+//
+// The returned Summary is always populated; the error is non-nil
+// only for setup failures (missing OVMF / QEMU, build failure, dial
+// timeout). When tests run but some fail, Summary.AnyFailed() is
+// true and the returned error is testrunner.ErrTestsFailed.
+func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
+	stdout := opts.Stdout
+	if stdout == nil {
+		stdout = io.Discard
+	}
+	if !atomostestd.Available() {
+		return testrunner.Summary{}, atomostestd.ErrUnavailable
+	}
+	if _, err := exec.LookPath("qemu-system-x86_64"); err != nil {
+		return testrunner.Summary{}, fmt.Errorf("testharness: qemu-system-x86_64 not on PATH; install qemu-system-x86 to run `atomos test`")
+	}
+	ovmfCode, err := FindOVMFCode()
+	if err != nil {
+		return testrunner.Summary{}, fmt.Errorf("testharness: %w; install the OVMF / edk2 firmware package", err)
+	}
+
+	scratch, err := os.MkdirTemp("", "atomos-test-")
+	if err != nil {
+		return testrunner.Summary{}, err
+	}
+	if !opts.KeepArtifacts {
+		defer os.RemoveAll(scratch)
+	} else {
+		fmt.Fprintf(stdout, "test scratch retained at %s\n", scratch)
+	}
+
+	fmt.Fprintf(stdout, "preparing test variant of %s\n", opts.ConfigPath)
+	augmentedPath, err := writeAugmentedYAML(scratch, opts.ConfigPath, atomostestd.Binary, testdServiceUnit)
+	if err != nil {
+		return testrunner.Summary{}, fmt.Errorf("testharness: augment yaml: %w", err)
+	}
+
+	fmt.Fprintf(stdout, "building test image\n")
+	mfst, _, err := engine.BuildAll(ctx, engine.Opts{
+		ConfigPath:    augmentedPath,
+		AtomosVersion: opts.AtomosVersion,
+		CacheDir:      opts.CacheDir,
+	})
+	if err != nil {
+		return testrunner.Summary{}, fmt.Errorf("testharness: build: %w", err)
+	}
+
+	plan, cfg, err := engine.PlanForTest(augmentedPath, opts.AtomosVersion)
+	if err != nil {
+		return testrunner.Summary{}, fmt.Errorf("testharness: plan: %w", err)
+	}
+	ukiPath := filepath.Join(cfg.Output.Dir, mfst.Outputs.UKI.Path)
+
+	if bad := testrunner.ValidateSkips(plan, opts.Skip); len(bad) > 0 {
+		return testrunner.Summary{}, fmt.Errorf("testharness: --skip names not found: %v", bad)
+	}
+
+	fmt.Fprintf(stdout, "booting %s\n", ukiPath)
+	sock := filepath.Join(scratch, "testd.sock")
+	timeout := opts.QEMUTimeout
+	if timeout == 0 {
+		timeout = 5 * time.Minute
+	}
+	qemu, qemuOut, qemuCancel, err := startQEMU(ctx, ukiPath, ovmfCode, scratch, sock, timeout)
+	if err != nil {
+		return testrunner.Summary{}, fmt.Errorf("testharness: start qemu: %w", err)
+	}
+	defer func() {
+		qemuCancel()
+		_ = qemu.Wait()
+		if opts.KeepArtifacts {
+			fmt.Fprintf(stdout, "QEMU output:\n%s\n", qemuOut.String())
+		}
+	}()
+
+	c, err := testclient.Dial(sock, 60*time.Second)
+	if err != nil {
+		return testrunner.Summary{}, fmt.Errorf("testharness: connect testd: %w (qemu output: %s)", err, qemuOut.String())
+	}
+	defer c.Close()
+
+	fmt.Fprintf(stdout, "running tests\n")
+	summary := testrunner.Run(plan, asTestkit(c), opts.Skip)
+
+	// Best-effort shutdown so QEMU exits cleanly under -no-reboot.
+	_ = c.Shutdown()
+
+	if summary.AnyFailed() {
+		return summary, testrunner.ErrTestsFailed
+	}
+	return summary, nil
+}
+
+// asTestkit is an unnecessary cast that keeps the call site readable
+// — testclient.Client already satisfies testkit.Client.
+func asTestkit(c *testclient.Client) testkit.Client { return c }
+
+// startQEMU launches QEMU in the background with the standard test
+// configuration: OVMF firmware, multi-user.target boot, virtio-serial
+// daemon channel. Returns the *exec.Cmd, an output buffer, and a
+// cancel function to stop it.
+func startQEMU(ctx context.Context, ukiPath, ovmfCode, dir, sock string, timeout time.Duration) (*exec.Cmd, *bytes.Buffer, func(), error) {
+	varsPath := filepath.Join(dir, "OVMF_VARS.fd")
+	if err := CopyOVMFVars(varsPath); err != nil {
+		return nil, nil, nil, err
+	}
+
+	args := []string{
+		"-machine", "q35,accel=kvm:tcg",
+		"-cpu", "host",
+		"-m", "2G",
+		"-drive", "if=pflash,format=raw,readonly=on,file=" + ovmfCode,
+		"-drive", "if=pflash,format=raw,file=" + varsPath,
+		"-kernel", ukiPath,
+		"-display", "none",
+		"-monitor", "none",
+		"-serial", "stdio",
+		"-no-reboot",
+		"-device", "virtio-serial-pci,id=vs0",
+		"-chardev", "socket,id=testd,path=" + sock + ",server=on,wait=off",
+		"-device", "virtserialport,bus=vs0.0,chardev=testd,name=" + testdproto.VirtioSerialName,
+	}
+
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	cmd := exec.CommandContext(cctx, "qemu-system-x86_64", args...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return nil, nil, nil, err
+	}
+	return cmd, &out, cancel, nil
+}
+

@@ -10,6 +10,7 @@ import (
 
 	"atomos/internal/modulekit"
 	"atomos/internal/modulekit/helpers"
+	"atomos/internal/testkit"
 )
 
 // ID is the registered module name.
@@ -55,6 +56,36 @@ func (Module) Run(ctx modulekit.Context, cfg modulekit.Config) error {
 		return err
 	}
 	return helpers.EnsureLine(rfs, "etc/hosts", "127.0.1.1\t"+c.Hostname, 0o644)
+}
+
+// Tests returns the auto-derived assertions for this module: the
+// configured hostname must appear in /etc/hostname, the running
+// system's `hostname` command must report it, and /etc/hosts must
+// contain both the localhost line and the 127.0.1.1 alias.
+func (Module) Tests(cfg modulekit.Config) []testkit.Test {
+	c := cfg.(*Config)
+	return []testkit.Test{
+		testkit.File{
+			TestName: "hostname:/etc/hostname",
+			Path:     "/etc/hostname",
+			Equals:   []byte(c.Hostname + "\n"),
+		},
+		testkit.File{
+			TestName: "hostname:/etc/hosts/loopback",
+			Path:     "/etc/hosts",
+			Contains: "127.0.0.1\tlocalhost",
+		},
+		testkit.File{
+			TestName: "hostname:/etc/hosts/alias",
+			Path:     "/etc/hosts",
+			Contains: "127.0.1.1\t" + c.Hostname,
+		},
+		testkit.Command{
+			TestName:     "hostname:running",
+			Argv:         []string{"hostname"},
+			StdoutEquals: c.Hostname,
+		},
+	}
 }
 
 func init() { modulekit.Register(Module{}) }

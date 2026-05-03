@@ -20,6 +20,7 @@ import (
 	"atomos/internal/engine"
 	"atomos/internal/executor"
 	"atomos/internal/initramfs"
+	"atomos/internal/testharness"
 	_ "atomos/internal/modules/all"
 
 	"github.com/stretchr/testify/require"
@@ -79,7 +80,7 @@ func TestUKIBootsUnderQEMU(t *testing.T) {
 	if _, err := exec.LookPath("qemu-system-x86_64"); err != nil {
 		t.Skip("qemu-system-x86_64 not on PATH")
 	}
-	ovmfCode, err := FindOVMFCode()
+	ovmfCode, err := testharness.FindOVMFCode()
 	if err != nil {
 		t.Skipf("OVMF firmware not available: %v", err)
 	}
@@ -98,7 +99,7 @@ func TestUKIBootsUnderQEMU(t *testing.T) {
 	t.Logf("built UKI at %s (%d bytes)", ukiPath, mustSize(t, ukiPath))
 
 	varsPath := filepath.Join(dir, "OVMF_VARS.fd")
-	require.NoError(t, CopyOVMFVars(varsPath))
+	require.NoError(t, testharness.CopyOVMFVars(varsPath))
 
 	// QEMU command line. -display none plus -monitor none means stdio is
 	// available exclusively for the serial console; otherwise QEMU

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 
 	"atomos/internal/modulekit"
+	"atomos/internal/testkit"
 )
 
 // ID is the registered module name.
@@ -116,5 +117,54 @@ func hashFile(path string) (string, error) {
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }
+
+// Tests returns assertions that each entry's destination file exists
+// inside the guest with the expected content (read back from the
+// host-side source) and the configured mode. Sources that fail to
+// read here become test errors at runtime; the build phase already
+// caught missing files via AuxInputs.
+func (Module) Tests(cfg modulekit.Config) []testkit.Test {
+	c := cfg.(*Config)
+	out := make([]testkit.Test, 0, len(c.Entries))
+	for _, e := range c.Entries {
+		dst := e.Dst
+		if !startsWithSlash(dst) {
+			dst = "/" + dst
+		}
+		body, err := os.ReadFile(e.Src)
+		if err != nil {
+			// Defer the surfacing: emit a test that always fails
+			// with this error so the runner reports it cleanly
+			// instead of panicking during plan walk.
+			out = append(out, failingTest{
+				name: "file-copy:" + dst,
+				err:  fmt.Errorf("read source %s: %w", e.Src, err),
+			})
+			continue
+		}
+		mode := e.Mode
+		if mode == 0 {
+			mode = 0o644
+		}
+		out = append(out, testkit.File{
+			TestName: "file-copy:" + dst,
+			Path:     dst,
+			Equals:   body,
+			Mode:     mode,
+		})
+	}
+	return out
+}
+
+// failingTest is a small Test that just returns its stored error. Used
+// when Tests() needs to defer a host-side problem (unreadable source
+// file) into a test failure.
+type failingTest struct {
+	name string
+	err  error
+}
+
+func (f failingTest) Name() string             { return f.name }
+func (f failingTest) Run(testkit.Client) error { return f.err }
 
 func init() { modulekit.Register(Module{}) }

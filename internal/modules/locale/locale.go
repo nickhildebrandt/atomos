@@ -8,6 +8,7 @@ import (
 
 	"atomos/internal/modulekit"
 	"atomos/internal/modulekit/helpers"
+	"atomos/internal/testkit"
 )
 
 // ID is the registered module name.
@@ -55,6 +56,37 @@ func (Module) Run(ctx modulekit.Context, cfg modulekit.Config) error {
 		return err
 	}
 	return ctx.Exec().RunFakeroot([]string{"locale-gen"}, modulekit.RunOptions{})
+}
+
+// Tests returns assertions that the configured default locale is in
+// /etc/default/locale and that every generated locale appears in the
+// `locale -a` output.
+func (Module) Tests(cfg modulekit.Config) []testkit.Test {
+	c := cfg.(*Config)
+	out := []testkit.Test{
+		testkit.File{
+			TestName: "locale:/etc/default/locale",
+			Path:     "/etc/default/locale",
+			Contains: "LANG=" + c.Default,
+		},
+	}
+	for _, gen := range c.Generate {
+		// `gen` is "de_DE.UTF-8 UTF-8". libc's locale -a normalises
+		// the encoding so de_DE.UTF-8 appears as de_DE.utf8 and
+		// "POSIX" lookups also vary. The robust assertion is: the
+		// locale name (before the first dot) is present in the
+		// output. The line `(?i)^<name>(\.|$)` matches both raw
+		// names ("C") and encoded ones ("de_DE.utf8" / "de_DE.UTF-8")
+		// without caring about the exact suffix.
+		base := strings.SplitN(gen, " ", 2)[0]
+		name := strings.SplitN(base, ".", 2)[0]
+		out = append(out, testkit.Command{
+			TestName:      "locale:locale-a/" + base,
+			Argv:          []string{"locale", "-a"},
+			StdoutMatches: `(?im)^` + name + `(\.|$)`,
+		})
+	}
+	return out
 }
 
 func init() { modulekit.Register(Module{}) }

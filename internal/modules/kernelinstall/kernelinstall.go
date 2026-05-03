@@ -27,6 +27,7 @@ import (
 
 	"atomos/internal/modulekit"
 	"atomos/internal/modulekit/helpers"
+	"atomos/internal/testkit"
 
 	"os"
 )
@@ -313,6 +314,43 @@ func addComponentsLegacy(data []byte, extras []string) []byte {
 		lines[i] = strings.Join(fields, " ")
 	}
 	return []byte(strings.Join(lines, "\n"))
+}
+
+// Tests returns assertions that every requested package is installed
+// (`dpkg -s` reports install ok) and that the canonical artifacts the
+// module is responsible for are present: a kernel image under /boot
+// and the systemd-boot UKI stub. We assert on glob-able paths via
+// `ls -1 …` rather than a fixed filename because the kernel version
+// suffix varies across Debian point releases.
+func (Module) Tests(cfg modulekit.Config) []testkit.Test {
+	c := cfg.(*Config)
+	pkgs := c.Packages
+	if len(pkgs) == 0 {
+		pkgs = DefaultPackages
+	}
+	out := make([]testkit.Test, 0, len(pkgs)+2)
+	for _, p := range pkgs {
+		out = append(out, testkit.Command{
+			TestName:       "kernel-install:dpkg-s/" + p,
+			Argv:           []string{"dpkg", "-s", p},
+			StdoutContains: "Status: install ok installed",
+		})
+	}
+	out = append(out,
+		// At least one kernel image must be present.
+		testkit.Command{
+			TestName:      "kernel-install:vmlinuz-present",
+			Argv:          []string{"sh", "-c", "ls -1 /boot/vmlinuz-* 2>/dev/null | head -n1"},
+			StdoutMatches: `^/boot/vmlinuz-`,
+		},
+		// systemd-boot UKI stub installed by systemd-boot-efi.
+		testkit.File{
+			TestName: "kernel-install:linuxx64-stub",
+			Path:     "/usr/lib/systemd/boot/efi/linuxx64.efi.stub",
+			Type:     "file",
+		},
+	)
+	return out
 }
 
 func init() { modulekit.Register(Module{}) }

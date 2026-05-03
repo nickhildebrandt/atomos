@@ -11,6 +11,7 @@ import (
 
 	"atomos/internal/modulekit"
 	"atomos/internal/modulekit/helpers"
+	"atomos/internal/testkit"
 )
 
 // ID is the registered module name.
@@ -60,6 +61,28 @@ func (Module) Run(ctx modulekit.Context, cfg modulekit.Config) error {
 		return err
 	}
 	return helpers.DpkgReconfigure(ctx, "tzdata")
+}
+
+// Tests returns the auto-derived assertions: /etc/timezone holds the
+// configured zone, /etc/localtime symlinks to the matching zoneinfo
+// file. We deliberately do NOT include a `date +%Z` assertion: the
+// expected abbreviation is config-specific (CET/CEST for Berlin,
+// EST/EDT for New_York, single-letter codes for some zones) and would
+// require a per-zone table to be sound.
+func (Module) Tests(cfg modulekit.Config) []testkit.Test {
+	c := cfg.(*Config)
+	return []testkit.Test{
+		testkit.File{
+			TestName: "timezone:/etc/timezone",
+			Path:     "/etc/timezone",
+			Equals:   []byte(c.Timezone + "\n"),
+		},
+		testkit.Link{
+			TestName: "timezone:/etc/localtime",
+			Path:     "/etc/localtime",
+			Target:   "/usr/share/zoneinfo/" + c.Timezone,
+		},
+	}
 }
 
 func init() { modulekit.Register(Module{}) }

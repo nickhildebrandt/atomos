@@ -212,6 +212,35 @@ func digestFromPinned(pinned string) string {
 	return ""
 }
 
+// PlanForTest re-derives the build plan for a config that has already
+// been built (i.e. atomos.lock exists). The test runner uses this to
+// walk the same modules that produced the live image and ask each one
+// for its TestProducer.Tests output. PlanForTest does not hit the
+// network: it reads the lockfile-pinned image rather than re-resolving
+// the YAML's `bootstrap.image` tag.
+func PlanForTest(configPath, atomosVersion string) ([]PlannedStep, *config.Config, error) {
+	cfg, err := config.LoadFile(configPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := cfg.Validate(modulekit.RegisteredSet()); err != nil {
+		return nil, nil, err
+	}
+	lockPath := lockfilePath(configPath)
+	lf, err := config.LoadLockfile(lockPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("plan-for-test: load lockfile: %w", err)
+	}
+	if lf == nil || lf.Bootstrap.ResolvedImage == "" {
+		return nil, nil, fmt.Errorf("plan-for-test: no lockfile at %s — run a build first", lockPath)
+	}
+	plan, err := Plan(atomosVersion, lf.Bootstrap.ResolvedImage, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return plan, cfg, nil
+}
+
 func expandTilde(p string) string {
 	if strings.HasPrefix(p, "~/") {
 		if h, err := os.UserHomeDir(); err == nil {

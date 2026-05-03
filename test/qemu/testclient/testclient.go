@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"atomos/internal/testdproto"
+	"atomos/internal/testkit"
 )
 
 // Client is one connection to atomos-testd. Construct via Dial and
@@ -147,23 +148,14 @@ func (c *Client) ReadLink(path string) (string, error) {
 	return resp.Target, nil
 }
 
-// FileInfo is the host-side projection of a Stat response.
-type FileInfo struct {
-	Mode uint32 // Unix permission + setuid/setgid/sticky bits
-	UID  uint32
-	GID  uint32
-	Size int64
-	Type string // "file" | "dir" | "symlink" | "other"
-}
-
 // Stat returns metadata for path inside the guest. Symlinks are not
 // followed; use ReadLink to dereference.
-func (c *Client) Stat(path string) (FileInfo, error) {
+func (c *Client) Stat(path string) (testkit.FileInfo, error) {
 	resp, err := c.call(&testdproto.Request{Op: testdproto.OpStat, Path: path})
 	if err != nil {
-		return FileInfo{}, err
+		return testkit.FileInfo{}, err
 	}
-	return FileInfo{
+	return testkit.FileInfo{
 		Mode: resp.Mode,
 		UID:  resp.UID,
 		GID:  resp.GID,
@@ -172,54 +164,34 @@ func (c *Client) Stat(path string) (FileInfo, error) {
 	}, nil
 }
 
-// ExecResult captures one exec call.
-type ExecResult struct {
-	ExitCode int
-	Stdout   []byte
-	Stderr   []byte
-}
-
 // Exec runs argv inside the guest and returns the result. A non-zero
 // exit is not an error; it is reported in the returned ExecResult so
 // tests can assert on the code directly.
-func (c *Client) Exec(argv []string, opts ...ExecOption) (ExecResult, error) {
-	req := &testdproto.Request{Op: testdproto.OpExec, Argv: argv}
-	for _, o := range opts {
-		o(req)
+//
+// The signature matches testkit.Client so *Client satisfies that
+// interface and can be passed straight to the test runner. For
+// stdin / env / dir, populate the corresponding fields on
+// testkit.ExecOptions.
+func (c *Client) Exec(argv []string, opts testkit.ExecOptions) (testkit.ExecResult, error) {
+	req := &testdproto.Request{Op: testdproto.OpExec, Argv: argv, Env: opts.Env, Dir: opts.Dir}
+	if len(opts.Stdin) > 0 {
+		req.Stdin = base64.StdEncoding.EncodeToString(opts.Stdin)
 	}
 	resp, err := c.call(req)
 	if err != nil {
-		return ExecResult{}, err
+		return testkit.ExecResult{}, err
 	}
 	stdout, _ := base64.StdEncoding.DecodeString(resp.Stdout)
 	stderr, _ := base64.StdEncoding.DecodeString(resp.Stderr)
-	return ExecResult{
+	return testkit.ExecResult{
 		ExitCode: resp.ExitCode,
 		Stdout:   stdout,
 		Stderr:   stderr,
 	}, nil
 }
 
-// ExecOption tweaks an exec call. Options compose; later options
-// override earlier ones.
-type ExecOption func(*testdproto.Request)
-
-// WithStdin pipes b into argv's stdin.
-func WithStdin(b []byte) ExecOption {
-	return func(r *testdproto.Request) {
-		r.Stdin = base64.StdEncoding.EncodeToString(b)
-	}
-}
-
-// WithEnv extends the daemon's environment with extra=value pairs.
-func WithEnv(env map[string]string) ExecOption {
-	return func(r *testdproto.Request) { r.Env = env }
-}
-
-// WithDir sets argv's working directory.
-func WithDir(dir string) ExecOption {
-	return func(r *testdproto.Request) { r.Dir = dir }
-}
+// Compile-time check that *Client satisfies testkit.Client.
+var _ testkit.Client = (*Client)(nil)
 
 // Shutdown asks the daemon to halt the VM. The daemon replies first,
 // then issues the reboot syscall; QEMU exits a fraction of a second
@@ -250,7 +222,7 @@ func (c *Client) MustReadLink(t *testing.T, path string) string {
 }
 
 // MustStat is the testing.T-friendly version of Stat.
-func (c *Client) MustStat(t *testing.T, path string) FileInfo {
+func (c *Client) MustStat(t *testing.T, path string) testkit.FileInfo {
 	t.Helper()
 	fi, err := c.Stat(path)
 	if err != nil {
@@ -261,9 +233,9 @@ func (c *Client) MustStat(t *testing.T, path string) FileInfo {
 
 // MustExec runs argv and fails the test on transport-level errors. A
 // non-zero exit is not a transport error; the caller asserts on it.
-func (c *Client) MustExec(t *testing.T, argv []string, opts ...ExecOption) ExecResult {
+func (c *Client) MustExec(t *testing.T, argv []string, opts testkit.ExecOptions) testkit.ExecResult {
 	t.Helper()
-	r, err := c.Exec(argv, opts...)
+	r, err := c.Exec(argv, opts)
 	if err != nil {
 		t.Fatalf("Exec(%v): %v", argv, err)
 	}

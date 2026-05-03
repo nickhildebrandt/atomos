@@ -9,6 +9,7 @@ import (
 
 	"atomos/internal/modulekit"
 	"atomos/internal/modulekit/helpers"
+	"atomos/internal/testkit"
 )
 
 // ID is the registered module name.
@@ -62,6 +63,36 @@ BACKSPACE="guess"
 		return err
 	}
 	return helpers.DpkgReconfigure(ctx, "keyboard-configuration")
+}
+
+// Tests returns assertions that the configured XKB fields appear in
+// /etc/default/keyboard. We do not assert against a runtime localectl
+// query because that needs DBus + systemd-localed which is not in
+// every test image.
+func (Module) Tests(cfg modulekit.Config) []testkit.Test {
+	c := cfg.(*Config)
+	out := []testkit.Test{
+		testkit.File{
+			TestName: "keyboard:XKBLAYOUT",
+			Path:     "/etc/default/keyboard",
+			Contains: `XKBLAYOUT="` + c.Layout + `"`,
+		},
+	}
+	if c.Variant != "" {
+		out = append(out, testkit.File{
+			TestName: "keyboard:XKBVARIANT",
+			Path:     "/etc/default/keyboard",
+			Contains: `XKBVARIANT="` + c.Variant + `"`,
+		})
+	}
+	if len(c.Options) > 0 {
+		out = append(out, testkit.File{
+			TestName: "keyboard:XKBOPTIONS",
+			Path:     "/etc/default/keyboard",
+			Contains: `XKBOPTIONS="` + strings.Join(c.Options, ",") + `"`,
+		})
+	}
+	return out
 }
 
 func init() { modulekit.Register(Module{}) }
