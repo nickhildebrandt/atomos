@@ -73,6 +73,15 @@ When you contribute:
   effect. The hierarchy (file → system query → functional probe) is
   in [docs/contributing-modules.md](docs/contributing-modules.md#writing-tests-for-a-module);
   aim for the highest level you can soundly reach.
+- **Test the concept, not the mechanic.** A test that reads back the
+  file your module just wrote proves the file system works, not that
+  the user's intent was applied. If a module sets a hostname, the
+  test must confirm the system *identifies* as that hostname (level
+  3, e.g. running `hostname`); merely asserting `/etc/hostname`
+  contains the right bytes (level 1) is not enough on its own.
+  Document any deliberate stop short of the highest reachable level
+  in the module's `Tests()` source so the next maintainer knows it
+  was a choice, not an oversight.
 - **Composer modules must be deterministic.** Same config in, same
   sub-steps out, every time. Cache invalidation depends on it.
 - **Integration tests** (the QEMU sweep) live in `test/qemu/`. They
@@ -89,6 +98,14 @@ When you contribute:
   from `docs/modules/README.md`. Use the existing pages as the
   template: short summary, full schema table, one minimal + one
   realistic example, the auto-derived test list, see-also links.
+- **The "Auto-derived tests" section is mandatory** in every module
+  doc and must lead with one sentence stating the *concept* the
+  tests verify, then list each assertion with its level annotation
+  (`level 1` / `level 2` / `level 3` / `level 4`, per the hierarchy
+  in [docs/contributing-modules.md](docs/contributing-modules.md#writing-tests-for-a-module)).
+  Where you stop short of the highest level the module could in
+  principle reach, name the reason in the section so a reader does
+  not mistake a deliberate choice for an oversight.
 - **Doc must match code.** If you change a parameter, change the doc
   in the same commit. Out-of-date docs are worse than missing docs.
 - **README is for the project, not the modules.** Per-module
@@ -102,11 +119,61 @@ When you contribute:
 3. **`make lint && make test`** before pushing. CI runs the same.
 4. If your change is module-related, **`make test-qemu`** locally if
    you have QEMU + OVMF. CI verifies it on every PR.
-5. **Write commit messages in clear English** with a short subject
-   line and a body that explains *why*. Atomos commit history reads
-   as a project log; keep it readable.
+5. **Write commit messages** following the format below.
 6. **Open a pull request.** Describe what changed, why, and how you
    tested it. Link any relevant issue.
+
+## Commit message style
+
+The atomos commit log reads as a project journal. We keep it
+plain-English and free of issue-tracker prefixes or auto-tooling
+formats (no Conventional Commits, no `[FEAT]` / `[FIX]` brackets, no
+emoji, no co-author trailers added by AI tools).
+
+### Subject line
+
+- Imperative mood, capitalised first letter, no trailing period —
+  the subject reads as the change applied: `Add cache prune
+  subcommand`, not `Added` / `Adds` / `cache: pruning support`.
+- ≤ 70 characters (we soft-cap at 70 because GitHub truncates
+  longer subjects in the PR list view; only exceed if a shorter
+  version would actually be unclear).
+- Identify the affected area when there are several reasonable
+  candidates. Free-form prose works (`Cache subcommands: orphan
+  reporting, CLI tests, lint fallbacks`); a `package: subject`
+  prefix works (`engine: drop nil-Context call in plain logger`);
+  pick whichever scans more clearly per commit. Do not mix the two
+  styles within one commit.
+- One unit of work per commit. If you find yourself writing "and"
+  twice in a subject, split the commit.
+
+### Body
+
+- Optional for trivial commits (a typo fix, a one-line dead-code
+  removal). For anything that touches behaviour, write a body.
+- Wrap at ~72 characters. Blank line between subject and body.
+- Explain **why**, not what — the diff already shows the what. If
+  the change exists because of a specific incident, lock file
+  collision, upstream bug, or design rule, name it.
+- Bullet lists are welcome when several distinct changes belong in
+  one commit; keep each bullet imperative and self-contained.
+
+### Examples from the log
+
+| Subject | Why this is fine |
+|---|---|
+| `Replace nil Context with context.Background() (staticcheck SA1012)` | Names the mechanical change AND the rule that flagged it, so the commit is self-documenting. |
+| `Drop unused modulekit exports (CopyFile, IDs, ResetForTesting); make test helpers unexported` | Two related cleanups in one diff — the semicolon clause names both so a future reader understands the bundling. |
+| `Idiomatic-Go and perf cleanups` | Bare subject; the body lists each item as a bullet. Acceptable because every bullet is one self-contained refactor and splitting them six ways would have hidden the common motivation. |
+
+### What we will not accept
+
+- `WIP`, `fix stuff`, `address review`, `more` and similar
+  non-descriptive subjects.
+- Auto-generated co-author trailers (e.g. `Co-Authored-By: Claude …`).
+  Strip them before committing — see your AI tool's settings.
+- Commits whose body says "this commit does X" — it does not need to
+  reference itself; just say what X is and why.
 
 ## Code quality bar
 
