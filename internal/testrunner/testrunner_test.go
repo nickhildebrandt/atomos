@@ -112,20 +112,6 @@ func TestRun_SkipFiltersByName(t *testing.T) {
 }
 
 func TestRun_SkippedTestNotExecuted(t *testing.T) {
-	called := false
-	type sentinel struct{}
-	custom := struct {
-		modulekit.Module
-		t testkit.Test
-	}{
-		Module: stubMod{id: "x"},
-		t: fail{
-			name: "x:would-fail",
-			err:  errors.New("must not run"),
-		},
-	}
-	_ = custom
-	_ = called
 	// Mark a fail-test as skipped: even though Run would error, the
 	// skip prevents Run from being called.
 	p := plan(step("a", stubMod{id: "x", tests: []testkit.Test{
@@ -183,19 +169,4 @@ func TestRun_FiresReporterCallbacks(t *testing.T) {
 		"fail:m:bad:boom",
 		"skip:m:skipped:matched --skip",
 	}, rec.events)
-}
-
-func TestFormatSummary_RendersAllStates(t *testing.T) {
-	p := plan(step("a", stubMod{id: "m", tests: []testkit.Test{
-		pass{name: "m:good"},
-		fail{name: "m:bad", err: errors.New("boom")},
-		pass{name: "m:also-good"},
-	}}))
-	s := Run(p, nil, []string{"m:also-good"}, nil)
-	out := FormatSummary(s)
-	require.Contains(t, out, "PASS  m:good")
-	require.Contains(t, out, "FAIL  m:bad")
-	require.Contains(t, out, "boom")
-	require.Contains(t, out, "SKIP  m:also-good")
-	require.Contains(t, out, "1 passed, 1 failed, 1 skipped")
 }

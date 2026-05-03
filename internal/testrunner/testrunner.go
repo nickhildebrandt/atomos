@@ -11,9 +11,7 @@ package testrunner
 
 import (
 	"errors"
-	"fmt"
 	"sort"
-	"strings"
 	"time"
 
 	"atomos/internal/engine"
@@ -39,11 +37,6 @@ type Result struct {
 	// Duration is wall-clock time for Run().
 	Duration time.Duration
 }
-
-// Passed reports whether the result counts as a pass: ran without
-// error, or was skipped (skipping is a deliberate operator decision,
-// not a regression).
-func (r Result) Passed() bool { return r.Err == nil }
 
 // Summary aggregates one full run of all derived tests.
 type Summary struct {
@@ -168,27 +161,6 @@ func Run(plan []engine.PlannedStep, c testkit.Client, skip []string, reporter Re
 		results = append(results, r)
 	}
 	return Summary{Results: results, Total: time.Since(t0)}
-}
-
-// FormatSummary returns a human-readable multi-line report for s. The
-// CLI uses this to print the pass/fail listing; tests use it for
-// helpful failure messages.
-func FormatSummary(s Summary) string {
-	var b strings.Builder
-	pass, fail, skip := s.Counts()
-	for _, r := range s.Results {
-		switch {
-		case r.Skipped:
-			fmt.Fprintf(&b, "  SKIP  %s\n", r.Name)
-		case r.Err == nil:
-			fmt.Fprintf(&b, "  PASS  %s\n", r.Name)
-		default:
-			fmt.Fprintf(&b, "  FAIL  %s\n        %s\n", r.Name, r.Err)
-		}
-	}
-	fmt.Fprintf(&b, "\n%d passed, %d failed, %d skipped (%s total)\n",
-		pass, fail, skip, s.Total.Round(time.Millisecond))
-	return b.String()
 }
 
 // ValidateSkips returns the skip patterns that did not match any test
