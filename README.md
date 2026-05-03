@@ -17,9 +17,21 @@ The image is produced by a content-addressed pipeline:
 2. Run an ordered list of modules (compiled-in Go packages) that customise the
    rootfs — install packages, copy files, set timezone, declare a hostname,
    add fstab entries for labeled btrfs volumes, and so on.
-3. Pack the finished rootfs as a zstd-compressed cpio initramfs.
-4. Assemble the UKI by appending PE sections to the systemd `linuxx64.efi.stub`
-   that ships in the rootfs.
+3. Compress the finished rootfs into a read-only Squashfs image (zstd by
+   default).
+4. Build a small init initramfs containing atomos' own `atomos-init`
+   binary, the kernel modules required for `squashfs` + `overlay` + `loop`,
+   and the squashfs blob from step 3.
+5. Assemble the UKI by appending PE sections to the systemd
+   `linuxx64.efi.stub` that ships in the rootfs.
+
+At boot, `atomos-init` mounts the embedded squashfs read-only, lays a
+tmpfs overlay over it (default 80 % of system RAM), runs a
+busybox-style `switch_root`, and execs `/sbin/init`. The system runs
+out of RAM but only the working set of the squashfs is decompressed at
+any time; writes go to the small overlay tmpfs. A 700 MiB rootfs costs
+roughly 250–400 MiB of RAM at runtime instead of 700 MiB as an
+extracted cpio initramfs.
 
 Every step in this pipeline is cached by content digest. Re-running a build
 that changed nothing is sub-second; changing one step invalidates only that
@@ -33,9 +45,12 @@ hard to test, hard to extend), or it is a containers-and-orchestration story
 that does not produce a bootable single-file image. `atomos` exists to give a
 small project a third option:
 
-- **One Go binary, no host packages.** No `mmdebstrap`, no `systemd-nspawn`,
-  no `cpio`, no `ukify`, no `objcopy`. The Debian rootfs comes from the
-  official OCI image.
+- **One Go binary, almost no host packages.** No `mmdebstrap`, no
+  `systemd-nspawn`, no `cpio`, no `ukify`, no `objcopy`. The Debian rootfs
+  comes from the official OCI image. We do shell out to `mksquashfs`
+  (from `squashfs-tools`) since there is no mature pure-Go writer for
+  the Squashfs container format; that is the one mandatory build-host
+  dependency.
 - **Rootless builds.** A user namespace mapped via `unshare --map-root-user`
   plus the user's `/etc/subuid` range so dpkg postinst chowns to non-root
   succeed without `fakeroot` gymnastics. Same model as `mmdebstrap
@@ -156,12 +171,17 @@ formula. A short summary:
 - `cache.backend: auto` — picks btrfs subvolumes if available, tar fallback
   otherwise.
 - `output.uki.cmdline: [...]` — kernel command line baked into the UKI.
-  Default is `[rw, rootflags=size=80%]` so the in-RAM rootfs gets 80% of
-  system memory; without that, the kernel caps the rootfs tmpfs at half
-  of RAM and runtime services like Apache, NetworkManager, or `apt
-  install` quickly fail with "No space left on device".
+  Default is `[rw]`. The writable overlay tmpfs is sized at boot via
+  `atomos.upper_size=` (default `80%`); pass any tmpfs `size=` value to
+  override (e.g. `atomos.upper_size=4G`).
+- `output.squashfs.compression: zstd` (default), `level: 15` (default),
+  `blockSize: 262144` (256 KiB, default), `excludes: [...]` — knobs for
+  the squashfs phase. atomos always excludes `/proc /sys /dev /run /tmp
+  /var/cache/apt/archives /var/lib/apt/lists /var/log/apt`; entries
+  listed here are appended.
 - `steps:` — ordered list of `{id, module, with}`. Must include the two
-  required modules: `kernel-install` and `hostname`.
+  required modules: `kernel-install` and `hostname` (auto-injected if
+  omitted).
 
 ## Built-in modules
 
@@ -330,6 +350,7 @@ pulled on every invocation.
 | Requirement | Mandatory | Notes |
 |---|---|---|
 | Linux kernel with `unprivileged_userns_clone=1` | **yes** | Default on Debian, Fedora, Arch. Ubuntu may need a sysctl flip. |
+| `mksquashfs` from `squashfs-tools` | **yes** | Builds the read-only rootfs image. Atomos has no pure-Go alternative. |
 | Internet (first build only) | **yes (once)** | To pull the Debian OCI image. Subsequent builds are offline. |
 | btrfs filesystem under cache dir | optional | Enables the btrfs cache backend. Without it the tar backend is used automatically. |
 | btrfs kernel module loaded | optional | Same — only needed for btrfs backend. |
