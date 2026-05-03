@@ -95,32 +95,68 @@ that does not produce a bootable single-file image. `atomos` exists to give a
 small project a third option:
 
 - **One Go binary, almost no host packages.** No `mmdebstrap`, no
-  `systemd-nspawn`, no `cpio`, no `ukify`, no `objcopy`. The Debian rootfs
-  comes from the official OCI image. We do shell out to `mksquashfs`
-  (from `squashfs-tools`) since there is no mature pure-Go writer for
-  the Squashfs container format; that is the one mandatory build-host
-  dependency.
+  `systemd-nspawn`, no `cpio`, no `ukify`, no `objcopy`, no
+  `mkinitcpio` / `dracut`. The cpio writer, zstd compressor, OCI
+  client, and PE/UKI writer are all linked into the binary. The
+  initramfs is our own — see [Architecture](#architecture). The one
+  remaining shell-out is to `mksquashfs` from `squashfs-tools`, since
+  there is no mature pure-Go Squashfs writer.
 - **Rootless builds.** A user namespace mapped via `unshare --map-root-user`
   plus the user's `/etc/subuid` range so dpkg postinst chowns to non-root
   succeed without `fakeroot` gymnastics. Same model as `mmdebstrap
   --mode=unshare`, with the multi-uid mapping that mmdebstrap also uses.
 - **Docker-style caching.** Re-running after editing one step is fast.
   Failed builds resume from the last successful step.
-- **Custom modules in Go, not shell.** A module is a typed Go package that
-  imports `internal/modulekit`. It receives a structured config from YAML, a
-  scoped logger, an executor, and a path-traversal-safe rootfs handle.
-- **Test-driven.** Pure-Go logic targets 100% line coverage. Integration tests
-  build a real rootfs end-to-end. A QEMU smoke test boots the produced UKI
-  under OVMF and asserts a clean shutdown.
+- **Modules in Go, not shell. Composable.** A module is a typed Go
+  package that imports `internal/modulekit`. It receives a structured
+  config from YAML, a scoped logger, an executor, and a
+  path-traversal-safe rootfs handle. High-level modules
+  (`systemd-service`, `systemd-timer`) are built by composing onto
+  lower-level ones (`systemd-units`); the composition mechanism is a
+  first-class part of the engine and tests inherit through it. See
+  [docs/contributing-modules.md](docs/contributing-modules.md#composition).
+- **`atomos build --test` is the gating loop.** The same YAML that
+  produces a production image also produces a test variant: the
+  build pipeline injects a small in-VM daemon (`atomos-testd`),
+  boots the resulting UKI under QEMU + OVMF, and runs every module's
+  auto-derived assertions over a virtio-serial RPC channel. Pass
+  before you ship.
 
 `atomos` does **not** install bootloaders, partition disks, or write to the
 target machine. It produces the `.efi` file. How that file ends up on the
 target is left to a separate concern (a USB live medium, an installer, an
 update channel — out of scope for v1).
 
+## Architecture
+
+Three pieces of binary that live in the source tree:
+
+- **`atomos`** (`cmd/atomos`) — the CLI. Drives the build pipeline,
+  the cache, the YAML loader, the test orchestrator. The other two
+  binaries are `//go:embed`-ed into it.
+- **`atomos-init`** (`cmd/atomos-init`) — our own initramfs `/init`
+  binary. The output stage assembles a small cpio.zst initramfs
+  containing this binary, the squashfs/overlay/loop kernel modules,
+  and the squashfs blob; the kernel hands control to it as PID 1.
+  At boot it loads the modules with `finit_module(2)`, mounts the
+  squashfs read-only, mounts a tmpfs upper layer (sized via
+  `atomos.upper_size=`, default 80% of RAM), stacks an overlayfs,
+  performs a busybox-style `switch_root`, and execs `/sbin/init`.
+  No initramfs-tools / dracut / mkinitcpio anywhere in the pipeline.
+- **`atomos-testd`** (`cmd/atomos-testd`) — the in-VM RPC daemon used
+  ONLY in `--test` mode. The `--test` build pipeline drops it into
+  the rootfs and ships it as a systemd service. On boot it opens a
+  virtio-serial port and answers a typed JSON-RPC (`read_file`,
+  `read_link`, `stat`, `exec`, `shutdown`) so the host-side test
+  runner can assert against the live system without a network or
+  ssh.
+
+Production images contain neither `atomos-testd` nor the virtio-serial
+plumbing — those exist exclusively for the test-mode variant.
+
 ## Quick install
 
-Build from source. Requires Go ≥ 1.22.
+Build from source. Requires Go ≥ 1.25.
 
 ```
 git clone <repository-url> atomos
@@ -129,10 +165,16 @@ make build
 sudo install -m 0755 atomos /usr/local/bin/atomos
 ```
 
+`make build` cross-compiles two helper binaries first (`atomos-init`
+the boot-time `/init`, `atomos-testd` the in-VM test daemon) and
+embeds them into the main `atomos` binary so `atomos` is
+self-contained with no runtime dependencies on either helper.
+
 Or run without installing:
 
 ```
 ./atomos build examples/minimal.atomos.yaml
+./atomos build examples/minimal.atomos.yaml --test    # boot + assert
 ```
 
 ## Hello world
@@ -141,39 +183,13 @@ Or run without installing:
 # atomos.yaml
 schema: 1
 name: hello
-
-bootstrap:
-  source: oci
-  image: debian:stable
-
-cache:
-  dir: ~/.cache/atomos
-  backend: auto
-
-output:
-  dir: ./artifacts
-  initramfs:
-    compression: zstd
-    level: 9
-  uki:
-    cmdline: [rw, quiet, loglevel=3]
-
-steps:
-  - id: kernel
-    module: kernel-install
-    with:
-      packages:
-        - linux-image-amd64
-        - systemd
-        - systemd-sysv
-        - systemd-boot-efi
-        - fakeroot
-
-  - id: host
-    module: hostname
-    with:
-      hostname: hello
 ```
+
+That's it. Defaults handle the rest: Debian stable from OCI, the
+canonical kernel + systemd + UKI-stub package set, sane locale /
+timezone / keyboard / hostname (all auto-injected), output to
+`./artifacts/hello.efi`, cache under `~/.cache/atomos`. The CLI
+prints a one-line summary of every default it filled in.
 
 ```
 atomos build atomos.yaml
@@ -181,8 +197,48 @@ ls artifacts/
 # hello.efi  hello.efi.sha256  build.manifest.json
 ```
 
-The first run downloads the Debian OCI image and runs every step. The second
-run is sub-second — every layer is a cache hit.
+A more realistic config that actually does something — installs a
+package, defines a service that runs on boot, and a timer that
+nightly-triggers it — is still under 30 lines:
+
+```yaml
+schema: 1
+name: nightly-bench
+
+steps:
+  - id: utils
+    module: apt-install
+    with: {packages: [hyperfine]}
+
+  - id: bench-svc
+    module: systemd-service
+    with:
+      description: Nightly benchmark
+      type: oneshot
+      execStart: /usr/bin/hyperfine --runs 5 'sleep 0.1'
+
+  - id: bench-timer
+    module: systemd-timer
+    with:
+      unit: bench-svc.service
+      onCalendar: daily
+      persistent: true
+```
+
+Build, then test:
+
+```
+atomos build atomos.yaml --test
+```
+
+The `--test` flag builds a test variant of the same image, boots it
+under QEMU, and runs every module's auto-derived assertions: the
+package is installed, the service unit's body has the security
+hardening directives, the timer is enabled and scheduled. Pass before
+running `atomos build atomos.yaml` for the production image.
+
+The first build downloads the Debian OCI image and runs every step.
+Subsequent builds are sub-second when nothing changed.
 
 ## CLI commands
 
@@ -211,17 +267,18 @@ an interactive shell, or `--log-level=debug` to surface every detail
 
 ## YAML reference
 
-See the spec at
-[`docs/superpowers/specs/2026-05-02-atomos-foundation-design.md`](docs/superpowers/specs/2026-05-02-atomos-foundation-design.md)
-for the full schema, the typed config of every module, and the cache key
-formula. A short summary:
+The per-module schemas live in [docs/modules/](docs/modules/README.md);
+read those for the full set of fields each module accepts. The
+top-level shape:
 
 - `schema: 1` — schema version.
 - `name: <string>` — output basename, produces `<name>.efi`.
 - `bootstrap.source: oci`, `bootstrap.image: debian:stable` — the only source
   in v1.
+- `cache.dir: <path>` — defaults to `~/.cache/atomos`.
 - `cache.backend: auto` — picks btrfs subvolumes if available, tar fallback
   otherwise.
+- `output.dir: <path>` — defaults to `./artifacts`.
 - `output.uki.cmdline: [...]` — kernel command line baked into the UKI.
   Default is `[rw]`. The writable overlay tmpfs is sized at boot via
   `atomos.upper_size=` (default `80%`); pass any tmpfs `size=` value to
@@ -231,9 +288,20 @@ formula. A short summary:
   the squashfs phase. atomos always excludes `/proc /sys /dev /run /tmp
   /var/cache/apt/archives /var/lib/apt/lists /var/log/apt`; entries
   listed here are appended.
-- `steps:` — ordered list of `{id, module, with}`. Must include the two
-  required modules: `kernel-install` and `hostname` (auto-injected if
-  omitted).
+- `output.initramfs.compression: zstd`, `level: 9` — knobs for the
+  cpio.zst initramfs phase.
+- `steps:` — ordered list of `{id, module, with}`. The engine
+  auto-injects `kernel-install`, `hostname`, `timezone`, `keyboard`,
+  and `locale` when the YAML does not list them, so a config with
+  just `name:` still produces a working bootable image. Of those,
+  `kernel-install` and `hostname` are *required* in any valid plan
+  (the auto-injector produces them for you when missing). The CLI
+  prints a one-line summary of every default that was filled in.
+
+The historical foundation-design spec at
+[`docs/superpowers/specs/2026-05-02-atomos-foundation-design.md`](docs/superpowers/specs/2026-05-02-atomos-foundation-design.md)
+captures the original architecture; the per-module docs above are the
+authoritative current reference.
 
 ## Built-in modules
 
@@ -265,7 +333,10 @@ Adding a third-party module is described in
 
 ## Testing
 
-The test suite has three layers, each addressing a different blast radius.
+The test suite has two layers: fast in-process unit tests that run on every
+commit, and a `qemu`-tagged integration suite that builds + boots a real
+image. The integration suite is exactly the code path `atomos build --test`
+runs — there is no third "internal" framework.
 
 ### Unit tests (fast, run on every commit)
 
@@ -280,21 +351,36 @@ are written against the public interface of the package and use mocks
 (`internal/modulekit/mockctx` for the executor / rootfs / context surface)
 rather than spawning processes, so the suite finishes in well under a second.
 
+Build pipeline:
+
 | Package | What its tests verify |
 |---|---|
-| `internal/config` | YAML parse + validation; required-modules enforcement (six dedicated tests for `kernel-install` + `hostname`); schema versioning; lockfile round-trip |
+| `internal/config` | YAML parse + validation; required-modules enforcement; schema versioning; lockfile round-trip; auto-injected defaults |
+| `internal/engine` | Cache key derivation (stable for canonical-equal `with`, changes on any input); planner chains parents correctly; **Composer expansion + cache-key threading through sub-steps**; rejection of unknown modules |
 | `internal/manifest` | Build manifest JSON round-trip |
 | `internal/oci` | Tar extractor (file + symlink + dir + traversal rejection); reference parsing |
 | `internal/cache` | `Digest` parse / format / equality |
 | `internal/cache/tarstore` | Layer commit, restore, garbage collection on real tmp dirs |
 | `internal/cache/btrfsstore` | Negative-path test for non-btrfs hosts; round-trip skipped when btrfs is unavailable |
 | `internal/modulekit` | Registry register/get/duplicates/sort; path-traversal-safe rootfs (write/read/symlink/chmod with negative tests for `..` escape and absolute paths) |
-| `internal/modulekit/helpers` | `Apt.Install`, `Apt.EnsureInstalled`, `Dpkg.Reconfigure`, `Files.WriteIfChanged`, `Files.EnsureLine` — argv assembly checked against a recording mock executor |
-| `internal/executor` | Argv assembly with and without the `fakeroot` prefix |
-| `internal/initramfs` | cpio newc round-trip; init symlink discovery (`/sbin/init`, `/lib/systemd/systemd`, error if neither, idempotent); zstd end-to-end |
+| `internal/modulekit/helpers` | `WriteIfChanged`, `EnsureLine`, `RenderTemplate` (Go `text/template`, missing-key is an error), `FileDigest` / `HashString`, apt + dpkg argv assembly against a recording mock executor |
+| `internal/executor` | Argv assembly with and without `fakeroot`; `/etc/subuid` parsing for multi-uid mappings; nil-writer fallbacks |
+| `internal/squashfs` | mksquashfs argv (compression, level, block size, excludes); subprocess wrapper |
+| `internal/initramfs` | cpio newc round-trip; init symlink discovery; zstd end-to-end |
 | `internal/uki` | PE32+ parse + section append against a hand-built fixture; rejection when the stub has no header padding; section name overflow; null-termination of textual sections; kernel-version discovery |
-| `internal/engine` | Cache key derivation (stable for canonical-equal `with`, changes on any input); planner chains parents correctly; rejection of unknown modules |
-| `internal/modules/*` | Each of the eight modules has its own test file covering `Validate`, `Run` (against mock executor), and idempotency where relevant |
+| `internal/atomosinit`, `internal/atomostestd` | Embedded helper binaries are present; `Available()` is true after `make build` |
+| `internal/progress` | Plain + Pretty UI lifecycle methods, output buffering, log-handler bridging, line forwarding (apt error-prefix detection); error-on-failure dump; test-mode banner & TestSummary |
+| `internal/modules/*` | Each of the 12 modules has its own test file covering `Validate`, `Run` (against mock executor), idempotency where relevant, and the `Tests()` outputs themselves. `systemd-service` and `systemd-timer` additionally satisfy `modulekit.Composer` and round-trip their generated `with:` blocks through JSON to prove the planner can consume them. |
+
+Test infrastructure:
+
+| Package | What its tests verify |
+|---|---|
+| `internal/testkit` | Predicate primitives (`File`, `Link`, `Command`); regex / contains / equals matchers; mode + type stat checks |
+| `internal/testrunner` | Plan walk; `--skip` filter; reporter callbacks fire in the right order; pre-validation of unknown skip names; result formatting |
+| `internal/testharness` | YAML augmentation (testd injection, output-dir override, deterministic add of two sub-steps); round-trip through the loader |
+| `internal/testdproto` | Wire format types — implicit through the client/daemon round-trip tests |
+| `test/qemu/testclient` | RPC client (transport errors vs guest-side errors, base64 stdin/stdout, exec options, banner read on Dial) — exercised against an in-process fake daemon, no QEMU needed |
 
 ### QEMU integration tests (the load-bearing acceptance tests)
 
@@ -352,17 +438,21 @@ make coverage
 # prints summary
 ```
 
-Pure-Go logic targets 100% line coverage. The executor and the btrfs cache
-driver are honest about their numbers: the executor's interesting behaviour
-is in the kernel (namespace + chroot + exec), and the btrfs driver shells
-out to `btrfs(8)`. Both are exercised end to end by the QEMU smoke test.
+Pure-Go logic is heavily covered. The executor and the btrfs cache
+driver are honest about their numbers: the executor's interesting
+behaviour is in the kernel (namespace + chroot + exec), and the btrfs
+driver shells out to `btrfs(8)`. Both are exercised end to end by the
+QEMU integration tests.
 
 ### Test isolation
 
 Every test that touches the filesystem uses `t.TempDir()`. Cache state
-between tests is isolated via the same mechanism, except the QEMU smoke
-test which deliberately reuses `~/.cache/atomos` so the OCI image is not
-pulled on every invocation.
+between tests is isolated via the same mechanism, except the QEMU
+integration tests which deliberately reuse `~/.cache/atomos` so the
+OCI image is not pulled on every invocation. `atomos build --test`
+runs always use a per-run scratch directory under `/tmp` for the
+augmented YAML and the test UKI; nothing leaks into the user's
+configured `output.dir`.
 
 ## Caching and reproducibility
 
@@ -418,7 +508,7 @@ without it the auto-selector falls back to the tar backend.
 
 | Requirement | Mandatory | Notes |
 |---|---|---|
-| Go ≥ 1.22 | yes | We use Go 1.24's `*os.Root` for path-traversal-safe rootfs ops. Go 1.22 works with a small back-port shim; recommend ≥ 1.24. |
+| Go ≥ 1.25 | yes | The `go.mod` pins the toolchain. `make build` cross-compiles `cmd/atomos-init` and `cmd/atomos-testd` first (both with `CGO_ENABLED=0` for static linking) and embeds them into the main `atomos` binary via `//go:embed`. |
 | `make` | yes | Drives `make build`, `make test`, `make lint`. |
 | `git` | yes | Just to clone. |
 
@@ -433,16 +523,34 @@ without it the auto-selector falls back to the tar backend.
 
 ### Inside the produced rootfs (installed automatically by `kernel-install`)
 
-The build pipeline puts these into the image — they are not host requirements,
-they are image contents:
+The build pipeline puts these into the image — they are not host
+requirements, they are image contents. The default `kernel-install`
+package set is:
 
-- `linux-image-amd64` (the kernel)
-- `systemd`, `systemd-sysv` (PID 1 and SysV init compatibility)
-- `systemd-boot-efi` (provides `/usr/lib/systemd/boot/efi/linuxx64.efi.stub`,
-  read by atomos at UKI assembly time)
-- `fakeroot` (used inside the chroot when postinst scripts chown to non-root)
-- Anything additional listed in `kernel-install.with.packages` (e.g. firmware,
-  microcode) and in any later `apt-install` steps
+- `linux-image-amd64` (the kernel itself).
+- `firmware-linux`, `amd64-microcode`, `intel-microcode` (firmware
+  blobs and CPU microcode; pulled when
+  `kernel-install.with.enableNonFreeFirmware` is true, which is the
+  default).
+- `systemd`, `systemd-sysv` (PID 1 and SysV init compatibility).
+- `systemd-boot-efi` (provides
+  `/usr/lib/systemd/boot/efi/linuxx64.efi.stub`, the systemd UKI stub
+  that atomos appends PE sections to at UKI assembly time).
+- `fakeroot` (used inside the chroot when postinst scripts chown to
+  non-root).
+- `kmod` (userspace `modprobe` / `insmod` companions to atomos-init's
+  `finit_module(2)` calls).
+- `zstd` (general compression tool; available at runtime if anything
+  in the image needs it).
+
+Anything additional listed in `kernel-install.with.packages` overrides
+the default set entirely, and any later `apt-install` steps add to
+whatever the kernel-install step produced.
+
+`atomos test`-only image variants additionally contain
+`atomos-testd` at `/usr/local/bin/atomos-testd` plus a systemd unit
+that runs it; production builds (`atomos build` without `--test`) do
+not.
 
 ## Status
 
