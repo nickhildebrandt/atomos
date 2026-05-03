@@ -105,6 +105,3 @@ func (p *Plain) Warn(msg string, args ...any) {
 	p.log.Warn(msg, args...)
 }
 
-// MustWrite is a tiny helper used by tests to dump a literal banner line
-// to the underlying writer regardless of log level.
-func (p *Plain) MustWrite(s string) { fmt.Fprintln(p.w, s) }

@@ -56,14 +56,6 @@ func (e *Executor) SetIO(stdout, stderr io.Writer) {
 // Rootfs returns the path the executor chroots into.
 func (e *Executor) Rootfs() string { return e.rootfs }
 
-// runOptionsContext threads context.Context into the executor without
-// changing the modulekit interface, which would otherwise need a Run that
-// takes a ctx.
-type runOptionsContext struct {
-	ctx context.Context
-	opt modulekit.RunOptions
-}
-
 // RunWithContext is the same as Run but lets callers (the engine) supply a
 // cancelable context.
 func (e *Executor) RunWithContext(ctx context.Context, argv []string, opts modulekit.RunOptions) error {

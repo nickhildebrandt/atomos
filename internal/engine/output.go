@@ -294,24 +294,6 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	return err
 }
 
-// wipeDirContents removes everything inside dir but keeps dir itself.
-// Missing directories are silently ignored so callers do not need to
-// stat first.
-func wipeDirContents(dir string) error {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	for _, e := range entries {
-		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 func sha256OfFile(path string) (string, error) {
 	f, err := os.Open(path)

@@ -135,3 +135,23 @@ func TestInvalidate_IdempotentOnMissing(t *testing.T) {
 	s := newStore(t)
 	require.NoError(t, s.Invalidate(cache.New([]byte("never-existed"))))
 }
+
+func TestNewWorkdir_AndRemove(t *testing.T) {
+	s := newStore(t)
+	parent := t.TempDir()
+	workdir, err := s.NewWorkdir(parent)
+	require.NoError(t, err)
+	st, err := os.Stat(workdir)
+	require.NoError(t, err)
+	require.True(t, st.IsDir())
+
+	require.NoError(t, s.RemoveWorkdir(workdir))
+	_, err = os.Stat(workdir)
+	require.Error(t, err, "workdir must be removed")
+}
+
+func TestRemoveWorkdir_MissingIsNoOp(t *testing.T) {
+	s := newStore(t)
+	// RemoveAll on a missing path returns nil.
+	require.NoError(t, s.RemoveWorkdir(t.TempDir()+"/never-existed"))
+}

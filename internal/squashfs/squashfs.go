@@ -72,13 +72,10 @@ type Options struct {
 	Excludes []string
 }
 
-// Build runs mksquashfs against srcRoot and writes the resulting image
-// to dst. The call happens inside a user namespace so files owned by
-// sub-uids in the build user's /etc/subuid range are readable.
-//
-// `progress` is the writer for mksquashfs' own stdout/stderr — pass
-// nil to discard, or a UI-bound forwarder for verbose output.
-func Build(ctx context.Context, srcRoot, dst string, opts Options, progress io.Writer) error {
+// normaliseOptions fills in the package-level defaults for any zero
+// fields in opts. Exposed package-private so the unit tests can verify
+// the defaulting logic without spawning mksquashfs.
+func normaliseOptions(opts Options) Options {
 	if opts.Compression == "" {
 		opts.Compression = DefaultCompression
 	}
@@ -88,6 +85,17 @@ func Build(ctx context.Context, srcRoot, dst string, opts Options, progress io.W
 	if opts.BlockSize == 0 {
 		opts.BlockSize = DefaultBlockSize
 	}
+	return opts
+}
+
+// Build runs mksquashfs against srcRoot and writes the resulting image
+// to dst. The call happens inside a user namespace so files owned by
+// sub-uids in the build user's /etc/subuid range are readable.
+//
+// `progress` is the writer for mksquashfs' own stdout/stderr — pass
+// nil to discard, or a UI-bound forwarder for verbose output.
+func Build(ctx context.Context, srcRoot, dst string, opts Options, progress io.Writer) error {
+	opts = normaliseOptions(opts)
 	if _, err := exec.LookPath("mksquashfs"); err != nil {
 		return fmt.Errorf("squashfs: mksquashfs not on PATH (install squashfs-tools): %w", err)
 	}

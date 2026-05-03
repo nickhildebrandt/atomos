@@ -9,7 +9,8 @@ import (
 // AppliedDefaults is the list of module-id → human-readable summary
 // pairs describing every step that applyStepDefaults synthesised
 // because the user did not list it. It is exposed so the CLI can
-// report which fields are using built-in fallbacks.
+// report which fields are using built-in fallbacks. The returned slice
+// is a copy; callers can freely mutate it.
 func (c *Config) AppliedDefaults() []string {
 	out := make([]string, len(c.appliedDefaults))
 	copy(out, c.appliedDefaults)

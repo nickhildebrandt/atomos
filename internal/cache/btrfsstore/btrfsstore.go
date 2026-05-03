@@ -268,10 +268,6 @@ func (s *Store) Invalidate(key cache.Digest) error {
 	return nil
 }
 
-// AcceptsTimestamp is a tiny placeholder so tests can hold a time without
-// triggering "unused" lints during coverage runs.
-func (s *Store) AcceptsTimestamp(_ time.Time) {}
-
 // runBtrfs invokes the userspace btrfs binary. stderr is captured into the
 // returned error so misuse failures produce useful messages.
 func runBtrfs(args ...string) error {

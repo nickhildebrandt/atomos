@@ -118,6 +118,19 @@ func TestSanitizeHostname(t *testing.T) {
 	}
 }
 
+func TestAppliedDefaults_PublicAccessor(t *testing.T) {
+	c, err := Load(strings.NewReader(`schema: 1
+name: example
+`))
+	require.NoError(t, err)
+	got := c.AppliedDefaults()
+	require.NotEmpty(t, got, "should contain auto-injected step summaries")
+	// Mutating the returned slice must not affect the underlying state.
+	got[0] = "evil"
+	require.NotEqual(t, "evil", c.AppliedDefaults()[0],
+		"AppliedDefaults must return a defensive copy")
+}
+
 func TestApplyDefaults_FillsBootstrapAndOutput(t *testing.T) {
 	body := `
 schema: 1

@@ -91,16 +91,6 @@ func Pull(ctx context.Context, r Resolved, dst string) error {
 	return extractTar(pr, dst)
 }
 
-// PullByRef is a convenience helper for tests and one-shot CLI users that
-// just want to pull a tag-form ref without an explicit Resolve step.
-func PullByRef(ctx context.Context, ref string, dst string) error {
-	r, err := Resolve(ctx, ref)
-	if err != nil {
-		return err
-	}
-	return Pull(ctx, r, dst)
-}
-
 // extractTar reads a streaming tar from r and writes its contents under
 // dst. Permissions and ownership in the archive are honored modulo the
 // process umask. Symlinks and hardlinks are restored. Whiteout entries
@@ -132,7 +122,7 @@ func extractTar(r io.Reader, dst string) error {
 			}
 			// Preserve setuid/setgid/sticky bits, which os.MkdirAll drops.
 			_ = syscallChmod(target, uint32(hdr.Mode)&07777)
-		case tar.TypeReg, tar.TypeRegA:
+		case tar.TypeReg:
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
 			}
@@ -180,18 +170,5 @@ func extractTar(r io.Reader, dst string) error {
 // converting through os.FileMode on some platforms.
 func syscallChmod(path string, mode uint32) error {
 	return chmodRaw(path, mode)
-}
-
-// EnsureExtractedAt is a tiny helper used by tests asserting Pull's effects.
-// It returns nil if dst is a non-empty directory, an error otherwise.
-func EnsureExtractedAt(dst string) error {
-	entries, err := os.ReadDir(dst)
-	if err != nil {
-		return err
-	}
-	if len(entries) == 0 {
-		return errors.New("oci: extracted directory is empty")
-	}
-	return nil
 }
 

@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/user"
@@ -166,27 +165,3 @@ func readSubIDFile(path, username, idStr string) (subIDRange, error) {
 	return subIDRange{}, errors.New("no entry")
 }
 
-// streamLines is a small helper that wraps a writer to log each newline-
-// terminated chunk under the given level. Currently unused; kept here for
-// future progress-line forwarding.
-func streamLines(w io.Writer, prefix string) io.Writer {
-	return &lineStreamer{w: w, prefix: prefix}
-}
-
-type lineStreamer struct {
-	w      io.Writer
-	prefix string
-	buf    strings.Builder
-}
-
-func (s *lineStreamer) Write(p []byte) (int, error) {
-	for _, b := range p {
-		if b == '\n' {
-			fmt.Fprintf(s.w, "%s %s\n", s.prefix, s.buf.String())
-			s.buf.Reset()
-			continue
-		}
-		s.buf.WriteByte(b)
-	}
-	return len(p), nil
-}

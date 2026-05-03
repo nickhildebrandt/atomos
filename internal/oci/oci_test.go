@@ -90,15 +90,6 @@ func TestResolved_PinnedReference(t *testing.T) {
 	require.Equal(t, "index.docker.io/library/debian@sha256:abc", r.PinnedReference())
 }
 
-func TestEnsureExtractedAt(t *testing.T) {
-	empty := t.TempDir()
-	require.Error(t, EnsureExtractedAt(empty))
-
-	full := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(full, "f"), []byte("x"), 0o644))
-	require.NoError(t, EnsureExtractedAt(full))
-}
-
 // TestResolve_ParsesReferenceFormat exercises the input parsing without
 // hitting a network. Resolve will fail because no registry is reachable on
 // the bogus host, so we check we get the expected error wrapping.

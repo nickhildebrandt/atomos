@@ -2,7 +2,7 @@ package cache_test
 
 import (
 	"errors"
-	"path/filepath"
+	"strings"
 	"testing"
 
 	"atomos/internal/cache"
@@ -43,8 +43,8 @@ func TestOpen_RootEmpty(t *testing.T) {
 }
 
 func isTmpDir(dir string) bool {
-	// crude heuristic: t.TempDir() roots under /tmp by default; /dev/shm if
-	// $TMPDIR is set. We can't reliably check fs type without imports we'd
-	// like to keep out of this test file. So: skip path is the safe default.
-	return filepath.HasPrefix(dir, "/dev/shm")
+	// Crude heuristic: t.TempDir() roots under /tmp by default; /dev/shm
+	// if $TMPDIR is set. We do not need cross-platform path comparison
+	// because we only compare /dev/shm-prefixed paths on Linux.
+	return strings.HasPrefix(dir, "/dev/shm")
 }
