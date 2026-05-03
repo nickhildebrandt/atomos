@@ -7,6 +7,17 @@
 //
 // kernel-install is required for every build because the output stage
 // cannot assemble a UKI without a kernel and the systemd-boot stub.
+//
+// One subtlety: linux-image-* packages depend on
+// `initramfs-tools | linux-initramfs-tool | dracut` to satisfy the
+// "something will build an initramfs" requirement. atomos builds its
+// own initramfs in the output stage, so we want neither — instead we
+// inject a dummy `linux-initramfs-tool` record into dpkg's status file
+// before running apt. The OR-dependency is then satisfied by the dummy
+// and apt skips pulling initramfs-tools and its tree (cpio,
+// initramfs-tools-bin, initramfs-tools-core, klibc-utils, libklibc,
+// dracut-install) entirely. That saves several MiB in the squashfs and
+// gets rid of the misleading update-initramfs warnings during install.
 package kernelinstall
 
 import (
@@ -31,10 +42,9 @@ const ID = "kernel-install"
 // hits a quirky kernel. systemd already depends on it but we list it
 // explicitly so the dependency is visible.
 //
-// `zstd` lands in the runtime image so users have it available for
-// general compression; it is also installed *before* the kernel via a
-// separate apt step (see Run) so initramfs-tools' update-initramfs
-// trigger picks it up instead of falling back to gzip.
+// `zstd` is in the runtime image for general compression use; it is
+// no longer needed for the kernel postinst because we suppress
+// initramfs-tools entirely.
 var DefaultPackages = []string{
 	"linux-image-amd64",
 	"systemd",
@@ -44,21 +54,6 @@ var DefaultPackages = []string{
 	"kmod",
 	"zstd",
 }
-
-// preKernelPackages are installed in their own apt-get step before the
-// main kernel package list. The only entry today is `zstd`: when
-// `linux-image-amd64` is set up, dpkg fires
-// /etc/kernel/postinst.d/initramfs-tools, which runs `update-initramfs`,
-// which looks for `zstd` on PATH to compress the generated
-// /boot/initrd.img-* file. Without zstd present the script logs
-//
-//	W: No zstd in /usr/bin:/sbin:/bin, using gzip
-//
-// and falls back to gzip — wasting space in the squashfs we are about
-// to build (gzipped initrd is bigger than the zstd one). Splitting
-// the install guarantees `zstd` is staged on disk before the postinst
-// trigger runs.
-var preKernelPackages = []string{"zstd"}
 
 // extraComponents are the apt components added by ensureNonFreeFirmware.
 // They unlock firmware/microcode packages without changing what is in
@@ -110,16 +105,15 @@ func (Module) Run(ctx modulekit.Context, cfg modulekit.Config) error {
 		}
 	}
 
+	// Tell dpkg that the virtual `linux-initramfs-tool` package is
+	// already installed so apt does not pull initramfs-tools when
+	// linux-image-* is set up. atomos builds its own initramfs.
+	if err := injectDummyInitramfsProvider(ctx); err != nil {
+		return fmt.Errorf("kernel-install: inject initramfs-tool provider: %w", err)
+	}
+
 	if err := helpers.AptUpdate(ctx); err != nil {
 		return err
-	}
-	// Pre-install packages that the kernel postinst expects on PATH.
-	// Right now only `zstd`; see preKernelPackages for the rationale.
-	// Installing them as their own dpkg run guarantees the binaries
-	// are on disk before the kernel package's postinst trigger runs
-	// update-initramfs.
-	if err := helpers.AptInstall(ctx, preKernelPackages, false); err != nil {
-		return fmt.Errorf("kernel-install: pre-install %v: %w", preKernelPackages, err)
 	}
 	if err := helpers.AptInstall(ctx, pkgs, false); err != nil {
 		return err
@@ -143,6 +137,70 @@ func (Module) Run(ctx modulekit.Context, cfg modulekit.Config) error {
 		return fmt.Errorf("kernel-install: UKI stub %s missing (need systemd-boot-efi)", stub)
 	}
 	return nil
+}
+
+// dummyInitramfsToolStanza is a minimal /var/lib/dpkg/status block that
+// makes dpkg believe a package called `linux-initramfs-tool` is
+// already installed AND that it Provides every alternative Debian's
+// kernel/firmware packages might list as the "something will build an
+// initramfs" requirement:
+//
+//   - `initramfs-tools` — the canonical name; covers hard
+//     `Depends: initramfs-tools` from kernel hook packages.
+//   - `linux-initramfs-tool` — the historical virtual name still
+//     present on some images.
+//   - `tiny-initramfs` — the third alternative that Debian trixie
+//     kernel images list (`initramfs-tools | dracut | tiny-initramfs`).
+//
+// We deliberately do NOT Provide `dracut` because some packages call
+// `dracut` directly and would silently misbehave if our dummy was the
+// only candidate.
+//
+// The blank line at the end is required: dpkg's status file uses
+// blank lines as record separators, and missing one corrupts the
+// next record.
+const dummyInitramfsToolStanza = `Package: linux-initramfs-tool
+Status: install ok installed
+Priority: optional
+Section: misc
+Installed-Size: 0
+Maintainer: atomos
+Architecture: all
+Version: 0
+Provides: initramfs-tools, linux-initramfs-tool, tiny-initramfs
+Description: virtual initramfs provider (atomos)
+ atomos builds its own initramfs at image-build time, so the Debian
+ update-initramfs flow is unnecessary. This dummy package satisfies
+ every initramfs-related alternative dependency that linux-image-*
+ (and friends) list, without pulling in initramfs-tools, dracut, or
+ any of the cpio / klibc / firmware-loader chain that would otherwise
+ land in the squashfs.
+
+`
+
+// injectDummyInitramfsProvider appends the dummy stanza to
+// /var/lib/dpkg/status if a record for the same package is not already
+// there. Idempotent so it is safe to run on a cached layer that has
+// already had the treatment applied.
+func injectDummyInitramfsProvider(ctx modulekit.Context) error {
+	rfs := ctx.Rootfs()
+	const path = "var/lib/dpkg/status"
+	cur, err := rfs.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read dpkg status: %w", err)
+	}
+	if strings.Contains(string(cur), "Package: linux-initramfs-tool") {
+		return nil
+	}
+	if len(cur) > 0 && !strings.HasSuffix(string(cur), "\n\n") {
+		// Ensure proper record separator before our stanza.
+		if !strings.HasSuffix(string(cur), "\n") {
+			cur = append(cur, '\n')
+		}
+		cur = append(cur, '\n')
+	}
+	cur = append(cur, []byte(dummyInitramfsToolStanza)...)
+	return rfs.WriteFile(path, cur, 0o644)
 }
 
 // ensureNonFreeFirmware adds contrib + non-free-firmware to every
