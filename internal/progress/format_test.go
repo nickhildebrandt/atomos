@@ -30,7 +30,7 @@ func TestFormatKV(t *testing.T) {
 func TestDiscardUI_ImplementsInterface(t *testing.T) {
 	// Just verify the interface compiles by calling a few methods.
 	var ui UI = Discard
-	ui.Header("a", "b", "c", HeaderBuild)
+	ui.Header("a", "b", "c")
 	ui.Defaults([]string{"x"})
 	ui.StepStart("s", "m")
 	ui.StepDone("s", "m", time.Second)

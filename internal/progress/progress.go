@@ -10,41 +10,16 @@ import (
 	"time"
 )
 
-// HeaderKind tags a Header call so the renderer can adjust the title
-// banner. The empty string is a normal production build; "test" tells
-// the renderer to show a TEST IMAGE indicator (bold red on Pretty,
-// kind=test on Plain) inside the title row.
-type HeaderKind string
-
-const (
-	// HeaderBuild is the default kind for `atomos build` (no banner).
-	HeaderBuild HeaderKind = ""
-	// HeaderTest is set by the testharness so the user sees at a
-	// glance that the running build will boot under QEMU and run
-	// assertions rather than ship a production image.
-	HeaderTest HeaderKind = "test"
-)
-
-// TestStats bundles every number the test-mode summary line shows:
-// the build statistics carried over from `atomos build`'s normal
-// Summary, plus the test runner's pass / fail / skip counts and
-// wall-clock duration.
+// TestStats are the counters the test-mode summary line shows. They
+// cover only the assertion phase; build counters are reported by the
+// engine's own Summary call earlier in the run.
 type TestStats struct {
-	// BuildTotal is the wall-clock time of the build phase.
-	BuildTotal time.Duration
-	// Hits is the number of cached layers reused.
-	Hits int
-	// Misses is the number of layers built fresh (modules executed).
-	Misses int
-
-	// Passed / Failed / Skipped come from the testrunner.
 	Passed  int
 	Failed  int
 	Skipped int
-
-	// TestTotal is the wall-clock time the assertions took to run
-	// against the booted image. It excludes build and boot.
-	TestTotal time.Duration
+	// Total is wall-clock time the assertions took. It excludes the
+	// build and the QEMU boot.
+	Total time.Duration
 }
 
 // UI is the contract between the engine and whatever renders to the user.
@@ -52,9 +27,13 @@ type TestStats struct {
 // step at a time.
 type UI interface {
 	// Header is called once at the top of a build, before any step.
-	// kind selects the banner: "" for production, "test" for the
-	// TEST IMAGE call-out used by `atomos build --test`.
-	Header(name, image, backend string, kind HeaderKind)
+	Header(name, image, backend string)
+
+	// TestBanner is called by the testharness before Header in
+	// `--test` mode so the operator sees an "ephemeral build for
+	// assertions only" indicator above the standard build header.
+	// Production builds (`atomos build`) never call this.
+	TestBanner()
 
 	// Defaults is called once for each system-identity module that the
 	// engine had to auto-inject because the user did not list it. The
@@ -139,7 +118,8 @@ var Discard UI = discardUI{}
 
 type discardUI struct{}
 
-func (discardUI) Header(string, string, string, HeaderKind)        {}
+func (discardUI) Header(string, string, string)                   {}
+func (discardUI) TestBanner()                                     {}
 func (discardUI) Defaults([]string)                                {}
 func (discardUI) StepStart(string, string)                         {}
 func (discardUI) StepHit(string, string, time.Duration)            {}

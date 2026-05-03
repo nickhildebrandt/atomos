@@ -110,11 +110,9 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 		return testrunner.Summary{}, fmt.Errorf("testharness: augment yaml: %w", err)
 	}
 
-	// Wrap the UI so the engine's Header carries the TEST IMAGE
-	// indicator, the build's Outputs section is suppressed, and the
-	// build Summary is captured (not printed) for inclusion in the
-	// final unified TestSummary.
-	wrapped := newTestUI(opts.UI)
+	// Print the TEST IMAGE notice above the standard build header so
+	// the operator immediately sees this run is ephemeral.
+	opts.UI.TestBanner()
 
 	mfst, _, err := engine.BuildAll(ctx, engine.Opts{
 		ConfigPath:    augmentedPath,
@@ -123,7 +121,7 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 		AtomosVersion: opts.AtomosVersion,
 		CacheDir:      opts.CacheDir,
 		Log:           opts.Log,
-		UI:            wrapped,
+		UI:            opts.UI,
 	})
 	if err != nil {
 		return testrunner.Summary{}, fmt.Errorf("testharness: build: %w", err)
@@ -162,21 +160,20 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 	}
 	defer c.Close()
 
-	// The wrapped UI exposes the UI's Test* methods unchanged, so
-	// passing it as the runner's Reporter renders each assertion
-	// like a step (blue ✓ / red ✗) in real time.
+	// opts.UI satisfies testrunner.Reporter via its Test* methods,
+	// so each assertion renders as a step (blue PASS / red FAIL) in
+	// real time on the same UI the build was using.
 	summary := testrunner.Run(plan, c, opts.Skip, opts.UI)
 
-	// Emit the single final summary block carrying both build and
-	// test counters.
+	// Test report follows the build report. The build's own Summary
+	// (steps run, cache hits, total) was emitted by engine.BuildAll
+	// just before tests started; this adds the assertion outcome.
+	pass, fail, skip := summary.Counts()
 	opts.UI.TestSummary(progress.TestStats{
-		BuildTotal: wrapped.BuildTotal,
-		Hits:       wrapped.Hits,
-		Misses:     wrapped.Misses,
-		Passed:     summaryCount(summary, summaryPassed),
-		Failed:     summaryCount(summary, summaryFailed),
-		Skipped:    summaryCount(summary, summarySkipped),
-		TestTotal:  summary.Total,
+		Passed:  pass,
+		Failed:  fail,
+		Skipped: skip,
+		Total:   summary.Total,
 	})
 
 	// Best-effort shutdown so QEMU exits cleanly under -no-reboot.
@@ -186,29 +183,6 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 		return summary, testrunner.ErrTestsFailed
 	}
 	return summary, nil
-}
-
-type summaryKind int
-
-const (
-	summaryPassed summaryKind = iota
-	summaryFailed
-	summarySkipped
-)
-
-// summaryCount projects the runner's Summary into the three counters
-// the unified TestSummary block consumes.
-func summaryCount(s testrunner.Summary, kind summaryKind) int {
-	pass, fail, skip := s.Counts()
-	switch kind {
-	case summaryPassed:
-		return pass
-	case summaryFailed:
-		return fail
-	case summarySkipped:
-		return skip
-	}
-	return 0
 }
 
 // startQEMU launches QEMU in the background with the standard test

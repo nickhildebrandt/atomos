@@ -73,7 +73,7 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 		return nil, nil, err
 	}
 
-	opts.UI.Header(cfg.Name, pinned, store.Backend(), progress.HeaderBuild)
+	opts.UI.Header(cfg.Name, pinned, store.Backend())
 	opts.UI.Defaults(cfg.AppliedDefaults())
 
 	// Bootstrap layer 0.

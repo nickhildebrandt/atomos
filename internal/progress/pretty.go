@@ -28,17 +28,29 @@ func NewPretty(out io.Writer) *Pretty {
 	return &Pretty{out: out, tailLines: 4, buf: newOutputBuffer(500)}
 }
 
-func (p *Pretty) Header(name, image, backend string, kind HeaderKind) {
-	title := pterm.LightBlue("atomos build")
-	if kind == HeaderTest {
-		// Bold red TEST IMAGE label inside the header — easy to miss
-		// otherwise once the build log starts scrolling.
-		title = title + "  " + pterm.NewStyle(pterm.FgLightRed, pterm.Bold).Sprint("· TEST IMAGE")
-	}
-	body := pterm.Bold.Sprint(name) + "\n" +
-		pterm.Gray("  base    ") + image + "\n" +
-		pterm.Gray("  cache   ") + backend
-	pterm.DefaultBox.WithTitle(title).WithTitleTopCenter().Println(body)
+func (p *Pretty) Header(name, image, backend string) {
+	pterm.DefaultBox.WithTitle(pterm.LightBlue("atomos build")).
+		WithTitleTopCenter().
+		Println(
+			pterm.Bold.Sprint(name) + "\n" +
+				pterm.Gray("  base    ") + image + "\n" +
+				pterm.Gray("  cache   ") + backend,
+		)
+}
+
+// TestBanner draws a small red-bordered notice above the standard
+// build header. The notice is intentionally compact: a one-line
+// callout is plenty to communicate "this build is for testing", and
+// the production header that follows still tells the operator what
+// is being built.
+func (p *Pretty) TestBanner() {
+	red := pterm.NewStyle(pterm.FgLightRed, pterm.Bold)
+	pterm.DefaultBox.
+		WithTitle(red.Sprint("TEST IMAGE")).
+		WithTitleTopCenter().
+		WithRightPadding(2).
+		WithLeftPadding(2).
+		Println(pterm.Gray("ephemeral build — discarded after assertions run"))
 }
 
 func (p *Pretty) Defaults(items []string) {
@@ -308,35 +320,24 @@ func (p *Pretty) TestSkip(name, reason string) {
 	testSkipPrinter.Println(msg)
 }
 
-// TestSummary replaces Summary in `--test` mode. It renders a single
-// final block carrying both the build's run statistics and the test
-// runner's pass/fail tallies — the operator should see one clear
-// answer to "what did this test run actually do?".
+// TestSummary prints the test-only result block right after the
+// build's own Summary has been displayed. Two short blocks read
+// cleanly: one tells you what was built, the next tells you what the
+// assertions said about it.
 func (p *Pretty) TestSummary(s TestStats) {
 	pterm.Println()
-	pterm.NewStyle(pterm.FgLightCyan, pterm.Bold).Println("Done")
-
-	build := []string{
-		pterm.LightGreen(fmt.Sprintf("%d steps run", s.Misses)),
-		pterm.LightCyan(fmt.Sprintf("%d cache hits", s.Hits)),
-		pterm.Bold.Sprint(formatDuration(s.BuildTotal) + " build"),
-	}
-	pterm.Println("  " + strings.Join(build, pterm.Gray("  ·  ")))
-
-	tests := []string{}
-	if s.Passed > 0 {
-		tests = append(tests, pterm.LightBlue(fmt.Sprintf("%d passed", s.Passed)))
-	}
+	pterm.NewStyle(pterm.FgLightCyan, pterm.Bold).Println("Tests")
+	parts := []string{pterm.LightBlue(fmt.Sprintf("%d passed", s.Passed))}
 	if s.Failed > 0 {
-		tests = append(tests, pterm.LightRed(fmt.Sprintf("%d failed", s.Failed)))
+		parts = append(parts, pterm.LightRed(fmt.Sprintf("%d failed", s.Failed)))
 	} else {
-		tests = append(tests, pterm.Gray("0 failed"))
+		parts = append(parts, pterm.Gray("0 failed"))
 	}
 	if s.Skipped > 0 {
-		tests = append(tests, pterm.Gray(fmt.Sprintf("%d skipped", s.Skipped)))
+		parts = append(parts, pterm.Gray(fmt.Sprintf("%d skipped", s.Skipped)))
 	}
-	tests = append(tests, pterm.Bold.Sprint(formatDuration(s.TestTotal)+" tests"))
-	pterm.Println("  " + strings.Join(tests, pterm.Gray("  ·  ")))
+	parts = append(parts, pterm.Bold.Sprint(formatDuration(s.Total)+" total"))
+	pterm.Println("  " + strings.Join(parts, pterm.Gray("  ·  ")))
 }
 
 func (p *Pretty) Info(msg string, args ...any) {

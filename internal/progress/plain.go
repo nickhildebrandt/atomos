@@ -29,12 +29,14 @@ func NewPlain(log *slog.Logger, w io.Writer) *Plain {
 	return &Plain{log: log, w: w, buf: newOutputBuffer(500)}
 }
 
-func (p *Plain) Header(name, image, backend string, kind HeaderKind) {
-	args := []any{"name", name, "image", image, "cache", backend}
-	if kind != HeaderBuild {
-		args = append(args, "kind", string(kind))
-	}
-	p.log.Info("build start", args...)
+func (p *Plain) Header(name, image, backend string) {
+	p.log.Info("build start", "name", name, "image", image, "cache", backend)
+}
+
+// TestBanner logs that the upcoming build is the test variant.
+// Plain mode is structured-log oriented; a single record is enough.
+func (p *Plain) TestBanner() {
+	p.log.Info("test mode", "note", "ephemeral build — discarded after assertions run")
 }
 
 func (p *Plain) Defaults(items []string) {
@@ -157,18 +159,15 @@ func (p *Plain) TestSkip(name, reason string) {
 	p.log.Info("test skip", args...)
 }
 
-// TestSummary logs one structured record carrying both build and
-// test counters. Plain mode is a CI / log-file UI; the structured
-// fields are easier to grep than a multi-line block.
+// TestSummary logs the final test-only counters. The build's own
+// Summary record (steps run, cache hits, total) was already emitted
+// earlier in the run.
 func (p *Plain) TestSummary(s TestStats) {
 	p.log.Info("test run complete",
-		"steps_run", s.Misses,
-		"cache_hits", s.Hits,
-		"build_total", s.BuildTotal.Round(time.Millisecond),
 		"passed", s.Passed,
 		"failed", s.Failed,
 		"skipped", s.Skipped,
-		"test_total", s.TestTotal.Round(time.Millisecond),
+		"total", s.Total.Round(time.Millisecond),
 	)
 }
 

@@ -20,7 +20,7 @@ func newPlain(t *testing.T) (*Plain, *bytes.Buffer) {
 
 func TestPlain_Header(t *testing.T) {
 	p, buf := newPlain(t)
-	p.Header("client", "debian@sha256:1", "btrfs", HeaderBuild)
+	p.Header("client", "debian@sha256:1", "btrfs")
 	require.Contains(t, buf.String(), `msg="build start"`)
 	require.Contains(t, buf.String(), "name=client")
 	require.Contains(t, buf.String(), "cache=btrfs")
