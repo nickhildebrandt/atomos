@@ -16,12 +16,13 @@ import (
 // Each step is rendered as one line that animates while the module runs
 // and switches to a final glyph (✓/⏵/✗) when the step completes.
 type Pretty struct {
-	out       io.Writer
-	spinner   *pterm.SpinnerPrinter
-	curStep   string
-	stepStart time.Time
-	tailLines int
-	buf       *outputBuffer
+	out               io.Writer
+	spinner           *pterm.SpinnerPrinter
+	curStep           string
+	stepStart         time.Time
+	tailLines         int
+	buf               *outputBuffer
+	testBannerPending bool
 }
 
 // NewPretty constructs a Pretty UI bound to the given output.
@@ -30,26 +31,39 @@ func NewPretty(out io.Writer) *Pretty {
 }
 
 func (p *Pretty) Header(name, image, backend string) {
-	pterm.DefaultBox.WithTitle(pterm.LightBlue("atomos build")).
+	body := pterm.Bold.Sprint(name) + "\n" +
+		pterm.Gray("  base    ") + image + "\n" +
+		pterm.Gray("  cache   ") + backend
+	rendered := pterm.DefaultBox.
+		WithTitle(pterm.LightBlue("atomos build")).
 		WithTitleTopCenter().
-		Println(
-			pterm.Bold.Sprint(name) + "\n" +
-				pterm.Gray("  base    ") + image + "\n" +
-				pterm.Gray("  cache   ") + backend,
-		)
+		Sprint(body)
+
+	// If TestBanner was called earlier in this run, render its
+	// horizontal rule now — at the exact width pterm just chose for
+	// the box — so the two stack tidily. We need the rendered string
+	// to measure the width because pterm sizes the box to fit its
+	// content (and content is variable: image hash length differs
+	// per registry).
+	if p.testBannerPending {
+		p.testBannerPending = false
+		p.printTestBanner(boxWidth(rendered))
+	}
+	pterm.Print(rendered + "\n")
 }
 
-// TestBanner draws a single full-width horizontal rule with a
-// centered TEST IMAGE label. A line is the right shape for a "this
-// is the test variant" notice — it spans the terminal so it cannot
-// be missed, but does not occupy the vertical real estate a box
-// would, leaving room for the build header underneath.
-func (p *Pretty) TestBanner() {
+// TestBanner marks the next Header call as "test mode": Pretty's
+// Header consumes the flag and prints the TEST IMAGE rule above the
+// header box at matching width. The deferred-print pattern avoids
+// having to know the box width here (Header is what determines it).
+func (p *Pretty) TestBanner() { p.testBannerPending = true }
+
+// printTestBanner draws one full-width horizontal rule with a
+// centered TEST IMAGE label, sized to match the build header's box.
+// `width` is the rune count of the box's top border, including the
+// corner characters.
+func (p *Pretty) printTestBanner(width int) {
 	const label = " TEST IMAGE  ·  ephemeral build, discarded after assertions run "
-	width := pterm.GetTerminalWidth()
-	if width <= 0 {
-		width = 80
-	}
 	labelW := utf8.RuneCountInString(label)
 	if width < labelW+2 {
 		width = labelW + 2
@@ -60,7 +74,18 @@ func (p *Pretty) TestBanner() {
 	style := pterm.NewStyle(pterm.FgLightRed, pterm.Bold)
 	pterm.Println()
 	pterm.Println(style.Sprint(line))
-	pterm.Println()
+}
+
+// boxWidth returns the rune-width of the first line of a rendered
+// pterm box (the line carrying the top border). ANSI colour codes
+// are stripped before counting.
+func boxWidth(rendered string) int {
+	clean := pterm.RemoveColorFromString(rendered)
+	first := clean
+	if i := strings.IndexByte(first, '\n'); i >= 0 {
+		first = first[:i]
+	}
+	return utf8.RuneCountInString(first)
 }
 
 func (p *Pretty) Defaults(items []string) {
