@@ -61,7 +61,16 @@ func Build(rootfs, dst string, level int) error {
 // EnsureInitSymlink creates a relative /init symlink in rootfs that points
 // at /sbin/init when present, else at /lib/systemd/systemd. It is
 // idempotent: an existing correctly-pointed symlink is left alone.
+//
+// If `/init` already exists as an executable regular file (the
+// atomos-init binary staged by the output stage), this is a no-op:
+// the kernel will exec that binary directly, no symlink needed.
 func EnsureInitSymlink(rootfs string) error {
+	if st, err := os.Lstat(filepath.Join(rootfs, "init")); err == nil {
+		if st.Mode().IsRegular() && st.Mode()&0o111 != 0 {
+			return nil
+		}
+	}
 	candidates := []string{"sbin/init", "lib/systemd/systemd"}
 	var target string
 	for _, c := range candidates {
@@ -72,7 +81,7 @@ func EnsureInitSymlink(rootfs string) error {
 		}
 	}
 	if target == "" {
-		return errors.New("initramfs: no init binary found (need sbin/init or lib/systemd/systemd)")
+		return errors.New("initramfs: no init binary found (need /init, sbin/init, or lib/systemd/systemd)")
 	}
 	link := filepath.Join(rootfs, "init")
 	if cur, err := os.Readlink(link); err == nil && cur == target {

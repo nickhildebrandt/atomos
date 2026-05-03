@@ -153,8 +153,16 @@ func (s *Store) Commit(parent, key cache.Digest, workdir string, meta cache.Laye
 
 // Restore creates a writable snapshot of the cached subvolume at dst.
 // If dst already exists (as a subvolume or directory) it is removed first
-// so the snapshot can recreate it; we use `btrfs subvolume delete` for
-// subvolumes (necessary when the contents include non-host-owned uids).
+// so the snapshot can recreate it. We try `btrfs subvolume delete -R`
+// first; if the kernel refuses (typical when the mount lacks
+// user_subvol_rm_allowed), we rename the existing subvol out of the
+// way as `<dst>.orphan-<nanos>` and let it be reaped by the next
+// `atomos cache prune` (or a privileged `btrfs subvolume delete`).
+//
+// Renaming is necessary because plain os.RemoveAll cannot delete
+// files owned by sub-uids when atomos runs as the host user; the
+// rename frees the path so the snapshot can land where Restore
+// promised.
 func (s *Store) Restore(key cache.Digest, dst string) error {
 	if exists, err := s.Has(key); err != nil {
 		return err
@@ -162,10 +170,10 @@ func (s *Store) Restore(key cache.Digest, dst string) error {
 		return cache.ErrNotFound
 	}
 	if _, err := os.Stat(dst); err == nil {
-		// Try as subvolume first (the typical case); fall back to RemoveAll.
 		if delErr := runBtrfs("subvolume", "delete", "-R", dst); delErr != nil {
-			if rmErr := os.RemoveAll(dst); rmErr != nil {
-				return fmt.Errorf("btrfsstore: remove %s: %v / %v", dst, delErr, rmErr)
+			orphan := fmt.Sprintf("%s.orphan-%d", dst, time.Now().UnixNano())
+			if rnErr := os.Rename(dst, orphan); rnErr != nil {
+				return fmt.Errorf("btrfsstore: free %s: %v / %v", dst, delErr, rnErr)
 			}
 		}
 	}

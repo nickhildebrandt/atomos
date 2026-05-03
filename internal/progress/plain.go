@@ -59,6 +59,23 @@ func (p *Plain) StepError(id, module string, dur time.Duration, err error) {
 		"duration", dur.Round(time.Millisecond), "err", err)
 }
 
+func (p *Plain) PhaseStart(id, label string) {
+	p.log.Info("phase start", "phase", id, "label", label)
+}
+
+func (p *Plain) PhaseDone(id string, dur time.Duration, info string) {
+	args := []any{"phase", id, "duration", dur.Round(time.Millisecond)}
+	if info != "" {
+		args = append(args, "info", info)
+	}
+	p.log.Info("phase done", args...)
+}
+
+func (p *Plain) PhaseError(id string, dur time.Duration, err error) {
+	p.log.Error("phase failed", "phase", id,
+		"duration", dur.Round(time.Millisecond), "err", err)
+}
+
 func (p *Plain) CommandOutput(stepID, line string, lvl slog.Level) {
 	if p.Verbose {
 		// Verbatim passthrough so apt's progress lines, dpkg setup

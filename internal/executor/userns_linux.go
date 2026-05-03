@@ -26,7 +26,20 @@ func SpawnInUserNS(ctx context.Context, stdout, stderr io.Writer, sentinel strin
 	if err != nil {
 		return fmt.Errorf("executor: locate self: %w", err)
 	}
+	argv := append([]string{self, sentinel}, args...)
+	return RunInUserNS(ctx, stdout, stderr, argv)
+}
 
+// RunInUserNS runs argv inside a fresh user namespace with the build
+// user's /etc/subuid range mapped onto inner uids, no chroot, no mount
+// namespace. The child sees the host filesystem under these uid
+// mappings — exactly what mksquashfs and similar tools need to read
+// files owned by daemon accounts (uid 33 = www-data → host 100032)
+// without atomos having to chown them to root first.
+func RunInUserNS(ctx context.Context, stdout, stderr io.Writer, argv []string) error {
+	if len(argv) == 0 {
+		return errors.New("executor: empty argv")
+	}
 	unshareArgs := []string{
 		"--user", "--map-root-user", "--kill-child", "--fork",
 	}
@@ -38,8 +51,8 @@ func SpawnInUserNS(ctx context.Context, stdout, stderr io.Writer, sentinel strin
 				":"+strconv.FormatUint(uint64(subGID.Count), 10),
 		)
 	}
-	unshareArgs = append(unshareArgs, "--", self, sentinel)
-	unshareArgs = append(unshareArgs, args...)
+	unshareArgs = append(unshareArgs, "--")
+	unshareArgs = append(unshareArgs, argv...)
 
 	cmd := exec.CommandContext(ctx, "unshare", unshareArgs...)
 	if stdout != nil {

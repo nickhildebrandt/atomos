@@ -12,26 +12,62 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"atomos/internal/engine"
 	"atomos/internal/executor"
+	"atomos/internal/initramfs"
 	_ "atomos/internal/modules/all"
 
 	"github.com/stretchr/testify/require"
 )
 
-// TestMain hands control to the namespace helper when the test binary is
-// re-execed with HelperSentinel; otherwise the helper invocation would
-// run the entire test suite again under the namespace, recursively.
+// strconvAtoi and initramfsBuild are tiny aliases so the helper above
+// can be defined alongside TestMain without ordering issues.
+var (
+	strconvAtoi    = strconv.Atoi
+	initramfsBuild = initramfs.Build
+)
+
+// TestMain hands control to the namespace helpers when the test binary
+// is re-execed with one of the executor's sentinels; otherwise the
+// helper invocation would run the entire test suite again under the
+// namespace, recursively.
 func TestMain(m *testing.M) {
-	if len(os.Args) >= 2 && os.Args[1] == executor.HelperSentinel {
-		executor.RunNamespaceHelper(os.Args[2:])
-		return
+	if len(os.Args) >= 2 {
+		switch os.Args[1] {
+		case executor.HelperSentinel:
+			executor.RunNamespaceHelper(os.Args[2:])
+			return
+		case executor.PackInitramfsSentinel:
+			runPackInitramfs(os.Args[2:])
+			return
+		}
 	}
 	os.Exit(m.Run())
+}
+
+// runPackInitramfs mirrors cmd/atomos/main.go's handler. We can't
+// import that file (it is package main); copying the small helper is
+// less invasive than splitting it into a separately importable
+// subpackage just for tests.
+func runPackInitramfs(args []string) {
+	if len(args) != 3 {
+		os.Stderr.WriteString("test pack-initramfs: usage: <rootfs> <dst> <level>\n")
+		os.Exit(2)
+	}
+	level, err := strconvAtoi(args[2])
+	if err != nil {
+		os.Stderr.WriteString("test pack-initramfs: bad level: " + err.Error() + "\n")
+		os.Exit(2)
+	}
+	if err := initramfsBuild(args[0], args[1], level); err != nil {
+		os.Stderr.WriteString("test pack-initramfs: " + err.Error() + "\n")
+		os.Exit(1)
+	}
 }
 
 // TestUKIBootsUnderQEMU is the load-bearing acceptance test. It builds a

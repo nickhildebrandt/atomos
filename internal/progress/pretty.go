@@ -98,6 +98,55 @@ func (p *Pretty) StepError(id, module string, dur time.Duration, err error) {
 	p.curStep = ""
 }
 
+// PhaseStart starts a spinner for an internal phase (squashfs, initramfs,
+// uki). It looks the same as StepStart but uses the phase id as the
+// label since there is no module name to disambiguate.
+func (p *Pretty) PhaseStart(id, label string) {
+	p.curStep = id
+	p.stepStart = time.Now()
+	full := pterm.Bold.Sprint(label)
+	sp, _ := pterm.DefaultSpinner.
+		WithRemoveWhenDone(false).
+		WithShowTimer(false).
+		WithText(full).
+		Start()
+	p.spinner = sp
+}
+
+func (p *Pretty) PhaseDone(id string, dur time.Duration, info string) {
+	if p.spinner != nil {
+		txt := pterm.LightGreen("done " + formatDuration(dur))
+		if info != "" {
+			txt = txt + pterm.Gray("  ·  ") + info
+		}
+		p.spinner.Success(fmt.Sprintf("%s %s",
+			pterm.Bold.Sprint(humaniseLabel(id)), txt))
+		p.spinner = nil
+	}
+	p.curStep = ""
+}
+
+func (p *Pretty) PhaseError(id string, dur time.Duration, err error) {
+	if p.spinner != nil {
+		p.spinner.Fail(fmt.Sprintf("%s %s",
+			pterm.Bold.Sprint(humaniseLabel(id)),
+			pterm.LightRed("failed "+formatDuration(dur))))
+		p.spinner = nil
+	}
+	pterm.Error.Println(err.Error())
+	p.curStep = ""
+}
+
+// humaniseLabel converts a snake/kebab phase id back into a friendly
+// label for the success line. PhaseStart already shows a label, but we
+// only stash the id; this keeps the closing line consistent.
+func humaniseLabel(id string) string {
+	if id == "" {
+		return ""
+	}
+	return strings.ReplaceAll(id, "-", " ")
+}
+
 func (p *Pretty) CommandOutput(stepID, line string, lvl slog.Level) {
 	if line == "" {
 		return

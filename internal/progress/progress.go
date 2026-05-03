@@ -47,6 +47,18 @@ type UI interface {
 	// for things matching apt's "E:" / "W:" prefixes.
 	CommandOutput(stepID string, line string, lvl slog.Level)
 
+	// PhaseStart is called when an internal pipeline phase (squashfs
+	// build, initramfs pack, UKI assembly, …) starts. Phases differ
+	// from steps in that they have no cache key and always re-run.
+	PhaseStart(id, label string)
+
+	// PhaseDone is called when an internal phase completes. `info` is
+	// a short human-readable detail, e.g. "232 MiB · zstd-15".
+	PhaseDone(id string, dur time.Duration, info string)
+
+	// PhaseError is called when an internal phase fails.
+	PhaseError(id string, dur time.Duration, err error)
+
 	// Outputs is called once after the output stage finishes building
 	// the EFI / initramfs.
 	Outputs(efiPath, efiDigest string)
@@ -78,6 +90,9 @@ func (discardUI) StepStart(string, string)                                   {}
 func (discardUI) StepHit(string, string, time.Duration)                      {}
 func (discardUI) StepDone(string, string, time.Duration)                     {}
 func (discardUI) StepError(string, string, time.Duration, error)             {}
+func (discardUI) PhaseStart(string, string)                                  {}
+func (discardUI) PhaseDone(string, time.Duration, string)                    {}
+func (discardUI) PhaseError(string, time.Duration, error)                    {}
 func (discardUI) CommandOutput(string, string, slog.Level)                   {}
 func (discardUI) Outputs(string, string)                                     {}
 func (discardUI) Summary(time.Duration, int, int)                            {}

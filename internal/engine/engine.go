@@ -117,7 +117,7 @@ func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCoun
 	}
 
 	// Output stage.
-	out, err := BuildOutputs(workdir, cfg)
+	out, err := BuildOutputs(ctx, workdir, cfg, opts.UI)
 	if err != nil {
 		return nil, counters, err
 	}

@@ -56,13 +56,33 @@ type Cache struct {
 type Output struct {
 	Dir       string    `json:"dir"`
 	Initramfs Initramfs `json:"initramfs,omitempty"`
+	Squashfs  Squashfs  `json:"squashfs,omitempty"`
 	UKI       UKI       `json:"uki,omitempty"`
 }
 
-// Initramfs configures the cpio.zst output.
+// Initramfs configures the cpio.zst output (the small init image that
+// loads kernel modules and pivots into the squashfs).
 type Initramfs struct {
 	Compression string `json:"compression,omitempty"`
 	Level       int    `json:"level,omitempty"`
+}
+
+// Squashfs configures the read-only rootfs image embedded in the
+// initramfs.
+type Squashfs struct {
+	// Compression algorithm. Defaults to "zstd"; "lz4", "lzo", "xz",
+	// "gzip" also accepted.
+	Compression string `json:"compression,omitempty"`
+	// Level is the compression level. Range depends on algorithm; for
+	// zstd 1–22 with 15 a common balance.
+	Level int `json:"level,omitempty"`
+	// BlockSize in bytes. Powers of two from 4096 to 1048576.
+	// Defaults to 256 KiB.
+	BlockSize int `json:"blockSize,omitempty"`
+	// Excludes is the list of paths inside the rootfs that should not
+	// appear in the squashfs (e.g. /var/cache/apt/archives, /tmp).
+	// Atomos always excludes a baseline set; entries here are added.
+	Excludes []string `json:"excludes,omitempty"`
 }
 
 // UKI configures Unified Kernel Image assembly.
@@ -141,13 +161,22 @@ func (c *Config) applyDefaults() {
 	if c.Output.Initramfs.Level == 0 {
 		c.Output.Initramfs.Level = 9
 	}
+	if c.Output.Squashfs.Compression == "" {
+		c.Output.Squashfs.Compression = "zstd"
+	}
+	if c.Output.Squashfs.Level == 0 {
+		c.Output.Squashfs.Level = 15
+	}
+	if c.Output.Squashfs.BlockSize == 0 {
+		c.Output.Squashfs.BlockSize = 256 * 1024
+	}
 	if len(c.Output.UKI.Cmdline) == 0 {
-		// `rootflags=size=80%` is the load-bearing default. The kernel
-		// mounts the initramfs into a tmpfs called `rootfs`; without a
-		// size flag it is capped at half the system RAM and even modest
-		// services (apt, Apache, NetworkManager) quickly exhaust it
-		// with errors like "No space left on device". Using 80% of RAM
-		// keeps a 20% headroom for the kernel + page cache.
-		c.Output.UKI.Cmdline = []string{"rw", "rootflags=size=80%"}
+		// In the squashfs+overlay model the writable tmpfs sits on top
+		// of the read-only squashfs and our atomos-init binary sizes
+		// it from the `atomos.upper_size=` cmdline parameter (default
+		// 80%). The kernel's own initramfs tmpfs is small (just init +
+		// kernel modules + the squashfs file), so we do not need
+		// rootflags=size=… any more.
+		c.Output.UKI.Cmdline = []string{"rw"}
 	}
 }

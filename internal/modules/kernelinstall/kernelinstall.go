@@ -25,12 +25,18 @@ const ID = "kernel-install"
 
 // DefaultPackages is the package list applied when the user supplies no
 // explicit list. It is intentionally minimal so users can extend it freely.
+//
+// `kmod` is required at runtime by atomos-init: it is pulled in for
+// modprobe/insmod userspace tooling fallback if our finit_module path
+// hits a quirky kernel. systemd already depends on it but we list it
+// explicitly so the dependency is visible.
 var DefaultPackages = []string{
 	"linux-image-amd64",
 	"systemd",
 	"systemd-sysv",
 	"systemd-boot-efi",
 	"fakeroot",
+	"kmod",
 }
 
 // extraComponents are the apt components added by ensureNonFreeFirmware.

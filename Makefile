@@ -18,8 +18,14 @@ INTEG_TAGS  := integration
 
 .PHONY: build test test-all lint coverage example clean
 
-build:
+build: internal/atomosinit/atomos-init.bin
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/atomos
+
+# Compile the boot-time init binary first; it gets embedded into the
+# main atomos binary via go:embed (see internal/atomosinit/embed.go).
+internal/atomosinit/atomos-init.bin: $(shell find cmd/atomos-init -name '*.go' 2>/dev/null)
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '-s -w -extldflags "-static"' \
+		-o internal/atomosinit/atomos-init.bin ./cmd/atomos-init
 
 test:
 	$(GO) test -short -count=1 $(PKG)
