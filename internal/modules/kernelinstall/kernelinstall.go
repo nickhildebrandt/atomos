@@ -30,6 +30,11 @@ const ID = "kernel-install"
 // modprobe/insmod userspace tooling fallback if our finit_module path
 // hits a quirky kernel. systemd already depends on it but we list it
 // explicitly so the dependency is visible.
+//
+// `zstd` lands in the runtime image so users have it available for
+// general compression; it is also installed *before* the kernel via a
+// separate apt step (see Run) so initramfs-tools' update-initramfs
+// trigger picks it up instead of falling back to gzip.
 var DefaultPackages = []string{
 	"linux-image-amd64",
 	"systemd",
@@ -37,7 +42,23 @@ var DefaultPackages = []string{
 	"systemd-boot-efi",
 	"fakeroot",
 	"kmod",
+	"zstd",
 }
+
+// preKernelPackages are installed in their own apt-get step before the
+// main kernel package list. The only entry today is `zstd`: when
+// `linux-image-amd64` is set up, dpkg fires
+// /etc/kernel/postinst.d/initramfs-tools, which runs `update-initramfs`,
+// which looks for `zstd` on PATH to compress the generated
+// /boot/initrd.img-* file. Without zstd present the script logs
+//
+//	W: No zstd in /usr/bin:/sbin:/bin, using gzip
+//
+// and falls back to gzip — wasting space in the squashfs we are about
+// to build (gzipped initrd is bigger than the zstd one). Splitting
+// the install guarantees `zstd` is staged on disk before the postinst
+// trigger runs.
+var preKernelPackages = []string{"zstd"}
 
 // extraComponents are the apt components added by ensureNonFreeFirmware.
 // They unlock firmware/microcode packages without changing what is in
@@ -91,6 +112,14 @@ func (Module) Run(ctx modulekit.Context, cfg modulekit.Config) error {
 
 	if err := helpers.AptUpdate(ctx); err != nil {
 		return err
+	}
+	// Pre-install packages that the kernel postinst expects on PATH.
+	// Right now only `zstd`; see preKernelPackages for the rationale.
+	// Installing them as their own dpkg run guarantees the binaries
+	// are on disk before the kernel package's postinst trigger runs
+	// update-initramfs.
+	if err := helpers.AptInstall(ctx, preKernelPackages, false); err != nil {
+		return fmt.Errorf("kernel-install: pre-install %v: %w", preKernelPackages, err)
 	}
 	if err := helpers.AptInstall(ctx, pkgs, false); err != nil {
 		return err
