@@ -523,6 +523,38 @@ The first build pulls the Debian rootfs from `index.docker.io` so an
 internet connection is required once. Subsequent builds reuse the
 local cache and run offline.
 
+### Go module dependencies
+
+Atomos prefers the standard library (per `CONTRIBUTING.md`) and pulls
+in only what cannot be reasonably replicated. The full dependency
+graph is reproducible from `go.mod` / `go.sum`; the table below
+covers the **direct** requires and explains why each is in.
+
+| Module | Version | Where used | Why we need it |
+|---|---|---|---|
+| [`github.com/spf13/cobra`](https://pkg.go.dev/github.com/spf13/cobra) | v1.10.2 | `cmd/atomos/*.go` | The CLI structure (`atomos build`, `cache info`, `validate`, …). Cobra is the de-facto Go CLI framework; rolling our own argv parser would not pay back the maintenance cost. |
+| [`sigs.k8s.io/yaml`](https://pkg.go.dev/sigs.k8s.io/yaml) | v1.6.0 | `internal/config`, `internal/testharness` | Decodes the `*.atomos.yaml` build config and lockfiles. We use the kubernetes-flavoured wrapper because it round-trips through JSON tags, so the same struct definitions feed the YAML loader, the cache-key canonical JSON, and the build manifest. |
+| [`github.com/google/go-containerregistry`](https://pkg.go.dev/github.com/google/go-containerregistry) | v0.21.5 | `internal/oci` | Resolves the Debian base image manifest (`crane`, `name`, `remote`) and exports a flattened tar of its filesystem. Replaces a shell out to `skopeo` + `umoci` and avoids any external runtime requirement for the bootstrap layer. |
+| [`github.com/cavaliergopher/cpio`](https://pkg.go.dev/github.com/cavaliergopher/cpio) | v1.0.1 | `internal/initramfs` | Writes the cpio newc archive that becomes the boot initramfs (containing `atomos-init`, the kernel modules, and the squashfs blob). The kernel only understands cpio for early-boot, and the standard library does not include a cpio writer. |
+| [`github.com/klauspost/compress`](https://pkg.go.dev/github.com/klauspost/compress) | v1.18.5 | `internal/initramfs`, `internal/cache/tarstore` | Pure-Go zstd encoder/decoder. Used to produce `*.cpio.zst` initramfs images and to compress tar-cache layer blobs. Avoids cgo (which would break the static binary build) and outperforms `compress/gzip` on the workloads we ship. |
+| [`github.com/pterm/pterm`](https://pkg.go.dev/github.com/pterm/pterm) | v0.12.83 | `internal/progress/pretty.go` | Renders the live "Pretty" UI (per-step spinner that mutates in place, coloured run summary, test report). The plain log mode runs without it; pterm is only on the interactive code path. |
+| [`golang.org/x/sys`](https://pkg.go.dev/golang.org/x/sys) | v0.43.0 | `cmd/atomos-init` | Linux syscall wrappers needed by `atomos-init` (`pivot_root`, `finit_module`, `mount` flag constants) that are not in the standard library. |
+| [`github.com/stretchr/testify`](https://pkg.go.dev/github.com/stretchr/testify) | v1.11.1 | `*_test.go` (test-only) | Assertion helpers (`require`) used by every unit test. Test-only — not compiled into the released binary. |
+
+Indirect dependencies (transitive) come from the modules above —
+mostly from `go-containerregistry` (image-spec, opencontainers
+helpers, docker credential lookups) and `pterm` (terminal handling
+sub-packages). They are pinned in `go.sum`; running `go mod tidy`
+keeps the indirect set minimal.
+
+To audit them yourself:
+
+```sh
+go mod graph                   # full dependency graph
+go list -m -mod=mod all        # every module reachable from this build
+go mod why github.com/<m>      # the import path that pulls a given module in
+```
+
 ### Development commands
 
 These are needed only when working on atomos itself (not when
