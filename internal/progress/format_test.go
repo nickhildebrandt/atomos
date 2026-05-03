@@ -41,5 +41,4 @@ func TestDiscardUI_ImplementsInterface(t *testing.T) {
 	ui.Summary(time.Second, 1, 2)
 	ui.Info("hi")
 	ui.Warn("oops")
-	require.NotNil(t, ui.Stderr())
 }

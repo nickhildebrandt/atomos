@@ -15,19 +15,18 @@ import (
 // Each step is rendered as one line that animates while the module runs
 // and switches to a final glyph (✓/⏵/✗) when the step completes.
 type Pretty struct {
-	out      io.Writer
-	spinner  *pterm.SpinnerPrinter
-	curStep  string
+	out       io.Writer
+	spinner   *pterm.SpinnerPrinter
+	curStep   string
 	stepStart time.Time
 	tailLines int
+	buf       *outputBuffer
 }
 
 // NewPretty constructs a Pretty UI bound to the given output.
 func NewPretty(out io.Writer) *Pretty {
-	return &Pretty{out: out, tailLines: 4}
+	return &Pretty{out: out, tailLines: 4, buf: newOutputBuffer(500)}
 }
-
-func (p *Pretty) Stderr() io.Writer { return p.out }
 
 func (p *Pretty) Header(name, image, backend string) {
 	pterm.DefaultBox.WithTitle(pterm.LightBlue("atomos build")).
@@ -72,6 +71,7 @@ func (p *Pretty) StepHit(id, module string, dur time.Duration) {
 	} else {
 		pterm.Println(pterm.LightCyan("⏵ "), pterm.Bold.Sprint(id), pterm.Gray("("+module+")"), pterm.LightCyan("cached"))
 	}
+	p.buf.Clear(id)
 	p.curStep = ""
 }
 
@@ -83,6 +83,7 @@ func (p *Pretty) StepDone(id, module string, dur time.Duration) {
 			pterm.LightGreen("done "+formatDuration(dur))))
 		p.spinner = nil
 	}
+	p.buf.Clear(id)
 	p.curStep = ""
 }
 
@@ -94,6 +95,7 @@ func (p *Pretty) StepError(id, module string, dur time.Duration, err error) {
 			pterm.LightRed("failed "+formatDuration(dur))))
 		p.spinner = nil
 	}
+	p.dumpBuffered(id)
 	pterm.Error.Println(err.Error())
 	p.curStep = ""
 }
@@ -123,6 +125,7 @@ func (p *Pretty) PhaseDone(id string, dur time.Duration, info string) {
 			pterm.Bold.Sprint(humaniseLabel(id)), txt))
 		p.spinner = nil
 	}
+	p.buf.Clear(id)
 	p.curStep = ""
 }
 
@@ -133,8 +136,26 @@ func (p *Pretty) PhaseError(id string, dur time.Duration, err error) {
 			pterm.LightRed("failed "+formatDuration(dur))))
 		p.spinner = nil
 	}
+	p.dumpBuffered(id)
 	pterm.Error.Println(err.Error())
 	p.curStep = ""
+}
+
+// dumpBuffered prints the captured stdout/stderr trail of the failing
+// step or phase. Called by StepError / PhaseError to give the operator
+// the context that led up to the failure — without it, the spinner UI
+// only retains the last single line.
+func (p *Pretty) dumpBuffered(id string) {
+	lines := p.buf.Drain(id)
+	if len(lines) == 0 {
+		return
+	}
+	pterm.FgRed.Println("── output of " + id + " (last " +
+		fmt.Sprintf("%d", len(lines)) + " lines) ──")
+	for _, l := range lines {
+		pterm.FgGray.Print("  ")
+		pterm.Println(l)
+	}
 }
 
 // humaniseLabel converts a snake/kebab phase id back into a friendly
@@ -151,6 +172,10 @@ func (p *Pretty) CommandOutput(stepID, line string, lvl slog.Level) {
 	if line == "" {
 		return
 	}
+	// Buffer the full line so StepError / PhaseError can dump the trail
+	// of output that led up to a failure. The buffer is bounded inside
+	// outputBuffer.
+	p.buf.Append(stepID, line)
 	// Pterm's spinner repaints on every Println we send, which would
 	// flood the screen for verbose apt output. Instead we update the
 	// spinner's tagline with the most recent line so the developer

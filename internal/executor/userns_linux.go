@@ -55,15 +55,16 @@ func RunInUserNS(ctx context.Context, stdout, stderr io.Writer, argv []string) e
 	unshareArgs = append(unshareArgs, argv...)
 
 	cmd := exec.CommandContext(ctx, "unshare", unshareArgs...)
-	if stdout != nil {
-		cmd.Stdout = stdout
-	} else {
-		cmd.Stdout = os.Stderr
+	// Default to io.Discard if the caller did not provide writers. The
+	// engine always supplies a LineForwarder; falling back to os.Stderr
+	// would bypass the central UI pipeline.
+	cmd.Stdout = stdout
+	if cmd.Stdout == nil {
+		cmd.Stdout = io.Discard
 	}
-	if stderr != nil {
-		cmd.Stderr = stderr
-	} else {
-		cmd.Stderr = os.Stderr
+	cmd.Stderr = stderr
+	if cmd.Stderr == nil {
+		cmd.Stderr = io.Discard
 	}
 	if err := cmd.Run(); err != nil {
 		var ee *exec.ExitError

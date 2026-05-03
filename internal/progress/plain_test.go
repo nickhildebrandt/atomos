@@ -107,7 +107,50 @@ func TestPlain_InfoWarn(t *testing.T) {
 	require.Contains(t, out, "level=WARN")
 }
 
-func TestPlain_StderrReturnsWriter(t *testing.T) {
-	p, _ := newPlain(t)
-	require.NotNil(t, p.Stderr())
+func TestPlain_StepError_DumpsBufferedLines(t *testing.T) {
+	p, buf := newPlain(t)
+	p.StepStart("kernel", "kernel-install")
+	p.CommandOutput("kernel", "first line", slog.LevelInfo)
+	p.CommandOutput("kernel", "second line", slog.LevelInfo)
+	p.StepError("kernel", "kernel-install", time.Second, errors.New("boom"))
+	out := buf.String()
+	require.Contains(t, out, "--- output of kernel")
+	require.Contains(t, out, "  first line")
+	require.Contains(t, out, "  second line")
+	require.Contains(t, out, "step failed")
 }
+
+func TestPlain_StepDone_DropsBufferedLines(t *testing.T) {
+	p, buf := newPlain(t)
+	p.StepStart("kernel", "kernel-install")
+	p.CommandOutput("kernel", "first line", slog.LevelInfo)
+	p.StepDone("kernel", "kernel-install", time.Second)
+	// A subsequent StepError on a different id must not see the cleared buffer.
+	p.StepError("kernel", "kernel-install", time.Second, errors.New("oops"))
+	out := buf.String()
+	require.NotContains(t, out, "--- output of kernel")
+}
+
+func TestPlain_StepError_VerboseSkipsDump(t *testing.T) {
+	p, buf := newPlain(t)
+	p.Verbose = true
+	p.StepStart("kernel", "kernel-install")
+	p.CommandOutput("kernel", "verbose line", slog.LevelInfo)
+	p.StepError("kernel", "kernel-install", time.Second, errors.New("boom"))
+	out := buf.String()
+	// Verbose already printed the line verbatim once; no second dump.
+	require.NotContains(t, out, "--- output of kernel")
+	require.Equal(t, 1, strings.Count(out, "[kernel] verbose line"))
+}
+
+func TestPlain_PhaseError_DumpsBufferedLines(t *testing.T) {
+	p, buf := newPlain(t)
+	p.PhaseStart("squashfs", "Building squashfs")
+	p.CommandOutput("squashfs", "Parallel mksquashfs: Using 16 processors", slog.LevelInfo)
+	p.PhaseError("squashfs", time.Second, errors.New("disk full"))
+	out := buf.String()
+	require.Contains(t, out, "--- output of squashfs")
+	require.Contains(t, out, "  Parallel mksquashfs")
+	require.Contains(t, out, "phase failed")
+}
+

@@ -34,11 +34,14 @@ type Opts struct {
 // produced manifest and a counters summary.
 func BuildAll(ctx context.Context, opts Opts) (*manifest.BuildManifest, *RunCounters, error) {
 	start := time.Now()
-	if opts.Log == nil {
-		opts.Log = slog.Default()
-	}
 	if opts.UI == nil {
 		opts.UI = progress.Discard
+	}
+	if opts.Log == nil {
+		// No logger supplied: route records through the UI so callers
+		// that pass a UI but forget the logger still see structured
+		// records. If neither is set, both fall back to discard.
+		opts.Log = slog.New(progress.NewLogHandler(opts.UI, slog.LevelInfo))
 	}
 
 	cfg, err := config.LoadFile(opts.ConfigPath)

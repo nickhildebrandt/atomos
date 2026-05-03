@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/user"
@@ -61,15 +62,18 @@ func (e *Executor) spawn(ctx context.Context, argv []string, opts modulekit.RunO
 	cmd := exec.CommandContext(ctx, "unshare", unshareArgs...)
 	cmd.Env = optsEnv(opts)
 	cmd.Stdin = opts.Stdin
-	if e.stdout != nil {
-		cmd.Stdout = e.stdout
-	} else {
-		cmd.Stdout = os.Stdout
+	// Default to io.Discard when no IO has been wired up: the engine
+	// always calls SetIO with a LineForwarder, so the only callers that
+	// hit this branch are tests and any future consumer that has not
+	// wired itself in. Falling back to os.Stdout/os.Stderr would let
+	// command output bypass the central UI pipeline.
+	cmd.Stdout = e.stdout
+	if cmd.Stdout == nil {
+		cmd.Stdout = io.Discard
 	}
-	if e.stderr != nil {
-		cmd.Stderr = e.stderr
-	} else {
-		cmd.Stderr = os.Stderr
+	cmd.Stderr = e.stderr
+	if cmd.Stderr == nil {
+		cmd.Stderr = io.Discard
 	}
 
 	if err := cmd.Run(); err != nil {

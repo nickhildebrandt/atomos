@@ -21,14 +21,13 @@ type Plain struct {
 	log     *slog.Logger
 	w       io.Writer
 	Verbose bool
+	buf     *outputBuffer
 }
 
 // NewPlain constructs a Plain UI that emits records via the given logger.
 func NewPlain(log *slog.Logger, w io.Writer) *Plain {
-	return &Plain{log: log, w: w}
+	return &Plain{log: log, w: w, buf: newOutputBuffer(500)}
 }
-
-func (p *Plain) Stderr() io.Writer { return p.w }
 
 func (p *Plain) Header(name, image, backend string) {
 	p.log.Info("build start", "name", name, "image", image, "cache", backend)
@@ -47,14 +46,17 @@ func (p *Plain) StepStart(id, module string) {
 func (p *Plain) StepHit(id, module string, dur time.Duration) {
 	p.log.Info("step cache hit", "step", id, "module", module,
 		"duration", dur.Round(time.Millisecond))
+	p.buf.Clear(id)
 }
 
 func (p *Plain) StepDone(id, module string, dur time.Duration) {
 	p.log.Info("step done", "step", id, "module", module,
 		"duration", dur.Round(time.Millisecond))
+	p.buf.Clear(id)
 }
 
 func (p *Plain) StepError(id, module string, dur time.Duration, err error) {
+	p.dumpBuffered(id)
 	p.log.Error("step failed", "step", id, "module", module,
 		"duration", dur.Round(time.Millisecond), "err", err)
 }
@@ -69,9 +71,11 @@ func (p *Plain) PhaseDone(id string, dur time.Duration, info string) {
 		args = append(args, "info", info)
 	}
 	p.log.Info("phase done", args...)
+	p.buf.Clear(id)
 }
 
 func (p *Plain) PhaseError(id string, dur time.Duration, err error) {
+	p.dumpBuffered(id)
 	p.log.Error("phase failed", "phase", id,
 		"duration", dur.Round(time.Millisecond), "err", err)
 }
@@ -83,9 +87,32 @@ func (p *Plain) CommandOutput(stepID, line string, lvl slog.Level) {
 		// would when run interactively. The step id is prefixed so the
 		// operator can tell apart concurrent or interleaved steps.
 		fmt.Fprintf(p.w, "[%s] %s\n", stepID, line)
+		// Verbose already prints every line; no need to re-dump on error.
 		return
 	}
+	// Buffer the line so StepError / PhaseError can reprint the trail
+	// of output that led up to a failure. The non-verbose Plain UI
+	// otherwise drops command output below the slog level threshold,
+	// hiding the context the operator needs to diagnose the failure.
+	p.buf.Append(stepID, line)
 	p.log.Log(nil, lvl, line, "step", stepID)
+}
+
+// dumpBuffered writes the captured stdout/stderr trail of the failing
+// step or phase to the Plain UI's output writer. Skipped under Verbose
+// because every line was already printed verbatim.
+func (p *Plain) dumpBuffered(id string) {
+	if p.Verbose {
+		return
+	}
+	lines := p.buf.Drain(id)
+	if len(lines) == 0 {
+		return
+	}
+	fmt.Fprintf(p.w, "--- output of %s (last %d lines) ---\n", id, len(lines))
+	for _, l := range lines {
+		fmt.Fprintf(p.w, "  %s\n", l)
+	}
 }
 
 func (p *Plain) Outputs(efiPath, efiDigest string) {

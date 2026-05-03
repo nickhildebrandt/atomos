@@ -98,9 +98,34 @@ func TestPretty_InfoWarn(t *testing.T) {
 	require.Contains(t, out, "careful")
 }
 
-func TestPretty_Stderr(t *testing.T) {
-	p, _ := newPrettyWithBuffer(t)
-	require.NotNil(t, p.Stderr())
+func TestPretty_StepError_DumpsBufferedLines(t *testing.T) {
+	p, buf := newPrettyWithBuffer(t)
+	p.StepStart("kernel", "kernel-install")
+	p.CommandOutput("kernel", "first line", slog.LevelInfo)
+	p.CommandOutput("kernel", "second line", slog.LevelInfo)
+	p.StepError("kernel", "kernel-install", time.Second, errors.New("boom"))
+	out := buf.String()
+	require.Contains(t, out, "output of kernel")
+	require.Contains(t, out, "first line")
+	require.Contains(t, out, "second line")
+}
+
+func TestPretty_StepDone_DropsBuffer(t *testing.T) {
+	p, buf := newPrettyWithBuffer(t)
+	p.StepStart("kernel", "kernel-install")
+	p.CommandOutput("kernel", "discarded", slog.LevelInfo)
+	p.StepDone("kernel", "kernel-install", time.Second)
+	require.NotContains(t, buf.String(), "output of kernel")
+}
+
+func TestPretty_PhaseError_DumpsBufferedLines(t *testing.T) {
+	p, buf := newPrettyWithBuffer(t)
+	p.PhaseStart("squashfs", "Compressing")
+	p.CommandOutput("squashfs", "Parallel mksquashfs: 16 procs", slog.LevelInfo)
+	p.PhaseError("squashfs", time.Second, errors.New("disk full"))
+	out := buf.String()
+	require.Contains(t, out, "output of squashfs")
+	require.Contains(t, out, "Parallel mksquashfs")
 }
 
 func TestHumaniseLabel(t *testing.T) {

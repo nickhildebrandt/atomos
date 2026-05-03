@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -31,16 +32,24 @@ func newBuildCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			log := logr.New(level)
 
 			var ui progress.UI
+			var log *slog.Logger
 			usePlain := plain || verbose || levelString == "debug" || !progress.IsTerminal(os.Stdout)
 			if usePlain {
+				// Plain UI is itself a stderr renderer; the engine's logger
+				// can share that text-handler destination without conflict.
+				log = logr.New(level)
 				p := progress.NewPlain(log, os.Stderr)
 				p.Verbose = verbose
 				ui = p
 			} else {
-				ui = progress.NewPretty(os.Stdout)
+				// Pretty UI owns the terminal. Route the engine's slog
+				// records through the UI so they integrate with the
+				// spinner instead of clobbering it from os.Stderr.
+				pretty := progress.NewPretty(os.Stdout)
+				ui = pretty
+				log = slog.New(progress.NewLogHandler(pretty, level))
 			}
 
 			ctx, cancel := signal.NotifyContext(context.Background(),

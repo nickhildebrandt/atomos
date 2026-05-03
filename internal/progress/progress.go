@@ -6,7 +6,6 @@
 package progress
 
 import (
-	"io"
 	"log/slog"
 	"time"
 )
@@ -71,11 +70,6 @@ type UI interface {
 
 	// Warn logs a non-step-specific warning.
 	Warn(msg string, args ...any)
-
-	// Stderr returns the writer command-runner output should go to when
-	// CommandOutput is not used (legacy plain logger). Currently unused
-	// outside tests; kept for forward-compatibility.
-	Stderr() io.Writer
 }
 
 // Discard is a UI that drops every event. Tests use it to silence
@@ -98,4 +92,3 @@ func (discardUI) Outputs(string, string)                                     {}
 func (discardUI) Summary(time.Duration, int, int)                            {}
 func (discardUI) Info(string, ...any)                                        {}
 func (discardUI) Warn(string, ...any)                                        {}
-func (discardUI) Stderr() io.Writer                                          { return io.Discard }
