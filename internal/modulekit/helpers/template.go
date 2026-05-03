@@ -56,3 +56,12 @@ func FileDigest(path string) (string, error) {
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }
+
+// HashString returns the hex sha256 digest of s. Used by modules
+// that consume an inline string (e.g. a generated unit body) instead
+// of a host file and want to record an AuxInputs entry that pins the
+// cache key to the string's content.
+func HashString(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}

@@ -139,6 +139,20 @@ steps:
     with:
       entries:
         - {src: %s, dst: /etc/atomos-marker, mode: 0o600}
+  - id: maintenance
+    module: systemd-service
+    with:
+      description: Combined-image maintenance service
+      execStart: /bin/true
+      type: oneshot
+      restart: "no"
+  - id: nightly
+    module: systemd-timer
+    with:
+      description: Trigger maintenance every night
+      onCalendar: daily
+      unit: maintenance.service
+      persistent: true
   - id: host
     module: hostname
     with: {hostname: combined}

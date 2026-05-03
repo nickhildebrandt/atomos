@@ -7,6 +7,15 @@ directory documents every built-in module: what it does, the YAML
 schema it accepts, and the runtime assertions it exposes to
 `atomos build --test`.
 
+High-level (composers — recommended for most users):
+
+| Module | Purpose | Auto-derived tests |
+| --- | --- | --- |
+| [systemd-service](systemd-service.md) | Run a command as a hardened systemd service | hardening directives present + composed `systemd-units` checks |
+| [systemd-timer](systemd-timer.md) | Schedule a timer that triggers a service | schedule directives present + composed `systemd-units` checks |
+
+Primitives (low-level building blocks):
+
 | Module | Purpose | Auto-derived tests |
 | --- | --- | --- |
 | [apt-install](apt-install.md) | Install Debian packages | `dpkg -s` per package |
@@ -16,10 +25,15 @@ schema it accepts, and the runtime assertions it exposes to
 | [kernel-install](kernel-install.md) | Install the kernel and systemd | dpkg + vmlinuz + UKI stub |
 | [keyboard](keyboard.md) | Set the XKB console layout | XKB fields in `/etc/default/keyboard` |
 | [locale](locale.md) | Generate locales and set the default | `LANG=` + `locale -a` |
-| [systemd-units](systemd-units.md) | Install / enable / disable / mask units | unit file + `is-enabled` state |
-| [tests](tests.md) | User-authored manual assertions | the user's checks |
+| [systemd-units](systemd-units.md) | Install / enable / disable / mask units (used by the systemd-* composers above) | unit file + `is-enabled` state |
 | [timezone](timezone.md) | Set the system timezone | `/etc/timezone` + `/etc/localtime` |
 | [users](users.md) | Create users and groups | `getent passwd / group / shadow` |
+
+Manual escape hatch:
+
+| Module | Purpose | Auto-derived tests |
+| --- | --- | --- |
+| [tests](tests.md) | User-authored manual assertions for the rare cases auto-inference cannot cover | the user's checks |
 
 To add a new module, see
 [../contributing-modules.md](../contributing-modules.md).

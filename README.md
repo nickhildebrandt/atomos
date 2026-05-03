@@ -37,6 +37,55 @@ Every step in this pipeline is cached by content digest. Re-running a build
 that changed nothing is sub-second; changing one step invalidates only that
 step's layer and everything after it.
 
+## Design philosophy
+
+The YAML describes the **state** the running system should be in, not the
+procedure to get there. Atomos is opinionated about what that means in
+practice:
+
+- **No shell, no manual files, no templated config files in the user's
+  hands.** Where current tools have you write `apt-get install …`, copy
+  systemd unit files in, and hope the post-install hooks did the right
+  thing, atomos exposes typed Go modules that take a small set of
+  declarative options and generate the correct, secure config behind the
+  scenes. The YAML is "I want a service running this command as user
+  `app`", not "here's a 60-line .service file, please put it at this
+  path and chmod it 0644".
+- **Modules are pre-baked building blocks, like cloud-provider services.**
+  AWS exposes "RDS" and "Lambda"; you do not write SQL DDL or binary
+  loaders. Atomos exposes [`systemd-service`](docs/modules/systemd-service.md),
+  [`systemd-timer`](docs/modules/systemd-timer.md), `users`,
+  `apt-install`, … each one is a small, well-tested, secure-by-default
+  primitive. New modules are added when a new pattern is common enough
+  to deserve one — not by users hand-rolling .ini files.
+- **Secure by default; the security defaults are not toggleable.** Every
+  systemd-service unit atomos generates carries `NoNewPrivileges`,
+  `PrivateTmp`, `ProtectSystem=strict`, `ProtectHome`, the
+  `ProtectKernel*` set, and the `Restrict*` set automatically. These are
+  systemd's recommended baseline; they do not break ~99% of normal
+  services. Services that legitimately need any of these relaxed drop
+  to the low-level [`systemd-units`](docs/modules/systemd-units.md)
+  module — the escape hatch exists, but it is not the default path.
+- **Modules compose.** A module should do *one thing*; bigger
+  capabilities are built by stacking modules. `systemd-service` does
+  not write unit files itself — it generates a unit body and composes
+  onto `systemd-units`, which knows how to install + enable. A future
+  `web-app` module would compose `apt-install` + `users` +
+  `systemd-service` + a TLS module. The composition mechanism is a
+  first-class part of `modulekit`; see
+  [docs/contributing-modules.md](docs/contributing-modules.md#composition).
+- **Tests inherit through composition.** When module A composes onto B
+  which composes onto C, the test runner asks every level for its
+  auto-derived assertions and runs them all. A module can ship its own
+  tests *and* automatically benefit from the assertions every module
+  it builds on already wrote. Coverage compounds; it does not have to
+  be re-implemented at each layer.
+
+These principles are why `atomos build --test` is the gating loop. The
+YAML describes desired state; auto-derived tests verify that state was
+actually achieved on a freshly booted image. A module is only worth
+shipping if its `Tests()` can prove its end of the deal.
+
 ## What atomos solves
 
 Most embedded-Debian build tooling falls into two camps. Either it is a stack
@@ -199,7 +248,9 @@ formula. A short summary:
 | [`file-copy`](docs/modules/file-copy.md) | no | copy host files into the rootfs |
 | [`btrfsmount`](docs/modules/btrfsmount.md) | no | mount a btrfs subvolume at boot |
 | [`users`](docs/modules/users.md) | no | manage groups, users, and the root password |
-| [`systemd-units`](docs/modules/systemd-units.md) | no | install / enable / disable / mask systemd units |
+| [`systemd-service`](docs/modules/systemd-service.md) | no | run a command as a hardened systemd service (composes onto `systemd-units`) |
+| [`systemd-timer`](docs/modules/systemd-timer.md) | no | schedule a timer that triggers a service (composes onto `systemd-units`) |
+| [`systemd-units`](docs/modules/systemd-units.md) | no | low-level: install / enable / disable / mask unit files. Used by the `systemd-*` composers above |
 | [`tests`](docs/modules/tests.md) | no | user-authored runtime assertions for `atomos build --test` |
 
 Modules in the **Auto** column are auto-injected by the engine if the user

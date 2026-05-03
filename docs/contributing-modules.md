@@ -37,7 +37,8 @@ type Module interface {
 
 ### Optional interfaces
 
-Modules opt into extra capabilities by also implementing one or both of:
+Modules opt into extra capabilities by also implementing one or more
+of:
 
 ```go
 // Cache: when a module reads host files outside the YAML "with:"
@@ -51,6 +52,12 @@ type AuxInputter interface {
 type TestProducer interface {
     Tests(cfg Config) []testkit.Test
 }
+
+// Composition: build the module's effect by emitting sub-steps that
+// the engine plans and runs in addition to this one.
+type Composer interface {
+    Compose(stepID string, cfg Config) ([]ComposedStep, error)
+}
 ```
 
 `TestProducer` is the most important optional interface. **If your
@@ -59,6 +66,9 @@ a process that should be running, a package that should be installed
 — implement it.** Atomos' test story is built on auto-inference:
 users should never have to write a manual assertion for something a
 module's config already specifies.
+
+`Composer` is how high-level modules are built; see the dedicated
+section [Composition](#composition) below.
 
 ## A minimal worked example
 
@@ -232,6 +242,126 @@ shell wrapper or hand-written assertion needed.
 - **No host-side state.** A module's `Run` may read host files (with
   `AuxInputs` recording their hashes), but must never write outside
   the rootfs.
+
+## Composition
+
+Composition is how high-level modules are built. The user writes one
+declarative step; the planner expands it into the lower-level steps
+that actually do the work. This is the same pattern AWS / Azure /
+Terraform use: a "managed service" that is implemented as several
+primitives stitched together with sane, secure defaults.
+
+### How it works
+
+A module that implements `modulekit.Composer.Compose(stepID, cfg)`
+returns a list of `ComposedStep`. At plan time, the engine inserts
+those sub-steps into the plan immediately after the parent step.
+Sub-steps go through exactly the same code path as a hand-written
+YAML step: their module is resolved, their config is validated, their
+`AuxInputs` is consulted, their cache key is derived. Sub-steps may
+themselves be `Composer`s, in which case the planner recurses.
+
+Crucially, the parent step is **not removed** when its composer
+expands. It stays in the plan as a marker so its own `Tests()`
+participate in the test run alongside the sub-steps' `Tests()`. A
+typical composer's `Run()` is therefore a no-op — the rootfs work
+happens in the composed sub-steps; the parent module's job is to
+generate their config and ship its own high-level assertions.
+
+### Test inheritance
+
+This falls out of plan expansion automatically:
+
+```
+yaml step:  module: systemd-service ⟶ Tests = high-level assertions
+   compose: module: systemd-units    ⟶ Tests = file content + is-enabled
+      compose: …                     ⟶ … and so on, recursively
+```
+
+When `atomos build --test` runs, the test runner walks the **expanded**
+plan and collects every level's `Tests()`. The user wrote one step;
+they get N layers of assertions for free. A module that builds on
+`systemd-service` therefore inherits hardening + enabled-state +
+file-content checks without writing them.
+
+### Worked example: `systemd-service`
+
+```go
+func (Module) Compose(stepID string, cfg modulekit.Config) ([]modulekit.ComposedStep, error) {
+    c := cfg.(*Config)
+    body := generateUnitBody(c) // pure Go, deterministic
+    return []modulekit.ComposedStep{{
+        ID:     "unit",
+        Module: "systemd-units",
+        With: map[string]any{
+            "units": []map[string]any{{
+                "name":     unitName(stepID, c),
+                "contents": body,
+                "enable":   c.enabled(),
+            }},
+        },
+    }}, nil
+}
+```
+
+A user writing:
+
+```yaml
+- id: my-app
+  module: systemd-service
+  with:
+    description: My App
+    execStart: /usr/local/bin/my-app
+    user: appuser
+```
+
+gets two planned steps:
+
+| step id | module | what it does |
+|---|---|---|
+| `my-app` | `systemd-service` | no-op `Run`, `Tests()` asserts the generated body has the hardening directives |
+| `my-app.unit` | `systemd-units` | writes `/etc/systemd/system/my-app.service` with the generated body, runs `systemctl enable`, `Tests()` asserts file content + `is-enabled` |
+
+Five auto-derived test entries the user never wrote.
+
+### Design rules for composer modules
+
+- **Run is a no-op (or near-no-op).** Anything you would have done in
+  Run, push into a sub-step instead. The single exception is a
+  composer that needs to generate a host-side artefact at plan time
+  to feed into a sub-step (rare; we have not needed it yet).
+- **`Compose` is deterministic.** Same config in, same sub-steps out,
+  every time. The cache key derivation depends on this: if `Compose`
+  produced different sub-step configs across runs of the same YAML,
+  cache keys would flap.
+- **Sub-step IDs are stable per parent.** The planner produces full
+  ids as `<parent>.<sub.ID>`. Pick `sub.ID`s that name the
+  responsibility (`unit`, `script`, `user`), not an index, so the
+  resulting plan reads well in logs.
+- **Re-use existing modules where possible.** `systemd-service`
+  composes onto `systemd-units` rather than re-implementing
+  `systemctl enable`. A future `web-app` module would compose
+  `apt-install` + `users` + `systemd-service` + a TLS module — every
+  one of those modules is already tested and hardened.
+- **Sub-steps you generate are first-class plan members.** Their
+  `Tests()` runs, their cache keys participate in invalidation,
+  their `Run` failures fail the build with their own step id.
+  Treat the sub-step's module as a peer, not an internal helper.
+
+### When NOT to compose
+
+If your module does ONE primitive thing — write a config file, run
+one command, set one symlink — it does not need to compose. The
+existing low-level modules (`hostname`, `timezone`, `keyboard`,
+`file-copy`, `users`, `apt-install`, `systemd-units`) are leaves of
+the composition tree, not nodes. They are the building blocks
+composers reach for.
+
+Add a composer when the user-facing concept is at a higher level
+than any single existing module covers. "Run this command on a
+schedule" is a higher-level concept than `systemd-units` exposes;
+it deserves the `systemd-timer` composer. "Install this Debian
+package" is at the level of `apt-install` — no composer needed.
 
 ## Writing tests for a module
 

@@ -12,6 +12,8 @@ import (
 	_ "atomos/internal/modules/kernelinstall"
 	_ "atomos/internal/modules/keyboard"
 	_ "atomos/internal/modules/locale"
+	_ "atomos/internal/modules/systemdservice"
+	_ "atomos/internal/modules/systemdtimer"
 	_ "atomos/internal/modules/systemdunits"
 	_ "atomos/internal/modules/tests"
 	_ "atomos/internal/modules/timezone"

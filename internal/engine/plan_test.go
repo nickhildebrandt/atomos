@@ -57,6 +57,78 @@ func TestPlan_RejectsUnknownModule(t *testing.T) {
 	require.Error(t, err)
 }
 
+// composerStub registers as "test-composer". It always expands into
+// two hostname sub-steps, demonstrating recursive plan expansion.
+type composerStub struct{}
+
+func (composerStub) ID() string                  { return "test-composer" }
+func (composerStub) NewConfig() modulekit.Config { return &composerCfg{} }
+func (composerStub) Run(modulekit.Context, modulekit.Config) error {
+	return nil
+}
+func (composerStub) Compose(stepID string, _ modulekit.Config) ([]modulekit.ComposedStep, error) {
+	return []modulekit.ComposedStep{
+		{ID: "first", Module: "hostname", With: map[string]any{"hostname": stepID + "-a"}},
+		{ID: "second", Module: "hostname", With: map[string]any{"hostname": stepID + "-b"}},
+	}, nil
+}
+
+type composerCfg struct{}
+
+func (*composerCfg) Validate() error { return nil }
+
+func init() { modulekit.Register(composerStub{}) }
+
+func TestPlan_ComposerExpandsIntoSubSteps(t *testing.T) {
+	body := `
+schema: 1
+name: x
+bootstrap: {source: oci, image: debian:stable}
+output: {dir: ./artifacts}
+steps:
+  - id: kernel
+    module: kernel-install
+    with: {packages: [linux-image-amd64, systemd, systemd-sysv, systemd-boot-efi, fakeroot]}
+  - id: parent
+    module: test-composer
+  - id: trailing-host
+    module: hostname
+    with: {hostname: trailer}
+`
+	cfg, err := config.Load(strings.NewReader(body))
+	require.NoError(t, err)
+
+	plan, err := Plan("0.1.0", "debian@sha256:abc", cfg)
+	require.NoError(t, err)
+
+	// Locate the composer's parent step.
+	var parentIdx, firstIdx, secondIdx, trailingIdx int
+	for i, p := range plan {
+		switch p.StepID {
+		case "parent":
+			parentIdx = i
+		case "parent.first":
+			firstIdx = i
+		case "parent.second":
+			secondIdx = i
+		case "trailing-host":
+			trailingIdx = i
+		}
+	}
+	require.Greater(t, parentIdx, 0, "parent step missing")
+	require.Equal(t, parentIdx+1, firstIdx, "first sub-step must follow parent immediately")
+	require.Equal(t, firstIdx+1, secondIdx, "second sub-step must follow first")
+	require.Equal(t, secondIdx+1, trailingIdx, "trailing step must come after sub-steps")
+
+	// Cache-key chain must thread through the expansion.
+	require.Equal(t, plan[parentIdx].Key, plan[firstIdx].Parent,
+		"first sub-step's parent must be the composer's key")
+	require.Equal(t, plan[firstIdx].Key, plan[secondIdx].Parent,
+		"second sub-step's parent must be the first's key")
+	require.Equal(t, plan[secondIdx].Key, plan[trailingIdx].Parent,
+		"trailing step's parent must be the last sub-step's key")
+}
+
 func TestPlan_DifferentNameInvalidatesCache(t *testing.T) {
 	cfg1, err := config.Load(strings.NewReader(yamlFixture))
 	require.NoError(t, err)

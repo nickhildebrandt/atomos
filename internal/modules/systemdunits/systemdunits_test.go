@@ -145,7 +145,43 @@ func TestRun_PropagatesTemplatingError(t *testing.T) {
 		Units: []Unit{{Name: "u.service", Src: srcPath}},
 	})
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "render u.service")
+	require.Contains(t, err.Error(), "u.service")
+	require.Contains(t, err.Error(), "Missing")
+}
+
+func TestRun_InstallsInlineContents(t *testing.T) {
+	c := mockctx.New(t)
+	body := "[Unit]\nDescription=inline\n"
+	require.NoError(t, Module{}.Run(c, &Config{
+		Units: []Unit{{Name: "inline.service", Contents: body, Enable: true}},
+	}))
+	got, err := c.Rfs.ReadFile("etc/systemd/system/inline.service")
+	require.NoError(t, err)
+	require.Equal(t, body, string(got))
+}
+
+func TestValidate_RejectsBothSrcAndContents(t *testing.T) {
+	c := &Config{Units: []Unit{{
+		Name:     "u.service",
+		Src:      "/tmp/x",
+		Contents: "[Unit]",
+	}}}
+	err := c.Validate()
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "mutually exclusive")
+}
+
+func TestAuxInputs_HashesInlineContents(t *testing.T) {
+	digests, err := Module{}.AuxInputs(&Config{
+		Units: []Unit{
+			{Name: "a.service", Contents: "VERSION1"},
+			{Name: "b.service", Contents: "VERSION2"},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, digests, 2)
+	require.NotEqual(t, digests[0].Digest, digests[1].Digest,
+		"different inline contents must produce different digests")
 }
 
 func TestAuxInputs_HashesEverySrc(t *testing.T) {

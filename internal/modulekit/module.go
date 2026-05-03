@@ -58,6 +58,44 @@ type TestProducer interface {
 	Tests(cfg Config) []testkit.Test
 }
 
+// Composer is implemented by modules that build their effect by
+// expanding into one or more lower-level module steps rather than
+// (or in addition to) mutating the rootfs themselves.
+//
+// At plan time, the engine asks the composer for its sub-steps and
+// inserts them into the plan immediately after the parent step.
+// Inserted, not replacing — the parent step still appears so its
+// own Tests() participate in the test run alongside the sub-steps'
+// Tests(). A typical composer's Run() is therefore a no-op (or a
+// minimal sanity check); the rootfs work happens in the composed
+// sub-steps.
+//
+// Composition is the project's primary mechanism for building
+// high-level modules: systemd-service composes into systemd-units
+// with secure-by-default directives baked in; systemd-timer composes
+// the same way for .timer units. Test coverage is inherited
+// transitively because every level's TestProducer is consulted by
+// the test runner.
+type Composer interface {
+	Compose(stepID string, cfg Config) ([]ComposedStep, error)
+}
+
+// ComposedStep is one sub-step a Composer wants the engine to plan.
+// The planner prefixes ID with "<parent>." so the resulting plan
+// keeps unique, traceable step ids even when a composer is itself
+// composed.
+type ComposedStep struct {
+	// ID is a relative step id (e.g. "unit"). The planner produces
+	// the full id as "<parent-step-id>.<ID>".
+	ID string
+	// Module is the registered id of the module that handles this
+	// sub-step (e.g. "systemd-units").
+	Module string
+	// With is marshalled to JSON and unmarshalled into the sub
+	// module's NewConfig — same path a hand-written YAML step takes.
+	With any
+}
+
 // InputDigest names a side input and its content digest. Engine code
 // concatenates names and digests to produce a stable canonical form.
 type InputDigest struct {

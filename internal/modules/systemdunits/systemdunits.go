@@ -28,18 +28,27 @@ import (
 // ID is the registered module name.
 const ID = "systemd-units"
 
-// Unit describes a unit file to install. The host-side `Src` path is
-// rendered through atomos' templating helper before being written to
-// /etc/systemd/system/<Name>; today the data set is always empty, but
-// the templating step is wired in so future builds with global
-// variables work without changing this module.
+// Unit describes a unit file to install. The body comes from one of:
+//
+//   - Src: a host-side path; the file is run through atomos'
+//     templating helper before being written.
+//   - Contents: an inline string, taken as-is.
+//
+// Exactly one of Src or Contents must be set. The Contents path is
+// what higher-level modules (systemd-service, systemd-timer) use
+// when they compose into systemd-units — they generate the unit body
+// in Go and hand it to this module pre-rendered.
 type Unit struct {
 	// Name is the on-rootfs unit filename, e.g. "atomos-testd.service".
 	// Must include the .service / .timer / .target / … suffix.
 	Name string `json:"name"`
 	// Src is a host-side path to the unit file. It is processed
 	// through Go text/template before being written.
-	Src string `json:"src"`
+	Src string `json:"src,omitempty"`
+	// Contents is the inline unit body, written verbatim. Used by
+	// composers that generate units in code rather than reading them
+	// off disk; the templating step is skipped.
+	Contents string `json:"contents,omitempty"`
 	// Enable mirrors `systemctl enable <Name>` after the file is in
 	// place. Defaults to false; users that just want to drop a unit
 	// without enabling it leave this off.
@@ -73,8 +82,11 @@ func (c *Config) Validate() error {
 		if filepath.Base(u.Name) != u.Name {
 			return fmt.Errorf("systemd-units: units[%d].name must not contain a path separator", i)
 		}
-		if u.Src == "" {
-			return fmt.Errorf("systemd-units: units[%d].src required", i)
+		if u.Src == "" && u.Contents == "" {
+			return fmt.Errorf("systemd-units: units[%d] (%q): one of src or contents required", i, u.Name)
+		}
+		if u.Src != "" && u.Contents != "" {
+			return fmt.Errorf("systemd-units: units[%d] (%q): src and contents are mutually exclusive", i, u.Name)
 		}
 		if seen[u.Name] {
 			return fmt.Errorf("systemd-units: duplicate unit %q", u.Name)
@@ -116,9 +128,9 @@ func (Module) Run(ctx modulekit.Context, cfg modulekit.Config) error {
 	rfs := ctx.Rootfs()
 
 	for _, u := range c.Units {
-		body, err := helpers.RenderTemplate(u.Src, ctx.Vars())
+		body, err := unitBody(u, ctx.Vars())
 		if err != nil {
-			return fmt.Errorf("systemd-units: render %s: %w", u.Name, err)
+			return fmt.Errorf("systemd-units: %s: %w", u.Name, err)
 		}
 		dst := filepath.ToSlash(filepath.Join("etc/systemd/system", u.Name))
 		if err := helpers.WriteIfChanged(rfs, dst, body, 0o644); err != nil {
@@ -148,20 +160,39 @@ func (Module) Run(ctx modulekit.Context, cfg modulekit.Config) error {
 	return nil
 }
 
-// AuxInputs hashes every host-side unit file referenced by Units so
-// the cache key changes when an edit changes a unit body without a
-// corresponding YAML change.
+// AuxInputs hashes the body of every unit so the cache key changes
+// when a body edit happens without a corresponding YAML change. For
+// `Src`-based units that means the file's content; for `Contents`-
+// based units the inline string is hashed as-is.
 func (Module) AuxInputs(cfg modulekit.Config) ([]modulekit.InputDigest, error) {
 	c := cfg.(*Config)
 	out := make([]modulekit.InputDigest, 0, len(c.Units))
 	for _, u := range c.Units {
-		d, err := helpers.FileDigest(u.Src)
-		if err != nil {
-			return nil, fmt.Errorf("systemd-units: digest %s: %w", u.Src, err)
+		var d, name string
+		if u.Src != "" {
+			h, err := helpers.FileDigest(u.Src)
+			if err != nil {
+				return nil, fmt.Errorf("systemd-units: digest %s: %w", u.Src, err)
+			}
+			d = h
+			name = u.Src + "→" + u.Name
+		} else {
+			d = "sha256:" + helpers.HashString(u.Contents)
+			name = "inline→" + u.Name
 		}
-		out = append(out, modulekit.InputDigest{Name: u.Src + "→" + u.Name, Digest: d})
+		out = append(out, modulekit.InputDigest{Name: name, Digest: d})
 	}
 	return out, nil
+}
+
+// unitBody returns the bytes that go into /etc/systemd/system/<name>.
+// Contents-bearing units bypass templating; src-bearing units are
+// rendered through the standard helper.
+func unitBody(u Unit, vars map[string]string) ([]byte, error) {
+	if u.Contents != "" {
+		return []byte(u.Contents), nil
+	}
+	return helpers.RenderTemplate(u.Src, vars)
 }
 
 // systemctl spawns systemctl <op> <unit> in the chroot. The chroot
@@ -200,13 +231,13 @@ func (Module) Tests(cfg modulekit.Config) []testkit.Test {
 	c := cfg.(*Config)
 	out := []testkit.Test{}
 	for _, u := range c.Units {
-		body, err := helpers.RenderTemplate(u.Src, nil)
+		body, err := unitBody(u, nil)
 		if err != nil {
 			// Defer to a test failure rather than panicking during
 			// plan walk; matches file-copy's behaviour.
 			out = append(out, failingTest{
 				name: "systemd-units:file/" + u.Name,
-				err:  fmt.Errorf("render %s: %w", u.Src, err),
+				err:  err,
 			})
 		} else {
 			out = append(out, testkit.File{

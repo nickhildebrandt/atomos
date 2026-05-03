@@ -1,18 +1,23 @@
 # systemd-units
 
-Manages systemd unit files inside the rootfs: installs new units from
-host-side files (rendered through atomos' Go-template helper), and
-toggles the enabled / disabled / masked state of any unit.
+> **Low-level primitive.** Most users want
+> [`systemd-service`](systemd-service.md) or
+> [`systemd-timer`](systemd-timer.md) instead — those generate
+> hardened unit bodies from typed YAML fields and compose onto this
+> module under the hood. Reach for `systemd-units` directly only when
+> you have an exotic unit (custom `.mount`, `.path`, `.socket`, a
+> service that legitimately needs the security baseline relaxed) that
+> the high-level modules cannot express.
+
+Manages systemd unit files inside the rootfs: installs new units
+either from a host-side file (rendered through atomos' Go-template
+helper) or from an inline string body, and toggles the enabled /
+disabled / masked state of any unit known to the system.
 
 State changes use `systemctl enable/disable/mask` inside the build
 chroot. systemctl in offline mode (no PID 1) only manipulates the
 unit symlinks under `/etc/systemd/system`, which is exactly the
 scope of changes this module is responsible for.
-
-Unit files are deliberately referenced by host path, not inlined into
-the YAML. This keeps unit files in their native format (with editor
-syntax highlighting) and lets the template engine render
-build-time variables into them.
 
 ## Parameters
 
@@ -30,8 +35,11 @@ At least one of these four lists must be non-empty.
 | Field | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `name` | `string` | — | Required. Filename inside `/etc/systemd/system`, e.g. `my-app.service`. |
-| `src` | `string` | — | Required. Host path to the unit file. Rendered through Go `text/template`. |
+| `src` | `string` | — | Host path to the unit file. Rendered through Go `text/template`. Mutually exclusive with `contents`. |
+| `contents` | `string` | — | Inline unit body, written verbatim. Used by composer modules (`systemd-service`, `systemd-timer`) that generate the body in Go. Mutually exclusive with `src`. |
 | `enable` | `bool` | `false` | When true, also runs `systemctl enable <name>` after install. |
+
+Exactly one of `src` or `contents` must be provided per unit.
 
 ## Example
 
