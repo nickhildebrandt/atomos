@@ -34,7 +34,7 @@ func (l *lineForwarder) Write(p []byte) (int, error) {
 		if idx < 0 {
 			break
 		}
-		line := strings.TrimRight(string(l.buf.Next(idx+1)), "\r\n")
+		line := string(bytes.TrimRight(l.buf.Next(idx+1), "\r\n"))
 		level := l.level
 		switch {
 		case strings.HasPrefix(line, "E:"), strings.HasPrefix(line, "Err:"):

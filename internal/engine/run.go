@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -240,26 +241,6 @@ func copyFileMode(src, dst string, perm os.FileMode) error {
 		return err
 	}
 	defer out.Close()
-	_, err = copyAll(out, in)
+	_, err = io.Copy(out, in)
 	return err
-}
-
-func copyAll(dst interface{ Write([]byte) (int, error) }, src interface{ Read([]byte) (int, error) }) (int, error) {
-	buf := make([]byte, 32*1024)
-	total := 0
-	for {
-		n, err := src.Read(buf)
-		if n > 0 {
-			if _, werr := dst.Write(buf[:n]); werr != nil {
-				return total + n, werr
-			}
-			total += n
-		}
-		if err != nil {
-			if err.Error() == "EOF" {
-				return total, nil
-			}
-			return total, err
-		}
-	}
 }

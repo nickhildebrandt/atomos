@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -263,23 +264,23 @@ func findKernelModulesDir(rootfs string) (string, error) {
 // modules deep under kernel/<subsystem>/<…>/.
 func findModuleFile(modsDir, name string) (string, error) {
 	var hit string
-	err := filepath.Walk(modsDir, func(p string, info os.FileInfo, err error) error {
+	err := filepath.WalkDir(modsDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // tolerate per-file lookup errors
 		}
-		if info.IsDir() {
+		if d.IsDir() {
 			return nil
 		}
-		base := info.Name()
+		base := d.Name()
 		for _, ext := range []string{".ko", ".ko.zst", ".ko.xz", ".ko.gz"} {
 			if base == name+ext {
 				hit = p
-				return io.EOF // stop walking
+				return fs.SkipAll
 			}
 		}
 		return nil
 	})
-	if err != nil && err != io.EOF {
+	if err != nil {
 		return "", err
 	}
 	if hit == "" {

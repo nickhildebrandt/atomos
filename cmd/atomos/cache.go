@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -168,12 +167,13 @@ func collectReachable(dir string) ([]cache.Digest, error) {
 			return nil
 		}
 		defer f.Close()
-		var m manifest.BuildManifest
-		if err := json.NewDecoder(f).Decode(&m); err == nil {
-			for _, s := range m.Steps {
-				if d, err := cache.Parse(s.Key); err == nil {
-					keep = append(keep, d)
-				}
+		m, err := manifest.Load(f)
+		if err != nil {
+			return nil
+		}
+		for _, s := range m.Steps {
+			if d, err := cache.Parse(s.Key); err == nil {
+				keep = append(keep, d)
 			}
 		}
 		return nil

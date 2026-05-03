@@ -81,6 +81,10 @@ func Pull(ctx context.Context, r Resolved, dst string) error {
 		return fmt.Errorf("oci: fetch %q: %w", r.PinnedReference(), err)
 	}
 	pr, pw := io.Pipe()
+	// Close the read end after extractTar returns so the producer
+	// goroutine unblocks on a writer error (rather than blocking on
+	// pw.Write forever) when the consumer fails early.
+	defer pr.Close()
 	go func() {
 		defer pw.Close()
 		// crane.Export streams a tar of the flattened image FS into pw.

@@ -21,6 +21,7 @@
 package kernelinstall
 
 import (
+	"bytes"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -190,17 +191,17 @@ func injectDummyInitramfsProvider(ctx modulekit.Context) error {
 	if err != nil {
 		return fmt.Errorf("read dpkg status: %w", err)
 	}
-	if strings.Contains(string(cur), "Package: linux-initramfs-tool") {
+	if bytes.Contains(cur, []byte("Package: linux-initramfs-tool")) {
 		return nil
 	}
-	if len(cur) > 0 && !strings.HasSuffix(string(cur), "\n\n") {
+	if len(cur) > 0 && !bytes.HasSuffix(cur, []byte("\n\n")) {
 		// Ensure proper record separator before our stanza.
-		if !strings.HasSuffix(string(cur), "\n") {
+		if !bytes.HasSuffix(cur, []byte("\n")) {
 			cur = append(cur, '\n')
 		}
 		cur = append(cur, '\n')
 	}
-	cur = append(cur, []byte(dummyInitramfsToolStanza)...)
+	cur = append(cur, dummyInitramfsToolStanza...)
 	return rfs.WriteFile(path, cur, 0o644)
 }
 
