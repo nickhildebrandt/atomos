@@ -19,28 +19,28 @@ func (m *stubModule) NewConfig() Config {
 func (m *stubModule) Run(_ Context, _ Config) error { return nil }
 
 func TestRegistry_RegisterAndGet(t *testing.T) {
-	ResetForTesting()
+	resetForTesting()
 	Register(&stubModule{id: "alpha"})
 	require.Equal(t, "alpha", Get("alpha").ID())
 	require.Nil(t, Get("missing"))
 }
 
 func TestRegistry_DuplicatePanics(t *testing.T) {
-	ResetForTesting()
+	resetForTesting()
 	Register(&stubModule{id: "dupe"})
 	require.Panics(t, func() { Register(&stubModule{id: "dupe"}) })
 }
 
 func TestRegistry_IDsSorted(t *testing.T) {
-	ResetForTesting()
+	resetForTesting()
 	Register(&stubModule{id: "zebra"})
 	Register(&stubModule{id: "alpha"})
 	Register(&stubModule{id: "mike"})
-	require.Equal(t, []string{"alpha", "mike", "zebra"}, IDs())
+	require.Equal(t, []string{"alpha", "mike", "zebra"}, ids())
 }
 
 func TestRegistry_RegisteredSet(t *testing.T) {
-	ResetForTesting()
+	resetForTesting()
 	Register(&stubModule{id: "x"})
 	set := RegisteredSet()
 	require.True(t, set["x"])

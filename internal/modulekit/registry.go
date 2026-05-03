@@ -16,7 +16,7 @@ var (
 // Register adds m to the registry. Panics on duplicate IDs because
 // duplicate registration is a programming error (the binary is
 // statically linked; same id twice means the wrong package was imported
-// twice). Tests that need a clean registry should call ResetForTesting.
+// twice).
 func Register(m Module) {
 	regMu.Lock()
 	defer regMu.Unlock()
@@ -33,19 +33,6 @@ func Get(id string) Module {
 	return registered[id]
 }
 
-// IDs returns every registered module id, sorted, primarily for
-// `atomos --help` and "module not registered" error messages.
-func IDs() []string {
-	regMu.RLock()
-	defer regMu.RUnlock()
-	out := make([]string, 0, len(registered))
-	for id := range registered {
-		out = append(out, id)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // RegisteredSet returns a map(id->true) suitable for config.Validate.
 func RegisteredSet() map[string]bool {
 	regMu.RLock()
@@ -57,8 +44,22 @@ func RegisteredSet() map[string]bool {
 	return out
 }
 
-// ResetForTesting clears the registry. Production code never calls this.
-func ResetForTesting() {
+// ids returns every registered module id, sorted. Test-only helper —
+// production code uses RegisteredSet which already covers the lookup
+// case.
+func ids() []string {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	out := make([]string, 0, len(registered))
+	for id := range registered {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// resetForTesting clears the registry. Test-only.
+func resetForTesting() {
 	regMu.Lock()
 	defer regMu.Unlock()
 	registered = map[string]Module{}

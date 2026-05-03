@@ -2,7 +2,6 @@ package modulekit
 
 import (
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,72 +160,4 @@ func (r *realRootfs) Chmod(name string, mode os.FileMode) error {
 		return err
 	}
 	return os.Chmod(p, mode)
-}
-
-// CopyFile is a convenience helper that copies src on the host into dst
-// inside the rootfs, with the given mode.
-func CopyFile(rfs Rootfs, hostSrc, dst string, mode os.FileMode) error {
-	in, err := os.Open(hostSrc)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	if err := rfs.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	tmp := dst + ".tmp"
-	defer rfs.Remove(tmp)
-
-	w, err := openWriter(rfs, tmp, mode)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(w, in); err != nil {
-		w.Close()
-		return err
-	}
-	if err := w.Close(); err != nil {
-		return err
-	}
-	// Atomic rename via the rootfs is not exposed; do it on the host.
-	if pr, ok := rfs.(interface{ Path() string }); ok {
-		from := filepath.Join(pr.Path(), tmp)
-		to := filepath.Join(pr.Path(), dst)
-		return os.Rename(from, to)
-	}
-	// Fallback: read-back-write (used by mock rootfs in tests).
-	data, err := rfs.ReadFile(tmp)
-	if err != nil {
-		return err
-	}
-	if err := rfs.WriteFile(dst, data, mode); err != nil {
-		return err
-	}
-	return rfs.Remove(tmp)
-}
-
-// openWriter is a thin wrapper that gives CopyFile an io.WriteCloser.
-type rootfsWriter struct {
-	rfs   Rootfs
-	name  string
-	mode  os.FileMode
-	buf   []byte
-	flush bool
-}
-
-func openWriter(rfs Rootfs, name string, mode os.FileMode) (io.WriteCloser, error) {
-	return &rootfsWriter{rfs: rfs, name: name, mode: mode}, nil
-}
-
-func (w *rootfsWriter) Write(p []byte) (int, error) {
-	w.buf = append(w.buf, p...)
-	return len(p), nil
-}
-
-func (w *rootfsWriter) Close() error {
-	if w.flush {
-		return nil
-	}
-	w.flush = true
-	return w.rfs.WriteFile(w.name, w.buf, w.mode)
 }
