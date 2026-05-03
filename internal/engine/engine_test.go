@@ -13,12 +13,12 @@ func TestExpandTilde(t *testing.T) {
 	require.NoError(t, err)
 
 	cases := map[string]string{
-		"~/foo":            filepath.Join(home, "foo"),
-		"~/.cache/atomos":  filepath.Join(home, ".cache/atomos"),
-		"/abs/path":        "/abs/path",
-		"relative":         "relative",
-		"":                 "",
-		"~no-slash":        "~no-slash", // only the literal "~/" prefix is expanded
+		"~/foo":           filepath.Join(home, "foo"),
+		"~/.cache/atomos": filepath.Join(home, ".cache/atomos"),
+		"/abs/path":       "/abs/path",
+		"relative":        "relative",
+		"":                "",
+		"~no-slash":       "~no-slash", // only the literal "~/" prefix is expanded
 	}
 	for in, want := range cases {
 		require.Equal(t, want, expandTilde(in), "input=%q", in)
@@ -50,14 +50,14 @@ func TestLockfilePath(t *testing.T) {
 
 func TestHumaniseBytes(t *testing.T) {
 	cases := map[int64]string{
-		0:                       "0 B",
-		512:                     "512 B",
-		1024:                    "1 KiB",
-		2 * 1024:                "2 KiB",
-		1024 * 1024:             "1 MiB",
-		200 * 1024 * 1024:       "200 MiB",
-		1024 * 1024 * 1024:      "1.0 GiB",
-		1500 * 1024 * 1024:      "1.5 GiB",
+		0:                  "0 B",
+		512:                "512 B",
+		1024:               "1 KiB",
+		2 * 1024:           "2 KiB",
+		1024 * 1024:        "1 MiB",
+		200 * 1024 * 1024:  "200 MiB",
+		1024 * 1024 * 1024: "1.0 GiB",
+		1500 * 1024 * 1024: "1.5 GiB",
 	}
 	for in, want := range cases {
 		require.Equal(t, want, humaniseBytes(in), "in=%d", in)

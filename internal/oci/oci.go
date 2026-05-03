@@ -171,4 +171,3 @@ func extractTar(r io.Reader, dst string) error {
 func syscallChmod(path string, mode uint32) error {
 	return chmodRaw(path, mode)
 }
-

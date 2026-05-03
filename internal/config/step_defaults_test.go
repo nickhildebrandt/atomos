@@ -101,16 +101,16 @@ output: {dir: ./out}
 
 func TestSanitizeHostname(t *testing.T) {
 	cases := map[string]string{
-		"":               "atomos",
-		"foo":            "foo",
-		"FOO":            "foo",
-		"My Build":       "my-build",
-		"My_Build.Name":  "my-build-name",
-		"---leading":     "leading",
-		"trailing---":    "trailing",
-		"-only-":         "only",
-		"a..b__c--d":     "a-b-c-d",
-		"!!@@##":         "atomos",
+		"":                      "atomos",
+		"foo":                   "foo",
+		"FOO":                   "foo",
+		"My Build":              "my-build",
+		"My_Build.Name":         "my-build-name",
+		"---leading":            "leading",
+		"trailing---":           "trailing",
+		"-only-":                "only",
+		"a..b__c--d":            "a-b-c-d",
+		"!!@@##":                "atomos",
 		strings.Repeat("a", 70): strings.Repeat("a", 63),
 	}
 	for in, want := range cases {

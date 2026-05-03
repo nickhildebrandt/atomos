@@ -66,14 +66,14 @@ func AppendSections(stub []byte, sections []Section) ([]byte, error) {
 		// Write the section header into the table.
 		hdrOff := src.sectionTableOff + uint32(int(src.numberOfSections)+i)*sectionHeaderSize
 		copy(out[hdrOff:hdrOff+8], nameBytes[:])
-		binary.LittleEndian.PutUint32(out[hdrOff+8:hdrOff+12], dataLen)        // VirtualSize
-		binary.LittleEndian.PutUint32(out[hdrOff+12:hdrOff+16], nextVA)        // VirtualAddress
-		binary.LittleEndian.PutUint32(out[hdrOff+16:hdrOff+20], rawSize)       // SizeOfRawData
-		binary.LittleEndian.PutUint32(out[hdrOff+20:hdrOff+24], nextRaw)       // PointerToRawData
-		binary.LittleEndian.PutUint32(out[hdrOff+24:hdrOff+28], 0)             // PointerToRelocations
-		binary.LittleEndian.PutUint32(out[hdrOff+28:hdrOff+32], 0)             // PointerToLinenumbers
-		binary.LittleEndian.PutUint16(out[hdrOff+32:hdrOff+34], 0)             // NumberOfRelocations
-		binary.LittleEndian.PutUint16(out[hdrOff+34:hdrOff+36], 0)             // NumberOfLinenumbers
+		binary.LittleEndian.PutUint32(out[hdrOff+8:hdrOff+12], dataLen)         // VirtualSize
+		binary.LittleEndian.PutUint32(out[hdrOff+12:hdrOff+16], nextVA)         // VirtualAddress
+		binary.LittleEndian.PutUint32(out[hdrOff+16:hdrOff+20], rawSize)        // SizeOfRawData
+		binary.LittleEndian.PutUint32(out[hdrOff+20:hdrOff+24], nextRaw)        // PointerToRawData
+		binary.LittleEndian.PutUint32(out[hdrOff+24:hdrOff+28], 0)              // PointerToRelocations
+		binary.LittleEndian.PutUint32(out[hdrOff+28:hdrOff+32], 0)              // PointerToLinenumbers
+		binary.LittleEndian.PutUint16(out[hdrOff+32:hdrOff+34], 0)              // NumberOfRelocations
+		binary.LittleEndian.PutUint16(out[hdrOff+34:hdrOff+36], 0)              // NumberOfLinenumbers
 		binary.LittleEndian.PutUint32(out[hdrOff+36:hdrOff+40], defaultCharsRX) // Characteristics
 
 		// Extend the output slice to accommodate aligned raw data.

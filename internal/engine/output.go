@@ -303,7 +303,6 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	return err
 }
 
-
 func sha256OfFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {

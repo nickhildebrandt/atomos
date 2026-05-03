@@ -255,7 +255,8 @@ Subsequent builds are sub-second when nothing changed.
 | `atomos validate <config.yaml>` | Validate config and every module's `with:` schema. No build, no network. |
 | `atomos cache prune` | Garbage-collect cached layers no longer reachable from any recent build manifest. |
 | `atomos cache info` | Print cache dir, selected backend (tar/btrfs), total size, layer count. |
-| `atomos version` | Print atomos version, Go runtime, selected cache backend. |
+| `atomos --version` | Print the build version (git describe of the source the binary was built from, `dev` for `go install` builds). |
+| `atomos version` | Same as above plus Go runtime and target platform. |
 
 Global flags: `--log-level={debug,info,warn,error}`, `--cache-dir=<path>`, `--no-color`.
 
@@ -555,8 +556,12 @@ not.
 ## Status
 
 Pre-1.0. Schema version `1`. Breaking changes will bump the schema and be
-called out in release notes.
+called out in release notes. Released under GPLv3 (see below).
 
 ## License
 
-To be decided before public release.
+`atomos` is licensed under the GNU General Public License, version 3.
+See [LICENSE](LICENSE) for the full text.
+
+By contributing you agree your contribution is licensed under the
+same terms; see [CONTRIBUTING.md](CONTRIBUTING.md).

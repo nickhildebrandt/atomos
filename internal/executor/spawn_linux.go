@@ -168,4 +168,3 @@ func readSubIDFile(path, username, idStr string) (subIDRange, error) {
 	}
 	return subIDRange{}, errors.New("no entry")
 }
-

@@ -99,9 +99,9 @@ func TestValidate_AcceptsAllValidKinds(t *testing.T) {
 
 func TestTests_FileMapping(t *testing.T) {
 	cfg := &Config{Checks: []Check{{
-		Name: "hosts",
-		Kind: "file",
-		Path: "/etc/hosts",
+		Name:     "hosts",
+		Kind:     "file",
+		Path:     "/etc/hosts",
 		Contains: "127.0.0.1",
 	}}}
 	got := Module{}.Tests(cfg)
@@ -140,10 +140,10 @@ func TestTests_LinkMapping(t *testing.T) {
 
 func TestTests_CommandMapping(t *testing.T) {
 	cfg := &Config{Checks: []Check{{
-		Name:           "service-active",
-		Kind:           "command",
-		Argv:           []string{"systemctl", "is-active", "nginx.service"},
-		StdoutEquals:   "active",
+		Name:         "service-active",
+		Kind:         "command",
+		Argv:         []string{"systemctl", "is-active", "nginx.service"},
+		StdoutEquals: "active",
 	}}}
 	got := Module{}.Tests(cfg)
 	c := &fakeClient{exec: map[string]testkit.ExecResult{
@@ -154,10 +154,10 @@ func TestTests_CommandMapping(t *testing.T) {
 
 func TestTests_CommandStdinForwarded(t *testing.T) {
 	cfg := &Config{Checks: []Check{{
-		Name:  "jq-runs",
-		Kind:  "command",
-		Argv:  []string{"jq", "-r", ".k"},
-		Stdin: `{"k":"v"}`,
+		Name:         "jq-runs",
+		Kind:         "command",
+		Argv:         []string{"jq", "-r", ".k"},
+		Stdin:        `{"k":"v"}`,
 		StdoutEquals: "v",
 	}}}
 	got := Module{}.Tests(cfg)

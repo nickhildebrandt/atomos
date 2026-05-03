@@ -117,10 +117,10 @@ type Reporter interface {
 // nopReporter drops every event; used when callers pass nil.
 type nopReporter struct{}
 
-func (nopReporter) TestStart(string)                          {}
-func (nopReporter) TestPass(string, time.Duration)            {}
-func (nopReporter) TestFail(string, time.Duration, error)     {}
-func (nopReporter) TestSkip(string, string)                   {}
+func (nopReporter) TestStart(string)                      {}
+func (nopReporter) TestPass(string, time.Duration)        {}
+func (nopReporter) TestFail(string, time.Duration, error) {}
+func (nopReporter) TestSkip(string, string)               {}
 
 // Run executes every test in plan against c, honouring skips. The
 // result preserves Collect order. A test that matches any skip

@@ -229,4 +229,3 @@ func startQEMU(ctx context.Context, ukiPath, ovmfCode, dir, sock string, timeout
 	}
 	return cmd, &out, cancel, nil
 }
-

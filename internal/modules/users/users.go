@@ -298,9 +298,9 @@ func (Module) Tests(cfg modulekit.Config) []testkit.Test {
 		})
 		for _, gname := range u.Groups {
 			out = append(out, testkit.Command{
-				TestName:       "users:groups/" + u.Name + "/" + gname,
-				Argv:           []string{"id", "-nG", u.Name},
-				StdoutMatches:  `(^| )` + gname + `( |$)`,
+				TestName:      "users:groups/" + u.Name + "/" + gname,
+				Argv:          []string{"id", "-nG", u.Name},
+				StdoutMatches: `(^| )` + gname + `( |$)`,
 			})
 		}
 		if u.Password != "" {

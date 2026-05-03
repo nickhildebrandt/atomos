@@ -118,23 +118,23 @@ var Discard UI = discardUI{}
 
 type discardUI struct{}
 
-func (discardUI) Header(string, string, string)                   {}
-func (discardUI) TestBanner()                                     {}
-func (discardUI) Defaults([]string)                                {}
-func (discardUI) StepStart(string, string)                         {}
-func (discardUI) StepHit(string, string, time.Duration)            {}
-func (discardUI) StepDone(string, string, time.Duration)           {}
-func (discardUI) StepError(string, string, time.Duration, error)   {}
-func (discardUI) PhaseStart(string, string)                        {}
-func (discardUI) PhaseDone(string, time.Duration, string)          {}
-func (discardUI) PhaseError(string, time.Duration, error)          {}
-func (discardUI) CommandOutput(string, string, slog.Level)         {}
-func (discardUI) Outputs(string, string)                           {}
-func (discardUI) Summary(time.Duration, int, int)                  {}
-func (discardUI) TestStart(string)                                 {}
-func (discardUI) TestPass(string, time.Duration)                   {}
-func (discardUI) TestFail(string, time.Duration, error)            {}
-func (discardUI) TestSkip(string, string)                          {}
-func (discardUI) TestSummary(TestStats)                            {}
-func (discardUI) Info(string, ...any)                              {}
-func (discardUI) Warn(string, ...any)                              {}
+func (discardUI) Header(string, string, string)                  {}
+func (discardUI) TestBanner()                                    {}
+func (discardUI) Defaults([]string)                              {}
+func (discardUI) StepStart(string, string)                       {}
+func (discardUI) StepHit(string, string, time.Duration)          {}
+func (discardUI) StepDone(string, string, time.Duration)         {}
+func (discardUI) StepError(string, string, time.Duration, error) {}
+func (discardUI) PhaseStart(string, string)                      {}
+func (discardUI) PhaseDone(string, time.Duration, string)        {}
+func (discardUI) PhaseError(string, time.Duration, error)        {}
+func (discardUI) CommandOutput(string, string, slog.Level)       {}
+func (discardUI) Outputs(string, string)                         {}
+func (discardUI) Summary(time.Duration, int, int)                {}
+func (discardUI) TestStart(string)                               {}
+func (discardUI) TestPass(string, time.Duration)                 {}
+func (discardUI) TestFail(string, time.Duration, error)          {}
+func (discardUI) TestSkip(string, string)                        {}
+func (discardUI) TestSummary(TestStats)                          {}
+func (discardUI) Info(string, ...any)                            {}
+func (discardUI) Warn(string, ...any)                            {}

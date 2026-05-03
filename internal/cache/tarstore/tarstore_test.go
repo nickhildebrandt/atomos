@@ -50,9 +50,9 @@ func TestCommitAndRestore_RoundTrip(t *testing.T) {
 	s := newStore(t)
 	work := t.TempDir()
 	makeTree(t, work, map[string]string{
-		"etc/hostname":          "example\n",
-		"sbin/init":             "#!/bin/sh\n",
-		"usr/share/doc/README":  "hello world\n",
+		"etc/hostname":         "example\n",
+		"sbin/init":            "#!/bin/sh\n",
+		"usr/share/doc/README": "hello world\n",
 	})
 	require.NoError(t, os.Symlink("sbin/init", filepath.Join(work, "init")))
 

@@ -32,10 +32,10 @@ type stepContext struct {
 }
 
 func (c *stepContext) Ctx() context.Context     { return c.ctx }
-func (c *stepContext) Log() *slog.Logger         { return c.log }
-func (c *stepContext) Rootfs() modulekit.Rootfs  { return c.rfs }
-func (c *stepContext) Exec() modulekit.Executor  { return c.exe }
-func (c *stepContext) Vars() map[string]string   { return nil }
+func (c *stepContext) Log() *slog.Logger        { return c.log }
+func (c *stepContext) Rootfs() modulekit.Rootfs { return c.rfs }
+func (c *stepContext) Exec() modulekit.Executor { return c.exe }
+func (c *stepContext) Vars() map[string]string  { return nil }
 
 // Run walks the plan, restoring cached layers when possible and executing
 // modules when not. After each step the resulting rootfs is committed to

@@ -20,8 +20,8 @@ import (
 	"atomos/internal/engine"
 	"atomos/internal/executor"
 	"atomos/internal/initramfs"
-	"atomos/internal/testharness"
 	_ "atomos/internal/modules/all"
+	"atomos/internal/testharness"
 
 	"github.com/stretchr/testify/require"
 )

@@ -20,8 +20,8 @@ type stubMod struct {
 	tests []testkit.Test
 }
 
-func (s stubMod) ID() string                    { return s.id }
-func (s stubMod) NewConfig() modulekit.Config   { return &stubCfg{} }
+func (s stubMod) ID() string                  { return s.id }
+func (s stubMod) NewConfig() modulekit.Config { return &stubCfg{} }
 func (s stubMod) Run(modulekit.Context, modulekit.Config) error {
 	return nil
 }
@@ -34,18 +34,21 @@ func (*stubCfg) Validate() error { return nil }
 // silentMod implements Module but NOT TestProducer.
 type silentMod struct{}
 
-func (silentMod) ID() string                    { return "silent" }
-func (silentMod) NewConfig() modulekit.Config   { return &stubCfg{} }
+func (silentMod) ID() string                  { return "silent" }
+func (silentMod) NewConfig() modulekit.Config { return &stubCfg{} }
 func (silentMod) Run(modulekit.Context, modulekit.Config) error {
 	return nil
 }
 
 type pass struct{ name string }
 
-func (p pass) Name() string                  { return p.name }
-func (p pass) Run(testkit.Client) error      { return nil }
+func (p pass) Name() string             { return p.name }
+func (p pass) Run(testkit.Client) error { return nil }
 
-type fail struct{ name string; err error }
+type fail struct {
+	name string
+	err  error
+}
 
 func (f fail) Name() string             { return f.name }
 func (f fail) Run(testkit.Client) error { return f.err }

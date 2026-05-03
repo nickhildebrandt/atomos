@@ -21,8 +21,8 @@ import (
 // Opts collects the build's command-line knobs.
 type Opts struct {
 	ConfigPath    string
-	Refresh       bool   // re-resolve OCI tag instead of consulting lockfile
-	NoCache       bool   // ignore cache hits and re-execute every step
+	Refresh       bool // re-resolve OCI tag instead of consulting lockfile
+	NoCache       bool // ignore cache hits and re-execute every step
 	AtomosVersion string
 	CacheDir      string // overrides cfg.Cache.Dir if non-empty
 	Log           *slog.Logger

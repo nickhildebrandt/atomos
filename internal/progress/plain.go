@@ -178,4 +178,3 @@ func (p *Plain) Info(msg string, args ...any) {
 func (p *Plain) Warn(msg string, args ...any) {
 	p.log.Warn(msg, args...)
 }
-

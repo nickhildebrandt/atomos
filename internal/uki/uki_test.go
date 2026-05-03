@@ -35,13 +35,13 @@ func makeStubFixture(t *testing.T) []byte {
 
 	// COFF FileHeader (20 bytes) at peOff+4.
 	coff := peOff + 4
-	binary.LittleEndian.PutUint16(buf[coff+0:coff+2], 0x8664)        // Machine x64
-	binary.LittleEndian.PutUint16(buf[coff+2:coff+4], 1)              // NumberOfSections
-	binary.LittleEndian.PutUint32(buf[coff+4:coff+8], 0)              // TimeDateStamp
-	binary.LittleEndian.PutUint32(buf[coff+8:coff+12], 0)             // PtrToSymTbl
-	binary.LittleEndian.PutUint32(buf[coff+12:coff+16], 0)            // NumberOfSymbols
-	binary.LittleEndian.PutUint16(buf[coff+16:coff+18], 0xF0)         // SizeOfOptionalHeader (PE32+ standard 240)
-	binary.LittleEndian.PutUint16(buf[coff+18:coff+20], 0x2022)       // Characteristics
+	binary.LittleEndian.PutUint16(buf[coff+0:coff+2], 0x8664)   // Machine x64
+	binary.LittleEndian.PutUint16(buf[coff+2:coff+4], 1)        // NumberOfSections
+	binary.LittleEndian.PutUint32(buf[coff+4:coff+8], 0)        // TimeDateStamp
+	binary.LittleEndian.PutUint32(buf[coff+8:coff+12], 0)       // PtrToSymTbl
+	binary.LittleEndian.PutUint32(buf[coff+12:coff+16], 0)      // NumberOfSymbols
+	binary.LittleEndian.PutUint16(buf[coff+16:coff+18], 0xF0)   // SizeOfOptionalHeader (PE32+ standard 240)
+	binary.LittleEndian.PutUint16(buf[coff+18:coff+20], 0x2022) // Characteristics
 
 	// Optional header (PE32+) at coff+20. Fill the fields we need.
 	opt := coff + 20
@@ -51,19 +51,19 @@ func makeStubFixture(t *testing.T) []byte {
 
 	// One initial section: ".text" at VA=0x1000, raw at hdrSize, size 0x100.
 	binary.LittleEndian.PutUint32(buf[opt+56:opt+60], secAlign+secAlign) // SizeOfImage
-	binary.LittleEndian.PutUint32(buf[opt+60:opt+64], hdrSize)            // SizeOfHeaders
-	binary.LittleEndian.PutUint32(buf[opt+108:opt+112], 16)               // NumberOfRvaAndSizes
+	binary.LittleEndian.PutUint32(buf[opt+60:opt+64], hdrSize)           // SizeOfHeaders
+	binary.LittleEndian.PutUint32(buf[opt+108:opt+112], 16)              // NumberOfRvaAndSizes
 
 	// Section table starts at opt + sizeOfOptionalHeader.
 	st := opt + 0xF0
 	var name [8]byte
 	copy(name[:], ".text")
 	copy(buf[st:st+8], name[:])
-	binary.LittleEndian.PutUint32(buf[st+8:st+12], 0x100)               // VirtualSize
-	binary.LittleEndian.PutUint32(buf[st+12:st+16], secAlign)           // VirtualAddress
-	binary.LittleEndian.PutUint32(buf[st+16:st+20], fileAlign)          // SizeOfRawData
-	binary.LittleEndian.PutUint32(buf[st+20:st+24], hdrSize)            // PointerToRawData
-	binary.LittleEndian.PutUint32(buf[st+36:st+40], defaultCharsRX)     // Characteristics
+	binary.LittleEndian.PutUint32(buf[st+8:st+12], 0x100)           // VirtualSize
+	binary.LittleEndian.PutUint32(buf[st+12:st+16], secAlign)       // VirtualAddress
+	binary.LittleEndian.PutUint32(buf[st+16:st+20], fileAlign)      // SizeOfRawData
+	binary.LittleEndian.PutUint32(buf[st+20:st+24], hdrSize)        // PointerToRawData
+	binary.LittleEndian.PutUint32(buf[st+36:st+40], defaultCharsRX) // Characteristics
 
 	// Provide raw data for the first section.
 	buf = append(buf, make([]byte, fileAlign)...)

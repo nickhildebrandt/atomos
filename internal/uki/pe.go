@@ -30,17 +30,17 @@ const (
 
 // peFile describes the parsed layout of a PE32+ binary.
 type peFile struct {
-	raw                 []byte
-	peHeaderOffset      uint32 // offset of "PE\0\0"
-	coffHeaderOffset    uint32 // offset of COFF FileHeader (= peHeaderOffset+4)
-	optionalHeaderOff   uint32 // offset of OptionalHeader (= coffHeaderOffset+20)
-	sectionTableOff     uint32 // offset of first section header
-	numberOfSections    uint16
-	sizeOfOptionalHdr   uint16
-	fileAlignment       uint32
-	sectionAlignment    uint32
-	sizeOfImage         uint32
-	sizeOfHeaders       uint32
+	raw               []byte
+	peHeaderOffset    uint32 // offset of "PE\0\0"
+	coffHeaderOffset  uint32 // offset of COFF FileHeader (= peHeaderOffset+4)
+	optionalHeaderOff uint32 // offset of OptionalHeader (= coffHeaderOffset+20)
+	sectionTableOff   uint32 // offset of first section header
+	numberOfSections  uint16
+	sizeOfOptionalHdr uint16
+	fileAlignment     uint32
+	sectionAlignment  uint32
+	sizeOfImage       uint32
+	sizeOfHeaders     uint32
 }
 
 // parsePE reads the headers of a PE32+ image. It does not modify raw.
@@ -89,17 +89,17 @@ func parsePE(raw []byte) (*peFile, error) {
 	sizeOfHeaders := binary.LittleEndian.Uint32(raw[optOff+60 : optOff+64])
 
 	return &peFile{
-		raw:                 raw,
-		peHeaderOffset:      peOff,
-		coffHeaderOffset:    coffOff,
-		optionalHeaderOff:   optOff,
-		sectionTableOff:     optOff + uint32(sizeOfOptionalHdr),
-		numberOfSections:    numberOfSections,
-		sizeOfOptionalHdr:   sizeOfOptionalHdr,
-		fileAlignment:       fileAlignment,
-		sectionAlignment:    sectionAlignment,
-		sizeOfImage:         sizeOfImage,
-		sizeOfHeaders:       sizeOfHeaders,
+		raw:               raw,
+		peHeaderOffset:    peOff,
+		coffHeaderOffset:  coffOff,
+		optionalHeaderOff: optOff,
+		sectionTableOff:   optOff + uint32(sizeOfOptionalHdr),
+		numberOfSections:  numberOfSections,
+		sizeOfOptionalHdr: sizeOfOptionalHdr,
+		fileAlignment:     fileAlignment,
+		sectionAlignment:  sectionAlignment,
+		sizeOfImage:       sizeOfImage,
+		sizeOfHeaders:     sizeOfHeaders,
 	}, nil
 }
 

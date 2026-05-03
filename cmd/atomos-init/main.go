@@ -38,7 +38,7 @@
 //     onto /, chroot into it.
 //  9. Redirect stdin/stdout/stderr to /dev/console (the default
 //     run-init behaviour) so systemd's stdio lands on the right tty.
-// 10. Exec the real init: respect `init=` on the cmdline, otherwise
+//  10. Exec the real init: respect `init=` on the cmdline, otherwise
 //     try /sbin/init, /lib/systemd/systemd, /usr/lib/systemd/systemd.
 //
 // On error the binary either drops to /bin/sh for an interactive

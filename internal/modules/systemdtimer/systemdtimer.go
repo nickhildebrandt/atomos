@@ -100,9 +100,9 @@ func timerName(stepID string, c *Config) string {
 // Module implements modulekit.Module + modulekit.Composer.
 type Module struct{}
 
-func (Module) ID() string                                            { return ID }
-func (Module) NewConfig() modulekit.Config                           { return &Config{} }
-func (Module) Run(modulekit.Context, modulekit.Config) error         { return nil }
+func (Module) ID() string                                    { return ID }
+func (Module) NewConfig() modulekit.Config                   { return &Config{} }
+func (Module) Run(modulekit.Context, modulekit.Config) error { return nil }
 
 // Compose returns the systemd-units sub-step that installs the
 // generated `.timer` body.

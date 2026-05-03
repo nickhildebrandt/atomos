@@ -153,4 +153,3 @@ func TestPlain_PhaseError_DumpsBufferedLines(t *testing.T) {
 	require.Contains(t, out, "  Parallel mksquashfs")
 	require.Contains(t, out, "phase failed")
 }
-
