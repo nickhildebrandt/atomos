@@ -114,24 +114,51 @@ func WriteCPIO(rootfs string, w io.Writer) error {
 			return err
 		}
 		hdr.Name = filepath.ToSlash(rel)
+
+		// Recompute hdr.Size based on what we will actually write so the
+		// cpio writer's internal byte counter never diverges:
+		//   * regular files: size from os.Stat (the source of truth for
+		//     the bytes io.Copy will read);
+		//   * symlinks: len of the resolved link target string;
+		//   * everything else: 0 (no body).
+		// FileInfoHeader picks up fi.Size() unconditionally, which is
+		// the lstat-reported size — for symlinks that can disagree with
+		// the actual byte count of the target string on some
+		// filesystems, leaving cpio in a broken state at the next
+		// header.
+		switch {
+		case info.Mode()&os.ModeSymlink != 0:
+			hdr.Size = int64(len(link))
+		case hdr.Mode.IsRegular():
+			st, err := os.Stat(path)
+			if err != nil {
+				return fmt.Errorf("stat %s: %w", rel, err)
+			}
+			hdr.Size = st.Size()
+		default:
+			hdr.Size = 0
+		}
+
 		if err := cw.WriteHeader(hdr); err != nil {
-			return err
+			return fmt.Errorf("write header for %s: %w", rel, err)
 		}
 		switch {
 		case info.Mode()&os.ModeSymlink != 0:
-			// cpio stores the symlink target as the file body.
 			if _, err := cw.Write([]byte(link)); err != nil {
-				return err
+				return fmt.Errorf("write symlink target for %s: %w", rel, err)
 			}
 		case hdr.Mode.IsRegular():
 			f, err := os.Open(path)
 			if err != nil {
-				return err
+				return fmt.Errorf("open %s: %w", rel, err)
 			}
-			_, copyErr := io.Copy(cw, f)
+			n, copyErr := io.Copy(cw, f)
 			f.Close()
 			if copyErr != nil {
-				return copyErr
+				return fmt.Errorf("copy %s: %w", rel, copyErr)
+			}
+			if n != hdr.Size {
+				return fmt.Errorf("%s: header size %d, copied %d", rel, hdr.Size, n)
 			}
 		}
 		return nil

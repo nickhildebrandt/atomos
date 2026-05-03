@@ -25,6 +25,13 @@ import (
 // regular CLI invocation. main.go checks for it before any cobra wiring.
 const HelperSentinel = "__atomos_ns_helper__"
 
+// PackInitramfsSentinel marks an atomos re-exec whose only job is to
+// build the initramfs from a rootfs whose files may have sub-uid
+// ownership. main.go dispatches this sentinel before cobra; the child
+// runs inside a user namespace where the host's /etc/subuid range is
+// mapped, so every file in the rootfs is readable.
+const PackInitramfsSentinel = "__atomos_pack_initramfs__"
+
 // Executor implements modulekit.Executor over a real Linux user namespace.
 type Executor struct {
 	rootfs string

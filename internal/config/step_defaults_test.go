@@ -129,5 +129,5 @@ name: minimal
 	require.Equal(t, "debian:stable", c.Bootstrap.Image)
 	require.Equal(t, "amd64", c.Bootstrap.Arch)
 	require.Equal(t, "./artifacts", c.Output.Dir)
-	require.Equal(t, []string{"rw"}, c.Output.UKI.Cmdline)
+	require.Equal(t, []string{"rw", "rootflags=size=80%"}, c.Output.UKI.Cmdline)
 }

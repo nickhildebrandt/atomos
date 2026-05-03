@@ -132,19 +132,31 @@ func Run(ctx context.Context, plan []PlannedStep, store cache.LayerStore,
 }
 
 // postStepCleanup runs inside the same namespace as the module (via the
-// Executor) and:
+// Executor) and tidies up apt's transient state without disturbing the
+// ownership of files that daemons rely on (e.g. /var/log/apache2 owned
+// by www-data, /var/spool/mail owned by mail).
 //
-//  1. removes apt's downloaded `.deb` cache (which can be hundreds of MB
-//     and is useless at runtime),
-//  2. removes /var/cache/apt/archives/partial whose contents may be owned
-//     by the chrooted `_apt` user and which cannot be cleaned from outside
-//     the namespace,
-//  3. chowns every file in the rootfs back to ns-root so the host user
-//     can subsequently walk the tree without permission errors.
+// We:
+//
+//  1. run `apt-get clean` to remove downloaded .debs from
+//     /var/cache/apt/archives,
+//  2. delete /var/cache/apt/archives/partial and /var/log/apt — both
+//     created by apt with `_apt` ownership; the host user cannot read
+//     them when packing the initramfs, so we drop them rather than
+//     touching the rest of the rootfs,
+//  3. normalise ownership of the apt directories themselves to root so
+//     a subsequent apt operation does not encounter mismatched perms.
 //
 // /var/lib/apt/lists is intentionally NOT removed: subsequent steps still
 // need a populated index to call apt-get install. The output stage strips
 // it again right before packing the initramfs.
+//
+// We deliberately do NOT chown -R the entire rootfs to root: that would
+// erase the package-defined ownership of daemon directories like
+// /var/log/apache2 (www-data:adm) or /var/spool/mail (mail:mail), which
+// then fail to start at runtime. Files left with sub-uid ownership after
+// this step are read by the initramfs builder via a user namespace where
+// our /etc/subuid range is mapped, so no host-side chown is required.
 func postStepCleanup(ctx modulekit.Context) error {
 	// Skip if apt is not in the rootfs (very early bootstrap, very unusual).
 	if _, err := ctx.Rootfs().Stat("usr/bin/apt-get"); err != nil {
@@ -159,20 +171,17 @@ func postStepCleanup(ctx modulekit.Context) error {
 	_ = ctx.Exec().Run([]string{"apt-get", "clean"}, cleanEnv)
 	_ = ctx.Exec().Run([]string{"rm", "-rf",
 		"/var/cache/apt/archives/partial",
+		"/var/lib/apt/lists/partial",
 		"/var/log/apt",
 	}, cleanEnv)
-	// Chown every file in the rootfs to ns-root so subuids do not survive
-	// into committed layers. We:
-	//   * skip the bind-mounted kernel filesystems (/proc /sys /dev) at the
-	//     mountpoint level — find -xdev does not enter them but still
-	//     visits the mountpoint inode itself, which is not chown-able;
-	//   * pass `-h` to chown so it never follows symlinks (Debian ships
-	//     several systemd unit symlinks → /dev/null which would otherwise
-	//     resolve into the bind-mounted /dev and fail).
-	_ = ctx.Exec().Run([]string{"sh", "-c",
-		`find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run/shm \) -prune \
-		  -o -exec chown -h 0:0 -- {} +`,
-	}, cleanEnv)
+	// Restrict chown to /var/cache/apt — /var/log/apt is sometimes
+	// missing (apt has not used it yet) and we do not want the missing-
+	// directory warning in normal output. The remaining apt directory
+	// is the only one that may have been created with non-root
+	// ownership during the step's apt invocation.
+	if _, err := ctx.Rootfs().Stat("var/cache/apt"); err == nil {
+		_ = ctx.Exec().Run([]string{"chown", "-R", "0:0", "/var/cache/apt"}, cleanEnv)
+	}
 	return nil
 }
 

@@ -99,16 +99,25 @@ func optsEnv(opts modulekit.RunOptions) []string {
 	return out
 }
 
-// subIDRange describes one /etc/subuid (or subgid) entry.
-type subIDRange struct {
+// SubIDRange describes one /etc/subuid (or subgid) entry. Exported so
+// other packages (engine output stage) can reuse the lookup.
+type SubIDRange struct {
 	Start uint32
 	Count uint32
 }
 
-// readSubID looks up the current user's /etc/subuid and /etc/subgid
+// subIDRange is the package-private alias kept for the existing spawn
+// path's call site.
+type subIDRange = SubIDRange
+
+// ReadSubID looks up the current user's /etc/subuid and /etc/subgid
 // entries. Returns ok=false if either file lacks an entry; callers fall
 // back to single-uid mapping which is also functional (just no chown to
 // non-zero uids inside the namespace).
+func ReadSubID() (SubIDRange, SubIDRange, bool) { return readSubID() }
+
+// readSubID is the original private lookup used by the existing spawn
+// code. ReadSubID is the exported entry point.
 func readSubID() (subIDRange, subIDRange, bool) {
 	u, err := user.Current()
 	if err != nil {

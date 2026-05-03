@@ -156,6 +156,10 @@ formula. A short summary:
 - `cache.backend: auto` — picks btrfs subvolumes if available, tar fallback
   otherwise.
 - `output.uki.cmdline: [...]` — kernel command line baked into the UKI.
+  Default is `[rw, rootflags=size=80%]` so the in-RAM rootfs gets 80% of
+  system memory; without that, the kernel caps the rootfs tmpfs at half
+  of RAM and runtime services like Apache, NetworkManager, or `apt
+  install` quickly fail with "No space left on device".
 - `steps:` — ordered list of `{id, module, with}`. Must include the two
   required modules: `kernel-install` and `hostname`.
 

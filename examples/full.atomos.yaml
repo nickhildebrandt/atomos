@@ -7,7 +7,7 @@ name: client-base
 
 output:
   uki:
-    cmdline: [rw]
+    cmdline: [console=ttyS0,115200n8 rw]
 
 steps:
   # Replace the auto-injected kernel-install with our own list to pull in
@@ -29,7 +29,7 @@ steps:
   - id: utils
     module: apt-install
     with:
-      packages: [vim, htop, rsync, network-manager, curl, ca-certificates]
+      packages: [vim, htop, rsync, network-manager, curl, ca-certificates, apache2]
 
   - id: tz
     module: timezone

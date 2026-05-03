@@ -142,6 +142,12 @@ func (c *Config) applyDefaults() {
 		c.Output.Initramfs.Level = 9
 	}
 	if len(c.Output.UKI.Cmdline) == 0 {
-		c.Output.UKI.Cmdline = []string{"rw"}
+		// `rootflags=size=80%` is the load-bearing default. The kernel
+		// mounts the initramfs into a tmpfs called `rootfs`; without a
+		// size flag it is capped at half the system RAM and even modest
+		// services (apt, Apache, NetworkManager) quickly exhaust it
+		// with errors like "No space left on device". Using 80% of RAM
+		// keeps a 20% headroom for the kernel + page cache.
+		c.Output.UKI.Cmdline = []string{"rw", "rootflags=size=80%"}
 	}
 }

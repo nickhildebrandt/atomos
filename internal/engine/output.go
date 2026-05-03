@@ -1,15 +1,17 @@
 package engine
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"atomos/internal/config"
-	"atomos/internal/initramfs"
+	"atomos/internal/executor"
 	"atomos/internal/uki"
 )
 
@@ -40,7 +42,17 @@ func BuildOutputs(rootfsDir string, cfg *config.Config) (*OutputResult, error) {
 	}
 
 	initrdPath := filepath.Join(cfg.Output.Dir, cfg.Name+".initramfs.zst")
-	if err := initramfs.Build(rootfsDir, initrdPath, cfg.Output.Initramfs.Level); err != nil {
+	// Pack the initramfs inside a user namespace so files owned by
+	// sub-uids (apt's `_apt`, daemons' service accounts, …) are
+	// readable by our re-execed self with the /etc/subuid range mapped.
+	// Running it directly from the host would require chowning every
+	// such file to root first, which would in turn break daemon
+	// ownership at runtime.
+	if err := executor.SpawnInUserNS(
+		context.Background(), os.Stderr, os.Stderr,
+		executor.PackInitramfsSentinel,
+		rootfsDir, initrdPath, strconv.Itoa(cfg.Output.Initramfs.Level),
+	); err != nil {
 		return nil, fmt.Errorf("engine: initramfs: %w", err)
 	}
 	initrdDigest, err := sha256OfFile(initrdPath)
