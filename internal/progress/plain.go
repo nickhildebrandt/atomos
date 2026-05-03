@@ -1,6 +1,7 @@
 package progress
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -101,7 +102,7 @@ func (p *Plain) CommandOutput(stepID, line string, lvl slog.Level) {
 	// otherwise drops command output below the slog level threshold,
 	// hiding the context the operator needs to diagnose the failure.
 	p.buf.Append(stepID, line)
-	p.log.Log(nil, lvl, line, "step", stepID)
+	p.log.Log(context.Background(), lvl, line, "step", stepID)
 }
 
 // dumpBuffered writes the captured stdout/stderr trail of the failing

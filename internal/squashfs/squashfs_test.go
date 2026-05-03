@@ -1,6 +1,7 @@
 package squashfs
 
 import (
+	"context"
 	"os"
 	"strconv"
 	"testing"
@@ -69,7 +70,7 @@ func TestBuild_ErrorsWhenMksquashfsMissing(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
 	dst := t.TempDir() + "/out.squashfs"
-	err := Build(nil, t.TempDir(), dst, Options{}, nil)
+	err := Build(context.Background(), t.TempDir(), dst, Options{}, nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "mksquashfs")
 	_, statErr := os.Stat(dst)
