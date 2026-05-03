@@ -104,6 +104,24 @@ func collect(plan []engine.PlannedStep) []planTest {
 	return out
 }
 
+// Reporter is called by Run for each test as it starts and finishes
+// so a UI can render progress in real time. progress.UI satisfies
+// this interface; tests pass nil to disable reporting.
+type Reporter interface {
+	TestStart(name string)
+	TestPass(name string, dur time.Duration)
+	TestFail(name string, dur time.Duration, err error)
+	TestSkip(name, reason string)
+}
+
+// nopReporter drops every event; used when callers pass nil.
+type nopReporter struct{}
+
+func (nopReporter) TestStart(string)                          {}
+func (nopReporter) TestPass(string, time.Duration)            {}
+func (nopReporter) TestFail(string, time.Duration, error)     {}
+func (nopReporter) TestSkip(string, string)                   {}
+
 // Run executes every test in plan against c, honouring skips. The
 // result preserves Collect order. A test that matches any skip
 // pattern is recorded as Skipped and its Run is not invoked.
@@ -111,7 +129,13 @@ func collect(plan []engine.PlannedStep) []planTest {
 // Skip patterns are simple equality checks against Test.Name(). The
 // caller may pre-validate them and reject unknown names; this package
 // stays lenient (a skip pattern that matches nothing is silent).
-func Run(plan []engine.PlannedStep, c testkit.Client, skip []string) Summary {
+//
+// reporter receives lifecycle calls as each test starts and finishes;
+// pass nil to disable reporting (common in unit tests).
+func Run(plan []engine.PlannedStep, c testkit.Client, skip []string, reporter Reporter) Summary {
+	if reporter == nil {
+		reporter = nopReporter{}
+	}
 	tests := collect(plan)
 	skipSet := map[string]bool{}
 	for _, s := range skip {
@@ -128,12 +152,19 @@ func Run(plan []engine.PlannedStep, c testkit.Client, skip []string) Summary {
 		if skipSet[r.Name] {
 			r.Skipped = true
 			r.SkipReason = "matched --skip"
+			reporter.TestSkip(r.Name, r.SkipReason)
 			results = append(results, r)
 			continue
 		}
+		reporter.TestStart(r.Name)
 		start := time.Now()
 		r.Err = pt.test.Run(c)
 		r.Duration = time.Since(start)
+		if r.Err == nil {
+			reporter.TestPass(r.Name, r.Duration)
+		} else {
+			reporter.TestFail(r.Name, r.Duration, r.Err)
+		}
 		results = append(results, r)
 	}
 	return Summary{Results: results, Total: time.Since(t0)}

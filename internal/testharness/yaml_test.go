@@ -25,7 +25,7 @@ steps:
 	require.NoError(t, err)
 	before := len(cfg.Steps)
 
-	out, err := augmentConfig(cfg, "/host/atomos-testd", "/host/atomos-testd.service")
+	out, err := augmentConfig(cfg, "/host/atomos-testd", "/host/atomos-testd.service", "/tmp/test-out")
 	require.NoError(t, err)
 
 	require.Equal(t, before+2, len(out.Steps),
@@ -45,7 +45,7 @@ output: {dir: ./out}
 	require.NoError(t, err)
 	originalLen := len(cfg.Steps)
 
-	_, err = augmentConfig(cfg, "/host/testd", "/host/unit")
+	_, err = augmentConfig(cfg, "/host/testd", "/host/unit", "/tmp/test-out")
 	require.NoError(t, err)
 	require.Equal(t, originalLen, len(cfg.Steps),
 		"augmentConfig must not mutate the input cfg's Steps slice")
@@ -62,7 +62,7 @@ output:
 `))
 	require.NoError(t, err)
 
-	out, err := augmentConfig(cfg, "/host/testd", "/host/unit")
+	out, err := augmentConfig(cfg, "/host/testd", "/host/unit", "/tmp/test-out")
 	require.NoError(t, err)
 
 	require.NotContains(t, out.Output.UKI.Cmdline, "quiet",
@@ -79,7 +79,7 @@ output: {dir: ./out}
 `))
 	require.NoError(t, err)
 
-	out, err := augmentConfig(cfg, "/some/host/path/atomos-testd", "/some/host/path/atomos-testd.service")
+	out, err := augmentConfig(cfg, "/some/host/path/atomos-testd", "/some/host/path/atomos-testd.service", "/tmp/test-out")
 	require.NoError(t, err)
 
 	binStep := stepByID(t, out, "_atomos-testd-bin")
@@ -103,7 +103,8 @@ steps:
     with: {packages: [vim, htop]}
 `)
 
-	out, err := writeAugmentedYAML(dir, user, []byte("fake-binary"), "[Unit]\nDescription=t\n")
+	outDir := filepath.Join(dir, "out")
+	out, err := writeAugmentedYAML(dir, user, outDir, []byte("fake-binary"), "[Unit]\nDescription=t\n")
 	require.NoError(t, err)
 	require.FileExists(t, out)
 	require.FileExists(t, filepath.Join(dir, "atomos-testd"))

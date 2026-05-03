@@ -15,7 +15,6 @@ import (
 	"atomos/internal/engine"
 	"atomos/internal/progress"
 	"atomos/internal/testdproto"
-	"atomos/internal/testkit"
 	"atomos/internal/testrunner"
 	"atomos/test/qemu/testclient"
 )
@@ -62,10 +61,13 @@ type Opts struct {
 	Stdout io.Writer
 }
 
-// Run is the full `atomos test` cycle: augment the user's YAML,
-// build the test variant, boot QEMU with a virtio-serial channel
-// wired to atomos-testd, run every module's auto-derived assertions
-// against the daemon, and return the result.
+// Run is the full `atomos build --test` cycle: augment the user's
+// YAML (test artefacts go to a per-run temp directory), build the
+// test variant through the wrapped UI, boot QEMU with a virtio-serial
+// channel wired to atomos-testd, run every module's auto-derived
+// assertions against the daemon as tests on the same UI, and emit a
+// single final TestSummary block carrying both build and test
+// counters.
 //
 // The returned Summary is always populated; the error is non-nil
 // only for setup failures (missing OVMF / QEMU, build failure, dial
@@ -76,11 +78,14 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 	if stdout == nil {
 		stdout = io.Discard
 	}
+	if opts.UI == nil {
+		opts.UI = progress.Discard
+	}
 	if !atomostestd.Available() {
 		return testrunner.Summary{}, atomostestd.ErrUnavailable
 	}
 	if _, err := exec.LookPath("qemu-system-x86_64"); err != nil {
-		return testrunner.Summary{}, fmt.Errorf("testharness: qemu-system-x86_64 not on PATH; install qemu-system-x86 to run `atomos test`")
+		return testrunner.Summary{}, fmt.Errorf("testharness: qemu-system-x86_64 not on PATH; install qemu-system-x86 to run `atomos build --test`")
 	}
 	ovmfCode, err := FindOVMFCode()
 	if err != nil {
@@ -97,13 +102,20 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 		fmt.Fprintf(stdout, "test scratch retained at %s\n", scratch)
 	}
 
-	fmt.Fprintf(stdout, "preparing test variant of %s\n", opts.ConfigPath)
-	augmentedPath, err := writeAugmentedYAML(scratch, opts.ConfigPath, atomostestd.Binary, testdServiceUnit)
+	// Test artefacts (UKI, manifests) live in scratch/artifacts;
+	// they vanish with scratch on success.
+	outputDir := filepath.Join(scratch, "artifacts")
+	augmentedPath, err := writeAugmentedYAML(scratch, opts.ConfigPath, outputDir, atomostestd.Binary, testdServiceUnit)
 	if err != nil {
 		return testrunner.Summary{}, fmt.Errorf("testharness: augment yaml: %w", err)
 	}
 
-	fmt.Fprintf(stdout, "building test image\n")
+	// Wrap the UI so the engine's Header carries the TEST IMAGE
+	// indicator, the build's Outputs section is suppressed, and the
+	// build Summary is captured (not printed) for inclusion in the
+	// final unified TestSummary.
+	wrapped := newTestUI(opts.UI)
+
 	mfst, _, err := engine.BuildAll(ctx, engine.Opts{
 		ConfigPath:    augmentedPath,
 		Refresh:       opts.Refresh,
@@ -111,7 +123,7 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 		AtomosVersion: opts.AtomosVersion,
 		CacheDir:      opts.CacheDir,
 		Log:           opts.Log,
-		UI:            opts.UI,
+		UI:            wrapped,
 	})
 	if err != nil {
 		return testrunner.Summary{}, fmt.Errorf("testharness: build: %w", err)
@@ -127,7 +139,6 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 		return testrunner.Summary{}, fmt.Errorf("testharness: --skip names not found: %v", bad)
 	}
 
-	fmt.Fprintf(stdout, "booting %s\n", ukiPath)
 	sock := filepath.Join(scratch, "testd.sock")
 	timeout := opts.QEMUTimeout
 	if timeout == 0 {
@@ -151,8 +162,22 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 	}
 	defer c.Close()
 
-	fmt.Fprintf(stdout, "running tests\n")
-	summary := testrunner.Run(plan, asTestkit(c), opts.Skip)
+	// The wrapped UI exposes the UI's Test* methods unchanged, so
+	// passing it as the runner's Reporter renders each assertion
+	// like a step (blue ✓ / red ✗) in real time.
+	summary := testrunner.Run(plan, c, opts.Skip, opts.UI)
+
+	// Emit the single final summary block carrying both build and
+	// test counters.
+	opts.UI.TestSummary(progress.TestStats{
+		BuildTotal: wrapped.BuildTotal,
+		Hits:       wrapped.Hits,
+		Misses:     wrapped.Misses,
+		Passed:     summaryCount(summary, summaryPassed),
+		Failed:     summaryCount(summary, summaryFailed),
+		Skipped:    summaryCount(summary, summarySkipped),
+		TestTotal:  summary.Total,
+	})
 
 	// Best-effort shutdown so QEMU exits cleanly under -no-reboot.
 	_ = c.Shutdown()
@@ -163,9 +188,28 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 	return summary, nil
 }
 
-// asTestkit is an unnecessary cast that keeps the call site readable
-// — testclient.Client already satisfies testkit.Client.
-func asTestkit(c *testclient.Client) testkit.Client { return c }
+type summaryKind int
+
+const (
+	summaryPassed summaryKind = iota
+	summaryFailed
+	summarySkipped
+)
+
+// summaryCount projects the runner's Summary into the three counters
+// the unified TestSummary block consumes.
+func summaryCount(s testrunner.Summary, kind summaryKind) int {
+	pass, fail, skip := s.Counts()
+	switch kind {
+	case summaryPassed:
+		return pass
+	case summaryFailed:
+		return fail
+	case summarySkipped:
+		return skip
+	}
+	return 0
+}
 
 // startQEMU launches QEMU in the background with the standard test
 // configuration: OVMF firmware, multi-user.target boot, virtio-serial

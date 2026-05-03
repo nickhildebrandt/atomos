@@ -19,9 +19,14 @@ import (
 // the image into multi-user.target on serial, regardless of what the
 // production cmdline looks like. This decouples test reliability from
 // every user's cmdline choices.
-func augmentConfig(cfg *config.Config, testdHostPath, unitHostPath string) (*config.Config, error) {
+func augmentConfig(cfg *config.Config, testdHostPath, unitHostPath, outputDir string) (*config.Config, error) {
 	out := *cfg
 	out.Steps = append([]config.Step(nil), cfg.Steps...)
+	// `atomos build --test` produces an ephemeral image — there is no
+	// reason to scatter test artefacts under the user's `output.dir`.
+	// We override Output.Dir to a per-run temp directory; the testharness
+	// removes it on exit.
+	out.Output.Dir = outputDir
 
 	binStep, err := stepWith("_atomos-testd-bin", "file-copy", map[string]any{
 		"entries": []map[string]any{{
@@ -70,10 +75,10 @@ func stepWith(id, module string, with map[string]any) (config.Step, error) {
 }
 
 // writeAugmentedYAML stages testdBinary and unitBody under dir, parses
-// the user's YAML at userYAMLPath, augments it, marshals the result
-// back to YAML, and writes it next to the staged files. Returns the
-// path to the augmented YAML.
-func writeAugmentedYAML(dir, userYAMLPath string, testdBinary []byte, unitBody string) (string, error) {
+// the user's YAML at userYAMLPath, augments it (output dir redirected
+// into outputDir), marshals the result back to YAML, and writes it
+// next to the staged files. Returns the path to the augmented YAML.
+func writeAugmentedYAML(dir, userYAMLPath, outputDir string, testdBinary []byte, unitBody string) (string, error) {
 	cfg, err := config.LoadFile(userYAMLPath)
 	if err != nil {
 		return "", err
@@ -86,7 +91,7 @@ func writeAugmentedYAML(dir, userYAMLPath string, testdBinary []byte, unitBody s
 	if err := os.WriteFile(unitPath, []byte(unitBody), 0o644); err != nil {
 		return "", err
 	}
-	augmented, err := augmentConfig(cfg, testdPath, unitPath)
+	augmented, err := augmentConfig(cfg, testdPath, unitPath, outputDir)
 	if err != nil {
 		return "", err
 	}

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -77,10 +76,12 @@ Use --test as a CI gate before shipping a production image.`,
 	return cmd
 }
 
-// runWithTests is the --test branch: build via testharness, run the
-// auto-inferred runner, print the summary, exit 1 on any failure.
+// runWithTests is the --test branch: build via testharness, which
+// drives the UI through the build phase, every test assertion, and
+// the final unified TestSummary line. We only translate the typed
+// error into the right exit code here.
 func runWithTests(ctx context.Context, cfgPath string, r *Resolved, flags *buildFlags, skip []string, keepArtifacts bool, cmd *cobra.Command) error {
-	summary, err := testharness.Run(ctx, testharness.Opts{
+	_, err := testharness.Run(ctx, testharness.Opts{
 		ConfigPath:    cfgPath,
 		AtomosVersion: version,
 		Skip:          skip,
@@ -92,10 +93,6 @@ func runWithTests(ctx context.Context, cfgPath string, r *Resolved, flags *build
 		KeepArtifacts: keepArtifacts,
 		Stdout:        cmd.OutOrStderr(),
 	})
-
-	fmt.Fprintln(cmd.OutOrStdout())
-	fmt.Fprint(cmd.OutOrStdout(), testrunner.FormatSummary(summary))
-
 	if err != nil {
 		if errors.Is(err, testrunner.ErrTestsFailed) {
 			os.Exit(1)

@@ -10,12 +10,51 @@ import (
 	"time"
 )
 
+// HeaderKind tags a Header call so the renderer can adjust the title
+// banner. The empty string is a normal production build; "test" tells
+// the renderer to show a TEST IMAGE indicator (bold red on Pretty,
+// kind=test on Plain) inside the title row.
+type HeaderKind string
+
+const (
+	// HeaderBuild is the default kind for `atomos build` (no banner).
+	HeaderBuild HeaderKind = ""
+	// HeaderTest is set by the testharness so the user sees at a
+	// glance that the running build will boot under QEMU and run
+	// assertions rather than ship a production image.
+	HeaderTest HeaderKind = "test"
+)
+
+// TestStats bundles every number the test-mode summary line shows:
+// the build statistics carried over from `atomos build`'s normal
+// Summary, plus the test runner's pass / fail / skip counts and
+// wall-clock duration.
+type TestStats struct {
+	// BuildTotal is the wall-clock time of the build phase.
+	BuildTotal time.Duration
+	// Hits is the number of cached layers reused.
+	Hits int
+	// Misses is the number of layers built fresh (modules executed).
+	Misses int
+
+	// Passed / Failed / Skipped come from the testrunner.
+	Passed  int
+	Failed  int
+	Skipped int
+
+	// TestTotal is the wall-clock time the assertions took to run
+	// against the booted image. It excludes build and boot.
+	TestTotal time.Duration
+}
+
 // UI is the contract between the engine and whatever renders to the user.
 // Calls happen serially, never concurrently — the engine processes one
 // step at a time.
 type UI interface {
 	// Header is called once at the top of a build, before any step.
-	Header(name, image, backend string)
+	// kind selects the banner: "" for production, "test" for the
+	// TEST IMAGE call-out used by `atomos build --test`.
+	Header(name, image, backend string, kind HeaderKind)
 
 	// Defaults is called once for each system-identity module that the
 	// engine had to auto-inject because the user did not list it. The
@@ -23,9 +62,7 @@ type UI interface {
 	// "timezone: Etc/UTC".
 	Defaults(items []string)
 
-	// StepStart is called when a step is about to execute. Returns an
-	// opaque handle the engine passes back to StepDone / StepError /
-	// StepHit so each step's UI element can be located.
+	// StepStart is called when a step is about to execute.
 	StepStart(id, module string)
 
 	// StepHit is called when a step's layer was already in the cache and
@@ -59,11 +96,35 @@ type UI interface {
 	PhaseError(id string, dur time.Duration, err error)
 
 	// Outputs is called once after the output stage finishes building
-	// the EFI / initramfs.
+	// the EFI / initramfs. The testharness wraps the UI to suppress
+	// this in `--test` mode (the test image is ephemeral).
 	Outputs(efiPath, efiDigest string)
 
-	// Summary is called once at the very end of a build.
+	// Summary is called once at the very end of a production build.
+	// In test mode it is suppressed in favour of TestSummary.
 	Summary(total time.Duration, hits, misses int)
+
+	// TestStart marks the beginning of one auto-derived or
+	// user-authored assertion against the booted image. Pretty
+	// renders this with a spinner that flips to a blue checkmark on
+	// Pass; Plain emits a structured info record.
+	TestStart(name string)
+
+	// TestPass closes a TestStart with a successful assertion.
+	TestPass(name string, dur time.Duration)
+
+	// TestFail closes a TestStart with a failed assertion. err is
+	// the comparison detail produced by the testkit predicate.
+	TestFail(name string, dur time.Duration, err error)
+
+	// TestSkip records a test that was matched by `--skip` and was
+	// not run.
+	TestSkip(name, reason string)
+
+	// TestSummary replaces Summary in test mode. It bundles the
+	// build counters with the test-runner counters into one final
+	// status block.
+	TestSummary(stats TestStats)
 
 	// Info logs a non-step-specific informational message.
 	Info(msg string, args ...any)
@@ -78,17 +139,22 @@ var Discard UI = discardUI{}
 
 type discardUI struct{}
 
-func (discardUI) Header(string, string, string)                              {}
-func (discardUI) Defaults([]string)                                          {}
-func (discardUI) StepStart(string, string)                                   {}
-func (discardUI) StepHit(string, string, time.Duration)                      {}
-func (discardUI) StepDone(string, string, time.Duration)                     {}
-func (discardUI) StepError(string, string, time.Duration, error)             {}
-func (discardUI) PhaseStart(string, string)                                  {}
-func (discardUI) PhaseDone(string, time.Duration, string)                    {}
-func (discardUI) PhaseError(string, time.Duration, error)                    {}
-func (discardUI) CommandOutput(string, string, slog.Level)                   {}
-func (discardUI) Outputs(string, string)                                     {}
-func (discardUI) Summary(time.Duration, int, int)                            {}
-func (discardUI) Info(string, ...any)                                        {}
-func (discardUI) Warn(string, ...any)                                        {}
+func (discardUI) Header(string, string, string, HeaderKind)        {}
+func (discardUI) Defaults([]string)                                {}
+func (discardUI) StepStart(string, string)                         {}
+func (discardUI) StepHit(string, string, time.Duration)            {}
+func (discardUI) StepDone(string, string, time.Duration)           {}
+func (discardUI) StepError(string, string, time.Duration, error)   {}
+func (discardUI) PhaseStart(string, string)                        {}
+func (discardUI) PhaseDone(string, time.Duration, string)          {}
+func (discardUI) PhaseError(string, time.Duration, error)          {}
+func (discardUI) CommandOutput(string, string, slog.Level)         {}
+func (discardUI) Outputs(string, string)                           {}
+func (discardUI) Summary(time.Duration, int, int)                  {}
+func (discardUI) TestStart(string)                                 {}
+func (discardUI) TestPass(string, time.Duration)                   {}
+func (discardUI) TestFail(string, time.Duration, error)            {}
+func (discardUI) TestSkip(string, string)                          {}
+func (discardUI) TestSummary(TestStats)                            {}
+func (discardUI) Info(string, ...any)                              {}
+func (discardUI) Warn(string, ...any)                              {}

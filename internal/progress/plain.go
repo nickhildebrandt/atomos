@@ -29,8 +29,12 @@ func NewPlain(log *slog.Logger, w io.Writer) *Plain {
 	return &Plain{log: log, w: w, buf: newOutputBuffer(500)}
 }
 
-func (p *Plain) Header(name, image, backend string) {
-	p.log.Info("build start", "name", name, "image", image, "cache", backend)
+func (p *Plain) Header(name, image, backend string, kind HeaderKind) {
+	args := []any{"name", name, "image", image, "cache", backend}
+	if kind != HeaderBuild {
+		args = append(args, "kind", string(kind))
+	}
+	p.log.Info("build start", args...)
 }
 
 func (p *Plain) Defaults(items []string) {
@@ -122,6 +126,50 @@ func (p *Plain) Outputs(efiPath, efiDigest string) {
 func (p *Plain) Summary(total time.Duration, hits, misses int) {
 	p.log.Info("build complete",
 		"total", total.Round(time.Millisecond), "hits", hits, "misses", misses)
+}
+
+// TestStart logs the start of one assertion.
+func (p *Plain) TestStart(name string) {
+	p.log.Info("test start", "test", name)
+}
+
+// TestPass logs a successful assertion.
+func (p *Plain) TestPass(name string, dur time.Duration) {
+	p.log.Info("test pass", "test", name,
+		"duration", dur.Round(time.Millisecond))
+	p.buf.Clear(name)
+}
+
+// TestFail logs a failed assertion. The error message goes in a
+// distinct field so it can be read without parsing the slog line.
+func (p *Plain) TestFail(name string, dur time.Duration, err error) {
+	p.log.Error("test fail", "test", name,
+		"duration", dur.Round(time.Millisecond), "err", err)
+	p.buf.Clear(name)
+}
+
+// TestSkip logs a test that was excluded by --skip.
+func (p *Plain) TestSkip(name, reason string) {
+	args := []any{"test", name}
+	if reason != "" {
+		args = append(args, "reason", reason)
+	}
+	p.log.Info("test skip", args...)
+}
+
+// TestSummary logs one structured record carrying both build and
+// test counters. Plain mode is a CI / log-file UI; the structured
+// fields are easier to grep than a multi-line block.
+func (p *Plain) TestSummary(s TestStats) {
+	p.log.Info("test run complete",
+		"steps_run", s.Misses,
+		"cache_hits", s.Hits,
+		"build_total", s.BuildTotal.Round(time.Millisecond),
+		"passed", s.Passed,
+		"failed", s.Failed,
+		"skipped", s.Skipped,
+		"test_total", s.TestTotal.Round(time.Millisecond),
+	)
 }
 
 func (p *Plain) Info(msg string, args ...any) {

@@ -3,6 +3,7 @@ package testrunner
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"atomos/internal/engine"
 	"atomos/internal/modulekit"
@@ -66,7 +67,7 @@ func TestRun_ReportsPassesAndFailures(t *testing.T) {
 			pass{name: "modC:ok"},
 		}}),
 	)
-	s := Run(p, nil, nil)
+	s := Run(p, nil, nil, nil)
 	require.Len(t, s.Results, 3)
 
 	pass, failC, skip := s.Counts()
@@ -86,7 +87,7 @@ func TestRun_OrderIsYAMLOrder(t *testing.T) {
 			pass{name: "second:1"},
 		}}),
 	)
-	s := Run(p, nil, nil)
+	s := Run(p, nil, nil, nil)
 	require.Equal(t, []string{"first:1", "first:2", "second:1"},
 		[]string{s.Results[0].Name, s.Results[1].Name, s.Results[2].Name})
 	require.Equal(t, "first", s.Results[0].StepID)
@@ -98,7 +99,7 @@ func TestRun_SkipFiltersByName(t *testing.T) {
 		pass{name: "m:keep"},
 		pass{name: "m:drop"},
 	}}))
-	s := Run(p, nil, []string{"m:drop"})
+	s := Run(p, nil, []string{"m:drop"}, nil)
 	require.False(t, s.Results[0].Skipped)
 	require.True(t, s.Results[1].Skipped)
 	pass, _, skip := s.Counts()
@@ -127,7 +128,7 @@ func TestRun_SkippedTestNotExecuted(t *testing.T) {
 	p := plan(step("a", stubMod{id: "x", tests: []testkit.Test{
 		fail{name: "x:would-fail", err: errors.New("must not run")},
 	}}))
-	s := Run(p, nil, []string{"x:would-fail"})
+	s := Run(p, nil, []string{"x:would-fail"}, nil)
 	require.True(t, s.Results[0].Skipped)
 	require.False(t, s.AnyFailed())
 }
@@ -147,13 +148,47 @@ func TestValidateSkips_NilWhenAllKnown(t *testing.T) {
 	require.Empty(t, ValidateSkips(p, []string{"m:a", "m:b"}))
 }
 
+// recordingReporter logs every callback so a test can assert on the
+// exact sequence emitted to a UI.
+type recordingReporter struct{ events []string }
+
+func (r *recordingReporter) TestStart(name string) {
+	r.events = append(r.events, "start:"+name)
+}
+func (r *recordingReporter) TestPass(name string, _ time.Duration) {
+	r.events = append(r.events, "pass:"+name)
+}
+func (r *recordingReporter) TestFail(name string, _ time.Duration, err error) {
+	r.events = append(r.events, "fail:"+name+":"+err.Error())
+}
+func (r *recordingReporter) TestSkip(name, reason string) {
+	r.events = append(r.events, "skip:"+name+":"+reason)
+}
+
+func TestRun_FiresReporterCallbacks(t *testing.T) {
+	p := plan(step("a", stubMod{id: "m", tests: []testkit.Test{
+		pass{name: "m:ok"},
+		fail{name: "m:bad", err: errors.New("boom")},
+		pass{name: "m:skipped"},
+	}}))
+	rec := &recordingReporter{}
+	_ = Run(p, nil, []string{"m:skipped"}, rec)
+	require.Equal(t, []string{
+		"start:m:ok",
+		"pass:m:ok",
+		"start:m:bad",
+		"fail:m:bad:boom",
+		"skip:m:skipped:matched --skip",
+	}, rec.events)
+}
+
 func TestFormatSummary_RendersAllStates(t *testing.T) {
 	p := plan(step("a", stubMod{id: "m", tests: []testkit.Test{
 		pass{name: "m:good"},
 		fail{name: "m:bad", err: errors.New("boom")},
 		pass{name: "m:also-good"},
 	}}))
-	s := Run(p, nil, []string{"m:also-good"})
+	s := Run(p, nil, []string{"m:also-good"}, nil)
 	out := FormatSummary(s)
 	require.Contains(t, out, "PASS  m:good")
 	require.Contains(t, out, "FAIL  m:bad")

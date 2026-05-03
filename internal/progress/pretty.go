@@ -28,14 +28,17 @@ func NewPretty(out io.Writer) *Pretty {
 	return &Pretty{out: out, tailLines: 4, buf: newOutputBuffer(500)}
 }
 
-func (p *Pretty) Header(name, image, backend string) {
-	pterm.DefaultBox.WithTitle(pterm.LightBlue("atomos build")).
-		WithTitleTopCenter().
-		Println(
-			pterm.Bold.Sprint(name) + "\n" +
-				pterm.Gray("  base    ") + image + "\n" +
-				pterm.Gray("  cache   ") + backend,
-		)
+func (p *Pretty) Header(name, image, backend string, kind HeaderKind) {
+	title := pterm.LightBlue("atomos build")
+	if kind == HeaderTest {
+		// Bold red TEST IMAGE label inside the header — easy to miss
+		// otherwise once the build log starts scrolling.
+		title = title + "  " + pterm.NewStyle(pterm.FgLightRed, pterm.Bold).Sprint("· TEST IMAGE")
+	}
+	body := pterm.Bold.Sprint(name) + "\n" +
+		pterm.Gray("  base    ") + image + "\n" +
+		pterm.Gray("  cache   ") + backend
+	pterm.DefaultBox.WithTitle(title).WithTitleTopCenter().Println(body)
 }
 
 func (p *Pretty) Defaults(items []string) {
@@ -192,19 +195,148 @@ func (p *Pretty) CommandOutput(stepID, line string, lvl slog.Level) {
 }
 
 func (p *Pretty) Outputs(efiPath, efiDigest string) {
-	pterm.DefaultSection.Println("Artifacts")
+	pterm.Println()
+	pterm.NewStyle(pterm.FgLightCyan, pterm.Bold).Println("Artifacts")
 	pterm.Println("  ", pterm.LightGreen("✓"), pterm.Bold.Sprint(efiPath))
 	pterm.Println("  ", pterm.Gray("digest "), efiDigest)
 }
 
 func (p *Pretty) Summary(total time.Duration, hits, misses int) {
-	pterm.DefaultSection.Println("Done")
+	pterm.Println()
+	pterm.NewStyle(pterm.FgLightCyan, pterm.Bold).Println("Done")
 	parts := []string{
 		pterm.LightGreen(fmt.Sprintf("%d steps run", misses)),
 		pterm.LightCyan(fmt.Sprintf("%d cache hits", hits)),
 		pterm.Bold.Sprint(formatDuration(total) + " total"),
 	}
 	pterm.Println("  " + strings.Join(parts, pterm.Gray("  ·  ")))
+}
+
+// testPassPrinter / testFailPrinter / testSkipPrinter override the
+// default green "SUCCESS" / red "ERROR" badges the spinner renders
+// for module steps. Tests use a blue PASS badge so the eye can sort
+// build steps from test assertions in a long output.
+var (
+	testPassPrinter = pterm.PrefixPrinter{
+		MessageStyle: pterm.NewStyle(pterm.FgLightBlue),
+		Prefix: pterm.Prefix{
+			Style: pterm.NewStyle(pterm.FgBlack, pterm.BgLightBlue),
+			Text:  " PASS ",
+		},
+	}
+	testFailPrinter = pterm.PrefixPrinter{
+		MessageStyle: pterm.NewStyle(pterm.FgLightRed),
+		Prefix: pterm.Prefix{
+			Style: pterm.NewStyle(pterm.FgBlack, pterm.BgLightRed),
+			Text:  " FAIL ",
+		},
+	}
+	testSkipPrinter = pterm.PrefixPrinter{
+		MessageStyle: pterm.NewStyle(pterm.FgGray),
+		Prefix: pterm.Prefix{
+			Style: pterm.NewStyle(pterm.FgBlack, pterm.BgGray),
+			Text:  " SKIP ",
+		},
+	}
+)
+
+// TestStart begins one test assertion. Renders identically to a step
+// spinner (so the operator sees the same loading animation), with
+// custom Success/Fail printers wired so the closing line displays a
+// blue PASS / red FAIL badge — visually distinct from the green
+// module SUCCESS badges that precede it.
+//
+// pterm exposes SuccessPrinter / FailPrinter as struct fields (not
+// With-methods), so we copy the default spinner template and assign
+// the test-specific printers before chaining the standard With*
+// methods.
+func (p *Pretty) TestStart(name string) {
+	p.curStep = name
+	p.stepStart = time.Now()
+	tmpl := pterm.DefaultSpinner
+	pp, fp := testPassPrinter, testFailPrinter
+	tmpl.SuccessPrinter = &pp
+	tmpl.FailPrinter = &fp
+	sp, _ := tmpl.
+		WithRemoveWhenDone(false).
+		WithShowTimer(false).
+		WithText(pterm.Bold.Sprint(name) + " " + pterm.Gray("(test)")).
+		Start()
+	p.spinner = sp
+}
+
+// TestPass closes a TestStart with a successful assertion (blue PASS
+// badge from testPassPrinter).
+func (p *Pretty) TestPass(name string, dur time.Duration) {
+	if p.spinner != nil {
+		p.spinner.Success(fmt.Sprintf("%s %s %s",
+			pterm.Bold.Sprint(name),
+			pterm.Gray("(test)"),
+			pterm.LightBlue("ok "+formatDuration(dur))))
+		p.spinner = nil
+	}
+	p.buf.Clear(name)
+	p.curStep = ""
+}
+
+// TestFail closes a TestStart with a failed assertion (red FAIL
+// badge from testFailPrinter). The error message is printed indented
+// under the failure line so the operator gets the comparison detail
+// without scrolling.
+func (p *Pretty) TestFail(name string, dur time.Duration, err error) {
+	if p.spinner != nil {
+		p.spinner.Fail(fmt.Sprintf("%s %s %s",
+			pterm.Bold.Sprint(name),
+			pterm.Gray("(test)"),
+			pterm.LightRed("failed "+formatDuration(dur))))
+		p.spinner = nil
+	}
+	if err != nil {
+		pterm.FgRed.Println("    " + err.Error())
+	}
+	p.buf.Clear(name)
+	p.curStep = ""
+}
+
+// TestSkip records a test the operator excluded with --skip. Rendered
+// with a gray SKIP badge so it stays out of the way visually.
+func (p *Pretty) TestSkip(name, reason string) {
+	msg := pterm.Bold.Sprint(name) + " " + pterm.Gray("(test)")
+	if reason != "" {
+		msg += " " + pterm.Gray(reason)
+	}
+	testSkipPrinter.Println(msg)
+}
+
+// TestSummary replaces Summary in `--test` mode. It renders a single
+// final block carrying both the build's run statistics and the test
+// runner's pass/fail tallies — the operator should see one clear
+// answer to "what did this test run actually do?".
+func (p *Pretty) TestSummary(s TestStats) {
+	pterm.Println()
+	pterm.NewStyle(pterm.FgLightCyan, pterm.Bold).Println("Done")
+
+	build := []string{
+		pterm.LightGreen(fmt.Sprintf("%d steps run", s.Misses)),
+		pterm.LightCyan(fmt.Sprintf("%d cache hits", s.Hits)),
+		pterm.Bold.Sprint(formatDuration(s.BuildTotal) + " build"),
+	}
+	pterm.Println("  " + strings.Join(build, pterm.Gray("  ·  ")))
+
+	tests := []string{}
+	if s.Passed > 0 {
+		tests = append(tests, pterm.LightBlue(fmt.Sprintf("%d passed", s.Passed)))
+	}
+	if s.Failed > 0 {
+		tests = append(tests, pterm.LightRed(fmt.Sprintf("%d failed", s.Failed)))
+	} else {
+		tests = append(tests, pterm.Gray("0 failed"))
+	}
+	if s.Skipped > 0 {
+		tests = append(tests, pterm.Gray(fmt.Sprintf("%d skipped", s.Skipped)))
+	}
+	tests = append(tests, pterm.Bold.Sprint(formatDuration(s.TestTotal)+" tests"))
+	pterm.Println("  " + strings.Join(tests, pterm.Gray("  ·  ")))
 }
 
 func (p *Pretty) Info(msg string, args ...any) {

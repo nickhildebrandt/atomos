@@ -25,7 +25,7 @@ func newPrettyWithBuffer(t *testing.T) (*Pretty, *bytes.Buffer) {
 
 func TestPretty_Header_RendersBoxAndKeys(t *testing.T) {
 	p, buf := newPrettyWithBuffer(t)
-	p.Header("client", "debian@sha256:1", "btrfs")
+	p.Header("client", "debian@sha256:1", "btrfs", HeaderBuild)
 	out := buf.String()
 	require.Contains(t, out, "atomos build")
 	require.Contains(t, out, "client")
