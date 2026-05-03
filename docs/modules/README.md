@@ -5,7 +5,7 @@ package under `internal/modules/<id>/` that registers itself at
 init-time and is referenced from YAML by its `module:` id. This
 directory documents every built-in module: what it does, the YAML
 schema it accepts, and the runtime assertions it exposes to
-`atomos test`.
+`atomos build --test`.
 
 | Module | Purpose | Auto-derived tests |
 | --- | --- | --- |

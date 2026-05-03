@@ -144,9 +144,10 @@ run is sub-second — every layer is a cache hit.
 | `atomos build <config.yaml> --no-cache` | Ignore cache hits and re-execute every step from scratch. Existing cache layers at the same key are replaced (or, on btrfs without `user_subvol_rm_allowed`, renamed out of the way as `<digest>.orphan-<nanos>` for later sweeping). |
 | `atomos build <config.yaml> --plain` | Force the structured-log UI instead of the default spinner UI. |
 | `atomos build <config.yaml> -v / --verbose` | Stream every command's stdout/stderr to the console verbatim, prefixed by `[step-id]`. Implies `--plain` and `--log-level=debug`. |
+| `atomos build <config.yaml> --test` | Instead of writing the production UKI, build a test variant (with the in-VM daemon injected), boot under QEMU, run every module's auto-derived assertions. All other build flags (`--refresh`, `--no-cache`, `--plain`, `--verbose`) work identically with or without `--test`. Exit non-zero on any failure. See [docs/modules/](docs/modules/README.md) for what each module asserts. |
+| `atomos build … --test --skip <name>` | Exclude one or more test names. Repeatable. Unknown names are an error. Only valid alongside `--test`. |
+| `atomos build … --test --keep-artifacts` | Keep the augmented YAML and built test UKI on disk for debugging. Only valid alongside `--test`. |
 | `atomos validate <config.yaml>` | Validate config and every module's `with:` schema. No build, no network. |
-| `atomos test <config.yaml>` | Build a test variant (with the in-VM daemon injected), boot under QEMU, run every module's auto-derived assertions. Exit non-zero on any failure. See [docs/modules/](docs/modules/README.md) for what each module asserts. |
-| `atomos test <config.yaml> --skip <name>` | Exclude one or more test names. Repeatable. Unknown names are an error. |
 | `atomos cache prune` | Garbage-collect cached layers no longer reachable from any recent build manifest. |
 | `atomos cache info` | Print cache dir, selected backend (tar/btrfs), total size, layer count. |
 | `atomos version` | Print atomos version, Go runtime, selected cache backend. |
@@ -199,7 +200,7 @@ formula. A short summary:
 | [`btrfsmount`](docs/modules/btrfsmount.md) | no | mount a btrfs subvolume at boot |
 | [`users`](docs/modules/users.md) | no | manage groups, users, and the root password |
 | [`systemd-units`](docs/modules/systemd-units.md) | no | install / enable / disable / mask systemd units |
-| [`tests`](docs/modules/tests.md) | no | user-authored runtime assertions for `atomos test` |
+| [`tests`](docs/modules/tests.md) | no | user-authored runtime assertions for `atomos build --test` |
 
 Modules in the **Auto** column are auto-injected by the engine if the user
 omits them, so a config with just `name:` still produces a working bootable

@@ -233,6 +233,27 @@ shell wrapper or hand-written assertion needed.
   `AuxInputs` recording their hashes), but must never write outside
   the rootfs.
 
+## CLI surface: build vs build --test
+
+There is exactly one command that builds an image: `atomos build`. A
+test run is the same command with `--test`, which swaps the production
+output for a test variant (with the in-VM daemon injected) and
+follows the build with the auto-inferred test runner. This is a
+deliberate design choice:
+
+- `--refresh`, `--no-cache`, `--plain`, `--verbose`, `--cache-dir`,
+  and `--log-level` apply identically with or without `--test` —
+  there is no second flag set to keep in sync.
+- The shared `buildFlags` helper in `cmd/atomos/buildflags.go` is the
+  single place those flags are declared. Future build-related
+  subcommands (if we ever add one) reuse it instead of redeclaring.
+- Test-only flags (`--skip`, `--keep-artifacts`) error out clearly
+  when used without `--test`.
+
+If you find yourself adding a flag that affects the build pipeline,
+add it to `buildFlags` rather than to a single subcommand so behaviour
+stays consistent across modes.
+
 ## Testing checklist
 
 Before opening a PR with a new module:
@@ -242,6 +263,6 @@ Before opening a PR with a new module:
 - [ ] If `qemu` and OVMF are available locally:
       `go test -tags qemu ./test/qemu/` passes after adding your
       module to the combined image.
-- [ ] `atomos test <some-yaml-using-the-module>` passes.
+- [ ] `atomos build <some-yaml-using-the-module> --test` passes.
 - [ ] `docs/modules/<id>.md` is added and listed in
       `docs/modules/README.md`.

@@ -103,7 +103,7 @@ themselves: each entry in `checks[]` becomes one test named
 User checks can be skipped with the same flag as auto-derived ones:
 
 ```
-atomos test config.yaml --skip 'tests:nginx welcome page'
+atomos build config.yaml --test --skip 'tests:nginx welcome page'
 ```
 
 ## See also

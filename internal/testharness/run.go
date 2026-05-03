@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,13 +13,14 @@ import (
 
 	"atomos/internal/atomostestd"
 	"atomos/internal/engine"
+	"atomos/internal/progress"
 	"atomos/internal/testdproto"
 	"atomos/internal/testkit"
 	"atomos/internal/testrunner"
 	"atomos/test/qemu/testclient"
 )
 
-// Opts controls one `atomos test` run.
+// Opts controls one `atomos build --test` run.
 type Opts struct {
 	// ConfigPath is the user's YAML.
 	ConfigPath string
@@ -28,12 +30,24 @@ type Opts struct {
 	AtomosVersion string
 
 	// Skip is the list of test names to mark as skipped without
-	// running. Names that do not match any auto-derived test are
-	// reported via Summary.
+	// running. Names that do not match any auto-derived test cause
+	// Run to return an error before the build.
 	Skip []string
 
-	// CacheDir overrides the YAML's cache.dir.
+	// Refresh, NoCache, CacheDir mirror the same-named build flags
+	// and are forwarded verbatim to engine.BuildAll. Test runs go
+	// through the same build pipeline, so every build flag a user
+	// could pass to a production build also applies here.
+	Refresh  bool
+	NoCache  bool
 	CacheDir string
+
+	// Log and UI are the same logger / progress UI a production
+	// build would use. They are forwarded to engine.BuildAll so
+	// `--plain` / `--verbose` behave identically across build and
+	// test invocations.
+	Log *slog.Logger
+	UI  progress.UI
 
 	// QEMUTimeout caps the boot + assertion phase. Zero uses the
 	// default of 5 minutes.
@@ -43,8 +57,8 @@ type Opts struct {
 	// UKI on disk for debugging instead of cleaning them up.
 	KeepArtifacts bool
 
-	// Stdout receives progress messages (one line per phase). Nil
-	// means io.Discard.
+	// Stdout receives one-line harness progress messages (separate
+	// from the engine's UI). Nil means io.Discard.
 	Stdout io.Writer
 }
 
@@ -92,8 +106,12 @@ func Run(ctx context.Context, opts Opts) (testrunner.Summary, error) {
 	fmt.Fprintf(stdout, "building test image\n")
 	mfst, _, err := engine.BuildAll(ctx, engine.Opts{
 		ConfigPath:    augmentedPath,
+		Refresh:       opts.Refresh,
+		NoCache:       opts.NoCache,
 		AtomosVersion: opts.AtomosVersion,
 		CacheDir:      opts.CacheDir,
+		Log:           opts.Log,
+		UI:            opts.UI,
 	})
 	if err != nil {
 		return testrunner.Summary{}, fmt.Errorf("testharness: build: %w", err)

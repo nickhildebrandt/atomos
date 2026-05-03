@@ -35,6 +35,6 @@ func NewRoot() *cobra.Command {
 	root.PersistentFlags().BoolVar(&flagNoColor, "no-color", false,
 		"disable ANSI colour escapes in output")
 
-	root.AddCommand(newVersionCmd(), newBuildCmd(), newValidateCmd(), newCacheCmd(), newTestCmd())
+	root.AddCommand(newVersionCmd(), newBuildCmd(), newValidateCmd(), newCacheCmd())
 	return root
 }

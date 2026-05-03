@@ -42,7 +42,7 @@ For each entry:
   - asserts the file's mode matches (`0o644` if not specified).
 
 The host file is read at test-derivation time, so editing the source
-file between `atomos build` and `atomos test` is detected as a content
+file between two `atomos build --test` runs is detected as a content
 mismatch.
 
 ## See also
