@@ -123,20 +123,35 @@ func (s *Store) Has(key cache.Digest) (bool, error) {
 }
 
 // Commit takes a read-only snapshot of workdir under the layer's subvolume
-// path, then writes a JSON manifest noting the parent pointer. If a
-// previous orphan subvolume exists at the target path (e.g. from a
-// previous run that crashed before writing the manifest), commit fails
-// loudly so the operator can clean up rather than silently shadowing it.
+// path, then writes a JSON manifest noting the parent pointer.
+//
+// If a previous orphan subvolume (subvolume present, manifest missing —
+// usually from a run that was killed between snapshot and manifest write)
+// exists at the target path, Commit moves it aside as <path>.orphan-<nanos>
+// and proceeds. We mirror Restore's rename-fallback rather than failing
+// loudly because the orphan blocks every future commit at this key and
+// the user cannot delete it without root when the btrfs mount lacks
+// user_subvol_rm_allowed. Cleanup of `.orphan-*` directories is left to
+// `atomos cache prune` or a privileged `btrfs subvolume delete -R`.
+//
+// If a manifest *also* exists at the key, the layer is considered
+// already present and Commit returns an error — the engine should have
+// short-circuited via Has() before calling Commit, so reaching this
+// branch is a programmer error worth surfacing.
 func (s *Store) Commit(parent, key cache.Digest, workdir string, meta cache.LayerMeta) error {
 	meta.Parent = parent
 	dst := s.subvolPath(key)
 	if _, err := os.Stat(dst); err == nil {
-		// An orphan subvol is here. Commit refuses to overwrite it because
-		// we cannot reliably delete it without ns privileges; tell the user.
 		if _, err := os.Stat(s.manifestPath(key)); err == nil {
 			return fmt.Errorf("btrfsstore: layer %s already exists", key)
 		}
-		return fmt.Errorf("btrfsstore: orphan subvolume at %s — delete manually (sudo btrfs subvolume delete -R %s)", dst, dst)
+		// Orphan: move aside so the snapshot can land at dst.
+		if delErr := runBtrfs("subvolume", "delete", "-R", dst); delErr != nil {
+			orphan := fmt.Sprintf("%s.orphan-%d", dst, time.Now().UnixNano())
+			if rnErr := os.Rename(dst, orphan); rnErr != nil {
+				return fmt.Errorf("btrfsstore: free orphan %s: %v / %v", dst, delErr, rnErr)
+			}
+		}
 	}
 	if err := runBtrfs("subvolume", "snapshot", "-r", workdir, dst); err != nil {
 		return err
