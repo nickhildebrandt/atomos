@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -94,7 +95,13 @@ func BuildOutputs(ctx context.Context, rootfsDir string, cfg *config.Config, ui 
 		BlockSize:   cfg.Output.Squashfs.BlockSize,
 		Excludes:    excludes,
 	}
-	if err := squashfs.Build(ctx, rootfsDir, res.SquashfsPath, squashOpts, ui.Stderr()); err != nil {
+	// Forward mksquashfs's stdout/stderr through the same line-by-line
+	// pipeline that step output uses: each line ends up as one
+	// CommandOutput call, the Pretty UI uses it to update the spinner
+	// in place rather than scrolling the screen, and Plain / verbose
+	// modes still see every line.
+	if err := squashfs.Build(ctx, rootfsDir, res.SquashfsPath, squashOpts,
+		progress.NewLineForwarder(ui, "squashfs", slog.LevelInfo)); err != nil {
 		ui.PhaseError("squashfs", time.Since(t), err)
 		return nil, fmt.Errorf("engine: squashfs: %w", err)
 	}
@@ -118,8 +125,10 @@ func BuildOutputs(ctx context.Context, rootfsDir string, cfg *config.Config, ui 
 	}
 	defer os.RemoveAll(initRoot)
 
+	initOut := progress.NewLineForwarder(ui, "initramfs", slog.LevelInfo)
+	initErr := progress.NewLineForwarder(ui, "initramfs", slog.LevelWarn)
 	if err := executor.SpawnInUserNS(
-		ctx, ui.Stderr(), ui.Stderr(),
+		ctx, initOut, initErr,
 		executor.PackInitramfsSentinel,
 		initRoot, res.InitramfsPath, strconv.Itoa(cfg.Output.Initramfs.Level),
 	); err != nil {
