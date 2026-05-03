@@ -26,7 +26,7 @@ type PlannedStep struct {
 // of PlannedSteps with chained cache keys. Plan does NOT mutate the rootfs
 // or hit the cache.
 func Plan(atomosVersion, ociPinned string, cfg *config.Config) ([]PlannedStep, error) {
-	parent := DeriveLayer0Key(atomosVersion, ociPinned)
+	parent := DeriveLayer0Key(atomosVersion, cfg.Name, ociPinned)
 	out := make([]PlannedStep, 0, len(cfg.Steps))
 
 	for i, step := range cfg.Steps {

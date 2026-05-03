@@ -11,9 +11,16 @@ import (
 // log line. It is used when stdout is not a TTY (CI, log files, pipes)
 // or when --log-level=debug is set so the operator can scroll through
 // the full timeline.
+//
+// Verbose flips the formatting of CommandOutput: instead of a structured
+// slog record, command lines are written verbatim to w. Internal events
+// (header, step start/done, summary) are still slog records so the
+// listing remains parsable. Used by --verbose where the operator wants
+// raw apt/dpkg output without any rewrap.
 type Plain struct {
-	log *slog.Logger
-	w   io.Writer
+	log     *slog.Logger
+	w       io.Writer
+	Verbose bool
 }
 
 // NewPlain constructs a Plain UI that emits records via the given logger.
@@ -53,6 +60,14 @@ func (p *Plain) StepError(id, module string, dur time.Duration, err error) {
 }
 
 func (p *Plain) CommandOutput(stepID, line string, lvl slog.Level) {
+	if p.Verbose {
+		// Verbatim passthrough so apt's progress lines, dpkg setup
+		// messages, and any other tool output look exactly like they
+		// would when run interactively. The step id is prefixed so the
+		// operator can tell apart concurrent or interleaved steps.
+		fmt.Fprintf(p.w, "[%s] %s\n", stepID, line)
+		return
+	}
 	p.log.Log(nil, lvl, line, "step", stepID)
 }
 

@@ -14,24 +14,31 @@ import (
 )
 
 func newBuildCmd() *cobra.Command {
-	var refresh, plain, noCache bool
+	var refresh, plain, noCache, verbose bool
 	cmd := &cobra.Command{
 		Use:   "build <config.yaml>",
 		Short: "Run the build pipeline and emit a UKI",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			level, err := logr.ParseLevel(flagLogLevel)
+			// Verbose forces debug-level logging and raw command output;
+			// it implies --plain because the spinner would clobber the
+			// stream of apt/dpkg output that --verbose is meant to show.
+			levelString := flagLogLevel
+			if verbose {
+				levelString = "debug"
+			}
+			level, err := logr.ParseLevel(levelString)
 			if err != nil {
 				return err
 			}
 			log := logr.New(level)
 
-			// UI selection: pretty when stdout is a TTY and the user did
-			// not opt into plain logging or a non-info log level.
 			var ui progress.UI
-			usePlain := plain || flagLogLevel == "debug" || !progress.IsTerminal(os.Stdout)
+			usePlain := plain || verbose || levelString == "debug" || !progress.IsTerminal(os.Stdout)
 			if usePlain {
-				ui = progress.NewPlain(log, os.Stderr)
+				p := progress.NewPlain(log, os.Stderr)
+				p.Verbose = verbose
+				ui = p
 			} else {
 				ui = progress.NewPretty(os.Stdout)
 			}
@@ -58,5 +65,7 @@ func newBuildCmd() *cobra.Command {
 		"force plain log output instead of the spinner UI")
 	cmd.Flags().BoolVar(&noCache, "no-cache", false,
 		"ignore cached layers and re-execute every step (existing layers at the same key are replaced)")
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false,
+		"stream every command's stdout/stderr verbatim to the console; implies --plain and --log-level=debug")
 	return cmd
 }

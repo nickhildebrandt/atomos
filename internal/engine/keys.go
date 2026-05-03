@@ -14,14 +14,21 @@ import (
 	"atomos/internal/modulekit"
 )
 
-// DeriveLayer0Key returns the cache key for layer 0 (the OCI base). It is
-// just sha256(oci-image@digest) so two builds that pin the same image
-// produce identical layer-0 keys.
-func DeriveLayer0Key(atomosVersion, ociPinned string) cache.Digest {
+// DeriveLayer0Key returns the cache key for layer 0 (the OCI base). The
+// name field is mixed in so two builds with the same OCI pin but
+// different image names get distinct layer-0 keys — and therefore
+// distinct chains for every subsequent step. Logically the rootfs would
+// be identical for two builds that only differ by name, but treating
+// them as separate keeps the cache matching the user's mental model:
+// a build called "client-base" and a build called "server-base" share
+// nothing.
+func DeriveLayer0Key(atomosVersion, name, ociPinned string) cache.Digest {
 	h := sha256.New()
 	h.Write([]byte(atomosVersion))
 	h.Write([]byte{0})
 	h.Write([]byte("layer0"))
+	h.Write([]byte{0})
+	h.Write([]byte(name))
 	h.Write([]byte{0})
 	h.Write([]byte(ociPinned))
 	return cache.Digest(h.Sum(nil))

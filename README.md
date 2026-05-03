@@ -128,6 +128,7 @@ run is sub-second — every layer is a cache hit.
 | `atomos build <config.yaml> --refresh` | Re-resolve `bootstrap.image` tag → digest before building. Drops the lockfile pin. |
 | `atomos build <config.yaml> --no-cache` | Ignore cache hits and re-execute every step from scratch. Existing cache layers at the same key are replaced (or, on btrfs without `user_subvol_rm_allowed`, renamed out of the way as `<digest>.orphan-<nanos>` for later sweeping). |
 | `atomos build <config.yaml> --plain` | Force the structured-log UI instead of the default spinner UI. |
+| `atomos build <config.yaml> -v / --verbose` | Stream every command's stdout/stderr to the console verbatim, prefixed by `[step-id]`. Implies `--plain` and `--log-level=debug`. |
 | `atomos validate <config.yaml>` | Validate config and every module's `with:` schema. No build, no network. |
 | `atomos cache prune` | Garbage-collect cached layers no longer reachable from any recent build manifest. |
 | `atomos cache info` | Print cache dir, selected backend (tar/btrfs), total size, layer count. |
@@ -301,6 +302,10 @@ pulled on every invocation.
 - Each step's cache key is `SHA256(parent || atomos_version || module_id ||
   canonical_yaml(with) || aux_inputs)`. Modules that read host-side files
   (e.g. `file-copy`) hash file content; the YAML alone is not enough.
+- The build `name` is mixed into layer 0's key, so renaming a build (e.g.
+  from `client-base` to `server-base`) gets a completely fresh chain
+  even if every step is otherwise identical. Two builds with different
+  names share nothing in the cache.
 - The first successful build writes `atomos.lock` next to the YAML, pinning
   the resolved OCI digest. Subsequent builds reuse the pin until you pass
   `--refresh`.
