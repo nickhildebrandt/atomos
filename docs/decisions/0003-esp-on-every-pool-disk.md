@@ -1,0 +1,73 @@
+# 0003 — An EFI System Partition on every disk in the pool
+
+**Date:** 2026-09-20
+**Status:** accepted
+**Paragraphs:** §12; master prompt sections 9, 18, 19
+
+## Context
+
+The storage model describes pools rather than disks, and `enforce_integrity`
+requires at least a mirror across two disks so that btrfs can heal a checksum
+error instead of merely detecting one. The point of that arrangement is that
+losing one disk does not lose the machine.
+
+An ESP on only the first disk defeats it. The data survives the failure and the
+machine still will not boot, which is the same outage with extra steps.
+
+## Decision
+
+**The installer creates an ESP on every disk in the pool**, not only the first.
+
+### Updates write every ESP
+
+Applying an update writes all of them. The update counts as applied **only once
+every ESP in the pool carries the new version**. A partial write is a failure
+and is reported as one, naming the disks that succeeded and those that did not —
+a machine that is half-updated must not look like a machine that is updated.
+
+Deleting a version deletes it from every ESP, with the same all-or-nothing
+reporting.
+
+### Individual versions can be deleted
+
+The user picks which version goes, not only the oldest. The barriers from D-04
+stand unchanged:
+
+- a warning before the second-to-last version disappears,
+- the last remaining version cannot be deleted.
+
+### The layout check fails on disagreement
+
+The check fails when a disk in the pool has no ESP, and equally when the ESPs in
+a pool **disagree** — a different set of versions present, or a different default
+version selected. The error names the disk and the discrepancy.
+
+Without that check the machine boots something different depending on which disk
+the firmware happened to pick, which is the hardest class of fault to diagnose:
+it is not reproducible, it looks like corruption, and the evidence is on a disk
+nobody thought to look at.
+
+### Rollback behaves identically everywhere
+
+The `systemd-boot` fallback counter behaves the same regardless of which disk
+the firmware booted from. A rollback that only works from one disk is not a
+rollback.
+
+## Alternatives
+
+| Alternative | Why not |
+| --- | --- |
+| ESP on the first disk only | The pool survives a disk failure; the machine does not boot. The redundancy is then decorative |
+| ESP mirrored by btrfs | An ESP cannot live on btrfs — firmware reads FAT32 before any filesystem driver of ours exists |
+| Software RAID1 across the ESPs | Firmware does not understand the metadata; each ESP must be independently valid FAT32 |
+| Write the second ESP lazily, after boot | Leaves a window in which the machine is not redundant, and the window is exactly when an update has just made things fragile |
+
+## Consequences
+
+- An update is slower in proportion to the number of disks, and it can fail
+  halfway. That failure is reported per disk rather than aggregated, because
+  "update failed" does not tell an operator which disk to look at.
+- The size limit from [decision 0002](0002-efi-size-limit.md) applies per ESP,
+  unchanged: each one is FAT32.
+- Disk replacement has to create and populate an ESP on the new disk before the
+  pool is considered whole again.

@@ -1,0 +1,28 @@
+# Measurements
+
+Numbers that were measured rather than assumed, with enough detail that a third
+party can reproduce them (CONTRIBUTING.md §13).
+
+A measurement document is not a benchmark blog post. It records what was run, on
+what, and what came out, so that the decision built on it can be re-examined
+when the hardware, the input, or the tool changes.
+
+## What every document states
+
+| Item | Why |
+| --- | --- |
+| The question | What decision hangs on this number |
+| The input | Exactly what was measured against, and how it was produced |
+| The hardware | CPU, core count, memory, storage, kernel |
+| The command lines | Verbatim, including every flag and environment variable |
+| The raw numbers | Not only the summary — the runs, including the outliers |
+| The conclusion | What follows, stated so it can be checked later |
+
+A measurement that cannot be reproduced is an anecdote. If the input cannot be
+committed because of its size, say precisely how to regenerate it.
+
+## Index
+
+| Document | Question |
+| --- | --- |
+| *(none yet)* | |

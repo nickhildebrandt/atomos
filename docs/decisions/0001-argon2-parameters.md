@@ -1,0 +1,84 @@
+# 0001 — Argon2 parameters for the vault
+
+**Date:** 2026-09-20
+**Status:** accepted
+**Paragraphs:** §12, §13; master prompt section 20
+
+## Context
+
+`atomos-vault` derives its encryption key from a passphrase. The v1 parameters
+were too low for 2026, and a key-derivation cost baked into the binary ages
+badly in the other direction too: it cannot be raised without invalidating every
+vault created before the change.
+
+Two forces pull against each other. The cost should be as high as possible,
+because it is the only thing standing between a stolen vault file and its
+contents. But the derivation runs where the vault is opened, which includes
+early boot on the smallest machine this project claims to support, and a
+parameter that does not fit there turns a security setting into an outage.
+
+## Decision
+
+**Argon2id (RFC 9106)**, with the parameters stored next to the ciphertext
+rather than compiled in.
+
+| Parameter | Value |
+| --- | --- |
+| Variant | Argon2id |
+| Lanes `p` | 4 |
+| Salt | 128 bit, system CSPRNG, unique per vault |
+| Tag | 256 bit |
+| Memory `m` | 1 GiB target, subject to calibration |
+| Passes `t` | 3 |
+
+### The parameters live in the vault header
+
+In PHC string form — `$argon2id$v=19$m=…,t=…,p=…$…` — and they are **read from
+there on unlock, never assumed**. This is what makes the cost raisable later
+without breaking existing vaults, and it lets an old vault be re-wrapped at the
+new cost on its next successful unlock.
+
+### Hard floor
+
+RFC 9106's second recommended option: `m` = 64 MiB, `t` = 3, `p` = 4. Anything
+below it is **rejected** — including values read from a vault header, because a
+header is an input like any other and an attacker who can rewrite it could
+otherwise downgrade the derivation to nothing. Reject, do not warn.
+
+### Calibration, not guessing
+
+The shipped default is chosen by measuring on the target class of machine and
+landing the derivation at roughly **one second** of wall clock. One second is
+the budget, `m` is the knob, `t` stays at 3. The measurement is recorded in
+`docs/measurements/` as §13 requires.
+
+The memory bound is a real constraint, not a formality. If the smallest
+supported machine cannot afford 1 GiB with headroom, the default drops to what
+it can afford, down to the floor above — and **the reason is recorded**, so that
+the number is not later mistaken for an arbitrary choice and quietly "fixed".
+
+### Test parameters
+
+Fast, insecure parameters exist only behind `#[cfg(test)]` and must be
+unreachable from a release build. The `contract` stage checks this.
+
+## Alternatives
+
+| Alternative | Why not |
+| --- | --- |
+| Argon2i | Weaker against time-memory trade-off attacks; Argon2id is the hybrid RFC 9106 recommends for password hashing |
+| Argon2d | No side-channel resistance on the first pass; the vault is unlocked on a machine an attacker may share |
+| scrypt / PBKDF2 | Both predate Argon2 and are recommended only where Argon2 is unavailable |
+| Parameters compiled in | Cannot be raised without invalidating existing vaults; the cost would be frozen at whatever was reasonable on the day it was written |
+| RFC 9106 first option (`m` = 2 GiB, `t` = 1) | More memory than the smallest supported machine can spare during early boot |
+
+## Consequences
+
+- Unlock takes about a second. That is deliberate and is not a bug report.
+- A vault written by a future version with higher parameters is readable by this
+  version, provided the parameters clear the floor — the header carries them.
+- Raising the default is a one-line change plus a measurement document; it does
+  not touch existing vaults until each is re-wrapped on unlock.
+- The floor means a hand-edited header cannot weaken a vault. It also means a
+  vault deliberately created with low parameters for a test is not loadable by a
+  release build, which is the intended outcome.

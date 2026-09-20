@@ -384,6 +384,62 @@ check_hardening() {
     fi
 }
 
+check_argon2_floor() {
+    # Decision 0001 / §12: fast, insecure key-derivation parameters exist only
+    # behind #[cfg(test)] and must be unreachable from a release build. The
+    # floor is RFC 9106's second recommended option: m = 64 MiB, t = 3, p = 4.
+    local vault="$REPO_ROOT/crates/atomos-vault"
+    [ -d "$vault" ] || { note "no vault crate yet"; return; }
+
+    local violations
+    violations="$(find "$vault" -name '*.rs' -type f -print0 | xargs -0 --no-run-if-empty python3 -c '
+import re, sys
+
+FLOOR = {"m_cost": 65536, "t_cost": 3, "p_cost": 4}
+ASSIGN = re.compile(r"\b(m_cost|t_cost|p_cost)\b\s*[:=(]\s*([0-9_]+)")
+
+for path in sys.argv[1:]:
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        continue
+
+    # Mark the line span of every #[cfg(test)] item by brace counting, so a
+    # value inside a test module is not reported.
+    in_test = [False] * len(lines)
+    i = 0
+    while i < len(lines):
+        if "#[cfg(test)]" in lines[i]:
+            depth, started, j = 0, False, i
+            while j < len(lines):
+                depth += lines[j].count("{") - lines[j].count("}")
+                if "{" in lines[j]:
+                    started = True
+                in_test[j] = True
+                if started and depth <= 0:
+                    break
+                j += 1
+            i = j + 1
+            continue
+        i += 1
+
+    for n, line in enumerate(lines):
+        if in_test[n] or line.lstrip().startswith("//"):
+            continue
+        for name, value in ASSIGN.findall(line):
+            if int(value.replace("_", "")) < FLOOR[name]:
+                print(f"{path}:{n + 1}:{name}={value}")
+' 2>/dev/null)"
+
+    [ -z "$violations" ] && return
+    while IFS= read -r v; do
+        [ -z "$v" ] && continue
+        local loc="${v%:*}" param="${v##*:}"
+        fail "$(rel "${loc%:*}"):${loc##*:} sets $param below the Argon2 floor outside #[cfg(test)] (decision 0001)"
+        action "the floor is m_cost=65536, t_cost=3, p_cost=4; test parameters belong in a #[cfg(test)] module"
+    done <<<"$violations"
+}
+
 stage_contract() {
     check_language
     check_toolchain
@@ -395,6 +451,7 @@ stage_contract() {
     check_cache_epoch
     check_test_levels
     check_hardening
+    check_argon2_floor
 }
 
 # ---------------------------------------------------------------------------

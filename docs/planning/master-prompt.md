@@ -166,8 +166,8 @@ stage. It exits 2 rather than 0 until phase 2, because the cargo stages have no
 workspace to run against yet, and that is reported rather than hidden.*
 
 **Phase 1 — measurement tasks.** Work through section 4. Results as documents in
-`docs/decisions/`. *Finished when the squashfs route, the `.efi` size limit and
-the YAML library are decided with evidence.*
+`docs/measurements/`, the decisions they support in `docs/decisions/`. *Finished
+when the squashfs route and the YAML library are decided with evidence.*
 
 **Phase 2 — workspace.** Create all twelve crates, empty, with the enforced
 dependency direction (§5). *Finished when a deliberately wrong dependency breaks
@@ -238,13 +238,17 @@ The Rust library wins if it is at least level in every criterion. If it loses
 clearly anywhere, take `mksquashfs` and encapsulate it behind the same trait, so
 that switching later is one line.
 
-### 4.2 Size limit of the `.efi` file on real UEFI firmware
+### 4.2 Size limit of the `.efi` file — cancelled, already decided
 
-The entire root filesystem sits in the UKI. Measure how large an `.efi` may
-become before real firmware gives up — not only OVMF in QEMU, but **at least two
-physical machines**. The result is a number built into the build as a hard
-warning threshold: exceeding it fails the build with a clear message instead of
-shipping an unbootable image.
+This was planned as a measurement campaign across physical machines. It is not
+an empirical question: the UKI lives on the EFI System Partition, an ESP is
+FAT32, and FAT32 cannot hold a file of 4 GiB or more. Firmware can never be
+asked to load a larger UKI because the file cannot exist in the place it would
+have to exist.
+
+**The limit is 4 GiB − 1 byte**, enforced as a hard build-time failure, and
+there is no other size constant anywhere — no warning threshold, no vendor
+table. See [decision 0002](../decisions/0002-efi-size-limit.md).
 
 ### 4.3 Acceptance test of the YAML library
 
@@ -682,6 +686,20 @@ The concrete profile (RAID1, RAID10, depending on the disk count) is derived by
 the installer. If a pool with `enforce_integrity` is assigned only one disk, the
 installer refuses the installation. It does not warn; it does not do it.
 
+### An ESP on every disk in the pool
+
+The installer creates an EFI System Partition on **every** disk in the pool, not
+only the first. A pool whose ability to boot depends on one particular disk is
+not redundant, and redundancy is the whole point of the pool: without this, the
+data survives a disk failure and the machine still does not start.
+
+The layout check fails when a disk in the pool has no ESP, and equally when the
+ESPs in a pool disagree — a different set of versions present, or a different
+default version selected. The error names the disk and the discrepancy.
+Otherwise the machine boots something different depending on which disk the
+firmware picked, which is the hardest class of fault to diagnose. Full reasoning
+in [decision 0003](../decisions/0003-esp-on-every-pool-disk.md).
+
 ### The layout checksum
 
 From the canonical form of the layout — pools, disk count, profile, subvolumes,
@@ -1092,7 +1110,9 @@ The model has two advantages beyond elegance:
 2. Network boot works without a special route, because everything is in the
    image anyway.
 
-The size limit is measured (section 4.2) and then built in as a hard barrier.
+The size limit is 4 GiB − 1 byte, set by FAT32 on the EFI System Partition and
+built in as a hard build-time failure. It is not measured and not
+vendor-specific; see [decision 0002](../decisions/0002-efi-size-limit.md).
 
 ### atomos-init
 
@@ -1177,8 +1197,9 @@ working with a USB stick.
 3. Capture credentials, for example PPPoE — all through the vault.
 4. Derive the RAID profile from `enforce_integrity` and the disk count, and
    refuse when there are too few disks.
-5. Write the layout checksum and the assignment into the manifest on the disk.
-6. Do everything hardware-related here, so that nothing is left for the first
+5. Create an ESP on every disk in the pool, not only the first (section 9).
+6. Write the layout checksum and the assignment into the manifest on the disk.
+7. Do everything hardware-related here, so that nothing is left for the first
    start (section 14).
 
 ### Update mode of the installer
@@ -1205,11 +1226,17 @@ not start is dead. For a router in the field that means an on-site visit.
 
 - An update is applied and set as the version to boot.
 - Older versions stay in place. They are not removed automatically.
+- **Applying an update writes every ESP in the pool.** It counts as applied only
+  once all of them carry the new version. A partial write is a failure and is
+  reported as one, naming the disks that succeeded and those that did not — a
+  half-updated machine must not look like an updated one.
 
 ### Management of the versions
 
-A management command shows the existing versions and allows deletion, with two
-barriers:
+A management command shows the existing versions and allows deletion. The user
+picks which version goes, not only the oldest, and a deletion removes it from
+every ESP in the pool with the same all-or-nothing reporting. Two barriers
+apply:
 
 | Case | Behaviour |
 | --- | --- |
@@ -1222,7 +1249,9 @@ If the newly set version does not come up, the firmware takes the previous one
 automatically after two to three failed attempts.
 
 systemd-boot brings the necessary counter by default. So it costs almost no
-effort and saves the trip to the device in an emergency.
+effort and saves the trip to the device in an emergency. The counter behaves
+identically regardless of which disk the firmware booted from — a rollback that
+works only from one disk is not a rollback.
 
 A start counts as successful only when the system has reached a defined point —
 not already when the kernel has started. Set this point deliberately and
@@ -1251,8 +1280,13 @@ nothing has to be entered at startup.
 
 ### Cryptographic parameters
 
-- Raise the Argon2 parameters. The values from v1 are too low for 2026. Choose
-  them according to current recommendations, document the choice and the date.
+- Argon2id (RFC 9106), `p` = 4, `t` = 3, `m` calibrated to about one second of
+  wall clock on the target class of machine, 128-bit salt, 256-bit tag. The
+  parameters live in the vault header in PHC form and are read from there on
+  unlock, never assumed, so the cost can be raised later without invalidating
+  existing vaults. Hard floor: `m` = 64 MiB, `t` = 3, `p` = 4 — below it, reject
+  rather than warn, including values read from a header. Full reasoning in
+  [decision 0001](../decisions/0001-argon2-parameters.md).
 - `zeroize` and `secrecy` for all keys in memory.
 
 ### Further corrections from v1
@@ -1518,7 +1552,6 @@ section is given alongside.
 | Assignment | When | Section |
 | --- | --- | --- |
 | Measurement of `backhand` versus `mksquashfs` | Before the first Rust commit | 4.1 |
-| Measurement of the `.efi` size limit on real firmware | Before the first Rust commit | 4.2 |
 | Acceptance test of `serde-saphyr` against the new schema | Before phase 3 | 4.3 |
 | Research into the seven web frameworks | Before phase 11 | 4.4 |
 | Redesign of the `schema: 2` YAML, presented as an example file | Phase 3 | 8 |
