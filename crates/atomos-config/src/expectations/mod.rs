@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the configuration claims about the finished system.
+//!
+//! Every declaration is a claim, and every claim must be checkable (master
+//! prompt section 23). Derivation is a pure function of the parsed model, so it
+//! is unit-testable in milliseconds and runs inside every `cargo test` long
+//! before an image exists.
+//!
+//! The derivation lives beside the schema on purpose: a field and the claim it
+//! makes cannot then be changed independently, and the completeness check that
+//! guards §7 has both in one crate to compare.
+//!
+//! **Negative expectations are derived as systematically as positive ones.** A
+//! rule tested only from the side that should succeed is not tested.
+
+mod system;
+
+use std::fmt;
+
+use crate::schema::Config;
+
+/// How much a check proves (§7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    /// The mechanism works. Never proof on its own.
+    One,
+    /// The operating system adopted the setting.
+    Two,
+    /// The setting is effective: the service behaves that way.
+    Three,
+    /// The whole stack does what it should, in the running VM.
+    Four,
+}
+
+/// Where an expectation came from, so a failure can name the declaration
+/// rather than only the symptom (§6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Origin {
+    /// The field path as the user wrote it, e.g. `system.hostname`.
+    pub field: String,
+    /// The line it was written on, when it was written at all. A defaulted
+    /// value has no line, and saying so is better than pointing at a line the
+    /// user never typed.
+    pub line: Option<u64>,
+}
+
+impl Origin {
+    /// An expectation derived from a declared value.
+    #[must_use]
+    pub fn declared(field: &str, line: u64) -> Self {
+        Self {
+            field: field.to_owned(),
+            line: Some(line),
+        }
+    }
+
+    /// An expectation derived from a default the user did not write.
+    #[must_use]
+    pub fn defaulted(field: &str) -> Self {
+        Self {
+            field: field.to_owned(),
+            line: None,
+        }
+    }
+}
+
+/// What to verify against the system.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Check {
+    /// The file exists and its trimmed contents equal this value.
+    FileEquals {
+        /// Absolute path inside the image.
+        path: String,
+        /// The exact expected contents, trimmed of surrounding whitespace.
+        content: String,
+    },
+    /// The file exists and contains this substring.
+    FileContains {
+        /// Absolute path inside the image.
+        path: String,
+        /// The substring that must appear.
+        needle: String,
+    },
+    /// The path is a symlink whose target ends with this suffix.
+    SymlinkTargetEndsWith {
+        /// Absolute path inside the image.
+        path: String,
+        /// The suffix the target must end with.
+        suffix: String,
+    },
+    /// Running this command yields output containing this substring.
+    CommandOutputContains {
+        /// Argument vector, without a shell.
+        argv: Vec<String>,
+        /// The substring the output must contain.
+        needle: String,
+    },
+    /// Running this command yields output that does **not** contain this
+    /// substring. The negative half of a claim is a check like any other.
+    CommandOutputExcludes {
+        /// Argument vector, without a shell.
+        argv: Vec<String>,
+        /// The substring the output must not contain.
+        needle: String,
+    },
+}
+
+/// One checkable claim.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Expectation {
+    /// Stable identifier, `<area>:<facet>`, used in reports and to skip one.
+    pub id: String,
+    /// How much passing it proves.
+    pub level: Level,
+    /// The declaration it came from.
+    pub origin: Origin,
+    /// What to verify.
+    pub check: Check,
+}
+
+impl fmt::Display for Expectation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} (level {:?}, from {})",
+            self.id, self.level, self.origin.field
+        )
+    }
+}
+
+/// Derive everything the configuration claims about the finished system.
+///
+/// The result is deterministic: the same configuration yields the same
+/// expectations in the same order (§13).
+#[must_use]
+pub fn derive(config: &Config) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    out.extend(derive_identity(config));
+    out.extend(system::derive(config));
+    out
+}
+
+/// `name` and `description` reach `os-release`, which is how an image that
+/// nobody has the configuration for can still say what it is.
+fn derive_identity(config: &Config) -> Vec<Expectation> {
+    let mut out = vec![Expectation {
+        id: "identity:image_id".to_owned(),
+        level: Level::Two,
+        origin: Origin::declared("name", config.name.defined.line()),
+        check: Check::FileContains {
+            path: "/usr/lib/os-release".to_owned(),
+            needle: format!("IMAGE_ID={}", config.name.value),
+        },
+    }];
+
+    if let Some(description) = &config.description {
+        out.push(Expectation {
+            id: "identity:pretty_name".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("description"),
+            check: Check::FileContains {
+                path: "/usr/lib/os-release".to_owned(),
+                needle: format!("PRETTY_NAME=\"{description}\""),
+            },
+        });
+    }
+    out
+}

@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! System identity: hostname, timezone, keyboard and locale.
+//!
+//! Every field here has a default, because every system needs all four and
+//! almost every system wants the same ones. What is written in the file is what
+//! differs from that.
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use super::at;
+use crate::error::ConfigError;
+
+/// Hostname, timezone, keyboard layout and locale.
+///
+/// `Default` is every field absent, which is a real configuration: a file with
+/// no `system` block gets the defaults documented on the constants below.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct System {
+    /// The hostname. Defaults to the build `name`.
+    #[serde(default)]
+    pub hostname: Option<Spanned<String>>,
+
+    /// IANA timezone, e.g. `Europe/Berlin`. Defaults to `UTC`.
+    #[serde(default)]
+    pub timezone: Option<Spanned<String>>,
+
+    /// Console and X keyboard layout, e.g. `de`. Defaults to `us`.
+    #[serde(default)]
+    pub keyboard: Option<Spanned<String>>,
+
+    /// Locale, e.g. `de_DE.UTF-8`. Defaults to `C.UTF-8`.
+    #[serde(default)]
+    pub locale: Option<Spanned<String>>,
+}
+
+/// The timezone used when none is declared.
+pub const DEFAULT_TIMEZONE: &str = "UTC";
+/// The keyboard layout used when none is declared.
+pub const DEFAULT_KEYBOARD: &str = "us";
+/// The locale used when none is declared.
+pub const DEFAULT_LOCALE: &str = "C.UTF-8";
+
+impl System {
+    /// Check the declared values.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first [`ConfigError::Invalid`] found.
+    pub fn validate(&self, path: &str) -> Result<(), ConfigError> {
+        if let Some(hostname) = &self.hostname {
+            validate_hostname(path, hostname)?;
+        }
+        if let Some(timezone) = &self.timezone {
+            validate_timezone(path, timezone)?;
+        }
+        if let Some(keyboard) = &self.keyboard {
+            validate_keyboard(path, keyboard)?;
+        }
+        if let Some(locale) = &self.locale {
+            validate_locale(path, locale)?;
+        }
+        Ok(())
+    }
+
+    /// The timezone this system will have, declared or defaulted.
+    #[must_use]
+    pub fn timezone_or_default(&self) -> &str {
+        self.timezone
+            .as_ref()
+            .map_or(DEFAULT_TIMEZONE, |t| &t.value)
+    }
+
+    /// The keyboard layout this system will have, declared or defaulted.
+    #[must_use]
+    pub fn keyboard_or_default(&self) -> &str {
+        self.keyboard
+            .as_ref()
+            .map_or(DEFAULT_KEYBOARD, |k| &k.value)
+    }
+
+    /// The locale this system will have, declared or defaulted.
+    #[must_use]
+    pub fn locale_or_default(&self) -> &str {
+        self.locale.as_ref().map_or(DEFAULT_LOCALE, |l| &l.value)
+    }
+}
+
+/// RFC 1123: labels of letters, digits and hyphens, not starting or ending with
+/// a hyphen, at most 63 characters each.
+fn validate_hostname(path: &str, hostname: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &hostname.value;
+    let label_ok = |l: &str| {
+        !l.is_empty()
+            && l.len() <= 63
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    if !value.is_empty() && value.len() <= 253 && value.split('.').all(label_ok) {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(hostname),
+        field: "system.hostname".to_owned(),
+        problem: "not a valid hostname".to_owned(),
+        expected: "dot-separated labels of letters, digits and hyphens (RFC 1123)".to_owned(),
+        found: format!("{value:?}"),
+        remedy: "a label may not be empty, start or end with a hyphen, or exceed 63 characters"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A relative path under the zoneinfo database, e.g. `Europe/Berlin`. Whether it
+/// exists is decided at build time against the real database; here we only
+/// reject shapes that cannot be a zone name.
+fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &timezone.value;
+    let ok = !value.is_empty()
+        && !value.starts_with('/')
+        && !value.contains("..")
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '+'));
+    if ok {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(timezone),
+        field: "system.timezone".to_owned(),
+        problem: "not a usable timezone name".to_owned(),
+        expected: "an IANA zone such as Europe/Berlin or UTC".to_owned(),
+        found: format!("{value:?}"),
+        remedy: "give the zone name, not a path: no leading slash and no `..`".to_owned(),
+    }
+    .at())
+}
+
+/// An X keyboard layout code: lowercase letters, optionally comma-separated.
+fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &keyboard.value;
+    let ok = !value.is_empty()
+        && value
+            .split(',')
+            .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_lowercase()));
+    if ok {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(keyboard),
+        field: "system.keyboard".to_owned(),
+        problem: "not a keyboard layout code".to_owned(),
+        expected: "a lowercase layout code such as de, or a comma-separated list such as de,us"
+            .to_owned(),
+        found: format!("{value:?}"),
+        remedy: "the variant belongs in its own field, not appended to the layout".to_owned(),
+    }
+    .at())
+}
+
+/// `language_TERRITORY.CODESET`, and the codeset must be UTF-8: a system that
+/// is not UTF-8 in 2026 is a bug waiting to be filed.
+fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &locale.value;
+    let Some((lang, codeset)) = value.split_once('.') else {
+        return Err(invalid_locale(
+            path,
+            locale,
+            "missing the codeset",
+            "a codeset is required, and it must be UTF-8",
+        ));
+    };
+    if !codeset.eq_ignore_ascii_case("UTF-8") {
+        return Err(invalid_locale(
+            path,
+            locale,
+            "codeset is not UTF-8",
+            "only UTF-8 is supported; a non-UTF-8 system is a defect report waiting to happen",
+        ));
+    }
+    let lang_ok = !lang.is_empty()
+        && lang
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '@');
+    if !lang_ok {
+        return Err(invalid_locale(
+            path,
+            locale,
+            "not a language and territory",
+            "write it as language_TERRITORY, such as de_DE",
+        ));
+    }
+    Ok(())
+}
+
+fn invalid_locale(
+    path: &str,
+    locale: &Spanned<String>,
+    problem: &str,
+    remedy: &str,
+) -> ConfigError {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(locale),
+        field: "system.locale".to_owned(),
+        problem: problem.to_owned(),
+        expected: "language_TERRITORY.UTF-8, such as de_DE.UTF-8, or C.UTF-8".to_owned(),
+        found: format!("{:?}", locale.value),
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}

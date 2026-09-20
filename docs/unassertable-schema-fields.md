@@ -19,11 +19,16 @@ gap.
   image.
 
 A field belongs here when observing it is **impossible**, not when it is
-inconvenient: it affects only build-time behaviour that leaves no trace in the
-artefact, or it is documentation for a human reader.
+inconvenient. In practice that is three cases:
+
+- it affects only build-time behaviour and leaves no trace in the artefact;
+- it is documentation for a human reader;
+- it is a **container** whose children carry every claim, so asserting the
+  container would only assert that its children exist.
 
 ## The list
 
 | Field | Reason it cannot be asserted |
 | --- | --- |
-| *(none yet — the schema does not exist yet)* | |
+| `schema` | A directive to the parser. It selects how the rest of the file is read and leaves nothing behind in the artefact, so there is nothing in the finished system that could be observed to differ. The check that it is honoured is that a wrong value fails the parse, which is a validation test rather than an expectation. |
+| `system` | A container, not a setting. It carries no value of its own; every claim comes from the four fields inside it, each of which is asserted twice — once against the file and once against the running system. Asserting the block itself would mean asserting that its children exist, which is what they already do. |

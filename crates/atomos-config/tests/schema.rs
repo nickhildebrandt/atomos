@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Parsing and validation, including every way a file can be wrong.
+//!
+//! §7 makes bad input mandatory rather than optional: missing fields, wrong
+//! types, contradictory settings and boundary values. A validator is only as
+//! good as the cases it rejects.
+
+use atomos_config::{ConfigError, parse};
+use indoc::indoc;
+
+/// Every test file needs these two lines, and repeating them obscures the case
+/// under test.
+fn with_preamble(body: &str) -> String {
+    format!("schema: 2\nname: test_build\n{body}")
+}
+
+fn expect_invalid(body: &str) -> atomos_config::error::Invalid {
+    let source = with_preamble(body);
+    match parse("test.yaml", &source) {
+        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(other) => panic!("expected a validation error, got: {other}"),
+        Ok(_) => panic!("expected {body:?} to be rejected, but it parsed"),
+    }
+}
+
+#[test]
+fn minimal_file_is_valid() {
+    let config = parse("test.yaml", "schema: 2\nname: minimal\n").expect("should parse");
+    assert_eq!(config.name.value, "minimal");
+    assert!(config.system.is_none());
+}
+
+#[test]
+fn the_worked_example_parses() {
+    // The example in the repository is documentation; if it stops parsing, the
+    // documentation is wrong and CI should say so.
+    let source = include_str!("../../../examples/office-gateway.atomos.yaml");
+    let config = parse("examples/office-gateway.atomos.yaml", source).expect("example must parse");
+    assert_eq!(config.name.value, "office_gateway");
+    let system = config.system.expect("the example declares a system block");
+    assert_eq!(system.hostname.as_ref().expect("hostname").value, "gw01");
+    assert_eq!(system.timezone_or_default(), "Europe/Berlin");
+    assert_eq!(system.keyboard_or_default(), "de");
+    assert_eq!(system.locale_or_default(), "de_DE.UTF-8");
+}
+
+// --- schema version ----------------------------------------------------
+
+#[test]
+fn schema_version_one_is_rejected_with_a_useful_message() {
+    let source = "schema: 1\nname: old\n";
+    let ConfigError::Invalid(invalid) = parse("test.yaml", source).expect_err("v1 is not accepted")
+    else {
+        panic!("expected a validation error");
+    };
+    assert_eq!(invalid.field, "schema");
+    assert_eq!(invalid.found, "1");
+    assert!(
+        invalid.remedy.contains("clean break"),
+        "a v1 file should be told plainly that there is no conversion: {}",
+        invalid.remedy
+    );
+}
+
+#[test]
+fn a_future_schema_version_says_to_upgrade() {
+    let source = "schema: 99\nname: future\n";
+    let ConfigError::Invalid(invalid) = parse("test.yaml", source).expect_err("rejected") else {
+        panic!("expected a validation error");
+    };
+    assert!(invalid.remedy.contains("upgrade"), "{}", invalid.remedy);
+}
+
+// --- missing and unknown fields ---------------------------------------
+
+#[test]
+fn a_missing_required_field_is_a_parse_error() {
+    let err = parse("test.yaml", "schema: 2\n").expect_err("name is required");
+    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+}
+
+#[test]
+fn an_unknown_top_level_field_is_rejected() {
+    let source = with_preamble("colour: blue\n");
+    let err = parse("test.yaml", &source).expect_err("unknown fields are rejected");
+    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+}
+
+#[test]
+fn an_unknown_field_inside_a_block_is_rejected() {
+    let source = with_preamble(indoc! {"
+        system:
+          hostname: gw01
+          timezon: Europe/Berlin
+    "});
+    let err = parse("test.yaml", &source).expect_err("a typo must not be ignored");
+    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+}
+
+#[test]
+fn a_wrong_type_is_a_parse_error() {
+    let err = parse("test.yaml", "schema: two\nname: x\n").expect_err("schema must be a number");
+    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+}
+
+// --- the build name ----------------------------------------------------
+
+#[test]
+fn build_names_that_cannot_work_are_rejected() {
+    for (name, why) in [
+        ("", "empty"),
+        ("Office Gateway", "spaces and uppercase"),
+        ("office-gateway", "hyphen"),
+        ("\u{c4}", "non-ascii"), // written escaped: the source stays ASCII (§1)
+        ("a.b", "dot"),
+    ] {
+        let source = format!("schema: 2\nname: {name:?}\n");
+        let err = parse("test.yaml", &source);
+        assert!(err.is_err(), "{name:?} should be rejected ({why})");
+    }
+}
+
+#[test]
+fn a_build_name_at_the_length_limit_is_accepted_and_one_over_is_not() {
+    let at_limit = "a".repeat(64);
+    parse("t.yaml", &format!("schema: 2\nname: {at_limit}\n")).expect("64 is allowed");
+    let over = "a".repeat(65);
+    parse("t.yaml", &format!("schema: 2\nname: {over}\n")).expect_err("65 is not");
+}
+
+// --- hostname ----------------------------------------------------------
+
+#[test]
+fn hostnames_that_violate_rfc_1123_are_rejected() {
+    for bad in ["-gw", "gw-", "gw_01", "gw..01", "", &"a".repeat(64)] {
+        let invalid = expect_invalid(&format!("system:\n  hostname: {bad:?}\n"));
+        assert_eq!(invalid.field, "system.hostname", "for {bad:?}");
+    }
+}
+
+#[test]
+fn a_dotted_hostname_is_accepted() {
+    let source = with_preamble("system:\n  hostname: gw01.office.example.com\n");
+    parse("test.yaml", &source).expect("a fully qualified name is a hostname too");
+}
+
+// --- timezone ----------------------------------------------------------
+
+#[test]
+fn timezone_paths_and_traversal_are_rejected() {
+    for bad in ["/etc/localtime", "../../etc/passwd", "Europe/Berlin/..", ""] {
+        let invalid = expect_invalid(&format!("system:\n  timezone: {bad:?}\n"));
+        assert_eq!(invalid.field, "system.timezone", "for {bad:?}");
+    }
+}
+
+// --- keyboard ----------------------------------------------------------
+
+#[test]
+fn keyboard_layouts_must_be_layout_codes() {
+    for bad in ["DE", "de,", "", "de nodeadkeys"] {
+        let invalid = expect_invalid(&format!("system:\n  keyboard: {bad:?}\n"));
+        assert_eq!(invalid.field, "system.keyboard", "for {bad:?}");
+    }
+}
+
+#[test]
+fn a_comma_separated_layout_list_is_accepted() {
+    let source = with_preamble("system:\n  keyboard: de,us\n");
+    parse("test.yaml", &source).expect("more than one layout is legitimate");
+}
+
+// --- locale ------------------------------------------------------------
+
+#[test]
+fn a_locale_without_a_codeset_is_rejected() {
+    let invalid = expect_invalid("system:\n  locale: de_DE\n");
+    assert_eq!(invalid.field, "system.locale");
+    assert!(invalid.problem.contains("codeset"), "{}", invalid.problem);
+}
+
+#[test]
+fn a_non_utf8_locale_is_rejected() {
+    let invalid = expect_invalid("system:\n  locale: de_DE.ISO-8859-1\n");
+    assert!(invalid.problem.contains("UTF-8"), "{}", invalid.problem);
+}
+
+#[test]
+fn utf8_is_accepted_in_either_case() {
+    for good in ["de_DE.UTF-8", "de_DE.utf-8", "C.UTF-8"] {
+        let source = with_preamble(&format!("system:\n  locale: {good}\n"));
+        parse("test.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+    }
+}
+
+// --- error quality -----------------------------------------------------
+
+#[test]
+fn a_validation_error_names_the_line_it_came_from() {
+    // §6: the location is carried, not reconstructed. The bad value sits on
+    // line 4, and that is what the reader must be pointed at.
+    let source = indoc! {"
+        schema: 2
+        name: test_build
+        system:
+          hostname: -nope
+    "};
+    let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("rejected") else {
+        panic!("expected a validation error");
+    };
+    assert_eq!(invalid.location.line, 4, "wrong line in: {invalid}");
+    assert_eq!(invalid.path, "gw.yaml");
+}
+
+#[test]
+fn a_validation_error_says_what_to_do() {
+    let invalid = expect_invalid("system:\n  locale: de_DE\n");
+    let rendered = invalid.to_string();
+    for part in ["expected:", "found:", "language_TERRITORY"] {
+        assert!(rendered.contains(part), "{part} missing from:\n{rendered}");
+    }
+}
+
+#[test]
+fn a_parse_error_names_the_file() {
+    let err = parse("somewhere/gw.yaml", "schema: 2\n").expect_err("rejected");
+    assert!(err.to_string().contains("somewhere/gw.yaml"), "{err}");
+}

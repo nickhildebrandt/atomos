@@ -447,7 +447,7 @@ check_expectation_coverage() {
     # when a new field is simply never checked, which is exactly why this is a
     # build failure rather than a warning.
     local schema="$REPO_ROOT/crates/atomos-config/src/schema"
-    local derivation="$REPO_ROOT/crates/atomos-engine/src/expectations"
+    local derivation="$REPO_ROOT/crates/atomos-config/src/expectations"
     local exempt="$REPO_ROOT/docs/unassertable-schema-fields.md"
 
     [ -d "$schema" ] || { note "no schema yet"; return; }
@@ -464,23 +464,15 @@ import os, re, sys
 
 schema_dir, derivation_dir, exempt_file = sys.argv[1], sys.argv[2], sys.argv[3]
 
-def read_all(d):
-    out = []
-    for dirpath, _, names in os.walk(d):
-        for n in names:
-            if n.endswith(".rs"):
-                try:
-                    out.append(open(os.path.join(dirpath, n), encoding="utf-8").read())
-                except (OSError, UnicodeDecodeError):
-                    pass
-    return "\n".join(out)
-
-# Schema fields: named struct fields, plus any serde rename that replaces them.
-FIELD = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*[^=]", re.M)
+# A field is covered when the derivation names its *path* in a string literal:
+# "system.hostname", "name". That is the same string §6 requires an expectation
+# to carry so a failure can point at the declaration, so the check binds to
+# something the code has to get right anyway -- rather than to the field name
+# appearing anywhere, which a `use` path or a comment would satisfy.
+FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*[^=]")
 RENAME = re.compile(r'#\[serde\([^)]*rename\s*=\s*"([^"]+)"')
+LITERAL = re.compile(r'"([^"\\]*)"')
 
-# A field is one unit even when serde renames it: the Rust name and the
-# schema name are two spellings of the same thing, and covering either counts.
 fields = set()
 for dirpath, _, names in os.walk(schema_dir):
     for n in names:
@@ -490,8 +482,6 @@ for dirpath, _, names in os.walk(schema_dir):
             text = open(os.path.join(dirpath, n), encoding="utf-8").read()
         except (OSError, UnicodeDecodeError):
             continue
-        # Only inside struct bodies; enum variants and fn signatures are not
-        # schema fields.
         for body in re.findall(r"struct\s+\w+\s*\{(.*?)\n\}", text, re.S):
             pending = None
             for line in body.splitlines():
@@ -501,25 +491,33 @@ for dirpath, _, names in os.walk(schema_dir):
                     continue
                 m = FIELD.match(line)
                 if m:
-                    names_for_field = (m.group(1),) if pending is None else (m.group(1), pending)
-                    fields.add(names_for_field)
+                    fields.add((m.group(1),) if pending is None else (m.group(1), pending))
                     pending = None
 
-derivation = read_all(derivation_dir)
+claimed = set()
+for dirpath, _, names in os.walk(derivation_dir):
+    for n in names:
+        if not n.endswith(".rs"):
+            continue
+        try:
+            text = open(os.path.join(dirpath, n), encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for lit in LITERAL.findall(text):
+            if lit and re.fullmatch(r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*", lit):
+                claimed.add(lit.rsplit(".", 1)[-1])
+
 try:
     exempt = open(exempt_file, encoding="utf-8").read()
 except OSError:
     exempt = ""
 
 for spellings in sorted(fields):
-    covered = False
-    for f in spellings:
-        word = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(f) + r"(?![A-Za-z0-9_])")
-        if word.search(derivation) or word.search(exempt):
-            covered = True
-            break
-    if not covered:
-        print(spellings[-1])
+    if any(f in claimed for f in spellings):
+        continue
+    if any(re.search(r"`" + re.escape(f) + r"`", exempt) for f in spellings):
+        continue
+    print(spellings[-1])
 PYEOF
 )"
 

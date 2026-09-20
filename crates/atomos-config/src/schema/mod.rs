@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The configuration schema.
+//!
+//! One file describes one system. `schema: 2` is the only version, and there is
+//! no migration path from v1 — v1 is not a compatibility target in any respect.
+//!
+//! Every type here rejects unknown fields. A misspelled key is a mistake the
+//! reader wants to hear about immediately, not a setting silently ignored.
+
+mod system;
+
+pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use crate::error::{ConfigError, Location};
+
+/// The only schema version this build understands.
+pub const SCHEMA_VERSION: u32 = 2;
+
+/// A complete system description.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    /// Schema version. Must be [`SCHEMA_VERSION`].
+    pub schema: Spanned<u32>,
+
+    /// Identifies the build. Mixed into the cache chain, so renaming it forks a
+    /// fresh chain rather than invalidating the old one.
+    pub name: Spanned<String>,
+
+    /// Free text for a human reader.
+    #[serde(default)]
+    pub description: Option<String>,
+
+    /// Hostname, timezone, keyboard and locale.
+    #[serde(default)]
+    pub system: Option<System>,
+}
+
+impl Config {
+    /// Check that the configuration describes a system that could exist.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first [`ConfigError::Invalid`] found, naming the field, the
+    /// line and column, and what to do about it.
+    pub fn validate(&self, path: &str) -> Result<(), ConfigError> {
+        if self.schema.value != SCHEMA_VERSION {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(&self.schema),
+                field: "schema".to_owned(),
+                problem: "unsupported schema version".to_owned(),
+                expected: SCHEMA_VERSION.to_string(),
+                found: self.schema.value.to_string(),
+                remedy: if self.schema.value < SCHEMA_VERSION {
+                    "this is a v1 file; schema 2 is a clean break and v1 files are not converted"
+                        .to_owned()
+                } else {
+                    "this file was written for a newer atomos; upgrade the tool".to_owned()
+                },
+            }
+            .at());
+        }
+
+        validate_name(path, &self.name)?;
+
+        if let Some(system) = &self.system {
+            system.validate(path)?;
+        }
+
+        Ok(())
+    }
+}
+
+/// The build name reaches `os-release` and the cache chain, so it is restricted
+/// to what both can carry without quoting.
+fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &name.value;
+    let ok = !value.is_empty()
+        && value.len() <= 64
+        && value
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if ok {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(name),
+        field: "name".to_owned(),
+        problem: "not a usable build name".to_owned(),
+        expected: "1 to 64 characters of a-z, 0-9 and underscore".to_owned(),
+        found: if value.is_empty() {
+            "an empty string".to_owned()
+        } else {
+            format!("{value:?}")
+        },
+        remedy: "the name reaches os-release and the cache chain, so it cannot contain spaces, \
+                 uppercase or punctuation"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// Where a spanned value was written.
+pub(crate) fn at<T>(spanned: &Spanned<T>) -> Location {
+    Location {
+        line: spanned.defined.line(),
+        column: spanned.defined.column(),
+    }
+}

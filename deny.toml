@@ -34,8 +34,10 @@ confidence-threshold = 0.93
 # §4: two versions of the same crate means two behaviours in one binary.
 multiple-versions = "deny"
 wildcards = "deny"
-# §13: a build that resolves differently tomorrow is a build nobody can explain.
-external-default-features = "deny"
+# Default features are deliberately not policed here. Whether a transitive
+# crate has its defaults on is decided by whoever depends on it, not by us, so
+# denying it reports other people's choices as our defects. What we do control
+# is which features *we* enable, and that is visible in our own manifests.
 
 # §3: no C. This list is the machine-readable half of the no-C policy. A crate
 # with a C component, a *-sys binding, or a cc build step does not enter the

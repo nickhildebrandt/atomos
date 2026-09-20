@@ -1,0 +1,177 @@
+# The configuration schema
+
+One file describes one system. `schema: 2` is the only version; there is no
+migration path from v1 and none is wanted.
+
+## The guiding principle
+
+> **One must be able to see at a glance what is being built.**
+
+Everything below follows from it, and each rule exists because its absence
+makes a file harder to read rather than because it is tidier.
+
+| Rule | Why |
+| --- | --- |
+| **Flat where possible** | Nesting only where it reflects a real belonging. A pool owns its subvolumes; a hostname belongs to nobody |
+| **One spelling per thing** | No convenience variants. A field that accepts both a string and a list is two syntaxes to learn and two code paths to test |
+| **Sensible defaults** | What is almost always the same does not appear in the file. A short file is a readable file |
+| **`snake_case` everywhere** | Keys, enum values, file names. One convention, no thinking required |
+| **No free-form blobs** | No `extra_config`, no raw config-file passthrough. Anything expressible must have a field, or it is a gap to be closed rather than papered over |
+| **Declarative, not procedural** | The file says what the system *is*. There is no step list and no ordering for the user to get wrong |
+
+## Reachability has exactly one expression
+
+This is the most important single rule in the schema, so it is stated on its
+own:
+
+```yaml
+reachable_from: [private]
+```
+
+A service is reachable from the networks it names, through the reverse proxy,
+and **from nowhere else**. Omit the field and it is reachable from nothing.
+There is no port field, no "expose" flag, and no shorthand for "everywhere".
+
+Opening something therefore always names a network, and the default is closed.
+Because there is only one way to say it, there is no second way to say it by
+accident — which is how ports get left open.
+
+## Blocks
+
+| Block | Shape | What it says |
+| --- | --- | --- |
+| `schema` | `2` | Version. Anything else is a clear error, including `1` |
+| `name` | string | Identifies the build. Mixed into the cache chain, so renaming forks a fresh one |
+| `description` | string | For a human reader |
+| `system` | map | `hostname`, `timezone`, `keyboard`, `locale` |
+| `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
+| `files` | list | `from`, `to`, `mode`, `owner`, `group` |
+| `users` | list | `name`, `groups`, `ssh_keys`, `shell` |
+| `storage` | map | `pools`, each with `disks`, `enforce_integrity`, `encrypted`, `subvolumes` |
+| `networks` | list | `name`, `role`, and the fields that role implies |
+| `firewall` | list | Directed pairs: `from`, `to`, `allow` |
+| `domains` | list | `name`, `challenge`, and the DynDNS fields |
+| `postgres` | map | `version`, `databases` |
+| `web_apps` | list | `name`, `framework`, `source`, `domain`, `reachable_from` |
+| `containers` | list | `name`, `image`, `pod`, `reachable_from` |
+| `tests` | list | User-declared test modules, per step or global |
+| `target` | `installation` \| `network_boot` | Decides first-boot behaviour |
+| `output` | list | `uki`, `live_installer`, or both. Last in the file |
+
+Every block is optional except `schema` and `name`. A file with only those two
+builds a minimal, hardened Debian system that boots to a console.
+
+## Why the output block sits last
+
+It is the last thing you want to know when reading a file: first what the system
+*is*, then what artefact to produce from it. Putting it first would mean
+scrolling past packaging detail to reach the substance.
+
+## The shape it is growing towards
+
+A router with two networks, a web application and a database. If it cannot be
+understood in one pass, the schema is wrong and the schema is what changes.
+
+```yaml
+schema: 2
+name: office_gateway
+description: Gateway and app host for the Berlin office
+
+system:
+  hostname: gw01
+  timezone: Europe/Berlin
+  keyboard: de
+  locale: de_DE.UTF-8
+
+packages:
+  - vim
+  - tcpdump
+
+users:
+  - name: nick
+    groups: [sudo]
+    ssh_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@workstation
+
+storage:
+  pools:
+    - name: system
+      disks: 2
+      enforce_integrity: true
+      subvolumes:
+        - name: postgres
+          mount: /var/lib/postgresql
+        - name: srv
+          mount: /srv
+
+networks:
+  - name: external
+    role: participant
+    address: pppoe
+
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+
+firewall:
+  - from: private
+    to: external
+    allow: all
+
+domains:
+  - name: app.example.com
+    challenge: dns
+    dyndns: true
+
+postgres:
+  version: 17
+  databases:
+    - name: dashboard
+      owner: dashboard
+
+web_apps:
+  - name: dashboard
+    framework: sveltekit
+    source: ./dashboard
+    domain: app.example.com
+    reachable_from: [private]
+    database: dashboard
+
+tests:
+  - module: http_status
+    with:
+      url: https://app.example.com/healthz
+      expect: 200
+
+target: installation
+
+output:
+  - uki
+```
+
+[`examples/office-gateway.atomos.yaml`](../../examples/office-gateway.atomos.yaml)
+holds the part of this that is implemented today, and a test asserts it parses.
+It grows as the schema does, so the example and the code cannot drift.
+
+## Every field is a claim
+
+A declaration is not only an instruction to the builder. It is a claim about the
+finished system, and the builder derives checks from it automatically —
+including the negative ones. `reachable_from: [private]` produces an expectation
+that the service answers from `private`, and one for every other declared
+network that it does **not** answer there.
+
+A field that produces no such check is either an oversight or genuinely
+unobservable, and the second case has to be argued in
+[`docs/unassertable-schema-fields.md`](../unassertable-schema-fields.md). CI
+fails on anything in neither place. See section 23 of
+[the master prompt](../planning/master-prompt.md).
+
+## Errors
+
+Every error names the file, the line and the column, and says what was expected
+against what was found. That provenance is carried from the parser through
+validation and planning to the module that consumes the value; a layer that
+drops it is a defect (§6).

@@ -6,6 +6,45 @@
 //! reaches forward into execution (CONTRIBUTING.md §5). Every error it produces
 //! carries the file, line and column it came from, and that provenance survives
 //! every layer above (§6).
+//!
+//! It also derives the [expectations] a configuration implies:
+//! every declaration is a claim about the finished system, and the claim lives
+//! next to the field that makes it so that neither can be changed without the
+//! other being noticed (§7, master prompt section 23).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+pub mod error;
+pub mod expectations;
+pub mod schema;
+
+pub use error::{ConfigError, Location};
+pub use schema::Config;
+
+/// Parse and validate a configuration from YAML source.
+///
+/// `path` is used only for error messages; it is not opened. Pass the path the
+/// source came from so that a failure names a file the reader can go and look
+/// at.
+///
+/// # Errors
+///
+/// Returns a [`ConfigError`] when the YAML cannot be parsed into the schema, or
+/// when the resulting configuration is not valid. Either way the error names a
+/// line and column.
+pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
+    let config: Config = serde_saphyr::from_str(source).map_err(|e| {
+        let location = e.location().map(|l| Location {
+            line: l.line(),
+            column: l.column(),
+        });
+        ConfigError::Parse {
+            path: path.to_owned(),
+            location,
+            message: e.to_string(),
+        }
+    })?;
+    config.validate(path)?;
+    Ok(config)
+}
