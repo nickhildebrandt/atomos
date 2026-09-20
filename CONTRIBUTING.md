@@ -273,10 +273,45 @@ is documented in the module's own `Tests()` source with the reason.
   seconds; `apt-get` and `mksquashfs` legitimately run for minutes. A test
   without a category gets the strictest one.
 
+### Expectations derived from the configuration
+
+Every declaration in a configuration file is a claim about the finished system,
+and every claim must be checkable. The builder derives a machine-readable
+**expectation set** from the parsed model, and those expectations are checked at
+three levels: purely, from the model, inside every `cargo test`; offline against
+the built artefact; and against the image booted in QEMU, exercised from each
+declared network including the ones that must be denied.
+
+Three rules govern this and none of them is optional:
+
+- **Negative expectations are derived as systematically as positive ones.** A
+  rule that is only ever tested from the side that should succeed is not tested.
+  "Reachable from `private`" also means *not* reachable from `guest`, from
+  `external`, and not listening anywhere outside the proxy.
+- **Completeness is enforced.** Every schema field either produces at least one
+  derived expectation, or is listed in
+  [`docs/unassertable-schema-fields.md`](docs/unassertable-schema-fields.md)
+  with a stated reason. A field in neither place fails the build. Without this,
+  derivation rots the first time the schema grows — invisibly, because nothing
+  breaks when a new field is simply never checked.
+- **The expectation set is deterministic** (§13) and is **embedded in the
+  image**, so `atomos test <image>` works on an image this machine did not
+  build.
+
+A user may declare their own test modules in the configuration, bound either to
+a named build step or to the fully booted system. They are written against the
+same trait as any other module and **can fail the build**. A test that cannot
+fail the build is decoration.
+
+Full specification: section 23 of
+[the master prompt](docs/planning/master-prompt.md).
+
 **Enforcement:** coverage thresholds in CI, with the core paths at 100 %.
 The `contract` stage fails when a module declares a port, user, or file without
-at least one L3 or L4 assertion. The `qemu` stage runs the L3 and L4 tests
-themselves, and the `fuzz` stage fails a target that has no committed corpus.
+at least one L3 or L4 assertion, and when a schema field has neither a derived
+expectation nor an entry in the unassertable list. The `qemu` stage runs the L3
+and L4 tests themselves, and the `fuzz` stage fails a target that has no
+committed corpus.
 
 ## §8 Documentation
 

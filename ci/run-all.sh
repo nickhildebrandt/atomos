@@ -440,6 +440,97 @@ for path in sys.argv[1:]:
     done <<<"$violations"
 }
 
+check_expectation_coverage() {
+    # CONTRIBUTING.md §7 / master prompt section 23: every schema field either
+    # produces at least one derived expectation, or is listed as unassertable
+    # with a reason. A field in neither place is a silent gap -- nothing breaks
+    # when a new field is simply never checked, which is exactly why this is a
+    # build failure rather than a warning.
+    local schema="$REPO_ROOT/crates/atomos-config/src/schema"
+    local derivation="$REPO_ROOT/crates/atomos-engine/src/expectations"
+    local exempt="$REPO_ROOT/docs/unassertable-schema-fields.md"
+
+    [ -d "$schema" ] || { note "no schema yet"; return; }
+
+    if [ ! -d "$derivation" ]; then
+        fail "the schema exists but $(rel "$derivation") does not (§7)"
+        action "expectation derivation is not optional; it is where the schema becomes checkable"
+        return
+    fi
+
+    local uncovered
+    uncovered="$(python3 - "$schema" "$derivation" "$exempt" <<'PYEOF'
+import os, re, sys
+
+schema_dir, derivation_dir, exempt_file = sys.argv[1], sys.argv[2], sys.argv[3]
+
+def read_all(d):
+    out = []
+    for dirpath, _, names in os.walk(d):
+        for n in names:
+            if n.endswith(".rs"):
+                try:
+                    out.append(open(os.path.join(dirpath, n), encoding="utf-8").read())
+                except (OSError, UnicodeDecodeError):
+                    pass
+    return "\n".join(out)
+
+# Schema fields: named struct fields, plus any serde rename that replaces them.
+FIELD = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*[^=]", re.M)
+RENAME = re.compile(r'#\[serde\([^)]*rename\s*=\s*"([^"]+)"')
+
+# A field is one unit even when serde renames it: the Rust name and the
+# schema name are two spellings of the same thing, and covering either counts.
+fields = set()
+for dirpath, _, names in os.walk(schema_dir):
+    for n in names:
+        if not n.endswith(".rs"):
+            continue
+        try:
+            text = open(os.path.join(dirpath, n), encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        # Only inside struct bodies; enum variants and fn signatures are not
+        # schema fields.
+        for body in re.findall(r"struct\s+\w+\s*\{(.*?)\n\}", text, re.S):
+            pending = None
+            for line in body.splitlines():
+                r = RENAME.search(line)
+                if r:
+                    pending = r.group(1)
+                    continue
+                m = FIELD.match(line)
+                if m:
+                    names_for_field = (m.group(1),) if pending is None else (m.group(1), pending)
+                    fields.add(names_for_field)
+                    pending = None
+
+derivation = read_all(derivation_dir)
+try:
+    exempt = open(exempt_file, encoding="utf-8").read()
+except OSError:
+    exempt = ""
+
+for spellings in sorted(fields):
+    covered = False
+    for f in spellings:
+        word = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(f) + r"(?![A-Za-z0-9_])")
+        if word.search(derivation) or word.search(exempt):
+            covered = True
+            break
+    if not covered:
+        print(spellings[-1])
+PYEOF
+)"
+
+    [ -z "$uncovered" ] && return
+    while IFS= read -r field; do
+        [ -z "$field" ] && continue
+        fail "schema field \"$field\" has no derived expectation and is not listed as unassertable (§7)"
+        action "derive an expectation for it, including the negative cases, or add it to docs/unassertable-schema-fields.md with a reason"
+    done <<<"$uncovered"
+}
+
 stage_contract() {
     check_language
     check_toolchain
@@ -452,6 +543,7 @@ stage_contract() {
     check_test_levels
     check_hardening
     check_argon2_floor
+    check_expectation_coverage
 }
 
 # ---------------------------------------------------------------------------

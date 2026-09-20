@@ -1383,6 +1383,14 @@ In the harness from the start. They check what v1 could not:
 - an update swaps the UKI without losing the settings YAML,
 - the rollback from section 19 triggers.
 
+### Derived expectations
+
+Beyond the module-level assertions above, every declaration in the
+configuration produces its own checks automatically. That machinery is
+section 23, and it is the larger half of the testing story: module tests prove a
+module works, derived expectations prove *this* system is what its configuration
+said it would be.
+
 ### What does not exist without a test
 
 - No module without tests through CI.
@@ -1432,6 +1440,98 @@ of text.
 
 This module is the difference between a security claim and a verifiable security
 claim. For a system intended for company networks, that is not an extra.
+
+## 23. Tests derived from the configuration
+
+### The principle
+
+The configuration file is not only an instruction to the builder. **Every
+declaration in it is a claim about the finished system, and every claim must be
+checkable.** The build derives those checks automatically from the
+configuration; the user may add more of their own.
+
+### Automatic derivation
+
+While the model is built from the YAML, the builder also produces a
+**machine-readable expectation set**: the properties the finished image must
+exhibit, derived from what the user declared.
+
+To fix the idea: a declaration that an application is reachable only from one
+network yields at least three derived expectations — reachable from the named
+network, **not** reachable from every other declared network, and no listening
+socket exposed beyond the proxy. The negative cases matter more than the
+positive ones and are derived just as systematically. A rule that is only ever
+tested from the side that should succeed is not tested at all.
+
+Derivation covers the whole schema, not a favoured corner of it: networking,
+firewall rules, proxy and domain routing, certificates, storage layout, services
+and their units, users, boot configuration.
+
+**Completeness is enforced, not hoped for.** Every field in the schema either
+produces at least one derived expectation, or appears in an explicit, reviewed
+list of fields that cannot be asserted, each with a stated reason. The
+`contract` stage fails the build when a new schema field appears in neither
+place. Without that rule, derivation rots the moment the schema grows — and it
+rots invisibly, because nothing breaks when a new field is simply never checked.
+
+The expectation set is **deterministic**: the same configuration yields a
+byte-identical expectation set (§13).
+
+### Three levels at which expectations are checked
+
+1. **Pure, without an image.** Expectations are derived from the parsed model by
+   a pure function, so the derivation itself is unit-testable and runs in
+   milliseconds inside every `cargo test`. Contradictory configurations are
+   caught here, before anything is built.
+2. **Against the built artefact, offline.** The image is inspected without
+   booting it: the generated nftables ruleset, unit and Quadlet files, proxy
+   configuration, certificates, partition layout, file ownership and modes.
+3. **Against the running system.** The image is booted in QEMU with the declared
+   networks simulated, and the expectations are exercised from outside — from
+   each declared network in turn, including the ones that are supposed to be
+   denied. This shares one harness with the security scan of section 22; the
+   scan is simply the subset of expectations that holds for every image
+   regardless of configuration.
+
+### Runnable on any image, not only during a build
+
+`atomos test <image>` is a first-class CLI command. It takes any built image and
+runs the full expectation set against it: offline inspection first, then the
+booted checks.
+
+It must work on an image the current machine did not build. Therefore **the
+expectation set is embedded in the image** as part of the OS metadata.
+
+`atomos build --test` is the same machinery run immediately after a build. A
+failing expectation fails the build.
+
+Failures use the §6 error format: which expectation, which declaration in the
+configuration it came from, what was observed, and what to do about it.
+
+### User-defined test modules
+
+The user can declare **their own test modules** in the configuration; they run in
+the same execution as the derived ones. There are two attachment points:
+
+| Attachment | When it runs |
+| --- | --- |
+| Per step | Bound to a named build step or module, as soon as that step's result exists |
+| Global, at the end | Against the fully built and booted system, after all derived expectations have passed |
+
+A user test module is written against the same trait as any other module, gets
+the same context, reports failures in the §6 error format, and **can fail the
+build**. A test that cannot fail the build is decoration.
+
+Declared test modules obey the ordinary schema rules: unknown fields are
+rejected, and a declared module that does not exist is an error at parse time,
+not at run time.
+
+### Why this is not optional
+
+Everything written in the configuration is a promise the system makes about
+itself. If those promises are only carried out and never verified, the first
+silent regression stays invisible until someone exploits it. Derivation keeps
+the promise and the proof in the same place: the configuration.
 
 ---
 
