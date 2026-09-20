@@ -1,0 +1,68 @@
+# cargo-deny configuration. This file is where CONTRIBUTING.md §3 (no C) and
+# §11 (Apache 2.0, compatible dependencies) stop being prose.
+
+[graph]
+targets = [
+    "x86_64-unknown-linux-musl",
+    "x86_64-unknown-linux-gnu",
+]
+all-features = true
+
+[advisories]
+# §10: known vulnerabilities fail the pipeline. An exception is an entry here
+# with a justification, not a lowered severity.
+yanked = "deny"
+ignore = []
+
+[licenses]
+# §11: Apache 2.0 for everything we write, and nothing incompatible pulled in.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.93
+# Copyleft is not allowed in: the anti-tivoization reasoning in §11 applies to
+# anything linked into a signed, sealed image.
+
+[bans]
+# §4: two versions of the same crate means two behaviours in one binary.
+multiple-versions = "deny"
+wildcards = "deny"
+# §13: a build that resolves differently tomorrow is a build nobody can explain.
+external-default-features = "deny"
+
+# §3: no C. This list is the machine-readable half of the no-C policy. A crate
+# with a C component, a *-sys binding, or a cc build step does not enter the
+# dependency graph at any depth.
+#
+# The entries below are the common offenders, named so that the failure says
+# which rule was broken instead of "dependency not allowed". Anything else with
+# a C core is equally forbidden; when one appears, add it here with the reason.
+deny = [
+    { crate = "cc", reason = "a C build step; §3 forbids compiling C in this workspace" },
+    { crate = "cmake", reason = "drives a C/C++ build; §3" },
+    { crate = "bindgen", reason = "exists to bind to C; §3" },
+    { crate = "pkg-config", reason = "locates C libraries to link against; §3" },
+    { crate = "openssl-sys", reason = "C TLS; §3 — use a pure-Rust TLS stack" },
+    { crate = "libz-sys", reason = "C zlib; §3" },
+    { crate = "zstd-sys", reason = "C zstd; §3 — see the zstd trait, D-09" },
+    { crate = "bzip2-sys", reason = "C bzip2; §3" },
+    { crate = "lzma-sys", reason = "C xz; §3" },
+    { crate = "libsqlite3-sys", reason = "C SQLite; §3" },
+    { crate = "curl-sys", reason = "C curl; §3" },
+    { crate = "libgit2-sys", reason = "C libgit2; §3" },
+    { crate = "ring", reason = "contains C and assembly; §3 — pick a rustls provider without it" },
+    { crate = "aws-lc-sys", reason = "contains C and assembly; §3" },
+    { crate = "aws-lc-rs", reason = "wraps aws-lc-sys; §3" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -1,0 +1,129 @@
+# CONTRIBUTING.md §10 — CI from commit 1, not from the point where it pays off.
+#
+# Every job here calls the same scripts as ci/run-all.sh, so what runs in the
+# pipeline is exactly what a contributor can run locally before pushing.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Fuzzing and the advisory database are time-dependent, not change-dependent.
+    - cron: '17 3 * * *'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  contract:
+    name: contract (CONTRIBUTING.md)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run every contract check
+        run: |
+          status=0
+          for check in ci/check-*.sh; do
+            echo "::group::$check"
+            bash "$check" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+      - name: Check commit messages in this pull request
+        if: github.event_name == 'pull_request'
+        run: bash ci/check-commit-message.sh "${{ github.event.pull_request.base.sha }}..HEAD"
+
+  rust:
+    name: rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: rustup show
+      - name: Format
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo clippy --workspace --all-targets -- -D warnings -D clippy::pedantic
+      - name: Test
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo test --workspace
+      - name: Documentation
+        if: hashFiles('Cargo.toml') != ''
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps
+
+  supply-chain:
+    name: supply chain
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: rustup show
+      - name: Install tools
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo install --locked cargo-deny cargo-audit cargo-udeps
+      - name: Licences, bans, the no-C list
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo deny check
+      - name: Known vulnerabilities
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo audit
+      - name: Unused dependencies
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo udeps --workspace
+
+  coverage:
+    name: coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: rustup show
+      - name: Install cargo-llvm-cov
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo install --locked cargo-llvm-cov
+      - name: Measure
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo llvm-cov --workspace --fail-under-lines 80
+      - name: Core paths at 100 percent
+        if: hashFiles('Cargo.toml') != ''
+        run: bash ci/check-core-coverage.sh
+
+  qemu:
+    name: qemu (level 3 and 4)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: rustup show
+      - name: Install QEMU and OVMF
+        if: hashFiles('Cargo.toml') != ''
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf
+      - name: Run the harness
+        if: hashFiles('Cargo.toml') != ''
+        run: cargo test --workspace --features qemu -- --include-ignored
+
+  fuzz:
+    name: fuzz
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: rustup show
+      # The tool underneath is still open: cargo-fuzz needs nightly, which §2
+      # forbids. See docs/QUESTIONS.md Q-003.
+      - name: Fuzz the parser boundaries
+        if: hashFiles('fuzz/Cargo.toml') != ''
+        run: bash ci/run-fuzz.sh
