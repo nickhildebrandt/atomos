@@ -184,8 +184,11 @@ sandbox, cache backends. *Finished when the core is covered 100 % (§7) and a
 plan is reproducibly derived from a YAML file.*
 
 **Phase 5 — first bootable image.** `atomos-image` (squashfs, UKI),
-`atomos-init`, a minimal system that reaches a console in QEMU. *Finished when
-the boot path runs through without intervention.*
+`atomos-init`, a minimal system that reaches a console in QEMU. The squashfs
+writer is our own (decision 0005) and is the largest single piece here; the
+compressor behind it is a separate question, `Q-007`. *Finished when the boot
+path runs through without intervention, and when unpacking our image reproduces
+the source tree exactly, checked against `mksquashfs` as the oracle.*
 
 **Phase 6 — test infrastructure.** `atomos-testkit`, `atomos-testd`, the QEMU
 harness, the level hierarchy, multi-boot tests from the start. *Finished when
@@ -240,12 +243,18 @@ The Rust library wins if it is at least level in every criterion. If it loses
 clearly anywhere, take `mksquashfs` and encapsulate it behind the same trait, so
 that switching later is one line.
 
-**Done.** `backhand` 0.25.3 lost, and not narrowly: it silently writes wrong
-file contents for files sharing a leading block, it cannot express extended
-attributes or hard links at all, and its zstd support pulls `zstd-sys`. The
-image is written by `mksquashfs` behind a trait. See
-[measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md) and
-[decision 0004](../decisions/0004-squashfs-writer.md).
+**Done, and it produced a third answer.** `backhand` 0.25.3 lost, and not
+narrowly: it silently writes wrong file contents for files sharing a leading
+256 KiB block, it cannot express extended attributes or hard links at all, and
+its zstd support pulls `zstd-sys`. `mksquashfs` is correct but is a C binary on
+the host.
+
+So neither option is taken. **atomos writes squashfs itself**, in Rust, for the
+narrow subset it actually needs — see
+[decision 0005](../decisions/0005-own-squashfs-writer.md). `mksquashfs` stays in
+the test environment as the reference oracle, which is where a 20-year-old
+correct implementation is most useful. The evidence for all of this is
+[measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md).
 
 ### 4.2 Size limit of the `.efi` file — cancelled, already decided
 

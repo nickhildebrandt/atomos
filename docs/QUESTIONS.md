@@ -261,3 +261,86 @@ created unilaterally.
 
 Phase 0 acceptance is therefore restated: phase 0 is complete when
 `ci/run-all.sh` passes end to end on a clean checkout of the empty workspace.
+
+---
+
+## Q-006 — What "the same result as mksquashfs" has to mean
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-20 |
+| **Area** | `atomos-image`; [decision 0005](decisions/0005-own-squashfs-writer.md) |
+| **Status** | open |
+
+**Question:** Is the goal byte-identical output to `mksquashfs`, or an image
+that is deterministic, round-trips exactly, and matches `mksquashfs`
+structurally?
+
+**Context:** The instruction was "exactly the same result, one to one, as
+mksquashfs". For the container that is achievable. For the compressed payload it
+is not, and the reason is not effort: byte identity would require our compressor
+to emit exactly what libzstd emits at level 15. Those bytes are an unspecified
+implementation detail of libzstd — match finding, block splitting, entropy
+coding — and they change between libzstd releases. `mksquashfs` linked against a
+different libzstd already produces different bytes from the same input. So the
+target would not be `mksquashfs`; it would be one particular binary build of the
+C library we are trying to stop depending on.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| Round-trip exact + deterministic + structurally identical (implemented) | Every property that actually matters is checkable and stable; the oracle stays useful across versions | Our image and a `mksquashfs` image of the same tree are not the same file |
+| Byte-identical to one pinned `mksquashfs` + libzstd build | A single trivial comparison as the test | Pins us to a C binary version forever; breaks on every libzstd release; requires reimplementing libzstd's encoder decisions exactly |
+| Byte-identical for the container, compressor-agnostic payload | Half the property, cheaply | The payload is most of the file; the guarantee would cover the small part |
+
+**My recommendation:** the first. The property worth having is that unpacking our
+image reproduces the tree exactly and that the same input always yields the same
+file — not that we agree with a third-party binary byte for byte. Decision 0005
+is written that way; say the word and I will change it.
+
+**Interim approach:** building to the first option, with `mksquashfs` retained as
+a structural oracle in the test environment.
+
+---
+
+## Q-007 — Which compressor, given no C and no proven pure-Rust zstd encoder
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-20 |
+| **Area** | `atomos-image`; §3, §4; D-09 |
+| **Status** | open |
+
+**Question:** Writing the squashfs container ourselves removes the C dependency
+of the *format*. It does not answer the compressor. What compresses the blocks?
+
+**Context:** Measurement 0001 established that no pure-Rust zstd **encoder**
+clears §4's bar — `ruzstd` decodes only, and every encoder on crates.io is at
+0.0.x/0.1.x with a few thousand downloads. So "our own squashfs writer, no C"
+means one of the choices below. This is the larger half of the work: the
+container format is small and stable, a zstd encoder is not.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| Write our own zstd encoder | No C, full control, and the format is specified in RFC 8878 so the output is verifiable against any decoder | Much larger than the container work. Getting a *correct* encoder is tractable; getting a *competitive* one at level-15 ratios is a serious undertaking |
+| Ship gzip through `miniz_oxide` (pure Rust, proven, no C) | Available now, proven, no C, and the DEFLATE encoder is a solved problem | 7.67 % larger image against zstd-15, and image size is the expensive resource (section 17) |
+| Our container plus the C zstd | Best ratio, smallest work | Keeps exactly the C dependency this decision exists to remove; `deny.toml` bans `zstd-sys` by name |
+| Adopt and harden one pure-Rust zstd encoder | Less work than writing one | §4 explicitly rules out the exotic-and-unproven; we would own its bugs without owning its design |
+
+**My recommendation:** decide this before writing container code, because it
+determines whether `atomos-image` is a month or a season of work. If the answer
+is "write our own zstd encoder", I would sequence it first and separately, with
+its own measurement against libzstd for both ratio and speed — an encoder that
+is 20 % worse on ratio costs more image size than the gzip fallback would.
+
+A defensible middle path: build the container writer now with a compressor
+trait, ship `miniz_oxide`/gzip as the first working implementation, and treat
+the zstd encoder as its own project behind that trait. That keeps the image
+buildable with no C from the first day and makes the compressor an isolated,
+measurable piece of work rather than a prerequisite.
+
+**Interim approach:** the container writer is being designed against a compressor
+trait, so this decision changes one implementation and no structure.

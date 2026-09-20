@@ -1,0 +1,101 @@
+# 0005 — atomos writes squashfs itself, in Rust
+
+**Date:** 2026-09-20
+**Status:** accepted — supersedes [0004](0004-squashfs-writer.md)
+**Paragraphs:** §3, §4, §7, §13; master prompt sections 4.1 and 17
+**Evidence:** [measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md)
+
+## Context
+
+[Decision 0004](0004-squashfs-writer.md) chose `mksquashfs` because the one
+maintained pure-Rust alternative fails on fidelity, correctness and C. That
+answered the question as posed — take the library or take the tool — but it
+left both options carrying something we do not want: an external C binary as a
+host dependency, or a library that silently writes wrong data.
+
+§4 names a third option, and sets a high bar for it: *maintained, widely used,
+proven → take it. Otherwise build it yourself.* Measurement 0001 is the evidence
+that neither available option is proven for our input.
+
+The decisive asymmetry is that **we do not need a general squashfs writer.** We
+need one that writes exactly the kind of tree atomos produces: a Debian root
+filesystem, one block size, one compressor, no device nodes (the rootless build
+sandbox cannot create them), written once, never modified. A general-purpose
+library carries the cases we will never hit, and the bugs that live in them.
+
+## Decision
+
+**atomos writes squashfs itself, in Rust, with no C dependency.**
+
+Requirements on the implementation:
+
+1. **Correctness is proven by round-trip, not by inspection.** Unpacking our
+   image must reproduce the source tree byte for byte and attribute for
+   attribute — type, mode, uid, gid, symlink target, content, extended
+   attributes and hard-link identity. This is the property measurement 0001
+   tested, and the property `backhand` failed. It is a test, run on every build
+   of a real rootfs, not a claim.
+2. **Differential testing against `mksquashfs`** on the same input, comparing
+   the unpacked trees and the structural metadata — file order, inode layout,
+   fragment packing, the xattr and id tables. `mksquashfs` is the reference
+   implementation for the format; it stays in the test environment as the oracle
+   long after it stops being a build dependency.
+3. **Deterministic** (§13): the same input yields a byte-identical image, across
+   runs and across machines. Every source of ordering — directory reads, the id
+   table, fragment assignment — is fixed by us rather than inherited from the
+   filesystem.
+4. **Fuzzed at the boundary** (§7): the reader used by the round-trip test takes
+   arbitrary bytes and must not panic.
+5. **At least as fast as `mksquashfs`** on our input, measured, with the numbers
+   in `docs/measurements/`. The 7.0 s and 1.07 GiB of peak memory from
+   measurement 0001 are the baseline to beat.
+6. **No C, no `unsafe`.** That includes the compressor: see the open question
+   below.
+
+### Scope: what we deliberately do not implement
+
+Writing only. No reading beyond what the round-trip test needs. One block size,
+one compressor family, squashfs 4.0 little-endian. No device nodes, no sockets,
+no append, no modification of an existing image, no legacy format versions.
+Anything outside that is rejected with a clear error rather than half-supported.
+
+This narrowness is the entire reason the decision is defensible. A general
+squashfs writer is a large undertaking; the subset atomos needs is not.
+
+### Open: what "the same result as mksquashfs" means
+
+The requirement was stated as producing byte-identical output to `mksquashfs`.
+Taken literally that is not an attainable or stable target, and the reason is
+worth recording so it is not re-proposed later.
+
+Byte identity requires our compressor to emit exactly the bytes libzstd emits at
+level 15. That is an implementation detail of libzstd — its match finder, block
+splitting and entropy coding decisions — which is not specified anywhere and
+changes between libzstd releases. `mksquashfs` linked against a different
+libzstd already produces different bytes from the same input. Pinning ourselves
+to it would pin us to one binary build of a C library we are trying not to
+depend on.
+
+What is attainable, and is what this decision requires instead: our output is
+deterministic, the round-trip is exact, and the structural comparison against
+`mksquashfs` matches. See `Q-006` in [QUESTIONS.md](../QUESTIONS.md).
+
+## Alternatives
+
+| Alternative | Why not |
+| --- | --- |
+| `mksquashfs` as an external tool (decision 0004) | Works and is correct, but keeps a C binary as a host dependency; the reason it was chosen was the absence of a third option, not enthusiasm |
+| `backhand` | Silently writes wrong contents, cannot express xattrs or hard links, and its zstd is C. Measurement 0001 |
+| Fork and fix `backhand` | Inherits a general-purpose design and its bug surface, and the xattr and hard-link gaps are structural in its `NodeHeader`, not local defects |
+| Ship gzip and avoid the compressor question | Costs 7.67 % image size, and image size is the expensive resource here |
+
+## Consequences
+
+- `mksquashfs` moves from being a build dependency to being a **test**
+  dependency. The preflight check drops it; the test environment requires it.
+- The image writer keeps the trait from decision 0004. That trait is now the
+  seam the differential test runs across, with both implementations behind it.
+- The compressor is the hard part, not the container. See Q-006.
+- This is a larger undertaking than either alternative, accepted deliberately:
+  the format is stable and small in the subset we need, the correctness property
+  is mechanically checkable, and the result carries no C.
