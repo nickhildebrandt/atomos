@@ -71,6 +71,18 @@ The result is a fresh, empty Git repository. The history of v1 is irrelevant. v1
 remains readable as a reference and is cited where a solution is carried over —
 but v1 is never the benchmark for scope or quality.
 
+### v1 is not a compatibility target in any respect
+
+Not the image format, not the configuration schema, not the CLI, not the on-disk
+layout. **No v1 artefact needs to be readable, importable, or convertible.**
+
+This is stronger than "we are allowed to change things", and it is worth stating
+plainly because it removes a whole class of argument: **if a design choice is
+defensible only by resemblance to v1, it is not defensible.** v1 was a proof of
+concept; being able to point at it proves nothing about whether a thing is
+right. Where a v1 solution is genuinely good, the argument for it is why it is
+good, not that it already exists.
+
 ### What belongs to the project
 
 - The `atomos` CLI: build, verify, install, manage.

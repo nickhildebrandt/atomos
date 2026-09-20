@@ -62,7 +62,7 @@ Anything outside that is rejected with a clear error rather than half-supported.
 This narrowness is the entire reason the decision is defensible. A general
 squashfs writer is a large undertaking; the subset atomos needs is not.
 
-### Open: what "the same result as mksquashfs" means
+### Resolved: what "the same result as mksquashfs" means
 
 The requirement was stated as producing byte-identical output to `mksquashfs`.
 Taken literally that is not an attainable or stable target, and the reason is
@@ -76,9 +76,12 @@ libzstd already produces different bytes from the same input. Pinning ourselves
 to it would pin us to one binary build of a C library we are trying not to
 depend on.
 
-What is attainable, and is what this decision requires instead: our output is
-deterministic, the round-trip is exact, and the structural comparison against
-`mksquashfs` matches. See `Q-006` in [QUESTIONS.md](../QUESTIONS.md).
+What this decision requires instead — and what `Q-006` settled — is three
+properties: the output is **deterministic** across runs and machines, the
+**round-trip is exact**, and the image is **structurally congruent** with a
+`mksquashfs` image of the same tree, verified by parsing both rather than by
+comparing checksums. We owe `mksquashfs` no compatibility; we use it as an
+oracle.
 
 ## Alternatives
 
@@ -95,7 +98,8 @@ deterministic, the round-trip is exact, and the structural comparison against
   dependency. The preflight check drops it; the test environment requires it.
 - The image writer keeps the trait from decision 0004. That trait is now the
   seam the differential test runs across, with both implementations behind it.
-- The compressor is the hard part, not the container. See Q-006.
+- The compressor is the hard part, not the container. It is zstd, written by
+  us, under measured bounds — see [decision 0006](0006-zstd-encoder.md).
 - This is a larger undertaking than either alternative, accepted deliberately:
   the format is stable and small in the subset we need, the correctness property
   is mechanically checkable, and the result carries no C.

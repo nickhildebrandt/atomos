@@ -350,6 +350,10 @@ as authors, a checkable format is the only way to keep the history legible.
 - The repository starts empty. Nothing is imported from v1. v1 remains readable
   as a reference and is cited where a solution is carried over, but no file,
   no history, and no commit crosses over.
+- **v1 is not a compatibility target in any respect** — not the image format,
+  not the configuration schema, not the CLI, not the on-disk layout. No v1
+  artefact has to be readable, importable or convertible. If a design choice is
+  defensible only by resemblance to v1, it is not defensible.
 
 **Enforcement:** the `commit` stage validates the Conventional Commits format
 and fails on any AI-authorship trailer or mention. `.githooks/commit-msg` runs

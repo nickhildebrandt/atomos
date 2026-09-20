@@ -270,7 +270,7 @@ Phase 0 acceptance is therefore restated: phase 0 is complete when
 | --- | --- |
 | **Date** | 2026-09-20 |
 | **Area** | `atomos-image`; [decision 0005](decisions/0005-own-squashfs-writer.md) |
-| **Status** | open |
+| **Status** | **answered** (2026-09-20) |
 
 **Question:** Is the goal byte-identical output to `mksquashfs`, or an image
 that is deterministic, round-trips exactly, and matches `mksquashfs`
@@ -302,6 +302,22 @@ is written that way; say the word and I will change it.
 **Interim approach:** building to the first option, with `mksquashfs` retained as
 a structural oracle in the test environment.
 
+### Answer
+
+**The reformulation is accepted.** Byte-for-byte identity would mean reproducing
+the exact output of one particular build of the C library we are removing, and
+those bytes are specified nowhere and change between libzstd releases. The
+requirement is replaced by three properties:
+
+1. **Deterministic** — two runs on two machines produce identical bytes (§13).
+2. **Round-trip exact** — unpacking reproduces the source tree byte for byte and
+   attribute for attribute: xattrs, capabilities, hard links, ownership, modes.
+3. **Structurally congruent** with `mksquashfs` output — the same layout
+   decisions, verified by parsing both images, not by comparing checksums.
+
+`mksquashfs` stays valuable as a twenty-year-proven reference in the differential
+test. We owe it no compatibility.
+
 ---
 
 ## Q-007 — Which compressor, given no C and no proven pure-Rust zstd encoder
@@ -310,7 +326,7 @@ a structural oracle in the test environment.
 | --- | --- |
 | **Date** | 2026-09-20 |
 | **Area** | `atomos-image`; §3, §4; D-09 |
-| **Status** | open |
+| **Status** | **answered** (2026-09-20) |
 
 **Question:** Writing the squashfs container ourselves removes the C dependency
 of the *format*. It does not answer the compressor. What compresses the blocks?
@@ -344,3 +360,31 @@ measurable piece of work rather than a prerequisite.
 
 **Interim approach:** the container writer is being designed against a compressor
 trait, so this decision changes one implementation and no structure.
+
+### Answer
+
+**zstd.** The gzip-first fallback through `miniz_oxide` is rejected as the
+shipping target: image size is the constraint the whole product lives under, and
+gzip costs too much of it to be acceptable even as a temporary state — temporary
+states of that kind become permanent.
+
+The compressor trait is kept. It exists to make the zstd encoder testable,
+measurable and swappable, **not** to make gzip an acceptable end state.
+
+Optimisation is a day-one requirement, not a later cleanup pass. The bounds,
+measured against a real Debian rootfs from our own build path and recorded in
+`docs/measurements/`:
+
+| Property | Bound |
+| --- | --- |
+| Compression ratio | single-digit percent worse than C zstd at the same level is acceptable; double-digit is not |
+| Build wall clock | at most roughly 50 % longer than the C zstd path for the same rootfs |
+
+If the encoder misses these, the bounds are not quietly relaxed. The responses,
+in order of preference: parallelise across blocks, use SIMD where available,
+then lower the compression level — and record what was traded away.
+
+Existing pure-Rust zstd work may be evaluated as a starting point or dependency,
+subject to §3 (pure Rust, no C, no `-sys` crate) and to the same measured
+bounds. The evaluation is written up in `docs/measurements/` in the same form as
+the `backhand` evaluation.
