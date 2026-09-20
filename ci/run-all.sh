@@ -732,9 +732,11 @@ stage_coverage() {
         "crates/atomos-config/src/schema/mod.rs"
         "crates/atomos-config/src/schema/packages.rs"
         "crates/atomos-config/src/schema/system.rs"
+        "crates/atomos-config/src/schema/users.rs"
         "crates/atomos-config/src/expectations/mod.rs"
         "crates/atomos-config/src/expectations/packages.rs"
         "crates/atomos-config/src/expectations/system.rs"
+        "crates/atomos-config/src/expectations/users.rs"
         "crates/atomos-modulekit/src/unit.rs"
         "crates/atomos-image/src/uki.rs"
     )

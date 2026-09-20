@@ -215,3 +215,71 @@ fn a_file_with_no_packages_makes_no_package_claims() {
         "claims must follow from declarations, not exist regardless"
     );
 }
+
+#[test]
+fn an_account_is_claimed_to_have_no_usable_password() {
+    // Section 20: key pairs only. The claim that matters is the negative one.
+    let source = "schema: 2\nname: gw\nusers:\n  - name: nick\n";
+    let expectations = derive(&config(source));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "users:no_password/nick")
+        .expect("the no-password claim");
+    assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
+    assert!(claim.level >= Level::Three, "asking the file is not enough");
+}
+
+#[test]
+fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: nick
+            ssh_keys:
+              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
+    "};
+    let expectations = derive(&config(source));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "users:ssh_key/nick/0")
+        .expect("the key claim");
+    let Check::FileContains { path, needle } = &claim.check else {
+        panic!("expected a file check");
+    };
+    assert_eq!(path, "/home/nick/.ssh/authorized_keys");
+    assert_eq!(needle, "AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse");
+    assert!(!needle.contains("workstation"), "the comment is free text");
+}
+
+#[test]
+fn group_membership_is_proven_against_the_running_system() {
+    let source = "schema: 2\nname: gw\nusers:\n  - name: nick\n    groups: [sudo]\n";
+    let expectations = derive(&config(source));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "users:group/nick/sudo")
+        .expect("the group claim");
+    assert!(
+        claim.level >= Level::Three,
+        "reading /etc/group is not proof"
+    );
+}
+
+#[test]
+fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: svc
+            shell: /usr/sbin/nologin
+    "};
+    let expectations = derive(&config(source));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "users:shell/svc")
+        .expect("the shell claim");
+    assert_eq!(claim.origin.field, "users.shell");
+    assert_eq!(claim.origin.line, Some(5));
+}

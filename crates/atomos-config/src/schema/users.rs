@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Accounts, their groups and their SSH keys.
+//!
+//! Keys go into the image at build time, because the root filesystem is
+//! immutable. That is not a limitation to work around: it is what makes
+//! slipping a key in afterwards impossible (master prompt section 20).
+//!
+//! There is no password field, and there will not be one. Password
+//! authentication does not exist on these systems.
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use super::at;
+use crate::error::ConfigError;
+
+/// One account.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct User {
+    /// Login name.
+    pub name: Spanned<String>,
+
+    /// Supplementary groups. The user's own group is created regardless.
+    #[serde(default)]
+    pub groups: Vec<Spanned<String>>,
+
+    /// Authorised SSH public keys, in `authorized_keys` form.
+    #[serde(default)]
+    pub ssh_keys: Vec<Spanned<String>>,
+
+    /// Login shell. Defaults to `/bin/bash`.
+    #[serde(default)]
+    pub shell: Option<Spanned<String>>,
+}
+
+/// The shell an account gets when none is declared.
+pub const DEFAULT_SHELL: &str = "/bin/bash";
+
+impl User {
+    /// The shell this account will have, declared or defaulted.
+    #[must_use]
+    pub fn shell_or_default(&self) -> &str {
+        self.shell.as_ref().map_or(DEFAULT_SHELL, |s| &s.value)
+    }
+}
+
+/// Check every declared account.
+///
+/// # Errors
+///
+/// Returns the first [`ConfigError::Invalid`] found.
+pub(super) fn validate(path: &str, users: &[User]) -> Result<(), ConfigError> {
+    let mut seen: Vec<&str> = Vec::with_capacity(users.len());
+    for user in users {
+        validate_name(path, &user.name)?;
+        if seen.contains(&user.name.value.as_str()) {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(&user.name),
+                field: "users.name".to_owned(),
+                problem: "declared twice".to_owned(),
+                expected: "each account named once".to_owned(),
+                found: format!("{:?} again", user.name.value),
+                remedy: "merge the two entries; the second would otherwise silently win".to_owned(),
+            }
+            .at());
+        }
+        seen.push(&user.name.value);
+
+        for group in &user.groups {
+            validate_group(path, group)?;
+        }
+        for key in &user.ssh_keys {
+            validate_ssh_key(path, key)?;
+        }
+        if let Some(shell) = &user.shell {
+            validate_shell(path, shell)?;
+        }
+    }
+    Ok(())
+}
+
+/// POSIX portable: starts with a lowercase letter or underscore, then
+/// lowercase letters, digits, underscore and hyphen, at most 32 characters.
+fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+    if is_login_name(&name.value) {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(name),
+        field: "users.name".to_owned(),
+        problem: "not a usable login name".to_owned(),
+        expected: "1 to 32 characters, starting with a lowercase letter or underscore, then \
+                   lowercase letters, digits, underscore or hyphen"
+            .to_owned(),
+        found: format!("{:?}", name.value),
+        remedy: "uppercase and dots work on some tools and not others, which is worse than \
+                 not working at all"
+            .to_owned(),
+    }
+    .at())
+}
+
+fn validate_group(path: &str, group: &Spanned<String>) -> Result<(), ConfigError> {
+    if is_login_name(&group.value) {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(group),
+        field: "users.groups".to_owned(),
+        problem: "not a usable group name".to_owned(),
+        expected: "the same shape as a login name".to_owned(),
+        found: format!("{:?}", group.value),
+        remedy: "give the group name, not a numeric id".to_owned(),
+    }
+    .at())
+}
+
+fn is_login_name(value: &str) -> bool {
+    let mut chars = value.chars();
+    let first_ok = chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c == '_');
+    first_ok
+        && value.len() <= 32
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
+}
+
+/// Key types OpenSSH still accepts. Deliberately not exhaustive: ed25519 first
+/// because it is what people should use, RSA because it is what they have, and
+/// the security-key variants because they are in real use.
+const ACCEPTED_KEY_TYPES: &[&str] = &[
+    "ssh-ed25519",
+    "ssh-rsa",
+    "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521",
+    "sk-ssh-ed25519@openssh.com",
+    "sk-ecdsa-sha2-nistp256@openssh.com",
+];
+
+/// `<type> <base64> [comment]`, with a type OpenSSH still accepts.
+///
+/// A private key pasted here is called out by name rather than reported as a
+/// malformed public key: it is a mistake with consequences, and the message
+/// should say so.
+fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = key.value.trim();
+
+    if value.contains("PRIVATE KEY") {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(key),
+            field: "users.ssh_keys".to_owned(),
+            problem: "this is a private key".to_owned(),
+            expected: "a public key, as found in a .pub file".to_owned(),
+            found: "a PEM private key block".to_owned(),
+            remedy: "the private key belongs on the machine you connect *from*, and it is now \
+                     in this file and in your shell history; treat it as compromised and \
+                     generate a new pair"
+                .to_owned(),
+        }
+        .at());
+    }
+
+    let mut parts = value.split_whitespace();
+    let key_type = parts.next().unwrap_or_default();
+    let body = parts.next().unwrap_or_default();
+
+    let type_ok = ACCEPTED_KEY_TYPES.contains(&key_type);
+    let body_ok = body.len() >= 16
+        && body
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='));
+
+    if type_ok && body_ok {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(key),
+        field: "users.ssh_keys".to_owned(),
+        problem: if type_ok {
+            "the key body is not base64".to_owned()
+        } else {
+            format!("unknown key type {key_type:?}")
+        },
+        expected: format!(
+            "one of {}, then a base64 body",
+            ACCEPTED_KEY_TYPES.join(", ")
+        ),
+        found: format!("{:?}", truncate(value, 40)),
+        remedy: "paste the whole single line from the .pub file, including the type prefix"
+            .to_owned(),
+    }
+    .at())
+}
+
+fn validate_shell(path: &str, shell: &Spanned<String>) -> Result<(), ConfigError> {
+    if shell.value.starts_with('/') && !shell.value.contains("..") {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(shell),
+        field: "users.shell".to_owned(),
+        problem: "not an absolute path".to_owned(),
+        expected: "an absolute path such as /bin/bash or /usr/sbin/nologin".to_owned(),
+        found: format!("{:?}", shell.value),
+        remedy: "the shell is resolved by the kernel, which does not search a PATH".to_owned(),
+    }
+    .at())
+}
+
+fn truncate(value: &str, limit: usize) -> String {
+    if value.chars().count() <= limit {
+        return value.to_owned();
+    }
+    let head: String = value.chars().take(limit).collect();
+    format!("{head}...")
+}

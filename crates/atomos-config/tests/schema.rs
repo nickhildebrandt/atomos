@@ -285,3 +285,118 @@ fn a_bad_package_name_names_the_line_it_is_on() {
         "the second entry is the bad one: {invalid}"
     );
 }
+
+// --- users -------------------------------------------------------------
+
+const EXAMPLE_KEY: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUseAnywhereReal nick@workstation";
+
+#[test]
+fn a_user_with_a_key_and_a_group_is_accepted() {
+    let source = with_preamble(&format!(
+        "users:\n  - name: nick\n    groups: [sudo]\n    ssh_keys:\n      - {EXAMPLE_KEY}\n"
+    ));
+    let config = parse("test.yaml", &source).expect("should parse");
+    let user = &config.users[0];
+    assert_eq!(user.name.value, "nick");
+    assert_eq!(user.shell_or_default(), "/bin/bash");
+}
+
+#[test]
+fn login_names_that_tools_disagree_about_are_rejected() {
+    for bad in ["Nick", "1nick", "nick.h", "nick@host", "", &"n".repeat(33)] {
+        let invalid = expect_invalid(&format!("users:\n  - name: {bad:?}\n"));
+        assert_eq!(invalid.field, "users.name", "for {bad:?}");
+    }
+}
+
+#[test]
+fn the_same_account_declared_twice_is_rejected() {
+    let invalid = expect_invalid("users:\n  - name: nick\n  - name: nick\n");
+    assert_eq!(invalid.field, "users.name");
+    assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
+}
+
+#[test]
+fn a_private_key_is_called_out_as_such() {
+    // Pasting a private key here is a mistake with consequences, and the
+    // message has to say so rather than report a malformed public key.
+    let source = with_preamble(indoc! {"
+        users:
+          - name: nick
+            ssh_keys:
+              - |
+                -----BEGIN OPENSSH PRIVATE KEY-----
+                b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB
+                -----END OPENSSH PRIVATE KEY-----
+    "});
+    let ConfigError::Invalid(invalid) = parse("t.yaml", &source).expect_err("rejected") else {
+        panic!("expected a validation error");
+    };
+    assert!(
+        invalid.problem.contains("private key"),
+        "{}",
+        invalid.problem
+    );
+    assert!(
+        invalid.remedy.contains("compromised"),
+        "the remedy must say the key is burned: {}",
+        invalid.remedy
+    );
+}
+
+#[test]
+fn keys_that_are_not_keys_are_rejected() {
+    for bad in [
+        "ssh-ed25519",
+        "not-a-type AAAAB3Nza",
+        "ssh-ed25519 short",
+        "ssh-ed25519 !!!!!!!!!!!!!!!!!!",
+    ] {
+        let invalid = expect_invalid(&format!(
+            "users:\n  - name: nick\n    ssh_keys:\n      - {bad:?}\n"
+        ));
+        assert_eq!(invalid.field, "users.ssh_keys", "for {bad:?}");
+    }
+}
+
+#[test]
+fn a_relative_shell_is_rejected() {
+    let invalid = expect_invalid("users:\n  - name: nick\n    shell: bash\n");
+    assert_eq!(invalid.field, "users.shell");
+}
+
+#[test]
+fn nologin_is_a_perfectly_good_shell() {
+    let source = with_preamble("users:\n  - name: svc\n    shell: /usr/sbin/nologin\n");
+    parse("test.yaml", &source).expect("a service account is still an account");
+}
+
+#[test]
+fn a_bad_group_name_is_rejected_and_names_the_group_field() {
+    for bad in ["Sudo", "2wheel", "sudo group", "sudo:x"] {
+        let invalid = expect_invalid(&format!("users:\n  - name: nick\n    groups: [{bad:?}]\n"));
+        assert_eq!(invalid.field, "users.groups", "for {bad:?}");
+        assert!(invalid.remedy.contains("numeric id"), "{}", invalid.remedy);
+    }
+}
+
+#[test]
+fn a_long_bad_key_is_truncated_in_the_error() {
+    // The `found` field goes into a message a person reads; a 400-character
+    // key body would bury everything around it.
+    let long = format!("ssh-bogus {}", "A".repeat(400));
+    let invalid = expect_invalid(&format!(
+        "users:\n  - name: nick\n    ssh_keys:\n      - {long:?}\n"
+    ));
+    assert!(
+        invalid.found.contains("..."),
+        "not truncated: {}",
+        invalid.found
+    );
+    assert!(
+        invalid.found.len() < 80,
+        "still too long: {}",
+        invalid.found.len()
+    );
+}

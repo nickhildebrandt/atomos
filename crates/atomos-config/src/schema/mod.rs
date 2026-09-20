@@ -10,8 +10,10 @@
 
 mod packages;
 mod system;
+mod users;
 
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
+pub use users::{DEFAULT_SHELL, User};
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -43,6 +45,10 @@ pub struct Config {
     /// Debian packages to install. Recommends are never pulled in.
     #[serde(default)]
     pub packages: Vec<Spanned<String>>,
+
+    /// Accounts, their groups and their SSH keys.
+    #[serde(default)]
+    pub users: Vec<User>,
 }
 
 impl Config {
@@ -77,6 +83,7 @@ impl Config {
             system.validate(path)?;
         }
         packages::validate(path, &self.packages)?;
+        users::validate(path, &self.users)?;
 
         Ok(())
     }

@@ -16,6 +16,7 @@
 
 mod packages;
 mod system;
+mod users;
 
 use std::fmt;
 
@@ -140,6 +141,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(derive_identity(config));
     out.extend(system::derive(config));
     out.extend(packages::derive(&config.packages));
+    out.extend(users::derive(&config.users));
     out
 }
 
