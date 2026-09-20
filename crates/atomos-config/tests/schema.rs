@@ -400,3 +400,18 @@ fn a_long_bad_key_is_truncated_in_the_error() {
         invalid.found.len()
     );
 }
+
+#[test]
+fn a_parse_error_states_the_position_once() {
+    // The library states the position in its own message and so do we, with the
+    // file name it does not have. Printing both reads badly enough to be a bug.
+    let source = "schema: 2\nname: gw\nsystem:\n  keybord: de\n";
+    let err = parse("gw.yaml", source).expect_err("rejected");
+    let rendered = err.to_string();
+    let first = rendered.lines().next().unwrap_or_default();
+    assert!(first.starts_with("gw.yaml:4:3:"), "{first}");
+    assert!(
+        !first.contains("line 4 column 3"),
+        "the position is restated: {first}"
+    );
+}

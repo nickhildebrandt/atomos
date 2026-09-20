@@ -69,3 +69,33 @@ a YAML fixture whose indentation is hard to see is a bad fixture.
 the assertion, which for one-case-per-test validation makes both harder to read.
 
 **C:** none. Compile-time only.
+
+## `clap` (with `derive`)
+
+**What it does:** parses command-line arguments and generates the help text.
+
+**Why this one:** it is the default in the Rust ecosystem by a wide margin, and
+the help output is part of the product in the same way error messages are (§6) —
+a hand-rolled parser produces a help text that drifts from the code the first
+time an argument is added.
+
+**Alternative considered:** `lexopt`, and hand-written parsing. Both are
+reasonable for a two-argument tool; atomos is not one. The derive API also keeps
+each command's arguments next to the type that consumes them, which is the same
+reason the schema is typed rather than read out of a map.
+
+**C:** none.
+
+## `anyhow`
+
+**What it does:** a boxed error type with context, for the place where errors
+stop being handled and start being printed.
+
+**Why this one:** §6 confines it to `atomos-cli` precisely so that it is
+available where it helps — the boundary — and absent where it would paper over
+a missing error type. It is the counterpart to `thiserror`, and the pair is the
+ecosystem's settled answer.
+
+**Alternative considered:** `eyre`. Equivalent in practice, less widely used.
+
+**C:** none.

@@ -22,6 +22,28 @@ pub mod schema;
 pub use error::{ConfigError, Location};
 pub use schema::Config;
 
+/// The library states the position in its own message, and we state it too --
+/// with the file name, which it does not have. Printing both gives
+/// `gw.yaml:7:3: error: line 7 column 3: ...`, so the restatement is removed
+/// and ours kept.
+fn strip_restated_location(message: &str) -> String {
+    let mut lines = message.lines();
+    let Some(first) = lines.next() else {
+        return message.to_owned();
+    };
+    let trimmed = first.strip_prefix("error: ").unwrap_or(first);
+    let head = match trimmed.split_once(": ") {
+        Some((position, rest)) if position.starts_with("line ") => rest,
+        _ => trimmed,
+    };
+    let rest: Vec<&str> = lines.collect();
+    if rest.is_empty() {
+        head.to_owned()
+    } else {
+        format!("{head}\n{}", rest.join("\n"))
+    }
+}
+
 /// Parse and validate a configuration from YAML source.
 ///
 /// `path` is used only for error messages; it is not opened. Pass the path the
@@ -42,7 +64,7 @@ pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
         ConfigError::Parse {
             path: path.to_owned(),
             location,
-            message: e.to_string(),
+            message: strip_restated_location(&e.to_string()),
         }
     })?;
     config.validate(path)?;
