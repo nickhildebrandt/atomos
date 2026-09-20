@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 # CONTRIBUTING.md §9 — catch a malformed commit message before it exists,
-# rather than in the pipeline. Enable with:
+# rather than after. Enable with:
 #   git config core.hooksPath .githooks
-exec bash "$(dirname "${BASH_SOURCE[0]}")/../ci/check-commit-message.sh" "$1"
+exec bash "$(dirname "${BASH_SOURCE[0]}")/../ci/run-all.sh" commit "$1"

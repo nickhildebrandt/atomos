@@ -30,12 +30,15 @@ pools that the YAML describes and the installer binds to real disks.
 Everything the pipeline runs, runs locally:
 
 ```sh
-./ci/run-all.sh          # every check in CONTRIBUTING.md §10
-bash ci/check-unsafe.sh  # or a single paragraph
+./ci/run-all.sh            # every stage, stopping at the first failure
+./ci/run-all.sh lint docs  # those stages alone
+./ci/run-all.sh --list     # the stages, in execution order
 ```
 
-Each script in `ci/` enforces one paragraph of the contract and names that
-paragraph when it fails.
+The pipeline is one script divided into stages. Each stage enforces one or more
+paragraphs of the contract and names the paragraph, the file, and what to do
+when it fails. There is no hosted CI configuration yet — see §10 for why that
+is a decision rather than an omission.
 
 ## Licence
 

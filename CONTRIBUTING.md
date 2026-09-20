@@ -58,7 +58,7 @@ below follows from that:
 
 **Enforcement:** CI reads `rust-toolchain.toml`, fails if the channel is not a
 concrete stable version, and fails if that version is behind the current stable
-release. `ci/check-toolchain.sh` also fails on any `#![feature(...)]` attribute
+release. The `contract` stage also fails on any `#![feature(...)]` attribute
 anywhere in the tree.
 
 ## §3 `unsafe` and the no-C policy
@@ -137,8 +137,8 @@ does, why this one, what the alternative was, and what it would cost to drop it.
 **Enforcement:** `cargo-udeps` fails on unused dependencies. `cargo-audit` fails
 on known vulnerabilities. `cargo-deny` fails on incompatible licences, banned
 crates, and duplicate versions of the same crate.
-`ci/check-dependency-docs.sh` fails when a direct dependency in any
-`Cargo.toml` has no corresponding entry under `docs/decisions/`.
+The `deps` stage fails when a direct dependency in any `Cargo.toml` has no
+corresponding entry under `docs/decisions/`.
 
 ## §5 Workspace and dependency direction
 
@@ -182,9 +182,9 @@ A single binary, statically linked against **musl**. `atomos-init`,
 `atomos-testd` and `atomos-vault` are embedded with `include_bytes!`.
 Installation is `cargo install`; no Debian package is needed.
 
-**Enforcement:** `ci/check-dependency-direction.sh` parses the workspace
-manifests and fails on any forbidden edge. The rules live in one table in that
-script, so adding a crate means updating the table.
+**Enforcement:** the `contract` stage parses the workspace manifests and fails
+on any forbidden edge. The rules live in one table in `ci/run-all.sh`, so adding
+a crate means updating the table — a deliberate, reviewable diff.
 
 ## §6 Error handling
 
@@ -212,7 +212,7 @@ validation → planner → module. A layer that loses provenance is a defect, no
 cosmetic shortcoming. Design your types so that dropping the span is awkward.
 
 **Enforcement:** `clippy::pedantic` denies `unwrap_used` and `expect_used`
-outside `#[cfg(test)]`. `ci/check-anyhow.sh` fails when `anyhow` appears in any
+outside `#[cfg(test)]`. The `contract` stage fails when `anyhow` appears in any
 crate other than `atomos-cli`. Validation tests assert on the rendered message,
 including line and column, so a lost span breaks the build.
 
@@ -274,9 +274,9 @@ is documented in the module's own `Tests()` source with the reason.
   without a category gets the strictest one.
 
 **Enforcement:** coverage thresholds in CI, with the core paths at 100 %.
-`ci/check-test-levels.sh` fails when a module declares a port, user, or file
-without at least one L3 or L4 assertion. The QEMU harness runs the L3 and L4
-tests.
+The `contract` stage fails when a module declares a port, user, or file without
+at least one L3 or L4 assertion. The `qemu` stage runs the L3 and L4 tests
+themselves, and the `fuzz` stage fails a target that has no committed corpus.
 
 ## §8 Documentation
 
@@ -296,8 +296,8 @@ reachable from another. It is part of the product, not an appendix.
 - The documentation is reachable from the CLI.
 
 **Enforcement:** `cargo doc` with warnings as errors.
-`ci/check-docs.sh` verifies module-page coverage, schema-field coverage, and
-link integrity.
+The `docs` stage verifies module-page coverage, schema-field coverage, and link
+integrity.
 
 ## §9 Commits and Git
 
@@ -316,9 +316,10 @@ as authors, a checkable format is the only way to keep the history legible.
   as a reference and is cited where a solution is carried over, but no file,
   no history, and no commit crosses over.
 
-**Enforcement:** `ci/check-commit-message.sh` validates the Conventional
-Commits format and fails on any AI-authorship trailer or mention. CI runs the
-full pipeline on every commit of a pull request, not only on the tip.
+**Enforcement:** the `commit` stage validates the Conventional Commits format
+and fails on any AI-authorship trailer or mention. `.githooks/commit-msg` runs
+it before the commit exists; enable the hooks once with
+`git config core.hooksPath .githooks`.
 
 ## §10 CI and quality tooling
 
@@ -346,11 +347,32 @@ A suppressed warning needs a justification on the same line. **`#[allow(...)]`
 without a comment is an error.** The comment says why this specific case is
 sound, not that the lint is annoying.
 
-Every check is runnable locally through `ci/run-all.sh`. A check that only
-exists inside the CI provider is a check nobody runs before pushing.
+### One script
 
-**Enforcement:** the pipeline itself, plus `ci/check-allow-comments.sh` for the
-`#[allow(...)]` rule.
+The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
+
+| | |
+| --- | --- |
+| `ci/run-all.sh` | every stage in order, stopping at the first failure |
+| `ci/run-all.sh lint docs` | those stages alone |
+| `ci/run-all.sh --list` | the stages, in execution order |
+
+The stages are `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`,
+`unit`, `integration`, `coverage`, `fuzz`, `qemu` — cheap and fast first, so a
+typo fails in seconds rather than after a QEMU boot.
+
+There is no hosted CI configuration, and that is deliberate rather than
+pending: the pipeline needs QEMU with nested virtualisation, which hosted
+runners do not give us reliably, and the platform this will run on is being
+built separately. Converting this script into a pipeline definition later is
+mechanical — one call per stage, the same names, the same exit codes. Writing
+the configuration now would be work thrown away.
+
+A check that exists only inside a CI provider is a check nobody runs before
+pushing. This one has nowhere else to live.
+
+**Enforcement:** the script itself. Stage output follows §6: a failure names the
+stage, the file, what was expected, and what to do about it.
 
 ## §11 Licence
 
@@ -364,8 +386,8 @@ setting. Apache 2.0 solves both.
 
 Every file carries the licence header.
 
-**Enforcement:** `ci/check-license-headers.sh` fails on a source file without
-the header. `cargo-deny` verifies that no pulled-in dependency carries an
+**Enforcement:** the `contract` stage fails on a source file without the
+header. `cargo-deny` verifies that no pulled-in dependency carries an
 incompatible licence.
 
 ## §12 The hardening maxim
@@ -400,8 +422,8 @@ technical derivation is binding here:
 **Enforcement:** the external security scan of §22 of the master prompt runs as
 part of `atomos build --test`, and a failed scan fails the build. Schema
 validation rejects the attempt to expose DNS, DHCP, or NTP externally.
-`ci/check-hardening.sh` fails when a generated unit template loses a directive
-from the hardening baseline.
+The `contract` stage fails when a generated unit template loses a directive from
+the hardening baseline.
 
 ## §13 Reproducibility and cache
 
@@ -435,9 +457,9 @@ must justify why the behaviour is identical.
 Both cache backends exist (btrfs snapshots and tar); the engine picks based on
 the filesystem it finds.
 
-**Enforcement:** `ci/check-cache-epoch.sh` fails when a pull request changes a
-module's source without raising its `CACHE_EPOCH` or carrying an explicit
-justification marker.
+**Enforcement:** the `contract` stage fails when a change to a module's source
+does not raise its `CACHE_EPOCH` and the commit message carries no explicit
+`CACHE_EPOCH-UNCHANGED: <module>` justification.
 
 ## §14 Runtime model
 
@@ -458,8 +480,8 @@ The build sandbox is a shell-out to `unshare`, `newuidmap` and `newgidmap`. That
 is the deliberate choice against our own namespace implementation, which would
 have required `unsafe` and would have duplicated a well-tested tool.
 
-**Enforcement:** `ci/check-no-async.sh` fails on `async fn`, `.await`, or a
-tokio dependency outside `atomos-oci`.
+**Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
+runtime dependency outside `atomos-oci`, and on a public `async fn` inside it.
 
 ## §15 Exceptions
 
@@ -480,9 +502,9 @@ grants it. Until then, the rule applies.
 
 **An exception you grant yourself is a rule violation.**
 
-**Enforcement:** the checks behind §3 and §12 carry exactly these allowlist
-entries and no others. Adding an allowlist entry is a visible diff in a check
-script, which is the point.
+**Enforcement:** the `unsafe` and `contract` stages carry exactly these
+allowlist entries and no others. Adding an allowlist entry is a visible diff in
+`ci/run-all.sh`, which is the point.
 
 ## §16 Applicability
 

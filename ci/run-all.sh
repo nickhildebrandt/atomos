@@ -1,55 +1,677 @@
 #!/usr/bin/env bash
-# Runs every check the pipeline runs, locally. CONTRIBUTING.md §10: a check that
-# only exists inside the CI provider is a check nobody runs before pushing.
+#
+# The pipeline. One script, run locally and — once there is a platform to run it
+# on — by whatever calls it there. CONTRIBUTING.md §10: a check that exists only
+# inside a CI provider is a check nobody runs before pushing.
+#
+#   ci/run-all.sh                 run every stage in order, stop at the first failure
+#   ci/run-all.sh lint docs       run those stages only
+#   ci/run-all.sh commit <file>   check one commit message file (used by the hook)
+#   ci/run-all.sh --list          list the stages
+#
+# Every stage enforces one or more paragraphs of CONTRIBUTING.md and names the
+# paragraph when it fails. Converting this into a pipeline definition later is
+# mechanical: one call per stage, same names, same exit codes.
+
 set -uo pipefail
 
-CI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$CI_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-FAILED=()
-SKIPPED=()
+# Stages in execution order: cheap and fast first, so a typo fails in seconds
+# rather than after a QEMU boot.
+STAGES=(commit contract format lint unsafe deps docs unit integration coverage fuzz qemu)
 
-run() {
-    local label="$1"; shift
-    printf '\n\033[1m%s\033[0m\n' "$label"
-    if "$@"; then
+# ---------------------------------------------------------------------------
+# Output. §6 applies to the pipeline too: a failure says where it happened,
+# what was expected, what was found, and what to do about it.
+# ---------------------------------------------------------------------------
+
+if [ -t 1 ]; then BOLD=$'\033[1m'; RED=$'\033[31m'; GREEN=$'\033[32m'; DIM=$'\033[2m'; OFF=$'\033[0m'
+else BOLD=""; RED=""; GREEN=""; DIM=""; OFF=""; fi
+
+FINDINGS=0
+CURRENT_STAGE=""
+
+fail() { printf '  %sFAIL%s  %s\n' "$RED" "$OFF" "$*" >&2; FINDINGS=$((FINDINGS + 1)); }
+note() { printf '        %s%s%s\n' "$DIM" "$*" "$OFF"; }
+action() { printf '        %s→ %s%s\n' "$DIM" "$*" "$OFF" >&2; }
+
+rel() { printf '%s' "${1#"$REPO_ROOT"/}"; }
+
+rust_sources() {
+    find "$REPO_ROOT" -path "$REPO_ROOT/.git" -prune -o -path "$REPO_ROOT/target" -prune -o \
+        -name '*.rs' -type f -print
+}
+
+crate_manifests() {
+    find "$REPO_ROOT" -path "$REPO_ROOT/.git" -prune -o -path "$REPO_ROOT/target" -prune -o \
+        -name 'Cargo.toml' -type f -print | grep -v "^$REPO_ROOT/Cargo.toml$" || true
+}
+
+crate_roots() { rust_sources | grep -E '/src/(lib|main)\.rs$' || true; }
+
+have_workspace() { [ -f "$REPO_ROOT/Cargo.toml" ]; }
+
+# Run a cargo-based step, or say plainly why it did not run. A tool that is
+# absent is reported as skipped, never silently passed.
+cargo_step() {
+    local what="$1"; shift
+    local tool="$1"; shift
+    if ! have_workspace; then note "$what skipped: no workspace yet"; return 0; fi
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        note "$what skipped: $tool is not installed"
         return 0
     fi
-    FAILED+=("$label")
-    return 0
+    if "$@"; then note "$what passed"; return 0; fi
+    fail "$what failed"
+    return 1
 }
 
-# A cargo step is meaningful only once the workspace exists; a tool that is not
-# installed is reported as skipped, never silently passed.
-have_workspace() { [ -f "$REPO_ROOT/Cargo.toml" ]; }
-run_cargo() {
-    local label="$1"; shift
-    local tool="$1"
-    if ! have_workspace; then SKIPPED+=("$label (no workspace yet)"); return 0; fi
-    if ! command -v "$tool" >/dev/null 2>&1; then SKIPPED+=("$label ($tool not installed)"); return 0; fi
-    run "$label" "$@"
+# ---------------------------------------------------------------------------
+# Stage: commit — §9 Conventional Commits, and never an AI authorship trailer
+# ---------------------------------------------------------------------------
+
+COMMIT_TYPES='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
+COMMIT_SUBJECT_MAX=72
+
+check_one_commit_message() {
+    local label="$1" message="$2" subject
+    subject="$(printf '%s\n' "$message" | head -1)"
+
+    if ! printf '%s' "$subject" | grep -qE "^(${COMMIT_TYPES})(\([a-z0-9._-]+\))?!?: [^ ].*$"; then
+        fail "$label: subject is not a Conventional Commit (§9)"
+        note "found:    $subject"
+        action "write it as <type>(<scope>): <subject>, type one of: ${COMMIT_TYPES//|/, }"
+    fi
+    if [ "${#subject}" -gt "$COMMIT_SUBJECT_MAX" ]; then
+        fail "$label: subject is ${#subject} characters, the limit is $COMMIT_SUBJECT_MAX (§9)"
+        action "shorten the subject; the detail belongs in the body, which says why"
+    fi
+    if printf '%s' "$message" | grep -qiE 'co-authored-by:.*(claude|gpt|copilot|assistant|anthropic|openai)'; then
+        fail "$label: carries an AI co-author trailer (§9, without exception)"
+        action "remove the trailer and amend the commit"
+    fi
+    if printf '%s' "$message" | grep -qiE 'generated with .*(claude|copilot|chatgpt)|🤖'; then
+        fail "$label: mentions AI authorship (§9, without exception)"
+        action "remove the reference and amend the commit"
+    fi
 }
 
-printf '\033[1matomos — CONTRIBUTING.md checks\033[0m\n'
+stage_commit() {
+    if [ $# -ge 1 ] && [ -f "$1" ]; then
+        check_one_commit_message "$(basename "$1")" "$(cat "$1")"
+    elif [ $# -ge 1 ]; then
+        while IFS= read -r sha; do
+            [ -z "$sha" ] && continue
+            check_one_commit_message "${sha:0:8}" "$(git log -1 --format='%B' "$sha")"
+        done < <(git rev-list "$1")
+    elif git rev-parse HEAD >/dev/null 2>&1; then
+        check_one_commit_message "HEAD" "$(git log -1 --format='%B')"
+    else
+        note "no commits yet"
+    fi
+}
 
-for check in "$CI_DIR"/check-*.sh; do
-    run "$(basename "$check")" bash "$check"
-done
+# ---------------------------------------------------------------------------
+# Stage: contract — the paragraphs that are pure static properties of the tree
+# ---------------------------------------------------------------------------
 
-run_cargo "cargo fmt"    cargo cargo fmt --all -- --check
-run_cargo "cargo clippy" cargo cargo clippy --workspace --all-targets -- -D warnings -D clippy::pedantic
-run_cargo "cargo test"   cargo cargo test --workspace
-run_cargo "cargo doc"    cargo env RUSTDOCFLAGS=-Dwarnings cargo doc --workspace --no-deps
-run_cargo "cargo deny"   cargo-deny cargo deny check
-run_cargo "cargo audit"  cargo-audit cargo audit
-run_cargo "cargo udeps"  cargo-udeps cargo +stable udeps --workspace
+check_language() {
+    # §1: English throughout, no exempt path. Non-ASCII *letters* are the
+    # signal; typographic characters are fine in English prose.
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        # The licence is a verbatim legal text; it is not ours to reword.
+        [ "$relpath" = "LICENSE" ] && continue
+        local hits; hits="$(grep -nP '(?=[^\x00-\x7F])\p{L}' "$file" 2>/dev/null | head -3)"
+        [ -z "$hits" ] && continue
+        fail "$relpath contains non-ASCII letters (§1: English throughout, no exempt path)"
+        while IFS= read -r hit; do note "$hit"; done <<<"$hits"
+        action "rewrite the passage in English"
+    done < <(find "$REPO_ROOT" -path "$REPO_ROOT/.git" -prune -o -path "$REPO_ROOT/target" -prune -o \
+        \( -name '*.rs' -o -name '*.md' -o -name '*.toml' -o -name '*.sh' -o -name '*.yml' -o -name '*.yaml' \) -type f -print)
+}
 
-printf '\n\033[1mSummary\033[0m\n'
-for s in "${SKIPPED[@]:-}"; do [ -n "$s" ] && printf '  skip  %s\n' "$s"; done
-if [ "${#FAILED[@]}" -eq 0 ]; then
-    printf '  \033[32mall checks passed\033[0m\n'
+check_toolchain() {
+    # §2: a concrete current stable release, and nothing unstable anywhere.
+    local pin="$REPO_ROOT/rust-toolchain.toml" channel
+    if [ ! -f "$pin" ]; then
+        fail "rust-toolchain.toml is missing (§2)"
+        action "pin the toolchain to the current stable release"
+        return
+    fi
+    channel="$(grep -E '^[[:space:]]*channel[[:space:]]*=' "$pin" | head -1 | sed -E 's/.*"(.*)".*/\1/')"
+    case "$channel" in
+        stable|beta|nightly|nightly-*|beta-*)
+            fail "toolchain channel is \"$channel\" (§2 requires a concrete stable version)"
+            action "write a version such as \"1.98.1\"; a floating channel makes a bump invisible" ;;
+        [0-9]*.[0-9]*) note "toolchain pinned to $channel" ;;
+        *) fail "toolchain channel \"$channel\" is not a recognised stable version (§2)" ;;
+    esac
+
+    if command -v rustup >/dev/null 2>&1; then
+        if rustup check 2>/dev/null | grep -qE '^stable-.*update available'; then
+            local latest; latest="$(rustup check 2>/dev/null | grep -E '^stable-' | sed -E 's/.*-> ([0-9.]+).*/\1/')"
+            fail "pinned to $channel but current stable is $latest (§2: the MSRV is current stable)"
+            action "rustup update stable, then raise the pin in its own commit"
+        fi
+    else
+        note "rustup unavailable, cannot compare against current stable"
+    fi
+
+    while IFS= read -r file; do
+        grep -qE '^[[:space:]]*#!\[feature\(' "$file" || continue
+        fail "$(rel "$file") uses #![feature(...)] (§2 forbids depending on unstable features)"
+        action "find a stable formulation; nightly is not an option here"
+    done < <(rust_sources)
+}
+
+check_license_headers() {
+    # §11: every source file carries the licence notice.
+    while IFS= read -r file; do
+        head -5 "$file" | grep -q 'SPDX-License-Identifier: Apache-2.0' && continue
+        fail "$(rel "$file") is missing the SPDX licence header (§11)"
+        action "add: // SPDX-License-Identifier: Apache-2.0"
+    done < <(rust_sources)
+}
+
+check_anyhow() {
+    # §6: anyhow lives only at the CLI boundary.
+    while IFS= read -r manifest; do
+        [ "$(basename "$(dirname "$manifest")")" = "atomos-cli" ] && continue
+        grep -qE '^[[:space:]]*anyhow[[:space:]]*(=|\.)' "$manifest" || continue
+        fail "$(rel "$manifest") depends on anyhow (§6 allows it only in atomos-cli)"
+        action "define the crate's own error type with thiserror"
+    done < <(crate_manifests)
+
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        case "$relpath" in crates/atomos-cli/*) continue ;; esac
+        grep -qE '(^|[^[:alnum:]_])anyhow::' "$file" || continue
+        fail "$relpath uses anyhow:: (§6 confines it to atomos-cli)"
+        action "return a typed error; the CLI is where context is added"
+    done < <(rust_sources)
+}
+
+check_no_async() {
+    # §14: synchronous with threads; async is confined to atomos-oci and does
+    # not cross that crate boundary.
+    local async_crate="crates/atomos-oci"
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        case "$relpath" in "$async_crate"/*) continue ;; esac
+        if grep -qE '(^|[^[:alnum:]_])async[[:space:]]+(fn|move|\{)' "$file"; then
+            fail "$relpath declares async (§14 keeps the engine tree synchronous)"
+            action "the engine waits on processes, not on sockets; use threads"
+        fi
+        if grep -qE '\.await([^[:alnum:]_]|$)' "$file"; then
+            fail "$relpath uses .await (§14 keeps the engine tree synchronous)"
+        fi
+    done < <(rust_sources)
+
+    while IFS= read -r manifest; do
+        case "$(dirname "$(rel "$manifest")")" in "$async_crate") continue ;; esac
+        grep -qE '^[[:space:]]*(tokio|async-std|smol|futures)[[:space:]]*(=|\.)' "$manifest" || continue
+        fail "$(rel "$manifest") pulls in an async runtime (§14 confines that to atomos-oci)"
+    done < <(crate_manifests)
+
+    if [ -d "$REPO_ROOT/$async_crate" ] && \
+       grep -rqE '^[[:space:]]*pub[[:space:]]+async[[:space:]]+fn' "$REPO_ROOT/$async_crate" 2>/dev/null; then
+        fail "atomos-oci exposes a public async fn (§14: it must look synchronous from outside)"
+        action "keep the runtime inside; expose blocking functions"
+    fi
+}
+
+check_allow_comments() {
+    # §10: a suppressed warning needs a justification on the same line.
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            printf '%s' "$text" | grep -qE '//' && continue
+            fail "$relpath:$line suppresses a lint with no justification on the same line (§10)"
+            action "say why this specific case is sound, not that the lint is noisy"
+        done < <(grep -nE '#!?\[allow\(' "$file" || true)
+    done < <(rust_sources)
+}
+
+check_dependency_direction() {
+    # §5: the direction between the twelve crates. The table lives here, in one
+    # place; adding an edge is a deliberate, reviewable diff.
+    local allowed_table=(
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit"
+        "atomos-config:"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image"
+        "atomos-modulekit: atomos-config atomos-testkit"
+        "atomos-modules: atomos-config atomos-modulekit atomos-testkit atomos-oci"
+        "atomos-cache:"
+        "atomos-oci:"
+        "atomos-image:"
+        "atomos-testkit: atomos-config"
+        "atomos-init:"
+        "atomos-testd:"
+        "atomos-vault:"
+    )
+    while IFS= read -r manifest; do
+        local crate allowed found=0
+        crate="$(grep -m1 -E '^[[:space:]]*name[[:space:]]*=' "$manifest" | sed -E 's/.*"(.*)".*/\1/')"
+        [ -z "$crate" ] && continue
+        for entry in "${allowed_table[@]}"; do
+            if [ "${entry%%:*}" = "$crate" ]; then allowed="${entry#*: }"; found=1; break; fi
+        done
+        if [ "$found" -eq 0 ]; then
+            fail "$(rel "$manifest") declares crate \"$crate\", not one of the twelve in §5"
+            action "either rename it or amend §5 and this table together"
+            continue
+        fi
+        while IFS= read -r dep; do
+            [ -z "$dep" ] && continue
+            case " $allowed " in
+                *" $dep "*) ;;
+                *) fail "$crate depends on $dep, which §5 does not permit"
+                   action "invert the dependency, or move the shared type down into a crate both may see" ;;
+            esac
+        done < <(awk '/^\[/ { in_deps = ($0 ~ /^\[(build-)?dependencies\]/); next }
+                      in_deps && /^[[:space:]]*atomos-/ { print $1 }' "$manifest" | sort -u)
+    done < <(crate_manifests)
+}
+
+check_cache_epoch() {
+    # §13: a behavioural change to a module raises that module's CACHE_EPOCH.
+    local module_src="crates/atomos-modules/src/modules" base=""
+    if git rev-parse --verify -q origin/main >/dev/null; then base="origin/main"
+    elif git rev-parse --verify -q main >/dev/null; then base="main"; fi
+    if [ -z "$base" ] || ! git rev-parse HEAD >/dev/null 2>&1; then
+        note "no base revision to compare against"
+        return
+    fi
+    local changed; changed="$(git diff --name-only "$base"...HEAD -- "$module_src" 2>/dev/null || true)"
+    [ -z "$changed" ] && { note "no module sources changed against $base"; return; }
+
+    while IFS= read -r module; do
+        [ -z "$module" ] && continue
+        local diff; diff="$(git diff "$base"...HEAD -- "$module_src/$module" || true)"
+        printf '%s' "$diff" | grep -qE '^\+.*CACHE_EPOCH' && continue
+        if git log "$base"...HEAD --format='%B' | grep -q "CACHE_EPOCH-UNCHANGED: $module"; then
+            note "module \"$module\" changed without an epoch bump, justified in the commit message"
+            continue
+        fi
+        fail "module \"$module\" changed without raising CACHE_EPOCH (§13)"
+        action "raise its epoch, or state \"CACHE_EPOCH-UNCHANGED: $module\" in the commit message and say why the behaviour is identical"
+    done < <(printf '%s\n' "$changed" | awk -F/ '{print $5}' | sort -u)
+}
+
+check_test_levels() {
+    # §7: anything exposing ports, users or files needs an L3 or L4 assertion.
+    local module_src="$REPO_ROOT/crates/atomos-modules/src/modules"
+    [ -d "$module_src" ] || { note "no modules yet"; return; }
+    while IFS= read -r dir; do
+        local id sources exposes=""
+        id="$(basename "$dir")"
+        sources="$(find "$dir" -name '*.rs' -type f)"
+        [ -z "$sources" ] && continue
+        grep -qE 'fn[[:space:]]+host_ports|impl[[:space:]]+PortDeclarer' $sources 2>/dev/null && exposes="ports"
+        grep -qE 'useradd|create_user|fn[[:space:]]+users' $sources 2>/dev/null && exposes="${exposes:+$exposes, }users"
+        grep -qE 'write_if_changed|fn[[:space:]]+write_file|rootfs\.write' $sources 2>/dev/null && exposes="${exposes:+$exposes, }files"
+        [ -z "$exposes" ] && continue
+        grep -qE 'Level::(Three|Four)|level:[[:space:]]*[34]' $sources 2>/dev/null && continue
+        fail "module \"$id\" exposes $exposes but has no L3/L4 assertion (§7)"
+        action "assert the system reflects the intent, not that the file was written; if it deliberately stops lower, document the reason in its tests source"
+    done < <(find "$module_src" -mindepth 1 -maxdepth 1 -type d)
+}
+
+check_hardening() {
+    # §12: a generated unit that loses a baseline directive is a regression.
+    local modules="$REPO_ROOT/crates/atomos-modules"
+    [ -d "$modules" ] || { note "no modules yet"; return; }
+    local service_baseline=(NoNewPrivileges ProtectSystem PrivateTmp ProtectHome RestrictSUIDSGID SystemCallFilter)
+    local container_baseline=(NoNewPrivileges DropCapability ReadOnly UserNS)
+
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        if grep -q '\[Service\]' "$file"; then
+            for directive in "${service_baseline[@]}"; do
+                grep -q "$directive" "$file" && continue
+                fail "$relpath renders a [Service] unit without $directive (§12)"
+                action "hardening is the default; a service that genuinely needs it relaxed is a documented trade-off, not a missing line"
+            done
+        fi
+        if grep -q '\[Container\]' "$file"; then
+            for directive in "${container_baseline[@]}"; do
+                grep -q "$directive" "$file" && continue
+                fail "$relpath renders a [Container] unit without $directive (§12)"
+            done
+        fi
+    done < <(find "$modules" -type f \( -name '*.template' -o -name '*.service' -o -name '*.container' \))
+
+    if grep -rnE '(disable|skip|no)_hardening|hardening[[:space:]]*[:=][[:space:]]*(false|off)' "$modules" 2>/dev/null \
+        | grep -vE '^\s*//' >/dev/null; then
+        fail "a switch to relax hardening exists (§12 allows no such flag, field or variable)"
+        action "remove it; the escape hatch is a low-level module, not an option"
+    fi
+}
+
+stage_contract() {
+    check_language
+    check_toolchain
+    check_license_headers
+    check_anyhow
+    check_no_async
+    check_allow_comments
+    check_dependency_direction
+    check_cache_epoch
+    check_test_levels
+    check_hardening
+}
+
+# ---------------------------------------------------------------------------
+# Stage: unsafe — §3, and the reason the check is not optional
+# ---------------------------------------------------------------------------
+
+# The single granted exception (§15.1). Adding a path here is a visible diff.
+UNSAFE_ALLOWLIST=("crates/atomos-init/src/sys.rs")
+# atomos-init cannot carry forbid and still hold the syscall module: forbid is
+# deliberately not liftable from inside the crate. It carries deny, and this
+# stage supplies the strength the attribute would have. See Q-004.
+UNSAFE_DENY_ROOT="crates/atomos-init/src/main.rs"
+
+is_unsafe_allowlisted() {
+    local candidate="$1"
+    for entry in "${UNSAFE_ALLOWLIST[@]}"; do [ "$entry" = "$candidate" ] && return 0; done
+    return 1
+}
+
+stage_unsafe() {
+    while IFS= read -r root; do
+        local relpath; relpath="$(rel "$root")"
+        if [ "$relpath" = "$UNSAFE_DENY_ROOT" ]; then
+            grep -qE '^[[:space:]]*#!\[deny\(unsafe_code\)\]' "$root" && continue
+            fail "$relpath must carry #![deny(unsafe_code)] (§3, Q-004)"
+            continue
+        fi
+        grep -qE '^[[:space:]]*#!\[forbid\(unsafe_code\)\]' "$root" && continue
+        fail "$relpath must carry #![forbid(unsafe_code)] (§3)"
+        action "add it at the crate root; only atomos-init is exempt, and it uses deny"
+    done < <(crate_roots)
+
+    # deny is softenable by a further #[allow]; forbid is not. That difference
+    # is why the allow itself is counted: exactly one, on the hard-coded path.
+    local allow_total=0
+    while IFS= read -r file; do
+        local relpath count
+        relpath="$(rel "$file")"
+        count="$(grep -cE '#!?\[allow\(unsafe_code\)\]' "$file" || true)"
+        [ "$count" -eq 0 ] && continue
+        allow_total=$((allow_total + count))
+        if ! is_unsafe_allowlisted "$relpath"; then
+            fail "$relpath lifts the unsafe lint (§3 permits that only in the allowlisted syscall module)"
+            action "if this genuinely needs syscalls, it belongs in the syscall module, not here"
+        elif [ "$count" -ne 1 ]; then
+            fail "$relpath carries $count allow(unsafe_code) attributes (§3 permits exactly one)"
+        fi
+    done < <(rust_sources)
+
+    if [ -f "$REPO_ROOT/$UNSAFE_DENY_ROOT" ] && [ "$allow_total" -eq 0 ]; then
+        fail "atomos-init exists but nothing lifts the unsafe lint (§3)"
+        action "either the syscall module is missing its justified allow, or the crate should carry forbid"
+    fi
+
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        while IFS=: read -r line _; do
+            [ -z "$line" ] && continue
+            if ! is_unsafe_allowlisted "$relpath"; then
+                fail "$relpath:$line uses unsafe outside the allowlisted syscall module (§3, §15)"
+                continue
+            fi
+            local prev=$((line - 1))
+            [ "$prev" -ge 1 ] && sed -n "${prev}p" "$file" | grep -qE '//[[:space:]]*SAFETY:' && continue
+            fail "$relpath:$line unsafe without a preceding // SAFETY: comment (§3)"
+            action "state the precondition, why it holds, and what happens if it is violated"
+        done < <(grep -nE '(^|[^[:alnum:]_])unsafe([^[:alnum:]_]|$)' "$file" || true)
+    done < <(rust_sources)
+}
+
+# ---------------------------------------------------------------------------
+# Stage: format, lint — §10
+# ---------------------------------------------------------------------------
+
+stage_format() { cargo_step "cargo fmt" cargo cargo fmt --all -- --check; }
+
+stage_lint() {
+    cargo_step "cargo clippy" cargo \
+        cargo clippy --workspace --all-targets -- -D warnings -D clippy::pedantic
+}
+
+# ---------------------------------------------------------------------------
+# Stage: deps — §4 and the no-C list from §3
+# ---------------------------------------------------------------------------
+
+check_dependency_docs() {
+    # §4: every direct dependency has a paragraph in docs/decisions/.
+    while IFS= read -r manifest; do
+        local crate; crate="$(grep -m1 -E '^[[:space:]]*name[[:space:]]*=' "$manifest" | sed -E 's/.*"(.*)".*/\1/')"
+        while IFS= read -r dep; do
+            [ -z "$dep" ] && continue
+            case "$dep" in atomos-*) continue ;; esac
+            grep -rqE "(^|[^a-z0-9_-])${dep}([^a-z0-9_-]|$)" "$REPO_ROOT/docs/decisions" 2>/dev/null && continue
+            fail "$crate depends on \"$dep\" with no entry in docs/decisions/ (§4)"
+            action "write what it does, why this one, and what the alternative was"
+        done < <(awk '/^\[/ { in_deps = ($0 ~ /^\[(build-)?dependencies\]/); next }
+                      in_deps && /^[[:space:]]*[a-zA-Z]/ { print $1 }' "$manifest" | sort -u)
+    done < <(crate_manifests)
+}
+
+stage_deps() {
+    check_dependency_docs
+    cargo_step "cargo deny"  cargo-deny  cargo deny check || true
+    cargo_step "cargo audit" cargo-audit cargo audit || true
+    cargo_step "cargo udeps" cargo-udeps cargo udeps --workspace || true
+}
+
+# ---------------------------------------------------------------------------
+# Stage: docs — §8
+# ---------------------------------------------------------------------------
+
+stage_docs() {
+    local module_src="$REPO_ROOT/crates/atomos-modules/src/modules"
+    local module_docs="$REPO_ROOT/docs/modules"
+
+    if [ -d "$module_src" ]; then
+        while IFS= read -r dir; do
+            local id; id="$(basename "$dir")"
+            [ -f "$module_docs/$id.md" ] && continue
+            fail "module \"$id\" has no page at docs/modules/$id.md (§8)"
+            action "write it for someone who wants to use the module, not from the code"
+        done < <(find "$module_src" -mindepth 1 -maxdepth 1 -type d)
+
+        while IFS= read -r dir; do
+            local id page; id="$(basename "$dir")"; page="$module_docs/$id.md"
+            [ -f "$page" ] || continue
+            while IFS= read -r field; do
+                [ -z "$field" ] && continue
+                grep -q -- "$field" "$page" && continue
+                fail "schema field \"$field\" of module \"$id\" is undocumented (§8)"
+                action "add it to the parameter table in docs/modules/$id.md"
+            done < <(grep -hoE '#\[serde\(rename[[:space:]]*=[[:space:]]*"[^"]+"' "$dir"/*.rs 2>/dev/null \
+                     | sed -E 's/.*"([^"]+)"/\1/' | sort -u)
+        done < <(find "$module_src" -mindepth 1 -maxdepth 1 -type d)
+    fi
+
+    while IFS= read -r doc; do
+        local docdir; docdir="$(dirname "$doc")"
+        while IFS= read -r target; do
+            [ -z "$target" ] && continue
+            case "$target" in http://*|https://*|mailto:*|\#*) continue ;; esac
+            local path="${target%%#*}"
+            [ -z "$path" ] && continue
+            [ -e "$docdir/$path" ] || [ -e "$REPO_ROOT/$path" ] && continue
+            fail "$(rel "$doc") links to \"$target\", which does not exist (§8)"
+            action "fix the link or write the page; a dead link is a dead end for the next reader"
+        done < <(grep -oE '\]\([^)]+\)' "$doc" | sed -E 's/^\]\((.*)\)$/\1/')
+    done < <(find "$REPO_ROOT/docs" "$REPO_ROOT" -maxdepth 3 -name '*.md' -type f \
+             -not -path "$REPO_ROOT/target/*" 2>/dev/null | sort -u)
+
+    RUSTDOCFLAGS=-Dwarnings cargo_step "cargo doc" cargo cargo doc --workspace --no-deps
+}
+
+# ---------------------------------------------------------------------------
+# Stage: unit, integration, coverage — §7
+# ---------------------------------------------------------------------------
+
+stage_unit() { cargo_step "unit tests" cargo cargo test --workspace --lib --bins; }
+
+stage_integration() { cargo_step "integration tests" cargo cargo test --workspace --tests; }
+
+stage_coverage() {
+    # §7: hard thresholds, and the core at 100 %. Core means planner, cache-key
+    # derivation, composer expansion, config validation, unit rendering, UKI
+    # section layout — the places where a silent mistake is expensive.
+    local core_paths=(
+        "crates/atomos-engine/src/planner.rs"
+        "crates/atomos-engine/src/keys.rs"
+        "crates/atomos-engine/src/compose.rs"
+        "crates/atomos-config/src/validate.rs"
+        "crates/atomos-modulekit/src/unit.rs"
+        "crates/atomos-image/src/uki.rs"
+    )
+    local present=0
+    for path in "${core_paths[@]}"; do [ -f "$REPO_ROOT/$path" ] && present=$((present + 1)); done
+    if [ "$present" -eq 0 ]; then note "no core paths exist yet"; return; fi
+    if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
+        fail "cargo-llvm-cov is not installed (§7 requires the core coverage measured, not assumed)"
+        action "cargo install cargo-llvm-cov"
+        return
+    fi
+
+    cargo llvm-cov --workspace --fail-under-lines 80 >/dev/null 2>&1 \
+        || { fail "workspace line coverage is below the threshold (§7)"; }
+
+    local report; report="$(cargo llvm-cov --workspace --json --summary-only 2>/dev/null)" || {
+        fail "coverage run failed"; return; }
+
+    for path in "${core_paths[@]}"; do
+        [ -f "$REPO_ROOT/$path" ] || continue
+        local percent; percent="$(printf '%s' "$report" | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+target = sys.argv[1]
+for f in data['data'][0]['files']:
+    if f['filename'].endswith(target):
+        print(f['summary']['lines']['percent'])
+        break
+else:
+    print('missing')
+" "$path")"
+        case "$percent" in
+            missing) fail "$path has no coverage data (§7 requires the core at 100 %)" ;;
+            100|100.0|100.00) ;;
+            *) fail "$path is at ${percent} % line coverage (§7 requires the core at 100 %)"
+               action "cover the remaining branches, or move the uncovered code out of the core" ;;
+        esac
+    done
+}
+
+# ---------------------------------------------------------------------------
+# Stage: fuzz — §7, §10. afl.rs for coverage-guided work, proptest inside the
+# test run. cargo-fuzz is not used: libFuzzer needs sanitizer flags that were
+# never stabilised, and §2 is not bent for it. See Q-003.
+# ---------------------------------------------------------------------------
+
+stage_fuzz() {
+    local fuzz_dir="$REPO_ROOT/fuzz"
+    if [ ! -d "$fuzz_dir" ]; then note "no fuzz targets yet"; return; fi
+    if ! command -v cargo-afl >/dev/null 2>&1; then
+        note "fuzz smoke run skipped: cargo-afl is not installed"
+        return
+    fi
+    while IFS= read -r target; do
+        local name; name="$(basename "$target" .rs)"
+        local corpus="$fuzz_dir/corpus/$name"
+        if [ ! -d "$corpus" ]; then
+            fail "fuzz target \"$name\" has no committed corpus (§7)"
+            action "commit seed inputs under fuzz/corpus/$name; a corpus that starts empty every time never gets deep"
+            continue
+        fi
+        # A smoke run only: enough to prove the target still builds and runs.
+        # The long, coverage-guided runs happen on a schedule, not per commit.
+        if ! timeout 60 cargo afl fuzz -i "$corpus" -o "$fuzz_dir/out/$name" -V 30 \
+             "$fuzz_dir/target/debug/$name" >/dev/null 2>&1; then
+            fail "fuzz target \"$name\" failed its smoke run (§7)"
+            action "reproduce with the crash input under fuzz/out/$name/crashes"
+        fi
+    done < <(find "$fuzz_dir" -maxdepth 2 -name '*.rs' -path '*targets*' 2>/dev/null)
+}
+
+# ---------------------------------------------------------------------------
+# Stage: qemu — §7 levels 3 and 4, the load-bearing acceptance tests
+# ---------------------------------------------------------------------------
+
+stage_qemu() {
+    if ! have_workspace; then note "qemu tests skipped: no workspace yet"; return; fi
+    if ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
+        note "qemu tests skipped: qemu-system-x86_64 is not installed"
+        return
+    fi
+    if [ ! -e /dev/kvm ]; then
+        note "qemu tests skipped: /dev/kvm is unavailable (nested virtualisation is required)"
+        return
+    fi
+    cargo_step "qemu acceptance tests" cargo \
+        cargo test --workspace --features qemu -- --include-ignored
+}
+
+# ---------------------------------------------------------------------------
+# Dispatch
+# ---------------------------------------------------------------------------
+
+run_stage() {
+    local stage="$1"; shift
+    CURRENT_STAGE="$stage"
+    FINDINGS=0
+    printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"
+    "stage_$stage" "$@"
+    if [ "$FINDINGS" -eq 0 ]; then
+        printf '  %sok%s    %s\n' "$GREEN" "$OFF" "$stage"
+        return 0
+    fi
+    printf '  %s%d finding(s) in stage %s%s\n' "$RED" "$FINDINGS" "$stage" "$OFF" >&2
+    return 1
+}
+
+usage() {
+    printf 'usage: ci/run-all.sh [stage ...]\n\nstages, in execution order:\n'
+    printf '  %s\n' "${STAGES[@]}"
+    printf '\nci/run-all.sh commit <file>   check a single commit message\n'
+}
+
+case "${1:-}" in
+    --list|-l) usage; exit 0 ;;
+    --help|-h) usage; exit 0 ;;
+esac
+
+if [ $# -eq 0 ]; then
+    printf '%satomos — CONTRIBUTING.md pipeline%s\n' "$BOLD" "$OFF"
+    for stage in "${STAGES[@]}"; do
+        run_stage "$stage" || {
+            printf '\n%spipeline failed at stage: %s%s\n' "$RED" "$stage" "$OFF" >&2
+            printf 'rerun just this stage with: ci/run-all.sh %s\n' "$stage" >&2
+            exit 1
+        }
+    done
+    printf '\n%sall stages passed%s\n' "$GREEN" "$OFF"
     exit 0
 fi
-for f in "${FAILED[@]}"; do printf '  \033[31mfailed: %s\033[0m\n' "$f"; done
-exit 1
+
+# One named stage, with any remaining arguments passed to it.
+stage="$1"; shift
+for known in "${STAGES[@]}"; do
+    if [ "$known" = "$stage" ]; then
+        run_stage "$stage" "$@"
+        exit $?
+    fi
+done
+printf 'unknown stage: %s\n\n' "$stage" >&2
+usage >&2
+exit 2
