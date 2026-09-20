@@ -18,26 +18,23 @@ Working around a rule is not an option.
 
 ## §1 Language
 
-Everything in this repository is **English**: identifiers, comments, error
-messages, CLI output, commit messages, and the documentation under `docs/`.
+Everything in this repository is **English, without exception**: identifiers,
+comments, error messages, CLI output, commit messages, test names, file names,
+directory names, and the documentation under `docs/`.
 
-The reason is not preference. This project is intended to be opened to third
-parties later, and mixed-language source ages badly — you end up with German
-identifiers wrapped in English APIs and nobody can grep for anything.
+There is no exempt path. A repository with a language boundary somewhere inside
+it has no defensible boundary at all — the exemption always grows.
 
-Planning with the owner happens in **German**. Two files are therefore exempt,
-because they exist for coordination and are never shipped:
+The reason is not preference. CLI output is part of the error-message contract
+(§6) and is read by third parties. Beyond that, mixed-language source ages
+badly: you end up with German identifiers wrapped in English APIs and nobody
+can grep for anything.
 
-- `docs/QUESTIONS.md` — the open-questions log.
-- `docs/planning/` — the master prompt and other planning artefacts.
+Planning conversations with the owner are held in German. That is a property of
+the conversation, not of any file.
 
-Everything else, including `docs/decisions/`, is English.
-
-> **Not yet confirmed by the owner.** This is recorded as `Q-001` in
-> `docs/QUESTIONS.md`. Until it is answered, this rule applies as written.
-
-**Enforcement:** `ci/check-language.sh` rejects non-ASCII letters outside the
-exempt paths, with a narrow allowlist for names and unit symbols that must be
+**Enforcement:** the `contract` stage rejects non-ASCII letters anywhere in the
+tree, with a narrow allowlist for proper names and unit symbols that must be
 spelled correctly.
 
 ## §2 Toolchain and edition
@@ -66,11 +63,22 @@ anywhere in the tree.
 
 ## §3 `unsafe` and the no-C policy
 
-Every crate carries `#![forbid(unsafe_code)]` at the crate root.
+Every crate except `atomos-init` carries `#![forbid(unsafe_code)]` at the crate
+root.
 
-The **single** exception is a clearly delimited syscall module in `atomos-init`,
-which cannot do its job without `unsafe`: `finit_module`, `mount`, `MS_MOVE`,
-`chroot`, `exec`. In that module:
+`atomos-init` is the **single** exception, because it holds a clearly delimited
+syscall module that cannot do its job without `unsafe`: `finit_module`, `mount`,
+`MS_MOVE`, `chroot`, `exec`.
+
+That crate carries `#![deny(unsafe_code)]` instead, and exactly one
+`#[allow(unsafe_code)]`, on the syscall module, with a comment stating why.
+`forbid` is deliberately not liftable from inside the crate by any `#[allow]` —
+that is its whole purpose — so a crate cannot carry `forbid` and contain the
+module at the same time. The strength that `forbid` would have given is supplied
+by the check instead, which is why that check is not optional. See
+[Q-004](docs/QUESTIONS.md).
+
+In the syscall module:
 
 - It is the only place in the entire workspace with `unsafe`. Not "the main
   place" — the only one.
@@ -97,10 +105,11 @@ also does not govern tools that run only in the test environment (§22 of the
 master prompt). We do not write C; we do not forbid it to the world.
 
 **Enforcement:** `cargo-deny` carries a deny list covering known `*-sys` and
-C-bearing crates and rejects them at any depth in the dependency graph.
-`ci/check-unsafe.sh` verifies that `#![forbid(unsafe_code)]` is present in every
-crate root except the one allowlisted module path, and that every `unsafe` block
-in that module is preceded by a `// SAFETY:` comment.
+C-bearing crates and rejects them at any depth in the dependency graph. The
+`unsafe` stage verifies that `#![forbid(unsafe_code)]` is present in every crate
+root except `atomos-init`; that `atomos-init` carries `#![deny(unsafe_code)]`;
+that exactly one hard-coded module path carries `#[allow(unsafe_code)]`; and
+that every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
 
 ## §4 Dependencies
 
@@ -241,7 +250,22 @@ is documented in the module's own `Tests()` source with the reason.
 - **Multi-boot tests** are in the harness from the beginning, not retrofitted.
   First boot running exactly once, data surviving a restart, an update swapping
   the UKI without losing the settings YAML, rollback triggering.
-- **Fuzzing** at every parser boundary, with a retained corpus.
+- **Fuzzing** at every parser boundary, with a committed corpus that grows over
+  time. The tools are **`afl.rs`** for coverage-guided fuzzing and
+  **`proptest`** (with `arbitrary` for structured input) for fast bounded
+  property tests that run inside every `cargo test`. `cargo-fuzz` is not used:
+  libFuzzer needs Rust's sanitizer flags, which have never been stabilised, and
+  §2 is not bent for it. AFL++ pulls a C toolchain into the **test environment
+  only** — the instrumented targets are test binaries and never reach an image,
+  so §3 is unaffected.
+- **Every parser is a pure function** `&[u8] -> Result<T, E>`: no I/O, no global
+  state. That is what lets one target serve `afl.rs`, `proptest`, and
+  `cargo-fuzz` should the sanitizer flags ever stabilise. It is also why fuzzing
+  a parser is cheap enough to do continuously.
+- **Fuzzing without coverage feedback is not fuzzing.** Running inputs and
+  having something inspect coverage between runs does not substitute: the
+  feedback loop is per-execution and runs millions of times an hour. Nothing
+  reproduces it from the outside.
 - **The core is covered 100 %.** Core means: planner, cache-key derivation,
   composer expansion, configuration validation, unit rendering, UKI section
   layout.
@@ -316,7 +340,7 @@ The pipeline runs at least:
 | Dependency direction | The rules from §5 |
 | Documentation check | §8, including dead links |
 | Commit format | §9 |
-| Fuzzing | Regularly, with a retained corpus |
+| Fuzzing | `afl.rs` on a schedule, `proptest` on every run, corpus committed |
 
 A suppressed warning needs a justification on the same line. **`#[allow(...)]`
 without a comment is an error.** The comment says why this specific case is

@@ -1,188 +1,263 @@
-# Offene Fragen
+# Open questions
 
-Protokoll, kein Regelwerk. Wer beim Bauen auf etwas stößt, das fehlt, unklar ist
-oder sich widerspricht, trägt es hier ein und arbeitet an anderer Stelle weiter —
-niemand wartet auf eine Antwort.
+A log, not a rulebook. Anyone who hits something while building that is missing,
+unclear, or contradictory records it here and carries on elsewhere — nobody
+waits for an answer.
 
-Diese Datei wird auf Deutsch geführt (CONTRIBUTING.md §1): Sie dient der
-Abstimmung mit dem Eigner und wird nicht ausgeliefert.
+Answered questions stay, with the answer below them. When an answer becomes a
+permanent rule it additionally moves into `CONTRIBUTING.md` or into the
+documentation.
 
-Beantwortete Fragen bleiben stehen, mit der Antwort darunter. Wird aus einer
-Antwort eine dauerhafte Regel, wandert sie zusätzlich in `CONTRIBUTING.md` oder
-in die Dokumentation.
-
-Nummern sind fortlaufend und werden nie wiederverwendet.
+Numbers are sequential and never reused.
 
 ---
 
-## Q-001 — Sprachgrenze im Repository
+## Q-001 — Language boundary in the repository
 
-| Feld | Inhalt |
+| Field | Content |
 | --- | --- |
-| **Datum** | 2026-09-20 |
-| **Bereich** | CONTRIBUTING.md §1 |
-| **Status** | offen |
+| **Date** | 2026-09-20 |
+| **Area** | CONTRIBUTING.md §1 |
+| **Status** | **answered** (2026-09-20) |
 
-**Frage:** Gilt die Sprachtrennung so, wie sie in §1 steht — Repository
-vollständig englisch, Planung mit dir auf Deutsch?
+**Question:** Does the language split apply as §1 states it — the repository
+entirely English, planning with the owner in German?
 
-**Kontext:** Der Master-Prompt legt sie fest, merkt aber selbst an, dass du sie
-noch nicht ausdrücklich bestätigt hast. Sie betrifft jede Datei, die ab jetzt
-entsteht, und lässt sich später nur noch mit einem großflächigen Umbau ändern —
-Bezeichner, Fehlermeldungen und CLI-Ausgaben eingeschlossen.
+**Context:** The master prompt set it out but noted that the owner had not
+confirmed it. It affects every file created from now on and can only be changed
+later through a sweeping rewrite — identifiers, error messages and CLI output
+included.
 
-**Optionen:**
+**Options considered:**
 
-| Option | Vorteil | Nachteil |
+| Option | Advantage | Disadvantage |
 | --- | --- | --- |
-| Englisch im Repo, Deutsch in der Planung (so umgesetzt) | Öffnung für Dritte bleibt möglich; kein gemischter Quelltext | Du liest Fehlermeldungen und Doku in einer Fremdsprache |
-| Alles Deutsch | Für dich am bequemsten | Öffnung für Dritte praktisch ausgeschlossen; Rust-Ökosystem ist englisch |
-| Code englisch, Doku deutsch | Doku bequem lesbar | Doku und Code driften sprachlich auseinander; Doku ist laut §8 Teil des Produkts |
+| English in the repository, German in planning | Opening to third parties stays possible; no mixed-language source | The owner reads error messages and documentation in a foreign language |
+| Everything German | Most comfortable for the owner | Opening to third parties effectively ruled out; the Rust ecosystem is English |
+| Code English, documentation German | Documentation comfortable to read | Documentation and code drift apart linguistically; §8 makes documentation part of the product |
 
-**Meine Empfehlung:** Die erste Option, so wie in §1 umgesetzt. Der Grund ist
-nicht Geschmack: Die CLI-Ausgabe ist Teil der Fehlermeldungen (§6), und die
-sehen später auch Dritte.
+**Recommendation given:** the first option.
 
-**Vorläufiges Vorgehen:** Ich arbeite nach §1.
+### Answer
+
+**Option 1 — the repository is English, without exception.**
+
+Code, comments, documentation, commit messages, CLI output, error messages,
+test names, file names and directory names are English. Planning conversations
+with the owner are held in German; that is a property of the conversation, not
+of any file.
+
+Rationale: CLI output is part of the error-message contract (§6) and is seen by
+third parties. A mixed-language repository has no defensible boundary.
+
+`CONTRIBUTING.md` §1 stands as written. No change.
 
 ---
 
-## Q-002 — Deutschsprachige Pfade unterhalb von `docs/`
+## Q-002 — German-language paths below `docs/`
 
-| Feld | Inhalt |
+| Field | Content |
 | --- | --- |
-| **Datum** | 2026-09-20 |
-| **Bereich** | CONTRIBUTING.md §1, Master-Prompt Abschnitt 4 und Teil V |
-| **Status** | offen |
+| **Date** | 2026-09-20 |
+| **Area** | CONTRIBUTING.md §1; master prompt section 4 and part V |
+| **Status** | **answered** (2026-09-20) |
 
-**Frage:** Heißt das Verzeichnis für Entscheidungsdokumente `docs/decisions/`
-oder `docs/entscheidungen/`, und ist `docs/planning/` als deutschsprachige
-Ausnahme neben `docs/QUESTIONS.md` in Ordnung?
+**Question:** Is the directory for decision documents called `docs/decisions/`
+or `docs/entscheidungen/`, and is `docs/planning/` acceptable as a
+German-language exemption alongside `docs/QUESTIONS.md`?
 
-**Kontext:** Der Master-Prompt nennt an mehreren Stellen ausdrücklich
-`docs/entscheidungen/`. §1 verlangt aber, dass alles unter `docs/` englisch ist,
-und §1 gehört zu Teil II, der unverhandelbar ist. Das ist ein echter Widerspruch
-im Dokument, kein Auslegungsspielraum. Dazu kommt: Der Master-Prompt selbst ist
-deutsch und muss irgendwo im Repo liegen, sonst kennt ihn der nächste Agent
-nicht.
+**Context:** The master prompt named `docs/entscheidungen/` in several places.
+§1 requires everything under `docs/` to be English, and §1 belongs to part II,
+which is non-negotiable. That is a genuine contradiction in the document, not
+room for interpretation. On top of that, the master prompt itself was German and
+had to live somewhere in the repository, or the next agent would never see it.
 
-**Optionen:**
+**Options considered:**
 
-| Option | Vorteil | Nachteil |
+| Option | Advantage | Disadvantage |
 | --- | --- | --- |
-| `docs/decisions/`, `docs/planning/` deutsch-exempt (so umgesetzt) | §1 bleibt sauber; die zwei Ausnahmen sind benannt und begründet | Weicht wörtlich vom Master-Prompt ab |
-| `docs/entscheidungen/` wie im Master-Prompt | Wörtlich regelkonform zum Master-Prompt | Ein deutscher Pfad mitten in einem englischen Baum; §1 wird an genau einer Stelle durchlöchert |
+| `docs/decisions/`, with `docs/planning/` exempt | §1 stays clean; the exemptions are named and justified | Departs from the literal wording of the master prompt |
+| `docs/entscheidungen/` as written | Literally faithful to the master prompt | A German path in the middle of an English tree; §1 punched through in exactly one place |
 
-**Meine Empfehlung:** So umgesetzt. Ich habe §1 (Teil II, unverhandelbar) über
-die Pfadangabe in Teil I gestellt und die Ausnahme in §1 ausdrücklich benannt,
-statt sie stillschweigend zu machen.
+**Recommendation given:** the first option — §1 (part II) outranks a path
+spelling in part I.
 
-**Vorläufiges Vorgehen:** `docs/decisions/` ist angelegt, der Master-Prompt liegt
-unter `docs/planning/master-prompt.md`.
+### Answer
+
+**The reading is correct, and the exemption is dropped.** Three parts:
+
+1. `docs/decisions/` is the correct path. Every occurrence of
+   `docs/entscheidungen/` in the master prompt is an error in the master prompt
+   and is to be corrected, not honoured. §1 (part II) outranks the path
+   spellings in part I.
+2. The exemption for `docs/planning/` is **withdrawn**. The master prompt is
+   translated into English and kept at `docs/planning/master-prompt.md`. The
+   German original is not kept in the repository.
+3. The exemption for `docs/QUESTIONS.md` is **withdrawn**. The question log is
+   written in English from now on. The existing entries Q-001 to Q-005 are
+   translated when this answer is filed. The owner reads it in English and
+   discusses it in German; that costs nothing.
+
+After this change there is no German text anywhere in the repository, and §1
+needs no exception list.
 
 ---
 
-## Q-003 — Fuzzing verlangt Nightly, §2 verbietet Nightly
+## Q-003 — Fuzzing requires nightly, §2 forbids nightly
 
-| Feld | Inhalt |
+| Field | Content |
 | --- | --- |
-| **Datum** | 2026-09-20 |
-| **Bereich** | CONTRIBUTING.md §2, §7, §10 |
-| **Status** | offen |
+| **Date** | 2026-09-20 |
+| **Area** | CONTRIBUTING.md §2, §7, §10 |
+| **Status** | **answered** (2026-09-20) |
 
-**Frage:** Wie fuzzen wir, ohne Nightly zu benutzen?
+**Question:** How do we fuzz without using nightly?
 
-**Kontext:** §7 und §10 verlangen Fuzzing an allen Parsergrenzen, mit
-aufbewahrtem Korpus. Das übliche Werkzeug dafür ist `cargo-fuzz`, und das setzt
-libFuzzer über `-Z sanitizer` voraus — also Nightly. §2 verbietet Nightly ohne
-Einschränkung. Beides steht in Teil II und beides ist damit verbindlich; das ist
-der zweite echte Widerspruch im Dokument.
+**Context:** §7 and §10 require fuzzing at every parser boundary with a retained
+corpus. The usual tool is `cargo-fuzz`, which needs libFuzzer through
+`-Z sanitizer` — that is, nightly. §2 forbids nightly without qualification.
+Both sit in part II and both are binding; this is the second genuine
+contradiction in the document.
 
-**Optionen:**
+**Options considered:**
 
-| Option | Vorteil | Nachteil |
+| Option | Advantage | Disadvantage |
 | --- | --- | --- |
-| `proptest` plus `arbitrary` auf Stable | Kein Nightly; läuft in der normalen Testsuite mit | Property-based, nicht coverage-geführt — findet weniger tiefe Parserfehler |
-| `afl.rs` | Coverage-geführt, läuft auf Stable | Zieht die AFL++-Werkzeugkette (C) in die Testumgebung; nach §3 zulässig, aber erklärungsbedürftig |
-| `cargo-fuzz` in einem isolierten CI-Job auf Nightly | Das beste Fuzzing | Bricht §2, auch wenn kein ausgeliefertes Artefakt davon abhängt |
-| Kein Fuzzing | — | Bricht §7 und §10 |
+| `proptest` with `arbitrary` on stable | No nightly; runs inside the normal test suite | Property-based, not coverage-guided — finds fewer deep parser faults |
+| `afl.rs` | Coverage-guided, runs on stable | Pulls the AFL++ toolchain (C) into the test environment |
+| `cargo-fuzz` in an isolated nightly CI job | The best fuzzing | Breaks §2 |
+| No fuzzing | — | Breaks §7 and §10 |
 
-**Meine Empfehlung:** `afl.rs`. Es ist coverage-geführt, läuft auf Stable, und
-die C-Werkzeugkette steckt ausschließlich in der Testumgebung — genau die
-Abgrenzung, die §3 und Abschnitt 22 bereits ziehen („die No-C-Regel betrifft
-unseren Rust-Code, nicht Werkzeuge, die in der Testumgebung laufen"). Ergänzend
-`proptest` für die schnellen Eigenschaften, die in jedem `cargo test` mitlaufen
-sollen.
+**Recommendation given:** `afl.rs`, with `proptest` alongside.
 
-**Vorläufiges Vorgehen:** Der Fuzzing-Schritt steht in der Pipeline und ist als
-eigener, planmäßig laufender Job angelegt. Welches Werkzeug darunter liegt,
-entscheidet sich mit deiner Antwort; bis dahin entstehen die Parser so, dass sie
-für beide Wege vorbereitet sind (reine Funktion von `&[u8]` auf `Result`).
+### Answer
+
+**Option 2 — `afl.rs` (cargo-afl) on stable, plus `proptest`.**
+
+- `afl.rs` provides the coverage-guided fuzzing required by §7 and §10, on the
+  stable toolchain, because AFL++ brings its own instrumentation through the C
+  compiler rather than relying on Rust's `-Z sanitizer` flags.
+- `proptest` (with `arbitrary` for structured input) runs as fast bounded
+  property tests inside every `cargo test` run, so parser properties are checked
+  on every commit and not only in the nightly fuzz job.
+- `cargo-fuzz` is **rejected** — not because it is immature, it is the more
+  common choice in the ecosystem, but because libFuzzer needs Rust's sanitizer
+  flags, which have never been stabilised. §2 is not bent for it, and no
+  isolated nightly job is created.
+- Running the fuzzer without coverage feedback — letting an agent "analyse
+  coverage" between runs — is **not** an acceptable substitute. The feedback
+  loop is per-execution and runs millions of times per hour; nothing reproduces
+  it from the outside.
+
+Toolchain note: AFL++ pulls a C toolchain into the **test environment only**.
+The instrumented fuzz targets are test binaries. They run on the CI machine and
+are never part of a built image. §3 forbids C in our shipped Rust code; this is
+unaffected.
+
+Design constraint that follows: every parser stays a pure function
+`&[u8] -> Result<T, E>` with no I/O and no global state, so the same target
+works under `afl.rs`, under `proptest`, and under `cargo-fuzz` should the
+sanitizer flags ever stabilise. Corpora are committed and grow over time (§7).
 
 ---
 
-## Q-004 — `forbid(unsafe_code)` lässt sich nicht lokal aufheben
+## Q-004 — `forbid(unsafe_code)` cannot be lifted locally
 
-| Feld | Inhalt |
+| Field | Content |
 | --- | --- |
-| **Datum** | 2026-09-20 |
-| **Bereich** | CONTRIBUTING.md §3, §5, §15 |
-| **Status** | offen |
+| **Date** | 2026-09-20 |
+| **Area** | CONTRIBUTING.md §3, §5, §15 |
+| **Status** | **answered** (2026-09-20) |
 
-**Frage:** Wie sieht die `unsafe`-Ausnahme in `atomos-init` technisch aus?
+**Question:** What does the `unsafe` exception in `atomos-init` look like
+technically?
 
-**Kontext:** §3 verlangt `#![forbid(unsafe_code)]` in jeder Crate und erlaubt
-genau ein Syscall-Modul in `atomos-init`. `forbid` ist aber stärker als `deny`:
-Es lässt sich innerhalb der Crate durch kein `#[allow]` aufheben — genau das ist
-sein Zweck. Eine Crate kann also nicht gleichzeitig `forbid` tragen und ein
-`unsafe`-Modul enthalten. Es braucht eine bewusste Entscheidung, welche der
-beiden Regeln an dieser einen Stelle nachgibt.
+**Context:** §3 requires `#![forbid(unsafe_code)]` in every crate and permits
+exactly one syscall module in `atomos-init`. But `forbid` is stronger than
+`deny`: it cannot be lifted from inside the crate by any `#[allow]` — that is
+precisely its purpose. A crate therefore cannot carry `forbid` and contain an
+`unsafe` module at the same time. As written, §3 is not implementable.
 
-**Optionen:**
+**Options considered:**
 
-| Option | Vorteil | Nachteil |
+| Option | Advantage | Disadvantage |
 | --- | --- | --- |
-| `atomos-init` trägt `deny(unsafe_code)`, das Syscall-Modul ein begründetes `#[allow(unsafe_code)]` (so vorgesehen) | Elf Crates behalten `forbid`; die Ausnahme ist genau ein sichtbarer, begründeter Diff | `deny` ist theoretisch durch ein weiteres `#[allow]` aufweichbar — deshalb prüft `ci/check-unsafe.sh` genau diesen Modulpfad |
-| Dreizehnte Crate `atomos-init-sys`, die allein `unsafe` enthält | `atomos-init` behält `forbid`; die Syscalls sind separat auditierbar | Weicht von der in §5 festgeschriebenen Zwölfer-Liste ab, und die ist unverhandelbar |
+| `atomos-init` carries `deny(unsafe_code)`, the syscall module a justified `#[allow(unsafe_code)]` | Eleven crates keep `forbid`; the exception is one visible, justified diff | `deny` is in principle softenable by a further `#[allow]`, so the check must guard the module path |
+| A thirteenth crate `atomos-init-sys` holding the `unsafe` alone | `atomos-init` keeps `forbid`; the syscalls are separately auditable | Departs from the twelve-crate list in §5, which is non-negotiable |
 
-**Meine Empfehlung:** Die erste Option, abgesichert durch die Prüfung statt
-durch das Attribut. Die zweite wäre technisch sauberer, würde aber §5 aufmachen,
-und dafür ist die Ersparnis zu klein.
+**Recommendation given:** the first option, secured by the check rather than by
+the attribute.
 
-**Vorläufiges Vorgehen:** `ci/check-unsafe.sh` ist so geschrieben: `forbid` in
-jeder Crate-Wurzel, ein einziger allowlisteter Modulpfad in `atomos-init`, und
-dort jeder `unsafe`-Block nur mit vorangehendem `// SAFETY:`-Kommentar.
+### Answer
+
+**Option 1 — `deny` in `atomos-init`, guarded by CI.**
+
+- Every crate except `atomos-init` keeps `#![forbid(unsafe_code)]` in its crate
+  root.
+- `atomos-init` carries `#![deny(unsafe_code)]` in its crate root and exactly
+  one `#[allow(unsafe_code)]`, on the syscall module, with a comment stating
+  why.
+- No thirteenth crate. The twelve-crate list in §5 is unchanged.
+- The `unsafe` stage of `ci/run-all.sh` enforces all of it and stays mandatory:
+  - `forbid(unsafe_code)` present in every crate root except `atomos-init`;
+  - in `atomos-init`, exactly one allow-listed module path carries
+    `allow(unsafe_code)`, and the path is hard-coded in the script;
+  - every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
+
+§3 is reworded to say `deny` plus a guarded `allow` for `atomos-init` instead of
+`forbid`, because as written it is not implementable.
 
 ---
 
-## Q-005 — Wo lebt das Repository, und wo läuft die CI?
+## Q-005 — Where the repository lives and where CI runs
 
-| Feld | Inhalt |
+| Field | Content |
 | --- | --- |
-| **Datum** | 2026-09-20 |
-| **Bereich** | CONTRIBUTING.md §10, Master-Prompt Phase 0 |
-| **Status** | offen |
+| **Date** | 2026-09-20 |
+| **Area** | CONTRIBUTING.md §10; master prompt phase 0 |
+| **Status** | **answered** (2026-09-20) |
 
-**Frage:** Welches Remote bekommt v2, und läuft die CI auf GitHub Actions?
+**Question:** Which remote does v2 get, and does CI run on GitHub Actions?
 
-**Kontext:** Phase 0 gilt erst als fertig, wenn ein leerer Commit die gesamte
-Pipeline grün durchläuft. Lokal kann ich das über `ci/run-all.sh` nachweisen,
-aber „die Pipeline" heißt in der Praxis ein Dienst, der bei jedem Push läuft. v1
-liegt unter `git@github.com:nickhildebrandt/atomicos.git`; v2 hat noch kein
-Remote, und ich lege von mir aus keines an.
+**Context:** Phase 0 counts as finished only when the whole pipeline passes
+green. Locally that can be shown through `ci/run-all.sh`, but "the pipeline"
+usually means a service that runs on every push. v1 lives at
+`git@github.com:nickhildebrandt/atomicos.git`; v2 had no remote, and none was
+created unilaterally.
 
-**Optionen:**
+**Options considered:**
 
-| Option | Vorteil | Nachteil |
+| Option | Advantage | Disadvantage |
 | --- | --- | --- |
-| Neues GitHub-Repository, GitHub Actions | Gleiche Umgebung wie v1; der Workflow liegt schon vor | Öffentlich oder privat ist noch zu entscheiden |
-| Selbst gehostet (Forgejo, GitLab) | Volle Kontrolle, passt zum Sicherheitsanspruch | Runner müssen gepflegt werden; QEMU-Tests brauchen Nested Virtualization |
-| Vorerst nur lokal über `ci/run-all.sh` | Kein Aufwand | §9 („jeder Commit lässt die Pipeline grün") verlässt sich auf Disziplin statt auf eine Prüfung |
+| New GitHub repository, GitHub Actions | The same environment as v1 | Public or private still to be decided |
+| Self-hosted (Forgejo, GitLab) | Full control, matches the security stance | Runners must be maintained; QEMU tests need nested virtualisation |
+| Local only, through `ci/run-all.sh` | No effort | §9 then relies on discipline instead of a check |
 
-**Meine Empfehlung:** GitHub Actions, privates Repository, bis v2 trägt. Der
-Workflow liegt unter `.github/workflows/ci.yml` und ruft dieselben Skripte auf
-wie `ci/run-all.sh`, ist also austauschbar — ein Wechsel auf einen anderen
-Dienst kostet später eine Datei.
+**Recommendation given:** GitHub Actions, private repository.
 
-**Vorläufiges Vorgehen:** Kein Remote angelegt. `ci/run-all.sh` läuft lokal und
-ist die Prüfung, an der ich mich messe.
+### Answer
+
+**A new private repository, no hosted CI for now — local `ci/run-all.sh`.**
+
+- A **new** Git repository is created for v2. The v1 repository
+  (`nickhildebrandt/atomicos`) is left untouched, not archived, not renamed.
+- **No GitHub Actions.** The owner is building his own Git platform, and the
+  pipeline needs QEMU with nested virtualisation, which hosted runners do not
+  give us reliably. Committing to Actions now would be throwaway work.
+- CI is a **single shell script**, `ci/run-all.sh`, with arguments selecting
+  individual stages:
+  - called with no argument it runs everything, in order, and fails on the first
+    failing stage;
+  - called with a stage name it runs that stage alone;
+  - stages cover at minimum: formatting, lint and static analysis, dependency
+    and licence checks, the `unsafe` check, unit tests, integration tests, a
+    fuzz smoke run, documentation checks, and the QEMU end-to-end acceptance
+    tests;
+  - exit codes and output follow §6 — the failing stage, the crate and the
+    action to take are named.
+- One script, not one script per stage. It is later converted into a pipeline
+  definition that calls exactly these same stages, so the conversion is
+  mechanical.
+
+Phase 0 acceptance is therefore restated: phase 0 is complete when
+`ci/run-all.sh` passes end to end on a clean checkout of the empty workspace.

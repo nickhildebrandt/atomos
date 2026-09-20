@@ -1,25 +1,26 @@
 #!/usr/bin/env bash
-# CONTRIBUTING.md §1 — the repository is English; two paths are exempt because
-# they exist for coordination with the owner and are never shipped.
+# CONTRIBUTING.md §1 — the repository is English, without exception. There is
+# no exempt path: a language boundary inside the tree is a boundary that grows.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 # Non-ASCII *letters* are the signal. Typographic characters (§, —, ", ') are
 # fine in English prose, so the check looks for letters specifically.
 NON_ASCII_LETTER='(?=[^\x00-\x7F])\p{L}'
 
-is_exempt() {
+# The licence is a verbatim legal text; it is not ours to reword.
+is_verbatim() {
     case "$1" in
-        docs/QUESTIONS.md|docs/planning/*|LICENSE) return 0 ;;
+        LICENSE) return 0 ;;
         *) return 1 ;;
     esac
 }
 
 while IFS= read -r file; do
     relpath="$(rel "$file")"
-    is_exempt "$relpath" && continue
+    is_verbatim "$relpath" && continue
     if hits="$(grep -nP "$NON_ASCII_LETTER" "$file" 2>/dev/null | head -3)"; then
         [ -z "$hits" ] && continue
-        fail "$relpath contains non-ASCII letters; §1 requires English outside docs/QUESTIONS.md and docs/planning/"
+        fail "$relpath contains non-ASCII letters; §1 requires English throughout, with no exempt path"
         while IFS= read -r hit; do note "$hit"; done <<<"$hits"
     fi
 done < <(find "$REPO_ROOT" \

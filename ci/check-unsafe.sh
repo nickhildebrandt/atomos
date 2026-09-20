@@ -32,6 +32,26 @@ while IFS= read -r root; do
         || fail "$relpath must carry #![forbid(unsafe_code)] (§3)"
 done < <(crate_roots)
 
+# deny is softenable by a further #[allow]; forbid is not. That difference is
+# why the allow itself is counted here: exactly one, on the hard-coded module
+# path, and nowhere else in the workspace.
+allow_total=0
+while IFS= read -r file; do
+    relpath="$(rel "$file")"
+    count="$(grep -cE '#!?\[allow\(unsafe_code\)\]' "$file" || true)"
+    [ "$count" -eq 0 ] && continue
+    allow_total=$((allow_total + count))
+    if ! is_allowlisted "$relpath"; then
+        fail "$relpath lifts the unsafe lint; §3 permits that only in the allowlisted syscall module"
+    elif [ "$count" -ne 1 ]; then
+        fail "$relpath carries $count allow(unsafe_code) attributes; §3 permits exactly one"
+    fi
+done < <(rust_sources)
+
+if [ -f "$REPO_ROOT/$DENY_CRATE_ROOT" ] && [ "$allow_total" -eq 0 ]; then
+    fail "atomos-init exists but nothing lifts the unsafe lint; either the syscall module is missing its justified #[allow(unsafe_code)], or the crate should carry forbid (§3)"
+fi
+
 while IFS= read -r file; do
     relpath="$(rel "$file")"
     while IFS=: read -r line _; do
