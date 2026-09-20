@@ -5,9 +5,22 @@
 # inside a CI provider is a check nobody runs before pushing.
 #
 #   ci/run-all.sh                 run every stage in order, stop at the first failure
+#   ci/run-all.sh --strict        as above, but a skipped stage is a failure
 #   ci/run-all.sh lint docs       run those stages only
 #   ci/run-all.sh commit <file>   check one commit message file (used by the hook)
 #   ci/run-all.sh --list          list the stages
+#
+# Exit codes:
+#   0   everything ran and passed
+#   2   every executed stage passed, but something was skipped
+#   1   a stage failed
+#   3   usage error
+#
+# A stage that cannot run says so as SKIP and is counted. A run with skips never
+# reports itself as fully green: the summary names what did not run and why. Use
+# --strict for a release build and for the pipeline, where a stage that quietly
+# disables itself is the failure mode that matters — the skip will eventually
+# happen on the machine where it counts.
 #
 # Every stage enforces one or more paragraphs of CONTRIBUTING.md and names the
 # paragraph when it fails. Converting this into a pipeline definition later is
@@ -27,13 +40,32 @@ STAGES=(commit contract format lint unsafe deps docs unit integration coverage f
 # what was expected, what was found, and what to do about it.
 # ---------------------------------------------------------------------------
 
-if [ -t 1 ]; then BOLD=$'\033[1m'; RED=$'\033[31m'; GREEN=$'\033[32m'; DIM=$'\033[2m'; OFF=$'\033[0m'
-else BOLD=""; RED=""; GREEN=""; DIM=""; OFF=""; fi
+if [ -t 1 ]; then
+    BOLD=$'\033[1m'; RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'
+    DIM=$'\033[2m'; OFF=$'\033[0m'
+else BOLD=""; RED=""; GREEN=""; YELLOW=""; DIM=""; OFF=""; fi
 
 FINDINGS=0
-CURRENT_STAGE=""
+STAGE_SKIPS=0
+STRICT=0
+SKIPPED_STAGES=()
+SKIP_REASONS=()
 
 fail() { printf '  %sFAIL%s  %s\n' "$RED" "$OFF" "$*" >&2; FINDINGS=$((FINDINGS + 1)); }
+
+# A check that could not run, as opposed to one that ran and found nothing.
+# In strict mode this is a failure: the whole point of strict is that nothing
+# disables itself silently.
+skip() {
+    STAGE_SKIPS=$((STAGE_SKIPS + 1))
+    SKIP_REASONS+=("$*")
+    if [ "$STRICT" -eq 1 ]; then
+        printf '  %sSKIP%s  %s\n' "$RED" "$OFF" "$*" >&2
+        fail "stage did not run: $* (--strict)"
+    else
+        printf '  %sSKIP%s  %s\n' "$YELLOW" "$OFF" "$*"
+    fi
+}
 note() { printf '        %s%s%s\n' "$DIM" "$*" "$OFF"; }
 action() { printf '        %s→ %s%s\n' "$DIM" "$*" "$OFF" >&2; }
 
@@ -58,9 +90,9 @@ have_workspace() { [ -f "$REPO_ROOT/Cargo.toml" ]; }
 cargo_step() {
     local what="$1"; shift
     local tool="$1"; shift
-    if ! have_workspace; then note "$what skipped: no workspace yet"; return 0; fi
+    if ! have_workspace; then skip "$what: no workspace yet"; return 0; fi
     if ! command -v "$tool" >/dev/null 2>&1; then
-        note "$what skipped: $tool is not installed"
+        skip "$what: $tool is not installed"
         return 0
     fi
     if "$@"; then note "$what passed"; return 0; fi
@@ -157,7 +189,7 @@ check_toolchain() {
             action "rustup update stable, then raise the pin in its own commit"
         fi
     else
-        note "rustup unavailable, cannot compare against current stable"
+        skip "toolchain currency: rustup is unavailable"
     fi
 
     while IFS= read -r file; do
@@ -538,7 +570,7 @@ stage_coverage() {
     )
     local present=0
     for path in "${core_paths[@]}"; do [ -f "$REPO_ROOT/$path" ] && present=$((present + 1)); done
-    if [ "$present" -eq 0 ]; then note "no core paths exist yet"; return; fi
+    if [ "$present" -eq 0 ]; then skip "core coverage: no core paths exist yet"; return; fi
     if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
         fail "cargo-llvm-cov is not installed (§7 requires the core coverage measured, not assumed)"
         action "cargo install cargo-llvm-cov"
@@ -581,9 +613,9 @@ else:
 
 stage_fuzz() {
     local fuzz_dir="$REPO_ROOT/fuzz"
-    if [ ! -d "$fuzz_dir" ]; then note "no fuzz targets yet"; return; fi
+    if [ ! -d "$fuzz_dir" ]; then skip "fuzz: no targets yet"; return; fi
     if ! command -v cargo-afl >/dev/null 2>&1; then
-        note "fuzz smoke run skipped: cargo-afl is not installed"
+        skip "fuzz smoke run: cargo-afl is not installed"
         return
     fi
     while IFS= read -r target; do
@@ -609,13 +641,13 @@ stage_fuzz() {
 # ---------------------------------------------------------------------------
 
 stage_qemu() {
-    if ! have_workspace; then note "qemu tests skipped: no workspace yet"; return; fi
+    if ! have_workspace; then skip "qemu tests: no workspace yet"; return; fi
     if ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
-        note "qemu tests skipped: qemu-system-x86_64 is not installed"
+        skip "qemu tests: qemu-system-x86_64 is not installed"
         return
     fi
     if [ ! -e /dev/kvm ]; then
-        note "qemu tests skipped: /dev/kvm is unavailable (nested virtualisation is required)"
+        skip "qemu tests: /dev/kvm is unavailable (nested virtualisation is required)"
         return
     fi
     cargo_step "qemu acceptance tests" cargo \
@@ -628,12 +660,20 @@ stage_qemu() {
 
 run_stage() {
     local stage="$1"; shift
-    CURRENT_STAGE="$stage"
     FINDINGS=0
+    STAGE_SKIPS=0
+    SKIP_REASONS=()
     printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"
     "stage_$stage" "$@"
+    if [ "$STAGE_SKIPS" -gt 0 ]; then
+        for reason in "${SKIP_REASONS[@]}"; do SKIPPED_STAGES+=("$stage: $reason"); done
+    fi
     if [ "$FINDINGS" -eq 0 ]; then
-        printf '  %sok%s    %s\n' "$GREEN" "$OFF" "$stage"
+        if [ "$STAGE_SKIPS" -gt 0 ]; then
+            printf '  %sok%s    %s %s(%d skipped)%s\n' "$GREEN" "$OFF" "$stage" "$DIM" "$STAGE_SKIPS" "$OFF"
+        else
+            printf '  %sok%s    %s\n' "$GREEN" "$OFF" "$stage"
+        fi
         return 0
     fi
     printf '  %s%d finding(s) in stage %s%s\n' "$RED" "$FINDINGS" "$stage" "$OFF" >&2
@@ -641,18 +681,40 @@ run_stage() {
 }
 
 usage() {
-    printf 'usage: ci/run-all.sh [stage ...]\n\nstages, in execution order:\n'
+    printf 'usage: ci/run-all.sh [--strict] [stage ...]\n\nstages, in execution order:\n'
     printf '  %s\n' "${STAGES[@]}"
+    printf '\n  --strict   a skipped stage is a failure (release builds, pipeline)\n'
     printf '\nci/run-all.sh commit <file>   check a single commit message\n'
+    printf '\nexit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n'
 }
 
-case "${1:-}" in
-    --list|-l) usage; exit 0 ;;
-    --help|-h) usage; exit 0 ;;
-esac
+# Report what did not run, and exit 2 rather than 0 when anything was skipped.
+# A run with skips is not the same result as a run without them.
+summarise_and_exit() {
+    if [ "${#SKIPPED_STAGES[@]}" -eq 0 ]; then
+        printf '\n%sall stages passed%s\n' "$GREEN" "$OFF"
+        exit 0
+    fi
+    printf '\n%s%d stage check(s) did not run:%s\n' "$YELLOW" "${#SKIPPED_STAGES[@]}" "$OFF"
+    printf '  %s\n' "${SKIPPED_STAGES[@]}"
+    printf '\n%severy executed stage passed, but the run is not complete%s\n' "$YELLOW" "$OFF"
+    printf 'rerun with --strict to treat these as failures\n'
+    exit 2
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --strict) STRICT=1; shift ;;
+        --list|-l|--help|-h) usage; exit 0 ;;
+        --*) printf 'unknown option: %s\n\n' "$1" >&2; usage >&2; exit 3 ;;
+        *) break ;;
+    esac
+done
 
 if [ $# -eq 0 ]; then
-    printf '%satomos — CONTRIBUTING.md pipeline%s\n' "$BOLD" "$OFF"
+    printf '%satomos — CONTRIBUTING.md pipeline%s' "$BOLD" "$OFF"
+    [ "$STRICT" -eq 1 ] && printf ' %s(strict)%s' "$DIM" "$OFF"
+    printf '\n'
     for stage in "${STAGES[@]}"; do
         run_stage "$stage" || {
             printf '\n%spipeline failed at stage: %s%s\n' "$RED" "$stage" "$OFF" >&2
@@ -660,18 +722,18 @@ if [ $# -eq 0 ]; then
             exit 1
         }
     done
-    printf '\n%sall stages passed%s\n' "$GREEN" "$OFF"
-    exit 0
+    summarise_and_exit
 fi
 
 # One named stage, with any remaining arguments passed to it.
 stage="$1"; shift
 for known in "${STAGES[@]}"; do
     if [ "$known" = "$stage" ]; then
-        run_stage "$stage" "$@"
-        exit $?
+        run_stage "$stage" "$@" || exit 1
+        [ "${#SKIPPED_STAGES[@]}" -gt 0 ] && exit 2
+        exit 0
     fi
 done
 printf 'unknown stage: %s\n\n' "$stage" >&2
 usage >&2
-exit 2
+exit 3

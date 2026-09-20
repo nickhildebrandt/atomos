@@ -354,6 +354,7 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 | | |
 | --- | --- |
 | `ci/run-all.sh` | every stage in order, stopping at the first failure |
+| `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
 | `ci/run-all.sh --list` | the stages, in execution order |
 
@@ -370,6 +371,28 @@ the configuration now would be work thrown away.
 
 A check that exists only inside a CI provider is a check nobody runs before
 pushing. This one has nowhere else to live.
+
+### Nothing disables itself silently
+
+A stage that cannot run — no QEMU, no `/dev/kvm`, a tool not installed — reports
+`SKIP`, is counted, and appears by name in the summary. **A run with skips never
+reports itself as green.** The exit code says which of the three outcomes it was:
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | everything ran and passed |
+| `2` | every executed stage passed, but something was skipped |
+| `1` | a stage failed |
+| `3` | usage error |
+
+`--strict` turns every skip into a failure. **Release builds and the pipeline
+use `--strict`.** Skipping is right on a developer laptop without nested
+virtualisation; as a blanket behaviour it is wrong, because the skip will
+eventually happen on the machine that matters and a green summary would hide it.
+
+This applies to every stage that can self-disable — `qemu`, `fuzz`, `coverage`,
+and anything added later. A check that ran and found nothing to inspect is not a
+skip and is not counted as one.
 
 **Enforcement:** the script itself. Stage output follows §6: a failure names the
 stage, the file, what was expected, and what to do about it.

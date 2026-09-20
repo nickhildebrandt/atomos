@@ -161,7 +161,9 @@ finished only when CI is green and the documentation for it exists.
 `CONTRIBUTING.md` from part II. `rust-toolchain.toml`. The CI script with every
 check from §10, even while they run against an empty tree. The `docs/`
 skeleton. `QUESTIONS.md`. Apache 2.0 licence. *Finished when `ci/run-all.sh`
-passes end to end on a clean checkout of the empty workspace.*
+passes end to end on a clean checkout of the empty workspace — with no failing
+stage. It exits 2 rather than 0 until phase 2, because the cargo stages have no
+workspace to run against yet, and that is reported rather than hidden.*
 
 **Phase 1 — measurement tasks.** Work through section 4. Results as documents in
 `docs/decisions/`. *Finished when the squashfs route, the `.efi` size limit and
