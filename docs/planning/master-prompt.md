@@ -167,7 +167,9 @@ workspace to run against yet, and that is reported rather than hidden.*
 
 **Phase 1 — measurement tasks.** Work through section 4. Results as documents in
 `docs/measurements/`, the decisions they support in `docs/decisions/`. *Finished
-when the squashfs route and the YAML library are decided with evidence.*
+when the squashfs route and the YAML library are decided with evidence — the
+squashfs route is settled (decision 0004), the YAML library acceptance test
+remains.*
 
 **Phase 2 — workspace.** Create all twelve crates, empty, with the enforced
 dependency direction (§5). *Finished when a deliberately wrong dependency breaks
@@ -237,6 +239,13 @@ a real root filesystem. Measured:
 The Rust library wins if it is at least level in every criterion. If it loses
 clearly anywhere, take `mksquashfs` and encapsulate it behind the same trait, so
 that switching later is one line.
+
+**Done.** `backhand` 0.25.3 lost, and not narrowly: it silently writes wrong
+file contents for files sharing a leading block, it cannot express extended
+attributes or hard links at all, and its zstd support pulls `zstd-sys`. The
+image is written by `mksquashfs` behind a trait. See
+[measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md) and
+[decision 0004](../decisions/0004-squashfs-writer.md).
 
 ### 4.2 Size limit of the `.efi` file — cancelled, already decided
 
@@ -1551,7 +1560,6 @@ section is given alongside.
 
 | Assignment | When | Section |
 | --- | --- | --- |
-| Measurement of `backhand` versus `mksquashfs` | Before the first Rust commit | 4.1 |
 | Acceptance test of `serde-saphyr` against the new schema | Before phase 3 | 4.3 |
 | Research into the seven web frameworks | Before phase 11 | 4.4 |
 | Redesign of the `schema: 2` YAML, presented as an example file | Phase 3 | 8 |

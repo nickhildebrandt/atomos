@@ -45,3 +45,4 @@ write two sentences.
 | [0001](0001-argon2-parameters.md) | Argon2id for the vault, parameters in the header, hard floor at RFC 9106's second option |
 | [0002](0002-efi-size-limit.md) | The `.efi` limit is 4 GiB − 1 byte, set by FAT32; measurement task 4.2 cancelled |
 | [0003](0003-esp-on-every-pool-disk.md) | An ESP on every disk in the pool, written and deleted all-or-nothing |
+| [0004](0004-squashfs-writer.md) | `mksquashfs` writes the image, behind a trait; `backhand` rejected on fidelity, correctness and C |

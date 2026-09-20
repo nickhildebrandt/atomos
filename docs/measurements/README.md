@@ -25,4 +25,4 @@ committed because of its size, say precisely how to regenerate it.
 
 | Document | Question |
 | --- | --- |
-| *(none yet)* | |
+| [0001](0001-squashfs-backhand-vs-mksquashfs.md) | Can `backhand` replace `mksquashfs` for writing the root filesystem image? |
