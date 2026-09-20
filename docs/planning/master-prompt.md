@@ -1,1581 +1,1545 @@
-# atomos v2 — Master-Prompt und CONTRIBUTING-Vorgaben
+# atomos v2 — master prompt and contributing requirements
 
-20. Sept. 2026 · @Nick
-
----
-
-## 0. Vorbemerkung — wie du dieses Dokument benutzt
-
-Dieses Dokument ist die vollständige und verbindliche Vorgabe für den Rewrite von
-atomos nach Rust. Alles darin ist bereits entschieden; nichts davon ist ein
-Vorschlag.
-
-Deine erste Handlung im leeren Repository ist das Anlegen der `CONTRIBUTING.md`
-aus Teil II dieses Dokuments. Erst danach entsteht Code. Die Paragraphen in
-Teil II sind der Kern; du schreibst sie mit weiteren Nuancen zu Ende, aber du
-streichst oder entschärfst keinen davon.
-
-### Was verbindlich ist
-
-- **Teil II** (die Paragraphen) ist unverhandelbar. Wo ein Paragraph maschinell
-  prüfbar ist, muss er in CI erzwungen werden — was nicht in CI steht, gilt als
-  nicht existent.
-- **Teil III** (die fachlichen Anforderungen) beschreibt das Zielsystem.
-  Abweichungen brauchen eine Entscheidung des Eigners.
-- **Teil IV** ist das Entscheidungsregister. Es erklärt, warum etwas so ist.
-  Nutze es, wenn dir eine Vorgabe unsinnig erscheint, bevor du fragst.
-
-### Fragen sammeln statt raten
-
-Du arbeitest weitgehend eigenständig. Wenn dir etwas fehlt, unklar ist oder sich
-widerspricht, rate nicht und baue nicht auf Verdacht. Lege im Repository
-`docs/QUESTIONS.md` an und trage die Frage dort ein. Arbeite an anderer Stelle
-weiter und warte nicht auf Antwort.
-
-Jeder Eintrag hat diese Form:
-
-| Feld | Inhalt |
-| --- | --- |
-| Nummer | `Q-001`, fortlaufend, nie wiederverwendet |
-| Datum | Tag des Eintrags |
-| Bereich | Crate, Modul oder Abschnitt dieses Dokuments |
-| Frage | Eine Frage, konkret, beantwortbar |
-| Kontext | Was du gebaut hast, worauf du gestoßen bist, welche Stelle betroffen ist |
-| Optionen | Die Möglichkeiten, die du siehst, mit Vor- und Nachteilen |
-| Deine Empfehlung | Welche du nehmen würdest und warum |
-| Vorläufiges Vorgehen | Was du bis zur Antwort tust, damit die Arbeit nicht steht |
-| Status | offen / beantwortet / hinfällig |
-
-Beantwortete Fragen bleiben in der Datei stehen, mit der Antwort darunter. Führt
-eine Antwort zu einer dauerhaften Regel, wandert sie zusätzlich in die
-`CONTRIBUTING.md` oder in die Dokumentation — `QUESTIONS.md` ist ein Protokoll,
-kein Regelwerk.
-
-### Wenn dieses Dokument schweigt
-
-Dann entscheidest du selbst, nach dieser Rangfolge: die sieben Grundsätze
-(Abschnitt 2), dann die Härtungsmaxime (§12), dann der einfachere Weg. Die
-Entscheidung kommt als Absatz in die Dokumentation und als Frage nach
-`QUESTIONS.md`, damit sie nachträglich bestätigt oder gekippt werden kann.
+20 September 2026 · @Nick
 
 ---
 
-# Teil I — Master-Prompt
+## 0. Preliminary — how to use this document
 
-## 1. Auftrag, Ziel, Abgrenzung
+This document is the complete and binding specification for the rewrite of
+atomos in Rust. Everything in it is already decided; none of it is a proposal.
 
-Schreibe atomos von Grund auf neu in Rust. Die bestehende Go-Fassung war ein
-Proof of Concept; sie wird nicht portiert, sondern abgelöst. Zielqualität ist
-Produktionsreife im Unternehmensumfeld: ein System, das man ohne Vorbehalt in ein
-Firmennetz stellt.
+Your first action in the empty repository is to create `CONTRIBUTING.md` from
+part II of this document. Code comes afterwards. The paragraphs in part II are
+the core; you write them out with further nuance, but you do not delete or
+soften any of them.
 
-Das Ergebnis ist ein frisches, leeres Git-Repository. Die Historie von v1 ist
-ohne Belang. v1 bleibt als Referenz lesbar und wird dort zitiert, wo eine Lösung
-übernommen wird — aber v1 ist nie der Maßstab für Umfang oder Qualität.
+### What is binding
 
-### Was zum Projekt gehört
+- **Part II** (the paragraphs) is non-negotiable. Where a paragraph is
+  machine-checkable, it must be enforced in CI — what is not in CI counts as
+  not existing.
+- **Part III** (the functional requirements) describes the target system.
+  Deviations require a decision by the owner.
+- **Part IV** is the decision register. It explains why something is the way it
+  is. Use it when a requirement seems senseless to you, before you ask.
 
-- Die CLI `atomos`: bauen, prüfen, installieren, verwalten.
-- Die Build-Engine: YAML einlesen, Module ausführen, Rootfs erzeugen, UKI packen.
-- Die Modul-Standardbibliothek: die vorgefertigten Bausteine, aus denen ein
-  System beschrieben wird.
-- `atomos-init` als PID 1 im Image, `atomos-testd` als Prüf-Daemon in der VM,
-  `atomos-vault` für Geheimnisse.
-- Der Installer und das Live-System.
-- Die Testinfrastruktur samt QEMU-Harness.
-- Die Dokumentation.
+### Collect questions instead of guessing
 
-### Was ausdrücklich nicht dazugehört
+You work largely on your own. If something is missing, unclear, or
+contradictory, do not guess and do not build on suspicion. Create
+`docs/QUESTIONS.md` in the repository and record the question there. Carry on
+elsewhere and do not wait for an answer.
 
-- **ts-auth ist aus dem Projekt entfernt.** Es wird ein eigenes, getrenntes
-  Projekt. Alles, was in v1 davon wusste, fällt ersatzlos weg:
-  `internal/config/apps.go` und die Schemateile `apps`, `domains`, `dyndns`.
-- **atomos liefert keine eigenen Anwendungen.** Die Grenze ist scharf: atomos
-  stellt Konfigurationshelfer für fremde Software bereit — Caddy, PostgreSQL,
-  dnsmasq, NetworkManager, nftables, Podman. Es schreibt selbst keine Dienste für
-  das Zielsystem, außer `atomos-init`, `atomos-testd` und `atomos-vault`.
-- **Kein Plugin-ABI.** Module werden einkompiliert. Dritte sollen irgendwann
-  eigene Module schreiben können, aber das ist Fernziel und darf die Architektur
-  heute nicht verbiegen.
-- **Kein Windows.** Linux auf x86-64 ist das Ziel, sonst nichts.
-- **Kein eigener Log-Daemon.** journald genügt; siehe Abschnitt 16.
+Every entry has this shape:
 
-### Wer baut
-
-Gebaut wird überwiegend von KI-Agenten. Der Eigner überwacht und berät, er liest
-nicht jede Zeile. Daraus folgt die wichtigste Eigenschaft dieses Regelwerks: **Es
-muss ein maschinell prüfbarer Vertrag sein.** Eine Regel, die nur in Prosa steht
-und nicht in CI erzwungen wird, wird früher oder später gebrochen, ohne dass es
-jemand merkt. Schreibe deshalb zu jedem Paragraphen die Prüfung mit, die ihn
-durchsetzt.
-
-## 2. Was atomos ist, und die sieben Grundsätze
-
-atomos macht aus einer kurzen YAML-Datei ein einziges Unified Kernel Image
-(`.efi`), das Kernel, Initramfs, vollständiges Rootfs, Kommandozeile und
-OS-Metadaten enthält. UEFI startet diese Datei direkt. Es gibt keinen GRUB, keine
-Installation im klassischen Sinn, keine Paketverwaltung auf dem laufenden System.
-
-### Die sieben Grundsätze
-
-Sie gelten für v2 unverändert. Bei jedem Zweifelsfall sind sie die oberste
-Instanz.
-
-1. **Die YAML beschreibt einen Zustand, nicht ein Vorgehen.** Der Nutzer sagt,
-   was das System sein soll, nie in welchen Schritten es dorthin kommt.
-2. **Module sind vorgefertigte Bausteine.** Wer ein System beschreibt, wählt aus;
-   er programmiert nicht.
-3. **Sicher von Haus aus, und nicht abschaltbar.** Es gibt keinen Schalter, der
-   die Härtung ausmacht.
-4. **Module komponieren.** Ein Modul kann andere Module einziehen; das Ergebnis
-   bleibt ein flacher, nachvollziehbarer Plan.
-5. **Tests vererben sich.** Wer ein Modul benutzt, erbt dessen Zusicherungen,
-   ohne sie abschreiben zu müssen.
-6. **`atomos build --test` ist die Prüfschleife.** Gebaut wird gegen QEMU mit
-   einem Daemon im Gastsystem, nicht gegen Hoffnung.
-7. **Standardbibliothek zuerst.** Was viele brauchen, gehört in die
-   Standardbibliothek, nicht in jedes Projekt.
-
-### v1 als Referenz
-
-Zum Vergleich, damit du die Größenordnung kennst — **nicht als Zielwert**:
-
-| Kennzahl | v1 (Go) |
+| Field | Content |
 | --- | --- |
-| Codezeilen | 23.367 |
-| Testfunktionen | 531 |
-| Module | 23 |
-| QEMU-Akzeptanztests | 6 |
-| Direkte Abhängigkeiten | 9 |
+| Number | `Q-001`, sequential, never reused |
+| Date | Day of the entry |
+| Area | Crate, module, or section of this document |
+| Question | One question, concrete, answerable |
+| Context | What you built, what you ran into, which place is affected |
+| Options | The possibilities you see, with pros and cons |
+| Your recommendation | Which one you would take, and why |
+| Interim approach | What you do until the answer arrives, so work does not stall |
+| Status | open / answered / obsolete |
+
+Answered questions stay in the file, with the answer below them. When an answer
+becomes a permanent rule, it additionally moves into `CONTRIBUTING.md` or into
+the documentation — `QUESTIONS.md` is a log, not a rulebook.
+
+### When this document is silent
+
+Then you decide yourself, in this order of precedence: the seven principles
+(section 2), then the hardening maxim (§12), then the simpler path. The decision
+goes into the documentation as a paragraph and into `QUESTIONS.md` as a
+question, so that it can be confirmed or overturned afterwards.
+
+---
+
+# Part I — master prompt
+
+## 1. Assignment, goal, scope
+
+Rewrite atomos from the ground up in Rust. The existing Go version was a proof
+of concept; it is not ported, it is replaced. The quality target is production
+readiness in an enterprise setting: a system you would put on a company network
+without reservation.
+
+The result is a fresh, empty Git repository. The history of v1 is irrelevant. v1
+remains readable as a reference and is cited where a solution is carried over —
+but v1 is never the benchmark for scope or quality.
+
+### What belongs to the project
+
+- The `atomos` CLI: build, verify, install, manage.
+- The build engine: read the YAML, run modules, produce the root filesystem,
+  pack the UKI.
+- The module standard library: the prefabricated building blocks a system is
+  described with.
+- `atomos-init` as PID 1 in the image, `atomos-testd` as the assertion daemon in
+  the VM, `atomos-vault` for secrets.
+- The installer and the live system.
+- The test infrastructure including the QEMU harness.
+- The documentation.
+
+### What explicitly does not belong
+
+- **ts-auth is removed from the project.** It becomes its own, separate project.
+  Everything in v1 that knew about it falls away without replacement:
+  `internal/config/apps.go` and the schema parts `apps`, `domains`, `dyndns`.
+- **atomos ships no applications of its own.** The boundary is sharp: atomos
+  provides configuration helpers for third-party software — Caddy, PostgreSQL,
+  dnsmasq, NetworkManager, nftables, Podman. It writes no services for the
+  target system itself, apart from `atomos-init`, `atomos-testd` and
+  `atomos-vault`.
+- **No plugin ABI.** Modules are compiled in. Third parties should eventually be
+  able to write their own modules, but that is a distant goal and must not bend
+  the architecture today.
+- **No Windows.** Linux on x86-64 is the target, nothing else.
+- **No log daemon of our own.** journald suffices; see section 16.
+
+### Who builds
+
+The building is done mostly by AI agents. The owner supervises and advises; he
+does not read every line. The most important property of this rulebook follows
+from that: **it must be a machine-checkable contract.** A rule that exists only
+in prose and is not enforced in CI will sooner or later be broken without anyone
+noticing. So write the check that enforces it alongside every paragraph.
+
+## 2. What atomos is, and the seven principles
+
+atomos turns a short YAML file into a single Unified Kernel Image (`.efi`)
+containing the kernel, the initramfs, the complete root filesystem, the command
+line and the OS metadata. UEFI boots this file directly. There is no GRUB, no
+installation in the classical sense, no package management on the running
+system.
+
+### The seven principles
+
+They apply to v2 unchanged. In any case of doubt they are the highest authority.
+
+1. **The YAML describes a state, not a procedure.** The user says what the
+   system should be, never in which steps it gets there.
+2. **Modules are prefabricated building blocks.** Whoever describes a system
+   selects; they do not program.
+3. **Secure by default, and not switchable.** There is no flag that turns the
+   hardening off.
+4. **Modules compose.** A module can pull in other modules; the result stays a
+   flat, traceable plan.
+5. **Tests are inherited.** Whoever uses a module inherits its assurances
+   without having to copy them.
+6. **`atomos build --test` is the verification loop.** Building is done against
+   QEMU with a daemon in the guest system, not against hope.
+7. **Standard library first.** What many people need belongs in the standard
+   library, not in every project.
+
+### v1 as a reference
+
+For comparison, so that you know the order of magnitude — **not as a target**:
+
+| Metric | v1 (Go) |
+| --- | --- |
+| Lines of code | 23,367 |
+| Test functions | 531 |
+| Modules | 23 |
+| QEMU acceptance tests | 6 |
+| Direct dependencies | 9 |
 | TODO / FIXME | 0 |
 
-v2 wird an mehreren Stellen deutlich mehr leisten (Installer, Live-System,
-Netzwerk, Firewall, Speichermodell, Web-Apps). Erwarte entsprechend mehr Code —
-aber keine Zeile ohne Test und ohne Dokumentation.
+v2 will do considerably more in several places (installer, live system,
+network, firewall, storage model, web apps). Expect correspondingly more code —
+but not one line without a test and without documentation.
 
-## 3. Arbeitsreihenfolge
+## 3. Order of work
 
-Arbeite in dieser Reihenfolge. Jede Phase hat ein Abnahmekriterium; eine Phase
-gilt erst als fertig, wenn CI grün ist und die Dokumentation dazu steht.
+Work in this order. Every phase has an acceptance criterion; a phase counts as
+finished only when CI is green and the documentation for it exists.
 
-**Phase 0 — Fundament, vor der ersten Zeile Rust.** Leeres Repository.
-`CONTRIBUTING.md` aus Teil II. `rust-toolchain.toml`. CI-Pipeline mit allen
-Prüfungen aus §10, auch wenn sie noch auf leerem Code laufen. `docs/`-Grundgerüst.
-`QUESTIONS.md`. Apache-2.0-Lizenz. *Fertig, wenn ein leerer Commit die gesamte
-Pipeline grün durchläuft.*
+**Phase 0 — foundation, before the first line of Rust.** Empty repository.
+`CONTRIBUTING.md` from part II. `rust-toolchain.toml`. The CI script with every
+check from §10, even while they run against an empty tree. The `docs/`
+skeleton. `QUESTIONS.md`. Apache 2.0 licence. *Finished when `ci/run-all.sh`
+passes end to end on a clean checkout of the empty workspace.*
 
-**Phase 1 — Messaufgaben.** Abschnitt 4 abarbeiten. Ergebnisse als Dokumente in
-`docs/entscheidungen/`. *Fertig, wenn squashfs-Weg, `.efi`-Größengrenze und
-YAML-Bibliothek belegt entschieden sind.*
+**Phase 1 — measurement tasks.** Work through section 4. Results as documents in
+`docs/decisions/`. *Finished when the squashfs route, the `.efi` size limit and
+the YAML library are decided with evidence.*
 
-**Phase 2 — Workspace.** Alle zwölf Crates anlegen, leer, mit der erzwungenen
-Abhängigkeitsrichtung (§5). *Fertig, wenn eine absichtlich falsche Abhängigkeit
-die CI bricht.*
+**Phase 2 — workspace.** Create all twelve crates, empty, with the enforced
+dependency direction (§5). *Finished when a deliberately wrong dependency breaks
+CI.*
 
-**Phase 3 — Schema 2 und `atomos-config`.** Das YAML neu entwerfen (Abschnitt 8),
-Einlesen, Validierung, Fehlermeldungen mit Zeilenbezug. *Fertig, wenn die
-Validierung erschöpfend getestet ist, Fehleingaben eingeschlossen.*
+**Phase 3 — schema 2 and `atomos-config`.** Redesign the YAML (section 8),
+parsing, validation, error messages with source locations. *Finished when the
+validation is exhaustively tested, bad input included.*
 
-**Phase 4 — Engine-Kern.** Planner, Composer-Expansion, Cache-Key-Ableitung,
-Sandbox, Cache-Backends. *Fertig, wenn der Kern zu 100 % abgedeckt ist (§7) und
-ein Plan aus einer YAML reproduzierbar entsteht.*
+**Phase 4 — engine core.** Planner, composer expansion, cache-key derivation,
+sandbox, cache backends. *Finished when the core is covered 100 % (§7) and a
+plan is reproducibly derived from a YAML file.*
 
-**Phase 5 — Erstes bootfähiges Image.** `atomos-image` (squashfs, UKI),
-`atomos-init`, ein Minimalsystem, das in QEMU bis zur Konsole kommt. *Fertig,
-wenn der Bootpfad ohne Handgriff durchläuft.*
+**Phase 5 — first bootable image.** `atomos-image` (squashfs, UKI),
+`atomos-init`, a minimal system that reaches a console in QEMU. *Finished when
+the boot path runs through without intervention.*
 
-**Phase 6 — Testinfrastruktur.** `atomos-testkit`, `atomos-testd`, QEMU-Harness,
-Level-Hierarchie, Mehr-Boot-Tests von Anfang an. *Fertig, wenn `atomos build
---test` alle vier Level fahren kann.*
+**Phase 6 — test infrastructure.** `atomos-testkit`, `atomos-testd`, the QEMU
+harness, the level hierarchy, multi-boot tests from the start. *Finished when
+`atomos build --test` can run all four levels.*
 
-**Phase 7 — Modul-Standardbibliothek.** In Wellen: erst Basis (Hostname,
-Zeitzone, Tastatur, Locale, Paketinstallation, Dateien, Benutzer, systemd), dann
-Speicher, dann Dienste. *Fertig, wenn jedes Modul Tests auf Level 3 oder 4 und
-eine eigene Dokumentationsseite hat.*
+**Phase 7 — module standard library.** In waves: first the basics (hostname,
+timezone, keyboard, locale, package installation, files, users, systemd), then
+storage, then services. *Finished when every module has level 3 or 4 tests and a
+documentation page of its own.*
 
-**Phase 8 — Netzwerk und Firewall.** Abschnitte 11 und 12. Dies ist der
-umfangreichste fachliche Block; plane ihn nicht als Nebensache. *Fertig, wenn die
-in Abschnitt 11 genannte Messlatte mit Tests belegt ist.*
+**Phase 8 — network and firewall.** Sections 11 and 12. This is the largest
+functional block; do not plan it as an afterthought. *Finished when the bar set
+in section 11 is backed by tests.*
 
-**Phase 9 — Speicher, Installer, Live-System.** Abschnitte 9, 10, 18. *Fertig,
-wenn eine Installation in QEMU vollständig durchläuft, inklusive Neustart ins
-installierte System.*
+**Phase 9 — storage, installer, live system.** Sections 9, 10, 18. *Finished
+when an installation runs through completely in QEMU, including a reboot into
+the installed system.*
 
-**Phase 10 — Update, Slots, Rückfall.** Abschnitt 19. *Fertig, wenn ein
-absichtlich kaputtes Update automatisch zurückfällt, im Test nachgewiesen.*
+**Phase 10 — update, slots, rollback.** Section 19. *Finished when a
+deliberately broken update rolls back automatically, proven in a test.*
 
-**Phase 11 — Web-App-Adapter.** Abschnitt 15, nach der Recherche. *Fertig, wenn
-jeder der sieben Adapter mit einem echten Beispielprojekt gebaut und erreicht
-wurde.*
+**Phase 11 — web app adapters.** Section 15, after the research. *Finished when
+each of the seven adapters has been built with a real example project and
+reached.*
 
-**Phase 12 — Sicherheitsprüfung und Feinschliff.** Abschnitt 22,
-Paketdisziplin, Dokumentation vollständig, Fehlermeldungen durchgesehen.
+**Phase 12 — security verification and polish.** Section 22, package discipline,
+documentation complete, error messages reviewed.
 
-Innerhalb einer Phase darfst du umsortieren. Phasen überspringen darfst du nicht.
+Within a phase you may reorder. You may not skip phases.
 
-## 4. Messaufgaben vor dem ersten Rust-Commit
+## 4. Measurement tasks before the first Rust commit
 
-Vier Dinge sind bewusst nicht am Schreibtisch entschieden worden, weil sie
-gemessen gehören. Miss sie, schreibe das Ergebnis als Entscheidungsdokument nach
-`docs/entscheidungen/`, und baue danach.
+Four things were deliberately not decided at the desk, because they deserve to
+be measured. Measure them, write the result as a decision document into
+`docs/decisions/`, and build afterwards.
 
-### 4.1 squashfs: backhand gegen mksquashfs
+### 4.1 squashfs: backhand versus mksquashfs
 
-Vergleiche die reine Rust-Bibliothek `backhand` mit dem externen Werkzeug
-`mksquashfs` an einem echten Rootfs. Gemessen wird:
+Compare the pure-Rust library `backhand` with the external tool `mksquashfs` on
+a real root filesystem. Measured:
 
-| Kriterium | Warum es zählt |
+| Criterion | Why it counts |
 | --- | --- |
-| Größe des Ergebnisses | Geht direkt in die `.efi`-Größe ein |
-| Dauer | Steht in jeder Bauschleife |
-| Bit-Identität bei gleicher Eingabe | Voraussetzung für den Cache |
-| Treue der erweiterten Attribute | Capabilities und Sicherheitskontexte dürfen nicht verloren gehen |
-| Hardlinks | Ein Debian-Rootfs enthält viele |
-| Sparse-Dateien | Größenunterschiede von Belang |
+| Size of the result | Feeds directly into the `.efi` size |
+| Duration | Sits in every build loop |
+| Bit-identity for identical input | Precondition for the cache |
+| Fidelity of extended attributes | Capabilities and security contexts must not be lost |
+| Hardlinks | A Debian root filesystem contains many |
+| Sparse files | Size differences that matter |
 
-Die Rust-Bibliothek gewinnt, wenn sie in allen Kriterien mindestens gleichauf
-liegt. Verliert sie irgendwo deutlich, nimm `mksquashfs` und kapsle es hinter
-demselben Trait, damit der Wechsel später eine Zeile ist.
+The Rust library wins if it is at least level in every criterion. If it loses
+clearly anywhere, take `mksquashfs` and encapsulate it behind the same trait, so
+that switching later is one line.
 
-### 4.2 Größengrenze der `.efi`-Datei bei realer UEFI-Firmware
+### 4.2 Size limit of the `.efi` file on real UEFI firmware
 
-Das gesamte Rootfs liegt im UKI. Miss, wie groß eine `.efi` werden darf, bevor
-reale Firmware aussteigt — nicht nur OVMF in QEMU, sondern **mindestens zwei
-physische Maschinen**. Ergebnis ist eine Zahl, die als harte Warnschwelle in den
-Bau eingebaut wird: Überschreitung bricht den Bau mit einer klaren Meldung, statt
-ein unbootbares Image auszuliefern.
+The entire root filesystem sits in the UKI. Measure how large an `.efi` may
+become before real firmware gives up — not only OVMF in QEMU, but **at least two
+physical machines**. The result is a number built into the build as a hard
+warning threshold: exceeding it fails the build with a clear message instead of
+shipping an unbootable image.
 
-### 4.3 Abnahmetest der YAML-Bibliothek
+### 4.3 Acceptance test of the YAML library
 
-`serde_yaml` ist tot (0.9.34, Repository archiviert), `serde_yml` ebenfalls
-aufgegeben. Gesetzt ist **serde-saphyr**. Bevor du darauf aufbaust: nimm den
-Entwurf des Schema-2-YAML aus Abschnitt 8 und prüfe, ob die Bibliothek ihn
-vollständig, typisiert und mit brauchbaren Fehlermeldungen samt Zeilenangabe
-einliest. Fällt sie durch, ist `noyalib` der Ausweichkandidat; die Entscheidung
-kommt dann nach `QUESTIONS.md`.
+`serde_yaml` is dead (0.9.34, repository archived), `serde_yml` likewise
+abandoned. **serde-saphyr** is set. Before you build on it: take the draft of
+the schema-2 YAML from section 8 and check whether the library reads it
+completely, typed, and with usable error messages including source locations. If
+it fails, `noyalib` is the fallback candidate; the decision then goes into
+`QUESTIONS.md`.
 
-### 4.4 Recherche der Web-Frameworks
+### 4.4 Research into the web frameworks
 
-Für jedes der sieben Frameworks in Abschnitt 15: den offiziellen Bau- und
-Betriebsweg ermitteln, nicht den, den du zu kennen glaubst. Ergebnis ist pro
-Framework eine Seite mit Baubefehl, Ausgabeverzeichnis, Laufzeitanforderung,
-Umgebungsvariablen und der Frage, ob ein Prozess laufen muss oder statische
-Dateien genügen. Erst danach entstehen die Adapter.
+For each of the seven frameworks in section 15: determine the official build and
+operation route, not the one you think you know. The result is one page per
+framework with the build command, the output directory, the runtime requirement,
+the environment variables, and the question of whether a process must run or
+static files suffice. The adapters come afterwards.
 
 ---
 
-# Teil II — CONTRIBUTING.md: die unverhandelbaren Paragraphen
+# Part II — CONTRIBUTING.md: the non-negotiable paragraphs
 
-Diese Paragraphen bilden den Kern der `CONTRIBUTING.md`. Schreibe sie aus,
-ergänze Nuancen und Beispiele, aber ändere keinen Inhalt. Zu jedem Paragraphen
-gehört die Prüfung, die ihn erzwingt; steht dort keine, ist es dein Auftrag, eine
-zu bauen.
+These paragraphs form the core of `CONTRIBUTING.md`. Write them out, add nuance
+and examples, but do not change any content. Every paragraph comes with the
+check that enforces it; where none is given, building one is your assignment.
 
-## §1 Sprache
+## §1 Language
 
-Alles im Repository ist **englisch**: Bezeichner, Kommentare, Fehlermeldungen,
-CLI-Ausgaben, Commit-Nachrichten, Dokumentation in `docs/`. Grund: Das Projekt
-soll später für Dritte offen sein, und gemischtsprachige Quelltexte altern
-schlecht.
+Everything in the repository is English: identifiers, comments, error messages,
+CLI output, commit messages, documentation under `docs/`. Reason: the project
+should later be open to third parties, and mixed-language source ages badly.
 
-Die Planung mit dem Eigner findet auf **Deutsch** statt. `QUESTIONS.md` darf
-deutsch geführt werden, weil sie nur der Abstimmung dient und nicht ausgeliefert
-wird.
+Planning with the owner happens in German. That is a property of the
+conversation, not of any file.
 
-> Diese Festlegung ist vom Eigner noch nicht ausdrücklich bestätigt. Trage sie
-> als erste Frage in `QUESTIONS.md` ein (Q-001) und arbeite bis zur Antwort nach
-> dieser Regel.
+## §2 Toolchain and edition
 
-## §2 Toolchain und Edition
+Rust has no LTS. Only the latest stable release receives fixes. It follows that:
 
-Rust hat kein LTS. Nur die jeweils letzte stabile Fassung bekommt Korrekturen.
-Daraus folgt:
+- The MSRV is the current stable Rust version, pinned in `rust-toolchain.toml`.
+- Edition 2024.
+- Before starting work you check the installed toolchain. If it is older than
+  current stable, you install that with `rustup` and record it.
+- Never beta, never nightly. No function of the project may depend on an
+  unstable feature.
+- Raising the toolchain is its own commit with its own justification, never a
+  rider.
 
-- MSRV ist die **aktuelle stabile** Rust-Version, festgeschrieben in
-  `rust-toolchain.toml`.
-- **Edition 2024.**
-- Vor Arbeitsbeginn prüfst du die installierte Toolchain. Ist sie älter als die
-  aktuelle Stable, installierst du diese per `rustup` und trägst sie ein.
-- Niemals Beta, niemals Nightly. Keine Funktion des Projekts darf von einem
-  instabilen Merkmal abhängen.
-- Das Anheben der Toolchain ist ein eigener Commit mit eigener Begründung, nie
-  eine Beifuhr.
+State at the time of writing: Rust 1.98.1 (3 September 2026). Check for yourself
+whether a newer stable has appeared since.
 
-Stand bei Abfassung: Rust 1.98.1 (3. September 2026). Prüfe selbst, ob es
-inzwischen eine neuere Stable gibt.
+## §3 `unsafe` and the no-C policy
 
-## §3 `unsafe` und die No-C-Politik
+Every crate carries `#![forbid(unsafe_code)]`.
 
-Jede Crate trägt `#![forbid(unsafe_code)]`.
+The only exception is a clearly delimited syscall module in `atomos-init` that
+cannot do without `unsafe`: `finit_module`, `mount`, `MS_MOVE`, `chroot`, `exec`.
+There:
 
-Die einzige Ausnahme ist ein klar abgegrenztes **Syscall-Modul in `atomos-init`**,
-das ohne `unsafe` nicht auskommt: `finit_module`, `mount`, `MS_MOVE`, `chroot`,
-`exec`. Dort gilt:
+- The module is the only place in the entire workspace with `unsafe`.
+- Every individual `unsafe` block carries a safety justification in the source:
+  which precondition holds, why it holds, what happens if it is violated.
+- No `unsafe` without a test that secures the precondition.
 
-- Das Modul ist die einzige Stelle im gesamten Workspace mit `unsafe`.
-- Jeder einzelne `unsafe`-Block trägt im Quelltext eine Sicherheitsbegründung:
-  welche Vorbedingung gilt, warum sie gilt, was passiert, wenn sie verletzt wird.
-- Kein `unsafe` ohne Test, der die Vorbedingung absichert.
+**No C.** No crate with a C component, no `*-sys` dependency, no `cc` build
+step. `cargo-deny` maintains a deny list that enforces this by machine.
 
-**Kein C.** Keine Crate mit C-Anteil, keine `*-sys`-Abhängigkeit, kein
-`cc`-Buildschritt. `cargo-deny` führt eine Deny-Liste, die das maschinell
-durchsetzt.
+This rule applies to our Rust code, not to software in the image. dnsmasq,
+Caddy, PostgreSQL, systemd, the kernel — all of that is C and entirely fine. We
+write no C; we do not forbid it to the world.
 
-Diese Regel gilt für **unseren Rust-Code**, nicht für Software im Image.
-dnsmasq, Caddy, PostgreSQL, systemd, der Kernel — all das ist C und völlig in
-Ordnung. Wir schreiben kein C; wir verbieten es nicht der Welt.
+## §4 Dependencies
 
-## §4 Abhängigkeiten
+The criterion is: maintained, widely used, proven → take it. Otherwise build it
+yourself.
 
-Das Kriterium lautet: **gepflegt, verbreitet, erprobt → nehmen. Sonst selbst
-bauen.**
+A dependency is accepted when it is actively maintained, broadly deployed, has
+no C component, and carries a compatible licence. A dead, exotic, or
+only-half-fitting library is worse than our own code.
 
-Eine Abhängigkeit wird aufgenommen, wenn sie aktiv gepflegt wird, breit
-eingesetzt ist, keinen C-Anteil hat und eine verträgliche Lizenz trägt. Eine
-tote, exotische oder nur halb passende Bibliothek ist schlechter als eigener
-Code.
+When you build it yourself, a high bar applies: the result must be at least as
+good as the reference, ideally better. To be demonstrated by
 
-Wenn du selbst baust, gilt eine hohe Schwelle: Der Eigenbau muss mindestens so
-gut sein wie die Referenz, idealerweise besser. Nachzuweisen durch
+- differential tests against a reference implementation,
+- fuzzing at every parser boundary,
+- measurement where speed or size matters.
 
-- Differenztests gegen eine Referenzimplementierung,
-- Fuzzing an allen Parsergrenzen,
-- Messung, wo Geschwindigkeit oder Größe eine Rolle spielt.
+Every new direct dependency needs a paragraph in `docs/decisions/`: what it
+does, why this one, what the alternative was. `cargo-udeps` removes unused ones,
+`cargo-audit` and `cargo-deny` check vulnerabilities and licences on every run.
 
-Jede neue direkte Abhängigkeit braucht einen Absatz in `docs/entscheidungen/`:
-was sie tut, warum sie, was die Alternative war. `cargo-udeps` entfernt
-ungenutzte, `cargo-audit` und `cargo-deny` prüfen Verwundbarkeiten und Lizenzen
-bei jedem Lauf.
+## §5 Workspace and dependency direction
 
-## §5 Workspace und Abhängigkeitsrichtung
+All twelve crates come into being on day one, even if they are empty at first.
+Cutting a grown monolith apart afterwards does not work.
 
-Alle zwölf Crates entstehen an Tag eins, auch wenn sie zunächst leer sind.
-Nachträgliches Zerschneiden eines gewachsenen Monolithen funktioniert nicht.
-
-| Crate | Aufgabe |
+| Crate | Responsibility |
 | --- | --- |
-| `atomos-cli` | Befehle, Argumente, Ausgabe; einziger Ort für `anyhow` |
-| `atomos-config` | Schema, Einlesen, Validierung |
-| `atomos-engine` | Planner, Composer, Ausführung, Sandbox |
-| `atomos-modulekit` | Traits und Werkzeuge, die Module benutzen |
-| `atomos-modules` | Die Standardbibliothek der Module |
-| `atomos-cache` | Cache-Key, Backends (btrfs und tar) |
-| `atomos-oci` | Container-Abbilder holen und auspacken |
-| `atomos-image` | squashfs, Initramfs, UKI |
-| `atomos-testkit` | Testharness, QEMU, Level-Hierarchie |
-| `atomos-init` | PID 1 im Image |
-| `atomos-testd` | Prüf-Daemon im Gastsystem |
-| `atomos-vault` | Geheimnisse, Schlüssel, TPM |
+| `atomos-cli` | Commands, arguments, output; the only place for `anyhow` |
+| `atomos-config` | Schema, parsing, validation |
+| `atomos-engine` | Planner, composer, execution, sandbox |
+| `atomos-modulekit` | Traits and tools that modules use |
+| `atomos-modules` | The module standard library |
+| `atomos-cache` | Cache key, backends (btrfs and tar) |
+| `atomos-oci` | Fetch and unpack container images |
+| `atomos-image` | squashfs, initramfs, UKI |
+| `atomos-testkit` | Test harness, QEMU, level hierarchy |
+| `atomos-init` | PID 1 in the image |
+| `atomos-testd` | Assertion daemon in the guest system |
+| `atomos-vault` | Secrets, keys, TPM |
 
-Die Richtung der Abhängigkeiten ist eine Regel, die CI erzwingt, nicht eine
-Absicht:
+The direction of the dependencies is a rule CI enforces, not an intention:
 
-- `atomos-config` kennt `atomos-engine` nicht.
-- `atomos-modulekit` kennt kein einziges konkretes Modul.
-- `atomos-modules` hängt von `atomos-modulekit` ab, nie umgekehrt.
-- `atomos-init`, `atomos-testd` und `atomos-vault` hängen von nichts aus dem
-  Bauteil ab; sie laufen im Zielsystem.
+- `atomos-config` does not know `atomos-engine`.
+- `atomos-modulekit` knows not a single concrete module.
+- `atomos-modules` depends on `atomos-modulekit`, never the other way round.
+- `atomos-init`, `atomos-testd` and `atomos-vault` depend on nothing from the
+  build side; they run on the target system.
 
-Ein Pull Request, der diese Richtung verletzt, wird von der Pipeline abgelehnt —
-nicht von einem Reviewer.
+A pull request that violates this direction is rejected by the pipeline — not by
+a reviewer.
 
-**Auslieferung:** eine einzige, statisch gegen musl gebaute Binärdatei.
-`atomos-init`, `atomos-testd` und `atomos-vault` werden per `include_bytes!`
-eingebettet. Installation über `cargo install`; ein Debian-Paket ist nicht nötig.
+Shipping: a single binary, statically linked against musl. `atomos-init`,
+`atomos-testd` and `atomos-vault` are embedded with `include_bytes!`.
+Installation via `cargo install`; a Debian package is not needed.
 
-## §6 Fehlerbehandlung
+## §6 Error handling
 
-`thiserror` für Bibliotheksfehler, `anyhow` ausschließlich an der CLI-Grenze.
-Kein `unwrap()`, kein `expect()`, kein `panic!` außerhalb von Tests und außerhalb
-von Stellen, an denen ein Fehlschlag ein Programmierfehler ist — und dort mit
-einer Meldung, die sagt, welche Annahme verletzt wurde.
+`thiserror` for library errors, `anyhow` exclusively at the CLI boundary. No
+`unwrap()`, no `expect()`, no `panic!` outside tests and outside places where a
+failure is a programming error — and there with a message that says which
+assumption was violated.
 
-**Fehlermeldungen sind ein Produktmerkmal, kein Nebenprodukt.** Jeder Fehler beim
-Bauen nennt:
+Error messages are a product feature, not a by-product. Every build error names:
 
-- wo es geschehen ist: welches Modul, welcher Schritt im Plan,
-- was erwartet wurde und was vorgefunden wurde,
-- welche Stelle in der YAML schuld ist, mit Datei, Zeile und Spalte,
-- was der Nutzer tun kann, wenn das ableitbar ist.
+- where it happened: which module, which step in the plan,
+- what was expected and what was found,
+- which place in the YAML is at fault, with file, line and column,
+- what the user can do, where that is derivable.
 
-Das ist keine Höflichkeit. Es wird überwiegend von Agenten gebaut, und eine
-Meldung der Art »build failed« kostet eine halbe Sitzung. Die Zeilenangabe aus
-der YAML muss durch den gesamten Weg durchgereicht werden: Parser → Validierung →
-Planner → Modul. Verliert eine Schicht die Herkunft, ist das ein Fehler, kein
-Schönheitsmangel.
+This is not politeness. The building is done mostly by agents, and a message of
+the kind "build failed" costs half a session. The source location from the YAML
+must be carried through the entire path: parser → validation → planner → module.
+A layer that loses the origin is a defect, not a cosmetic flaw.
 
 ## §7 Tests
 
-**Kein Modul ohne Tests. Kein Merge ohne grüne Pipeline. Ausnahmslos.**
+No module without tests. No merge without a green pipeline. Without exception.
 
-Die Level-Hierarchie aus v1 wird übernommen:
+The level hierarchy from v1 is carried over:
 
-| Level | Was geprüft wird |
+| Level | What is checked |
 | --- | --- |
-| L1 | Der Mechanismus funktioniert (Einheitstest, reine Logik) |
-| L2 | Das Betriebssystem hat die Einstellung übernommen |
-| L3 | Die Einstellung ist wirksam — der Dienst verhält sich tatsächlich so |
-| L4 | Der ganze Stapel tut, was er soll, in der laufenden VM |
+| L1 | The mechanism works (unit test, pure logic) |
+| L2 | The operating system has adopted the setting |
+| L3 | The setting is effective — the service actually behaves that way |
+| L4 | The whole stack does what it should, in the running VM |
 
-Level 1 zählt niemals als alleiniger Nachweis. Für alles, was Ports, Benutzer
-oder Dateien nach außen exponiert, ist Level 3 oder 4 zwingend.
+Level 1 never counts as proof on its own. For everything that exposes ports,
+users or files to the outside, level 3 or 4 is mandatory.
 
-Weitere Pflichten:
+Further obligations:
 
-- **Paarweises Testen** von Konfigurationskombinationen statt echter
-  Permutationen. Das vermeidet die kombinatorische Explosion und findet in der
-  Praxis fast alle Wechselwirkungen.
-- **Erschöpfende Validierungstests.** Fehleingaben sind Pflichtfälle, nicht Kür:
-  fehlende Felder, falsche Typen, widersprüchliche Angaben, Grenzwerte.
-- **Mehr-Boot-Tests** sind von Anfang an im Harness, nicht später nachgerüstet.
-- **Fuzzing** an allen Parsergrenzen.
-- **Der Kern ist zu 100 % abgedeckt.** Kern heißt: Planner, Cache-Key-Ableitung,
-  Composer-Expansion, Konfigurationsvalidierung, Unit-Rendering,
-  UKI-Sektionslayout.
-- **Zeitlimits werden in Kategorien vergeben**, nicht als eine Zahl. Ein
-  Einheitstest hat Sekunden; `apt-get` und `mksquashfs` laufen legitim Minuten.
-  Ein Test ohne Kategorie bekommt die strengste.
+- Pairwise testing of configuration combinations instead of true permutations.
+  This avoids the combinatorial explosion and finds almost every interaction in
+  practice.
+- Exhaustive validation tests. Bad input is mandatory, not optional: missing
+  fields, wrong types, contradictory settings, boundary values.
+- Multi-boot tests are in the harness from the start, not retrofitted later.
+- Fuzzing at every parser boundary.
+- The core is covered 100 %. Core means: planner, cache-key derivation, composer
+  expansion, configuration validation, unit rendering, UKI section layout.
+- Timeouts are assigned in categories, not as one number. A unit test has
+  seconds; `apt-get` and `mksquashfs` legitimately run for minutes. A test
+  without a category gets the strictest one.
 
-## §8 Dokumentation
+## §8 Documentation
 
-Die Dokumentation liegt vollständig in `docs/` und ist ein **durchverlinktes
-Markdown-Gehirn nach Art von Obsidian**: dicht verwoben, von vorn bis hinten
-begehbar, extrem detailliert. Sie ist kein Anhang, sondern Teil des Produkts.
+The documentation lives entirely under `docs/` and is a cross-linked Markdown
+brain in the manner of Obsidian: densely woven, walkable front to back,
+extremely detailed. It is not an appendix but part of the product.
 
-- Jedes Modul hat eine eigene, menschenlesbare Seite: was es tut, welche Felder
-  es kennt, was es voraussetzt, welche Ports es anmeldet, welche Tests es
-  mitbringt, welche Fallstricke es gibt, ein vollständiges Beispiel.
-- **CI erzwingt das.** Ein Modul ohne Dokumentationsseite bricht den Bau. Ein
-  Feld im Schema ohne Erwähnung in der Doku bricht den Bau.
-- Zusätzlich vollständige Code-Dokumentation: jedes öffentliche Element trägt
-  einen Doc-Kommentar. `#![warn(missing_docs)]` ist in CI ein Fehler.
-- Tote Verweise brechen den Bau.
-- Die Dokumentation ist über die CLI aufrufbar.
+- Every module has its own human-readable page: what it does, which fields it
+  knows, what it requires, which ports it declares, which tests it brings, which
+  pitfalls there are, a complete example.
+- CI enforces this. A module without a documentation page breaks the build. A
+  field in the schema without a mention in the documentation breaks the build.
+- In addition, complete code documentation: every public item carries a doc
+  comment. `#![warn(missing_docs)]` is an error in CI.
+- Dead links break the build.
+- The documentation is reachable from the CLI.
 
-## §9 Commits und Git
+## §9 Commits and Git
 
-**Conventional Commits, maschinell geprüft.** Der Grund ist nicht Geschmack: Bei
-Agenten als Autoren ist ein prüfbares Format die einzige Möglichkeit, Ordnung zu
-halten.
+Conventional Commits, machine-checked. The reason is not taste: with agents as
+authors, a checkable format is the only way to keep order.
 
-- Ein Commit, ein Gedanke. Keine Sammel-Commits.
-- Der Text sagt, **warum**, nicht nur was — das Was steht im Diff.
-- **Niemals `Co-Authored-By` mit einem Modell- oder Assistentennamen. Niemals ein
-  Hinweis auf KI-Autorenschaft in Commit, Pull Request oder Quelltext. Ohne
-  Ausnahme.**
-- Jeder Commit lässt die Pipeline grün. Es gibt kein Nachbessern im nächsten
-  Commit.
-- Das Repository beginnt leer. Es wird nichts aus v1 importiert.
+- One commit, one thought. No omnibus commits.
+- The text says why, not only what — the what is in the diff.
+- Never `Co-Authored-By` with a model or assistant name. Never a reference to AI
+  authorship in a commit, a pull request, or the source. Without exception.
+- Every commit leaves the pipeline green. There is no fixing it up in the next
+  commit.
+- The repository starts empty. Nothing is imported from v1.
 
-## §10 CI und Qualitätswerkzeuge
+## §10 CI and quality tooling
 
-**CI ab Commit 1.** Nicht ab einem Zeitpunkt, an dem es sich lohnt — ab dem
-ersten Commit.
+CI from commit 1. Not from a point where it becomes worthwhile — from the first
+commit.
 
-Die Pipeline führt mindestens aus:
+The pipeline runs at least:
 
-| Werkzeug | Anforderung |
+| Tool | Requirement |
 | --- | --- |
-| `cargo fmt` | Abweichung ist ein Fehler |
-| `cargo clippy` | `clippy::pedantic` als Fehler, keine pauschalen Ausnahmen |
-| `cargo test` | Alle Level, die ohne VM laufen |
-| QEMU-Harness | Die Level-3- und Level-4-Tests |
-| `cargo-deny` | Lizenzen, Doppelungen, die No-C-Liste |
-| `cargo-audit` | Bekannte Verwundbarkeiten |
-| `cargo-udeps` | Ungenutzte Abhängigkeiten |
-| Abdeckung | Harte Schwellen, Kern 100 % |
-| Abhängigkeitsrichtung | Die Regeln aus §5 |
-| Dokumentationsprüfung | §8, inklusive toter Verweise |
-| Commit-Format | §9 |
-| Fuzzing | Regelmäßig, mit aufbewahrtem Korpus |
+| `cargo fmt` | Any deviation is an error |
+| `cargo clippy` | `clippy::pedantic` as errors, no blanket exemptions |
+| `cargo test` | Every level that runs without a VM |
+| QEMU harness | The level 3 and level 4 tests |
+| `cargo-deny` | Licences, duplicates, the no-C list |
+| `cargo-audit` | Known vulnerabilities |
+| `cargo-udeps` | Unused dependencies |
+| Coverage | Hard thresholds, core 100 % |
+| Dependency direction | The rules from §5 |
+| Documentation check | §8, including dead links |
+| Commit format | §9 |
+| Fuzzing | Regularly, with a retained corpus |
 
-Eine unterdrückte Warnung braucht eine Begründung in derselben Zeile.
-`#[allow(...)]` ohne Kommentar ist ein Fehler.
+A suppressed warning needs a justification on the same line. `#[allow(...)]`
+without a comment is an error.
 
-## §11 Lizenz
+## §11 Licence
 
-**Apache 2.0** für alles. Einheitlich, ohne zweigeteilte Konstruktion.
+Apache 2.0 for everything. Uniform, without a dual-licence construction.
 
-Der Weg dorthin war: GPLv3 schied aus, weil die Anti-Tivoisierungs-Klausel mit
-Secure Boot und gesiegelten Geräten kollidiert. MIT schied aus, weil ihm die
-Patentklausel fehlt, die im Unternehmensumfeld zählt. Apache 2.0 hat beides
-gelöst.
+The route there was: GPLv3 was ruled out because the anti-tivoization clause
+collides with Secure Boot and sealed devices. MIT was ruled out because it lacks
+the patent clause that counts in an enterprise setting. Apache 2.0 solved both.
 
-Jede Datei trägt den Lizenzhinweis. `cargo-deny` prüft, dass keine eingezogene
-Abhängigkeit damit unverträglich ist.
+Every file carries the licence notice. `cargo-deny` checks that no pulled-in
+dependency is incompatible with it.
 
-## §12 Die Härtungsmaxime
+## §12 The hardening maxim
 
-Dies ist der wichtigste inhaltliche Paragraph. Er lautet:
+This is the most important substantive paragraph. It reads:
 
-> **Überall so sicher, wie es sinnvoll möglich ist — Kernel, Betriebssystem,
-> Dienste, Netzwerk — aber niemals so weit, dass legitime Funktion oder
-> Entwicklungsarbeit bricht.**
+> As secure as is sensibly possible everywhere — kernel, operating system,
+> services, network — but never so far that legitimate function or development
+> work breaks.
 
-Daraus folgt:
+It follows that:
 
-- Härtung ist **nicht abschaltbar**. Es gibt keinen Schalter, keine
-  Umgebungsvariable, kein Feld in der YAML, das sie lockert.
-- Härtung ist **Voreinstellung**, nicht Option. Wer etwas öffnen will, muss es
-  ausdrücklich und benannt tun.
-- Wo Härtung eine legitime Funktion bricht, wird **dokumentiert abgewogen**,
-  nicht blind zugedreht. Die Abwägung kommt als Absatz in die Dokumentation, mit
-  Begründung.
-- Jede bewusste Lockerung ist eine **benannte Ausnahme nach §15**, nie ein
-  stilles Weglassen.
+- Hardening is not switchable. There is no flag, no environment variable, no
+  field in the YAML that loosens it.
+- Hardening is the default, not an option. Whoever wants to open something must
+  do so explicitly and by name.
+- Where hardening breaks a legitimate function, the trade-off is documented and
+  argued, not blindly closed off. The argument goes into the documentation as a
+  paragraph, with its reasoning.
+- Every deliberate relaxation is a named exception under §15, never a silent
+  omission.
 
-Der Hintergrund: Cybersicherheit ist inzwischen hartes Gesetz, nicht Empfehlung.
-Die Orientierung ist **ISO 27001** — als Managementnorm ist sie kein
-Produktstandard, aber ihre technische Ableitung ist verbindlich:
+The background: cybersecurity is now hard law, not a recommendation. The
+orientation is ISO 27001 — as a management standard it is not a product
+standard, but its technical derivation is binding:
 
-- Härtung nicht abschaltbar,
-- **SBOM Pflicht** für jedes Artefakt,
-- **signierte Artefakte**,
-- **Secure Boot, dm-verity und TPM bereits in der ersten Ausbaustufe.**
+- hardening not switchable,
+- SBOM mandatory for every artefact,
+- signed artefacts,
+- Secure Boot, dm-verity and TPM already in the first release.
 
-## §13 Reproduzierbarkeit und Cache
+## §13 Reproducibility and cache
 
-**Es gibt kein Snapshot-Pinning.** Gebaut wird gegen schnelle Debian-Spiegel, mit
-den Paketen, die es heute gibt. Das ist gewollt: Sicherheitsaktualisierungen
-sollen nachziehen, ohne dass jemand eine Datei pflegen muss.
+There is no snapshot pinning. Builds run against fast Debian mirrors, with the
+packages that exist today. This is intended: security updates should follow
+without anyone maintaining a file.
 
-Der Preis ist, dass dieselbe YAML an einem anderen Tag ein anderes Ergebnis
-liefern kann. Das wird nicht versteckt, sondern ausdrücklich dokumentiert und
-durch **Protokollpflicht** beherrschbar gemacht:
+The price is that the same YAML can deliver a different result on a different
+day. This is not hidden but explicitly documented and made manageable through a
+recording obligation:
 
-- Jedes installierte Paket landet mit Version und Prüfsumme in
-  `build.manifest.json` und in der SBOM.
-- Der Zeitpunkt des Baus wird festgehalten.
-- Damit ist jedes ausgelieferte Image im Nachhinein exakt erklärbar, auch wenn es
-  nicht Bit für Bit nachbaubar ist.
+- Every installed package lands in `build.manifest.json` and in the SBOM with
+  its version and checksum.
+- The time of the build is recorded.
+- Every shipped image is therefore exactly explainable after the fact, even
+  though it is not bit-for-bit rebuildable.
 
-**Cache-Key:** `SHA256(parent || version || module_id || canonical_yaml || aux)`,
-wie in v1 — mit einer Änderung. Statt einer globalen atomos-Version geht eine
-**`CACHE_EPOCH` pro Modul** ein. Jede Verhaltensänderung eines Moduls muss dessen
-Epoche erhöhen. Das ist review-pflichtig: Wer ein Modul ändert, ohne die Epoche
-anzufassen, muss begründen, warum das Verhalten identisch bleibt.
+Cache key: `SHA256(parent || version || module_id || canonical_yaml || aux)`, as
+in v1 — with one change. Instead of a global atomos version, a `CACHE_EPOCH` per
+module feeds in. Every behavioural change to a module must raise its epoch. This
+is review-mandatory: whoever changes a module without touching the epoch must
+justify why the behaviour stays identical.
 
-Beide Cache-Backends existieren (btrfs-Snapshots und tar), die Wahl trifft die
-Engine selbst nach dem vorgefundenen Dateisystem.
+Both cache backends exist (btrfs snapshots and tar); the engine chooses by
+itself according to the filesystem it finds.
 
-## §14 Laufzeitmodell
+## §14 Runtime model
 
-**Synchron, mit Threads. Kein async, kein tokio im Engine-Baum.** Die Engine
-wartet auf Prozesse, nicht auf Netzwerk-Ein-/Ausgabe; asynchrone
-Laufzeitumgebungen kaufen hier nichts und kosten Lesbarkeit und
-Fehlersuchbarkeit.
+Synchronous, with threads. No async, no tokio in the engine tree. The engine
+waits on processes, not on network I/O; async runtimes buy nothing here and cost
+readability and debuggability.
 
-Die einzige Stelle mit Netzwerklast ist das Holen von Container-Abbildern. Sie
-wird in `atomos-oci` gekapselt — entweder mit `ureq` oder mit einer lokal
-gekapselten Laufzeitumgebung, die nach außen synchron aussieht.
+The only place with network load is fetching container images. It is
+encapsulated in `atomos-oci` — either with `ureq` or with a locally encapsulated
+runtime that looks synchronous from the outside.
 
-Der Bau läuft zunächst **linear**. Parallelität kommt erst, wenn eine Messung
-zeigt, dass sie sich lohnt, und dann als eigener, belegter Schritt.
+The build runs linearly at first. Parallelism comes only when a measurement
+shows that it pays off, and then as its own, evidenced step.
 
-Die Build-Sandbox ist ein Shell-Out an `unshare`, `newuidmap` und `newgidmap`.
-Das ist die bewusste Wahl gegen eine eigene Namespace-Implementierung, weil
-letztere `unsafe` erfordert hätte.
+The build sandbox is a shell-out to `unshare`, `newuidmap` and `newgidmap`. That
+is the deliberate choice against our own namespace implementation, because the
+latter would have required `unsafe`.
 
-## §15 Ausnahmen
+## §15 Exceptions
 
-Es gibt genau **drei** bewilligte Ausnahmen, und sie stehen alle in diesem
-Dokument:
+There are exactly three granted exceptions, and all of them are in this
+document:
 
-1. Das Syscall-Modul in `atomos-init` darf `unsafe` benutzen (§3).
-2. Das Live-Installer-System startet ohne Passwort automatisch an und führt die
-   TUI als Nutzlast von PID 1 aus (Abschnitt 18).
-3. Die Rescue-Shell existiert, ist aber nur über einen ausdrücklichen
-   Kernel-Parameter erreichbar (Abschnitt 17).
+1. The syscall module in `atomos-init` may use `unsafe` (§3).
+2. The live installer system logs in automatically without a password and runs
+   the TUI as the payload of PID 1 (section 18).
+3. The rescue shell exists but is reachable only through an explicit kernel
+   parameter (section 17).
 
-Eine weitere Ausnahme entsteht nur so: Du beschreibst sie in `QUESTIONS.md` mit
-Anlass, Umfang, Risiko und Alternative, und der Eigner bewilligt sie. Bis dahin
-gilt die Regel. **Eine Ausnahme, die du dir selbst gibst, ist ein Regelbruch.**
+A further exception comes into being only this way: you describe it in
+`QUESTIONS.md` with occasion, scope, risk and alternative, and the owner grants
+it. Until then the rule applies. An exception you grant yourself is a rule
+violation.
 
-## §16 Geltung
+## §16 Applicability
 
-Diese Paragraphen gelten für jeden Beitrag, unabhängig davon, ob ihn ein Mensch
-oder ein Agent schreibt, und unabhängig davon, wie eilig etwas ist. Sie werden
-nicht für einen Sonderfall ausgesetzt.
+These paragraphs apply to every contribution, regardless of whether a human or
+an agent writes it, and regardless of how urgent something is. They are not
+suspended for a special case.
 
-Wer eine Regel für falsch hält, **ändert sie** — durch eine Frage in
-`QUESTIONS.md` und eine Entscheidung des Eigners. Nicht durch Umgehen.
+Whoever considers a rule wrong changes it — through a question in `QUESTIONS.md`
+and a decision by the owner. Not by circumventing it.
 
 ---
 
-# Teil III — Fachliche Anforderungen
+# Part III — functional requirements
 
-## 8. Das YAML: Schema 2
+## 8. The YAML: schema 2
 
-**Harter Schnitt auf `schema: 2`.** v1 läuft nirgends produktiv; es gibt
-niemanden, auf den Rücksicht zu nehmen wäre. Das Schema wird neu entworfen und
-vereinfacht, nicht übernommen.
+A hard cut to `schema: 2`. v1 runs nowhere in production; there is nobody to
+accommodate. The schema is redesigned and simplified, not carried over.
 
-### Der Leitsatz
+### The guiding principle
 
-> **Man muss auf einen Blick sehen, was gebaut wird.**
+> One must be able to see at a glance what is being built.
 
-Daraus folgen die Gestaltungsregeln:
+The design rules follow from it:
 
-- **Flach, wo es geht.** Verschachtelung nur, wo sie eine echte Zugehörigkeit
-  abbildet.
-- **Sinnvolle Vorgaben.** Was fast immer gleich ist, steht nicht in der Datei.
-- **Kein zweiter Weg für dieselbe Sache.** Jede Angabe hat genau eine
-  Schreibweise. Bequemlichkeitsvarianten sind verboten, auch wenn sie freundlich
-  wirken.
-- **Keine Altlasten.** `apps`, `domains` und `dyndns` fallen ersatzlos weg
-  (ts-auth ist ein eigenes Projekt).
-- Jede Fehlermeldung nennt Datei, Zeile und Spalte (§6).
+- Flat where possible. Nesting only where it reflects a genuine belonging.
+- Sensible defaults. What is almost always the same does not appear in the file.
+- No second way to do the same thing. Every setting has exactly one spelling.
+  Convenience variants are forbidden, even when they look friendly.
+- No legacy. `apps`, `domains` and `dyndns` fall away without replacement
+  (ts-auth is its own project).
+- Every error message names file, line and column (§6).
 
-### YAML bleibt
+### YAML stays
 
-Die Alternativen wurden geprüft und verworfen: TOML verliert die sichtbare
-Verschachtelung (ein Pool-Beispiel braucht dort 34 statt 18 Zeilen, mit
-positionsabhängigen Abschnittsüberschriften), JSON kennt keine Kommentare, HCL,
-Dhall, CUE und KDL bringen eine Lernhürde ohne Gegenwert.
+The alternatives were examined and rejected: TOML loses the visible nesting (a
+pool example needs 34 lines there instead of 18, with position-dependent section
+headers), JSON has no comments, HCL, Dhall, CUE and KDL bring a learning hurdle
+without a return.
 
-Bibliothek: **serde-saphyr**, typisiert, ohne generischen `Value`-Umweg.
-Abnahmetest vor dem Aufbau (Abschnitt 4.3).
+Library: serde-saphyr, typed, without a generic `Value` detour. Acceptance test
+before building on it (section 4.3).
 
-### Was das Schema mindestens abdecken muss
+### What the schema must cover at minimum
 
-| Block | Inhalt |
+| Block | Content |
 | --- | --- |
-| Grunddaten | Schema-Version, Name, Beschreibung |
-| System | Hostname, Zeitzone, Tastatur, Locale (wird automatisch eingezogen) |
-| Pakete und Dateien | Was installiert und was hineinkopiert wird |
-| Benutzer | Konten, Gruppen, Schlüssel |
-| Speicher | Pools und Subvolumes (Abschnitt 9) |
-| Netzwerk | Logische Netze und ihre Rollen (Abschnitt 11) |
-| Firewall | Regeln je Netzwerkpaar (Abschnitt 12) |
-| Dienste | Caddy, PostgreSQL, Container, Web-Apps |
-| Domains | DynDNS, ACME, Zertifikate (Abschnitt 13) |
-| Ziel | Installation oder Netzwerkboot (bestimmt das FirstBoot-Verhalten) |
-| Ausgabe | Am Ende der Datei: nur UKI, nur Live-Image, oder beides |
+| Basics | Schema version, name, description |
+| System | Hostname, timezone, keyboard, locale (pulled in automatically) |
+| Packages and files | What is installed and what is copied in |
+| Users | Accounts, groups, keys |
+| Storage | Pools and subvolumes (section 9) |
+| Network | Logical networks and their roles (section 11) |
+| Firewall | Rules per network pair (section 12) |
+| Services | Caddy, PostgreSQL, containers, web apps |
+| Domains | DynDNS, ACME, certificates (section 13) |
+| Target | Installation or network boot (determines the first-boot behaviour) |
+| Output | At the end of the file: UKI only, live image only, or both |
 
-### Der Ausgabe-Block
+### The output block
 
-Neu gegenüber v1 und bewusst ans Ende der Datei gesetzt, weil er das Letzte ist,
-was man beim Lesen wissen will. Er legt fest, was ein Bau-Lauf produziert:
+New compared to v1 and deliberately placed at the end of the file, because it is
+the last thing one wants to know when reading. It determines what a build run
+produces:
 
-- nur das UKI,
-- nur das Live-Installer-Image,
-- beides.
+- the UKI only,
+- the live installer image only,
+- both.
 
-**Ein Bau-Lauf, ein Cache-Baum.** Das UKI, das im Live-Image eingebacken ist, ist
-bitgleich mit dem einzeln ausgelieferten. Es wird nicht zweimal gebaut.
+One build run, one cache tree. The UKI baked into the live image is bit-identical
+with the one shipped separately. It is not built twice.
 
-### Entwurfsauftrag
+### Design assignment
 
-Entwirf das Schema als erste inhaltliche Arbeit in Phase 3 und lege es dem Eigner
-als **Beispieldatei** vor, nicht als Typdefinition. Eine realistische,
-vollständige YAML für einen Router mit zwei Netzen, einer Web-App und einer
-Datenbank ist die beste Prüfung des Leitsatzes: Wenn man sie nicht in einem
-Durchgang versteht, ist das Schema falsch.
+Design the schema as the first substantive work in phase 3 and present it to the
+owner as an example file, not as a type definition. A realistic, complete YAML
+for a router with two networks, a web app and a database is the best test of the
+guiding principle: if one cannot understand it in a single pass, the schema is
+wrong.
 
-## 9. Das Speichermodell
+## 9. The storage model
 
-**Nur btrfs.** Kein anderes Dateisystem zur Auswahl. **Kein Swap.**
+btrfs only. No other filesystem to choose from. No swap.
 
-Das Root-Dateisystem bleibt ein RAM-Overlay aus dem UKI (Abschnitt 17). btrfs
-betrifft ausschließlich die **Datenpartitionen**. Dadurch ist alles im UKI
-zustandslos und darf jederzeit ausgetauscht werden.
+The root filesystem stays a RAM overlay from the UKI (section 17). btrfs
+concerns the data partitions exclusively. As a result everything in the UKI is
+stateless and may be replaced at any time.
 
-### Pools und Subvolumes
+### Pools and subvolumes
 
-Die YAML beschreibt **Pools** mit Mindestanforderungen — insbesondere der Zahl
-der Platten — und darunter **Subvolumes** mit ihren Einhängepunkten. Mehrere
-Pools sind möglich, etwa `system` und `backup`.
+The YAML describes pools with minimum requirements — in particular the number of
+disks — and subvolumes beneath them with their mount points. Several pools are
+possible, for example `system` and `backup`.
 
-Der Nutzer ordnet im Installer nur reale Platten zu. **In der YAML steht kein
-Gerätepfad und keine Seriennummer.**
+In the installer the user only assigns real disks. The YAML contains no device
+path and no serial number.
 
-### `enforce_integrity` statt RAID-Level
+### `enforce_integrity` instead of RAID levels
 
-Im YAML steht kein RAID-Level. Stattdessen gibt es je Pool den Schalter
+The YAML contains no RAID level. Instead there is a per-pool switch
 `enforce_integrity`.
 
-Ist er gesetzt, verlangt der Pool mindestens eine Spiegelung über zwei Platten —
-denn btrfs kann einen Prüfsummenfehler nur dann heilen, wenn es eine zweite gute
-Kopie gibt. **Erkennen ohne Reparieren ist kein Integritätsschutz.**
+When it is set, the pool requires at least a mirror across two disks — because
+btrfs can heal a checksum error only if there is a second good copy. Detection
+without repair is not integrity protection.
 
-Das konkrete Profil (RAID1, RAID10, je nach Plattenzahl) leitet der Installer ab.
-Bekommt ein Pool mit `enforce_integrity` nur eine Platte zugeordnet, **verweigert
-der Installer die Installation**. Er warnt nicht; er macht es nicht.
+The concrete profile (RAID1, RAID10, depending on the disk count) is derived by
+the installer. If a pool with `enforce_integrity` is assigned only one disk, the
+installer refuses the installation. It does not warn; it does not do it.
 
-### Die Layout-Prüfsumme
+### The layout checksum
 
-Aus der kanonischen Form des Layouts — Pools, Plattenzahl, Profil, Subvolumes,
-Einhängepunkte — wird automatisch eine Prüfsumme gebildet.
+From the canonical form of the layout — pools, disk count, profile, subvolumes,
+mount points — a checksum is formed automatically.
 
-Sie geht **nicht** über Seriennummern oder Gerätepfade. Das ist Absicht: Eine
-getauschte Platte darf kein inkompatibles Layout ergeben.
+It does not cover serial numbers or device paths. That is deliberate: a replaced
+disk must not produce an incompatible layout.
 
-Der Installer schreibt die Prüfsumme zusammen mit der Plattenzuordnung in ein
-Manifest auf die Platte.
+The installer writes the checksum together with the disk assignment into a
+manifest on the disk.
 
-### Was ein Breaking Change ist
+### What counts as a breaking change
 
-Nur eine Änderung am **Speicher-Layout**. Alles andere ist zustandslos.
+Only a change to the storage layout. Everything else is stateless.
 
-| Zeitpunkt | Verhalten |
+| Point in time | Behaviour |
 | --- | --- |
-| Bauzeit | Hinweis, wenn das Layout von einem bekannten Vorgänger abweicht (gegen Lockfile beziehungsweise Cache geprüft) |
-| Installation / Update | Harte Schranke. Weicht die Prüfsumme ab, gibt es eine ausdrückliche Warnung mit Hinweis auf Datenverlust. Niemals stillschweigend |
+| Build time | A notice when the layout deviates from a known predecessor (checked against the lockfile or cache) |
+| Installation / update | A hard barrier. If the checksum deviates there is an explicit warning about data loss. Never silently |
 
-### Verschlüsselung
+### Encryption
 
-Wird unterstützt, getestet und ausgeliefert — aber sie ist **ausdrücklich zu
-aktivieren**, nicht Voreinstellung.
+Supported, tested and shipped — but it must be enabled explicitly, it is not the
+default.
 
-Sie sitzt auf **Pool-Ebene, unterhalb von btrfs**. Anders herum gingen
-Prüfsummen und Selbstheilung verloren, und genau die sind der Grund für btrfs.
+It sits at pool level, below btrfs. The other way round, checksums and
+self-healing would be lost, and those are exactly the reason for btrfs.
 
-Der Schlüssel liegt im TPM. Ein Ersatzschlüssel liegt im Vault (Abschnitt 20).
+The key lives in the TPM. A replacement key lives in the vault (section 20).
 
-## 10. Die Settings-YAML
+## 10. The settings YAML
 
-Es gibt **zwei getrennte Beschreibungen**, und die Trennung ist das ganze
-Konzept:
+There are two separate descriptions, and the separation is the whole concept:
 
-| Datei | Antwortet auf | Gilt für |
+| File | Answers | Applies to |
 | --- | --- | --- |
-| Image-YAML | Was ist dieses System? | Alle Maschinen gleich |
-| Settings-YAML | Auf welcher Maschine läuft es? | Genau dieses Gerät |
+| Image YAML | What is this system? | All machines alike |
+| Settings YAML | Which machine does it run on? | Exactly this device |
 
-Die Image-YAML wird gebaut. Die Settings-YAML entsteht bei der Installation und
-liegt auf der Platte.
+The image YAML is built. The settings YAML comes into being at installation time
+and lives on the disk.
 
-### Inhalt der Settings-YAML
+### Content of the settings YAML
 
-- Zuordnung Pool → reale Platten
-- Zuordnung logisches Netzwerk → reale Schnittstelle
-- PPPoE-Zugangsdaten
-- Die Layout-Prüfsumme aus Abschnitt 9
+- Assignment of pool → real disks
+- Assignment of logical network → real interface
+- PPPoE credentials
+- The layout checksum from section 9
 
-Alle Geheimnisse laufen über `atomos-vault`, niemals im Klartext in dieser Datei.
+All secrets go through `atomos-vault`, never in plain text in this file.
 
-### Lebenszyklus
+### Lifecycle
 
-- Sie **überlebt Updates**. Ein Update tauscht das UKI, nicht die
-  Maschinenbindung.
-- Beim Update wird sie automatisch erkannt; der Nutzer muss nichts erneut
-  eingeben.
-- Im Live-Installer ist sie über die TUI auswählbar, falls mehrere vorliegen.
-- **Die TUI kommt auch beim normalen ersten Start hoch**, nicht nur im
-  Live-System. Ein Gerät, das ohne Installer direkt sein UKI bootet, braucht
-  denselben Weg, seine Maschinenbindung zu setzen.
+- It survives updates. An update swaps the UKI, not the machine binding.
+- On update it is detected automatically; the user does not have to enter
+  anything again.
+- In the live installer it is selectable through the TUI, should several exist.
+- The TUI also appears on a normal first start, not only in the live system. A
+  device that boots its UKI directly without an installer needs the same way to
+  set its machine binding.
 
 ### Export
 
-Es gibt einen **Export-Befehl**, der die Settings-YAML herausschreibt.
+There is an export command that writes out the settings YAML.
 
-Der Grund ist praktisch: Geht die Platte kaputt, ist sonst die gesamte Zuordnung
-von Pools, Schnittstellen und Zugangsdaten verloren, und jemand sitzt vor Ort und
-rekonstruiert sie. Der Export kostet fast nichts und rettet einen ganzen
-Arbeitstag.
+The reason is practical: if the disk fails, the entire assignment of pools,
+interfaces and credentials is otherwise lost, and somebody sits on site and
+reconstructs it. The export costs almost nothing and saves a whole working day.
 
-Der Export enthält **keine Klartextgeheimnisse**. Wo Geheimnisse gebraucht
-werden, exportiert er die Verweise und, auf ausdrückliche Anforderung, eine
-gesondert verschlüsselte Ablage aus dem Vault.
+The export contains no plain-text secrets. Where secrets are needed it exports
+the references and, on explicit request, a separately encrypted store from the
+vault.
 
-## 11. Netzwerk
+## 11. Network
 
-### Das mentale Modell
+### The mental model
 
-Ein Netzwerk hat genau **eine Rolle**, und die Rolle bestimmt alles Weitere:
+A network has exactly one role, and the role determines everything else:
 
-| Rolle | Bedeutung | Was konfiguriert wird |
+| Role | Meaning | What is configured |
 | --- | --- | --- |
-| Teilnehmer | Wir hängen an einem fremden Netz | DHCP-Client, statische Adresse oder PPPoE |
-| Versorger | Wir sind das Netz | Eigener DHCP-Server über dnsmasq, mit Bereich und allen Optionen |
+| Participant | We hang off somebody else's network | DHCP client, static address or PPPoE |
+| Provider | We are the network | Our own DHCP server via dnsmasq, with range and all options |
 
-Netzwerke tragen **logische Namen** — `privat`, `extern`, `gast`. Niemals `eth0`.
-Der Nutzer beschreibt Netze; welche Buchse das ist, entscheidet der Installer.
+Networks carry logical names — `private`, `external`, `guest`. Never `eth0`. The
+user describes networks; which socket that is, the installer decides.
 
-### Technischer Unterbau
+### Technical substrate
 
-- Backend ist **NetworkManager**.
-- Darunter abbildbar: Link Aggregation (LACP), VLAN, PPPoE.
-- Die Zuordnung realer Schnittstellen zu logischen Netzen erfolgt im Installer
-  und landet in der Settings-YAML.
-- **Nur IPv4.** IPv6 wird als Stack vollständig deaktiviert — im Kernel, in
-  NetworkManager, in jedem Dienst. Kein halb abgeschalteter Zustand, in dem noch
-  etwas auf `::1` lauscht.
+- The backend is NetworkManager.
+- Representable underneath: link aggregation (LACP), VLAN, PPPoE.
+- The assignment of real interfaces to logical networks happens in the installer
+  and lands in the settings YAML.
+- IPv4 only. IPv6 is completely disabled as a stack — in the kernel, in
+  NetworkManager, in every service. No half-disabled state in which something
+  still listens on `::1`.
 
 ### NTP
 
-Modern und sicher konfiguriert, ohne dass der Nutzer etwas dafür tun muss.
+Configured in a modern and secure way without the user having to do anything for
+it.
 
-Ist auf einem Netz ein DHCP-Server aktiv, wird **automatisch** auch ein
-NTP-Server bereitgestellt und per DHCP-Option bekanntgegeben. Das braucht keine
-Zusatzkonfiguration in der YAML.
+If a DHCP server is active on a network, an NTP server is automatically provided
+as well and announced through a DHCP option. That requires no additional
+configuration in the YAML.
 
-### Die Messlatte
+### The bar
 
-> Alles, was ein Unifi-Gateway oder eine gängige Cisco-Konfiguration im
-> Kleinunternehmen kann, muss über die atomos-YAML abbildbar sein —
-> einschließlich der komplexen Fälle, und zu 100 % mit Tests belegt.
+> Everything a Unifi gateway or a common Cisco configuration can do in a small
+> business must be expressible through the atomos YAML — including the complex
+> cases, and backed 100 % by tests.
 
-Das ist der umfangreichste fachliche Block des Projekts. Plane ihn nicht als
-Nebensache neben den Modulen, sondern als eigene Phase mit eigenem Entwurf.
+This is the largest functional block of the project. Do not plan it as a
+sideline next to the modules, but as its own phase with its own design.
 
-### Abgrenzung
+### Scope
 
-Die No-C-Regel aus §3 gilt für **unseren Rust-Code**. dnsmasq und NetworkManager
-sind in C geschrieben und werden ganz normal benutzt. Wir konfigurieren sie, wir
-schreiben sie nicht neu.
+The no-C rule from §3 applies to our Rust code. dnsmasq and NetworkManager are
+written in C and are used entirely normally. We configure them, we do not
+rewrite them.
 
 ## 12. Firewall
 
-**Nur nftables.** Kein iptables, keine Kompatibilitätsschicht, kein
-`iptables-nft`-Wrapper. Ein Weg.
+nftables only. No iptables, no compatibility layer, no `iptables-nft` wrapper.
+One way.
 
-### Regeln je Netzwerkpaar
+### Rules per network pair
 
-Die YAML beschreibt, **wer wohin darf** — als Beziehung zwischen zwei benannten
-Netzen. Daraus leitet das Modul den Router-Modus, die Weiterleitungsregeln und
-die Adressumsetzung ab. Der Nutzer schreibt keine Ketten.
+The YAML describes who may go where — as a relation between two named networks.
+From that the module derives the router mode, the forwarding rules and the
+address translation. The user writes no chains.
 
-### Portanmeldung durch Module
+### Port declaration by modules
 
-Das `PortDeclarer`-Prinzip aus v1 bleibt: Ein Modul meldet an, welche Ports es
-braucht. Aber:
+The `PortDeclarer` principle from v1 stays: a module declares which ports it
+needs. But:
 
-> **Eine Öffnung muss immer ein Netzwerk benennen.**
+> An opening must always name a network.
 
-Es gibt kein pauschales Öffnen und keine Kurzschreibweise dafür. Wer einen Dienst
-erreichbar machen will, sagt **aus welchem Netz**. Der Standard ist geschlossen.
+There is no blanket opening and no shorthand for it. Whoever wants to make a
+service reachable says from which network. The default is closed.
 
-### Harte Schemagrenzen
+### Hard schema limits
 
-Drei Dienste können nach außen **gar nicht** geöffnet werden. Der Versuch ist ein
-Validierungsfehler beim Bauen, keine Warnung:
+Three services cannot be opened outward at all. The attempt is a validation
+error at build time, not a warning:
 
 - DNS
 - DHCP
 - NTP
 
-Das ist Selbstschussverhinderung. Ein offener DNS- oder NTP-Dienst ist ein
-Verstärker für Angriffe auf Dritte, und niemand tut das absichtlich. Deshalb wird
-es nicht erlaubt und dann bedauert, sondern von vornherein unmöglich gemacht.
+This is foot-gun prevention. An open DNS or NTP service is an amplifier for
+attacks on third parties, and nobody does that on purpose. So it is not allowed
+and then regretted, but made impossible from the start.
 
-### Ratenbegrenzung als Voreinstellung
+### Rate limiting as the default
 
-Jeder mitgelieferte, erreichbare Dienst bekommt von Haus aus eine
-Ratenbegrenzung — ohne dass jemand daran denken muss:
+Every shipped, reachable service gets a rate limit by default — without anyone
+having to think of it:
 
-| Dienst | Wogegen |
+| Service | Against what |
 | --- | --- |
-| DHCP | Anfrageschwemmen im eigenen Netz |
-| DNS | Verstärkung und Erschöpfung |
-| NTP | Verstärkung |
-| SSH | Anmeldeversuche |
+| DHCP | Request floods in our own network |
+| DNS | Amplification and exhaustion |
+| NTP | Amplification |
+| SSH | Login attempts |
 
-Dazu kommt ein Schutz gegen Verbindungsfluten auf der Ebene der Zustandstabelle.
+In addition there is protection against connection floods at the level of the
+state table.
 
-### Was daraus folgt
+### What follows from it
 
-**Fail2ban wird nicht gebraucht.** SSH erlaubt ausschließlich Schlüsselanmeldung
-(Abschnitt 20); die eingebaute Drosselung von sshd plus die nftables-Rate
-genügen. Ein zusätzlicher Dienst, der Logdateien liest und Regeln schreibt, wäre
-nur zusätzliche Angriffsfläche.
+Fail2ban is not needed. SSH allows key authentication only (section 20); sshd's
+built-in throttling plus the nftables rate suffice. An additional service that
+reads log files and writes rules would only be additional attack surface.
 
-## 13. Reverse Proxy, Domains, Zertifikate
+## 13. Reverse proxy, domains, certificates
 
-### Erreichbarkeit läuft immer über den Proxy
+### Reachability always goes through the proxy
 
-Wenn die YAML sagt, eine Anwendung sei aus Netz X erreichbar, bedeutet das: **der
-Reverse Proxy ist aus X erreichbar und leitet dorthin weiter.**
+When the YAML says an application is reachable from network X, that means: the
+reverse proxy is reachable from X and forwards there.
 
-Die Anwendung selbst bekommt niemals einen eigenen offenen Port — es sei denn,
-das steht ausdrücklich und zusätzlich in der YAML. Ohne jede Angabe ist sie gar
-nicht von außen erreichbar.
+The application itself never gets an open port of its own — unless that is
+stated explicitly and additionally in the YAML. Without any statement it is not
+reachable from outside at all.
 
-Das ist eine der wichtigsten Vereinfachungen des Schemas: Ein Feld beschreibt
-Erreichbarkeit, und es gibt keinen zweiten Weg, versehentlich einen Port
-aufzumachen.
+This is one of the most important simplifications of the schema: one field
+describes reachability, and there is no second way to accidentally open a port.
 
-### Das Domain-Modul
+### The domain module
 
-Ein Modul deckt beides ab: **dynamisches DNS** und **ACME über Caddy**.
+One module covers both: dynamic DNS and ACME through Caddy.
 
-Die Art der Challenge ist eine eigene Einstellung, unabhängig von der
-Erreichbarkeit. Das ist bewusst entkoppelt, weil daraus der wichtigste Normalfall
-entsteht:
+The type of challenge is a separate setting, independent of reachability. This
+is deliberately decoupled, because the most important normal case arises from it:
 
-> Eine öffentliche Domäne mit gültigem Zertifikat, **ohne dass irgendein Port
-> nach außen offen steht** — per DNS-Challenge.
+> A public domain with a valid certificate, without any port being open to the
+> outside — via DNS challenge.
 
-Wenn nichts nach außen offen ist, ist DNS-Challenge der Regelfall, nicht die
-Ausnahme.
+If nothing is open to the outside, the DNS challenge is the rule, not the
+exception.
 
-### Interne CA
+### Internal CA
 
-Eine interne Zertifizierungsstelle wird **zur Bauzeit** erzeugt.
+An internal certificate authority is created at build time.
 
-- Das Stammzertifikat ist aus dem Bauergebnis herausziehbar, damit man es auf
-  Klienten verteilen kann.
-- Der private CA-Schlüssel kommt in den **Vault** und niemals ins Image. Ein
-  Image ist zustandslos und austauschbar; ein CA-Schlüssel darf das nicht sein.
+- The root certificate can be extracted from the build result so that it can be
+  distributed to clients.
+- The private CA key goes into the vault and never into the image. An image is
+  stateless and replaceable; a CA key must not be.
 
-### mTLS und Zugangszertifikate
+### mTLS and access certificates
 
-Ein Klient-Zertifikat als Zugangsvoraussetzung muss in der YAML abbildbar sein.
-Caddy kann das; das Modul macht es aussprechbar.
+A client certificate as an access requirement must be expressible in the YAML.
+Caddy can do it; the module makes it sayable.
 
-### Caddy-Härtung
+### Caddy hardening
 
-Jede von atomos erzeugte Caddy-Konfiguration bringt von Haus aus mit:
+Every Caddy configuration produced by atomos comes with the following by
+default:
 
-- Ratenbegrenzung,
-- Größenbeschränkung für Anfragen,
-- Zeitlimits gegen langsame Angriffe,
-- moderne TLS-Einstellungen,
-- Sicherheitskopfzeilen,
-- keine Verzeichnisauflistung,
-- keine Versionsanzeige.
+- rate limiting,
+- size limits for requests,
+- timeouts against slow attacks,
+- modern TLS settings,
+- security headers,
+- no directory listing,
+- no version banner.
 
-## 14. Der Modulkatalog
+## 14. The module catalogue
 
-### Bestand aus v1 (23 Module)
+### Inventory from v1 (23 modules)
 
-`kernel-install` · `hostname` · `timezone` · `keyboard` · `locale` (wird
-automatisch eingezogen) · `apt-install` · `file-copy` · `btrfsmount` ·
+`kernel-install` · `hostname` · `timezone` · `keyboard` · `locale` (pulled in
+automatically) · `apt-install` · `file-copy` · `btrfsmount` ·
 `persistent-volume` · `postgres` · `secret-vault` · `caddy` · `reverse-proxy` ·
 `static-web` · `users` · `systemd-units` · `systemd-service` · `systemd-timer` ·
 `podman-base` · `container-image` · `podman-pod` · `podman-container` · `tests`
 
-### Was sich ändert
+### What changes
 
-| Modul | Änderung |
+| Module | Change |
 | --- | --- |
-| `reverse-proxy`, `static-web`, `postgres` | Bleiben, aber ohne jedes Wissen über ts-auth |
-| `podman-base`, `container-image` | Lösen sich weitgehend auf (siehe Abschnitt 16) |
-| Alle Dienstmodule | Melden Ports an, aber eine Öffnung benennt immer ein Netz (Abschnitt 12) |
+| `reverse-proxy`, `static-web`, `postgres` | Stay, but without any knowledge of ts-auth |
+| `podman-base`, `container-image` | Largely dissolve (see section 16) |
+| All service modules | Declare ports, but an opening always names a network (section 12) |
 
-### Neue Module
+### New modules
 
-- **Firewall** (nftables) — Abschnitt 12
-- **Netzwerk** (NetworkManager) — Abschnitt 11
-- **Domain** (DynDNS + ACME) — Abschnitt 13
-- **Journal** — Abschnitt 16
-- **Web-App** mit Framework-Adaptern — Abschnitt 15
+- Firewall (nftables) — section 12
+- Network (NetworkManager) — section 11
+- Domain (DynDNS + ACME) — section 13
+- Journal — section 16
+- Web app with framework adapters — section 15
 
-### Der Modul-Trait
+### The module trait
 
-In v1 gab es **55 ungeprüfte Type-Assertions** an der Modulgrenze. Das
-verschwindet: **typisierter Trait plus generierter Erasure-Adapter.** Der Adapter
-wird erzeugt, nicht von Hand geschrieben, damit die Typisierung nicht an einer
-vergessenen Stelle durchlöchert wird.
+In v1 there were 55 unchecked type assertions at the module boundary. That
+disappears: a typed trait plus a generated erasure adapter. The adapter is
+generated, not hand-written, so that the typing is not punched through at some
+forgotten place.
 
-### Der FirstBoot-Trait
+### The FirstBoot trait
 
-Ersetzt die vier handgeschriebenen Oneshot-Units aus v1. Die Regel dahinter ist
-wichtiger als der Mechanismus:
+Replaces the four hand-written oneshot units from v1. The rule behind it is more
+important than the mechanism:
 
-> **So viel wie möglich zur Bauzeit. Alles Hardwarebezogene im Installer. Für den
-> ersten Start bleibt nur das, was nirgendwo anders hingehört.**
+> As much as possible at build time. Everything hardware-related in the
+> installer. For the first start only what belongs nowhere else remains.
 
-Für den ersten Start bleibt genau zweierlei:
+Exactly two things remain for the first start:
 
-1. Das einmalige Anlegen leerer Datenbereiche — etwa das PostgreSQL-Datenverzeichnis
-   auf der Datenpartition.
-2. Maschineneigene Schlüssel, die niemals aus einem Image stammen dürfen:
-   Maschinen-ID, SSH-Wirtsschlüssel.
+1. The one-time creation of empty data areas — for example the PostgreSQL data
+   directory on the data partition.
+2. Machine-own keys that must never come from an image: machine ID, SSH host
+   keys.
 
-Alles andere ist ein Zeichen dafür, dass etwas zur Bauzeit versäumt wurde.
+Everything else is a sign that something was missed at build time.
 
-**Verhalten beim Netzwerkboot:** Dort gibt es keinen Installer. Deshalb steht in
-der YAML das **Ziel** — Installation oder Netzwerkboot — und der Trait richtet
-sich danach:
+Behaviour on network boot: there is no installer there. So the YAML states the
+target — installation or network boot — and the trait follows it:
 
-| Ziel | Verhalten |
+| Target | Behaviour |
 | --- | --- |
-| Installation | Einmalig, mit Markierung auf der Platte |
-| Netzwerkboot | Bei jedem Start, weil es keinen dauerhaften Zustand gibt |
+| Installation | Once, with a marker on the disk |
+| Network boot | On every start, because there is no persistent state |
 
-## 15. Das Web-App-Modul
+## 15. The web app module
 
-Ein Modul mit Adaptern für **sieben Frameworks**: Svelte, SvelteKit, Vue, Nuxt,
+One module with adapters for seven frameworks: Svelte, SvelteKit, Vue, Nuxt,
 React, Angular, Next.js.
 
-### Grundzüge
+### Basics
 
-- **Node in aktueller LTS**, systemweit installiert.
-- Der Bau findet **zur Bauzeit** statt, nicht auf dem laufenden Gerät. Das
-  Zielsystem hat kein npm-Verzeichnis und keine Werkzeugkette.
-- Läuft ein Prozess, dann in einer gehärteten systemd-Unit nach den Regeln aus
-  Abschnitt 16.
-- Die Anwendung meldet sich beim Reverse Proxy an und bekommt **keinen eigenen
-  offenen Port** (Abschnitt 13).
+- Node in the current LTS, installed system-wide.
+- The build happens at build time, not on the running device. The target system
+  has no npm directory and no toolchain.
+- If a process runs, then in a hardened systemd unit following the rules from
+  section 16.
+- The application registers with the reverse proxy and gets no open port of its
+  own (section 13).
 
-### Grobe Zweiteilung
+### Rough division in two
 
-| Gruppe | Frameworks | Betrieb |
+| Group | Frameworks | Operation |
 | --- | --- | --- |
-| Statisch | Svelte, Vue, React, Angular | Caddy liefert die gebauten Dateien direkt aus. Kein Prozess |
-| Serverseitig | SvelteKit, Nuxt, Next.js | Node-Unit hinter dem Proxy |
+| Static | Svelte, Vue, React, Angular | Caddy serves the built files directly. No process |
+| Server-side | SvelteKit, Nuxt, Next.js | Node unit behind the proxy |
 
-Diese Einteilung ist die **Erwartung, nicht das Ergebnis**. Sie kann sich durch
-die Recherche verschieben — etwa wenn ein Framework je nach Adapter beides kann.
+This division is the expectation, not the result. It may shift through the
+research — for example if a framework can do both depending on the adapter.
 
-### Der Recherchauftrag
+### The research assignment
 
-Bevor ein Adapter entsteht, ermittelst du für jedes der sieben Frameworks den
-offiziellen Weg. Nicht den, den du zu kennen glaubst — die Frameworks haben sich
-in diesem Bereich mehrfach geändert.
+Before an adapter comes into being, you determine the official route for each of
+the seven frameworks. Not the one you think you know — the frameworks have
+changed in this area several times.
 
-Ergebnis ist pro Framework eine Seite in `docs/` mit:
+The result is one page per framework in `docs/` with:
 
-- dem offiziellen Baubefehl,
-- dem Ausgabeverzeichnis,
-- der Laufzeitanforderung (Prozess oder nicht),
-- den nötigen Umgebungsvariablen,
-- dem empfohlenen Adapter beziehungsweise Ausgabemodus, wo das Framework mehrere
-  kennt,
-- Besonderheiten beim Betrieb hinter einem Reverse Proxy.
+- the official build command,
+- the output directory,
+- the runtime requirement (process or not),
+- the necessary environment variables,
+- the recommended adapter or output mode, where the framework knows several,
+- peculiarities when operating behind a reverse proxy.
 
-### Abnahme
+### Acceptance
 
-Jeder Adapter wird mit einem **echten Beispielprojekt** gebaut und im QEMU-Test
-tatsächlich aufgerufen. Ein Adapter, der nur in der Theorie funktioniert, gilt
-als nicht vorhanden.
+Every adapter is built with a real example project and actually called in the
+QEMU test. An adapter that works only in theory counts as not existing.
 
-## 16. Container, Journal, systemd-Units
+## 16. Containers, journal, systemd units
 
-### Container werden schlanker
+### Containers get leaner
 
-Das Containermodell aus v1 wird stark vereinfacht:
+The container model from v1 is simplified considerably:
 
-- Entweder **ein einzelner Container**, oder **mehrere Container in einem Pod**
-  mit eigenem Netzwerk. Mehr Fälle gibt es nicht.
-- Abbilder kommen **ausschließlich aus einer normalen Registry**. Es wird nichts
-  lokal gebaut.
-- **Podman erzeugt über Quadlet die systemd-Units.** Wir schreiben sie nicht
-  selbst.
+- Either a single container, or several containers in a pod with their own
+  network. There are no more cases than that.
+- Images come exclusively from a normal registry. Nothing is built locally.
+- Podman generates the systemd units through Quadlet. We do not write them
+  ourselves.
 
-Damit lösen sich `podman-base` und `container-image` weitgehend auf.
+With that, `podman-base` and `container-image` largely dissolve.
 
-> **Hinweis für die Umsetzung:** Ein Container erreicht den
-> PostgreSQL-Unix-Socket des Wirts nur, wenn dieser per Podman ausdrücklich
-> hineingereicht wird. Das muss das Modul können, sonst ist die
-> Socket-only-Regel aus Abschnitt 20 in Container-Aufbauten nicht benutzbar.
+> Note for implementation: a container reaches the host's PostgreSQL Unix socket
+> only if it is explicitly passed in through Podman. The module must be able to
+> do that, otherwise the socket-only rule from section 20 is unusable in
+> container setups.
 
-### Das Journal-Modul
+### The journal module
 
-Ein eigener Rust-Log-Daemon war angedacht und wurde **verworfen**. journald kann
-das, und es gibt keinen Grund, ihn nachzubauen.
+A Rust log daemon of our own was considered and rejected. journald can do it,
+and there is no reason to rebuild it.
 
-Stattdessen gibt es ein Modul, das automatisch eingespielt wird und journald
-richtig einstellt:
+Instead there is a module that is applied automatically and configures journald
+correctly:
 
-- Persistenz über Neustarts hinweg,
-- Größengrenzen,
-- Aufbewahrungsdauer,
-- sicherstellen, dass alles dort landet: Kernel, Dienste, Container,
-- ein Weiterleiter für Software, die stur in Dateien schreibt.
+- persistence across reboots,
+- size limits,
+- retention period,
+- making sure everything lands there: kernel, services, containers,
+- a forwarder for software that stubbornly writes to files.
 
-**Kein logrotate.** Ein zweiter Mechanismus für dieselbe Aufgabe ist genau die
-Art von Doppelweg, die das Projekt vermeidet.
+No logrotate. A second mechanism for the same task is exactly the kind of
+double route the project avoids.
 
-Die später geplante Auswertungs-Web-App setzt direkt am Journal an. Es entsteht
-keine eigene Rust-Komponente im Kern dafür.
+The evaluation web app planned for later attaches directly to the journal. No
+Rust component of our own comes into being in the core for it.
 
-### systemd-Units
+### systemd units
 
-Hier gilt eine scharfe Zweiteilung, und sie ist wichtig:
+Here a sharp division in two applies, and it is important:
 
-| Unit-Art | Behandlung |
+| Kind of unit | Treatment |
 | --- | --- |
-| Von Debian mitgeliefert | **Unangetastet lassen.** Wer sie überschreibt, bricht Paketaktualisierungen |
-| Von atomos selbst erzeugt | **Hart härten** |
+| Shipped by Debian | Leave untouched. Whoever overrides them breaks package updates |
+| Generated by atomos itself | Harden hard |
 
-Für selbst erzeugte Units (Web-Apps, Container, eigene Dienste) gilt mindestens:
+For self-generated units (web apps, containers, own services) at minimum:
 
-- kein Schreibzugriff auf das System,
-- private Verzeichnisse,
-- keine neuen Rechte erwerbbar,
-- eingeschränkte Systemaufrufe,
-- ein eigener Benutzer je Dienst.
+- no write access to the system,
+- private directories,
+- no new privileges acquirable,
+- restricted system calls,
+- a separate user per service.
 
-Wo eine Härtung einen Dienst tatsächlich bricht, gilt §12: dokumentiert abwägen,
-nicht stillschweigend weglassen.
+Where hardening genuinely breaks a service, §12 applies: document the trade-off,
+do not silently omit it.
 
-## 17. Boot und Init
+## 17. Boot and init
 
-### Das RAM-Overlay bleibt
+### The RAM overlay stays
 
-Das Rootfs liegt als zstd-komprimiertes squashfs im Arbeitsspeicher. Der Kernel
-entpackt nur die Blöcke, die tatsächlich angefragt werden — in der Praxis ein
-Drittel bis ein Viertel des Gesamtumfangs. Darüber liegt ein tmpfs als
-Schreibschicht.
+The root filesystem lies as a zstd-compressed squashfs in memory. The kernel
+decompresses only the blocks actually requested — in practice a third to a
+quarter of the total. A tmpfs sits on top as the write layer.
 
-Beim Bauen wird mit **hoher Kompressionsstufe** gearbeitet. Bauzeit ist billig,
-`.efi`-Größe ist teuer.
+At build time a high compression level is used. Build time is cheap, `.efi` size
+is expensive.
 
-Das Modell hat zwei Vorteile, die über die Eleganz hinausgehen:
+The model has two advantages beyond elegance:
 
-1. **Ein Plattenausfall legt das System nicht lahm.** Ein Router läuft weiter,
-   auch wenn die Datenplatte stirbt.
-2. **Netzwerkboot funktioniert ohne Sonderweg**, weil ohnehin alles im Image
-   steckt.
+1. A disk failure does not bring the system down. A router keeps running even if
+   the data disk dies.
+2. Network boot works without a special route, because everything is in the
+   image anyway.
 
-Die Größengrenze wird gemessen (Abschnitt 4.2) und danach als harte Schranke
-eingebaut.
+The size limit is measured (section 4.2) and then built in as a hard barrier.
 
 ### atomos-init
 
-PID 1 im Image. Die einzige Komponente mit `unsafe`, streng gekapselt (§3):
-`finit_module`, `mount`, `MS_MOVE`, `chroot`, `exec`.
+PID 1 in the image. The only component with `unsafe`, strictly encapsulated
+(§3): `finit_module`, `mount`, `MS_MOVE`, `chroot`, `exec`.
 
-### Fehlerverhalten: keine Shell
+### Failure behaviour: no shell
 
-Das Verhalten aus v1 wird **umgedreht**. Wenn der Start scheitert:
+The behaviour from v1 is reversed. If the start fails:
 
-1. Eine klare Fehlermeldung auf der Konsole — was fehlgeschlagen ist, in Worten,
-   nicht als Fehlernummer.
-2. Ein Eintrag im Journal, soweit das schon läuft.
-3. **Anhalten.**
+1. A clear error message on the console — what failed, in words, not as an error
+   number.
+2. An entry in the journal, insofar as it is already running.
+3. Halt.
 
-Keine Rescue-Shell. Eine automatisch erscheinende Root-Shell auf einer physischen
-Konsole ist eine Hintertür, kein Komfortmerkmal.
+No rescue shell. A root shell that appears automatically on a physical console
+is a back door, not a convenience feature.
 
-Die Rescue-Shell existiert, aber nur über einen ausdrücklichen Kernel-Parameter.
-In `--test`-Läufen wird sie automatisch aktiviert, damit die Fehlersuche im
-Entwicklungsalltag nicht leidet.
+The rescue shell exists, but only through an explicit kernel parameter. In
+`--test` runs it is enabled automatically so that debugging in everyday
+development does not suffer.
 
-### Kein /etc/fstab
+### No /etc/fstab
 
-Die Einhängepunkte ergeben sich aus dem Pool- und Subvolume-Modell (Abschnitt 9).
-Eine zweite, handgepflegte Wahrheit über dieselbe Sache entsteht nicht.
+The mount points follow from the pool and subvolume model (section 9). A second,
+hand-maintained truth about the same thing does not come into being.
 
 ### Secure Boot, dm-verity, TPM
 
-Alle drei gehören in die **erste Ausbaustufe**, nicht in eine spätere (§12).
-`atomos install` setzt die Secure-Boot-Einträge für die konkrete Maschine
-(Abschnitt 18).
+All three belong in the first release, not a later one (§12). `atomos install`
+sets the Secure Boot entries for the concrete machine (section 18).
 
-## 18. Installer, Live-System, Netzwerkboot
+## 18. Installer, live system, network boot
 
-### Die vier Auslieferungswege
+### The four delivery routes
 
-| Weg | Beschreibung |
+| Route | Description |
 | --- | --- |
-| Netzwerkboot | Für große Flotten, etwa Kassensysteme im Einzelhandel |
-| VM-Image | Der Hypervisor führt das Werkzeug selbst aus |
-| Lokale Installation | Über `atomos install` |
-| Live-Installer | Ein eigenes Bootmedium mit TUI |
+| Network boot | For large fleets, for example point-of-sale systems in retail |
+| VM image | The hypervisor runs the tool itself |
+| Local installation | Through `atomos install` |
+| Live installer | A separate boot medium with a TUI |
 
-Dazu kommt ein **eingebauter Updater** gegen einen Update-Server. Der wird
-architektonisch mitgedacht, aber später gebaut — heute darf nichts entstehen, was
-ihn nachträglich unmöglich macht.
+In addition there is a built-in updater against an update server. It is thought
+through architecturally but built later — today nothing may come into being that
+makes it impossible afterwards.
 
 ### atomos install
 
-Ein Verb der normalen CLI. Es installiert das System auf eine lokale Platte und
-setzt die Secure-Boot-Einträge für die konkrete Maschine.
+A verb of the normal CLI. It installs the system onto a local disk and sets the
+Secure Boot entries for the concrete machine.
 
-### Das Live-System
+### The live system
 
-Eigenes Verb, etwa `atomos build live-install`. Es erzeugt ein minimales
-Live-System, in dem atomos selbst enthalten ist.
+Its own verb, for example `atomos build live-install`. It produces a minimal live
+system in which atomos itself is contained.
 
-- Bedienung über eine **TUI**; `ratatui` ist die empfohlene Grundlage.
-- Das **Ziel-UKI wird mit eingebacken**. Das Live-Image ist also nicht generisch,
-  sondern wird je Ziel-Image gebaut.
-- **Ein Bau-Lauf, ein Cache-Baum:** Das eingebackene UKI ist bitgleich mit dem
-  einzeln ausgelieferten.
-- Welche Artefakte entstehen, steht im Ausgabe-Block der YAML (Abschnitt 8).
+- Operated through a TUI; `ratatui` is the recommended basis.
+- The target UKI is baked in. The live image is therefore not generic but built
+  per target image.
+- One build run, one cache tree: the baked-in UKI is bit-identical with the one
+  shipped separately.
+- Which artefacts come into being is stated in the output block of the YAML
+  (section 8).
 
-### Die Härtungsausnahme
+### The hardening exception
 
-Das Live-System meldet sich **ohne Passwort automatisch an** und führt die TUI
-als Nutzlast von PID 1 aus.
+The live system logs in automatically without a password and runs the TUI as the
+payload of PID 1.
 
-Das ist eine bewusste, begründete Ausnahme von der Härtungsmaxime, und sie gehört
-ausdrücklich in die `CONTRIBUTING.md` — nicht als stilles Zugeständnis, sondern
-als benannter Sonderfall nach §15. Die Begründung: Das Live-System hat keinen
-Zustand, keine Geheimnisse und keine Netzdienste; sein einziger Zweck ist, den
-Installer zu zeigen. Ein Anmeldeschirm davor schützt nichts und verhindert nur,
-dass jemand mit einem USB-Stick arbeiten kann.
+This is a deliberate, justified exception to the hardening maxim, and it belongs
+explicitly in `CONTRIBUTING.md` — not as a silent concession but as a named
+special case under §15. The justification: the live system has no state, no
+secrets and no network services; its only purpose is to show the installer. A
+login screen in front of it protects nothing and only prevents somebody from
+working with a USB stick.
 
-### Was der Installer tut
+### What the installer does
 
-1. Reale Platten den Pools zuordnen (Abschnitt 9).
-2. Reale Schnittstellen den logischen Netzen zuordnen (Abschnitt 11).
-3. Zugangsdaten erfassen, etwa PPPoE — alles über den Vault.
-4. Das RAID-Profil aus `enforce_integrity` und der Plattenzahl ableiten, und bei
-   zu wenigen Platten verweigern.
-5. Die Layout-Prüfsumme und die Zuordnung ins Manifest auf der Platte schreiben.
-6. Alles Hardwarebezogene hier erledigen, damit für den ersten Start nichts übrig
-   bleibt (Abschnitt 14).
+1. Assign real disks to the pools (section 9).
+2. Assign real interfaces to the logical networks (section 11).
+3. Capture credentials, for example PPPoE — all through the vault.
+4. Derive the RAID profile from `enforce_integrity` and the disk count, and
+   refuse when there are too few disks.
+5. Write the layout checksum and the assignment into the manifest on the disk.
+6. Do everything hardware-related here, so that nothing is left for the first
+   start (section 14).
 
-### Update-Modus des Installers
+### Update mode of the installer
 
-Der Installer erkennt ein vorhandenes atomos-System und vergleicht die
-Layout-Prüfsumme:
+The installer detects an existing atomos system and compares the layout
+checksum:
 
-| Fall | Verhalten |
+| Case | Behaviour |
 | --- | --- |
-| Prüfsumme deckungsgleich | Nur das UKI tauschen. Daten bleiben unberührt |
-| Prüfsumme abweichend | Ausdrückliche Warnung mit Hinweis auf Datenverlust. Niemals stillschweigend |
+| Checksum identical | Swap the UKI only. Data stays untouched |
+| Checksum deviating | Explicit warning about data loss. Never silently |
 
-### Netzwerkboot
+### Network boot
 
-Dort gibt es keinen Installer. Das Ziel steht in der YAML, und das
-FirstBoot-Verhalten richtet sich danach (Abschnitt 14).
+There is no installer there. The target is stated in the YAML, and the
+first-boot behaviour follows it (section 14).
 
-## 19. Update, Slots, Rückfall
+## 19. Update, slots, rollback
 
-Das Problem, das dieser Abschnitt löst: **Ohne Rückweg steht eine Maschine, deren
-Update nicht startet.** Bei einem Router im Feld heißt das ein Vor-Ort-Einsatz.
+The problem this section solves: without a way back, a machine whose update does
+not start is dead. For a router in the field that means an on-site visit.
 
-### Mehrere Versionen auf der Platte
+### Several versions on the disk
 
-- Ein Update wird aufgespielt und als die zu startende Version gesetzt.
-- Ältere Versionen bleiben liegen. Sie werden **nicht** automatisch entfernt.
+- An update is applied and set as the version to boot.
+- Older versions stay in place. They are not removed automatically.
 
-### Verwaltung der Versionen
+### Management of the versions
 
-Ein Verwaltungsbefehl zeigt die vorhandenen Versionen und erlaubt das Löschen,
-mit zwei Schranken:
+A management command shows the existing versions and allows deletion, with two
+barriers:
 
-| Fall | Verhalten |
+| Case | Behaviour |
 | --- | --- |
-| Löschen, sodass nur noch eine Version bliebe | Warnung, bevor die vorletzte verschwindet |
-| Löschen der letzten verbliebenen Version | Nicht möglich |
+| Deleting such that only one version would remain | Warning before the second-to-last disappears |
+| Deleting the last remaining version | Not possible |
 
-### Automatischer Rückfall
+### Automatic rollback
 
-Startet die neu gesetzte Version nicht durch, nimmt die Firmware nach **zwei bis
-drei Fehlversuchen** automatisch die vorherige.
+If the newly set version does not come up, the firmware takes the previous one
+automatically after two to three failed attempts.
 
-systemd-boot bringt den dafür nötigen Zähler von Haus aus mit. Das kostet also
-kaum Aufwand und erspart im Ernstfall die Fahrt zum Gerät.
+systemd-boot brings the necessary counter by default. So it costs almost no
+effort and saves the trip to the device in an emergency.
 
-**Ein Start gilt erst dann als geglückt, wenn das System einen definierten Punkt
-erreicht hat** — nicht schon, wenn der Kernel angelaufen ist. Lege diesen Punkt
-bewusst fest und dokumentiere ihn.
+A start counts as successful only when the system has reached a defined point —
+not already when the kernel has started. Set this point deliberately and
+document it.
 
-### Abnahme
+### Acceptance
 
-Der Rückfall wird im Test nachgewiesen, mit einem absichtlich kaputten Update.
-Ein Rückfallmechanismus, der nie ausgelöst wurde, ist kein Rückfallmechanismus.
+The rollback is proven in a test, with a deliberately broken update. A rollback
+mechanism that has never been triggered is not a rollback mechanism.
 
-### Verhältnis zum Update-Server
+### Relation to the update server
 
-Der eingebaute Updater (Abschnitt 18) wird später gebaut, aber das Slot-Modell
-ist seine Grundlage. Entwirf die Slots deshalb so, dass ein ferngesteuertes
-Update sie ohne Umbau benutzen kann.
+The built-in updater (section 18) is built later, but the slot model is its
+foundation. Design the slots so that a remotely controlled update can use them
+without rebuilding.
 
-## 20. Vault, Geheimnisse, Zugang
+## 20. Vault, secrets, access
 
-### Der Vault hat ein eigenes Geheimnis
+### The vault has a secret of its own
 
-Getrennt vom Root-Passwort und getrennt vom Anwendungs-Administratorpasswort.
-**Drei Dinge, drei Geheimnisse.**
+Separate from the root password and separate from the application administrator
+password. Three things, three secrets.
 
-Auf Maschinen mit TPM wird das Vault-Geheimnis an die Firmware gesiegelt, sodass
-beim Start nichts eingegeben werden muss.
+On machines with a TPM the vault secret is sealed to the firmware, so that
+nothing has to be entered at startup.
 
-### Kryptografische Parameter
+### Cryptographic parameters
 
-- **Argon2-Parameter anheben.** Die Werte aus v1 sind für 2026 zu niedrig. Wähle
-  sie nach aktueller Empfehlung, dokumentiere die Wahl und das Datum.
-- `zeroize` und `secrecy` für alle Schlüssel im Arbeitsspeicher.
+- Raise the Argon2 parameters. The values from v1 are too low for 2026. Choose
+  them according to current recommendations, document the choice and the date.
+- `zeroize` and `secrecy` for all keys in memory.
 
-### Weitere Korrekturen aus v1
+### Further corrections from v1
 
-- `/dev/net/tun` mit Rechten `0666` wird durch eine **Gruppenlösung** ersetzt.
+- `/dev/net/tun` with mode `0666` is replaced by a group-based solution.
 
 ### SSH
 
-SSH ist **nicht standardmäßig an.** Es muss ausdrücklich aktiviert werden. Ist es
-aktiviert, gilt:
+SSH is not on by default. It must be enabled explicitly. When it is enabled:
 
-- Nur Schlüsselpaare. Passwortanmeldung existiert nicht.
-- Kein Root-Login.
-- Gehärtete Konfiguration, Altlasten aus, X11-Weiterleitung aus.
-- SFTP nur auf ausdrücklichen Wunsch.
-- Die erlaubten Schlüssel müssen **zur Bauzeit** ins Image, weil das Rootfs
-  unveränderlich ist. Das ist kein Mangel, sondern die Konsequenz des Modells —
-  und es macht das nachträgliche Unterschieben eines Schlüssels unmöglich.
+- Key pairs only. Password authentication does not exist.
+- No root login.
+- Hardened configuration, legacy off, X11 forwarding off.
+- SFTP only on explicit request.
+- The permitted keys must go into the image at build time, because the root
+  filesystem is immutable. That is not a shortcoming but the consequence of the
+  model — and it makes slipping in a key afterwards impossible.
 
 ### PostgreSQL
 
-- **Nur über Unix-Socket.** Der Dienst lauscht auf keinem Port.
-- Netzwerkzugriff nur ausdrücklich, und dann mit benanntem Netz und TLS.
-- `scram-sha-256`, keine `trust`-Authentifizierung.
-- Unnötige Erweiterungen und prozedurale Sprachen entfernt.
-- Restriktive Rechte statt eines offenen Standardschemas.
+- Unix socket only. The service listens on no port.
+- Network access only explicitly, and then with a named network and TLS.
+- `scram-sha-256`, no `trust` authentication.
+- Unnecessary extensions and procedural languages removed.
+- Restrictive privileges instead of an open default schema.
 
-### Paketdisziplin
+### Package discipline
 
-- **Kein Paket ohne Begründung.**
-- Empfohlene Pakete werden nicht automatisch mitinstalliert.
-- Regelmäßig prüfen, was tatsächlich gebraucht wird. Jedes überflüssige Paket ist
-  Angriffsfläche und Arbeitsspeicher — und beim RAM-Overlay-Modell ist
-  Arbeitsspeicher unmittelbar teuer.
+- No package without a justification.
+- Recommended packages are not installed automatically.
+- Review regularly what is actually needed. Every superfluous package is attack
+  surface and memory — and with the RAM overlay model, memory is immediately
+  expensive.
 
-## 21. Der Teststandard
+## 21. The testing standard
 
-Die Regeln stehen in §7. Dieser Abschnitt sagt, **wie** sie umgesetzt werden.
+The rules are in §7. This section says how they are implemented.
 
-### Die Prüfschleife
+### The verification loop
 
-`atomos build --test` baut das Image und fährt es in QEMU hoch. Im Gastsystem
-läuft `atomos-testd`, der die Zusicherungen ausführt und das Ergebnis
-zurückmeldet. Das testd-Protokoll aus v1 wird übernommen, ebenso die
-Level-Hierarchie.
+`atomos build --test` builds the image and brings it up in QEMU. In the guest
+system `atomos-testd` runs, executes the assertions and reports the result back.
+The testd protocol from v1 is carried over, as is the level hierarchy.
 
-### Vererbung
+### Inheritance
 
-Wer ein Modul benutzt, erbt dessen Zusicherungen. Das ist Grundsatz 5 und der
-eigentliche Hebel: Ein Nutzer, der `reverse-proxy` einsetzt, bekommt dessen
-Level-3-Prüfungen, ohne eine Zeile zu schreiben.
+Whoever uses a module inherits its assurances. That is principle 5 and the real
+lever: a user who deploys `reverse-proxy` gets its level 3 checks without
+writing a line.
 
-### Kombinationen
+### Combinations
 
-**Paarweises Testen, nicht Permutationen.** Bei einem Modul mit acht Schaltern
-sind echte Permutationen 256 Läufe; paarweise sind es eine Handvoll, und sie
-finden in der Praxis nahezu alle Wechselwirkungen. Baue das als Werkzeug ins
-Testkit, nicht als Handarbeit je Modul.
+Pairwise testing, not permutations. For a module with eight switches, true
+permutations are 256 runs; pairwise is a handful, and in practice they find
+nearly every interaction. Build this as a tool into the testkit, not as handwork
+per module.
 
-### Validierung
+### Validation
 
-Erschöpfend. Fehleingaben sind Pflichtfälle:
+Exhaustive. Bad input is mandatory:
 
-- fehlende Pflichtfelder,
-- falsche Typen,
-- widersprüchliche Angaben (etwa `enforce_integrity` mit einer Platte),
-- Grenzwerte,
-- die harten Schemagrenzen aus Abschnitt 12 — DNS, DHCP und NTP nach außen zu
-  öffnen muss einen Validierungsfehler auslösen, und dieser Fall ist ein Test.
+- missing required fields,
+- wrong types,
+- contradictory settings (for example `enforce_integrity` with one disk),
+- boundary values,
+- the hard schema limits from section 12 — opening DNS, DHCP and NTP outward
+  must trigger a validation error, and that case is a test.
 
-### Mehr-Boot-Tests
+### Multi-boot tests
 
-Von Anfang an im Harness. Sie prüfen, was v1 nicht prüfen konnte:
+In the harness from the start. They check what v1 could not:
 
-- FirstBoot läuft genau einmal (bei Installation) beziehungsweise bei jedem Start
-  (bei Netzwerkboot),
-- Daten überleben einen Neustart,
-- ein Update tauscht das UKI, ohne die Settings-YAML zu verlieren,
-- der Rückfall aus Abschnitt 19 löst aus.
+- first boot runs exactly once (on installation) or on every start (on network
+  boot),
+- data survives a reboot,
+- an update swaps the UKI without losing the settings YAML,
+- the rollback from section 19 triggers.
 
-### Was ohne Test nicht existiert
+### What does not exist without a test
 
-- Kein Modul ohne Tests durch die CI.
-- Alles, was Ports, Benutzer oder Dateien nach außen exponiert: Level 3 oder 4,
-  zwingend.
-- Level 1 allein ist nie ein Nachweis.
+- No module without tests through CI.
+- Everything that exposes ports, users or files to the outside: level 3 or 4,
+  mandatory.
+- Level 1 alone is never proof.
 
-## 22. Sicherheitsprüfung des fertigen Images
+## 22. Security verification of the finished image
 
-Das Sicherheitsmodell dieses Projekts ist hart. Was bisher fehlte, ist der
-**Nachweis, dass es hält.**
+The security model of this project is hard. What was missing so far is the proof
+that it holds.
 
-### Ein Testmodul, das von außen prüft
+### A test module that checks from outside
 
-Es entsteht ein Testmodul, das das fertige Image **von außen scannt** — nicht die
-Konfiguration liest, sondern das laufende System befragt, so wie es ein Angreifer
-täte.
+A test module comes into being that scans the finished image from outside — not
+reading the configuration, but interrogating the running system, the way an
+attacker would.
 
-Geprüft wird mindestens:
+Checked at minimum:
 
-| Prüfung | Erwartung |
+| Check | Expectation |
 | --- | --- |
-| Offene Ports je Netz | Exakt die, die die YAML benennt. Jeder zusätzliche Port ist ein Fehlschlag |
-| DNS, DHCP, NTP nach außen | Nicht erreichbar |
-| TLS-Einstellungen | Keine veralteten Protokolle, keine schwachen Verfahren |
-| HTTP-Kopfzeilen | Die Sicherheitskopfzeilen sind gesetzt |
-| Verzeichnisauflistung, Versionsanzeige | Aus |
-| SSH | Nur Schlüssel, kein Root, keine Altlasten |
-| Ratenbegrenzungen | Greifen tatsächlich |
+| Open ports per network | Exactly those the YAML names. Every additional port is a failure |
+| DNS, DHCP, NTP outward | Not reachable |
+| TLS settings | No outdated protocols, no weak ciphers |
+| HTTP headers | The security headers are set |
+| Directory listing, version banner | Off |
+| SSH | Keys only, no root, no legacy |
+| Rate limits | Actually take effect |
 
-### Harte Schranke, keine Empfehlung
+### A hard barrier, not a recommendation
 
-Der Scan läuft gegen das Image in QEMU, als Teil von `atomos build --test`.
+The scan runs against the image in QEMU, as part of `atomos build --test`.
 
-**Scheitert der Scan, scheitert der Bau.** Kein Bericht, den jemand lesen könnte;
-kein Warnhinweis, den jemand überspringt.
+If the scan fails, the build fails. Not a report somebody could read; not a
+warning somebody skips.
 
-### Prüfen, nicht nachbauen
+### Check, do not rebuild
 
-Wo ein etabliertes Prüfwerkzeug existiert und gepflegt wird, benutze es, statt
-die Prüfung selbst zu schreiben — die No-C-Regel aus §3 betrifft unseren
-Rust-Code, nicht Werkzeuge, die in der Testumgebung laufen. Die Auswertung und
-die Erwartungswerte gehören aber ins Testkit, damit ein Fehlschlag eine Aussage
-ist und kein Textblock.
+Where an established checking tool exists and is maintained, use it instead of
+writing the check yourself — the no-C rule from §3 concerns our Rust code, not
+tools that run in the test environment. The evaluation and the expected values
+belong in the testkit, though, so that a failure is a statement and not a block
+of text.
 
-### Wozu es dient
+### What it is for
 
-Dieses Modul ist der Unterschied zwischen einer Sicherheitszusage und einer
-**überprüfbaren** Sicherheitszusage. Bei einem System, das für Firmennetze
-gedacht ist, ist das kein Beiwerk.
+This module is the difference between a security claim and a verifiable security
+claim. For a system intended for company networks, that is not an extra.
 
 ---
 
-# Teil IV — Entscheidungsregister
+# Part IV — decision register
 
-Die Nummern folgen `open-questions.md` aus der Vorbereitung. Dieses Register ist
-die verbindliche Auflösung; wo eine Entscheidung ausführlicher begründet ist,
-steht der Abschnitt dabei.
+The numbers follow `open-questions.md` from the preparation. This register is
+the binding resolution; where a decision is justified at greater length, the
+section is given alongside.
 
-## Eignerfragen
+## Owner questions
 
-| ID | Frage | Antwort |
+| ID | Question | Answer |
 | --- | --- | --- |
-| F-01 | Regulatorischer Rahmen | Cybersicherheit ist hartes Gesetz. Orientierung an ISO 27001, technisch abgeleitet: Härtung nicht abschaltbar, SBOM Pflicht, signierte Artefakte, Secure Boot + dm-verity + TPM in der ersten Ausbaustufe (§12). Die ursprüngliche Frage nach »CTSC« war gegenstandslos — der Begriff stammte nicht aus dem Projekt |
-| F-02 | Wer benutzt v2 | Zuerst nur intern, Dritte als Fernziel. Kein Plugin-ABI |
-| F-03 | Deployment | Vier Wege: Netzwerkboot, VM-Image, `atomos install`, Live-Installer. Update-Server architektonisch mitdenken, später bauen (Abschnitt 18) |
-| F-04 | Bleibt ts-auth | Nein. Eigenes Projekt. `internal/config/apps.go` und `apps`/`domains`/`dyndns` fallen weg |
-| F-05 | Besetzung | Überwiegend KI-Agenten, Eigner überwacht. Die CONTRIBUTING muss maschinell prüfbar sein |
-| F-06 | Parität mit v1 | Nein. v1 war Proof of Concept |
-| F-07 | v1 produktiv | Nein. Harter Schnitt auf `schema: 2` |
+| F-01 | Regulatory framework | Cybersecurity is hard law. Orientation on ISO 27001, technically derived: hardening not switchable, SBOM mandatory, signed artefacts, Secure Boot + dm-verity + TPM in the first release (§12). The original question about "CTSC" was moot — the term did not come from the project |
+| F-02 | Who uses v2 | Internal only at first, third parties a distant goal. No plugin ABI |
+| F-03 | Deployment | Four routes: network boot, VM image, `atomos install`, live installer. Think the update server through architecturally, build it later (section 18) |
+| F-04 | Does ts-auth stay | No. Its own project. `internal/config/apps.go` and `apps`/`domains`/`dyndns` fall away |
+| F-05 | Staffing | Mostly AI agents, owner supervises. The contributing document must be machine-checkable |
+| F-06 | Parity with v1 | No. v1 was a proof of concept |
+| F-07 | v1 in production | No. A hard cut to `schema: 2` |
 
-## Produkt und Vision
+## Product and vision
 
-| ID | Thema | Entscheidung |
+| ID | Topic | Decision |
 | --- | --- | --- |
-| D-01 | Produktzuschnitt | Ein generisches Produkt. atomos ist Image-Bauer, Installer und später Updater — keine App-Plattform (Abschnitt 1) |
-| D-02 | Umfang einer YAML | Config-only. Die YAML beschreibt das Betriebssystem; Container-Abbilder kommen aus einer Registry, es wird nichts lokal gebaut (Abschnitt 16) |
-| D-03 | Weg auf die Maschine | Über die vier Wege aus Abschnitt 18. Ein Push in eine OCI-Registry ist nicht Teil der ersten Ausbaustufe, darf aber nicht verbaut werden |
-| D-04 | Update und Rückfall | Mehrere Versionen auf der Platte, gesetzte Startversion, Verwaltungsbefehl mit Löschschranken, automatischer Rückfall über den systemd-boot-Zähler (Abschnitt 19) |
-| D-05 | App-Registry | Entfällt ersatzlos mit ts-auth |
-| D-06 | Zielarchitekturen | Von Anfang an arch-parametrisiert bauen, ausgeliefert wird nur x86-64. Kein Windows |
-| D-07 | Basis-Distribution | Debian-only, ausdrücklich dokumentiert. Keine Paketmanager-Abstraktion |
+| D-01 | Product shape | A generic product. atomos is an image builder, installer and later updater — not an app platform (section 1) |
+| D-02 | Scope of a YAML | Config only. The YAML describes the operating system; container images come from a registry, nothing is built locally (section 16) |
+| D-03 | Route onto the machine | Through the four routes from section 18. A push into an OCI registry is not part of the first release but must not be designed out |
+| D-04 | Update and rollback | Several versions on the disk, a set boot version, a management command with deletion barriers, automatic rollback through the systemd-boot counter (section 19) |
+| D-05 | App registry | Falls away with ts-auth, without replacement |
+| D-06 | Target architectures | Build arch-parameterised from the start, ship x86-64 only. No Windows |
+| D-07 | Base distribution | Debian only, explicitly documented. No package-manager abstraction |
 
-## Rust-Baukasten
+## Rust toolkit
 
-| ID | Thema | Entscheidung |
+| ID | Topic | Decision |
 | --- | --- | --- |
-| D-08 | No-C-Politik | Kein C, `#![forbid(unsafe_code)]`, einzige Ausnahme das Syscall-Modul in `atomos-init`. `cargo-deny` erzwingt es. Abhängigkeitskriterium und Eigenbau-Schwelle in §3 und §4 |
-| D-09 | zstd | Hinter einem Trait gekapselt |
-| D-10 | squashfs | Messaufgabe vor dem ersten Commit: `backhand` gegen `mksquashfs` (Abschnitt 4.1) |
-| D-11 | async | Nein. Synchron mit Threads (§14) |
-| D-12 | Workspace | Alle zwölf Crates ab Tag eins, Abhängigkeitsrichtung CI-erzwungen (§5). Edition 2024, MSRV = aktuelle Stable (§2) |
-| D-13 | Fehlerbehandlung | `thiserror` in Bibliotheken, `anyhow` nur an der CLI-Grenze (§6) |
-| D-14 | YAML-Bibliothek | `serde-saphyr`, mit Abnahmetest (Abschnitt 4.3) |
-| D-15 | Fortschrittsanzeige | `indicatif` statt 912 Zeilen Eigenbau; in CI schlichte Zeilenausgabe |
-| D-16 | Auslieferung | Eine statisch gegen musl gebaute Binärdatei, Hilfsprogramme per `include_bytes!` eingebettet |
+| D-08 | No-C policy | No C, `#![forbid(unsafe_code)]`, the only exception the syscall module in `atomos-init`. `cargo-deny` enforces it. Dependency criterion and build-it-yourself bar in §3 and §4 |
+| D-09 | zstd | Encapsulated behind a trait |
+| D-10 | squashfs | Measurement task before the first commit: `backhand` versus `mksquashfs` (section 4.1) |
+| D-11 | async | No. Synchronous with threads (§14) |
+| D-12 | Workspace | All twelve crates from day one, dependency direction enforced by CI (§5). Edition 2024, MSRV = current stable (§2) |
+| D-13 | Error handling | `thiserror` in libraries, `anyhow` only at the CLI boundary (§6) |
+| D-14 | YAML library | `serde-saphyr`, with an acceptance test (section 4.3) |
+| D-15 | Progress display | `indicatif` instead of 912 lines of our own; plain line output in CI |
+| D-16 | Shipping | A single binary statically linked against musl, helper programs embedded with `include_bytes!` |
 
 ## Engine
 
-| ID | Thema | Entscheidung |
+| ID | Topic | Decision |
 | --- | --- | --- |
-| D-17 | Cache-Key | `CACHE_EPOCH` pro Modul statt globaler Version, Erhöhung review-pflichtig (§13) |
-| D-18 | Sequenziell oder DAG | Linear. Parallelität erst nach Messung |
-| D-19 | Cache-Backends | Beide (btrfs und tar), automatische Wahl |
-| D-20 | Build-Sandbox | Shell-Out an `unshare`, `newuidmap`, `newgidmap` — vermeidet `unsafe` |
-| D-21 | Reproduzierbarkeit | Kein Snapshot-Pinning, schnelle Spiegel, dafür Protokollpflicht mit Version und Prüfsumme je Paket (§13) |
-| D-22 | Rootfs-Handling | Der traversal-sichere Rootfs-Handle aus v1 wird übernommen |
+| D-17 | Cache key | `CACHE_EPOCH` per module instead of a global version, raising it review-mandatory (§13) |
+| D-18 | Sequential or DAG | Linear. Parallelism only after measurement |
+| D-19 | Cache backends | Both (btrfs and tar), chosen automatically |
+| D-20 | Build sandbox | Shell-out to `unshare`, `newuidmap`, `newgidmap` — avoids `unsafe` |
+| D-21 | Reproducibility | No snapshot pinning, fast mirrors, but a recording obligation with version and checksum per package (§13) |
+| D-22 | Rootfs handling | The traversal-safe rootfs handle from v1 is carried over |
 
-## Module
+## Modules
 
-| ID | Thema | Entscheidung |
+| ID | Topic | Decision |
 | --- | --- | --- |
-| D-23 | Erweiterbarkeit | Module bleiben einkompiliert. Kein Plugin-ABI |
-| D-24 | Modul-Vertrag | Typisierter Trait plus generierter Erasure-Adapter; die 55 Type-Assertions verschwinden |
-| D-25 | Provisioning-Phasen | FirstBoot-Trait statt vier handgeschriebener Oneshots. So viel wie möglich zur Bauzeit, Hardware in den Installer (Abschnitt 14) |
-| D-26 | Komposition | Composer-Rekursion, Parent-als-Marker und Test-Vererbung 1:1 übernehmen. Zusätzlich: Zyklenerkennung, Tiefenbegrenzung, Determinismus per Test statt per Regel |
-| D-27 | Härtung / Escape-Hatch | Härtung bleibt nicht abschaltbar. Ein Low-Level-Quadlet-Modul als Escape-Hatch wird vorgesehen, damit kein Container zum Fork zwingt |
+| D-23 | Extensibility | Modules stay compiled in. No plugin ABI |
+| D-24 | Module contract | A typed trait plus a generated erasure adapter; the 55 type assertions disappear |
+| D-25 | Provisioning phases | A FirstBoot trait instead of four hand-written oneshots. As much as possible at build time, hardware into the installer (section 14) |
+| D-26 | Composition | Composer recursion, parent-as-marker and test inheritance carried over 1:1. In addition: cycle detection, depth limit, determinism by test rather than by rule |
+| D-27 | Hardening / escape hatch | Hardening stays non-switchable. A low-level Quadlet module is foreseen as an escape hatch, so that no container forces a fork |
 
-## Boot und Laufzeit
+## Boot and runtime
 
-| ID | Thema | Entscheidung |
+| ID | Topic | Decision |
 | --- | --- | --- |
-| D-28 | RAM-Overlay | Bleibt. zstd, hohe Kompressionsstufe, tmpfs darüber. Größengrenze wird gemessen (Abschnitt 17) |
-| D-29 | Layout für Daten | Abgelöst durch das Pool- und Subvolume-Modell (Abschnitt 9) |
-| D-30 | /etc/fstab | Entfällt. Einhängepunkte kommen aus dem Layout |
-| D-31 | Netzwerk-Backend | NetworkManager, nicht networkd (Abschnitt 11) |
-| D-32 | Verhalten bei Fehler | Umgedreht: klare Meldung, Journal-Eintrag, anhalten. Keine Rescue-Shell außer über Kernel-Parameter (Abschnitt 17) |
+| D-28 | RAM overlay | Stays. zstd, high compression level, tmpfs on top. The size limit is measured (section 17) |
+| D-29 | Layout for data | Superseded by the pool and subvolume model (section 9) |
+| D-30 | /etc/fstab | Falls away. Mount points come from the layout |
+| D-31 | Network backend | NetworkManager, not networkd (section 11) |
+| D-32 | Behaviour on failure | Reversed: a clear message, a journal entry, halt. No rescue shell except through a kernel parameter (section 17) |
 
-## Sicherheit
+## Security
 
-| ID | Thema | Entscheidung |
+| ID | Topic | Decision |
 | --- | --- | --- |
-| D-33 | Secure Boot | Erste Ausbaustufe. Shim mit Microsoft-Signatur; `atomos install` setzt die Einträge für die konkrete Maschine |
-| D-34 | dm-verity | Erste Ausbaustufe |
-| D-35 | TPM | Erste Ausbaustufe. Siegelung des Vault-Geheimnisses und des Speicherschlüssels |
-| D-36 | Vault-Schlüssel im Speicher | Argon2-Parameter anheben, `zeroize` und `secrecy` einsetzen (Abschnitt 20) |
-| D-37 | /dev/net/tun 0666 | Gruppenlösung statt Weltlösung |
-| D-38 | DynDNS-Passwort | Über den Vault, niemals im Klartext in der YAML |
-| D-39 | Vault-Passphrase = Root-Passwort | Getrennt. Drei Geheimnisse, auf TPM-Maschinen gesiegelt (Abschnitt 20) |
-| D-40 | SBOM und Lieferkette | Pflicht. Jedes Paket mit Version und Prüfsumme, signierte Artefakte (§12, §13) |
+| D-33 | Secure Boot | First release. Shim with a Microsoft signature; `atomos install` sets the entries for the concrete machine |
+| D-34 | dm-verity | First release |
+| D-35 | TPM | First release. Sealing of the vault secret and the storage key |
+| D-36 | Vault keys in memory | Raise the Argon2 parameters, use `zeroize` and `secrecy` (section 20) |
+| D-37 | /dev/net/tun 0666 | A group-based solution instead of a world-based one |
+| D-38 | DynDNS password | Through the vault, never in plain text in the YAML |
+| D-39 | Vault passphrase = root password | Separate. Three secrets, sealed on TPM machines (section 20) |
+| D-40 | SBOM and supply chain | Mandatory. Every package with version and checksum, signed artefacts (§12, §13) |
 
 ## Tests
 
-| ID | Thema | Entscheidung |
+| ID | Topic | Decision |
 | --- | --- | --- |
-| D-41 | testd-Protokoll | Übernehmen. Erweiterung um Schreibzugriff für Mehr-Boot-Szenarien vorsehen |
-| D-42 | Level-Hierarchie | Übernehmen, samt Dokumentationspflicht für jeden bewussten Halt unterhalb des erreichbaren Levels |
-| D-43 | Mehr-Boot-Tests | Von Anfang an Grundfunktion des Harness, nicht Parameter |
-| D-44 | CI | Ab Commit 1, mit allen Prüfungen aus §10 |
+| D-41 | testd protocol | Carry over. Foresee an extension for write access for multi-boot scenarios |
+| D-42 | Level hierarchy | Carry over, including the documentation obligation for every deliberate stop below the reachable level |
+| D-43 | Multi-boot tests | A basic function of the harness from the start, not a parameter |
+| D-44 | CI | From commit 1, with every check from §10 |
 
-## Konfiguration und Schema
+## Configuration and schema
 
-| ID | Thema | Entscheidung |
+| ID | Topic | Decision |
 | --- | --- | --- |
-| D-45 | Bleibt es YAML | Ja. Alternativen geprüft und verworfen (Abschnitt 8) |
-| D-46 | Schema v1 → v2 | Harter Schnitt auf `schema: 2`, neu entworfen. Lesbarer Fehler bei v1-Dateien |
-| D-47 | apps / domains / dyndns | Fallen weg. `domains` kehrt als eigenständiges Domain-Modul zurück (Abschnitt 13) |
-| D-48 | Geheimnisse zur Bauzeit | Über den Vault. Ein Geheimnis gehört nie in die YAML |
+| D-45 | Does it stay YAML | Yes. Alternatives examined and rejected (section 8) |
+| D-46 | Schema v1 → v2 | A hard cut to `schema: 2`, redesigned. A readable error for v1 files |
+| D-47 | apps / domains / dyndns | Fall away. `domains` returns as a standalone domain module (section 13) |
+| D-48 | Secrets at build time | Through the vault. A secret never belongs in the YAML |
 
-## Projekt und Prozess
+## Project and process
 
-| ID | Thema | Entscheidung |
+| ID | Topic | Decision |
 | --- | --- | --- |
-| D-49 | Lizenz | Apache 2.0 für alles (§11) |
-| D-50 | Repo-Strategie | Frisches, leeres Repository. v1-Historie wird nicht übernommen |
-| D-51 | Dokumentationspflicht | Übernehmen und per CI erzwingen. Durchverlinktes Markdown-Gehirn, Seite je Modul (§8) |
-| D-52 | Commit-Konventionen | Umgedreht gegenüber v1: Conventional Commits, maschinell geprüft. Niemals KI-Trailer (§9) |
+| D-49 | Licence | Apache 2.0 for everything (§11) |
+| D-50 | Repository strategy | A fresh, empty repository. The v1 history is not carried over |
+| D-51 | Documentation obligation | Carry over and enforce through CI. A cross-linked Markdown brain, a page per module (§8) |
+| D-52 | Commit conventions | Reversed compared to v1: Conventional Commits, machine-checked. Never an AI trailer (§9) |
 
 ---
 
-# Teil V — Arbeitsaufträge und offene Punkte
+# Part V — assignments and open points
 
-## Die ersten Schritte, in dieser Reihenfolge
+## The first steps, in this order
 
-1. Leeres Repository anlegen, Apache-2.0-Lizenz.
-2. `CONTRIBUTING.md` aus Teil II schreiben, mit deinen Nuancen ergänzt, ohne
-   inhaltliche Abstriche.
-3. `docs/QUESTIONS.md` anlegen und Q-001 eintragen (die Sprachgrenze aus §1).
-4. `rust-toolchain.toml` mit der aktuellen stabilen Rust-Version.
-5. CI-Pipeline mit allen Prüfungen aus §10.
-6. Die vier Messaufgaben aus Abschnitt 4.
-7. Erst dann Code.
+1. Create the empty repository, Apache 2.0 licence.
+2. Write `CONTRIBUTING.md` from part II, supplemented with your nuances, without
+   substantive cuts.
+3. Create `docs/QUESTIONS.md` and record Q-001 (the language boundary from §1).
+4. `rust-toolchain.toml` with the current stable Rust version.
+5. The CI pipeline with every check from §10.
+6. The four measurement tasks from section 4.
+7. Only then code.
 
-## Aufträge mit eigener Vorarbeit
+## Assignments with their own preparatory work
 
-| Auftrag | Wann | Abschnitt |
+| Assignment | When | Section |
 | --- | --- | --- |
-| Messung `backhand` gegen `mksquashfs` | Vor dem ersten Rust-Commit | 4.1 |
-| Messung der `.efi`-Größengrenze an realer Firmware | Vor dem ersten Rust-Commit | 4.2 |
-| Abnahmetest `serde-saphyr` gegen das neue Schema | Vor Phase 3 | 4.3 |
-| Recherche der sieben Web-Frameworks | Vor Phase 11 | 4.4 |
-| Neuentwurf des `schema: 2`-YAML, als Beispieldatei vorgelegt | Phase 3 | 8 |
-| Festlegen, was als geglückter Start gilt (für den Rückfall) | Phase 10 | 19 |
+| Measurement of `backhand` versus `mksquashfs` | Before the first Rust commit | 4.1 |
+| Measurement of the `.efi` size limit on real firmware | Before the first Rust commit | 4.2 |
+| Acceptance test of `serde-saphyr` against the new schema | Before phase 3 | 4.3 |
+| Research into the seven web frameworks | Before phase 11 | 4.4 |
+| Redesign of the `schema: 2` YAML, presented as an example file | Phase 3 | 8 |
+| Defining what counts as a successful start (for the rollback) | Phase 10 | 19 |
 
-## Was ausdrücklich noch offen ist
+## What is explicitly still open
 
-- **Die Sprachgrenze (§1).** Vorgeschlagen ist: Repository vollständig englisch,
-  Planung deutsch. Bestätigung des Eigners steht aus — bis dahin gilt der
-  Vorschlag.
-- **Der Update-Server.** Architektonisch mitgedacht, noch nicht entworfen. Heute
-  darf nur nichts entstehen, was ihn später verbaut.
-- **Der Push in eine OCI-Registry** als fünfter Auslieferungsweg. Nicht Teil der
-  ersten Ausbaustufe.
-- **Die Auswertungs-Web-App fürs Journal.** Setzt später direkt am Journal an; im
-  Kern entsteht dafür nichts.
+- The update server. Thought through architecturally, not yet designed. Today
+  only nothing may come into being that designs it out later.
+- The push into an OCI registry as a fifth delivery route. Not part of the first
+  release.
+- The evaluation web app for the journal. Attaches directly to the journal
+  later; nothing comes into being for it in the core.
 
-## Der Maßstab
+## The measure
 
-Wenn du an einer Stelle abwägen musst und dieses Dokument dir nicht weiterhilft,
-ist die Rangfolge:
+If you have to weigh something up at some point and this document does not help
+you, the order of precedence is:
 
-1. Die sieben Grundsätze (Abschnitt 2).
-2. Die Härtungsmaxime (§12).
-3. Der Leitsatz des Schemas: man muss auf einen Blick sehen, was gebaut wird.
-4. Der einfachere Weg.
+1. The seven principles (section 2).
+2. The hardening maxim (§12).
+3. The guiding principle of the schema: one must be able to see at a glance what
+   is being built.
+4. The simpler path.
 
-Und dann: Entscheidung dokumentieren, Frage nach `QUESTIONS.md`, weiterarbeiten.
+And then: document the decision, log a question in `QUESTIONS.md`, carry on.
