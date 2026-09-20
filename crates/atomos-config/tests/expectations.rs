@@ -152,3 +152,24 @@ fn a_description_is_claimed_when_present_and_not_when_absent() {
     let without = derive(&config("schema: 2\nname: gw\n"));
     assert!(!without.iter().any(|e| e.id == "identity:pretty_name"));
 }
+
+#[test]
+fn an_expectation_renders_for_a_person_to_read() {
+    // A failure report shows the expectation itself, so its rendered form is
+    // part of the §6 contract rather than a debugging convenience.
+    let expectations = derive(&config("schema: 2\nname: gw\n"));
+    let rendered = expectations
+        .iter()
+        .find(|e| e.id == "system:hostname/live")
+        .expect("hostname claim")
+        .to_string();
+    assert!(rendered.contains("system:hostname/live"), "{rendered}");
+    assert!(
+        rendered.contains("Three"),
+        "the level must be visible: {rendered}"
+    );
+    assert!(
+        rendered.contains("system.hostname"),
+        "the origin must be visible: {rendered}"
+    );
+}

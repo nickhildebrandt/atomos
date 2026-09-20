@@ -227,3 +227,18 @@ fn a_parse_error_names_the_file() {
     let err = parse("somewhere/gw.yaml", "schema: 2\n").expect_err("rejected");
     assert!(err.to_string().contains("somewhere/gw.yaml"), "{err}");
 }
+
+#[test]
+fn a_locale_whose_language_part_is_not_a_language_is_rejected() {
+    // The codeset is right but the left half is not a language and territory:
+    // an empty one, and one written with a hyphen as in a BCP 47 tag.
+    for bad in [".UTF-8", "de-DE.UTF-8", "de DE.UTF-8"] {
+        let invalid = expect_invalid(&format!("system:\n  locale: {bad:?}\n"));
+        assert_eq!(invalid.field, "system.locale", "for {bad:?}");
+        assert!(
+            invalid.remedy.contains("language_TERRITORY"),
+            "for {bad:?}: {}",
+            invalid.remedy
+        );
+    }
+}

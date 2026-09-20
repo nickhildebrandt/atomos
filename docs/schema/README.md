@@ -15,7 +15,8 @@ makes a file harder to read rather than because it is tidier.
 | **Flat where possible** | Nesting only where it reflects a real belonging. A pool owns its subvolumes; a hostname belongs to nobody |
 | **One spelling per thing** | No convenience variants. A field that accepts both a string and a list is two syntaxes to learn and two code paths to test |
 | **Sensible defaults** | What is almost always the same does not appear in the file. A short file is a readable file |
-| **`snake_case` everywhere** | Keys, enum values, file names. One convention, no thinking required |
+| **`snake_case` everywhere** | Keys, file names, and any enum value that is an English word (`participant`, `installation`). One convention, no thinking required |
+| **Names keep their own spelling** | An enum value that is a proper noun is written the way its owner writes it: `sveltekit`, not `svelte_kit`; `nextjs`, not `next_js`. Deriving the spelling from an internal identifier produces words nobody types — [measurement 0002](../measurements/0002-serde-saphyr-acceptance.md) caught exactly that |
 | **No free-form blobs** | No `extra_config`, no raw config-file passthrough. Anything expressible must have a field, or it is a gap to be closed rather than papered over |
 | **Declarative, not procedural** | The file says what the system *is*. There is no step list and no ordering for the user to get wrong |
 
