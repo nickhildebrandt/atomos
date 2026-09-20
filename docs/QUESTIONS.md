@@ -427,3 +427,130 @@ answer here is genuinely useful.
 
 **Interim approach:** the `deps` stage names `cargo-udeps` and reports a SKIP
 when it is absent. Swapping the tool is one line in `ci/run-all.sh`.
+
+---
+
+## Q-009 — Expectation derivation lives beside the schema, not in the engine
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-20 |
+| **Area** | `atomos-config`, `atomos-engine`; §5; master prompt section 23 |
+| **Status** | open |
+
+**Question:** Is `atomos-config` the right home for expectation derivation, or
+should it live in `atomos-engine`?
+
+**Context:** Section 23 calls derivation "a pure function of the parsed model"
+and says the builder produces the expectation set while building the model. The
+first phrase points at the crate that owns the model; the second at the engine.
+§5 does not decide it, so I did.
+
+It went into `atomos-config` for three reasons. A pure function of the model
+belongs with the model. The completeness check compares schema fields against
+derivations, and having both in one crate makes that comparison local rather
+than cross-crate. And `atomos-testkit` has to *consume* expectations while §5
+forbids it depending on the engine, so putting the type in the engine would have
+needed a new crate edge.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| `atomos-config` (implemented) | Field and claim sit next to each other; no new crate edge; derivation is testable without an engine | Slightly stretches "configuration is data" — though a claim about a declaration is arguably still data |
+| `atomos-engine` | Matches "the builder produces it" literally | Needs an edge from `atomos-testkit` to the engine, or the type duplicated |
+
+**My recommendation:** leave it. Moving a module between crates is mechanical,
+so this is cheap to reverse and did not warrant stopping for.
+
+**Interim approach:** implemented in `atomos-config::expectations`; the
+completeness check points there.
+
+---
+
+## Q-010 — How module parameters stay typed without a free-form blob
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-20 |
+| **Area** | The schema; master prompt section 23 |
+| **Status** | open |
+
+**Question:** A user-declared test module takes parameters. The schema rule says
+no free-form blobs. How do the two meet?
+
+**Context:** Section 23 lets a user declare their own test modules in the
+configuration, and a module naturally has parameters:
+
+```yaml
+tests:
+  - module: http_status
+    with:
+      url: https://app.example.com/healthz
+      expect: 200
+```
+
+`with:` is a map whose shape depends on `module:`. Typed per module it is not a
+blob; typed as a generic map it is exactly the blob the rules forbid. The
+acceptance test for `serde-saphyr` parsed it as an untagged scalar union, which
+was fine for a probe and is not acceptable as a design.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| Tagged enum over the built-in modules, deserialising `with` into the module's own struct | Fully typed; unknown fields rejected per module; errors name the field | Every module must be known to the schema crate, which puts a module list in `atomos-config` |
+| Two-stage: capture `with` unparsed, hand it to the module to deserialise | Keeps the module list out of the schema crate | The error for a bad parameter arrives later and may lose its line, which §6 does not allow |
+| Deserialise `with` through a registry of module names to deserialisers | Typed, and the registry lives with the modules | Needs a mechanism to register at compile time, which is where v1's 55 unchecked type assertions came from — D-24 exists to remove exactly that |
+
+**My recommendation:** the first, with the module list generated rather than
+hand-maintained, so adding a module cannot forget to register it. It keeps the
+error at the right line, which is the property §6 will not bend on. The cost —
+`atomos-config` knowing the module names — is real but smaller than losing the
+source location.
+
+This one is **not cheap to reverse**: it decides the shape of the module trait
+and of `atomos-config`'s dependencies. It is in the batch rather than asked
+immediately only because no module takes parameters yet.
+
+**Interim approach:** the `tests` block is not implemented. Nothing depends on
+the answer yet.
+
+---
+
+## Q-011 — Where enabling SSH lives in the schema
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-20 |
+| **Area** | The schema; master prompt section 20 |
+| **Status** | open |
+
+**Question:** `users.ssh_keys` declares the keys. What declares that SSH is on,
+and from which networks?
+
+**Context:** Section 20 says SSH is not on by default and must be enabled
+explicitly. The schema currently has keys on the account and nothing that turns
+the service on, which means a file can declare keys that nothing serves.
+
+The reachability rule says an opening always names a network
+(`reachable_from: [private]`), and SSH is a service like any other — but it is
+also the one service where getting it wrong locks you out of the machine or
+lets the world in.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| An `ssh:` block with `reachable_from` | Consistent with every other service; one rule to learn | A block for a service with essentially no other settings |
+| A field on the account | Keys and access in one place | Per-account reachability makes no sense: sshd listens once |
+| Infer it: keys declared means SSH on | Shortest file | Breaks the rule that reachability is always explicit, and it is the one place that rule matters most |
+
+**My recommendation:** the first. An `ssh:` block with `reachable_from` and
+nothing else, because the hardened configuration from section 20 is not
+optional and so has no fields. Declaring keys without it would then be a
+validation error naming both lines — keys nothing serves are a mistake worth
+catching.
+
+**Interim approach:** neither is implemented; `ssh_keys` is validated and
+baked, and nothing yet serves them.
