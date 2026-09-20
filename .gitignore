@@ -1,0 +1,14 @@
+/target/
+**/*.rs.bk
+*.pdb
+
+# Build artefacts produced by the CLI
+/out/
+*.efi
+*.squashfs
+*.cpio.zst
+
+# Local coverage and fuzzing output
+/coverage/
+/fuzz/artifacts/
+/fuzz/target/
