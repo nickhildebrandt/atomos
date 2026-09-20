@@ -14,6 +14,7 @@
 //! **Negative expectations are derived as systematically as positive ones.** A
 //! rule tested only from the side that should succeed is not tested.
 
+mod packages;
 mod system;
 
 use std::fmt;
@@ -138,6 +139,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     out.extend(derive_identity(config));
     out.extend(system::derive(config));
+    out.extend(packages::derive(&config.packages));
     out
 }
 

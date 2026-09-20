@@ -15,3 +15,7 @@ system:
   timezone: Europe/Berlin
   keyboard: de
   locale: de_DE.UTF-8
+
+packages:
+  - vim
+  - tcpdump

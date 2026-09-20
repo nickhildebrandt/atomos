@@ -173,3 +173,45 @@ fn an_expectation_renders_for_a_person_to_read() {
         "the origin must be visible: {rendered}"
     );
 }
+
+#[test]
+fn every_declared_package_is_claimed_installed() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        packages:
+          - vim
+          - tcpdump
+    "};
+    let expectations = derive(&config(source));
+    for package in ["vim", "tcpdump"] {
+        assert!(
+            expectations
+                .iter()
+                .any(|e| e.id == format!("packages:installed/{package}")),
+            "no claim for {package}"
+        );
+    }
+}
+
+#[test]
+fn declaring_packages_claims_none_was_left_half_installed() {
+    // The negative half. A package left unpacked but unconfigured reports
+    // success from apt and breaks at first boot.
+    let source = "schema: 2\nname: gw\npackages:\n  - vim\n";
+    let expectations = derive(&config(source));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "packages:none_half_installed")
+        .expect("the half-installed claim");
+    assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
+}
+
+#[test]
+fn a_file_with_no_packages_makes_no_package_claims() {
+    let expectations = derive(&config("schema: 2\nname: gw\n"));
+    assert!(
+        !expectations.iter().any(|e| e.id.starts_with("packages:")),
+        "claims must follow from declarations, not exist regardless"
+    );
+}

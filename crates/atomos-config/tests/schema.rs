@@ -242,3 +242,46 @@ fn a_locale_whose_language_part_is_not_a_language_is_rejected() {
         );
     }
 }
+
+// --- packages ----------------------------------------------------------
+
+#[test]
+fn package_names_that_debian_would_reject_are_rejected() {
+    for bad in ["V", "Vim", "vim_extra", "vim/1.2", "-vim", "", "vim>=2"] {
+        let invalid = expect_invalid(&format!("packages:\n  - {bad:?}\n"));
+        assert_eq!(invalid.field, "packages", "for {bad:?}");
+    }
+}
+
+#[test]
+fn real_package_names_are_accepted() {
+    for good in [
+        "vim",
+        "g++",
+        "lib32z1",
+        "python3.13",
+        "ca-certificates",
+        "7zip",
+    ] {
+        let source = with_preamble(&format!("packages:\n  - {good:?}\n"));
+        parse("test.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+    }
+}
+
+#[test]
+fn a_bad_package_name_names_the_line_it_is_on() {
+    let source = indoc! {"
+        schema: 2
+        name: test_build
+        packages:
+          - vim
+          - Nope
+    "};
+    let ConfigError::Invalid(invalid) = parse("t.yaml", source).expect_err("rejected") else {
+        panic!("expected a validation error");
+    };
+    assert_eq!(
+        invalid.location.line, 5,
+        "the second entry is the bad one: {invalid}"
+    );
+}

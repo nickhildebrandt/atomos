@@ -8,6 +8,7 @@
 //! Every type here rejects unknown fields. A misspelled key is a mistake the
 //! reader wants to hear about immediately, not a setting silently ignored.
 
+mod packages;
 mod system;
 
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
@@ -38,6 +39,10 @@ pub struct Config {
     /// Hostname, timezone, keyboard and locale.
     #[serde(default)]
     pub system: Option<System>,
+
+    /// Debian packages to install. Recommends are never pulled in.
+    #[serde(default)]
+    pub packages: Vec<Spanned<String>>,
 }
 
 impl Config {
@@ -71,6 +76,7 @@ impl Config {
         if let Some(system) = &self.system {
             system.validate(path)?;
         }
+        packages::validate(path, &self.packages)?;
 
         Ok(())
     }
