@@ -388,3 +388,42 @@ Existing pure-Rust zstd work may be evaluated as a starting point or dependency,
 subject to §3 (pure Rust, no C, no `-sys` crate) and to the same measured
 bounds. The evaluation is written up in `docs/measurements/` in the same form as
 the `backhand` evaluation.
+
+---
+
+## Q-008 — `cargo-udeps` needs nightly, §2 forbids nightly
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-20 |
+| **Area** | CONTRIBUTING.md §2, §10 |
+| **Status** | open |
+
+**Question:** How do we detect unused dependencies without a nightly toolchain?
+
+**Context:** §10 lists `cargo-udeps` among the required checks. It works by
+inspecting the compiler's dependency information and needs `cargo +nightly` to
+do it. §2 forbids nightly without qualification. This is the same shape as
+`Q-003` and was found the same way — by trying to install the tool the paragraph
+names.
+
+The `deps` stage currently reports it as a SKIP rather than pretending, so the
+pipeline is honest about the gap today.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| `cargo-machete` on stable | Pure static analysis of the manifests and sources; no toolchain requirement; fast | Heuristic — it can miss a dependency used only through a macro, and can false-positive on one used only under a feature |
+| `cargo-shear` on stable | Same category, more recent, also handles workspaces | Younger and less widely used than machete |
+| `cargo-udeps` in a nightly side job | The accurate answer | Breaks §2 for a convenience check, which is a worse trade than it was for fuzzing — fuzzing finds defects, this finds tidiness |
+| Drop the check | — | Breaks §10, and unused dependencies are supply-chain surface (§4) |
+
+**My recommendation:** `cargo-machete`. Its weakness is false positives, which
+are visible and cheap to annotate, not silent misses of the dangerous kind. An
+unused dependency is a supply-chain and audit-surface problem, so the check is
+worth having even in a heuristic form — and unlike fuzzing, an approximate
+answer here is genuinely useful.
+
+**Interim approach:** the `deps` stage names `cargo-udeps` and reports a SKIP
+when it is absent. Swapping the tool is one line in `ci/run-all.sh`.

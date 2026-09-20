@@ -1,0 +1,46 @@
+# The twelve crates exist from day one, even while empty. Cutting a grown
+# monolith into crates afterwards does not work: by the time you try,
+# everything depends on everything. CONTRIBUTING.md §5.
+
+[workspace]
+resolver = "3"
+members = [
+    "crates/atomos-cli",
+    "crates/atomos-config",
+    "crates/atomos-engine",
+    "crates/atomos-modulekit",
+    "crates/atomos-modules",
+    "crates/atomos-cache",
+    "crates/atomos-oci",
+    "crates/atomos-image",
+    "crates/atomos-testkit",
+    "crates/atomos-init",
+    "crates/atomos-testd",
+    "crates/atomos-vault",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+license = "Apache-2.0"
+repository = "https://github.com/nickhildebrandt/atomos"
+
+# Lints live here so that a crate cannot quietly opt out of them. Each crate
+# carries the attributes in its root as well (§3), because an attribute in the
+# source is what a reader sees.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

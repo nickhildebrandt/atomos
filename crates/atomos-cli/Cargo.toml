@@ -1,0 +1,17 @@
+[package]
+name = "atomos-cli"
+description = "Commands, arguments and output for atomos"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "atomos"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints]
+workspace = true

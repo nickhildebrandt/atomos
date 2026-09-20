@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The contract a module is written against.
+//!
+//! This crate knows no concrete module. The moment it does, the SDK and its
+//! consumers become one unit and third-party modules become impossible (§5).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]

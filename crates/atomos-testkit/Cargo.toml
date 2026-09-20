@@ -1,0 +1,20 @@
+[package]
+name = "atomos-testkit"
+description = "Test harness, QEMU driver and the level hierarchy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[features]
+# The level 3 and 4 acceptance tests need QEMU and nested virtualisation, so
+# they are gated rather than skipped silently: the `qemu` pipeline stage turns
+# this on, and reports a SKIP when the host cannot run them (CONTRIBUTING.md
+# §10).
+qemu = []
+
+[lints]
+workspace = true

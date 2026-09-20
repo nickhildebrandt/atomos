@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Fetching and unpacking container images.
+//!
+//! The only place in the workspace with network load, and therefore the only place
+//! an async runtime may live — and it does not cross this crate's boundary (§14).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]

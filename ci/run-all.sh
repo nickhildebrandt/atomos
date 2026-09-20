@@ -593,15 +593,12 @@ stage_unsafe() {
         fi
     done < <(rust_sources)
 
-    if [ -f "$REPO_ROOT/$UNSAFE_DENY_ROOT" ] && [ "$allow_total" -eq 0 ]; then
-        fail "atomos-init exists but nothing lifts the unsafe lint (§3)"
-        action "either the syscall module is missing its justified allow, or the crate should carry forbid"
-    fi
-
+    local unsafe_uses=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
         while IFS=: read -r line _; do
             [ -z "$line" ] && continue
+            unsafe_uses=$((unsafe_uses + 1))
             if ! is_unsafe_allowlisted "$relpath"; then
                 fail "$relpath:$line uses unsafe outside the allowlisted syscall module (§3, §15)"
                 continue
@@ -610,8 +607,24 @@ stage_unsafe() {
             [ "$prev" -ge 1 ] && sed -n "${prev}p" "$file" | grep -qE '//[[:space:]]*SAFETY:' && continue
             fail "$relpath:$line unsafe without a preceding // SAFETY: comment (§3)"
             action "state the precondition, why it holds, and what happens if it is violated"
-        done < <(grep -nE '(^|[^[:alnum:]_])unsafe([^[:alnum:]_]|$)' "$file" || true)
+        done < <(
+            # Strip comments before matching: prose about unsafe code is not
+            # unsafe code, and the SAFETY convention guarantees comments
+            # mentioning the word sit next to every real use.
+            sed 's#//.*##' "$file" | grep -nE '(^|[^[:alnum:]_])unsafe([^[:alnum:]_]|$)' || true
+        )
     done < <(rust_sources)
+
+    # The allow is required only once something actually needs lifting. Before
+    # the syscall module exists, deny with no allow is the correct state.
+    if [ "$unsafe_uses" -gt 0 ] && [ "$allow_total" -eq 0 ]; then
+        fail "unsafe is used but nothing lifts the lint (§3)"
+        action "the syscall module needs its justified #[allow(unsafe_code)]"
+    fi
+    if [ "$unsafe_uses" -eq 0 ] && [ "$allow_total" -gt 0 ]; then
+        fail "the unsafe lint is lifted but no unsafe code uses it (§3)"
+        action "remove the allow; an exception that is not exercised is one nobody notices being used later"
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -800,7 +813,7 @@ stage_qemu() {
         return
     fi
     cargo_step "qemu acceptance tests" cargo \
-        cargo test --workspace --features qemu -- --include-ignored
+        cargo test --workspace --features atomos-testkit/qemu -- --include-ignored
 }
 
 # ---------------------------------------------------------------------------
