@@ -49,12 +49,13 @@ accident — which is how ports get left open.
 | `files` | list | `from`, `to`, `mode`, `owner`, `group` |
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` |
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity`, `encrypted`, `subvolumes` |
-| `networks` | list | `name`, `role`, and the fields that role implies |
+| `networks` | list | `name`, `role` (`participant` or `provider`), `address` (`dhcp`, `pppoe`, or a CIDR) |
 | `firewall` | list | Directed pairs: `from`, `to`, `allow` |
 | `domains` | list | `name`, `challenge`, and the DynDNS fields |
 | `postgres` | map | `version`, `databases` |
 | `web_apps` | list | `name`, `framework`, `source`, `domain`, `reachable_from` |
 | `containers` | list | `name`, `image`, `pod`, `reachable_from` |
+| `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `tests` | list | User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` | Decides first-boot behaviour |
 | `output` | list | `uki`, `live_installer`, or both. Last in the file |
@@ -155,6 +156,49 @@ output:
 [`examples/office-gateway.atomos.yaml`](../../examples/office-gateway.atomos.yaml)
 holds the part of this that is implemented today, and a test asserts it parses.
 It grows as the schema does, so the example and the code cannot drift.
+
+## SSH, because it is the case everything else follows
+
+SSH is off unless an `ssh:` block exists, and the block carries no hardening
+settings — keys only, no root, no legacy ciphers — because none of that is
+optional.
+
+Two rules in it are worth stating on their own:
+
+**Access is never inferred from keys.** A user is allowed in because `ssh.users`
+names them, and for no other reason. Keys on an account that the block does not
+name are a validation error, not a silent grant and not a silent waste.
+
+**The key source is declared, never guessed.** `keys: declared` uses the public
+keys written on the account. `keys: generate` makes a pair at build time — and
+the private half **never enters the image and never enters the vault**. It is
+handed to the person running the build, once, and that is the only copy. A
+private key inside the image would mean every machine built from that file
+carries the same one.
+
+## Two levels of checking, both before anything is built
+
+**Level one** is syntax: the file parses, fields exist, types match, unknown
+fields are rejected.
+
+**Level two** is coherence: does the file make sense as a whole? These are the
+errors that do not announce themselves, because both halves are individually
+valid:
+
+```
+error: gw.yaml:14:13: "nick" has a key generated and a key declared
+  line 14: ssh.users.keys: generate: a pair is made at build time
+  line 6: users.ssh_keys: and a public key is declared here
+  pick one: `declared` uses the key above, `generate` replaces it. Both
+  together would leave two ways in, only one of which the file describes
+```
+
+A contradiction names **every** line it involves. Pointing at one of them and
+calling it the error sends the reader to a line that is very likely correct.
+
+Master prompt [section 24](../planning/master-prompt.md) lists the classes that
+are searched for, and the search is expected to be systematic rather than
+settled at the obvious cases.
 
 ## Every field is a claim
 

@@ -8,10 +8,14 @@
 //! Every type here rejects unknown fields. A misspelled key is a mistake the
 //! reader wants to hear about immediately, not a setting silently ignored.
 
+pub(crate) mod networks;
 mod packages;
+mod ssh;
 mod system;
 mod users;
 
+pub use networks::{Network, Role};
+pub use ssh::{KeySource, Ssh, SshUser};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
 pub use users::{DEFAULT_SHELL, User};
 
@@ -49,15 +53,27 @@ pub struct Config {
     /// Accounts, their groups and their SSH keys.
     #[serde(default)]
     pub users: Vec<User>,
+
+    /// Logical networks and what we are on each of them.
+    #[serde(default)]
+    pub networks: Vec<Network>,
+
+    /// Remote access. Absent means SSH is off.
+    #[serde(default)]
+    pub ssh: Option<Ssh>,
 }
 
 impl Config {
     /// Check that the configuration describes a system that could exist.
     ///
+    /// Two levels, in order: every declaration on its own terms, then the file
+    /// as a whole (master prompt section 24).
+    ///
     /// # Errors
     ///
-    /// Returns the first [`ConfigError::Invalid`] found, naming the field, the
-    /// line and column, and what to do about it.
+    /// Returns the first [`ConfigError::Invalid`] or
+    /// [`ConfigError::Contradiction`] found, naming every line involved and
+    /// what to do about it.
     pub fn validate(&self, path: &str) -> Result<(), ConfigError> {
         if self.schema.value != SCHEMA_VERSION {
             return Err(crate::error::Invalid {
@@ -84,6 +100,15 @@ impl Config {
         }
         packages::validate(path, &self.packages)?;
         users::validate(path, &self.users)?;
+        networks::validate(path, &self.networks)?;
+        if let Some(ssh) = &self.ssh {
+            ssh::validate(path, ssh)?;
+        }
+
+        // Level two runs only once every declaration is valid on its own
+        // terms. Looking for contradictions between values that are themselves
+        // wrong produces confident nonsense.
+        crate::coherence::validate(path, self)?;
 
         Ok(())
     }

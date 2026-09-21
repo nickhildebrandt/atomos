@@ -231,15 +231,7 @@ fn an_account_is_claimed_to_have_no_usable_password() {
 
 #[test]
 fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
-    let source = indoc! {"
-        schema: 2
-        name: gw
-        users:
-          - name: nick
-            ssh_keys:
-              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
-    "};
-    let expectations = derive(&config(source));
+    let expectations = derive(&config(COHERENT));
     let claim = expectations
         .iter()
         .find(|e| e.id == "users:ssh_key/nick/0")
@@ -249,7 +241,7 @@ fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
     };
     assert_eq!(path, "/home/nick/.ssh/authorized_keys");
     assert_eq!(needle, "AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse");
-    assert!(!needle.contains("workstation"), "the comment is free text");
+    assert!(!needle.contains("@ws"), "the comment is free text");
 }
 
 #[test]
@@ -282,4 +274,156 @@ fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
         .expect("the shell claim");
     assert_eq!(claim.origin.field, "users.shell");
     assert_eq!(claim.origin.line, Some(5));
+}
+
+// --- networks and ssh --------------------------------------------------
+
+const COHERENT: &str = indoc! {"
+    schema: 2
+    name: gw
+    users:
+      - name: nick
+        ssh_keys:
+          - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
+      - name: backup
+    networks:
+      - name: private
+        role: provider
+        address: 192.168.10.1/24
+      - name: external
+        role: participant
+        address: pppoe
+    ssh:
+      reachable_from: [private]
+      users:
+        - name: nick
+          keys: declared
+"};
+
+#[test]
+fn reachability_is_claimed_from_both_sides() {
+    // The canonical case: naming one network says something about all of them.
+    let expectations = derive(&config(COHERENT));
+    let reachable = expectations
+        .iter()
+        .find(|e| e.id == "ssh:reachable/private")
+        .expect("the positive claim");
+    assert!(matches!(
+        reachable.check,
+        Check::PortReachableFrom { port: 22, .. }
+    ));
+
+    let unreachable = expectations
+        .iter()
+        .find(|e| e.id == "ssh:unreachable/external")
+        .expect("the negative claim");
+    assert!(matches!(
+        unreachable.check,
+        Check::PortNotReachableFrom { port: 22, .. }
+    ));
+    assert_eq!(
+        unreachable.level,
+        Level::Four,
+        "asked from outside, not of the host"
+    );
+}
+
+#[test]
+fn an_account_not_granted_access_is_claimed_to_be_denied() {
+    let expectations = derive(&config(COHERENT));
+    assert!(
+        expectations.iter().any(|e| e.id == "ssh:denied/backup"),
+        "adding an account must not quietly add a way in"
+    );
+}
+
+#[test]
+fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: external
+            role: participant
+            address: pppoe
+    "};
+    let expectations = derive(&config(source));
+    for network in ["private", "external"] {
+        let claim = expectations
+            .iter()
+            .find(|e| e.id == format!("ssh:closed/{network}"))
+            .unwrap_or_else(|| panic!("no closed claim for {network}"));
+        assert!(matches!(claim.check, Check::PortNotReachableFrom { .. }));
+    }
+}
+
+#[test]
+fn a_participant_network_is_claimed_to_serve_nothing() {
+    let expectations = derive(&config(COHERENT));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "networks:serves_nothing/external")
+        .expect("the participant negative");
+    assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
+}
+
+#[test]
+fn generating_a_key_claims_none_of_it_reached_the_image() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: nick
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+        ssh:
+          reachable_from: [private]
+          users:
+            - name: nick
+              keys: generate
+    "};
+    let expectations = derive(&config(source));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "ssh:no_private_keys_in_image")
+        .expect("the private-key claim");
+    assert!(matches!(claim.check, Check::NoPrivateKeyMaterial { .. }));
+}
+
+#[test]
+fn declared_keys_make_no_private_key_claim() {
+    // Nothing was generated, so there is no private key to have leaked.
+    let expectations = derive(&config(COHERENT));
+    assert!(
+        !expectations
+            .iter()
+            .any(|e| e.id == "ssh:no_private_keys_in_image"),
+        "a claim must follow from a declaration"
+    );
+}
+
+#[test]
+fn a_dhcp_participant_is_claimed_to_use_automatic_addressing() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: wan
+            role: participant
+            address: dhcp
+    "};
+    let expectations = derive(&config(source));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "networks:address/wan")
+        .expect("the address claim");
+    let Check::CommandOutputContains { needle, .. } = &claim.check else {
+        panic!("expected a command check");
+    };
+    assert_eq!(needle, "auto");
 }

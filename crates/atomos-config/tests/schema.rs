@@ -293,8 +293,12 @@ const EXAMPLE_KEY: &str =
 
 #[test]
 fn a_user_with_a_key_and_a_group_is_accepted() {
+    // A key needs something to serve it, or the file is incoherent -- see the
+    // coherence tests. This one is a level-one fixture, so it is made whole.
     let source = with_preamble(&format!(
-        "users:\n  - name: nick\n    groups: [sudo]\n    ssh_keys:\n      - {EXAMPLE_KEY}\n"
+        "users:\n  - name: nick\n    groups: [sudo]\n    ssh_keys:\n      - {EXAMPLE_KEY}\n\
+         networks:\n  - name: private\n    role: provider\n    address: 192.168.10.1/24\n\
+         ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys: declared\n"
     ));
     let config = parse("test.yaml", &source).expect("should parse");
     let user = &config.users[0];
@@ -413,5 +417,84 @@ fn a_parse_error_states_the_position_once() {
     assert!(
         !first.contains("line 4 column 3"),
         "the position is restated: {first}"
+    );
+}
+
+// --- networks ----------------------------------------------------------
+
+#[test]
+fn network_names_that_cannot_be_interface_aliases_are_rejected() {
+    // The name becomes an interface alias and a firewall chain name, and both
+    // have opinions about length and character set.
+    for bad in ["Private", "2lan", "lan-guest", "", &"n".repeat(16), "lan.1"] {
+        let invalid = expect_invalid(&format!(
+            "networks:\n  - name: {bad:?}\n    role: participant\n    address: dhcp\n"
+        ));
+        assert_eq!(invalid.field, "networks.name", "for {bad:?}");
+    }
+}
+
+#[test]
+fn addresses_that_are_not_addresses_are_rejected() {
+    for bad in [
+        "192.168.10.1",      // no prefix length
+        "192.168.10.1/33",   // prefix out of range
+        "192.168.10.1.5/24", // five octets
+        "192.168.10/24",     // three octets
+        "192.168.010.1/24",  // leading zero: octal to some parsers, not to others
+        "192.168.10.256/24", // octet out of range
+        "static",
+        "",
+    ] {
+        let invalid = expect_invalid(&format!(
+            "networks:\n  - name: lan\n    role: participant\n    address: {bad:?}\n"
+        ));
+        assert_eq!(invalid.field, "networks.address", "for {bad:?}");
+    }
+}
+
+#[test]
+fn the_three_ways_of_having_an_address_are_accepted() {
+    for good in ["dhcp", "pppoe", "10.0.0.2/8"] {
+        let source = with_preamble(&format!(
+            "networks:\n  - name: lan\n    role: participant\n    address: {good}\n"
+        ));
+        parse("test.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+    }
+}
+
+#[test]
+fn an_unknown_role_lists_the_roles_that_exist() {
+    let source = with_preamble("networks:\n  - name: lan\n    role: gateway\n    address: dhcp\n");
+    let err = parse("test.yaml", &source).expect_err("rejected");
+    let rendered = err.to_string();
+    assert!(rendered.contains("participant"), "{rendered}");
+    assert!(rendered.contains("provider"), "{rendered}");
+}
+
+// --- ssh ---------------------------------------------------------------
+
+#[test]
+fn granting_the_same_account_access_twice_is_rejected() {
+    let invalid = expect_invalid(indoc! {"
+        users:
+          - name: nick
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+        ssh:
+          reachable_from: [private]
+          users:
+            - name: nick
+              keys: generate
+            - name: nick
+              keys: declared
+    "});
+    assert_eq!(invalid.field, "ssh.users.name");
+    assert!(
+        invalid.remedy.contains("silently ignored"),
+        "{}",
+        invalid.remedy
     );
 }

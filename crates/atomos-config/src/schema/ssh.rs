@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Remote access over SSH.
+//!
+//! SSH is off unless this block exists. There are no hardening knobs here: the
+//! configuration from master prompt section 20 — keys only, no root, no legacy
+//! ciphers, no X11 forwarding — is not optional and therefore is not a field.
+//!
+//! Access is never inferred from the presence of keys on an account. A user is
+//! allowed in because this block says so, and for no other reason. That is the
+//! difference between a system where access is declared and one where it
+//! accumulates.
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use super::at;
+use crate::error::ConfigError;
+
+/// The SSH service.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ssh {
+    /// The networks the service answers on. Naming none is a contradiction: a
+    /// service reachable from nowhere is a service nobody asked for.
+    pub reachable_from: Vec<Spanned<String>>,
+
+    /// The accounts allowed in, and where each one's key comes from.
+    pub users: Vec<SshUser>,
+}
+
+/// One account permitted to log in.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SshUser {
+    /// The account, which must exist under `users`.
+    pub name: Spanned<String>,
+
+    /// Where this account's key material comes from.
+    pub keys: Spanned<KeySource>,
+}
+
+/// How an account's key material is obtained. Declared, never guessed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeySource {
+    /// The public keys written on the account under `users.ssh_keys`.
+    Declared,
+
+    /// A pair is generated at build time.
+    ///
+    /// The private key never enters the image and never enters the vault. It is
+    /// emitted to the person running the build, once, and that is the only
+    /// copy. A private key inside the image would mean every machine built from
+    /// this configuration carries the same one.
+    Generate,
+}
+
+/// Check the block on its own terms. Whether the accounts exist is coherence,
+/// and lives in [`crate::coherence`].
+///
+/// # Errors
+///
+/// Returns the first [`ConfigError::Invalid`] found.
+pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), ConfigError> {
+    if ssh.reachable_from.is_empty() {
+        // An empty list has no line of its own, so the error points at the
+        // first thing in the block that does.
+        let location = ssh
+            .users
+            .first()
+            .map_or(crate::error::Location { line: 0, column: 0 }, |u| {
+                at(&u.name)
+            });
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location,
+            field: "ssh.reachable_from".to_owned(),
+            problem: "no network named".to_owned(),
+            expected: "at least one network the service answers on".to_owned(),
+            found: "an empty list".to_owned(),
+            remedy: "remove the ssh block to turn the service off; an empty list says it is on \
+                     and unreachable, which is not a state anyone wants"
+                .to_owned(),
+        }
+        .at());
+    }
+
+    let mut seen: Vec<&str> = Vec::with_capacity(ssh.users.len());
+    for user in &ssh.users {
+        if seen.contains(&user.name.value.as_str()) {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(&user.name),
+                field: "ssh.users.name".to_owned(),
+                problem: "granted access twice".to_owned(),
+                expected: "each account listed once".to_owned(),
+                found: format!("{:?} again", user.name.value),
+                remedy: "merge the two entries; if they disagree about `keys`, one of them is \
+                         silently ignored"
+                    .to_owned(),
+            }
+            .at());
+        }
+        seen.push(&user.name.value);
+    }
+    Ok(())
+}

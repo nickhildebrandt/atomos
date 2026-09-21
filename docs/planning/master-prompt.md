@@ -1558,6 +1558,82 @@ itself. If those promises are only carried out and never verified, the first
 silent regression stays invisible until someone exploits it. Derivation keeps
 the promise and the proof in the same place: the configuration.
 
+## 24. The check step: nothing is built until the file makes sense
+
+**Nothing gets built until the configuration has passed a dedicated check step.**
+It runs as its own phase, ahead of every build step, and it has two levels.
+
+### Level one — syntax
+
+The YAML parses. Fields exist, types match, unknown fields are rejected, values
+are in range. This is the level that catches a typo and a wrong shape, and it is
+largely mechanical once the schema is typed.
+
+### Level two — coherence
+
+Does the file make sense **as a whole**? A file can be perfectly well-formed and
+still describe a system that cannot exist, and those are the errors worth real
+effort, because syntax errors announce themselves and contradictions do not.
+
+The canonical case: an `ssh:` block naming a user that no `users:` entry
+creates. Both lines are valid. Together they are a contradiction, and it must be
+reported as one — **naming both lines** — before anything is built.
+
+This is the part that deserves real time and real depth. Search **systematically**
+for contradictions across every module, every field and every combination of
+options. Not a handful of obvious cases: work through the schema module by
+module and ask, for each field, what else in the file it can disagree with.
+
+The classes to enumerate, as a starting point rather than a list to stop at:
+
+| Class | Example |
+| --- | --- |
+| Cross-references to things that do not exist | A service named in `ssh.users` that no account creates |
+| Networks referenced but not declared | `reachable_from: [guest]` where no `guest` network exists |
+| Reachability that cannot hold | A service reachable from a network that cannot reach the host |
+| Storage that contradicts the disk set | `enforce_integrity` on a pool given one disk |
+| Access granted to a service that is off | Keys declared for SSH when no `ssh:` block exists |
+| Certificates for domains nothing serves | A `domains:` entry no application or proxy route uses |
+| Mutually exclusive options set together | Two networks claiming the same role where only one may |
+| Declarations nothing consumes | A database no application references |
+
+Each becomes a check, with a test, and the error names every line involved.
+
+A configuration error caught before the build costs seconds. The same error
+caught after costs a build cycle, and caught in production costs far more.
+
+## 25. Incremental packing
+
+Owning the squashfs writer buys a freedom no off-the-shelf packer offers, and
+this is where to spend it.
+
+The build already maintains an incremental layer cache, and the image is still
+packed from scratch on every run. **Investigate whether the writer can reuse
+already-packed output for unchanged parts of the tree** — carrying over
+compressed blocks or fragments whose source content and metadata are unchanged,
+rather than recompressing them — and implement it if the investigation shows a
+real gain.
+
+A general-purpose packer cannot make this optimisation and we can, because we
+control both the cache and the writer, and because our constraints are narrow:
+one block size, one compressor, write-once semantics.
+
+Conditions on any such reuse, none of them negotiable:
+
+- **Determinism is not weakened** (§13). A cache-warm build and a cold build
+  must produce byte-identical images. If that cannot be guaranteed, the reuse
+  does not ship.
+- **Round-trip exactness is not weakened.** Reused blocks face the same
+  unpack-and-compare verification as freshly packed ones.
+- **Invalidation is conservative.** Any doubt about whether an entry is current
+  means repacking it. A stale reuse that produces a wrong image is far worse
+  than a slow build.
+- The gain is **measured** against a real Debian root filesystem from our own
+  build path, cold and warm, with the numbers in `docs/measurements/`.
+
+Report the outcome either way. "We looked and there is nothing to gain here" is
+an acceptable result; not looking is not.
+
 ---
 
 # Part IV — decision register

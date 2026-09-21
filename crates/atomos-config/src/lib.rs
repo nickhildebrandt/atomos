@@ -15,6 +15,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod coherence;
 pub mod error;
 pub mod expectations;
 pub mod schema;

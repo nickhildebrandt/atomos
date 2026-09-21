@@ -25,3 +25,20 @@ users:
     groups: [sudo]
     ssh_keys:
       - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
+
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+
+  - name: external
+    role: participant
+    address: pppoe
+
+# SSH is off unless this block exists, and access is never inferred from the
+# presence of keys on an account.
+ssh:
+  reachable_from: [private]
+  users:
+    - name: nick
+      keys: declared

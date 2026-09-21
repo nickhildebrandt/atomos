@@ -62,4 +62,4 @@ and we should from the start rather than as a later pass.
 - `Q-007` is answered by the reversal rather than on its own terms.
 - Build-time performance work moves to where the headroom actually is: the
   writer, and reusing already-packed output for unchanged parts of the tree
-  (master prompt section 24).
+  (master prompt section 25).

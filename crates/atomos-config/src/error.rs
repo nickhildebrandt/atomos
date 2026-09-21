@@ -38,12 +38,80 @@ pub enum ConfigError {
         message: String,
     },
 
-    /// The YAML parsed, but the configuration it describes is not valid.
+    /// A single declaration is not valid on its own terms. Level one.
     ///
     /// Boxed because it is much larger than the other variants, and it travels
     /// in the `Err` of every validation function.
     #[error(transparent)]
     Invalid(#[from] Box<Invalid>),
+
+    /// Two or more declarations are each valid and disagree with each other.
+    /// Level two.
+    #[error(transparent)]
+    Contradiction(#[from] Box<Contradiction>),
+}
+
+/// One place in the file that a contradiction involves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Anchor {
+    /// Where it was written.
+    pub location: Location,
+    /// The field path, as the user wrote it.
+    pub field: String,
+    /// What this place contributes to the contradiction, in one clause.
+    pub note: String,
+}
+
+impl fmt::Display for Anchor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "line {}: {}: {}",
+            self.location.line, self.field, self.note
+        )
+    }
+}
+
+/// Declarations that are each valid and cannot both hold.
+///
+/// This is what level two reports, and the reason it is its own type: a
+/// contradiction has no single line at fault. Pointing at one of the two and
+/// calling it the error sends the reader to a line that is very likely correct.
+#[derive(Debug, thiserror::Error)]
+pub struct Contradiction {
+    /// The file the source came from.
+    pub path: String,
+    /// What cannot hold, in one clause.
+    pub problem: String,
+    /// The declaration to report first.
+    pub primary: Anchor,
+    /// The others it disagrees with. Empty when the other half is an
+    /// *absence*, which has no line to point at.
+    pub related: Vec<Anchor>,
+    /// What to do about it.
+    pub remedy: String,
+}
+
+impl fmt::Display for Contradiction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}:{}: {}\n  {}",
+            self.path, self.primary.location, self.problem, self.primary
+        )?;
+        for anchor in &self.related {
+            write!(f, "\n  {anchor}")?;
+        }
+        write!(f, "\n  {}", self.remedy)
+    }
+}
+
+impl Contradiction {
+    /// Wrap into the boxed error variant the coherence checks return.
+    #[must_use]
+    pub fn at(self) -> ConfigError {
+        ConfigError::Contradiction(Box::new(self))
+    }
 }
 
 /// A declaration that cannot be built, and what to do about it.

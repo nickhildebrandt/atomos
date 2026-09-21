@@ -14,7 +14,9 @@
 //! **Negative expectations are derived as systematically as positive ones.** A
 //! rule tested only from the side that should succeed is not tested.
 
+mod networks;
 mod packages;
+mod ssh;
 mod system;
 mod users;
 
@@ -106,6 +108,32 @@ pub enum Check {
         /// The substring the output must not contain.
         needle: String,
     },
+    /// A TCP port answers when approached from this network.
+    ///
+    /// Checked from outside the guest, on the simulated network, because
+    /// asking the host whether it is listening is not the same question.
+    PortReachableFrom {
+        /// The logical network to approach from.
+        network: String,
+        /// The TCP port.
+        port: u16,
+    },
+    /// A TCP port does **not** answer when approached from this network.
+    ///
+    /// Every service produces one of these for every network it was *not*
+    /// declared reachable from. These are the checks that catch an opening
+    /// nobody asked for, and there are more of them than positive ones.
+    PortNotReachableFrom {
+        /// The logical network to approach from.
+        network: String,
+        /// The TCP port.
+        port: u16,
+    },
+    /// No file under this directory matches the shape of private key material.
+    NoPrivateKeyMaterial {
+        /// Absolute path inside the image to search.
+        root: String,
+    },
 }
 
 /// One checkable claim.
@@ -142,6 +170,8 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(system::derive(config));
     out.extend(packages::derive(&config.packages));
     out.extend(users::derive(&config.users));
+    out.extend(networks::derive(&config.networks));
+    out.extend(ssh::derive(config));
     out
 }
 
