@@ -49,8 +49,9 @@ Requirements on the implementation:
 5. **At least as fast as `mksquashfs`** on our input, measured, with the numbers
    in `docs/measurements/`. The 7.0 s and 1.07 GiB of peak memory from
    measurement 0001 are the baseline to beat.
-6. **No C, no `unsafe`.** That includes the compressor: see the open question
-   below.
+6. **No `unsafe`, and nothing invoked.** The writer runs entirely inside our
+   binary (§3). The compressor is linked libzstd
+   ([decision 0008](0008-link-libzstd.md)), not a subprocess and not our own.
 
 ### Scope: what we deliberately do not implement
 
@@ -94,12 +95,15 @@ oracle.
 
 ## Consequences
 
-- `mksquashfs` moves from being a build dependency to being a **test**
-  dependency. The preflight check drops it; the test environment requires it.
+- `mksquashfs` moves from being a build dependency to being a **test-only**
+  oracle. §3 forbids invoking it on any build path at all, so it may appear only
+  in test code running on our machines — never in a code path an operator's
+  build can reach.
 - The image writer keeps the trait from decision 0004. That trait is now the
   seam the differential test runs across, with both implementations behind it.
-- The compressor is the hard part, not the container. It is zstd, written by
-  us, under measured bounds — see [decision 0006](0006-zstd-encoder.md).
+- The compressor is **not** the hard part after all: libzstd is linked
+  ([decision 0008](0008-link-libzstd.md)). The container, its fidelity and its
+  speed are where the work and the headroom are.
 - This is a larger undertaking than either alternative, accepted deliberately:
   the format is stable and small in the subset we need, the correctness property
   is mechanically checkable, and the result carries no C.

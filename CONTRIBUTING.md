@@ -89,35 +89,54 @@ In the syscall module:
   is "the file descriptor is open and points to a kernel module", there is a
   test that fails when it is not.
 
-### No C
+### C libraries may be linked. External commands may not be called.
 
-No crate with a C component. No `*-sys` dependency. No `cc` build step. No
-vendored assembly.
+**Linking an established C library is permitted** — the C standard library,
+libzstd, and their kind — including through a `*-sys` crate, a `build.rs`, or a
+`cc` build step. Where a mature C implementation represents decades of work we
+would not match, reimplementing it in Rust is not a goal worth its cost. This is
+a reasoned exception, not a grudging one.
 
-This is the rule most likely to be bent under pressure, because the convenient
-crate for a given job often has a C core — compression, TLS, and cryptography
-are the usual offenders. Bending it is not permitted; find a pure-Rust option,
-shell out to a system tool, or build it (§4).
+**Invoking an external command is forbidden.** No shelling out, no subprocess
+call to a system binary on any build path. **Everything the tool does, it does
+inside its own binary.** A build must not depend on `mksquashfs`, or any other
+program, being present on the machine.
 
-**This rule governs our Rust code, not the software in the image.** dnsmasq,
-Caddy, PostgreSQL, systemd, and the kernel are C, and that is entirely fine. It
-also does not govern tools that run only in the test environment (§22 of the
-master prompt). We do not write C; we do not forbid it to the world.
+The two halves are one idea. A linked library is a dependency we resolve, pin,
+audit and ship; `cargo-deny` and `cargo-audit` see it, and it is in the binary
+we tested. An invoked command is a dependency we *hope* for: a different version
+on the operator's machine, or an absent one, changes the result or fails the
+build somewhere far from where it was declared. The supply chain we can reason
+about is the one we link.
 
-**Enforcement:** `cargo-deny` carries a deny list covering known `*-sys` and
-C-bearing crates and rejects them at any depth in the dependency graph. The
-`unsafe` stage verifies that `#![forbid(unsafe_code)]` is present in every crate
-root except `atomos-init`; that `atomos-init` carries `#![deny(unsafe_code)]`;
-that exactly one hard-coded module path carries `#[allow(unsafe_code)]`; and
-that every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
+> **This inverts an earlier rule.** Until 2026-09-20 the project forbade linking
+> C and permitted invoking a C tool. The reasoning has been reversed
+> deliberately, and the old form should not be reintroduced on the strength of
+> having once been written down.
+
+Two things are unaffected. This governs our own code, not the software in the
+image: dnsmasq, Caddy, PostgreSQL, systemd and the kernel are C and that is
+fine. And it governs build paths, not the test environment — a test may invoke
+a reference implementation as an oracle, because a test runs on our machines and
+a build runs on the operator's.
+
+**Enforcement:** the `contract` stage rejects `std::process::Command` and its
+relatives anywhere outside test code, which is what makes "inside the binary" a
+rule rather than an aspiration. The `unsafe` stage verifies that
+`#![forbid(unsafe_code)]` is present in every crate root except `atomos-init`;
+that `atomos-init` carries `#![deny(unsafe_code)]`; that exactly one hard-coded
+module path carries `#[allow(unsafe_code)]`; and that every `unsafe` block is
+immediately preceded by a `// SAFETY:` comment.
 
 ## §4 Dependencies
 
 The criterion is: **maintained, widely used, proven → take it. Otherwise build
 it yourself.**
 
-A dependency is accepted when it is actively maintained, broadly deployed, free
-of C, and carries a compatible licence. A dead, exotic, or only-half-fitting
+A dependency is accepted when it is actively maintained, broadly deployed, and
+carries a compatible licence. A C component is no longer disqualifying (§3), but
+it does raise the bar: a `*-sys` crate is a second build system and a second
+source of platform surprises, so the library behind it has to be worth that. A dead, exotic, or only-half-fitting
 library is worse than our own code: it becomes our problem the first time it
 breaks, without any of the ownership.
 
@@ -298,10 +317,33 @@ Three rules govern this and none of them is optional:
   image**, so `atomos test <image>` works on an image this machine did not
   build.
 
-A user may declare their own test modules in the configuration, bound either to
-a named build step or to the fully booted system. They are written against the
-same trait as any other module and **can fail the build**. A test that cannot
-fail the build is decoration.
+Three things follow, and all three are standing rules rather than a description
+of section 23:
+
+**(a) The logic of the configuration yields tests.** Every configuration
+automatically gets a set of checks derived from what it declares, runnable at
+any time against any image. Derivation is expected to be **searched for
+systematically** — work through the schema block by block and field by field and
+ask what each one can be observed to have done — not settled at the handful of
+obvious cases.
+
+**(b) A user may extend that set by hand.** Assertions written directly into the
+configuration, attached either to a named build step or globally to the
+finished, booted system. They are written against the same trait as any other
+module and **can fail the build**. A test that cannot fail the build is
+decoration.
+
+**(c) Validation has two levels, and both run before any build work.** Syntax
+first — the file parses, fields exist, types match, unknown fields are rejected.
+Then **coherence**: does the file make sense as a whole? A block naming a user
+no account creates, a service reachable from a network nothing declares, a
+certificate for a domain nothing serves. Contradictions are reported naming
+**both** lines, before anything is built. Searching for them is the same kind of
+work as (a): enumerate what can disagree, module by module and field by field,
+and turn each into a check.
+
+A configuration error caught before the build costs seconds. The same error
+caught after costs a build cycle, and caught in production costs far more.
 
 Full specification: section 23 of
 [the master prompt](docs/planning/master-prompt.md).
@@ -452,6 +494,33 @@ Every file carries the licence header.
 header. `cargo-deny` verifies that no pulled-in dependency carries an
 incompatible licence.
 
+## §11a What ranks above what
+
+Two orderings govern every trade-off in this project, and stating them plainly
+is what stops each one being re-argued per pull request.
+
+**First, and never traded away: correctness, stability, integrity, security.**
+No optimisation, no convenience and no deadline justifies weakening any of them.
+When one of them is on the table, the discussion is over.
+
+**Second, and genuinely important: the time it takes to generate an image.**
+Build time is not a nice-to-have to look at eventually. It is a standing
+engineering goal ranking immediately behind the four above and **ahead of
+everything else**. Design decisions are expected to account for it, performance
+regressions are expected to be noticed and justified, and opportunities to
+reduce it are expected to be pursued rather than deferred.
+
+The ordering is what makes this workable:
+
+| When build time conflicts with | Build time |
+| --- | --- |
+| Correctness, determinism, integrity, security | **loses**, every time, without discussion |
+| Elegance, convenience, a preferred abstraction | **wins** |
+
+A build that is slow enough to discourage running `--test` costs security
+indirectly, which is the argument for the second rank — not speed for its own
+sake.
+
 ## §12 The hardening maxim
 
 This is the most important substantive paragraph:
@@ -538,9 +607,21 @@ boundary.
 The build runs **linearly** to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
 
-The build sandbox is a shell-out to `unshare`, `newuidmap` and `newgidmap`. That
-is the deliberate choice against our own namespace implementation, which would
-have required `unsafe` and would have duplicated a well-tested tool.
+### The build sandbox is unresolved
+
+The sandbox was specified as a shell-out to `unshare`, `newuidmap` and
+`newgidmap`, chosen deliberately over our own namespace implementation. **§3 now
+forbids invoking external commands**, which leaves that choice standing against
+the rule.
+
+The conflict is not a matter of effort. Namespaces themselves can be entered
+from inside the binary. But mapping a *range* of subordinate uids requires
+privilege the process does not have, and on Linux that privilege is carried by
+the setuid bits on `newuidmap` and `newgidmap` — there is no library form of it,
+because the privilege comes from the binary, not from an API.
+
+Until this is decided, no sandbox code is written. See `Q-012` in
+[`docs/QUESTIONS.md`](docs/QUESTIONS.md).
 
 **Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
 runtime dependency outside `atomos-oci`, and on a public `async fn` inside it.

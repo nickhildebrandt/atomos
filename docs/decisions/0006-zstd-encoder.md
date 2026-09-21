@@ -1,9 +1,15 @@
 # 0006 — The compressor is zstd, written in Rust, under measured bounds
 
 **Date:** 2026-09-20
-**Status:** accepted
+**Status:** superseded by [0008](0008-link-libzstd.md)
 **Paragraphs:** §3, §4, §7, §13; master prompt sections 4.1 and 17; D-09
 **Follows:** [0005](0005-own-squashfs-writer.md); `Q-007`
+
+> **Superseded.** This decision existed because §3 forbade linking C. That rule
+> was reversed on 2026-09-20, so the premise is gone and libzstd is linked —
+> see [decision 0008](0008-link-libzstd.md). What remains true below is the
+> reasoning about image size being the scarce resource, which is why gzip was
+> rejected and still is.
 
 ## Context
 

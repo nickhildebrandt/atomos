@@ -39,30 +39,16 @@ wildcards = "deny"
 # denying it reports other people's choices as our defects. What we do control
 # is which features *we* enable, and that is visible in our own manifests.
 
-# §3: no C. This list is the machine-readable half of the no-C policy. A crate
-# with a C component, a *-sys binding, or a cc build step does not enter the
-# dependency graph at any depth.
+# §3 was reversed on 2026-09-20: linking an established C library is permitted,
+# including through a *-sys crate. The deny list that used to live here -- cc,
+# bindgen, zstd-sys, openssl-sys and the rest -- is gone with the rule it
+# enforced.
 #
-# The entries below are the common offenders, named so that the failure says
-# which rule was broken instead of "dependency not allowed". Anything else with
-# a C core is equally forbidden; when one appears, add it here with the reason.
-deny = [
-    { crate = "cc", reason = "a C build step; §3 forbids compiling C in this workspace" },
-    { crate = "cmake", reason = "drives a C/C++ build; §3" },
-    { crate = "bindgen", reason = "exists to bind to C; §3" },
-    { crate = "pkg-config", reason = "locates C libraries to link against; §3" },
-    { crate = "openssl-sys", reason = "C TLS; §3 — use a pure-Rust TLS stack" },
-    { crate = "libz-sys", reason = "C zlib; §3" },
-    { crate = "zstd-sys", reason = "C zstd; §3 — see the zstd trait, D-09" },
-    { crate = "bzip2-sys", reason = "C bzip2; §3" },
-    { crate = "lzma-sys", reason = "C xz; §3" },
-    { crate = "libsqlite3-sys", reason = "C SQLite; §3" },
-    { crate = "curl-sys", reason = "C curl; §3" },
-    { crate = "libgit2-sys", reason = "C libgit2; §3" },
-    { crate = "ring", reason = "contains C and assembly; §3 — pick a rustls provider without it" },
-    { crate = "aws-lc-sys", reason = "contains C and assembly; §3" },
-    { crate = "aws-lc-rs", reason = "wraps aws-lc-sys; §3" },
-]
+# What replaced it is not a list of crates but a property of our own code: no
+# external command is invoked on any build path. That cannot be expressed here,
+# because it is about what we call rather than what we depend on, so the
+# `contract` stage of ci/run-all.sh enforces it against the source directly.
+deny = []
 
 [sources]
 unknown-registry = "deny"

@@ -529,8 +529,39 @@ PYEOF
     done <<<"$uncovered"
 }
 
+check_no_external_commands() {
+    # §3: everything the tool does, it does inside its own binary. A linked
+    # library is a dependency we pin, audit and ship; an invoked command is a
+    # dependency we hope for -- a different version on the operator's machine,
+    # or an absent one, changes the result or fails the build far from where it
+    # was declared.
+    #
+    # Tests are exempt: a test runs on our machines and may invoke a reference
+    # implementation as an oracle. A build runs on the operator's and may not.
+    local pattern='process::Command|process::Child|Command::new|\bexecvp?e?\b|posix_spawn'
+
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        case "$relpath" in
+            */tests/*|*/benches/*) continue ;;
+        esac
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            # Inside a #[cfg(test)] module the same exemption applies; the
+            # marker is checked by looking backwards for the attribute.
+            if awk -v n="$line" 'NR<=n && /#\[cfg\(test\)\]/ {found=1} END {exit !found}' "$file"; then
+                continue
+            fi
+            fail "$relpath:$line invokes an external command (§3)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+            action "do it in the binary; a build must not depend on another program being installed"
+        done < <(sed 's#//.*##' "$file" | grep -nE "$pattern" || true)
+    done < <(rust_sources)
+}
+
 stage_contract() {
     check_language
+    check_no_external_commands
     check_toolchain
     check_license_headers
     check_anyhow

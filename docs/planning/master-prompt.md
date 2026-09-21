@@ -343,12 +343,24 @@ There:
   which precondition holds, why it holds, what happens if it is violated.
 - No `unsafe` without a test that secures the precondition.
 
-**No C.** No crate with a C component, no `*-sys` dependency, no `cc` build
-step. `cargo-deny` maintains a deny list that enforces this by machine.
+**C libraries may be linked; external commands may not be called.** Linking an
+established C library is permitted, including through a `*-sys` crate or a
+`build.rs`: where a mature C implementation represents decades of work we would
+not match, reimplementing it is not a goal worth its cost. Invoking an external
+command is forbidden on every build path — everything the tool does, it does
+inside its own binary, and a build must not depend on another program being
+present on the machine.
 
-This rule applies to our Rust code, not to software in the image. dnsmasq,
-Caddy, PostgreSQL, systemd, the kernel — all of that is C and entirely fine. We
-write no C; we do not forbid it to the world.
+A linked library is a dependency we pin, audit and ship. An invoked command is a
+dependency we hope for.
+
+*(This inverts the rule as originally written, which forbade linking C and
+permitted invoking a C tool. The reversal is deliberate.)*
+
+This applies to our own code, not to software in the image — dnsmasq, Caddy,
+PostgreSQL, systemd and the kernel are C and entirely fine — and to build paths,
+not to the test environment, where a reference implementation may be invoked as
+an oracle.
 
 ## §4 Dependencies
 
@@ -587,9 +599,10 @@ runtime that looks synchronous from the outside.
 The build runs linearly at first. Parallelism comes only when a measurement
 shows that it pays off, and then as its own, evidenced step.
 
-The build sandbox is a shell-out to `unshare`, `newuidmap` and `newgidmap`. That
-is the deliberate choice against our own namespace implementation, because the
-latter would have required `unsafe`.
+The build sandbox was specified as a shell-out to `unshare`, `newuidmap` and
+`newgidmap`. §3 now forbids invoking external commands, and mapping a range of
+subordinate uids needs privilege that only those setuid binaries carry, so this
+is unresolved and no sandbox code is written until it is decided — `Q-012`.
 
 ## §15 Exceptions
 
@@ -1581,8 +1594,8 @@ section is given alongside.
 
 | ID | Topic | Decision |
 | --- | --- | --- |
-| D-08 | No-C policy | No C, `#![forbid(unsafe_code)]`, the only exception the syscall module in `atomos-init`. `cargo-deny` enforces it. Dependency criterion and build-it-yourself bar in §3 and §4 |
-| D-09 | zstd | Encapsulated behind a trait |
+| D-08 | C policy | **Reversed 2026-09-20.** Linking an established C library is permitted, including through a `*-sys` crate; invoking an external command is forbidden on every build path. `#![forbid(unsafe_code)]` stands, with the syscall module in `atomos-init` the only exception (§3, §4) |
+| D-09 | zstd | **libzstd is linked.** The trait is kept where it helps testing, not as a hedge against a missing encoder ([decision 0008](../decisions/0008-link-libzstd.md)) |
 | D-10 | squashfs | Measurement task before the first commit: `backhand` versus `mksquashfs` (section 4.1) |
 | D-11 | async | No. Synchronous with threads (§14) |
 | D-12 | Workspace | All twelve crates from day one, dependency direction enforced by CI (§5). Edition 2024, MSRV = current stable (§2) |
@@ -1598,7 +1611,7 @@ section is given alongside.
 | D-17 | Cache key | `CACHE_EPOCH` per module instead of a global version, raising it review-mandatory (§13) |
 | D-18 | Sequential or DAG | Linear. Parallelism only after measurement |
 | D-19 | Cache backends | Both (btrfs and tar), chosen automatically |
-| D-20 | Build sandbox | Shell-out to `unshare`, `newuidmap`, `newgidmap` — avoids `unsafe` |
+| D-20 | Build sandbox | **Unresolved.** The shell-out this specified is forbidden by the reversed §3, and the uid-range privilege it needs has no library form — `Q-012` |
 | D-21 | Reproducibility | No snapshot pinning, fast mirrors, but a recording obligation with version and checksum per package (§13) |
 | D-22 | Rootfs handling | The traversal-safe rootfs handle from v1 is carried over |
 

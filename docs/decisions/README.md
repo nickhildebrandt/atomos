@@ -45,6 +45,8 @@ write two sentences.
 | [0001](0001-argon2-parameters.md) | Argon2id for the vault, parameters in the header, hard floor at RFC 9106's second option |
 | [0002](0002-efi-size-limit.md) | The `.efi` limit is 4 GiB − 1 byte, set by FAT32; measurement task 4.2 cancelled |
 | [0003](0003-esp-on-every-pool-disk.md) | An ESP on every disk in the pool, written and deleted all-or-nothing |
+| [0007](0007-initial-dependencies.md) | What serde, serde-saphyr, thiserror, indoc, clap and anyhow are for |
+| [0008](0008-link-libzstd.md) | libzstd is linked, not rewritten; the container writer stays ours |
 | [0004](0004-squashfs-writer.md) | *(superseded by 0005)* `mksquashfs` writes the image; `backhand` rejected on fidelity, correctness and C |
 | [0005](0005-own-squashfs-writer.md) | atomos writes squashfs itself; `mksquashfs` becomes a test oracle |
-| [0006](0006-zstd-encoder.md) | The compressor is zstd, written in Rust, under measured ratio and time bounds |
+| [0006](0006-zstd-encoder.md) | *(superseded by 0008)* The compressor is zstd, written in Rust, under measured bounds |

@@ -389,6 +389,14 @@ subject to §3 (pure Rust, no C, no `-sys` crate) and to the same measured
 bounds. The evaluation is written up in `docs/measurements/` in the same form as
 the `backhand` evaluation.
 
+### Superseded by the §3 reversal (2026-09-20)
+
+This answer rested on §3 forbidding C. That rule was reversed: linking an
+established C library is now permitted, and invoking an external command is not.
+**libzstd is linked and no encoder is written** — see
+[decision 0008](decisions/0008-link-libzstd.md). The bounds above no longer
+apply, because we get the reference implementation's ratio and speed directly.
+
 ---
 
 ## Q-008 — `cargo-udeps` needs nightly, §2 forbids nightly
@@ -466,6 +474,14 @@ so this is cheap to reverse and did not warrant stopping for.
 **Interim approach:** implemented in `atomos-config::expectations`; the
 completeness check points there.
 
+### Answer
+
+**Approved as implemented.** A pure function of the model belongs with the
+model, the completeness check stays local rather than crossing a crate boundary,
+and `atomos-testkit` can consume expectations without gaining an edge to the
+engine. Moving it later would be mechanical, so nothing is lost by settling it
+now. No change to §5.
+
 ---
 
 ## Q-010 — How module parameters stay typed without a free-form blob
@@ -516,6 +532,16 @@ immediately only because no module takes parameters yet.
 **Interim approach:** the `tests` block is not implemented. Nothing depends on
 the answer yet.
 
+### Answer
+
+**The first option**, with the module list **generated, not hand-maintained**,
+so adding a module cannot forget to register itself.
+
+The deciding property is that the error has to arrive at the right line. Losing
+the source location of a bad parameter is exactly the class of failure that hurt
+in v1, and no amount of crate-dependency tidiness is worth it. Unknown fields
+are rejected per module, and the error names the field and its line (§6).
+
 ---
 
 ## Q-011 — Where enabling SSH lives in the schema
@@ -554,3 +580,76 @@ catching.
 
 **Interim approach:** neither is implemented; `ssh_keys` is validated and
 baked, and nothing yet serves them.
+
+### Answer
+
+**An `ssh:` block with `reachable_from`**, consistent with every other service.
+The hardened configuration from section 20 is not optional, so the block carries
+no hardening knobs. Three additions:
+
+1. **The block names the permitted users explicitly.** Access is never inferred
+   from the presence of keys on an account. A user is allowed in over SSH
+   because the `ssh:` block says so, and for no other reason.
+2. **The block states how the key material is obtained** — an existing public
+   key supplied by the operator, or a new pair generated at build time. Both are
+   declared, not guessed.
+3. **A generated private key never enters the image and never enters the vault.**
+   It is emitted to the person running the build, once, and that is the only
+   copy. A private key inside the image would mean every machine built from that
+   configuration carries the same one.
+
+Declaring keys or users that nothing serves is a validation error naming both
+lines.
+
+---
+
+## Q-012 — The build sandbox cannot be built under the reversed §3
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-21 |
+| **Area** | `atomos-engine`; §3, §14; D-20 |
+| **Status** | **open — blocking phase 4** |
+
+**Question:** How does the rootless build sandbox come into being now that
+invoking external commands is forbidden?
+
+**Context:** §14 and D-20 specify the sandbox as a shell-out to `unshare`,
+`newuidmap` and `newgidmap`, chosen deliberately over our own namespace
+implementation. The reversed §3 forbids exactly that.
+
+The conflict is not a matter of effort, and that is why it needs a decision
+rather than a workaround. Entering namespaces can be done from inside the
+binary. But the build has to map a **range** of subordinate uids from
+`/etc/subuid`, so that a Debian rootfs can contain files owned by uid 0, 33 and
+998 while the build itself runs unprivileged. Writing that range into
+`/proc/self/uid_map` requires `CAP_SETUID` in the parent namespace, and on Linux
+that privilege is carried by the **setuid bits on `newuidmap` and
+`newgidmap`**. There is no library form of it, because the privilege comes from
+the binary rather than from an API.
+
+Measurement 0001 ran inside exactly this arrangement, which is how the shape of
+the problem is known concretely rather than in the abstract.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| Exempt the sandbox from §3, named under §15 | Keeps the rootless model, which is what makes a build safe to run as an ordinary user | An exception to a rule one day old, in the one place the rule was meant to bite |
+| Map only the invoking uid, no subordinate range | Possible entirely in-binary, no privileged helper | A rootfs then cannot carry files owned by anyone else, which a Debian rootfs does — this is not a restriction we can accept |
+| Require the build to run as root | No mapping needed | Every build runs as root, which §12 would otherwise never permit |
+| Ship a small setuid helper of our own | In our binary, sort of | We would be shipping a setuid binary, which is a much larger security commitment than invoking one the distribution already audits |
+| Require a user namespace already prepared by the caller | Pushes the problem outward | Turns an ordinary build into an operations task |
+
+**My recommendation:** the first, narrowly. `newuidmap` and `newgidmap` are
+setuid helpers shipped and audited by the distribution, whose entire purpose is
+to hand exactly this privilege to an unprivileged process; and the alternative
+is either running builds as root or shipping our own setuid binary, both of
+which are worse against §12 than the thing §3 was written to prevent. The
+exception would be named, bounded to those two binaries, and would not extend to
+`mksquashfs` or anything else.
+
+I have written no sandbox code pending this answer.
+
+**Interim approach:** §14 records the conflict rather than papering over it, and
+phase 4 does not start.
