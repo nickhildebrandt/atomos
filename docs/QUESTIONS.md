@@ -457,7 +457,7 @@ hides.
 | --- | --- |
 | **Date** | 2026-09-20 |
 | **Area** | `atomos-config`, `atomos-engine`; §5; master prompt section 23 |
-| **Status** | open |
+| **Status** | **answered** (2026-09-22) |
 
 **Question:** Is `atomos-config` the right home for expectation derivation, or
 should it live in `atomos-engine`?
@@ -503,7 +503,7 @@ now. No change to §5.
 | --- | --- |
 | **Date** | 2026-09-20 |
 | **Area** | The schema; master prompt section 23 |
-| **Status** | open |
+| **Status** | **answered** (2026-09-22) |
 
 **Question:** A user-declared test module takes parameters. The schema rule says
 no free-form blobs. How do the two meet?
@@ -563,7 +563,7 @@ are rejected per module, and the error names the field and its line (§6).
 | --- | --- |
 | **Date** | 2026-09-20 |
 | **Area** | The schema; master prompt section 20 |
-| **Status** | open |
+| **Status** | **answered** (2026-09-22) |
 
 **Question:** `users.ssh_keys` declares the keys. What declares that SSH is on,
 and from which networks?
