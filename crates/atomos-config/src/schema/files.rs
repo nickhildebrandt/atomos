@@ -6,6 +6,13 @@
 //! narrow one: a path in, a path out, and the metadata the destination needs.
 //! There is no templating and no content in the file itself, because a
 //! configuration that carries payload stops being readable at a glance.
+//!
+//! **There is no default mode.** A file copied without one keeps what its
+//! source had, which is what a filesystem does anyway. The one exception is
+//! the one that matters: a source carrying setuid or setgid may not be copied
+//! without saying so, because an inherited privilege bit reaches the image
+//! without appearing anywhere in the configuration. That check needs to look
+//! at the source, so it lives in [`crate::inputs`].
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -23,29 +30,22 @@ pub struct FileCopy {
     /// Absolute destination path inside the image.
     pub to: Spanned<String>,
 
-    /// Permission bits, as an octal string such as `"0644"`.
+    /// Permission bits, octal (`"0644"`) or absolute symbolic (`"rw-r--r--"`).
+    /// Absent means the source's mode is kept.
     #[serde(default)]
     pub mode: Option<Spanned<String>>,
 
-    /// Owning user. Defaults to `root`.
+    /// Owning user, by name or numeric id. Absent means `root`, which is what
+    /// the filesystem gives a file the build writes.
     #[serde(default)]
     pub owner: Option<Spanned<String>>,
 
-    /// Owning group. Defaults to `root`.
+    /// Owning group, by name or numeric id. Absent means `root`.
     #[serde(default)]
     pub group: Option<Spanned<String>>,
 }
 
-/// The mode a copied file gets when none is declared.
-pub const DEFAULT_MODE: &str = "0644";
-
 impl FileCopy {
-    /// The permission bits this file will have, declared or defaulted.
-    #[must_use]
-    pub fn mode_or_default(&self) -> &str {
-        self.mode.as_ref().map_or(DEFAULT_MODE, |m| &m.value)
-    }
-
     /// The owner this file will have, declared or defaulted.
     #[must_use]
     pub fn owner_or_default(&self) -> &str {
@@ -58,12 +58,70 @@ impl FileCopy {
         self.group.as_ref().map_or("root", |g| &g.value)
     }
 
-    /// The mode as a number, or `None` when it is not octal. Level one rejects
-    /// that, so by the time anything else asks, it is `Some`.
+    /// The declared mode as permission bits, or `None` when none was declared.
+    ///
+    /// Level one rejects a mode that parses as neither octal nor absolute
+    /// symbolic, so a declared mode that reaches here always parses.
     #[must_use]
-    pub fn mode_bits(&self) -> Option<u32> {
-        u32::from_str_radix(self.mode_or_default(), 8).ok()
+    pub fn declared_mode(&self) -> Option<u32> {
+        self.mode.as_ref().and_then(|m| parse_mode(&m.value))
     }
+}
+
+/// Permission bits from octal (`0644`, `644`) or absolute symbolic
+/// (`rw-r--r--`, `rwsr-xr-x`, `rwxrwxrwt`) notation.
+///
+/// Relative notation (`u+x`) is deliberately not accepted and is not merely
+/// unparsed: it needs a starting value, and the starting value here is
+/// whatever the source file happens to have. A mode that means something
+/// different depending on a file nobody looked at is worse than no mode.
+#[must_use]
+pub fn parse_mode(value: &str) -> Option<u32> {
+    if value.len() == 9 {
+        return parse_symbolic(value);
+    }
+    if (3..=4).contains(&value.len()) && value.chars().all(|c| ('0'..='7').contains(&c)) {
+        return u32::from_str_radix(value, 8).ok();
+    }
+    None
+}
+
+/// `rwxrwxrwx`, with `s`/`S` in the two execute positions that carry setuid and
+/// setgid, and `t`/`T` in the last one for the sticky bit. An uppercase letter
+/// means the special bit is set and the execute bit is not.
+fn parse_symbolic(value: &str) -> Option<u32> {
+    let chars: Vec<char> = value.chars().collect();
+    let mut bits = 0u32;
+
+    for (index, triple) in chars.chunks(3).enumerate() {
+        let shift = 6 - index * 3;
+        if triple[0] == 'r' {
+            bits |= 0o4 << shift;
+        } else if triple[0] != '-' {
+            return None;
+        }
+        if triple[1] == 'w' {
+            bits |= 0o2 << shift;
+        } else if triple[1] != '-' {
+            return None;
+        }
+
+        let special = match index {
+            0 => 0o4000,
+            1 => 0o2000,
+            _ => 0o1000,
+        };
+        let (set_char, set_char_no_exec) = if index == 2 { ('t', 'T') } else { ('s', 'S') };
+        match triple[2] {
+            'x' => bits |= 0o1 << shift,
+            '-' => {}
+            c if c == set_char => bits |= (0o1 << shift) | special,
+            c if c == set_char_no_exec => bits |= special,
+            _ => return None,
+        }
+    }
+
+    Some(bits)
 }
 
 /// Check every declared copy.
@@ -80,7 +138,7 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), ConfigError
         }
         for (field, value) in [("files.owner", &file.owner), ("files.group", &file.group)] {
             if let Some(value) = value {
-                validate_account_name(path, value, field)?;
+                validate_account(path, value, field)?;
             }
         }
     }
@@ -114,46 +172,61 @@ fn validate_source(path: &str, from: &Spanned<String>) -> Result<(), ConfigError
     .at())
 }
 
-/// Three or four octal digits.
-///
-/// The field is a string rather than a number because a mode is not a
-/// quantity: `0644` and `644` mean the same thing and `420` means neither.
-/// serde-saphyr hands the scalar over as written, so an unquoted `0644`
-/// arrives with its leading zero intact — quoting it is still the clearer
-/// form for a reader, but nothing breaks without it.
 fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), ConfigError> {
     let value = &mode.value;
-    let ok = (3..=4).contains(&value.len())
-        && value.chars().all(|c| ('0'..='7').contains(&c))
-        && u32::from_str_radix(value, 8).is_ok();
-    if ok {
+    if parse_mode(value).is_some() {
         return Ok(());
     }
+    // `-` cannot be the signal on its own: it is also how absolute symbolic
+    // notation spells an absent permission. A relative mode either uses `+`
+    // or `=`, or names a class -- `u`, `g`, `o`, `a` -- before its `-`.
+    let relative = value.contains('+')
+        || value.contains('=')
+        || value.split_once('-').is_some_and(|(classes, _)| {
+            !classes.is_empty() && classes.chars().all(|c| matches!(c, 'u' | 'g' | 'o' | 'a'))
+        });
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(mode),
         field: "files.mode".to_owned(),
-        problem: "not an octal permission string".to_owned(),
-        expected: "three or four octal digits in quotes, such as \"0644\" or \"755\"".to_owned(),
+        problem: if relative {
+            "a relative mode".to_owned()
+        } else {
+            "not a mode".to_owned()
+        },
+        expected: "octal such as \"0644\", or absolute symbolic such as \"rw-r--r--\"".to_owned(),
         found: format!("{value:?}"),
-        remedy: "a mode is not a quantity: write the bits, not a number. Four digits with \
-                 the leading zero is the clearest form"
-            .to_owned(),
+        remedy: if relative {
+            "a relative mode needs a starting value, and here that would be whatever the \
+             source file happens to have -- write the bits you want"
+                .to_owned()
+        } else {
+            "a mode is not a quantity: write the bits. Nine symbolic characters, or three to \
+             four octal digits"
+                .to_owned()
+        },
     }
     .at())
 }
 
-fn validate_account_name(
-    path: &str,
-    value: &Spanned<String>,
-    field: &str,
-) -> Result<(), ConfigError> {
-    let name = &value.value;
-    let mut chars = name.chars();
+/// A login or group name, or a numeric id.
+///
+/// Numeric ids are passed through because there is nothing to check them
+/// against: an id is whatever the image says it is, and the configuration
+/// cannot know. A *name* can be cross-checked, and is — in
+/// [`crate::coherence`].
+fn validate_account(path: &str, value: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
+    let text = &value.value;
+
+    if !text.is_empty() && text.chars().all(|c| c.is_ascii_digit()) {
+        return Ok(());
+    }
+
+    let mut chars = text.chars();
     let ok = chars
         .next()
         .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
-        && name.len() <= 32
+        && text.len() <= 32
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'));
     if ok {
         return Ok(());
@@ -162,11 +235,11 @@ fn validate_account_name(
         path: path.to_owned(),
         location: at(value),
         field: field.to_owned(),
-        problem: "not a usable account name".to_owned(),
-        expected: "a login or group name".to_owned(),
-        found: format!("{name:?}"),
-        remedy: "give the name, not a numeric id: the id a name resolves to is decided when \
-                 the image is built, not when the file is written"
+        problem: "neither a name nor a numeric id".to_owned(),
+        expected: "a login or group name, or a numeric id".to_owned(),
+        found: format!("{text:?}"),
+        remedy: "a name is checked against the accounts this image creates; a numeric id is \
+                 passed through, because there is nothing to check it against"
             .to_owned(),
     }
     .at())

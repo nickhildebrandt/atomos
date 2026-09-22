@@ -19,7 +19,7 @@ mod system;
 mod users;
 
 pub use delivery::{Artefact, DEFAULT_OUTPUT, Target, artefacts};
-pub use files::{DEFAULT_MODE, FileCopy};
+pub use files::{FileCopy, parse_mode};
 pub use firewall::{Allow, Rule};
 pub use networks::{Network, Role};
 pub use ssh::{KeySource, Ssh, SshUser};

@@ -46,7 +46,7 @@ accident — which is how ports get left open.
 | `description` | string | For a human reader |
 | `system` | map | `hostname`, `timezone`, `keyboard`, `locale` |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
-| `files` | list | `from`, `to`, `mode` (default `"0644"`), `owner`, `group` (both default `root`) |
+| `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`) |
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` |
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` |
 | `networks` | list | `name`, `role` (`participant` or `provider`), `address` (`dhcp`, `pppoe`, or a CIDR) |
@@ -239,10 +239,29 @@ quiet kind — every one of these succeeds at build time and does nothing:
 | A file at `/etc/hostname` while `system.hostname` is set | Both write it; which survives depends on builder order |
 | A file under `/run`, `/tmp`, `/proc`, `/sys`, `/dev` | The kernel replaces the filesystem at boot |
 
-A setuid or setgid mode is refused outright. A binary that grants privilege is
-a way into the system, and a file copy is not where one should appear —
-nothing else in the file would mention it. Install it from a package, where the
-distribution has reviewed it.
+### The mode, and the one thing that is refused
+
+Write it octally (`"0644"`) or in the absolute symbolic form `ls` prints
+(`"rw-r--r--"`, `"rwsr-xr-x"`). Relative forms like `u+x` are an error: they
+need a starting value, and here that would be whatever the source file happens
+to have — a mode that means something different depending on a file nobody
+looked at.
+
+**There is no default mode.** A copy without one keeps what its source had,
+which is what a filesystem does anyway. The claim derived from it changes
+shape accordingly: with a mode, that the file has those bits; without one, that
+nothing altered the source's.
+
+The exception is the one that matters. A setuid or setgid bit is **never
+inherited silently**: copying a source that carries one without writing a mode
+is an error. An explicit `"rwsr-xr-x"` is permitted — it is visible in the file
+and reviewable. An inherited one reaches the image without appearing anywhere
+in the configuration, and that is the dangerous case, not the loud one.
+
+An owner or group **name** is checked against the accounts this image creates.
+A **numeric id** is passed through, because there is nothing in the
+configuration to check it against and inventing a check would mean inventing an
+answer.
 
 ## The firewall routes; it does not open ports
 

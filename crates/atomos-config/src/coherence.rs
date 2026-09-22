@@ -57,8 +57,8 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     files_do_not_overwrite_each_other(path, config)?;
     files_are_not_hidden_by_a_mount(path, config)?;
     files_do_not_fight_a_generated_file(path, config)?;
-    files_do_not_carry_setuid(path, config)?;
     files_land_somewhere_that_persists(path, config)?;
+    file_ownership_names_an_account_that_exists(path, config)?;
 
     firewall_rules_name_declared_networks(path, config)?;
     firewall_rules_have_two_ends(path, config)?;
@@ -845,50 +845,6 @@ fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64
     }
 }
 
-/// A setuid or setgid file dropped in by a copy. Valid, and a way to grant
-/// privilege that no other part of the file mentions.
-fn files_do_not_carry_setuid(path: &str, config: &Config) -> Result<(), ConfigError> {
-    // The first copy whose mode sets the setuid or setgid bit. Level one
-    // rejects a mode that is not octal, so selecting here rather than
-    // guarding inside a loop keeps that fact from becoming a branch nothing
-    // can reach.
-    let Some(file) = config
-        .files
-        .iter()
-        .find(|f| f.mode_bits().is_some_and(|bits| bits & 0o6000 != 0))
-    else {
-        return Ok(());
-    };
-
-    let declared = file.mode.as_ref().map_or(0, |m| m.defined.line());
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: format!(
-            "{} is copied in with mode {}, which grants privilege",
-            file.to.value,
-            file.mode_or_default()
-        ),
-        primary: Anchor {
-            location: Location {
-                line: declared,
-                column: 1,
-            },
-            field: "files.mode".to_owned(),
-            note: "the setuid or setgid bit is set".to_owned(),
-        },
-        related: vec![Anchor {
-            location: location(&file.to),
-            field: "files.to".to_owned(),
-            note: format!("copied from {}", file.from.value),
-        }],
-        remedy: "a setuid binary is a way into the system, and a file copy is not where one \
-                 should appear -- nothing else in this file mentions it. Install it from a \
-                 package, where the distribution has reviewed it"
-            .to_owned(),
-    }
-    .at())
-}
-
 /// A copy into a filesystem that is replaced at boot. The build writes it, the
 /// kernel mounts over it, and nothing reports the difference.
 fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(), ConfigError> {
@@ -1203,5 +1159,65 @@ fn a_network_booted_system_has_no_installer(
         .at());
     }
 
+    Ok(())
+}
+
+/// A copied file owned by a name no account creates. The copy would succeed
+/// and the file would end up owned by whatever the name resolved to, which on
+/// a system that does not have it is nobody.
+///
+/// A numeric id is passed through untouched: there is nothing in the
+/// configuration to check it against, and inventing a check would mean
+/// inventing an answer.
+fn file_ownership_names_an_account_that_exists(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    for file in &config.files {
+        for (declared, field, kind) in [
+            (file.owner.as_ref(), "files.owner", "owner"),
+            (file.group.as_ref(), "files.group", "group"),
+        ] {
+            let Some(name) = declared else { continue };
+            if name.value.chars().all(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            if name.value == "root" {
+                continue;
+            }
+            let exists = match kind {
+                "owner" => config.users.iter().any(|u| u.name.value == name.value),
+                _ => config
+                    .users
+                    .iter()
+                    .any(|u| u.groups.iter().any(|g| g.value == name.value)),
+            };
+            if exists {
+                continue;
+            }
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!(
+                    "{} is given to {:?}, which this image does not create",
+                    file.to.value, name.value
+                ),
+                primary: Anchor {
+                    location: location(name),
+                    field: field.to_owned(),
+                    note: format!("names {:?}", name.value),
+                },
+                related: vec![Anchor {
+                    location: location(&file.to),
+                    field: "files.to".to_owned(),
+                    note: "the file copied here".to_owned(),
+                }],
+                remedy: format!(
+                    "declare the {kind} under `users`, use a numeric id if it is created by a \
+                     package, or leave it out and the file stays root's"
+                ),
+            }
+            .at());
+        }
+    }
     Ok(())
 }

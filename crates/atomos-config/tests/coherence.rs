@@ -659,25 +659,6 @@ fn a_copy_fighting_a_defaulted_generated_file_is_still_rejected() {
 }
 
 #[test]
-fn a_setuid_file_copy_is_refused() {
-    for mode in ["4755", "2755", "6755"] {
-        let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nfiles:\n  - from: ./tool\n    to: /usr/local/bin/tool\n    mode: {mode:?}\n"
-        ));
-        assert!(
-            c.problem.contains("grants privilege"),
-            "for {mode}: {}",
-            c.problem
-        );
-        assert!(
-            c.remedy.contains("Install it from a package"),
-            "for {mode}: {}",
-            c.remedy
-        );
-    }
-}
-
-#[test]
 fn a_copy_into_a_filesystem_replaced_at_boot_is_rejected() {
     for to in ["/run/app.conf", "/tmp/seed", "/proc/x", "/sys/y", "/dev/z"] {
         let c = expect_contradiction(&format!(
@@ -961,5 +942,54 @@ fn an_installation_with_pools_and_a_live_medium_is_accepted() {
         output:
           - uki
           - live_installer
+    "});
+}
+
+#[test]
+fn an_explicit_setuid_mode_is_permitted() {
+    // Reversed deliberately. The danger is the *inherited* bit, which reaches
+    // the image without appearing anywhere in the configuration; an explicit
+    // one is visible and reviewable. The inherited case is caught by the
+    // input part of the check step, which can see the source file.
+    for mode in ["4755", "rwsr-xr-x"] {
+        accepts(&format!(
+            "schema: 2\nname: gw\nfiles:\n  - from: ./tool\n    to: /usr/local/bin/tool\n    mode: {mode:?}\n"
+        ));
+    }
+}
+
+#[test]
+fn a_file_owned_by_an_account_the_image_does_not_create_is_refused() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./app.conf
+            to: /etc/app.conf
+            owner: appuser
+    "});
+    assert_eq!(c.primary.field, "files.owner");
+    assert!(c.remedy.contains("numeric id"), "{}", c.remedy);
+}
+
+#[test]
+fn a_file_owned_by_a_declared_account_or_by_root_is_accepted() {
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: appuser
+            groups: [appgroup]
+        files:
+          - from: ./a
+            to: /etc/a
+            owner: appuser
+            group: appgroup
+          - from: ./b
+            to: /etc/b
+            owner: root
+          - from: ./c
+            to: /etc/c
+            owner: \"33\"
     "});
 }

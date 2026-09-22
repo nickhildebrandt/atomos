@@ -137,8 +137,20 @@ pub enum Check {
     FileMode {
         /// Absolute path inside the image.
         path: String,
-        /// Octal permission string, as written in the configuration.
-        mode: String,
+        /// Permission bits, normalised from whatever notation was written.
+        bits: u32,
+    },
+    /// The file's permission bits match the source it was copied from.
+    ///
+    /// Derived when no mode was declared, because the claim is then about
+    /// inheritance rather than about a value. Like
+    /// [`Check::FileMatchesSource`] it needs the build tree, and reports as
+    /// not run without it rather than as passed.
+    FileModeMatchesSource {
+        /// Absolute path inside the image.
+        path: String,
+        /// Source path, as written in the configuration.
+        source: String,
     },
     /// The file exists and is owned by this user.
     FileOwner {

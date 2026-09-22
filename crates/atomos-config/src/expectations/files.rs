@@ -43,6 +43,9 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
             },
         });
 
+        // With a mode declared the claim is a value; without one it is that
+        // nothing changed the source's. Both are checkable, and saying which
+        // is which is the difference between a default and a guess (§6a).
         out.push(Expectation {
             id: format!("files:mode{to}"),
             level: Level::Two,
@@ -50,9 +53,15 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
                 || Origin::defaulted("files.mode"),
                 |m| Origin::declared("files.mode", m.defined.line()),
             ),
-            check: Check::FileMode {
-                path: to.clone(),
-                mode: file.mode_or_default().to_owned(),
+            check: match file.declared_mode() {
+                Some(bits) => Check::FileMode {
+                    path: to.clone(),
+                    bits,
+                },
+                None => Check::FileModeMatchesSource {
+                    path: to.clone(),
+                    source: file.from.value.clone(),
+                },
             },
         });
 

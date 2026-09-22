@@ -556,23 +556,7 @@ fn an_unquoted_mode_keeps_its_leading_zero() {
     // changes, every mode in every configuration changes meaning silently.
     let source = with_preamble("files:\n  - from: ./motd\n    to: /etc/motd\n    mode: 0644\n");
     let config = parse("test.yaml", &source).expect("should parse");
-    assert_eq!(config.files[0].mode_or_default(), "0644");
-    assert_eq!(config.files[0].mode_bits(), Some(0o644));
-}
-
-#[test]
-fn modes_that_are_not_octal_are_rejected() {
-    for bad in ["0888", "rwxr-xr-x", "64", "06440", ""] {
-        let invalid = expect_invalid(&format!(
-            "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {bad:?}\n"
-        ));
-        assert_eq!(invalid.field, "files.mode", "for {bad:?}");
-        assert!(
-            invalid.remedy.contains("not a quantity"),
-            "{}",
-            invalid.remedy
-        );
-    }
+    assert_eq!(config.files[0].declared_mode(), Some(0o644));
 }
 
 #[test]
@@ -593,10 +577,19 @@ fn a_relative_destination_is_rejected() {
 }
 
 #[test]
-fn a_numeric_owner_is_rejected_in_favour_of_a_name() {
-    let invalid = expect_invalid("files:\n  - from: ./m\n    to: /etc/motd\n    owner: \"0\"\n");
+fn a_numeric_owner_is_passed_through() {
+    // There is nothing in the configuration to check an id against, and
+    // inventing a check would mean inventing an answer.
+    let source = with_preamble("files:\n  - from: ./m\n    to: /etc/motd\n    owner: \"0\"\n");
+    let config = parse("test.yaml", &source).expect("should parse");
+    assert_eq!(config.files[0].owner_or_default(), "0");
+}
+
+#[test]
+fn an_owner_that_is_neither_a_name_nor_an_id_is_rejected() {
+    let invalid =
+        expect_invalid("files:\n  - from: ./m\n    to: /etc/motd\n    owner: \"Root User\"\n");
     assert_eq!(invalid.field, "files.owner");
-    assert!(invalid.remedy.contains("numeric id"), "{}", invalid.remedy);
 }
 
 #[test]
@@ -606,4 +599,79 @@ fn an_empty_source_path_is_rejected_as_such() {
     let invalid = expect_invalid("files:\n  - from: \"\"\n    to: /etc/motd\n");
     assert_eq!(invalid.field, "files.from");
     assert_eq!(invalid.problem, "no source path");
+}
+
+#[test]
+fn modes_that_are_neither_octal_nor_symbolic_are_rejected() {
+    // One bad character in each of the three positions of a triple, because
+    // read, write and execute are parsed separately and a typo in any of them
+    // has to be caught rather than read as something else.
+    for bad in [
+        "0888",
+        "64",
+        "06440",
+        "",
+        "rw-r--r",
+        "qw-r--r--",
+        "rq-r--r--",
+        "rwqr--r--",
+    ] {
+        let invalid = expect_invalid(&format!(
+            "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {bad:?}\n"
+        ));
+        assert_eq!(invalid.field, "files.mode", "for {bad:?}");
+        assert_eq!(invalid.problem, "not a mode", "for {bad:?}");
+    }
+}
+
+#[test]
+fn a_relative_mode_is_rejected_as_relative() {
+    // It needs a starting value, and here that would be whatever the source
+    // happens to have -- so the message says that rather than "not a mode".
+    for bad in ["u+x", "go-w", "a=r"] {
+        let invalid = expect_invalid(&format!(
+            "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {bad:?}\n"
+        ));
+        assert_eq!(invalid.problem, "a relative mode", "for {bad:?}");
+        assert!(
+            invalid.remedy.contains("starting value"),
+            "{}",
+            invalid.remedy
+        );
+    }
+}
+
+#[test]
+fn symbolic_modes_are_read_the_way_ls_writes_them() {
+    for (symbolic, bits) in [
+        ("rw-r--r--", 0o644),
+        ("rwxr-xr-x", 0o755),
+        ("rwsr-xr-x", 0o4755),
+        ("rwxr-sr-x", 0o2755),
+        ("rwxrwxrwt", 0o1777),
+        ("rwSr--r--", 0o4644),
+        ("---------", 0o000),
+    ] {
+        let source = with_preamble(&format!(
+            "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {symbolic:?}\n"
+        ));
+        let config =
+            parse("test.yaml", &source).unwrap_or_else(|e| panic!("{symbolic} should parse: {e}"));
+        assert_eq!(
+            config.files[0].declared_mode(),
+            Some(bits),
+            "for {symbolic}"
+        );
+    }
+}
+
+#[test]
+fn an_absent_mode_stays_absent_rather_than_defaulting() {
+    let source = with_preamble("files:\n  - from: ./m\n    to: /etc/motd\n");
+    let config = parse("test.yaml", &source).expect("should parse");
+    assert_eq!(
+        config.files[0].declared_mode(),
+        None,
+        "there is no default mode; the source's is kept"
+    );
 }

@@ -699,6 +699,9 @@ fn declared_file_metadata_carries_its_own_line() {
     let source = indoc! {"
         schema: 2
         name: gw
+        users:
+          - name: nick
+            groups: [staff]
         files:
           - from: ./f
             to: /etc/thing
@@ -708,9 +711,9 @@ fn declared_file_metadata_carries_its_own_line() {
     "};
     let expectations = derive(&config(source));
     for (id, field, line) in [
-        ("files:mode/etc/thing", "files.mode", 6),
-        ("files:owner/etc/thing", "files.owner", 7),
-        ("files:group/etc/thing", "files.group", 8),
+        ("files:mode/etc/thing", "files.mode", 9),
+        ("files:owner/etc/thing", "files.owner", 10),
+        ("files:group/etc/thing", "files.group", 11),
     ] {
         let claim = expectations
             .iter()
