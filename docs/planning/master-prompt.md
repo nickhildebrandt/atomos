@@ -832,15 +832,40 @@ A network has exactly one role, and the role determines everything else:
 Networks carry logical names — `private`, `external`, `guest`. Never `eth0`. The
 user describes networks; which socket that is, the installer decides.
 
+### What a network may be
+
+atomos covers the whole span: a point-of-sale terminal, a mobile laptop, a
+large central server. Depending on the configuration it is a **consumer** of
+somebody else's internet connection or the **provider** of its own networks.
+
+- **A network can always be a VLAN**, and ideally is one as a matter of course,
+  so that a switch can simply be plugged in. Several networks over one physical
+  interface is then the ordinary case rather than a special one. The check step
+  rejects duplicate VLAN ids.
+- **Addressing is per network**: static, or by DHCP. For a network atomos
+  provides, it runs the DHCP server and the DNS resolution itself, with that
+  network's domain.
+- **A client may sit in several networks** — a development machine, say. That
+  flexibility is kept.
+- **The role decides what is permissible at all.** A pure consumer has no
+  forwarding, no DHCP server, and a practically empty network-to-network
+  matrix. The check step's job is to stop such a machine becoming a router by
+  accident.
+
 ### Technical substrate
 
-- The backend is NetworkManager.
+- The backend is **NetworkManager**, for everything: interfaces, addresses,
+  VLANs and WLAN connections — the last of which a mobile laptop image needs.
+  No `/etc/network/interfaces`, no ifconfig-style handling, no hand-written
+  interface files. The DHCP server and DNS stay separate services.
 - Representable underneath: link aggregation (LACP), VLAN, PPPoE.
 - The assignment of real interfaces to logical networks happens in the installer
   and lands in the settings YAML.
 - IPv4 only. IPv6 is completely disabled as a stack — in the kernel, in
   NetworkManager, in every service. No half-disabled state in which something
   still listens on `::1`.
+- Start ordering is not a topic of its own: systemd handles it, and services
+  wait on a network target.
 
 ### NTP
 
@@ -871,11 +896,47 @@ rewrite them.
 nftables only. No iptables, no compatibility layer, no `iptables-nft` wrapper.
 One way.
 
+### Defaults
+
+Inbound denied. Outbound allowed. Inbound replies to previously outbound
+packets allowed — which nftables needs stated explicitly, unlike systems that
+do it for you. ICMP from outside, no. TCP and UDP are fine; everything else is
+forbidden in principle. Between networks, nothing is allowed either.
+
 ### Rules per network pair
 
 The YAML describes who may go where — as a relation between two named networks.
 From that the module derives the router mode, the forwarding rules and the
 address translation. The user writes no chains.
+
+We do not model the whole of nftables, but this has to be extensively
+configurable: which network may reach which, individual permitted clients,
+security groups holding clients by IP and where applicable MAC address, and
+access control lists.
+
+### Precedence between the layers
+
+**Network-to-network is the upper bound.** ACLs and security groups can only
+narrow further within a path that is already permitted — never widen it.
+
+That is what keeps "default deny" readable: nobody has to hold two rule sets in
+their head and work out which wins. If the pair is closed, nothing below it can
+open it.
+
+**MAC addresses only work inside one layer 2 segment.** A security group that
+writes MAC rules across a network boundary is an error, not a rule that
+silently enforces nothing.
+
+**Rate limits apply at every level** — per rule, per security group, per
+client. Where several apply, each counts independently and the strictest bites
+first. They are not summed.
+
+### Rules never name an address
+
+A rule refers to the internet interface symbolically, never to a concrete
+public IP, so an address change leaves no window in which the rules are stale.
+And because NetworkManager owns the interfaces, rules bind to stable
+connection names rather than to device names like `eth0`.
 
 ### Port declaration by modules
 
@@ -935,18 +996,62 @@ reachable from outside at all.
 This is one of the most important simplifications of the schema: one field
 describes reachability, and there is no second way to accidentally open a port.
 
-### The domain module
+### One domain per instance
 
-One module covers both: dynamic DNS and ACME through Caddy.
+There is **exactly one domain per atomos instance**. It applies to every
+interface and to DNS, it is the name of the instance itself, and it is
+reachable from every network. Public and internal are the same name — either a
+local FQDN or a public domain when the machine is publicly reachable.
 
-The type of challenge is a separate setting, independent of reachability. This
-is deliberately decoupled, because the most important normal case arises from it:
+Every subnet may carry its own subdomain. Those are **written out explicitly**
+and never derived from the network name: a name that appears in DNS should
+appear in the file.
 
-> A public domain with a valid certificate, without any port being open to the
-> outside — via DNS challenge.
+### The public address
 
-If nothing is open to the outside, the DNS challenge is the rule, not the
-exception.
+It comes from the PPPoE interface, or from an interface marked as the public
+one. Two arrangements:
+
+| Situation | Where the address comes from | How a change is noticed |
+| --- | --- | --- |
+| atomos is the router | directly, over PPPoE or the interface | immediately; it adapts by itself |
+| atomos is behind somebody else's NAT | an external service | a periodic check, interval configurable |
+
+The tool that determines and updates it is **written in Rust here**, although
+finished dynamic DNS clients exist. Not out of preference: a third-party client
+would be an external command at runtime, which §3 forbids.
+
+When the external service is unreachable: keep the last known address and say
+so loudly. Guessing a new one would be worse than being out of date.
+
+### ACME: the HTTP challenge, and nothing else
+
+**The DNS challenge is dropped entirely** — not implemented, not configurable,
+not documented.
+
+*(This reverses what this section said before, which recommended the DNS
+challenge as the normal case. The reversal is deliberate; see
+[the contradiction sweep](contradictions-2026-09-22.md), C-1.)*
+
+Certificates go through the HTTP challenge, which needs a reachable port — and
+that is then stated explicitly in the configuration rather than arranged
+invisibly. Where 443 is open for the reverse proxy anyway, **TLS-ALPN-01** is
+better, because it needs no additional port at all.
+
+**ACME is not rebuilt.** Caddy is already the reverse proxy; atomos configures
+it, and Caddy does certificate management and renewal. So: no DNS provider
+APIs, no delegated zone, no `_acme-challenge` CNAME, no ACME client of ours.
+
+On the port: Caddy cannot open an nftables rule for itself for the duration of
+a challenge, so port 80 stays open. That is acceptable because Caddy serves
+only `/.well-known/acme-challenge` there and redirects everything else to
+HTTPS — the exposed surface is the challenge path. Narrowing the opening to the
+validation window is welcome if it can be done cleanly, and is not a condition.
+
+The consequence has to be stated rather than discovered: **a publicly trusted
+certificate now always costs an open port.** So a configuration that asks for
+one while exposing services *exclusively over WireGuard* is a contradiction —
+no challenge can reach it — and the check step reports it as one.
 
 ### Internal CA
 
@@ -1315,6 +1420,35 @@ without rebuilding.
 
 ## 20. Vault, secrets, access
 
+### Two vaults, and the reason there are two
+
+| | Build-time vault | Runtime vault |
+| --- | --- | --- |
+| Holds | secrets fixed at build time | everything that arises while running |
+| Lives | at the build | its own partition or subvolume, outside the image |
+| Edited through | the command-line tool | a Unix socket, never TCP |
+
+The runtime vault depends cryptographically on the build-time one, but has **its
+own master key**, which the build-time vault merely wraps. An image upgrade
+rewrites only that wrapper; the content is untouched.
+
+Without the wrapping, the runtime vault would after every build be bound to
+something that no longer exists. With it, an upgrade replaces the immutable
+image and nothing else — no copying, no migration, and no moment where keys
+travel across the build machine.
+
+Three rules follow, and none of them is a preference:
+
+- **The same entry name in both vaults is an error.** No silent precedence: a
+  reader cannot be expected to know which one a reference meant.
+- **The YAML holds references, never secrets.** Including WLAN passwords. The
+  check step detects a clear-text secret and stops rather than letting it into
+  the image.
+- **The entry names are stored unencrypted, beside the encrypted content.** The
+  check step has to establish that a referenced entry exists without anybody
+  typing the device password during a build. Names reveal nothing and are
+  enough for that.
+
 ### The vault has a secret of its own
 
 Separate from the root password and separate from the application administrator
@@ -1658,6 +1792,84 @@ Conditions on any such reuse, none of them negotiable:
 Report the outcome either way. "We looked and there is nothing to gain here" is
 an acceptable result; not looking is not.
 
+## 26. WireGuard and what is reachable from outside
+
+**Making something reachable from outside is always explicit.** Internal is the
+default, and nothing is opened outward as a side effect of anything else.
+
+Exposure is one global setting with two variants:
+
+| | |
+| --- | --- |
+| **Services only over WireGuard** | The VPN is then the single point open to the outside. **This is the recommendation**, and the documentation says so |
+| **WireGuard plus named services** | Each additional service is enabled individually and by name |
+
+Both must be sayable simply. This must not become a set of rules that has to be
+combined correctly by hand — a configuration where exposure is an emergent
+property of four separate settings is one where nobody can tell what is open.
+
+### The WireGuard network
+
+Either a network of its own, declared like any other, or **joined into an
+existing one**. Joining means the clients are bridged in and that network's
+access limits apply to them: everything internally reachable there is reachable
+over the VPN, and nothing else. As a separate network it needs explicit entries
+in the network-to-network matrix like anything else.
+
+Several users and several endpoints are possible. **One WireGuard access per
+network**, not more.
+
+### Keys
+
+atomos can generate them or take ones supplied. For WireGuard there are two
+routes: generated at build time and stored, or managed entirely client-side
+with atomos creating them only in the image.
+
+The rule is stated **by whose key it is**, because stating it by protocol
+produces a contradiction:
+
+| Key | Where the private half lives |
+| --- | --- |
+| WireGuard **server** key | The vault. It must survive a reboot, and the server fetches it from there on first start rather than generating one |
+| SSH **host** key | Generated at first boot on the machine. Nowhere else |
+| A key belonging to a **person** — an SSH user key, a WireGuard peer key | Handed over once. Never the image, never the machine's vault |
+
+For peers, the public key is all atomos needs.
+
+## 27. Kernel hardening
+
+Tied to the role: **`ip_forward` only when atomos is a router.** Always on:
+`tcp_syncookies`, `rp_filter` and `arp_filter`, each for `default` and `all`.
+
+Also, because they cost nothing:
+
+- ICMP redirects neither accepted nor sent
+- source routing off
+- martian packets logged
+- ASLR
+- kernel pointers and `dmesg` restricted
+- **module loading locked after boot** — an image with fixed content has
+  nothing left to load
+
+Further hardening is welcome as long as it does not meaningfully constrain
+operation or performance.
+
+One trap worth writing down: **`rp_filter` in strict mode breaks asymmetric
+routing**, and asymmetric routing is exactly what WireGuard alongside an
+ordinary network produces. WireGuard interfaces therefore get the loose mode.
+
+## 28. The socket interface
+
+atomos exposes a **local Unix socket** — not TCP — guarded by file permissions
+and a named group. Through it, existing WireGuard profiles, networks and access
+can be read and written while the system runs.
+
+Write access is the point. Without it, "add a peer" would mean rebuilding the
+image, which for a VPN is not a workflow anybody would accept.
+
+A management interface will later speak to this socket. That interface is
+**explicitly not part of atomos**.
+
 ---
 
 # Part IV — decision register
@@ -1739,9 +1951,10 @@ section is given alongside.
 
 | ID | Topic | Decision |
 | --- | --- | --- |
+| D-32a | ACME challenge | **Reversed 2026-09-22.** The DNS challenge is dropped entirely; HTTP, or TLS-ALPN-01 where 443 is already open. Caddy does the certificate management (section 13) |
 | D-33 | Secure Boot | First release. Shim with a Microsoft signature; `atomos install` sets the entries for the concrete machine |
 | D-34 | dm-verity | First release |
-| D-35 | TPM | First release. Sealing of the vault secret and the storage key |
+| D-35 | TPM | **Contested.** The follow-up says the vault is unlocked by a device password and there is no other way, which would remove unattended boot — `Q-014` |
 | D-36 | Vault keys in memory | Raise the Argon2 parameters, use `zeroize` and `secrecy` (section 20) |
 | D-37 | /dev/net/tun 0666 | A group-based solution instead of a world-based one |
 | D-38 | DynDNS password | Through the vault, never in plain text in the YAML |
@@ -1763,7 +1976,7 @@ section is given alongside.
 | --- | --- | --- |
 | D-45 | Does it stay YAML | Yes. Alternatives examined and rejected (section 8) |
 | D-46 | Schema v1 → v2 | A hard cut to `schema: 2`, redesigned. A readable error for v1 files |
-| D-47 | apps / domains / dyndns | Fall away. `domains` returns as a standalone domain module (section 13) |
+| D-47 | apps / domains / dyndns | Fall away. `domains` returns as **exactly one domain per instance**, with explicit per-subnet subdomains (section 13) |
 | D-48 | Secrets at build time | Through the vault. A secret never belongs in the YAML |
 
 ## Project and process
