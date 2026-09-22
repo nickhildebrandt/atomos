@@ -66,3 +66,10 @@ storage:
           mount: /var/lib/postgresql
         - name: srv
           mount: /srv
+
+# Last in the file, because it is the last thing worth knowing: first what the
+# system is, then what to build from it.
+target: installation
+
+output:
+  - uki

@@ -638,3 +638,85 @@ fn infrastructure_services_are_claimed_unreachable_from_every_other_network() {
         assert_eq!(*p, port);
     }
 }
+
+// --- delivery ----------------------------------------------------------
+
+#[test]
+fn first_boot_is_claimed_to_run_once_or_every_time() {
+    // An installation that re-ran first-boot work on every boot would
+    // regenerate the machine id and the SSH host keys each time, which looks
+    // like a network fault rather than a configuration one.
+    let installed = derive(&config("schema: 2\nname: gw\ntarget: installation\n"));
+    let claim = installed
+        .iter()
+        .find(|e| e.id == "target:first_boot_runs_once")
+        .expect("the first-boot claim");
+    assert!(matches!(claim.check, Check::CommandOutputContains { .. }));
+
+    let netbooted = derive(&config("schema: 2\nname: gw\ntarget: network_boot\n"));
+    let claim = netbooted
+        .iter()
+        .find(|e| e.id == "target:first_boot_runs_once")
+        .expect("the first-boot claim");
+    assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
+}
+
+#[test]
+fn the_default_output_is_claimed_as_a_default() {
+    let expectations = derive(&config("schema: 2\nname: gw\n"));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "output:built/uki")
+        .expect("the uki claim");
+    assert_eq!(claim.origin.line, None, "nothing was written");
+    assert!(matches!(claim.check, Check::ArtefactExists { .. }));
+
+    assert!(
+        !expectations
+            .iter()
+            .any(|e| e.id == "output:built/live_installer"),
+        "a claim must follow from a declaration"
+    );
+}
+
+#[test]
+fn a_declared_output_carries_its_line() {
+    let expectations = derive(&config(
+        "schema: 2\nname: gw\noutput:\n  - live_installer\n",
+    ));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "output:built/live_installer")
+        .expect("the live installer claim");
+    assert_eq!(claim.origin.line, Some(4));
+}
+
+#[test]
+fn declared_file_metadata_carries_its_own_line() {
+    // Each of mode, owner and group points at the line it was written on
+    // rather than at the copy as a whole, so a wrong group sends the reader
+    // to the group.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./f
+            to: /etc/thing
+            mode: \"0600\"
+            owner: nick
+            group: staff
+    "};
+    let expectations = derive(&config(source));
+    for (id, field, line) in [
+        ("files:mode/etc/thing", "files.mode", 6),
+        ("files:owner/etc/thing", "files.owner", 7),
+        ("files:group/etc/thing", "files.group", 8),
+    ] {
+        let claim = expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("no claim {id}"));
+        assert_eq!(claim.origin.field, field);
+        assert_eq!(claim.origin.line, Some(line), "for {id}");
+    }
+}

@@ -14,6 +14,7 @@
 //! **Negative expectations are derived as systematically as positive ones.** A
 //! rule tested only from the side that should succeed is not tested.
 
+mod delivery;
 mod files;
 mod firewall;
 mod networks;
@@ -187,6 +188,15 @@ pub enum Check {
         /// The destination network.
         to: String,
     },
+    /// The build produced this artefact.
+    ///
+    /// Checked offline against what the build wrote, not inside the image:
+    /// the running system cannot see which files came out of the build that
+    /// made it.
+    ArtefactExists {
+        /// The artefact name, as the configuration spells it.
+        kind: String,
+    },
     /// No file under this directory matches the shape of private key material.
     NoPrivateKeyMaterial {
         /// Absolute path inside the image to search.
@@ -233,6 +243,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(firewall::derive(config));
     out.extend(ssh::derive(config));
     out.extend(storage::derive(config.storage.as_ref()));
+    out.extend(delivery::derive(config));
     out
 }
 

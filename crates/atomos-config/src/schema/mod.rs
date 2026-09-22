@@ -8,6 +8,7 @@
 //! Every type here rejects unknown fields. A misspelled key is a mistake the
 //! reader wants to hear about immediately, not a setting silently ignored.
 
+mod delivery;
 mod files;
 pub(crate) mod firewall;
 pub(crate) mod networks;
@@ -17,6 +18,7 @@ pub(crate) mod storage;
 mod system;
 mod users;
 
+pub use delivery::{Artefact, DEFAULT_OUTPUT, Target, artefacts};
 pub use files::{DEFAULT_MODE, FileCopy};
 pub use firewall::{Allow, Rule};
 pub use networks::{Network, Role};
@@ -79,6 +81,26 @@ pub struct Config {
     /// Pools and the subvolumes mounted from them.
     #[serde(default)]
     pub storage: Option<Storage>,
+
+    /// How this system reaches the machine it runs on. Defaults to an
+    /// installation.
+    #[serde(default)]
+    pub target: Option<Spanned<Target>>,
+
+    /// What a build run produces. Defaults to the UKI alone, and sits last in
+    /// the file because it is the last thing worth knowing.
+    #[serde(default)]
+    pub output: Vec<Spanned<Artefact>>,
+}
+
+impl Config {
+    /// The target this system is built for, declared or defaulted.
+    #[must_use]
+    pub fn target_or_default(&self) -> Target {
+        self.target
+            .as_ref()
+            .map_or(Target::Installation, |t| t.value)
+    }
 }
 
 impl Config {

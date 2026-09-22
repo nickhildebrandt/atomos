@@ -598,3 +598,12 @@ fn a_numeric_owner_is_rejected_in_favour_of_a_name() {
     assert_eq!(invalid.field, "files.owner");
     assert!(invalid.remedy.contains("numeric id"), "{}", invalid.remedy);
 }
+
+#[test]
+fn an_empty_source_path_is_rejected_as_such() {
+    // Distinguished from a `..` escape, because they are different mistakes
+    // and the message says which one was made.
+    let invalid = expect_invalid("files:\n  - from: \"\"\n    to: /etc/motd\n");
+    assert_eq!(invalid.field, "files.from");
+    assert_eq!(invalid.problem, "no source path");
+}

@@ -22,8 +22,8 @@ use std::collections::BTreeMap;
 
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
 use crate::schema::{
-    Allow, Config, KeySource, Network, Pool, Role, Subvolume, networks::parse_cidr,
-    storage::SYSTEM_PATHS,
+    Allow, Artefact, Config, KeySource, Network, Pool, Role, Subvolume, Target,
+    networks::parse_cidr, storage::SYSTEM_PATHS,
 };
 
 /// Check the configuration as a whole.
@@ -64,6 +64,9 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     firewall_rules_have_two_ends(path, config)?;
     firewall_pairs_are_stated_once(path, config)?;
     routing_does_not_expose_our_own_networks(path, config)?;
+
+    artefacts_are_asked_for_once(path, config)?;
+    a_network_booted_system_has_no_installer(path, config)?;
     Ok(())
 }
 
@@ -1106,4 +1109,99 @@ fn role_name(role: Role) -> &'static str {
         Role::Participant => "participant",
         Role::Provider => "provider",
     }
+}
+
+// --- delivery ----------------------------------------------------------
+
+/// The same artefact twice. Harmless to build and a sign the reader and the
+/// writer disagree about what the list means.
+fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
+    for artefact in &config.output {
+        let name = artefact.value.as_str();
+        if let Some(there) = seen.get(name) {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!("{name} is asked for twice"),
+                primary: Anchor {
+                    location: location(artefact),
+                    field: "output".to_owned(),
+                    note: name.to_owned(),
+                },
+                related: vec![Anchor {
+                    location: *there,
+                    field: "output".to_owned(),
+                    note: "already listed here".to_owned(),
+                }],
+                remedy: "the list says what to build, not how many times".to_owned(),
+            }
+            .at());
+        }
+        seen.insert(name, location(artefact));
+    }
+    Ok(())
+}
+
+/// A system that boots over the network has no installer, and the installer is
+/// what assigns disks to pools and what a live medium exists to run. Asking
+/// for either alongside `network_boot` describes two different machines.
+fn a_network_booted_system_has_no_installer(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    let Some(target) = &config.target else {
+        return Ok(());
+    };
+    if target.value != Target::NetworkBoot {
+        return Ok(());
+    }
+
+    if let Some(live) = config
+        .output
+        .iter()
+        .find(|a| a.value == Artefact::LiveInstaller)
+    {
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: "a network-booted system is asked to ship an installer".to_owned(),
+            primary: Anchor {
+                location: location(live),
+                field: "output".to_owned(),
+                note: "live_installer: a medium whose purpose is to install to a disk".to_owned(),
+            },
+            related: vec![Anchor {
+                location: location(target),
+                field: "target".to_owned(),
+                note: "network_boot: this system is never installed".to_owned(),
+            }],
+            remedy: "pick one. A network-booted system has no installation step for the live \
+                     medium to perform"
+                .to_owned(),
+        }
+        .at());
+    }
+
+    if let Some(pool) = config.storage.iter().flat_map(|s| &s.pools).next() {
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: "a network-booted system declares storage pools".to_owned(),
+            primary: Anchor {
+                location: location(&pool.name),
+                field: "storage.pools.name".to_owned(),
+                note: format!("pool {:?} needs disks assigned to it", pool.name.value),
+            },
+            related: vec![Anchor {
+                location: location(target),
+                field: "target".to_owned(),
+                note: "network_boot: there is no installer to assign them".to_owned(),
+            }],
+            remedy: "disks are bound to pools by the installer and recorded in the settings \
+                     file on disk. A machine that boots over the network never runs that \
+                     step, so the pools would stay unassigned"
+                .to_owned(),
+        }
+        .at());
+    }
+
+    Ok(())
 }

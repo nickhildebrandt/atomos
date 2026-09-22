@@ -57,8 +57,8 @@ accident — which is how ports get left open.
 | `containers` | list | `name`, `image`, `pod`, `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `tests` | list | User-declared test modules, per step or global |
-| `target` | `installation` \| `network_boot` | Decides first-boot behaviour |
-| `output` | list | `uki`, `live_installer`, or both. Last in the file |
+| `target` | `installation` \| `network_boot` | Decides first-boot behaviour. Defaults to `installation` |
+| `output` | list | `uki`, `live_installer`, or both. Defaults to `uki`. Last in the file |
 
 Every block is optional except `schema` and `name`. A file with only those two
 builds a minimal, hardened Debian system that boots to a console.
@@ -259,6 +259,17 @@ unable to say it.
 Everything not written is denied, and that is checked rather than asserted:
 three networks produce six ordered pairs, and every pair no rule mentions
 becomes a claim that traffic does not pass.
+
+## Target decides what the first boot remembers
+
+`installation` and `network_boot` differ in one thing that matters: whether
+there is anywhere to record that first-boot work already happened. An
+installation remembers it with a marker on disk. A network-booted machine has
+no disk to remember with, so the work runs every time — which is correct, and
+is why the two cannot be confused.
+
+It follows that a network-booted system cannot declare storage pools or ship a
+live installer. Both need the installer to run, and it never does.
 
 ## Where your own assertions fit
 
