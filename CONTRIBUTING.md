@@ -243,6 +243,32 @@ outside `#[cfg(test)]`. The `contract` stage fails when `anyhow` appears in any
 crate other than `atomos-cli`. Validation tests assert on the rendered message,
 including line and column, so a lost span breaks the build.
 
+## §6a No silent behaviour
+
+**When in doubt, fail.** Never guess, and never slip in a default where the
+intent is unclear — make the user say what they mean.
+
+The distinction that matters is between a default and a guess:
+
+| | |
+| --- | --- |
+| **A default** | The answer almost everyone wants, stated in the documentation, and visible in the error when it turns out to be wrong. `timezone` defaults to UTC |
+| **A guess** | Picking one of several plausible readings because picking is easier than asking. There is no such thing as a safe one |
+
+A guess is worse than a failure in exactly the way that matters here: the
+failure happens now, at the line the user wrote, and the guess happens later,
+somewhere else, as behaviour nobody asked for. That is the whole reason level
+two of the check step exists (§7).
+
+This has teeth beyond configuration. A check that cannot run reports a skip and
+is counted (§10). A module that cannot do what it was asked fails the build
+rather than doing something close. A value that arrives in a form nobody
+anticipated is an error, not a best effort.
+
+**Enforcement:** partly the `contract` stage, which fails a skip under
+`--strict`; mostly review, and mostly the habit of asking, of any new branch,
+what it does when the input is surprising.
+
 ## §7 Tests
 
 **No module without tests. No merge without a green pipeline. No exceptions.**
@@ -277,6 +303,34 @@ is documented in the module's own `Tests()` source with the reason.
 - **Multi-boot tests** are in the harness from the beginning, not retrofitted.
   First boot running exactly once, data surviving a restart, an update swapping
   the UKI without losing the settings YAML, rollback triggering.
+### A fully testable build, and the simulators that make it one
+
+**Complete tests at every level are the single most important thing this
+project has.** An operating system build that cannot be tested end to end is a
+build nobody can change with confidence, and everything else here is downstream
+of that.
+
+Tests run in QEMU, with the image actually started and everything around it
+simulated. Unprivileged where that can be arranged — network namespaces are
+enough for much of it, and an unprivileged harness is one more thing a
+contributor does not have to be trusted with.
+
+The things outside the image are simulated by **our own software, written in
+Rust**: PPPoE, a DNS provider, ACME, external DHCP, and the traffic that
+exercises the firewall. Simulators are test code, never shipped, and §3's rule
+about external commands does not reach them.
+
+Two rules govern them, and the second is the one that gets forgotten:
+
+- **A simulator must behave like the original.** Simple is good; convenient is
+  not. The moment it diverges, the test stops being about the system.
+- **A simulator must model the ugly cases**, because that is what it is for.
+  ACME with rate limits and nonce errors. DHCP with lease expiry. PPPoE with
+  the connection dropping and a different address coming back. A simulator that
+  behaves more nicely than the original produces green tests and false
+  confidence, which is worse than no test at all — a missing test is a known
+  gap, and a lying one is not.
+
 - **Fuzzing** at every parser boundary, with a committed corpus that grows over
   time. The tools are **`afl.rs`** for coverage-guided fuzzing and
   **`proptest`** (with `arbitrary` for structured input) for fast bounded
@@ -372,8 +426,16 @@ reachable from another. It is part of the product, not an appendix.
 - Every module has its own human-readable page: what it does, which fields it
   accepts, what it requires, which ports it declares, which tests it brings,
   which pitfalls exist, and a complete example.
+- **Very many examples**, and they are real. Every YAML block in a module page
+  is extracted by the test suite and put through the check step. An example
+  that goes stale fails the build, which is the only way documentation stays
+  true — prose about a field drifts silently, and an example that no longer
+  parses cannot.
+- **Every module parameter appears in the documentation and has at least one
+  example.** Being mentioned in a table is not the same as being shown.
 - **CI enforces this.** A module without a documentation page breaks the build.
-  A schema field not mentioned in the documentation breaks the build.
+  A schema field not mentioned in the documentation breaks the build. An
+  example that no longer validates breaks the build.
 - Full API documentation as well: every public item carries a doc comment.
   `#![warn(missing_docs)]` is an error in CI.
 - **Dead links break the build** — internal links, anchors, and referenced file
@@ -397,6 +459,13 @@ as authors, a checkable format is the only way to keep the history legible.
   exception.**
 - **Every commit leaves the pipeline green.** There is no fixing it up in the
   next commit; a red commit in the history is a commit nobody can bisect past.
+  "Green" here means the **commit tier** of §10 — the merge tier is what §7
+  means by no merge without a green pipeline.
+- **One branch, for now.** Feature branches and merges into a main branch start
+  once the project is stable and the requirements are implemented. Until then
+  the work is linear, because a branch per feature before the shape has settled
+  buys isolation from nothing and costs the ability to read the history as a
+  single argument.
 - The repository starts empty. Nothing is imported from v1. v1 remains readable
   as a reference and is cited where a solution is carried over, but no file,
   no history, and no commit crosses over.
@@ -450,6 +519,24 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 The stages are `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`,
 `unit`, `integration`, `coverage`, `fuzz`, `qemu` — cheap and fast first, so a
 typo fails in seconds rather than after a QEMU boot.
+
+### Two tiers
+
+One list of stages, two tiers deciding which of them run:
+
+| Tier | When | Stages |
+| --- | --- | --- |
+| **commit** | every commit, and what `ci/run-all.sh` runs by default | everything that does not boot a machine |
+| **merge** | before anything reaches the main line | all of them, `qemu` and `fuzz` included |
+
+`ci/run-all.sh --tier merge` runs the second. The split exists because booting
+QEMU images for every commit is slow enough that it stops being run, and a
+check nobody runs is a check that does not exist. §11a ranks that friction
+second for a reason.
+
+The tier is **not** a way to postpone a failing stage. A commit-tier run that
+passes and a merge-tier run that does not is a broken commit; the merge tier is
+where that is caught, not where it is tolerated.
 
 There is no hosted CI configuration, and that is deliberate rather than
 pending: the pipeline needs QEMU with nested virtualisation, which hosted

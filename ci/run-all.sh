@@ -4,7 +4,8 @@
 # on — by whatever calls it there. CONTRIBUTING.md §10: a check that exists only
 # inside a CI provider is a check nobody runs before pushing.
 #
-#   ci/run-all.sh                 run every stage in order, stop at the first failure
+#   ci/run-all.sh                 the commit tier: every stage that does not boot a machine
+#   ci/run-all.sh --tier merge    every stage, qemu and fuzz included
 #   ci/run-all.sh --strict        as above, but a skipped stage is a failure
 #   ci/run-all.sh lint docs       run those stages only
 #   ci/run-all.sh commit <file>   check one commit message file (used by the hook)
@@ -34,6 +35,12 @@ cd "$REPO_ROOT"
 # Stages in execution order: cheap and fast first, so a typo fails in seconds
 # rather than after a QEMU boot.
 STAGES=(commit contract format lint unsafe deps docs unit integration coverage fuzz qemu)
+
+# The stages that boot a machine or run for minutes. They belong to the merge
+# tier: running them for every commit is slow enough that they stop being run,
+# and a check nobody runs is a check that does not exist (§10).
+MERGE_ONLY_STAGES=(fuzz qemu)
+TIER=commit
 
 # ---------------------------------------------------------------------------
 # Output. §6 applies to the pipeline too: a failure says where it happened,
@@ -70,6 +77,14 @@ note() { printf '        %s%s%s\n' "$DIM" "$*" "$OFF"; }
 action() { printf '        %s→ %s%s\n' "$DIM" "$*" "$OFF" >&2; }
 
 rel() { printf '%s' "${1#"$REPO_ROOT"/}"; }
+
+in_merge_tier() {
+    local stage="$1" entry
+    for entry in "${MERGE_ONLY_STAGES[@]}"; do
+        [ "$entry" = "$stage" ] && return 0
+    done
+    return 1
+}
 
 rust_sources() {
     find "$REPO_ROOT" -path "$REPO_ROOT/.git" -prune -o -path "$REPO_ROOT/target" -prune -o \
@@ -930,7 +945,8 @@ run_stage() {
 usage() {
     printf 'usage: ci/run-all.sh [--strict] [stage ...]\n\nstages, in execution order:\n'
     printf '  %s\n' "${STAGES[@]}"
-    printf '\n  --strict   a skipped stage is a failure (release builds, pipeline)\n'
+    printf '\n  --strict        a skipped stage is a failure (release builds, pipeline)\n'
+    printf '  --tier merge    also run the stages that boot a machine: %s\n' "${MERGE_ONLY_STAGES[*]}"
     printf '\nci/run-all.sh commit <file>   check a single commit message\n'
     printf '\nexit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n'
 }
@@ -952,6 +968,12 @@ summarise_and_exit() {
 while [ $# -gt 0 ]; do
     case "$1" in
         --strict) STRICT=1; shift ;;
+        --tier)
+            shift
+            case "${1:-}" in
+                commit|merge) TIER="$1"; shift ;;
+                *) printf 'unknown tier: %s (expected commit or merge)\n' "${1:-}" >&2; exit 3 ;;
+            esac ;;
         --list|-l|--help|-h) usage; exit 0 ;;
         --*) printf 'unknown option: %s\n\n' "$1" >&2; usage >&2; exit 3 ;;
         *) break ;;
@@ -963,6 +985,11 @@ if [ $# -eq 0 ]; then
     [ "$STRICT" -eq 1 ] && printf ' %s(strict)%s' "$DIM" "$OFF"
     printf '\n'
     for stage in "${STAGES[@]}"; do
+        if [ "$TIER" = "commit" ] && in_merge_tier "$stage"; then
+            printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"
+            note "merge tier only; run with --tier merge"
+            continue
+        fi
         run_stage "$stage" || {
             printf '\n%spipeline failed at stage: %s%s\n' "$RED" "$stage" "$OFF" >&2
             printf 'rerun just this stage with: ci/run-all.sh %s\n' "$stage" >&2
