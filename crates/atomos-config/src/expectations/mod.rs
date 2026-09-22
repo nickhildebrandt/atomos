@@ -17,6 +17,7 @@
 mod networks;
 mod packages;
 mod ssh;
+mod storage;
 mod system;
 mod users;
 
@@ -172,6 +173,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(users::derive(&config.users));
     out.extend(networks::derive(&config.networks));
     out.extend(ssh::derive(config));
+    out.extend(storage::derive(config.storage.as_ref()));
     out
 }
 

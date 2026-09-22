@@ -11,11 +11,13 @@
 pub(crate) mod networks;
 mod packages;
 mod ssh;
+pub(crate) mod storage;
 mod system;
 mod users;
 
 pub use networks::{Network, Role};
 pub use ssh::{KeySource, Ssh, SshUser};
+pub use storage::{Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
 pub use users::{DEFAULT_SHELL, User};
 
@@ -61,6 +63,10 @@ pub struct Config {
     /// Remote access. Absent means SSH is off.
     #[serde(default)]
     pub ssh: Option<Ssh>,
+
+    /// Pools and the subvolumes mounted from them.
+    #[serde(default)]
+    pub storage: Option<Storage>,
 }
 
 impl Config {
@@ -101,6 +107,9 @@ impl Config {
         packages::validate(path, &self.packages)?;
         users::validate(path, &self.users)?;
         networks::validate(path, &self.networks)?;
+        if let Some(storage) = &self.storage {
+            storage::validate(path, storage)?;
+        }
         if let Some(ssh) = &self.ssh {
             ssh::validate(path, ssh)?;
         }

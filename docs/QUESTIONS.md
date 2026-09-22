@@ -405,7 +405,7 @@ apply, because we get the reference implementation's ratio and speed directly.
 | --- | --- |
 | **Date** | 2026-09-20 |
 | **Area** | CONTRIBUTING.md §2, §10 |
-| **Status** | open |
+| **Status** | **answered** (2026-09-22) |
 
 **Question:** How do we detect unused dependencies without a nightly toolchain?
 
@@ -435,6 +435,19 @@ answer here is genuinely useful.
 
 **Interim approach:** the `deps` stage names `cargo-udeps` and reports a SKIP
 when it is absent. Swapping the tool is one line in `ci/run-all.sh`.
+
+### Answer
+
+**`cargo-machete`.** It runs on stable, which §2 requires, and it is one of the
+two established tools for this job rather than a niche substitute.
+
+Its known sharp edge is documented rather than discovered later: a dependency
+whose package name differs from the name it is imported under can produce a
+false positive. It is run with **`--with-metadata`**, which resolves those
+correctly. Where that still misfires, the dependency goes into
+`[package.metadata.cargo-machete] ignored = [...]` **with a comment explaining
+why** — an unexplained ignore is exactly how a genuinely unused dependency
+hides.
 
 ---
 
@@ -609,7 +622,7 @@ lines.
 | --- | --- |
 | **Date** | 2026-09-21 |
 | **Area** | `atomos-engine`; §3, §14; D-20 |
-| **Status** | **open — blocking phase 4** |
+| **Status** | **answered** (2026-09-22) |
 
 **Question:** How does the rootless build sandbox come into being now that
 invoking external commands is forbidden?
@@ -653,3 +666,23 @@ I have written no sandbox code pending this answer.
 
 **Interim approach:** §14 records the conflict rather than papering over it, and
 phase 4 does not start.
+
+### Answer
+
+**The narrow exception is granted**, for exactly these two tools, as the fourth
+entry in §15.
+
+The reasoning is accepted as stated: assigning more than a single uid inside a
+build's user namespace requires `CAP_SETUID` in the parent namespace, and Linux
+only exercises that through a setuid binary. Reimplementing the syscall in Rust
+does not avoid it — the kernel checks the calling process's capability whatever
+language made the call.
+
+It is granted because it serves the goal it appears to threaten: building
+unprivileged. Building as root or shipping our own setuid binary are both worse
+against §12 than depending on two distribution-maintained helpers that Podman,
+rootless Docker and Buildah all already depend on. This is the well-worn path.
+
+Scope, unchanged: those two binaries, sandbox setup only, and a build that
+cannot find them fails with an error naming both. It does not widen to any
+other external tool — preventing that is what the new §3 is for.

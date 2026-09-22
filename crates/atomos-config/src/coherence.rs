@@ -21,7 +21,9 @@
 use std::collections::BTreeMap;
 
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
-use crate::schema::{Config, KeySource, Network, Role, networks::parse_cidr};
+use crate::schema::{
+    Config, KeySource, Network, Pool, Role, Subvolume, networks::parse_cidr, storage::SYSTEM_PATHS,
+};
 
 /// Check the configuration as a whole.
 ///
@@ -42,6 +44,14 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     declared_key_sources_have_keys(path, &granted)?;
     generated_key_sources_have_no_keys(path, &granted)?;
     keys_are_served_by_something(path, config)?;
+
+    pools_are_named_once(path, config)?;
+    integrity_has_something_to_heal_from(path, config)?;
+    subvolumes_are_named_once_per_pool(path, config)?;
+    mount_points_are_not_shared(path, config)?;
+    mount_points_do_not_cross_pools(path, config)?;
+    mount_points_do_not_hide_the_system(path, config)?;
+    pools_are_mounted_somewhere(path, config)?;
     Ok(())
 }
 
@@ -430,4 +440,261 @@ fn location<T>(spanned: &serde_saphyr::Spanned<T>) -> Location {
         line: spanned.defined.line(),
         column: spanned.defined.column(),
     }
+}
+
+// --- storage -----------------------------------------------------------
+
+/// Every pool and subvolume in the file, flattened, because most of the
+/// storage contradictions are between pools rather than inside one.
+fn subvolumes(config: &Config) -> impl Iterator<Item = (&Pool, &Subvolume)> {
+    config
+        .storage
+        .iter()
+        .flat_map(|s| &s.pools)
+        .flat_map(|pool| pool.subvolumes.iter().map(move |sub| (pool, sub)))
+}
+
+/// Two pools under one name: the label is how the installer and the settings
+/// file refer to a pool, and two filesystems cannot share one.
+fn pools_are_named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
+    for pool in config.storage.iter().flat_map(|s| &s.pools) {
+        let name = pool.name.value.as_str();
+        let here = location(&pool.name);
+        if let Some(there) = seen.get(name) {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!("two pools are both called {name:?}"),
+                primary: Anchor {
+                    location: here,
+                    field: "storage.pools.name".to_owned(),
+                    note: format!("declares {name:?}"),
+                },
+                related: vec![Anchor {
+                    location: *there,
+                    field: "storage.pools.name".to_owned(),
+                    note: format!("already declared {name:?}"),
+                }],
+                remedy: "the name becomes the filesystem label, and two filesystems cannot \
+                         carry the same one"
+                    .to_owned(),
+            }
+            .at());
+        }
+        seen.insert(name, here);
+    }
+    Ok(())
+}
+
+/// The canonical level-two case. btrfs can detect a checksum error on one disk
+/// and it cannot repair it: repair needs a second good copy. Integrity
+/// enforcement against a single disk is therefore a request the hardware
+/// cannot satisfy, and it is worth refusing rather than silently downgrading.
+fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for pool in config.storage.iter().flat_map(|s| &s.pools) {
+        if !pool.enforce_integrity.value || pool.disks.value >= 2 {
+            continue;
+        }
+        let declared = pool.enforce_integrity.defined.line() > 0;
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "pool {:?} must repair checksum errors and has one disk to do it from",
+                pool.name.value
+            ),
+            primary: Anchor {
+                location: location(&pool.disks),
+                field: "storage.pools.disks".to_owned(),
+                note: "one disk: an error can be detected and not repaired".to_owned(),
+            },
+            related: if declared {
+                vec![Anchor {
+                    location: location(&pool.enforce_integrity),
+                    field: "storage.pools.enforce_integrity".to_owned(),
+                    note: "integrity enforcement is on".to_owned(),
+                }]
+            } else {
+                Vec::new()
+            },
+            remedy: if declared {
+                "give the pool two disks, or accept detection without repair by setting \
+                 enforce_integrity: false"
+                    .to_owned()
+            } else {
+                "integrity enforcement is on by default, because detection without repair is \
+                 not integrity. Give the pool two disks, or set enforce_integrity: false to \
+                 say in the file that errors will be found and not fixed"
+                    .to_owned()
+            },
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// Two subvolumes of one pool under one name are one subvolume.
+fn subvolumes_are_named_once_per_pool(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for pool in config.storage.iter().flat_map(|s| &s.pools) {
+        let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
+        for subvolume in &pool.subvolumes {
+            let name = subvolume.name.value.as_str();
+            if let Some(there) = seen.get(name) {
+                return Err(Contradiction {
+                    path: path.to_owned(),
+                    problem: format!(
+                        "pool {:?} declares two subvolumes called {name:?}",
+                        pool.name.value
+                    ),
+                    primary: Anchor {
+                        location: location(&subvolume.name),
+                        field: "storage.pools.subvolumes.name".to_owned(),
+                        note: format!("declares {name:?}"),
+                    },
+                    related: vec![Anchor {
+                        location: *there,
+                        field: "storage.pools.subvolumes.name".to_owned(),
+                        note: "already declared here".to_owned(),
+                    }],
+                    remedy: "within a pool the name identifies the subvolume, so these are one \
+                             subvolume asked to be in two places"
+                        .to_owned(),
+                }
+                .at());
+            }
+            seen.insert(name, location(&subvolume.name));
+        }
+    }
+    Ok(())
+}
+
+/// One path, two subvolumes: whichever mounts second hides the first, and
+/// which that is depends on ordering the file does not express.
+fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<&str, (Location, &str)> = BTreeMap::new();
+    for (pool, subvolume) in subvolumes(config) {
+        let mount = subvolume.mount.value.as_str();
+        if let Some((there, other_pool)) = seen.get(mount) {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!("two subvolumes are both mounted at {mount}"),
+                primary: Anchor {
+                    location: location(&subvolume.mount),
+                    field: "storage.pools.subvolumes.mount".to_owned(),
+                    note: format!("from pool {:?}", pool.name.value),
+                },
+                related: vec![Anchor {
+                    location: *there,
+                    field: "storage.pools.subvolumes.mount".to_owned(),
+                    note: format!("from pool {other_pool:?}"),
+                }],
+                remedy: "whichever mounts second hides the first, and the file does not say \
+                         which that is"
+                    .to_owned(),
+            }
+            .at());
+        }
+        seen.insert(
+            mount,
+            (location(&subvolume.mount), pool.name.value.as_str()),
+        );
+    }
+    Ok(())
+}
+
+/// A mount point inside another pool's mount point. Legitimate within one pool,
+/// because the pool mounts or does not as a unit. Across pools it means the
+/// inner data disappears whenever the outer pool is missing or degraded, and
+/// nothing reports that -- the directory is simply empty.
+fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let all: Vec<(&Pool, &Subvolume)> = subvolumes(config).collect();
+    for (pool, subvolume) in &all {
+        for (other_pool, other) in &all {
+            if std::ptr::eq(*pool, *other_pool) {
+                continue;
+            }
+            let inner = subvolume.mount.value.as_str();
+            let outer = other.mount.value.as_str();
+            let nested = outer != "/" && inner.starts_with(&format!("{outer}/"));
+            if !nested {
+                continue;
+            }
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!("{inner} is inside {outer}, and they are on different pools"),
+                primary: Anchor {
+                    location: location(&subvolume.mount),
+                    field: "storage.pools.subvolumes.mount".to_owned(),
+                    note: format!("{inner}, from pool {:?}", pool.name.value),
+                },
+                related: vec![Anchor {
+                    location: location(&other.mount),
+                    field: "storage.pools.subvolumes.mount".to_owned(),
+                    note: format!("{outer}, from pool {:?}", other_pool.name.value),
+                }],
+                remedy: "if the outer pool is missing, the inner mount point is an empty \
+                         directory and nothing says so. Put both on one pool, or move the \
+                         inner one out from under the outer"
+                    .to_owned(),
+            }
+            .at());
+        }
+    }
+    Ok(())
+}
+
+/// Data mounted over a path the image owns. The root filesystem is a read-only
+/// squashfs in RAM; mounting a subvolume at /usr hides the system that is
+/// running from it.
+fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for (pool, subvolume) in subvolumes(config) {
+        let mount = subvolume.mount.value.as_str();
+        let clash = SYSTEM_PATHS.iter().find(|system| {
+            **system == mount || (**system != "/" && mount.starts_with(&format!("{system}/")))
+        });
+        let Some(system) = clash else { continue };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!("pool {:?} mounts data over {mount}", pool.name.value),
+            primary: Anchor {
+                location: location(&subvolume.mount),
+                field: "storage.pools.subvolumes.mount".to_owned(),
+                note: if *system == mount {
+                    format!("{mount} belongs to the image")
+                } else {
+                    format!("{mount} is inside {system}, which belongs to the image")
+                },
+            },
+            related: Vec::new(),
+            remedy: "the root filesystem is a read-only squashfs in RAM and the image owns \
+                     these paths; mounting over one hides the running system. Persistent data \
+                     belongs under /srv, /var/lib or /home"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// A pool with no subvolumes is formatted, assigned a disk, and never mounted.
+fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for pool in config.storage.iter().flat_map(|s| &s.pools) {
+        if !pool.subvolumes.is_empty() {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!("pool {:?} is never mounted", pool.name.value),
+            primary: Anchor {
+                location: location(&pool.name),
+                field: "storage.pools.name".to_owned(),
+                note: "declares a pool with no subvolumes".to_owned(),
+            },
+            related: Vec::new(),
+            remedy: "the installer would claim disks for this pool and nothing would ever use \
+                     it. Add a subvolume with a mount point, or remove the pool"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
 }

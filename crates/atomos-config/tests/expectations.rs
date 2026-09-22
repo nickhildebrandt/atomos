@@ -427,3 +427,120 @@ fn a_dhcp_participant_is_claimed_to_use_automatic_addressing() {
     };
     assert_eq!(needle, "auto");
 }
+
+// --- storage -----------------------------------------------------------
+
+#[test]
+fn integrity_is_claimed_from_whichever_side_was_asked_for() {
+    // On: the data profile must not be unmirrored. Off: it must be -- a pool
+    // that quietly ended up mirrored is a surprise about where the capacity
+    // went, and the file should be able to catch that too.
+    let on = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        storage:
+          pools:
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: srv
+                  mount: /srv
+    "}));
+    let claim = on
+        .iter()
+        .find(|e| e.id == "storage:integrity/data")
+        .expect("the integrity claim");
+    assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
+    assert_eq!(claim.origin.line, None, "it was not written in the file");
+
+    let off = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        storage:
+          pools:
+            - name: data
+              disks: 1
+              enforce_integrity: false
+              subvolumes:
+                - name: srv
+                  mount: /srv
+    "}));
+    let claim = off
+        .iter()
+        .find(|e| e.id == "storage:integrity/data")
+        .expect("the integrity claim");
+    assert!(matches!(claim.check, Check::CommandOutputContains { .. }));
+    assert_eq!(claim.origin.line, Some(7), "it was written on line 7");
+}
+
+#[test]
+fn encryption_is_claimed_in_both_directions() {
+    for (encrypted, expect_positive) in [(true, true), (false, false)] {
+        let source = format!(
+            "schema: 2\nname: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      encrypted: {encrypted}\n      subvolumes:\n        - name: srv\n          mount: /srv\n"
+        );
+        let claim = derive(&config(&source))
+            .into_iter()
+            .find(|e| e.id == "storage:encrypted/data")
+            .expect("the encryption claim");
+        assert_eq!(
+            matches!(claim.check, Check::CommandOutputContains { .. }),
+            expect_positive,
+            "for encrypted: {encrypted}"
+        );
+    }
+}
+
+#[test]
+fn a_subvolume_claims_both_its_filesystem_and_its_identity() {
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        storage:
+          pools:
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: postgres
+                  mount: /var/lib/postgresql
+    "}));
+    assert!(
+        expectations
+            .iter()
+            .any(|e| e.id == "storage:mounted/var/lib/postgresql")
+    );
+    let subvol = expectations
+        .iter()
+        .find(|e| e.id == "storage:subvol/var/lib/postgresql")
+        .expect("the subvolume claim");
+    let Check::CommandOutputContains { needle, .. } = &subvol.check else {
+        panic!("expected a command check");
+    };
+    assert_eq!(
+        needle, "subvol=/postgres",
+        "mounting the wrong subvolume is silent"
+    );
+}
+
+#[test]
+fn the_declared_disk_count_is_claimed() {
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        storage:
+          pools:
+            - name: data
+              disks: 4
+              subvolumes:
+                - name: srv
+                  mount: /srv
+    "}));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "storage:disks/data")
+        .expect("the disk-count claim");
+    let Check::CommandOutputContains { needle, .. } = &claim.check else {
+        panic!("expected a command check");
+    };
+    assert_eq!(needle, "Total devices 4");
+}

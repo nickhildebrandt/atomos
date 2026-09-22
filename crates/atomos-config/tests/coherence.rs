@@ -403,3 +403,183 @@ fn the_missing_account_is_reported_once_not_twice() {
     "});
     assert!(c.problem.contains("no account creates"), "{}", c.problem);
 }
+
+// --- storage -----------------------------------------------------------
+
+/// Wraps a list of pools in the surrounding block. The body is written
+/// unindented -- `indoc!` strips the common prefix anyway -- and the
+/// indentation the YAML needs is added here.
+fn pool(body: &str) -> String {
+    let mut indented = String::new();
+    for line in body.lines().filter(|l| !l.trim().is_empty()) {
+        indented.push_str("    ");
+        indented.push_str(line);
+        indented.push('\n');
+    }
+    format!("schema: 2\nname: gw\nstorage:\n  pools:\n{indented}")
+}
+
+#[test]
+fn integrity_enforcement_against_one_disk_is_the_canonical_contradiction() {
+    // btrfs detects a checksum error on one disk and cannot repair it:
+    // repair needs a second good copy.
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: data
+              disks: 1
+              subvolumes:
+                - name: srv
+                  mount: /srv
+    "}));
+    assert_eq!(c.primary.field, "storage.pools.disks");
+    assert!(c.related.is_empty(), "nothing was written to point at: {c}");
+    assert!(
+        c.remedy.contains("on by default"),
+        "a default-derived failure must say the setting was not written: {}",
+        c.remedy
+    );
+}
+
+#[test]
+fn opting_out_of_integrity_explicitly_is_accepted() {
+    // §12: the safe setting is the default, the unsafe one is named.
+    accepts(&pool(indoc! {"
+            - name: data
+              disks: 1
+              enforce_integrity: false
+              subvolumes:
+                - name: srv
+                  mount: /srv
+    "}));
+}
+
+#[test]
+fn integrity_declared_against_one_disk_names_both_lines() {
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: data
+              disks: 1
+              enforce_integrity: true
+              subvolumes:
+                - name: srv
+                  mount: /srv
+    "}));
+    assert_eq!(c.related.len(), 1, "the declaration has a line to point at");
+    assert_eq!(c.related[0].field, "storage.pools.enforce_integrity");
+}
+
+#[test]
+fn two_pools_under_one_name_are_rejected() {
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: a
+                  mount: /srv/a
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: b
+                  mount: /srv/b
+    "}));
+    assert_eq!(c.primary.field, "storage.pools.name");
+    assert_eq!(c.related.len(), 1);
+}
+
+#[test]
+fn one_pool_cannot_declare_a_subvolume_name_twice() {
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: srv
+                  mount: /srv
+                - name: srv
+                  mount: /home
+    "}));
+    assert_eq!(c.primary.field, "storage.pools.subvolumes.name");
+}
+
+#[test]
+fn two_subvolumes_cannot_share_a_mount_point() {
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: a
+                  mount: /srv
+                - name: b
+                  mount: /srv
+    "}));
+    assert!(c.problem.contains("both mounted at /srv"), "{}", c.problem);
+    assert!(c.remedy.contains("hides the first"), "{}", c.remedy);
+}
+
+#[test]
+fn nesting_within_one_pool_is_fine_and_across_pools_is_not() {
+    // One pool mounts or does not as a unit, so nesting inside it is safe.
+    accepts(&pool(indoc! {"
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: srv
+                  mount: /srv
+                - name: archive
+                  mount: /srv/archive
+    "}));
+
+    // Across pools, the inner mount silently becomes an empty directory
+    // whenever the outer pool is missing.
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: system
+              disks: 2
+              subvolumes:
+                - name: srv
+                  mount: /srv
+            - name: backup
+              disks: 2
+              subvolumes:
+                - name: archive
+                  mount: /srv/archive
+    "}));
+    assert!(c.problem.contains("different pools"), "{}", c.problem);
+    assert!(c.remedy.contains("empty directory"), "{}", c.remedy);
+}
+
+#[test]
+fn data_cannot_be_mounted_over_a_path_the_image_owns() {
+    for mount in ["/usr", "/usr/local", "/etc", "/boot", "/"] {
+        let c = expect_contradiction(&pool(&format!(
+            "- name: data\n  disks: 2\n  subvolumes:\n    - name: d\n      mount: {mount}\n"
+        )));
+        assert!(
+            c.remedy.contains("hides the running system"),
+            "for {mount}: {}",
+            c.remedy
+        );
+    }
+}
+
+#[test]
+fn a_pool_that_is_never_mounted_is_rejected() {
+    let c = expect_contradiction(&pool("- name: data\n  disks: 2\n"));
+    assert!(c.problem.contains("never mounted"), "{}", c.problem);
+    assert!(c.remedy.contains("claim disks"), "{}", c.remedy);
+}
+
+#[test]
+fn a_realistic_two_pool_layout_is_accepted() {
+    accepts(&pool(indoc! {"
+            - name: system
+              disks: 2
+              subvolumes:
+                - name: postgres
+                  mount: /var/lib/postgresql
+                - name: srv
+                  mount: /srv
+            - name: backup
+              disks: 2
+              encrypted: true
+              subvolumes:
+                - name: archive
+                  mount: /var/backups
+    "}));
+}

@@ -48,7 +48,7 @@ accident — which is how ports get left open.
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode`, `owner`, `group` |
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` |
-| `storage` | map | `pools`, each with `disks`, `enforce_integrity`, `encrypted`, `subvolumes` |
+| `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` |
 | `networks` | list | `name`, `role` (`participant` or `provider`), `address` (`dhcp`, `pppoe`, or a CIDR) |
 | `firewall` | list | Directed pairs: `from`, `to`, `allow` |
 | `domains` | list | `name`, `challenge`, and the DynDNS fields |
@@ -176,6 +176,26 @@ handed to the person running the build, once, and that is the only copy. A
 private key inside the image would mean every machine built from that file
 carries the same one.
 
+## Storage says how many disks, never which
+
+A pool declares what it needs. Which disks those are is decided by the
+installer against the machine in front of it and recorded in the settings file
+on disk, so the same configuration describes a fleet rather than one box.
+
+`enforce_integrity` **defaults to true**, and that is a §12 decision rather than
+a convenience. btrfs can detect a checksum error on a single disk and cannot
+repair it — repair needs a second good copy. So a single-disk pool has to turn
+integrity off *by name*, which puts the trade-off in the file where a reader
+will see it:
+
+```
+error: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to do it from
+  line 6: storage.pools.disks: one disk: an error can be detected and not repaired
+  integrity enforcement is on by default, because detection without repair is not
+  integrity. Give the pool two disks, or set enforce_integrity: false to say in the
+  file that errors will be found and not fixed
+```
+
 ## Two levels of checking, both before anything is built
 
 **Level one** is syntax: the file parses, fields exist, types match, unknown
@@ -198,7 +218,21 @@ calling it the error sends the reader to a line that is very likely correct.
 
 Master prompt [section 24](../planning/master-prompt.md) lists the classes that
 are searched for, and the search is expected to be systematic rather than
-settled at the obvious cases.
+settled at the obvious cases. Some of what it finds is not a hard
+contradiction but a combination that is valid and unsafe — a mount point on one
+pool nested inside a mount point on another is legal, and means the inner data
+silently becomes an empty directory whenever the outer pool is missing. Those
+are reported too.
+
+## Where your own assertions fit
+
+Derivation covers what the file *says*. It cannot cover what you know about
+your own deployment, and that is what the `tests` block is for. On storage, the
+assertions people reach for are usually thresholds and outcomes rather than
+configuration: that a pool has at least so much free space, that a scrub
+completes without correcting anything, that a particular directory has the
+ownership an application expects. Those are yours to write; the fields above
+are ours to check.
 
 ## Every field is a claim
 

@@ -690,7 +690,10 @@ stage_deps() {
     check_dependency_docs
     cargo_step "cargo deny"  cargo-deny  cargo deny check || true
     cargo_step "cargo audit" cargo-audit cargo audit || true
-    cargo_step "cargo udeps" cargo-udeps cargo udeps --workspace || true
+    # cargo-machete rather than cargo-udeps: the latter needs nightly, which §2
+    # forbids. --with-metadata resolves crates whose package name differs from
+    # the name they are imported under, which is this tool's one sharp edge.
+    cargo_step "cargo machete" cargo-machete cargo machete --with-metadata || true
 }
 
 # ---------------------------------------------------------------------------
@@ -766,6 +769,7 @@ stage_coverage() {
         "crates/atomos-config/src/schema/users.rs"
         "crates/atomos-config/src/schema/networks.rs"
         "crates/atomos-config/src/schema/ssh.rs"
+        "crates/atomos-config/src/schema/storage.rs"
         "crates/atomos-config/src/coherence.rs"
         "crates/atomos-config/src/expectations/mod.rs"
         "crates/atomos-config/src/expectations/packages.rs"
@@ -773,6 +777,7 @@ stage_coverage() {
         "crates/atomos-config/src/expectations/users.rs"
         "crates/atomos-config/src/expectations/networks.rs"
         "crates/atomos-config/src/expectations/ssh.rs"
+        "crates/atomos-config/src/expectations/storage.rs"
         "crates/atomos-modulekit/src/unit.rs"
         "crates/atomos-image/src/uki.rs"
     )

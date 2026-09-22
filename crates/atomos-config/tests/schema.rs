@@ -498,3 +498,50 @@ fn granting_the_same_account_access_twice_is_rejected() {
         invalid.remedy
     );
 }
+
+// --- storage -----------------------------------------------------------
+
+#[test]
+fn a_pool_needs_at_least_one_disk_and_not_absurdly_many() {
+    for (disks, why) in [(0, "none"), (65, "more than a machine has")] {
+        let invalid = expect_invalid(&format!(
+            "storage:\n  pools:\n    - name: data\n      disks: {disks}\n      subvolumes:\n        - name: srv\n          mount: /srv\n"
+        ));
+        assert_eq!(invalid.field, "storage.pools.disks", "for {disks} ({why})");
+    }
+}
+
+#[test]
+fn mount_points_that_need_normalising_are_rejected() {
+    // A path the reader and the system can disagree about is worse than one
+    // that is simply wrong.
+    for bad in [
+        "srv",
+        "/srv/",
+        "/srv//data",
+        "/srv/../etc",
+        "/srv/./data",
+        "",
+    ] {
+        let invalid = expect_invalid(&format!(
+            "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        - name: srv\n          mount: {bad:?}\n"
+        ));
+        assert_eq!(
+            invalid.field, "storage.pools.subvolumes.mount",
+            "for {bad:?}"
+        );
+    }
+}
+
+#[test]
+fn pool_and_subvolume_names_must_be_identifiers() {
+    let invalid = expect_invalid(
+        "storage:\n  pools:\n    - name: Data\n      disks: 2\n      subvolumes:\n        - name: srv\n          mount: /srv\n",
+    );
+    assert_eq!(invalid.field, "storage.pools.name");
+
+    let invalid = expect_invalid(
+        "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        - name: Srv\n          mount: /srv\n",
+    );
+    assert_eq!(invalid.field, "storage.pools.subvolumes.name");
+}

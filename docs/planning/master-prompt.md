@@ -599,10 +599,10 @@ runtime that looks synchronous from the outside.
 The build runs linearly at first. Parallelism comes only when a measurement
 shows that it pays off, and then as its own, evidenced step.
 
-The build sandbox was specified as a shell-out to `unshare`, `newuidmap` and
-`newgidmap`. §3 now forbids invoking external commands, and mapping a range of
-subordinate uids needs privilege that only those setuid binaries carry, so this
-is unresolved and no sandbox code is written until it is decided — `Q-012`.
+The build sandbox enters namespaces in-process and invokes `newuidmap` and
+`newgidmap` — and nothing else — to map the subordinate uid range, because that
+privilege is carried by a setuid bit rather than by any API. This is the fourth
+granted exception in §15.
 
 ## §15 Exceptions
 
@@ -614,6 +614,8 @@ document:
    the TUI as the payload of PID 1 (section 18).
 3. The rescue shell exists but is reachable only through an explicit kernel
    parameter (section 17).
+4. The build sandbox may invoke `newuidmap` and `newgidmap`, and nothing else,
+   during sandbox setup — the uid-range privilege has no library form (§3, §14).
 
 A further exception comes into being only this way: you describe it in
 `QUESTIONS.md` with occasion, scope, risk and alternative, and the owner grants
@@ -1687,7 +1689,7 @@ section is given alongside.
 | D-17 | Cache key | `CACHE_EPOCH` per module instead of a global version, raising it review-mandatory (§13) |
 | D-18 | Sequential or DAG | Linear. Parallelism only after measurement |
 | D-19 | Cache backends | Both (btrfs and tar), chosen automatically |
-| D-20 | Build sandbox | **Unresolved.** The shell-out this specified is forbidden by the reversed §3, and the uid-range privilege it needs has no library form — `Q-012` |
+| D-20 | Build sandbox | Namespaces entered in-process; `newuidmap` and `newgidmap` invoked under the fourth exception in §15, because the uid-range privilege has no library form. Nothing else is invoked |
 | D-21 | Reproducibility | No snapshot pinning, fast mirrors, but a recording obligation with version and checksum per package (§13) |
 | D-22 | Rootfs handling | The traversal-safe rootfs handle from v1 is carried over |
 

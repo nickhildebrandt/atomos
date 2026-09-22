@@ -153,7 +153,15 @@ crate is unmaintained and we would inherit its bugs anyway" is.
 Every new direct dependency needs a paragraph in `docs/decisions/`: what it
 does, why this one, what the alternative was, and what it would cost to drop it.
 
-**Enforcement:** `cargo-udeps` fails on unused dependencies. `cargo-audit` fails
+**Enforcement:** `cargo-machete` fails on unused dependencies. It runs on
+stable, which §2 requires — `cargo-udeps` needs nightly and is therefore not
+usable here.
+
+Its known sharp edge is a false positive when a crate's package name differs
+from the name it is imported under. It is run with `--with-metadata`, which
+resolves those correctly. Where that still misfires, the dependency goes into
+`[package.metadata.cargo-machete] ignored = [...]` **with a comment saying
+why** — an unexplained ignore is how a real unused dependency hides. `cargo-audit` fails
 on known vulnerabilities. `cargo-deny` fails on incompatible licences, banned
 crates, and duplicate versions of the same crate.
 The `deps` stage fails when a direct dependency in any `Cargo.toml` has no
@@ -417,7 +425,7 @@ The pipeline runs at least:
 | QEMU harness | The L3 and L4 tests |
 | `cargo-deny` | Licences, duplicates, the no-C list |
 | `cargo-audit` | Known vulnerabilities |
-| `cargo-udeps` | Unused dependencies |
+| `cargo-machete` | Unused dependencies |
 | Coverage | Hard thresholds, core at 100 % |
 | Dependency direction | The rules from §5 |
 | Documentation check | §8, including dead links |
@@ -607,21 +615,16 @@ boundary.
 The build runs **linearly** to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
 
-### The build sandbox is unresolved
+### The build sandbox
 
-The sandbox was specified as a shell-out to `unshare`, `newuidmap` and
-`newgidmap`, chosen deliberately over our own namespace implementation. **§3 now
-forbids invoking external commands**, which leaves that choice standing against
-the rule.
+Namespaces are entered from inside the binary. The one thing that cannot be is
+mapping a *range* of subordinate uids, because that needs `CAP_SETUID` in the
+parent namespace and Linux only hands that out through a setuid binary.
 
-The conflict is not a matter of effort. Namespaces themselves can be entered
-from inside the binary. But mapping a *range* of subordinate uids requires
-privilege the process does not have, and on Linux that privilege is carried by
-the setuid bits on `newuidmap` and `newgidmap` — there is no library form of it,
-because the privilege comes from the binary, not from an API.
-
-Until this is decided, no sandbox code is written. See `Q-012` in
-[`docs/QUESTIONS.md`](docs/QUESTIONS.md).
+So the sandbox invokes **`newuidmap` and `newgidmap`, and nothing else**, under
+the fourth granted exception in §15. `unshare(2)` itself is called directly; the
+shell-out to the `unshare` *command* that the design originally specified is
+gone with the rest.
 
 **Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
 runtime dependency outside `atomos-oci`, and on a public `async fn` inside it.
@@ -638,6 +641,23 @@ There are exactly **three** granted exceptions, and all three are named here:
    someone working with a USB stick.
 3. **The rescue shell exists**, but is reachable only through an explicit kernel
    parameter (and is enabled automatically in `--test` runs).
+4. **The build sandbox may invoke `newuidmap` and `newgidmap`**, and nothing
+   else, and only while setting the sandbox up (§3, §14).
+
+   Assigning more than a single uid inside a build's user namespace requires
+   `CAP_SETUID` in the parent namespace, and on Linux that right can only be
+   exercised through a setuid binary. Reimplementing the syscall in Rust does
+   not avoid it: the kernel checks the calling process's capability whatever
+   language made the call.
+
+   The exception is granted because it serves the goal it appears to threaten —
+   building unprivileged. The alternatives are building as root or shipping our
+   own setuid binary, and both are worse against §12 than depending on two
+   distribution-maintained helpers that Podman, rootless Docker and Buildah all
+   already depend on. This is the well-worn path, not a shortcut.
+
+   It does not widen. Two binaries, sandbox setup only, and a build that cannot
+   find them fails with an error naming both.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

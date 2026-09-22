@@ -42,3 +42,15 @@ ssh:
   users:
     - name: nick
       keys: declared
+
+# No device paths and no serial numbers: the pool says what it needs, and the
+# installer decides which disks those are against the machine in front of it.
+storage:
+  pools:
+    - name: system
+      disks: 2
+      subvolumes:
+        - name: postgres
+          mount: /var/lib/postgresql
+        - name: srv
+          mount: /srv
