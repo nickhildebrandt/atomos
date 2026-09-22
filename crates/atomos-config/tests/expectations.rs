@@ -544,3 +544,97 @@ fn the_declared_disk_count_is_claimed() {
     };
     assert_eq!(needle, "Total devices 4");
 }
+
+// --- firewall ----------------------------------------------------------
+
+#[test]
+fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
+    // Three networks make six ordered pairs. One rule permits one of them;
+    // the other five are claims that traffic does not pass.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: guest
+            role: provider
+            address: 192.168.20.1/24
+          - name: external
+            role: participant
+            address: pppoe
+        firewall:
+          - from: private
+            to: external
+            allow: all
+    "};
+    let expectations = derive(&config(source));
+
+    let routes: Vec<&str> = expectations
+        .iter()
+        .filter(|e| e.id.starts_with("firewall:routes/"))
+        .map(|e| e.id.as_str())
+        .collect();
+    assert_eq!(routes, vec!["firewall:routes/private->external"]);
+
+    let closed = expectations
+        .iter()
+        .filter(|e| e.id.starts_with("firewall:closed/"))
+        .count();
+    assert_eq!(
+        closed, 5,
+        "the pairs nobody wrote a rule for are claims too"
+    );
+}
+
+#[test]
+fn a_pair_with_no_rule_is_claimed_from_the_default() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: external
+            role: participant
+            address: pppoe
+    "};
+    let claim = derive(&config(source))
+        .into_iter()
+        .find(|e| e.id == "firewall:closed/external->private")
+        .expect("the closed claim");
+    assert_eq!(
+        claim.origin.line, None,
+        "nothing was written; the default decided"
+    );
+    assert!(matches!(claim.check, Check::DoesNotRouteFrom { .. }));
+}
+
+#[test]
+fn infrastructure_services_are_claimed_unreachable_from_every_other_network() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: external
+            role: participant
+            address: pppoe
+    "};
+    let expectations = derive(&config(source));
+    for (service, port) in [("dns", 53u16), ("dhcp", 67), ("ntp", 123)] {
+        let claim = expectations
+            .iter()
+            .find(|e| e.id == format!("firewall:{service}_closed/private/from/external"))
+            .unwrap_or_else(|| panic!("no claim for {service}"));
+        let Check::PortNotReachableFrom { network, port: p } = &claim.check else {
+            panic!("expected a reachability check");
+        };
+        assert_eq!(network, "external");
+        assert_eq!(*p, port);
+    }
+}

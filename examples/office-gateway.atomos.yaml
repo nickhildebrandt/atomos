@@ -39,6 +39,14 @@ networks:
     role: participant
     address: pppoe
 
+# Who may reach whom. Everything not written is denied, and `allow: all` only
+# goes from a network we run out to one we merely join -- the reverse would
+# expose this network's DNS, DHCP and NTP.
+firewall:
+  - from: private
+    to: external
+    allow: all
+
 # SSH is off unless this block exists, and access is never inferred from the
 # presence of keys on an account.
 ssh:

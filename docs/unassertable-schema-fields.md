@@ -34,6 +34,7 @@ inconvenient. In practice that is three cases:
 | `users` | A container, not a setting. The list itself carries no value; every claim comes from the accounts in it, each of which is asserted to exist, to have the right shell and groups, to hold the declared keys, and — the one that matters — to have no usable password. |
 | `networks` | A container, not a setting. The list carries no value; every claim comes from the networks in it, each of which is asserted to be configured, to hold the declared address, and — for a participant — to serve nothing. |
 | `files` | A container, not a setting. Every claim comes from the copies in it: each is asserted to exist, to hold what its source holds, and to carry the declared mode, owner and group. |
+| `firewall` | A container, not a setting. Every claim comes from the rules in it — and from the pairs no rule mentions, since everything not written is denied and that is checked too. |
 | `storage` | A container, not a setting. It holds only `pools`, and every claim comes from the pools and their subvolumes. |
 | `pools` | A container, as above: the list carries no value of its own. |
 | `subvolumes` | A container, as above. |

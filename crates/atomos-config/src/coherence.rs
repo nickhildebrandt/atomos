@@ -22,7 +22,8 @@ use std::collections::BTreeMap;
 
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
 use crate::schema::{
-    Config, KeySource, Network, Pool, Role, Subvolume, networks::parse_cidr, storage::SYSTEM_PATHS,
+    Allow, Config, KeySource, Network, Pool, Role, Subvolume, networks::parse_cidr,
+    storage::SYSTEM_PATHS,
 };
 
 /// Check the configuration as a whole.
@@ -58,6 +59,11 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     files_do_not_fight_a_generated_file(path, config)?;
     files_do_not_carry_setuid(path, config)?;
     files_land_somewhere_that_persists(path, config)?;
+
+    firewall_rules_name_declared_networks(path, config)?;
+    firewall_rules_have_two_ends(path, config)?;
+    firewall_pairs_are_stated_once(path, config)?;
+    routing_does_not_expose_our_own_networks(path, config)?;
     Ok(())
 }
 
@@ -908,4 +914,196 @@ fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(),
         .at());
     }
     Ok(())
+}
+
+// --- firewall ----------------------------------------------------------
+
+/// A rule about a network the file never describes.
+fn firewall_rules_name_declared_networks(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for rule in &config.firewall {
+        for (end, field) in [(&rule.from, "firewall.from"), (&rule.to, "firewall.to")] {
+            if config.networks.iter().any(|n| n.name.value == end.value) {
+                continue;
+            }
+            let known: Vec<&str> = config
+                .networks
+                .iter()
+                .map(|n| n.name.value.as_str())
+                .collect();
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!(
+                    "a firewall rule names a network called {:?}, which is not declared",
+                    end.value
+                ),
+                primary: Anchor {
+                    location: location(end),
+                    field: field.to_owned(),
+                    note: format!("names {:?}", end.value),
+                },
+                related: Vec::new(),
+                remedy: if known.is_empty() {
+                    "no networks are declared at all; add them under `networks`".to_owned()
+                } else {
+                    format!("the declared networks are: {}", known.join(", "))
+                },
+            }
+            .at());
+        }
+    }
+    Ok(())
+}
+
+/// A rule from a network to itself. Traffic inside one network does not pass
+/// through us, so the rule describes nothing and a reader will assume it does.
+fn firewall_rules_have_two_ends(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for rule in &config.firewall {
+        if rule.from.value != rule.to.value {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!("a firewall rule goes from {:?} to itself", rule.from.value),
+            primary: Anchor {
+                location: location(&rule.from),
+                field: "firewall.from".to_owned(),
+                note: rule.from.value.clone(),
+            },
+            related: vec![Anchor {
+                location: location(&rule.to),
+                field: "firewall.to".to_owned(),
+                note: "the same network".to_owned(),
+            }],
+            remedy: "traffic within one network does not pass through this host, so the rule \
+                     has no effect -- and reads as though it does"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// The same ordered pair twice. One of the two decides, and the file does not
+/// say which.
+fn firewall_pairs_are_stated_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<(&str, &str), Location> = BTreeMap::new();
+    for rule in &config.firewall {
+        let pair = (rule.from.value.as_str(), rule.to.value.as_str());
+        if let Some(there) = seen.get(&pair) {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!("{} to {} is decided twice", pair.0, pair.1),
+                primary: Anchor {
+                    location: location(&rule.allow),
+                    field: "firewall.allow".to_owned(),
+                    note: format!("{:?}", rule.allow.value),
+                },
+                related: vec![Anchor {
+                    location: *there,
+                    field: "firewall.allow".to_owned(),
+                    note: "already decided here".to_owned(),
+                }],
+                remedy: "keep one. If they disagree, the file does not say which wins".to_owned(),
+            }
+            .at());
+        }
+        seen.insert(pair, location(&rule.allow));
+    }
+    Ok(())
+}
+
+/// `allow: all` is the router case and it has a direction: a network we run,
+/// out to a network we merely join.
+///
+/// The reverse exposes the infrastructure services that live on a network we
+/// provide — DNS, DHCP and NTP — to a network we do not control. Master prompt
+/// section 12 says those can never be opened outward at all, and the way to
+/// keep that true is to make the configuration unable to say it, rather than
+/// to allow it and regret it.
+fn routing_does_not_expose_our_own_networks(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    let role_of = |name: &str| {
+        config
+            .networks
+            .iter()
+            .find(|n| n.name.value == name)
+            .map(|n| n.role.value)
+    };
+
+    // Rules that permit everything, with both roles resolved.
+    // firewall_rules_name_declared_networks ran first, so both endpoints
+    // exist; selecting here rather than guarding inside keeps that from
+    // becoming a branch nothing can reach.
+    let permissive = config
+        .firewall
+        .iter()
+        .filter(|r| r.allow.value == Allow::All)
+        .filter_map(|r| {
+            let from_role = role_of(&r.from.value)?;
+            let to_role = role_of(&r.to.value)?;
+            Some((r, from_role, to_role))
+        });
+
+    for (rule, from_role, to_role) in permissive {
+        if from_role == Role::Provider && to_role == Role::Participant {
+            continue;
+        }
+
+        let why = if to_role == Role::Provider {
+            format!(
+                "{} is a network we provide, so routing everything into it reaches its DNS, \
+                 DHCP and NTP",
+                rule.to.value
+            )
+        } else {
+            format!(
+                "{} is a network we only join, so routing everything out of it is inbound \
+                 traffic from somewhere we do not control",
+                rule.from.value
+            )
+        };
+
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "routing everything from {} to {} opens more than it looks like",
+                rule.from.value, rule.to.value
+            ),
+            primary: Anchor {
+                location: location(&rule.allow),
+                field: "firewall.allow".to_owned(),
+                note: why,
+            },
+            related: vec![
+                Anchor {
+                    location: location(&rule.from),
+                    field: "firewall.from".to_owned(),
+                    note: role_name(from_role).to_owned(),
+                },
+                Anchor {
+                    location: location(&rule.to),
+                    field: "firewall.to".to_owned(),
+                    note: role_name(to_role).to_owned(),
+                },
+            ],
+            remedy: "`allow: all` goes from a network we provide out to one we join. To make \
+                     a service reachable, say so on the service with reachable_from -- that \
+                     is the one way to open a port, and it cannot reach DNS, DHCP or NTP"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// The role as the configuration spells it, not as Rust spells it: a reader
+/// who sees `Participant` in an error has to go and check whether that is a
+/// value they can write.
+fn role_name(role: Role) -> &'static str {
+    match role {
+        Role::Participant => "participant",
+        Role::Provider => "provider",
+    }
 }

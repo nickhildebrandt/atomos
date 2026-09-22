@@ -50,7 +50,7 @@ accident — which is how ports get left open.
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` |
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` |
 | `networks` | list | `name`, `role` (`participant` or `provider`), `address` (`dhcp`, `pppoe`, or a CIDR) |
-| `firewall` | list | Directed pairs: `from`, `to`, `allow` |
+| `firewall` | list | Directed pairs: `from`, `to`, `allow` (`all` or `none`) |
 | `domains` | list | `name`, `challenge`, and the DynDNS fields |
 | `postgres` | map | `version`, `databases` |
 | `web_apps` | list | `name`, `framework`, `source`, `domain`, `reachable_from` |
@@ -243,6 +243,22 @@ A setuid or setgid mode is refused outright. A binary that grants privilege is
 a way into the system, and a file copy is not where one should appear —
 nothing else in the file would mention it. Install it from a package, where the
 distribution has reviewed it.
+
+## The firewall routes; it does not open ports
+
+`firewall` says which networks may reach which. Making a service on *this
+host* reachable is the other thing, and it has exactly one expression:
+`reachable_from` on the service. Two ways to open a port is one way too many.
+
+`allow: all` has a direction. It goes from a network we provide out to one we
+merely join — the router case. The reverse is refused, because a network we
+provide is where our DNS, DHCP and NTP live, and section 12 says those can
+never be opened outward at all. The way to keep that true is to make the file
+unable to say it.
+
+Everything not written is denied, and that is checked rather than asserted:
+three networks produce six ordered pairs, and every pair no rule mentions
+becomes a claim that traffic does not pass.
 
 ## Where your own assertions fit
 

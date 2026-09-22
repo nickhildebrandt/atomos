@@ -9,6 +9,7 @@
 //! reader wants to hear about immediately, not a setting silently ignored.
 
 mod files;
+pub(crate) mod firewall;
 pub(crate) mod networks;
 mod packages;
 mod ssh;
@@ -17,6 +18,7 @@ mod system;
 mod users;
 
 pub use files::{DEFAULT_MODE, FileCopy};
+pub use firewall::{Allow, Rule};
 pub use networks::{Network, Role};
 pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Pool, Storage, Subvolume};
@@ -65,6 +67,10 @@ pub struct Config {
     /// Logical networks and what we are on each of them.
     #[serde(default)]
     pub networks: Vec<Network>,
+
+    /// Who may reach whom. Everything not written is denied.
+    #[serde(default)]
+    pub firewall: Vec<Rule>,
 
     /// Remote access. Absent means SSH is off.
     #[serde(default)]

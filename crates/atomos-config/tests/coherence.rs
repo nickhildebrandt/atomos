@@ -775,3 +775,128 @@ fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
         ));
     }
 }
+
+// --- firewall ----------------------------------------------------------
+
+const TWO_NETWORKS: &str = indoc! {"
+    networks:
+      - name: private
+        role: provider
+        address: 192.168.10.1/24
+      - name: external
+        role: participant
+        address: pppoe
+"};
+
+fn with_networks(rules: &str) -> String {
+    format!("schema: 2\nname: gw\n{TWO_NETWORKS}firewall:\n{rules}")
+}
+
+#[test]
+fn the_router_case_is_accepted() {
+    accepts(&with_networks(
+        "  - from: private\n    to: external\n    allow: all\n",
+    ));
+}
+
+#[test]
+fn routing_inbound_from_a_network_we_do_not_control_is_refused() {
+    // The reverse of the router case exposes the DNS, DHCP and NTP that live
+    // on the network we provide. Section 12 says that must not be expressible.
+    let c = expect_contradiction(&with_networks(
+        "  - from: external\n    to: private\n    allow: all\n",
+    ));
+    assert!(
+        c.primary.note.contains("DNS, DHCP and NTP"),
+        "{}",
+        c.primary.note
+    );
+    assert!(c.remedy.contains("reachable_from"), "{}", c.remedy);
+    assert_eq!(
+        c.related[0].note, "participant",
+        "roles read as the file spells them"
+    );
+    assert_eq!(c.related[1].note, "provider");
+}
+
+#[test]
+fn denying_a_pair_explicitly_is_always_allowed() {
+    accepts(&with_networks(
+        "  - from: external\n    to: private\n    allow: none\n",
+    ));
+}
+
+#[test]
+fn a_rule_naming_an_undeclared_network_is_refused() {
+    let c = expect_contradiction(&with_networks(
+        "  - from: private\n    to: guest\n    allow: all\n",
+    ));
+    assert_eq!(c.primary.field, "firewall.to");
+    assert!(c.remedy.contains("private, external"), "{}", c.remedy);
+}
+
+#[test]
+fn a_rule_from_a_network_to_itself_is_refused() {
+    let c = expect_contradiction(&with_networks(
+        "  - from: private\n    to: private\n    allow: none\n",
+    ));
+    assert!(c.problem.contains("to itself"), "{}", c.problem);
+    assert!(c.remedy.contains("no effect"), "{}", c.remedy);
+}
+
+#[test]
+fn the_same_pair_decided_twice_is_refused() {
+    let c = expect_contradiction(&with_networks(indoc! {"
+          - from: private
+            to: external
+            allow: all
+          - from: private
+            to: external
+            allow: none
+    "}));
+    assert!(c.problem.contains("decided twice"), "{}", c.problem);
+    assert_eq!(c.related.len(), 1);
+}
+
+#[test]
+fn a_firewall_rule_with_no_networks_at_all_says_so() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        firewall:
+          - from: private
+            to: external
+            allow: none
+    "});
+    assert!(
+        c.remedy.contains("no networks are declared at all"),
+        "{}",
+        c.remedy
+    );
+}
+
+#[test]
+fn routing_between_two_networks_we_only_join_is_refused() {
+    // Neither end is ours, so `allow: all` makes this host a transit router
+    // between two networks it does not control.
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: uplink_a
+            role: participant
+            address: dhcp
+          - name: uplink_b
+            role: participant
+            address: dhcp
+        firewall:
+          - from: uplink_a
+            to: uplink_b
+            allow: all
+    "});
+    assert!(
+        c.primary.note.contains("somewhere we do not control"),
+        "{}",
+        c.primary.note
+    );
+}

@@ -15,6 +15,7 @@
 //! rule tested only from the side that should succeed is not tested.
 
 mod files;
+mod firewall;
 mod networks;
 mod packages;
 mod ssh;
@@ -164,6 +165,28 @@ pub enum Check {
         /// Source path, as written in the configuration.
         source: String,
     },
+    /// Traffic sent from one network reaches the other, through this host.
+    ///
+    /// Exercised from the simulated networks rather than by reading the
+    /// ruleset: a chain that looks right and a packet that arrives are
+    /// different claims, and only the second one matters.
+    RoutesFrom {
+        /// The source network.
+        from: String,
+        /// The destination network.
+        to: String,
+    },
+    /// Traffic sent from one network does **not** reach the other.
+    ///
+    /// Derived for every ordered pair of declared networks that no rule
+    /// permits, which is most of them. Everything not written is denied, and
+    /// this is what turns that sentence into something checkable.
+    DoesNotRouteFrom {
+        /// The source network.
+        from: String,
+        /// The destination network.
+        to: String,
+    },
     /// No file under this directory matches the shape of private key material.
     NoPrivateKeyMaterial {
         /// Absolute path inside the image to search.
@@ -207,6 +230,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(files::derive(&config.files));
     out.extend(users::derive(&config.users));
     out.extend(networks::derive(&config.networks));
+    out.extend(firewall::derive(config));
     out.extend(ssh::derive(config));
     out.extend(storage::derive(config.storage.as_ref()));
     out
