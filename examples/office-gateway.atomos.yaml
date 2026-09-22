@@ -20,6 +20,10 @@ packages:
   - vim
   - tcpdump
 
+files:
+  - from: ./motd
+    to: /etc/motd
+
 users:
   - name: nick
     groups: [sudo]

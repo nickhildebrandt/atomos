@@ -52,6 +52,12 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     mount_points_do_not_cross_pools(path, config)?;
     mount_points_do_not_hide_the_system(path, config)?;
     pools_are_mounted_somewhere(path, config)?;
+
+    files_do_not_overwrite_each_other(path, config)?;
+    files_are_not_hidden_by_a_mount(path, config)?;
+    files_do_not_fight_a_generated_file(path, config)?;
+    files_do_not_carry_setuid(path, config)?;
+    files_land_somewhere_that_persists(path, config)?;
     Ok(())
 }
 
@@ -692,6 +698,211 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Config
             related: Vec::new(),
             remedy: "the installer would claim disks for this pool and nothing would ever use \
                      it. Add a subvolume with a mount point, or remove the pool"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+// --- files -------------------------------------------------------------
+
+/// Two copies to one destination: the second wins, and the file does not say
+/// which is second.
+fn files_do_not_overwrite_each_other(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
+    for file in &config.files {
+        let to = file.to.value.as_str();
+        if let Some(there) = seen.get(to) {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!("two files are copied to {to}"),
+                primary: Anchor {
+                    location: location(&file.to),
+                    field: "files.to".to_owned(),
+                    note: format!("from {}", file.from.value),
+                },
+                related: vec![Anchor {
+                    location: *there,
+                    field: "files.to".to_owned(),
+                    note: "already written here".to_owned(),
+                }],
+                remedy: "whichever is copied second wins, and the file does not express an \
+                         order"
+                    .to_owned(),
+            }
+            .at());
+        }
+        seen.insert(to, location(&file.to));
+    }
+    Ok(())
+}
+
+/// A file written into the image under a path that a subvolume is mounted at.
+/// The copy succeeds, the mount covers it, and the file is there in the image
+/// and absent on the running system.
+fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for file in &config.files {
+        let to = file.to.value.as_str();
+        for (pool, subvolume) in subvolumes(config) {
+            let mount = subvolume.mount.value.as_str();
+            let covered = to == mount || to.starts_with(&format!("{mount}/"));
+            if !covered {
+                continue;
+            }
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!("{to} is written into the image and then covered by a mount"),
+                primary: Anchor {
+                    location: location(&file.to),
+                    field: "files.to".to_owned(),
+                    note: format!("copied from {}", file.from.value),
+                },
+                related: vec![Anchor {
+                    location: location(&subvolume.mount),
+                    field: "storage.pools.subvolumes.mount".to_owned(),
+                    note: format!("{mount} is mounted from pool {:?}", pool.name.value),
+                }],
+                remedy: "the copy would succeed and the running system would never see it. \
+                         Put the file outside the mount point, or create it at first boot on \
+                         the mounted filesystem"
+                    .to_owned(),
+            }
+            .at());
+        }
+    }
+    Ok(())
+}
+
+/// A copy to a path the build generates from another block. Both are valid,
+/// and which one ends up on disk depends on the order the builder happens to
+/// run them in.
+fn files_do_not_fight_a_generated_file(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for file in &config.files {
+        let to = file.to.value.as_str();
+        let Some((owner_field, owner_line)) = generated_by(config, to) else {
+            continue;
+        };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!("{to} is both copied in and generated from {owner_field}"),
+            primary: Anchor {
+                location: location(&file.to),
+                field: "files.to".to_owned(),
+                note: format!("copied from {}", file.from.value),
+            },
+            related: match owner_line {
+                Some(line) => vec![Anchor {
+                    location: Location { line, column: 1 },
+                    field: owner_field.to_owned(),
+                    note: "generates the same path".to_owned(),
+                }],
+                None => Vec::new(),
+            },
+            remedy: format!(
+                "which one survives depends on the order the builder runs them in. Remove the \
+                 copy and let {owner_field} describe it, or remove {owner_field}"
+            ),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// Which block, if any, already writes this path.
+fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64>)> {
+    let system = config.system.as_ref();
+    let line = |s: Option<&serde_saphyr::Spanned<String>>| s.map(|v| v.defined.line());
+
+    match path {
+        "/etc/hostname" => Some((
+            "system.hostname",
+            line(system.and_then(|s| s.hostname.as_ref())),
+        )),
+        "/etc/localtime" => Some((
+            "system.timezone",
+            line(system.and_then(|s| s.timezone.as_ref())),
+        )),
+        "/etc/default/keyboard" => Some((
+            "system.keyboard",
+            line(system.and_then(|s| s.keyboard.as_ref())),
+        )),
+        "/etc/locale.conf" => Some((
+            "system.locale",
+            line(system.and_then(|s| s.locale.as_ref())),
+        )),
+        "/etc/ssh/sshd_config.d/10-atomos.conf" => config.ssh.as_ref().map(|_| ("ssh", None)),
+        _ => None,
+    }
+}
+
+/// A setuid or setgid file dropped in by a copy. Valid, and a way to grant
+/// privilege that no other part of the file mentions.
+fn files_do_not_carry_setuid(path: &str, config: &Config) -> Result<(), ConfigError> {
+    // The first copy whose mode sets the setuid or setgid bit. Level one
+    // rejects a mode that is not octal, so selecting here rather than
+    // guarding inside a loop keeps that fact from becoming a branch nothing
+    // can reach.
+    let Some(file) = config
+        .files
+        .iter()
+        .find(|f| f.mode_bits().is_some_and(|bits| bits & 0o6000 != 0))
+    else {
+        return Ok(());
+    };
+
+    let declared = file.mode.as_ref().map_or(0, |m| m.defined.line());
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{} is copied in with mode {}, which grants privilege",
+            file.to.value,
+            file.mode_or_default()
+        ),
+        primary: Anchor {
+            location: Location {
+                line: declared,
+                column: 1,
+            },
+            field: "files.mode".to_owned(),
+            note: "the setuid or setgid bit is set".to_owned(),
+        },
+        related: vec![Anchor {
+            location: location(&file.to),
+            field: "files.to".to_owned(),
+            note: format!("copied from {}", file.from.value),
+        }],
+        remedy: "a setuid binary is a way into the system, and a file copy is not where one \
+                 should appear -- nothing else in this file mentions it. Install it from a \
+                 package, where the distribution has reviewed it"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A copy into a filesystem that is replaced at boot. The build writes it, the
+/// kernel mounts over it, and nothing reports the difference.
+fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(), ConfigError> {
+    const EPHEMERAL: &[&str] = &["/proc", "/sys", "/dev", "/run", "/tmp"];
+    for file in &config.files {
+        let to = file.to.value.as_str();
+        let Some(root) = EPHEMERAL
+            .iter()
+            .find(|e| to == **e || to.starts_with(&format!("{e}/")))
+        else {
+            continue;
+        };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!("{to} is written at build time and replaced at boot"),
+            primary: Anchor {
+                location: location(&file.to),
+                field: "files.to".to_owned(),
+                note: format!("{root} is mounted fresh by the kernel on every boot"),
+            },
+            related: Vec::new(),
+            remedy: "the copy would succeed and the running system would never see it. Use a \
+                     tmpfiles rule if the file has to exist at runtime"
                 .to_owned(),
         }
         .at());

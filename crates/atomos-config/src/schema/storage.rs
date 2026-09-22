@@ -96,7 +96,11 @@ pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), ConfigError>
         validate_disk_count(path, pool)?;
         for subvolume in &pool.subvolumes {
             validate_subvolume_name(path, &subvolume.name)?;
-            validate_mount(path, &subvolume.mount)?;
+            super::validate_absolute_path(
+                path,
+                &subvolume.mount,
+                "storage.pools.subvolumes.mount",
+            )?;
         }
     }
     Ok(())
@@ -161,32 +165,6 @@ fn validate_disk_count(path: &str, pool: &Pool) -> Result<(), ConfigError> {
         found: pool.disks.value.to_string(),
         remedy: "this is the minimum the installer will accept when assigning real disks, not \
                  a description of any particular machine"
-            .to_owned(),
-    }
-    .at())
-}
-
-/// An absolute, normalised path. Relative paths and `..` are rejected here
-/// rather than normalised, because a mount point that needs normalising is one
-/// the reader and the system may disagree about.
-fn validate_mount(path: &str, mount: &Spanned<String>) -> Result<(), ConfigError> {
-    let value = &mount.value;
-    let ok = value.starts_with('/')
-        && !value.contains("//")
-        && !value.split('/').any(|part| part == "." || part == "..")
-        && (value == "/" || !value.ends_with('/'));
-    if ok {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(mount),
-        field: "storage.pools.subvolumes.mount".to_owned(),
-        problem: "not a usable mount point".to_owned(),
-        expected: "an absolute, normalised path such as /srv or /var/lib/postgresql".to_owned(),
-        found: format!("{value:?}"),
-        remedy: "no relative paths, no `.` or `..`, no doubled or trailing slash: a path that \
-                 needs normalising is one the reader and the system can disagree about"
             .to_owned(),
     }
     .at())

@@ -14,6 +14,7 @@
 //! **Negative expectations are derived as systematically as positive ones.** A
 //! rule tested only from the side that should succeed is not tested.
 
+mod files;
 mod networks;
 mod packages;
 mod ssh;
@@ -130,6 +131,39 @@ pub enum Check {
         /// The TCP port.
         port: u16,
     },
+    /// The file exists with exactly these permission bits.
+    FileMode {
+        /// Absolute path inside the image.
+        path: String,
+        /// Octal permission string, as written in the configuration.
+        mode: String,
+    },
+    /// The file exists and is owned by this user.
+    FileOwner {
+        /// Absolute path inside the image.
+        path: String,
+        /// Owning user name.
+        owner: String,
+    },
+    /// The file exists and belongs to this group.
+    FileGroup {
+        /// Absolute path inside the image.
+        path: String,
+        /// Owning group name.
+        group: String,
+    },
+    /// The file's contents match the source it was declared to be copied from.
+    ///
+    /// This is the only check that needs something outside the image: the
+    /// build tree the configuration came with. Running `atomos test` against
+    /// an image on a machine that does not have that tree reports it as not
+    /// run, in the same sense as a skipped pipeline stage — never as passed.
+    FileMatchesSource {
+        /// Absolute path inside the image.
+        path: String,
+        /// Source path, as written in the configuration.
+        source: String,
+    },
     /// No file under this directory matches the shape of private key material.
     NoPrivateKeyMaterial {
         /// Absolute path inside the image to search.
@@ -170,6 +204,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(derive_identity(config));
     out.extend(system::derive(config));
     out.extend(packages::derive(&config.packages));
+    out.extend(files::derive(&config.files));
     out.extend(users::derive(&config.users));
     out.extend(networks::derive(&config.networks));
     out.extend(ssh::derive(config));

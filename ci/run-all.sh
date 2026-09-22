@@ -793,31 +793,54 @@ stage_coverage() {
     fi
 
     cargo llvm-cov --workspace --fail-under-lines 80 >/dev/null 2>&1 \
-        || { fail "workspace line coverage is below the threshold (§7)"; }
+        || fail "workspace line coverage is below the threshold (§7)"
 
-    local report; report="$(cargo llvm-cov --workspace --json --summary-only 2>/dev/null)" || {
-        fail "coverage run failed"; return; }
+    # Measured from the lcov export rather than the JSON summary. The summary
+    # reports one line per *monomorphised instantiation*, so a generic helper
+    # called with five type arguments counts its body five times and an
+    # instantiation the tests happen not to reach drags the figure below 100
+    # while every source line has in fact run. §7 is about source lines being
+    # exercised, and the export is the view that says so.
+    local lcov
+    lcov="$(mktemp)"
+    if ! cargo llvm-cov --workspace --lcov --output-path "$lcov" >/dev/null 2>&1; then
+        fail "coverage run failed"
+        rm -f "$lcov"
+        return
+    fi
 
     for path in "${core_paths[@]}"; do
         [ -f "$REPO_ROOT/$path" ] || continue
-        local percent; percent="$(printf '%s' "$report" | python3 -c "
-import json, sys
-data = json.load(sys.stdin)
-target = sys.argv[1]
-for f in data['data'][0]['files']:
-    if f['filename'].endswith(target):
-        print(f['summary']['lines']['percent'])
-        break
-else:
-    print('missing')
-" "$path")"
-        case "$percent" in
-            missing) fail "$path has no coverage data (§7 requires the core at 100 %)" ;;
-            100|100.0|100.00) ;;
-            *) fail "$path is at ${percent} % line coverage (§7 requires the core at 100 %)"
-               action "cover the remaining branches, or move the uncovered code out of the core" ;;
+        local uncovered
+        uncovered="$(python3 - "$lcov" "$REPO_ROOT/$path" <<'PYEOF'
+import sys
+
+lcov_path, wanted = sys.argv[1], sys.argv[2]
+current = None
+missing = []
+seen = False
+for line in open(lcov_path, encoding="utf-8"):
+    if line.startswith("SF:"):
+        current = line[3:].strip()
+    elif line.startswith("DA:") and current == wanted:
+        seen = True
+        number, count = line[3:].strip().split(",")
+        if count == "0":
+            missing.append(number)
+print("NODATA" if not seen else ",".join(missing))
+PYEOF
+)"
+        case "$uncovered" in
+            NODATA)
+                fail "$path has no coverage data (§7 requires the core at 100 %)"
+                action "the file is in the core list but no test reaches it at all" ;;
+            "") ;;
+            *)
+                fail "$path has uncovered lines: $uncovered (§7 requires the core at 100 %)"
+                action "cover them, or move the code out of the core -- not the threshold" ;;
         esac
     done
+    rm -f "$lcov"
 }
 
 # ---------------------------------------------------------------------------

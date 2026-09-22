@@ -33,6 +33,7 @@ inconvenient. In practice that is three cases:
 | `schema` | A directive to the parser. It selects how the rest of the file is read and leaves nothing behind in the artefact, so there is nothing in the finished system that could be observed to differ. The check that it is honoured is that a wrong value fails the parse, which is a validation test rather than an expectation. |
 | `users` | A container, not a setting. The list itself carries no value; every claim comes from the accounts in it, each of which is asserted to exist, to have the right shell and groups, to hold the declared keys, and — the one that matters — to have no usable password. |
 | `networks` | A container, not a setting. The list carries no value; every claim comes from the networks in it, each of which is asserted to be configured, to hold the declared address, and — for a participant — to serve nothing. |
+| `files` | A container, not a setting. Every claim comes from the copies in it: each is asserted to exist, to hold what its source holds, and to carry the declared mode, owner and group. |
 | `storage` | A container, not a setting. It holds only `pools`, and every claim comes from the pools and their subvolumes. |
 | `pools` | A container, as above: the list carries no value of its own. |
 | `subvolumes` | A container, as above. |

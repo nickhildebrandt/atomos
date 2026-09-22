@@ -545,3 +545,56 @@ fn pool_and_subvolume_names_must_be_identifiers() {
     );
     assert_eq!(invalid.field, "storage.pools.subvolumes.name");
 }
+
+// --- files -------------------------------------------------------------
+
+#[test]
+fn an_unquoted_mode_keeps_its_leading_zero() {
+    // Worth pinning down, because the usual YAML hazard does not apply here:
+    // serde-saphyr hands the scalar over as written, so `mode: 0644` arrives
+    // as "0644" rather than as the number 644 or the octal 420. If that ever
+    // changes, every mode in every configuration changes meaning silently.
+    let source = with_preamble("files:\n  - from: ./motd\n    to: /etc/motd\n    mode: 0644\n");
+    let config = parse("test.yaml", &source).expect("should parse");
+    assert_eq!(config.files[0].mode_or_default(), "0644");
+    assert_eq!(config.files[0].mode_bits(), Some(0o644));
+}
+
+#[test]
+fn modes_that_are_not_octal_are_rejected() {
+    for bad in ["0888", "rwxr-xr-x", "64", "06440", ""] {
+        let invalid = expect_invalid(&format!(
+            "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {bad:?}\n"
+        ));
+        assert_eq!(invalid.field, "files.mode", "for {bad:?}");
+        assert!(
+            invalid.remedy.contains("not a quantity"),
+            "{}",
+            invalid.remedy
+        );
+    }
+}
+
+#[test]
+fn a_source_that_climbs_out_of_the_configuration_directory_is_rejected() {
+    let invalid = expect_invalid("files:\n  - from: ../../etc/shadow\n    to: /etc/motd\n");
+    assert_eq!(invalid.field, "files.from");
+    assert!(
+        invalid.remedy.contains("travel together"),
+        "{}",
+        invalid.remedy
+    );
+}
+
+#[test]
+fn a_relative_destination_is_rejected() {
+    let invalid = expect_invalid("files:\n  - from: ./motd\n    to: etc/motd\n");
+    assert_eq!(invalid.field, "files.to");
+}
+
+#[test]
+fn a_numeric_owner_is_rejected_in_favour_of_a_name() {
+    let invalid = expect_invalid("files:\n  - from: ./m\n    to: /etc/motd\n    owner: \"0\"\n");
+    assert_eq!(invalid.field, "files.owner");
+    assert!(invalid.remedy.contains("numeric id"), "{}", invalid.remedy);
+}

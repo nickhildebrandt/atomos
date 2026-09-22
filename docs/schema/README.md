@@ -46,7 +46,7 @@ accident — which is how ports get left open.
 | `description` | string | For a human reader |
 | `system` | map | `hostname`, `timezone`, `keyboard`, `locale` |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
-| `files` | list | `from`, `to`, `mode`, `owner`, `group` |
+| `files` | list | `from`, `to`, `mode` (default `"0644"`), `owner`, `group` (both default `root`) |
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` |
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` |
 | `networks` | list | `name`, `role` (`participant` or `provider`), `address` (`dhcp`, `pppoe`, or a CIDR) |
@@ -223,6 +223,26 @@ contradiction but a combination that is valid and unsafe — a mount point on on
 pool nested inside a mount point on another is legal, and means the inner data
 silently becomes an empty directory whenever the outer pool is missing. Those
 are reported too.
+
+## Copied files are the narrow escape hatch
+
+`files` exists for what no module covers yet: a path in, a path out, and the
+metadata the destination needs. No templating and no inline content, because a
+configuration that carries payload stops being readable at a glance.
+
+It is also where several cross-block contradictions live, and they are the
+quiet kind — every one of these succeeds at build time and does nothing:
+
+| Written | What actually happens |
+| --- | --- |
+| A file under a path a subvolume mounts | The copy succeeds and the mount covers it |
+| A file at `/etc/hostname` while `system.hostname` is set | Both write it; which survives depends on builder order |
+| A file under `/run`, `/tmp`, `/proc`, `/sys`, `/dev` | The kernel replaces the filesystem at boot |
+
+A setuid or setgid mode is refused outright. A binary that grants privilege is
+a way into the system, and a file copy is not where one should appear —
+nothing else in the file would mention it. Install it from a package, where the
+distribution has reviewed it.
 
 ## Where your own assertions fit
 

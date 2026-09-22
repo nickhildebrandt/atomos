@@ -583,3 +583,195 @@ fn a_realistic_two_pool_layout_is_accepted() {
                   mount: /var/backups
     "}));
 }
+
+// --- files -------------------------------------------------------------
+
+#[test]
+fn two_copies_to_one_destination_are_rejected() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./a
+            to: /etc/motd
+          - from: ./b
+            to: /etc/motd
+    "});
+    assert_eq!(c.primary.field, "files.to");
+    assert_eq!(c.related.len(), 1);
+}
+
+#[test]
+fn a_file_written_under_a_mount_point_is_rejected() {
+    // The copy succeeds, the mount covers it, and the running system never
+    // sees the file. Nothing fails; the file is simply not there.
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./config
+            to: /srv/app/config
+        storage:
+          pools:
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: srv
+                  mount: /srv
+    "});
+    assert!(c.problem.contains("covered by a mount"), "{}", c.problem);
+    assert_eq!(c.related[0].field, "storage.pools.subvolumes.mount");
+}
+
+#[test]
+fn a_copy_that_fights_a_generated_file_is_rejected() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        system:
+          hostname: gw01
+        files:
+          - from: ./hostname
+            to: /etc/hostname
+    "});
+    assert!(c.problem.contains("system.hostname"), "{}", c.problem);
+    assert_eq!(c.related[0].location.line, 4, "the hostname's own line");
+    assert!(
+        c.remedy.contains("order the builder runs them in"),
+        "{}",
+        c.remedy
+    );
+}
+
+#[test]
+fn a_copy_fighting_a_defaulted_generated_file_is_still_rejected() {
+    // /etc/locale.conf is written from a default the file does not contain,
+    // so there is no line to point at -- and the report says so rather than
+    // inventing one.
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./locale
+            to: /etc/locale.conf
+    "});
+    assert!(c.related.is_empty(), "nothing was written to point at: {c}");
+}
+
+#[test]
+fn a_setuid_file_copy_is_refused() {
+    for mode in ["4755", "2755", "6755"] {
+        let c = expect_contradiction(&format!(
+            "schema: 2\nname: gw\nfiles:\n  - from: ./tool\n    to: /usr/local/bin/tool\n    mode: {mode:?}\n"
+        ));
+        assert!(
+            c.problem.contains("grants privilege"),
+            "for {mode}: {}",
+            c.problem
+        );
+        assert!(
+            c.remedy.contains("Install it from a package"),
+            "for {mode}: {}",
+            c.remedy
+        );
+    }
+}
+
+#[test]
+fn a_copy_into_a_filesystem_replaced_at_boot_is_rejected() {
+    for to in ["/run/app.conf", "/tmp/seed", "/proc/x", "/sys/y", "/dev/z"] {
+        let c = expect_contradiction(&format!(
+            "schema: 2\nname: gw\nfiles:\n  - from: ./f\n    to: {to}\n"
+        ));
+        assert!(
+            c.problem.contains("replaced at boot"),
+            "for {to}: {}",
+            c.problem
+        );
+    }
+}
+
+#[test]
+fn an_ordinary_file_copy_is_accepted() {
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./motd
+            to: /etc/motd
+          - from: ./issue
+            to: /etc/issue
+            mode: \"0644\"
+            owner: root
+            group: root
+    "});
+}
+
+#[test]
+fn every_generated_path_is_recognised() {
+    // Each entry in the generated-path table is a separate contradiction, and
+    // a table with an untested row is a table with a typo in it.
+    for (to, field) in [
+        ("/etc/hostname", "system.hostname"),
+        ("/etc/localtime", "system.timezone"),
+        ("/etc/default/keyboard", "system.keyboard"),
+        ("/etc/locale.conf", "system.locale"),
+    ] {
+        let c = expect_contradiction(&format!(
+            "schema: 2\nname: gw\nfiles:\n  - from: ./f\n    to: {to}\n"
+        ));
+        assert!(c.problem.contains(field), "for {to}: {}", c.problem);
+    }
+}
+
+#[test]
+fn a_copy_over_the_generated_ssh_configuration_is_rejected() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: nick
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+        ssh:
+          reachable_from: [private]
+          users:
+            - name: nick
+              keys: generate
+        files:
+          - from: ./sshd
+            to: /etc/ssh/sshd_config.d/10-atomos.conf
+    "});
+    assert!(c.problem.contains("generated from ssh"), "{}", c.problem);
+}
+
+#[test]
+fn a_file_outside_every_mount_point_is_accepted() {
+    // The mount check has to let the ordinary case through: a file in /etc
+    // alongside a pool mounted at /srv.
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./motd
+            to: /etc/motd
+        storage:
+          pools:
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: srv
+                  mount: /srv
+    "});
+}
+
+#[test]
+fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
+    for mode in ["0644", "0755", "0600", "1777"] {
+        accepts(&format!(
+            "schema: 2\nname: gw\nfiles:\n  - from: ./f\n    to: /etc/thing\n    mode: {mode:?}\n"
+        ));
+    }
+}

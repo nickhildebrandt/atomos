@@ -8,6 +8,7 @@
 //! Every type here rejects unknown fields. A misspelled key is a mistake the
 //! reader wants to hear about immediately, not a setting silently ignored.
 
+mod files;
 pub(crate) mod networks;
 mod packages;
 mod ssh;
@@ -15,6 +16,7 @@ pub(crate) mod storage;
 mod system;
 mod users;
 
+pub use files::{DEFAULT_MODE, FileCopy};
 pub use networks::{Network, Role};
 pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Pool, Storage, Subvolume};
@@ -51,6 +53,10 @@ pub struct Config {
     /// Debian packages to install. Recommends are never pulled in.
     #[serde(default)]
     pub packages: Vec<Spanned<String>>,
+
+    /// Files copied into the image at build time.
+    #[serde(default)]
+    pub files: Vec<FileCopy>,
 
     /// Accounts, their groups and their SSH keys.
     #[serde(default)]
@@ -105,6 +111,7 @@ impl Config {
             system.validate(path)?;
         }
         packages::validate(path, &self.packages)?;
+        files::validate(path, &self.files)?;
         users::validate(path, &self.users)?;
         networks::validate(path, &self.networks)?;
         if let Some(storage) = &self.storage {
@@ -148,6 +155,37 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
         },
         remedy: "the name reaches os-release and the cache chain, so it cannot contain spaces, \
                  uppercase or punctuation"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// An absolute, normalised path inside the image.
+///
+/// Shared by every block that names one, because a path that needs
+/// normalising is a path the reader and the system can disagree about, and
+/// disagreeing about that in two different ways would be worse.
+pub(crate) fn validate_absolute_path(
+    path: &str,
+    value: &Spanned<String>,
+    field: &str,
+) -> Result<(), ConfigError> {
+    let text = &value.value;
+    let ok = text.starts_with('/')
+        && !text.contains("//")
+        && !text.split('/').any(|part| part == "." || part == "..")
+        && (text == "/" || !text.ends_with('/'));
+    if ok {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(value),
+        field: field.to_owned(),
+        problem: "not a usable absolute path".to_owned(),
+        expected: "an absolute, normalised path such as /etc/motd".to_owned(),
+        found: format!("{text:?}"),
+        remedy: "no relative paths, no `.` or `..`, no doubled or trailing slash: a path that                  needs normalising is one the reader and the system can disagree about"
             .to_owned(),
     }
     .at())

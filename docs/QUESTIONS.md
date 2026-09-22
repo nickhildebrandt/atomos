@@ -686,3 +686,44 @@ rootless Docker and Buildah all already depend on. This is the well-worn path.
 Scope, unchanged: those two binaries, sandbox setup only, and a build that
 cannot find them fails with an error naming both. It does not widen to any
 other external tool — preventing that is what the new §3 is for.
+
+---
+
+## Q-013 — Should the check step verify that `files.from` exists?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-22 |
+| **Area** | `atomos-config`; master prompt section 24 |
+| **Status** | open |
+
+**Question:** A copy names a source on the build machine. Nothing currently
+checks that it is there, so a typo survives validation and fails partway
+through a build.
+
+**Context:** Section 24 says nothing is built until the configuration has
+passed the check step, and a missing source file is exactly the sort of thing
+that should be caught in seconds rather than after `apt-get` has run. The
+reason it is not checked today is a deliberate boundary: `parse()` is pure and
+offline, and `derive()` must stay that way for section 23 — an expectation set
+that depends on the build machine's disk is not reproducible.
+
+But the *check step* is not the derivation. It may touch the filesystem;
+nothing says otherwise. The boundary that matters is around derivation.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| A third part of the check step that resolves and stats each source, after levels one and two | Catches the typo in seconds; keeps `parse()` and `derive()` pure | The check step stops being a pure function of the text, so it needs the configuration's directory passed in |
+| Leave it to the build | No new boundary | The error arrives minutes later, from a module, about a path the user wrote three blocks earlier |
+| Check it during the build, but first, before any step runs | Cheap and close to where the file is used | Splits the check step in two, which is exactly the shape section 24 was written to avoid |
+
+**My recommendation:** the first, as a named third part — "syntax, coherence,
+then inputs". The distinction to preserve is that **derivation** stays pure,
+not that the check step does. It also generalises: the same part would check
+that a `web_apps.source` directory exists and that a declared CA file is
+readable, both of which will otherwise fail the same way.
+
+**Interim approach:** not implemented. A missing source fails at build time
+rather than at check time.
