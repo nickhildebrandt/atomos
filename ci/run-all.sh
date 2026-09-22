@@ -789,6 +789,7 @@ stage_coverage() {
         "crates/atomos-config/src/schema/firewall.rs"
         "crates/atomos-config/src/schema/files.rs"
         "crates/atomos-config/src/coherence.rs"
+        "crates/atomos-config/src/inputs.rs"
         "crates/atomos-config/src/expectations/mod.rs"
         "crates/atomos-config/src/expectations/packages.rs"
         "crates/atomos-config/src/expectations/system.rs"

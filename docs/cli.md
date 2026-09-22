@@ -10,8 +10,13 @@ itself — the tool's only input is the file you hand it.
 
 ## `atomos validate <config>`
 
-Reads a configuration, checks it, and says what it describes. Builds nothing and
-touches nothing.
+Reads a configuration, checks it, and says what it describes. Builds nothing.
+
+It is **not** a pure text check. Three levels run in order — syntax, coherence,
+then inputs — and the third resolves every path the configuration names and
+looks at it. So `validate` answers "would this build run through, here and
+now", which means it needs the files the configuration refers to. There is no
+switch to skip that.
 
 ```
 $ atomos validate examples/office-gateway.atomos.yaml

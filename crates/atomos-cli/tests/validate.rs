@@ -58,3 +58,28 @@ fn expectations_can_be_listed() {
         "a defaulted claim must say so rather than point at a line: {stdout}"
     );
 }
+
+#[test]
+fn validate_checks_the_inputs_too() {
+    // The third level: `validate` answers "would this build run through here
+    // and now", not "is this text well formed". There is no switch to skip it.
+    let dir = std::env::temp_dir().join(format!("atomos-cli-inputs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create dir");
+    let config = dir.join("gw.yaml");
+    std::fs::write(
+        &config,
+        "schema: 2\nname: gw\nfiles:\n  - from: ./absent\n    to: /etc/motd\n",
+    )
+    .expect("write config");
+
+    let out = atomos()
+        .args(["validate", config.to_str().expect("utf-8 path")])
+        .output()
+        .expect("run");
+    assert!(!out.status.success(), "a missing source must fail");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("the source is not there"), "{stderr}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

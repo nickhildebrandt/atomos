@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use atomos_config::expectations;
+use atomos_config::{expectations, inputs};
 use clap::{Parser, Subcommand};
 
 /// Build a bootable system image from one declarative file.
@@ -63,7 +63,12 @@ fn validate(path: &PathBuf, show_expectations: bool) -> Result<()> {
     let display = path.display().to_string();
     let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
 
+    // Three parts, in order: syntax, coherence, then inputs. The third is the
+    // only one that looks at the machine, and it is why `validate` answers
+    // "would this build run through here and now" rather than "is this text
+    // well formed".
     let config = atomos_config::parse(&display, &source)?;
+    inputs::check(&config, path)?;
     let claims = expectations::derive(&config);
 
     println!("{display}: valid");

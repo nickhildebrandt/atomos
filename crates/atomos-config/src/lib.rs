@@ -18,6 +18,7 @@
 mod coherence;
 pub mod error;
 pub mod expectations;
+pub mod inputs;
 pub mod schema;
 
 pub use error::{ConfigError, Location};
@@ -45,7 +46,12 @@ fn strip_restated_location(message: &str) -> String {
     }
 }
 
-/// Parse and validate a configuration from YAML source.
+/// Parse a configuration and check it against itself.
+///
+/// This is levels one and two of the check step: the text is well formed, and
+/// it does not contradict itself. Level three — whether the inputs it names
+/// are actually there — is [`inputs::check`], and it is separate because it is
+/// the only part that touches the filesystem.
 ///
 /// `path` is used only for error messages; it is not opened. Pass the path the
 /// source came from so that a failure names a file the reader can go and look

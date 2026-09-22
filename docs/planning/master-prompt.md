@@ -1563,13 +1563,35 @@ the promise and the proof in the same place: the configuration.
 ## 24. The check step: nothing is built until the file makes sense
 
 **Nothing gets built until the configuration has passed a dedicated check step.**
-It runs as its own phase, ahead of every build step, and it has two levels.
+It runs as its own phase, ahead of every build step.
+
+It has three levels: syntax, coherence, inputs.
 
 ### Level one — syntax
 
 The YAML parses. Fields exist, types match, unknown fields are rejected, values
 are in range. This is the level that catches a typo and a wrong shape, and it is
 largely mechanical once the schema is typed.
+
+### Level three — inputs
+
+The paths the configuration names, resolved and looked at. A missing source
+file fails here, in seconds, rather than after `apt-get` has run and from a
+module three blocks away from where the path was written.
+
+The same part checks that a `web_apps.source` directory exists, that a declared
+CA file is readable, and that every declared identity has an entry in the
+vault — the last one because the vault is a hard precondition at start, so a
+missing entry would otherwise surface only at boot.
+
+**There is no switch to skip it**, not even one that reports the skip. That
+makes `atomos validate` deliberately more than a text check: it answers whether
+this build would run through, here and now.
+
+The boundary that stays: parsing and expectation derivation remain pure and
+touch no filesystem. §13 requires a byte-identical expectation set from the
+same configuration, so derivation may only expect of a key that an identity is
+present — never its value, which differs per instance.
 
 ### Level two — coherence
 

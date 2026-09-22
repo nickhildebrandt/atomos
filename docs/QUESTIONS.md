@@ -695,7 +695,7 @@ other external tool — preventing that is what the new §3 is for.
 | --- | --- |
 | **Date** | 2026-09-22 |
 | **Area** | `atomos-config`; master prompt section 24 |
-| **Status** | open |
+| **Status** | **answered** (2026-09-22) |
 
 **Question:** A copy names a source on the build machine. Nothing currently
 checks that it is there, so a typo survives validation and fails partway
@@ -727,6 +727,24 @@ readable, both of which will otherwise fail the same way.
 
 **Interim approach:** not implemented. A missing source fails at build time
 rather than at check time.
+
+### Answer
+
+**The first option, and without the escape hatch I suggested.**
+
+The check step checks source paths and other resources against the filesystem,
+and missing files are an error. There is **no switch to disable it — not even a
+loudly reporting one**. A skip that reports itself is still a skip, and the
+value of this part is precisely that it answers a question about the machine:
+`atomos validate` says whether this build would run through here and now.
+
+The consequence is accepted rather than worked around: validating a
+configuration requires the files it refers to.
+
+The check step therefore has three parts — **syntax, coherence, then inputs**.
+The third resolves every source and stats it, and later does the same for a
+`web_apps.source` directory, a declared CA file, and the vault entry behind
+every declared identity.
 
 ---
 

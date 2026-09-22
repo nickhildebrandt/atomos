@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Level three of the check step: the inputs the configuration names.
+//!
+//! These tests write real files, because that is the whole point of the level:
+//! it is the only part that looks at the machine rather than at the text.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use atomos_config::{ConfigError, inputs, parse};
+
+/// A directory of its own per test, so they can run in parallel.
+struct Workspace(PathBuf);
+
+impl Workspace {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("atomos-inputs-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create workspace");
+        Self(dir)
+    }
+
+    fn write(&self, name: &str, contents: &str) -> PathBuf {
+        let path = self.0.join(name);
+        fs::write(&path, contents).expect("write fixture");
+        path
+    }
+
+    fn config(&self, body: &str) -> PathBuf {
+        self.write("gw.yaml", body)
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn check(config_path: &Path) -> Result<(), ConfigError> {
+    let source = fs::read_to_string(config_path).expect("read config");
+    let display = config_path.display().to_string();
+    let config = parse(&display, &source).expect("levels one and two must pass first");
+    inputs::check(&config, config_path)
+}
+
+fn expect_invalid(config_path: &Path) -> atomos_config::error::Invalid {
+    match check(config_path) {
+        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(other) => panic!("expected an input error, got: {other}"),
+        Ok(()) => panic!("expected the inputs to be rejected"),
+    }
+}
+
+#[test]
+fn a_source_that_is_there_passes() {
+    let ws = Workspace::new("present");
+    ws.write("motd", "hello\n");
+    let config = ws.config("schema: 2\nname: gw\nfiles:\n  - from: ./motd\n    to: /etc/motd\n");
+    check(&config).expect("the source exists");
+}
+
+#[test]
+fn a_missing_source_fails_at_the_line_it_was_written_on() {
+    let ws = Workspace::new("missing");
+    let config = ws.config("schema: 2\nname: gw\nfiles:\n  - from: ./mtod\n    to: /etc/motd\n");
+    let invalid = expect_invalid(&config);
+    assert_eq!(invalid.field, "files.from");
+    assert_eq!(invalid.location.line, 4);
+    assert!(
+        invalid.remedy.contains("the build has not started"),
+        "{}",
+        invalid.remedy
+    );
+}
+
+#[test]
+fn the_resolved_path_reads_cleanly() {
+    // `./motd` resolves to `<dir>/motd`, not `<dir>/./motd`: the path goes
+    // into an error message and the second reads like a bug in the tool.
+    let ws = Workspace::new("clean");
+    let config = ws.config("schema: 2\nname: gw\nfiles:\n  - from: ./nope\n    to: /etc/motd\n");
+    let invalid = expect_invalid(&config);
+    assert!(!invalid.found.contains("/./"), "{}", invalid.found);
+}
+
+#[test]
+fn a_directory_is_not_a_file() {
+    let ws = Workspace::new("dir");
+    fs::create_dir(ws.0.join("stuff")).expect("create dir");
+    let config = ws.config("schema: 2\nname: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n");
+    let invalid = expect_invalid(&config);
+    assert_eq!(invalid.problem, "the source is a directory");
+}
+
+#[test]
+fn an_inherited_setuid_bit_is_refused() {
+    // The one case where the inherited default is dangerous: the bit would
+    // reach the image without appearing anywhere in the configuration.
+    let ws = Workspace::new("setuid");
+    let tool = ws.write("tool", "#!/bin/sh\n");
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o4755)).expect("chmod");
+    let config =
+        ws.config("schema: 2\nname: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n");
+    let invalid = expect_invalid(&config);
+    assert!(invalid.problem.contains("setuid"), "{}", invalid.problem);
+    assert!(invalid.found.contains("4755"), "{}", invalid.found);
+}
+
+#[test]
+fn an_inherited_setgid_bit_is_refused_too() {
+    let ws = Workspace::new("setgid");
+    let tool = ws.write("tool", "x");
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o2755)).expect("chmod");
+    let config =
+        ws.config("schema: 2\nname: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n");
+    let invalid = expect_invalid(&config);
+    assert!(invalid.problem.contains("setgid"), "{}", invalid.problem);
+}
+
+#[test]
+fn writing_the_mode_out_makes_the_setuid_bit_acceptable() {
+    // An explicit bit is visible and reviewable. That is the whole difference.
+    let ws = Workspace::new("explicit");
+    let tool = ws.write("tool", "x");
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o4755)).expect("chmod");
+    let config = ws.config(
+        "schema: 2\nname: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n    mode: \"rwsr-xr-x\"\n",
+    );
+    check(&config).expect("an explicit setuid mode is permitted");
+}
+
+#[test]
+fn an_ordinary_mode_on_an_ordinary_source_passes() {
+    let ws = Workspace::new("ordinary");
+    let file = ws.write("app.conf", "key = value\n");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).expect("chmod");
+    let config = ws.config(
+        "schema: 2\nname: gw\nfiles:\n  - from: ./app.conf\n    to: /etc/app.conf\n    mode: \"0600\"\n",
+    );
+    check(&config).expect("nothing to object to");
+}
+
+#[test]
+fn an_absolute_source_is_taken_as_written() {
+    // Relative sources resolve against the configuration's directory; an
+    // absolute one is not joined to anything.
+    let ws = Workspace::new("absolute");
+    let file = ws.write("shared.conf", "x");
+    let config = ws.config(&format!(
+        "schema: 2\nname: gw\nfiles:\n  - from: {}\n    to: /etc/shared.conf\n",
+        file.display()
+    ));
+    check(&config).expect("an absolute source resolves to itself");
+}
+
+#[test]
+fn an_absolute_source_that_is_missing_is_reported_as_written() {
+    let ws = Workspace::new("absolute-missing");
+    let config = ws.config(
+        "schema: 2\nname: gw\nfiles:\n  - from: /nonexistent/atomos/shared.conf\n    to: /etc/x\n",
+    );
+    let invalid = expect_invalid(&config);
+    assert!(
+        invalid.found.starts_with("/nonexistent/atomos/shared.conf"),
+        "the path is not joined to the config directory: {}",
+        invalid.found
+    );
+}
