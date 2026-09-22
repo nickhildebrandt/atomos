@@ -727,3 +727,127 @@ readable, both of which will otherwise fail the same way.
 
 **Interim approach:** not implemented. A missing source fails at build time
 rather than at check time.
+
+---
+
+## Q-014 — Does the vault password defeat unattended boot?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-22 |
+| **Area** | `atomos-vault`; master prompt section 20; D-35; [decision 0001](decisions/0001-argon2-parameters.md) |
+| **Status** | **open — blocks the vault** |
+
+**Question:** The follow-up says the vault "is unlocked at start by entering a
+device password — there is no other way". Section 20 and D-35 say the secret is
+sealed to the TPM so that nothing has to be entered. Which holds?
+
+**Context:** This is not a wording difference. It decides whether an atomos
+machine can boot unattended, and the follow-up names as target deployments both
+a point-of-sale system and a large central server — neither of which has
+somebody standing at the console after a power cut.
+
+The vault is also now a **hard precondition at start**: the check step is
+required to reject a declared identity with no vault entry, "otherwise it fails
+only at boot". So anything that needs a key needs the vault open, and the
+password makes that a manual step on every boot.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| Password always, as written | One mechanism, no TPM dependency, and a stolen disk is useless without the operator | Every reboot needs a person. Power cut at 03:00 means the machine is down until someone drives there |
+| TPM seal where available, password as the fallback and the recovery path | Unattended boot on machines that have a TPM; the password still exists for recovery and for machines without one | Two mechanisms; and a TPM-sealed vault opens for whoever powers the machine on, which is a real weakening against physical theft |
+| TPM seal, but only for a subset — the keys needed to boot — with the rest behind the password | Services come up unattended; the secrets that matter most still need a person | Splits the vault in two and needs a rule for which secret is in which half |
+
+**My recommendation:** the second, with the distinction stated in the
+documentation rather than hidden: a TPM seal protects against a **stolen
+disk**, not against a **stolen machine**. For a router in a rack that is the
+right trade; for a laptop it is not, and the laptop case is one the follow-up
+names. So: seal where a TPM is present *and* the configuration asks for it, and
+make asking for it explicit rather than automatic — which is what §12 would say
+anyway, since unattended boot is the weaker setting.
+
+**Interim approach:** no vault code is written. The contradiction is recorded
+in [the sweep](planning/contradictions-2026-09-22.md) as C-2.
+
+---
+
+## Q-015 — Which crate holds the runtime socket interface?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-22 |
+| **Area** | §5; the socket interface |
+| **Status** | **open — blocks the socket interface** |
+
+**Question:** §5 fixes twelve crates by name, three of which run on the target
+system. The runtime socket interface is a fourth thing running there. Where
+does it live?
+
+**Context:** Through the socket, "existing WireGuard profiles, networks and
+access can be read and written". That is three domains at once, and only one of
+them is vault work.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| Inside `atomos-vault` | No change to §5; the vault already needs a socket for the runtime vault | A crate named for secrets that also manages networks is a name that has stopped describing its contents |
+| A thirteenth crate, `atomos-agent` or similar | Honest about what it is; keeps the vault about secrets | Amends §5, which was written as a fixed list precisely so that it would not grow by convenience |
+| Inside `atomos-init` | It is already the on-target process | PID 1 with a management socket is a much larger PID 1 than §3's single-`unsafe`-module design assumes |
+
+**My recommendation:** the second, as a named amendment to §5 rather than a
+quiet addition. §5's point is that crates are not created by convenience and
+the boundaries are enforced — not that the number twelve is sacred. A
+management daemon is a genuinely new responsibility, and hiding it in
+`atomos-vault` would put a network-configuration writer behind a name nobody
+would think to audit for it.
+
+**Interim approach:** no socket code is written.
+
+---
+
+## Q-016 — Where does a network-booted machine keep its runtime vault?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-22 |
+| **Area** | `atomos-vault`; the `storage` and `target` blocks |
+| **Status** | **open — blocks network boot with any runtime secret** |
+
+**Question:** The runtime vault lives on its own partition or subvolume,
+outside the image. A network-booted machine has no disk, and the check step
+already rejects `target: network_boot` together with storage pools. So where
+does its runtime vault go — and if the answer is nowhere, what does that mean
+for network boot as a delivery route?
+
+**Context:** The two statements are individually right and jointly impossible:
+
+- the runtime vault is a hard precondition at start and must persist, because
+  the whole point of the wrapping is that an image upgrade leaves the content
+  untouched;
+- a network-booted machine has no persistent local state at all, which is why
+  first-boot work runs on every boot there (section 14).
+
+Network boot is named as the route "for large fleets, for example
+point-of-sale systems in retail" — exactly the deployment that would want a
+WireGuard key.
+
+**Options:**
+
+| Option | Advantage | Disadvantage |
+| --- | --- | --- |
+| Network-booted machines have no runtime vault; everything they need is build-time | Consistent with "no persistent state"; nothing to lose or to migrate | Every machine booted from one image shares every key, which is the failure the WireGuard section is written to avoid |
+| A small local partition purely for the runtime vault, exempt from the no-storage rule | Keeps per-machine keys | "Network boot" stops meaning stateless, and the installer that would create the partition never runs |
+| The runtime vault is fetched over the network at boot, unlocked by a device password | No local state; per-machine keys possible | Moves the trust problem to the network, and the password is then needed at every boot of every fleet machine |
+
+**My recommendation:** the first, with the consequence written down rather than
+discovered: **a network-booted system cannot hold a per-machine secret.** It
+follows that such a system cannot be a WireGuard endpoint with its own
+identity, and that is a property of the delivery route, not a gap to be
+patched. The check step should say so — a `wireguard` block together with
+`target: network_boot` would be a contradiction like the others.
+
+**Interim approach:** no vault code is written. The `target`/`storage` check
+stands as it is.
