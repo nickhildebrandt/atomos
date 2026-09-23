@@ -25,7 +25,7 @@ examples/office-gateway.atomos.yaml: valid
   description:  Gateway and app host for the Berlin office
   packages:     2
   users:        1
-  expectations: 21
+  expectations: 79
 ```
 
 The last line is the point. Every declaration in the file is a claim about the
@@ -38,9 +38,11 @@ anything is built, and without a VM.
 
 ```
 $ atomos validate examples/office-gateway.atomos.yaml --expectations
-  system:hostname/file               level One   from system.hostname:6
-  system:hostname/live               level Three from system.hostname:6
-  users:no_password/nick             level Three from users.name:23
+  identity:image_id                  level Two   from name:10
+  identity:pretty_name               level Two   from description (default)
+  system:hostname/file               level One   from system.hostname:17
+  system:hostname/live               level Three from system.hostname:17
+  system:fqdn                        level Three from domain:14
   ...
 ```
 

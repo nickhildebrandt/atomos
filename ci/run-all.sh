@@ -1039,6 +1039,7 @@ stage_docs() {
     check_links
 
     check_documented_examples
+    check_documented_transcripts
 
     RUSTDOCFLAGS=-Dwarnings cargo_step "cargo doc" cargo cargo doc --workspace --no-deps
 }
@@ -1047,6 +1048,80 @@ stage_docs() {
 # looks like a whole configuration -- it starts with `schema:` -- is put
 # through the check step. An example that goes stale fails the build, which is
 # the only way prose about a field stays true.
+# §8: an example that goes stale fails the build.
+#
+# The YAML blocks are checked by running them through the check step. This does
+# the other half: a block that shows a command and its output is run, and every
+# line it shows has to still be in what comes out. A number in a transcript
+# drifts as silently as prose does -- the expectation count in docs/cli.md sat
+# at 21 while the real one was 79 -- and unlike prose it looks like evidence.
+#
+# Only commands whose arguments exist are run. A transcript that demonstrates
+# an error on a file the repository does not contain is showing a shape, not a
+# result, and running it would fail for the wrong reason.
+check_documented_transcripts() {
+    local binary="$REPO_ROOT/target/debug/atomos"
+    if [ ! -x "$binary" ]; then
+        if ! cargo_step "building the cli for the transcripts" cargo \
+             cargo build --quiet -p atomos-cli; then
+            return
+        fi
+    fi
+
+    local checked=0
+    while IFS= read -r doc; do
+        local block="" command="" in_block=0
+        local line
+        while IFS= read -r line; do
+            if [ "$in_block" -eq 1 ] && [[ "$line" == '```'* ]]; then
+                verify_transcript "$doc" "$command" "$block" && checked=$((checked + 1))
+                in_block=0; command=""; block=""
+                continue
+            fi
+            if [ "$in_block" -eq 1 ]; then
+                block+="$line"$'\n'
+                continue
+            fi
+            case "$line" in
+                '$ atomos '*) in_block=1; command="${line#$ }"; block="" ;;
+            esac
+        done <"$doc"
+    done < <(git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -- '*.md' \
+             | sed "s|^|$REPO_ROOT/|")
+    note "$checked documented transcript(s) still say what the tool says"
+}
+
+# Run one transcript's command and check every line it claims.
+verify_transcript() {
+    local doc="$1" command="$2" block="$3"
+    local arguments=(); read -r -a arguments <<<"${command#atomos }"
+
+    # Every argument that looks like a path has to be there, or this is a
+    # transcript about a shape rather than about a result.
+    local argument
+    for argument in "${arguments[@]}"; do
+        case "$argument" in
+            -*) continue ;;
+            */*|*.yaml) [ -e "$REPO_ROOT/$argument" ] || return 1 ;;
+        esac
+    done
+
+    local actual
+    actual="$("$REPO_ROOT/target/debug/atomos" "${arguments[@]}" 2>&1)"
+    local line
+    while IFS= read -r line; do
+        [ -z "${line// }" ] && continue
+        case "$line" in *...*) continue ;; esac
+        if ! grep -qF -- "$line" <<<"$actual"; then
+            fail "$(rel "$doc") shows a line \`$command\` no longer prints (§8)"
+            note "  shown:  $line"
+            action "run it and paste what it says now; a transcript that has drifted looks like evidence"
+            return 0
+        fi
+    done <<<"$block"
+    return 0
+}
+
 check_documented_examples() {
     if ! have_workspace; then
         skip "documented examples: no workspace yet"
