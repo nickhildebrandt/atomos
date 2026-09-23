@@ -158,6 +158,16 @@ check_one_commit_message() {
     local label="$1" message="$2" subject
     subject="$(printf '%s\n' "$message" | head -1)"
 
+    # The second line has to be blank. Without this a subject that ran over two
+    # lines passed -- the first line was short enough and well formed, and git
+    # joined both into one long subject afterwards. It happened here.
+    local second; second="$(printf '%s\n' "$message" | sed -n '2p')"
+    if [ -n "${second// }" ]; then
+        fail "$label: the line after the subject is not blank (§9)"
+        note "found:    $second"
+        action "git joins the two into one subject; leave a blank line after it"
+    fi
+
     if ! grep -qE "^(${COMMIT_TYPES})(\([a-z0-9._-]+\))?!?: [^ ].*$" <<<"$subject"; then
         fail "$label: subject is not a Conventional Commit (§9)"
         note "found:    $subject"
