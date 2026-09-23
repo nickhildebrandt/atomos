@@ -23,11 +23,12 @@ use atomos_oci::{Client, Reference};
 /// field for it would be a field for a combination nobody has tested.
 const BASE: &str = "debian:trixie-slim";
 
-#[test]
-fn the_base_image_can_be_fetched_and_says_what_it_is_made_of() {
-    let reference = Reference::parse(BASE).expect("a usable reference");
-    let mut client = Client::new(&reference);
-
+/// Walk from a tag to the manifest for this machine, once.
+///
+/// One walk rather than one per test: a registry rate-limits anonymous
+/// callers, and a test suite that asks the same three questions separately
+/// spends that quota on repetition.
+fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::Manifest {
     // An index, because Debian is published for several machines.
     let (document, digest) = client
         .document(&reference.version)
@@ -42,14 +43,20 @@ fn the_base_image_can_be_fetched_and_says_what_it_is_made_of() {
     };
     let entry = index.for_this_machine().expect("amd64 is published");
 
-    // And the manifest that entry names.
-    let pinned = reference.pinned(&entry.digest);
     let (document, _) = client
-        .document(&pinned.version)
+        .document(&reference.pinned(&entry.digest).version)
         .expect("the registry answers");
     let Document::Manifest(image) = document else {
         panic!("an index entry names a manifest");
     };
+    image
+}
+
+#[test]
+fn the_base_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
+    let reference = Reference::parse(BASE).expect("a usable reference");
+    let mut client = Client::new(&reference);
+    let image = walk(&mut client, &reference);
 
     assert!(
         !image.layers.is_empty(),
@@ -59,31 +66,10 @@ fn the_base_image_can_be_fetched_and_says_what_it_is_made_of() {
         image.layers.iter().all(|layer| layer.size > 0),
         "a layer of no bytes is nothing to apply"
     );
-}
 
-#[test]
-fn a_blob_that_is_served_hashes_to_its_own_name() {
-    // The property the whole verification rests on, checked against a registry
-    // rather than against our own bytes.
-    let reference = Reference::parse(BASE).expect("a usable reference");
-    let mut client = Client::new(&reference);
-
-    let (document, _) = client
-        .document(&reference.version)
-        .expect("the registry answers");
-    let Document::Index(index) = document else {
-        panic!("an index");
-    };
-    let entry = index.for_this_machine().expect("amd64");
-    let (document, _) = client
-        .document(&reference.pinned(&entry.digest).version)
-        .expect("the registry answers");
-    let Document::Manifest(image) = document else {
-        panic!("a manifest");
-    };
-
-    // The configuration blob rather than a layer: it is a few hundred bytes
-    // and answers the same question.
+    // The property the whole verification rests on, against a registry rather
+    // than against our own bytes. The configuration blob rather than a layer:
+    // it is a few hundred bytes and answers the same question.
     let wanted = Digest::parse(&image.config.digest).expect("a digest");
     let bytes = client.blob(&wanted).expect("the blob verifies");
     assert_eq!(bytes.len() as u64, image.config.size);

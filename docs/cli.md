@@ -26,6 +26,7 @@ examples/office-gateway.atomos.yaml: valid
   packages:     2
   users:        1
   expectations: 79
+  steps:        1
 ```
 
 The last line is the point. Every declaration in the file is a claim about the
@@ -35,6 +36,13 @@ anything is built, and without a VM.
 | Option | |
 | --- | --- |
 | `--expectations` | List the claims, each with its level and the declaration it came from |
+| `--plan` | List the steps a build would take, in order, with the key each one's result is cached under |
+
+The step count is always shown, because a configuration that plans no steps
+builds nothing and that is worth seeing without asking for it. Working the plan
+out needs no filesystem and no network — it is a pure function of the
+configuration and the modules ([the plan](build/plan.md)) — so `validate` can
+answer it on a machine that could not run the build.
 
 ```
 $ atomos validate examples/office-gateway.atomos.yaml --expectations

@@ -13,6 +13,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use atomos_config::{expectations, inputs};
+use atomos_engine::plan::Auxiliary;
 use clap::{Parser, Subcommand};
 
 /// Build a bootable system image from one declarative file.
@@ -33,6 +34,10 @@ enum Command {
         /// Also print the expectations the configuration implies.
         #[arg(long)]
         expectations: bool,
+
+        /// Also print the steps a build would take, in order.
+        #[arg(long)]
+        plan: bool,
     },
 }
 
@@ -55,11 +60,12 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Validate {
             config,
             expectations: show,
-        } => validate(config, *show),
+            plan,
+        } => validate(config, *show, *plan),
     }
 }
 
-fn validate(path: &PathBuf, show_expectations: bool) -> Result<()> {
+fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<()> {
     let display = path.display().to_string();
     let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
 
@@ -79,6 +85,30 @@ fn validate(path: &PathBuf, show_expectations: bool) -> Result<()> {
     println!("  packages:     {}", config.packages.len());
     println!("  users:        {}", config.users.len());
     println!("  expectations: {}", claims.len());
+
+    // Derived here rather than only on request, because the count belongs
+    // beside the others: a configuration that plans no steps builds nothing,
+    // and that is worth seeing without asking for it.
+    let registry = atomos_modules::registry().context("building the module registry")?;
+    let plan = atomos_engine::plan::derive(&config, &registry, &Auxiliary::new())
+        .context("working out what a build would do")?;
+    println!("  steps:        {}", plan.len());
+
+    if show_plan {
+        println!();
+        for (index, planned) in plan.steps.iter().enumerate() {
+            // The key is what the cache stores the result under, shortened:
+            // the whole thing is sixty-four characters and nobody reads past
+            // the first few, while the full one is in the manifest.
+            println!(
+                "  {:>3}. {:<14} {:<44} {}",
+                index + 1,
+                planned.module,
+                planned.step.summary,
+                &planned.key.to_string()[7..19]
+            );
+        }
+    }
 
     if show_expectations {
         println!();

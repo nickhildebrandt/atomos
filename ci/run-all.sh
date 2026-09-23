@@ -1274,8 +1274,34 @@ stage_mechanism() {
         skip "registry tests: registry-1.docker.io is not reachable from here"
         return
     fi
-    cargo_test_step "registry tests" "the network feature compiled nothing in" \
-        cargo test -p atomos-oci --features network --test registry
+    registry_tests
+}
+
+# The tests that talk to a real registry, with one failure treated as what it
+# is rather than as ours.
+#
+# A registry rate-limits anonymous callers, and a verification run that checks
+# nine commits in a row will meet that limit. Reporting it as a failure blames
+# the commit for somebody else's quota; reporting it as a skip says what
+# happened and what to do about it. Every other failure is still a failure.
+registry_tests() {
+    local log; log="$(mktemp)"
+    if cargo test -p atomos-oci --features network --test registry >"$log" 2>&1; then
+        local total
+        total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
+        note "registry tests passed ($total tests)"
+        rm -f "$log"
+        return
+    fi
+
+    if grep -qiE 'answered 429|toomanyrequests|rate.?limit' "$log"; then
+        skip "registry tests: the registry is rate-limiting anonymous callers right now"
+        rm -f "$log"
+        return
+    fi
+    cat "$log" >&2
+    rm -f "$log"
+    fail "registry tests failed"
 }
 
 stage_coverage() {
