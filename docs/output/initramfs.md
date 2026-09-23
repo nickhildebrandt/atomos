@@ -102,5 +102,6 @@ with the right modes, sizes, owners and symlink targets.
 
 ## Related
 
+- [The squashfs image](squashfs.md) — what it carries
 - [The UKI](uki.md) — where this ends up
 - [decision 0008](../decisions/0008-link-libzstd.md) — why the compressor is linked rather than written

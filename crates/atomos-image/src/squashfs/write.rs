@@ -1,0 +1,947 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Putting an image together: the tree in, the bytes out.
+//!
+//! ## The order everything has to happen in
+//!
+//! Each layer needs the one below it to be finished first, and the chain runs
+//! the opposite way from how a person reads a filesystem:
+//!
+//! 1. **File data**, because a file's inode records where its blocks are.
+//! 2. **Inodes, depth first, children before parents**, because a directory's
+//!    listing names where each child's inode sits, and a directory's own inode
+//!    names where its listing sits. The root is therefore the last inode
+//!    written, and its reference is what the superblock carries.
+//! 3. **The tables**, which collect what steps 1 and 2 accumulated.
+//! 4. **The superblock**, which is at the front of the file and known only at
+//!    the end — so it is written by seeking back, which is why this takes a
+//!    [`Write`] that can also [`Seek`].
+//!
+//! ## What the output is, and is not
+//!
+//! The image is written out as it is produced, never held whole in memory: a
+//! root filesystem is gigabytes and a `Vec<u8>` of it is not a design. File
+//! contents arrive as slices, which is what a memory map gives you, so the
+//! caller decides whether a file is read or mapped.
+//!
+//! ## Deliberately absent
+//!
+//! **Duplicate detection.** `mksquashfs` notices two files with identical
+//! contents and stores the blocks once. We do not, yet. It changes no part of
+//! the format — an inode simply points at blocks another inode also points at
+//! — so it is an optimisation to measure rather than a structure to get right.
+//!
+//! **The export table.** It exists so an image can be NFS-exported by inode
+//! number. Nothing here is exported over NFS, and writing a table for that is
+//! writing a table nobody reads.
+
+use std::collections::BTreeMap;
+use std::io::{Seek, SeekFrom, Write};
+
+use super::Compressor;
+use super::directory;
+use super::inode::{self, EntryType, Header, NO_FRAGMENT};
+use super::metadata::{self, Reference};
+use super::tables::{self, Attribute, Fragment, Ids, UNCOMPRESSED, Xattrs};
+
+/// The size of a data block. Fixed, not chosen: one block size is the whole
+/// reason this writer is small enough to own ([decision 0005]).
+///
+/// 128 KiB is what `mksquashfs` uses by default and what the differential test
+/// compares against.
+///
+/// [decision 0005]: ../../../../docs/decisions/0005-own-squashfs-writer.md
+pub const BLOCK_SIZE: u32 = 128 * 1024;
+
+/// The magic at the front of every squashfs image: `hsqs`.
+const MAGIC: u32 = 0x7371_7368;
+
+/// The superblock is fixed at 96 bytes, and the data area begins after it.
+const SUPERBLOCK_SIZE: u64 = 96;
+
+/// squashfs pads the image out to this, so that it can be mounted from a
+/// device whose block size is larger than the filesystem's.
+const IMAGE_PADDING: u64 = 4096;
+
+/// What a path holds.
+#[derive(Debug)]
+pub enum Content<'a> {
+    /// A directory. Parents are created automatically.
+    Directory,
+    /// A regular file, whose contents the caller owns — a slice, so that a
+    /// memory-mapped file needs no copy.
+    File(&'a [u8]),
+    /// A symbolic link, stored verbatim and never resolved.
+    Symlink(Vec<u8>),
+    /// Another name for a file added earlier, given by its path.
+    ///
+    /// This is how hard links are expressed, and it is expressed rather than
+    /// detected: two files with identical contents are not the same file, and
+    /// a writer that decided otherwise would silently change what the image
+    /// means.
+    HardLink(String),
+}
+
+/// One thing in the tree.
+#[derive(Debug)]
+pub struct Node<'a> {
+    /// Permission bits only.
+    pub mode: u16,
+    /// Owning user.
+    pub uid: u32,
+    /// Owning group.
+    pub gid: u32,
+    /// Seconds since the epoch, given rather than read from a clock.
+    pub mtime: u32,
+    /// Extended attributes, if any.
+    pub xattrs: Vec<Attribute>,
+    /// What lives here.
+    pub content: Content<'a>,
+}
+
+impl Node<'_> {
+    /// A directory with the given mode, owned by root.
+    #[must_use]
+    pub fn directory(mode: u16) -> Self {
+        Self {
+            mode,
+            uid: 0,
+            gid: 0,
+            mtime: 0,
+            xattrs: Vec::new(),
+            content: Content::Directory,
+        }
+    }
+}
+
+/// What can go wrong.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// A path an image cannot carry.
+    #[error("squashfs: {path:?} is not a usable path: {why}")]
+    Path {
+        /// The path as given.
+        path: String,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+
+    /// Two nodes at one path.
+    #[error("squashfs: {0:?} was added twice; the second would silently win")]
+    Duplicate(String),
+
+    /// A hard link to something that is not there, or is not a file.
+    #[error("squashfs: {link:?} is a hard link to {target:?}, which {why}")]
+    Link {
+        /// The link.
+        link: String,
+        /// What it names.
+        target: String,
+        /// Why that does not work.
+        why: &'static str,
+    },
+
+    /// Something the format cannot describe.
+    #[error("squashfs: {0}")]
+    Unsupported(String),
+
+    /// The compressor or a table refused.
+    #[error("squashfs: {0}")]
+    Encoding(String),
+
+    /// Writing out failed.
+    #[error("squashfs: writing the image: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// A tree waiting to be written.
+#[derive(Debug, Default)]
+pub struct Tree<'a> {
+    nodes: BTreeMap<String, Node<'a>>,
+}
+
+impl<'a> Tree<'a> {
+    /// An empty tree. It still has a root.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Add one node.
+    ///
+    /// Paths are relative to the image root, with or without a leading slash.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Path`] or [`Error::Duplicate`].
+    pub fn add(&mut self, path: &str, node: Node<'a>) -> Result<(), Error> {
+        let path = normalise(path)?;
+        if self.nodes.contains_key(&path) {
+            return Err(Error::Duplicate(path));
+        }
+        self.nodes.insert(path, node);
+        Ok(())
+    }
+}
+
+/// Write `tree` as a squashfs image.
+///
+/// # Errors
+///
+/// [`Error`], which names the path involved wherever there is one.
+pub fn write<W: Write + Seek>(
+    tree: &Tree<'_>,
+    out: &mut W,
+    compressor: &dyn Compressor,
+) -> Result<(), Error> {
+    Writer::new(tree, compressor).run(out)
+}
+
+/// The tree, arranged the way the format needs it.
+struct Layout<'a> {
+    /// Every path, with its node, in sorted order. Directories that were
+    /// implied rather than declared are in here too.
+    nodes: BTreeMap<String, Resolved<'a>>,
+}
+
+/// One node after implied directories have been filled in and hard links have
+/// been pointed at their target.
+struct Resolved<'a> {
+    node: Option<&'a Node<'a>>,
+    /// For a hard link, the path it is another name for.
+    links_to: Option<String>,
+    /// How many names refer to this, counting itself.
+    links: u32,
+}
+
+impl Resolved<'_> {
+    /// A path with no node of its own is a directory that was implied by
+    /// something underneath it.
+    fn is_directory(&self) -> bool {
+        self.node
+            .is_none_or(|node| matches!(node.content, Content::Directory))
+    }
+}
+
+/// The mode an implied directory gets. Same as the initramfs, and for the same
+/// reason: a directory nobody described should be the least surprising thing
+/// it can be.
+const IMPLIED_DIRECTORY_MODE: u16 = 0o755;
+
+struct Writer<'a> {
+    compressor: &'a dyn Compressor,
+    layout: Layout<'a>,
+    ids: Ids,
+    xattrs: Xattrs,
+    fragments: Vec<Fragment>,
+    /// The fragment block being filled.
+    fragment_buffer: Vec<u8>,
+    /// Where each file's data ended up, by path.
+    placed: BTreeMap<String, Placed>,
+    /// Inode numbers, assigned before anything is written because a directory
+    /// records its parent's number and the parent is written after it.
+    numbers: BTreeMap<String, u32>,
+    /// Where each inode was written, by the path that owns it.
+    written: BTreeMap<String, Reference>,
+}
+
+/// What a leaf turned out to be, decided once where the content is in hand.
+enum Leaf {
+    /// A regular file, whose data is already in the image.
+    File,
+    /// A symbolic link, carrying its target.
+    Symlink(Vec<u8>),
+}
+
+/// Where a file's contents went.
+#[derive(Debug, Clone)]
+struct Placed {
+    blocks_start: u64,
+    block_sizes: Vec<u32>,
+    fragment: u32,
+    fragment_offset: u32,
+    size: u64,
+}
+
+impl<'a> Writer<'a> {
+    fn new(tree: &'a Tree<'a>, compressor: &'a dyn Compressor) -> Self {
+        Self {
+            compressor,
+            layout: Layout::from(tree),
+            ids: Ids::default(),
+            xattrs: Xattrs::default(),
+            fragments: Vec::new(),
+            fragment_buffer: Vec::new(),
+            placed: BTreeMap::new(),
+            numbers: BTreeMap::new(),
+            written: BTreeMap::new(),
+        }
+    }
+
+    fn run<W: Write + Seek>(mut self, out: &mut W) -> Result<(), Error> {
+        self.check_links()?;
+        self.assign_numbers();
+
+        out.seek(SeekFrom::Start(SUPERBLOCK_SIZE))?;
+        let mut position = SUPERBLOCK_SIZE;
+        self.write_data(out, &mut position)?;
+
+        let mut inodes = metadata::Writer::new();
+        let mut listings = metadata::Writer::new();
+        let root = self.write_inodes(&mut inodes, &mut listings)?;
+
+        let inode_table = position;
+        let inode_stream = inodes.finish(self.compressor).map_err(Error::Encoding)?;
+        out.write_all(&inode_stream)?;
+        position += inode_stream.len() as u64;
+
+        let directory_table = position;
+        let listing_stream = listings.finish(self.compressor).map_err(Error::Encoding)?;
+        out.write_all(&listing_stream)?;
+        position += listing_stream.len() as u64;
+
+        let fragment_table = self.write_fragment_table(out, &mut position)?;
+        let id_table = self.write_id_table(out, &mut position)?;
+        let xattr_table = self.write_xattr_table(out, &mut position)?;
+
+        let used = position;
+        pad(out, &mut position)?;
+
+        out.seek(SeekFrom::Start(0))?;
+        out.write_all(&self.superblock(
+            root,
+            used,
+            inode_table,
+            directory_table,
+            fragment_table,
+            id_table,
+            xattr_table,
+        ))?;
+        out.seek(SeekFrom::Start(position))?;
+        Ok(())
+    }
+
+    /// Give every inode-bearing path a number.
+    ///
+    /// Before anything is written, because a directory's inode records its
+    /// parent's number and the parent is written after it. Leaves first and
+    /// then directories from the inside out, which is the order they are
+    /// written in — so the numbers ascend through the image as `mksquashfs`
+    /// numbers ascend through its own.
+    fn assign_numbers(&mut self) {
+        let mut next = 1u32;
+        for (path, _) in self.leaves() {
+            self.numbers.insert(path, next);
+            next += 1;
+        }
+        for path in self.directories_inside_out() {
+            self.numbers.insert(path, next);
+            next += 1;
+        }
+    }
+
+    /// Every directory, deepest first, so a parent always follows its
+    /// children. Ties are broken by path, so the order does not depend on how
+    /// a map happened to iterate (§13).
+    fn directories_inside_out(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .layout
+            .nodes
+            .iter()
+            .filter(|(_, resolved)| resolved.is_directory())
+            .map(|(path, _)| path.clone())
+            .collect();
+        out.sort_by(|a, b| depth(b).cmp(&depth(a)).then_with(|| a.cmp(b)));
+        out
+    }
+
+    /// How many inodes there are in total. The superblock records it.
+    fn inode_count(&self) -> u32 {
+        u32::try_from(self.numbers.len()).unwrap_or(u32::MAX)
+    }
+
+    /// A hard link must name a file that is already there.
+    fn check_links(&mut self) -> Result<(), Error> {
+        let links: Vec<(String, String)> = self
+            .layout
+            .nodes
+            .iter()
+            .filter_map(|(path, resolved)| {
+                resolved
+                    .links_to
+                    .as_ref()
+                    .map(|target| (path.clone(), target.clone()))
+            })
+            .collect();
+
+        for (link, target) in links {
+            let refuse = |why| {
+                Err(Error::Link {
+                    link: link.clone(),
+                    target: target.clone(),
+                    why,
+                })
+            };
+            match self.layout.nodes.get(&target).and_then(|r| r.node) {
+                None => return refuse("is not in the image"),
+                Some(node) => match node.content {
+                    Content::File(_) => {}
+                    Content::HardLink(_) => return refuse("is itself a hard link"),
+                    _ => return refuse("is not a regular file"),
+                },
+            }
+            if let Some(resolved) = self.layout.nodes.get_mut(&target) {
+                resolved.links += 1;
+            }
+        }
+        Ok(())
+    }
+
+    /// Every file's contents, in path order.
+    fn write_data<W: Write + Seek>(
+        &mut self,
+        out: &mut W,
+        position: &mut u64,
+    ) -> Result<(), Error> {
+        let files: Vec<(String, &[u8])> = self
+            .layout
+            .nodes
+            .iter()
+            .filter_map(|(path, resolved)| match resolved.node?.content {
+                Content::File(data) => Some((path.clone(), data)),
+                _ => None,
+            })
+            .collect();
+
+        for (path, data) in files {
+            let placed = self.write_file(out, position, data)?;
+            self.placed.insert(path, placed);
+        }
+        self.flush_fragment(out, position)?;
+        Ok(())
+    }
+
+    /// One file: whole blocks into the data area, the tail into a fragment.
+    fn write_file<W: Write + Seek>(
+        &mut self,
+        out: &mut W,
+        position: &mut u64,
+        data: &[u8],
+    ) -> Result<Placed, Error> {
+        let block = BLOCK_SIZE as usize;
+        let whole = data.len() / block * block;
+        let blocks_start = *position;
+        let mut block_sizes = Vec::with_capacity(whole / block);
+
+        for chunk in data[..whole].chunks(block) {
+            let (body, flag) = self.squeeze(chunk)?;
+            out.write_all(&body)?;
+            *position += body.len() as u64;
+            block_sizes.push(u32::try_from(body.len()).unwrap_or(0) | flag);
+        }
+
+        let tail = &data[whole..];
+        let (fragment, fragment_offset) = if tail.is_empty() {
+            (NO_FRAGMENT, 0)
+        } else {
+            if self.fragment_buffer.len() + tail.len() > block {
+                self.flush_fragment(out, position)?;
+            }
+            let offset = u32::try_from(self.fragment_buffer.len()).unwrap_or(0);
+            self.fragment_buffer.extend_from_slice(tail);
+            (u32::try_from(self.fragments.len()).unwrap_or(0), offset)
+        };
+
+        Ok(Placed {
+            blocks_start,
+            block_sizes,
+            fragment,
+            fragment_offset,
+            size: data.len() as u64,
+        })
+    }
+
+    /// Write the fragment block being filled, if there is one.
+    fn flush_fragment<W: Write + Seek>(
+        &mut self,
+        out: &mut W,
+        position: &mut u64,
+    ) -> Result<(), Error> {
+        if self.fragment_buffer.is_empty() {
+            return Ok(());
+        }
+        let buffer = std::mem::take(&mut self.fragment_buffer);
+        let (body, flag) = self.squeeze(&buffer)?;
+        let start = *position;
+        out.write_all(&body)?;
+        *position += body.len() as u64;
+        self.fragments.push(Fragment {
+            start,
+            size: u32::try_from(body.len()).unwrap_or(0) | flag,
+        });
+        Ok(())
+    }
+
+    /// Compress a block, or keep it as it is when compressing does not help.
+    ///
+    /// The same rule as metadata blocks, in a different field: the size a
+    /// block records carries a bit that says it was stored.
+    fn squeeze(&self, block: &[u8]) -> Result<(Vec<u8>, u32), Error> {
+        let compressed = self.compressor.compress(block).map_err(Error::Encoding)?;
+        if compressed.len() < block.len() {
+            Ok((compressed, 0))
+        } else {
+            Ok((block.to_vec(), UNCOMPRESSED))
+        }
+    }
+
+    /// Leaf inodes first, then directories from the inside out.
+    ///
+    /// Two reasons, and both are about what has to be known before what:
+    ///
+    /// A **hard link** is not a copy — it is a second directory entry pointing
+    /// at the same inode. So the entry must carry the target's reference, and
+    /// the target's inode must already exist when the entry is built. Writing
+    /// every leaf before any directory makes that true regardless of where in
+    /// the tree the two names sit.
+    ///
+    /// A **directory** records where its listing is, and its listing records
+    /// where each child's inode is. Children first, therefore, and the root
+    /// last — which is why the root's reference is the one the superblock
+    /// carries.
+    fn write_inodes(
+        &mut self,
+        inodes: &mut metadata::Writer,
+        listings: &mut metadata::Writer,
+    ) -> Result<Reference, Error> {
+        for (path, leaf) in self.leaves() {
+            let reference = self.write_leaf(inodes, &path, &leaf)?;
+            self.written.insert(path, reference);
+        }
+        self.write_directory(inodes, listings, "")
+    }
+
+    /// One directory, after everything under it.
+    fn write_directory(
+        &mut self,
+        inodes: &mut metadata::Writer,
+        listings: &mut metadata::Writer,
+        path: &str,
+    ) -> Result<Reference, Error> {
+        let mut entries = Vec::new();
+        let mut subdirectories = 0u32;
+
+        for child in self.children_of(path) {
+            let reference = if self.layout.nodes[&child].is_directory() {
+                subdirectories += 1;
+                self.write_directory(inodes, listings, &child)?
+            } else {
+                // A leaf, or a hard link to one: either way the inode already
+                // exists and this entry points at it.
+                self.written[&self.canonical(&child)]
+            };
+            entries.push(directory::Entry {
+                name: file_name(&child).as_bytes().to_vec(),
+                inode_block: reference.block,
+                inode_offset: reference.offset,
+                inode_number: self.numbers[&self.canonical(&child)],
+                kind: self.entry_type(&child),
+            });
+        }
+
+        let listing = directory::encode(&mut entries).map_err(Error::Encoding)?;
+        let at = listings
+            .push(&listing, self.compressor)
+            .map_err(Error::Encoding)?;
+
+        let (header, xattr) = self.header_for(path)?;
+        let encoded = inode::encode(
+            header,
+            &inode::Kind::Directory(inode::Directory {
+                listing: at,
+                size: u32::try_from(listing.len()).unwrap_or(u32::MAX),
+                // Its own name in its parent, its own `.`, and one `..` for
+                // each subdirectory.
+                links: subdirectories + 2,
+                parent: self.numbers[parent_of(path)],
+                xattr,
+            }),
+        );
+        let reference = inodes
+            .push(&encoded, self.compressor)
+            .map_err(Error::Encoding)?;
+        self.written.insert(path.to_owned(), reference);
+        Ok(reference)
+    }
+
+    /// Everything that gets an inode of its own and is not a directory: files
+    /// and symlinks, but not the second name of a hard link.
+    ///
+    /// The kind is decided here, where the content is in hand, so that writing
+    /// one has no case left that cannot happen.
+    fn leaves(&self) -> Vec<(String, Leaf)> {
+        self.layout
+            .nodes
+            .iter()
+            .filter(|(_, resolved)| resolved.links_to.is_none())
+            .filter_map(|(path, resolved)| match &resolved.node?.content {
+                Content::Symlink(target) => Some((path.clone(), Leaf::Symlink(target.clone()))),
+                Content::File(_) => Some((path.clone(), Leaf::File)),
+                Content::Directory | Content::HardLink(_) => None,
+            })
+            .collect()
+    }
+
+    /// A file or a symlink.
+    fn write_leaf(
+        &mut self,
+        inodes: &mut metadata::Writer,
+        path: &str,
+        leaf: &Leaf,
+    ) -> Result<Reference, Error> {
+        let links = self.layout.nodes[path].links;
+        let (header, xattr) = self.header_for(path)?;
+        let kind = match leaf {
+            Leaf::Symlink(target) => inode::Kind::Symlink(inode::Symlink {
+                target: target.clone(),
+                links,
+                xattr,
+            }),
+            Leaf::File => {
+                let placed = self.placed[path].clone();
+                Self::file_kind(&placed, links, xattr)
+            }
+        };
+
+        inodes
+            .push(&inode::encode(header, &kind), self.compressor)
+            .map_err(Error::Encoding)
+    }
+
+    fn file_kind(placed: &Placed, links: u32, xattr: u32) -> inode::Kind {
+        inode::Kind::File(inode::File {
+            blocks_start: placed.blocks_start,
+            block_sizes: placed.block_sizes.clone(),
+            fragment: placed.fragment,
+            fragment_offset: placed.fragment_offset,
+            size: placed.size,
+            links,
+            xattr,
+        })
+    }
+
+    /// The path whose inode a name refers to: itself, or the target it is a
+    /// second name for.
+    fn canonical(&self, path: &str) -> String {
+        self.layout.nodes[path]
+            .links_to
+            .clone()
+            .unwrap_or_else(|| path.to_owned())
+    }
+
+    fn entry_type(&self, path: &str) -> EntryType {
+        match self.layout.nodes[path].node.map(|node| &node.content) {
+            Some(Content::Symlink(_)) => EntryType::Symlink,
+            Some(Content::File(_) | Content::HardLink(_)) => EntryType::File,
+            Some(Content::Directory) | None => EntryType::Directory,
+        }
+    }
+
+    /// The common header, and the attribute index that goes with it.
+    fn header_for(&mut self, path: &str) -> Result<(Header, u32), Error> {
+        let (mode, uid, gid, mtime, xattrs) = match self.layout.nodes[path].node {
+            Some(node) => (
+                node.mode,
+                node.uid,
+                node.gid,
+                node.mtime,
+                node.xattrs.clone(),
+            ),
+            None => (IMPLIED_DIRECTORY_MODE, 0, 0, 0, Vec::new()),
+        };
+        let uid = self.ids.index_of(uid).map_err(Error::Unsupported)?;
+        let gid = self.ids.index_of(gid).map_err(Error::Unsupported)?;
+        let xattr = self.xattrs.index_of(&xattrs).map_err(Error::Unsupported)?;
+        Ok((
+            Header {
+                mode,
+                uid,
+                gid,
+                mtime,
+                number: self.numbers[path],
+            },
+            xattr,
+        ))
+    }
+
+    fn children_of(&self, path: &str) -> Vec<String> {
+        let prefix = if path.is_empty() {
+            String::new()
+        } else {
+            format!("{path}/")
+        };
+        self.layout
+            .nodes
+            .keys()
+            .filter(|candidate| {
+                candidate.starts_with(&prefix)
+                    && candidate.len() > prefix.len()
+                    && !candidate[prefix.len()..].contains('/')
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn write_fragment_table<W: Write + Seek>(
+        &self,
+        out: &mut W,
+        position: &mut u64,
+    ) -> Result<u64, Error> {
+        if self.fragments.is_empty() {
+            return Ok(u64::MAX);
+        }
+        let encoded =
+            tables::encode_fragments(&self.fragments, self.compressor).map_err(Error::Encoding)?;
+        write_table(out, position, &encoded.stream, &encoded.block_starts)
+    }
+
+    fn write_id_table<W: Write + Seek>(
+        &self,
+        out: &mut W,
+        position: &mut u64,
+    ) -> Result<u64, Error> {
+        let encoded = self.ids.encode(self.compressor).map_err(Error::Encoding)?;
+        write_table(out, position, &encoded.stream, &encoded.block_starts)
+    }
+
+    /// The attribute table, which is two streams and a header of its own.
+    fn write_xattr_table<W: Write + Seek>(
+        &self,
+        out: &mut W,
+        position: &mut u64,
+    ) -> Result<u64, Error> {
+        if self.xattrs.is_empty() {
+            return Ok(u64::MAX);
+        }
+        let (pairs, ids) = self
+            .xattrs
+            .encode(self.compressor)
+            .map_err(Error::Encoding)?;
+
+        let pairs_start = *position;
+        out.write_all(&pairs)?;
+        *position += pairs.len() as u64;
+
+        let ids_start = *position;
+        out.write_all(&ids.stream)?;
+        *position += ids.stream.len() as u64;
+
+        // The header the superblock points at: where the pairs are, how many
+        // sets there are, and then the block offsets of the id stream.
+        let table = *position;
+        out.write_all(&pairs_start.to_le_bytes())?;
+        out.write_all(&self.xattrs.count().to_le_bytes())?;
+        out.write_all(&0u32.to_le_bytes())?;
+        *position += 16;
+        for start in &ids.block_starts {
+            out.write_all(&(ids_start + u64::from(*start)).to_le_bytes())?;
+            *position += 8;
+        }
+        Ok(table)
+    }
+
+    #[allow(clippy::too_many_arguments)] // Seven addresses, and the superblock wants all of them.
+    fn superblock(
+        &self,
+        root: Reference,
+        used: u64,
+        inode_table: u64,
+        directory_table: u64,
+        fragment_table: u64,
+        id_table: u64,
+        xattr_table: u64,
+    ) -> Vec<u8> {
+        let mut out = Vec::with_capacity(usize::try_from(SUPERBLOCK_SIZE).unwrap_or(96));
+        out.extend_from_slice(&MAGIC.to_le_bytes());
+        out.extend_from_slice(&self.inode_count().to_le_bytes());
+        // The image's time, given rather than read: every field that would
+        // record when the build happened is zero (§13).
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&BLOCK_SIZE.to_le_bytes());
+        out.extend_from_slice(
+            &u32::try_from(self.fragments.len())
+                .unwrap_or(u32::MAX)
+                .to_le_bytes(),
+        );
+        out.extend_from_slice(&self.compressor.id().to_le_bytes());
+        out.extend_from_slice(
+            &u16::try_from(BLOCK_SIZE.trailing_zeros())
+                .unwrap_or(17)
+                .to_le_bytes(),
+        );
+        out.extend_from_slice(&self.flags().to_le_bytes());
+        out.extend_from_slice(&self.ids.count().to_le_bytes());
+        out.extend_from_slice(&4u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&root.packed().to_le_bytes());
+        out.extend_from_slice(&used.to_le_bytes());
+        out.extend_from_slice(&id_table.to_le_bytes());
+        out.extend_from_slice(&xattr_table.to_le_bytes());
+        out.extend_from_slice(&inode_table.to_le_bytes());
+        out.extend_from_slice(&directory_table.to_le_bytes());
+        out.extend_from_slice(&fragment_table.to_le_bytes());
+        // No export table: it exists so an image can be served over NFS by
+        // inode number, and nothing here is.
+        out.extend_from_slice(&u64::MAX.to_le_bytes());
+        out
+    }
+
+    /// The flags the superblock records.
+    ///
+    /// Every one of them is a statement about what this writer did, not a
+    /// setting: a flag that disagreed with the bytes would make a reader do
+    /// the wrong thing with them.
+    fn flags(&self) -> u16 {
+        /// No file has its contents stored more than once.
+        const DUPLICATES: u16 = 0x0040;
+        /// Nothing carries extended attributes.
+        const NO_XATTRS: u16 = 0x0200;
+
+        let mut flags = DUPLICATES;
+        if self.xattrs.is_empty() {
+            flags |= NO_XATTRS;
+        }
+        flags
+    }
+}
+
+/// Write a table's stream followed by the array of offsets into it, and return
+/// where that array begins — which is what the superblock points at.
+fn write_table<W: Write + Seek>(
+    out: &mut W,
+    position: &mut u64,
+    stream: &[u8],
+    block_starts: &[u32],
+) -> Result<u64, Error> {
+    let stream_start = *position;
+    out.write_all(stream)?;
+    *position += stream.len() as u64;
+
+    let index = *position;
+    for start in block_starts {
+        out.write_all(&(stream_start + u64::from(*start)).to_le_bytes())?;
+        *position += 8;
+    }
+    Ok(index)
+}
+
+/// Pad the image out so it can be mounted from a device with a larger block
+/// size than the filesystem's.
+fn pad<W: Write + Seek>(out: &mut W, position: &mut u64) -> Result<(), Error> {
+    // Written without a branch: an image that happens to land on a boundary
+    // needs no padding, and "write nothing" is what writing an empty slice
+    // already means.
+    let short_by = (IMAGE_PADDING - *position % IMAGE_PADDING) % IMAGE_PADDING;
+    let padding = vec![0u8; usize::try_from(short_by).unwrap_or(0)];
+    out.write_all(&padding)?;
+    *position += padding.len() as u64;
+    Ok(())
+}
+
+impl<'a> From<&'a Tree<'a>> for Layout<'a> {
+    fn from(tree: &'a Tree<'a>) -> Self {
+        let mut nodes: BTreeMap<String, Resolved<'a>> = BTreeMap::new();
+        // The root always exists, declared or not.
+        nodes.insert(
+            String::new(),
+            Resolved {
+                node: None,
+                links_to: None,
+                links: 1,
+            },
+        );
+
+        for (path, node) in &tree.nodes {
+            for parent in ancestors(path) {
+                nodes.entry(parent).or_insert(Resolved {
+                    node: None,
+                    links_to: None,
+                    links: 1,
+                });
+            }
+            let links_to = match &node.content {
+                Content::HardLink(target) => Some(normalise(target).unwrap_or_default()),
+                _ => None,
+            };
+            nodes.insert(
+                path.clone(),
+                Resolved {
+                    node: Some(node),
+                    links_to,
+                    links: 1,
+                },
+            );
+        }
+        Self { nodes }
+    }
+}
+
+/// Every directory above a path, outermost first.
+fn ancestors(path: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cursor = 0;
+    while let Some(slash) = path[cursor..].find('/') {
+        cursor += slash;
+        out.push(path[..cursor].to_owned());
+        cursor += 1;
+    }
+    out
+}
+
+/// How deep a path sits. The root is zero.
+fn depth(path: &str) -> usize {
+    if path.is_empty() {
+        0
+    } else {
+        path.matches('/').count() + 1
+    }
+}
+
+/// The directory a path sits in. The root's is the root.
+fn parent_of(path: &str) -> &str {
+    match path.rfind('/') {
+        Some(slash) => &path[..slash],
+        None => "",
+    }
+}
+
+/// The last component of a path.
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// A path as the image stores it: relative, no `.` or `..`, no empty part.
+fn normalise(path: &str) -> Result<String, Error> {
+    let trimmed = path.trim_start_matches('/');
+    let refuse = |why| {
+        Err(Error::Path {
+            path: path.to_owned(),
+            why,
+        })
+    };
+    if trimmed.is_empty() {
+        return refuse("it names nothing, and the root is not something to add");
+    }
+    if trimmed.ends_with('/') {
+        return refuse("a trailing slash: a path here is a name, not a listing");
+    }
+    for part in trimmed.split('/') {
+        match part {
+            "" => return refuse("an empty component, from a doubled slash"),
+            "." | ".." => return refuse("a relative component; an image has no working directory"),
+            _ if part.contains('\0') => return refuse("a NUL byte"),
+            _ => {}
+        }
+    }
+    Ok(trimmed.to_owned())
+}

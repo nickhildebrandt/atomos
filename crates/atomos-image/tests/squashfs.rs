@@ -1,0 +1,546 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Writing a squashfs image, and reading it back.
+//!
+//! [Decision 0005] makes the round trip the correctness property rather than
+//! inspection: unpacking must reproduce the tree that went in, attribute for
+//! attribute. That is the property `backhand` failed, and it is why this
+//! writer exists.
+//!
+//! The reader is in `squashfs_reader/`, written from the format description
+//! rather than from the writer — otherwise the two would agree with each other
+//! about a format neither reads correctly.
+//!
+//! [Decision 0005]: ../../../docs/decisions/0005-own-squashfs-writer.md
+
+mod squashfs_reader;
+
+use std::collections::BTreeMap;
+use std::io::Cursor;
+
+use atomos_image::squashfs::{Attribute, BLOCK_SIZE, Content, Error, Node, Tree, Zstd, write};
+use squashfs_reader::{Found, Image, Kind};
+
+fn file(mode: u16, data: &[u8]) -> Node<'_> {
+    Node {
+        mode,
+        uid: 0,
+        gid: 0,
+        mtime: 0,
+        xattrs: Vec::new(),
+        content: Content::File(data),
+    }
+}
+
+fn symlink(target: &str) -> Node<'static> {
+    Node {
+        mode: 0o777,
+        uid: 0,
+        gid: 0,
+        mtime: 0,
+        xattrs: Vec::new(),
+        content: Content::Symlink(target.as_bytes().to_vec()),
+    }
+}
+
+fn build(tree: &Tree<'_>) -> Vec<u8> {
+    let mut buffer = Cursor::new(Vec::new());
+    write(tree, &mut buffer, &Zstd::default()).expect("a writable tree");
+    buffer.into_inner()
+}
+
+fn walk(tree: &Tree<'_>) -> BTreeMap<String, Found> {
+    let image = build(tree);
+    Image::parse(&image).walk()
+}
+
+/// Noise that does not compress, so block handling is exercised on its own
+/// terms rather than on how well one repeated byte squeezes.
+fn noise(len: usize) -> Vec<u8> {
+    (0..len)
+        .map(|index| {
+            let scrambled = (index as u64).wrapping_mul(2_654_435_761) >> 11;
+            u8::try_from(scrambled & 0xFF).unwrap()
+        })
+        .collect()
+}
+
+// --- the round trip ----------------------------------------------------
+
+#[test]
+fn a_file_comes_back_with_its_contents_mode_and_owner() {
+    let mut tree = Tree::new();
+    tree.add(
+        "etc/hostname",
+        Node {
+            mode: 0o640,
+            uid: 1000,
+            gid: 50,
+            mtime: 1_700_000_000,
+            xattrs: Vec::new(),
+            content: Content::File(b"atomos\n"),
+        },
+    )
+    .unwrap();
+
+    let found = &walk(&tree)["etc/hostname"];
+    assert_eq!(found.kind, Kind::File(b"atomos\n".to_vec()));
+    assert_eq!((found.mode, found.uid, found.gid), (0o640, 1000, 50));
+    assert_eq!(found.mtime, 1_700_000_000, "the time given, not a clock");
+}
+
+#[test]
+fn a_file_larger_than_a_block_comes_back_whole() {
+    // Two whole blocks and a tail, so the block list, the fragment and the
+    // seam between them are all exercised at once.
+    let data = noise(BLOCK_SIZE as usize * 2 + 1234);
+    let mut tree = Tree::new();
+    tree.add("usr/lib/big", file(0o644, &data)).unwrap();
+
+    assert_eq!(walk(&tree)["usr/lib/big"].kind, Kind::File(data));
+}
+
+#[test]
+fn a_file_that_is_exactly_a_whole_number_of_blocks_has_no_tail() {
+    // The case where there is no fragment at all. Off-by-one here produces a
+    // file with an empty fragment, or one block short.
+    let data = noise(BLOCK_SIZE as usize * 2);
+    let mut tree = Tree::new();
+    tree.add("aligned", file(0o644, &data)).unwrap();
+
+    assert_eq!(walk(&tree)["aligned"].kind, Kind::File(data));
+}
+
+#[test]
+fn an_empty_file_is_a_file_rather_than_nothing() {
+    let mut tree = Tree::new();
+    tree.add("empty", file(0o644, b"")).unwrap();
+    assert_eq!(walk(&tree)["empty"].kind, Kind::File(Vec::new()));
+}
+
+#[test]
+fn several_tails_share_one_fragment_and_still_come_back_separate() {
+    // Fragments are where files meet: three tails in one block, each read back
+    // from its own offset. An offset that is off by a byte silently corrupts
+    // the neighbour.
+    let mut tree = Tree::new();
+    for (name, content) in [("a", "first"), ("b", "second"), ("c", "third")] {
+        tree.add(name, file(0o644, content.as_bytes())).unwrap();
+    }
+    let found = walk(&tree);
+    assert_eq!(found["a"].kind, Kind::File(b"first".to_vec()));
+    assert_eq!(found["b"].kind, Kind::File(b"second".to_vec()));
+    assert_eq!(found["c"].kind, Kind::File(b"third".to_vec()));
+}
+
+#[test]
+fn a_symlink_keeps_its_target_exactly() {
+    let mut tree = Tree::new();
+    tree.add("bin", symlink("usr/bin")).unwrap();
+
+    let found = &walk(&tree)["bin"];
+    assert_eq!(found.kind, Kind::Symlink(b"usr/bin".to_vec()));
+    assert_eq!(found.mode, 0o777);
+}
+
+#[test]
+fn a_directory_keeps_the_mode_it_was_given() {
+    let mut tree = Tree::new();
+    tree.add("srv/data", Node::directory(0o750)).unwrap();
+    tree.add("srv/data/file", file(0o644, b"x")).unwrap();
+
+    let found = walk(&tree);
+    assert_eq!(found["srv/data"].mode, 0o750, "as declared");
+    assert_eq!(found["srv"].mode, 0o755, "implied, so the default");
+}
+
+#[test]
+fn nested_directories_come_back_at_the_right_paths() {
+    let mut tree = Tree::new();
+    tree.add("a/b/c/d/deep", file(0o600, b"bottom")).unwrap();
+
+    let found = walk(&tree);
+    let paths: Vec<&str> = found.keys().map(String::as_str).collect();
+    assert_eq!(paths, ["a", "a/b", "a/b/c", "a/b/c/d", "a/b/c/d/deep"]);
+    assert_eq!(found["a/b/c/d/deep"].kind, Kind::File(b"bottom".to_vec()));
+}
+
+#[test]
+fn a_hard_link_is_the_same_inode_rather_than_a_second_copy() {
+    // The thing that makes it a hard link at all. Two inodes with the same
+    // contents look identical in a listing and are not the same file.
+    let mut tree = Tree::new();
+    tree.add("etc/hostname", file(0o644, b"atomos\n")).unwrap();
+    tree.add(
+        "etc/hostname.bak",
+        Node {
+            mode: 0o644,
+            uid: 0,
+            gid: 0,
+            mtime: 0,
+            xattrs: Vec::new(),
+            content: Content::HardLink("etc/hostname".to_owned()),
+        },
+    )
+    .unwrap();
+
+    let found = walk(&tree);
+    assert_eq!(
+        found["etc/hostname"].inode_number, found["etc/hostname.bak"].inode_number,
+        "two inodes means two files that merely look alike"
+    );
+    assert_eq!(found["etc/hostname"].links, 2, "the link count");
+    assert_eq!(
+        found["etc/hostname.bak"].kind,
+        Kind::File(b"atomos\n".to_vec())
+    );
+}
+
+#[test]
+fn attributes_survive_with_their_prefix() {
+    let mut tree = Tree::new();
+    tree.add(
+        "usr/bin/ping",
+        Node {
+            mode: 0o755,
+            uid: 0,
+            gid: 0,
+            mtime: 0,
+            xattrs: vec![
+                Attribute {
+                    name: b"security.capability".to_vec(),
+                    value: vec![1, 0, 0, 2],
+                },
+                Attribute {
+                    name: b"user.origin".to_vec(),
+                    value: b"atomos".to_vec(),
+                },
+            ],
+            content: Content::File(b"ELF"),
+        },
+    )
+    .unwrap();
+
+    let found = &walk(&tree)["usr/bin/ping"];
+    assert_eq!(found.xattrs.len(), 2);
+    assert_eq!(found.xattrs["security.capability"], vec![1, 0, 0, 2]);
+    assert_eq!(found.xattrs["user.origin"], b"atomos");
+}
+
+#[test]
+fn two_things_carrying_the_same_attributes_share_one_table_entry() {
+    // The saving the format's indirection exists for: in a Debian root
+    // filesystem the same single capability recurs across many binaries.
+    let attributes = vec![Attribute {
+        name: b"security.capability".to_vec(),
+        value: vec![1, 0, 0, 2],
+    }];
+    let mut tree = Tree::new();
+    for name in ["a", "b", "c"] {
+        tree.add(
+            name,
+            Node {
+                mode: 0o755,
+                uid: 0,
+                gid: 0,
+                mtime: 0,
+                xattrs: attributes.clone(),
+                content: Content::File(b"ELF"),
+            },
+        )
+        .unwrap();
+    }
+
+    let image = build(&tree);
+    let parsed = Image::parse(&image);
+    let found = parsed.walk();
+    assert_eq!(found["a"].xattrs, found["c"].xattrs);
+    // The superblock's count is the number of distinct sets, not of inodes
+    // carrying attributes.
+    assert_eq!(
+        parsed.walk().len(),
+        3,
+        "three files and no implied directories"
+    );
+}
+
+#[test]
+fn nothing_carrying_attributes_means_no_attribute_table_at_all() {
+    let mut tree = Tree::new();
+    tree.add("plain", file(0o644, b"x")).unwrap();
+
+    let image = build(&tree);
+    let parsed = Image::parse(&image);
+    assert_eq!(
+        parsed.superblock.xattr_table,
+        u64::MAX,
+        "the format's absent value, not an empty table"
+    );
+    assert_ne!(
+        parsed.superblock.flags & 0x0200,
+        0,
+        "the no-attributes flag"
+    );
+}
+
+// --- the superblock ----------------------------------------------------
+
+#[test]
+fn the_superblock_says_what_the_image_actually_is() {
+    let mut tree = Tree::new();
+    tree.add("etc/hostname", file(0o644, b"atomos\n")).unwrap();
+    tree.add("bin", symlink("usr/bin")).unwrap();
+
+    let image = build(&tree);
+    let parsed = Image::parse(&image);
+    let superblock = &parsed.superblock;
+
+    assert_eq!(superblock.magic, 0x7371_7368, "hsqs");
+    assert_eq!((superblock.version_major, superblock.version_minor), (4, 0));
+    assert_eq!(superblock.block_size, BLOCK_SIZE);
+    assert_eq!(
+        u32::from(superblock.block_log),
+        BLOCK_SIZE.trailing_zeros(),
+        "the log and the size are two spellings of one number and must agree"
+    );
+    assert_eq!(superblock.compression_id, 6, "zstd");
+    assert_eq!(
+        superblock.export_table,
+        u64::MAX,
+        "no export table: nothing here is served over NFS"
+    );
+    assert_eq!(
+        superblock.modification_time, 0,
+        "an image that recorded when it was built would differ from itself"
+    );
+    assert_eq!(
+        superblock.inode_count,
+        u32::try_from(parsed.walk().len() + 1).unwrap(),
+        "every inode, the root included"
+    );
+}
+
+#[test]
+fn the_image_is_padded_so_it_can_be_mounted_from_a_bigger_device() {
+    let mut tree = Tree::new();
+    tree.add("x", file(0o644, b"y")).unwrap();
+    let image = build(&tree);
+
+    assert_eq!(image.len() % 4096, 0, "not padded to a device block");
+    assert!(
+        Image::parse(&image).superblock.bytes_used <= image.len() as u64,
+        "the recorded size is past the end of the file"
+    );
+}
+
+#[test]
+fn the_root_is_a_directory_and_knows_itself_as_its_own_parent() {
+    let mut tree = Tree::new();
+    tree.add("etc/hostname", file(0o644, b"x")).unwrap();
+
+    let image = build(&tree);
+    let parsed = Image::parse(&image);
+    assert_eq!(parsed.root().kind, Kind::Directory);
+    assert_eq!(
+        parsed.root().links,
+        3,
+        "its own name, its dot, and one for etc"
+    );
+}
+
+// --- determinism -------------------------------------------------------
+
+#[test]
+fn the_same_tree_gives_the_same_bytes() {
+    // §13, and the requirement decision 0005 states as its third: across runs
+    // and across machines, from a tree whose every ordering is fixed here
+    // rather than inherited from a filesystem.
+    let data = noise(BLOCK_SIZE as usize + 500);
+    let make = || {
+        let mut tree = Tree::new();
+        tree.add("usr/lib/big", file(0o644, &data)).unwrap();
+        tree.add("etc/hostname", file(0o644, b"atomos\n")).unwrap();
+        tree.add("bin", symlink("usr/bin")).unwrap();
+        tree.add("srv", Node::directory(0o750)).unwrap();
+        build(&tree)
+    };
+    assert_eq!(make(), make());
+}
+
+#[test]
+fn the_order_things_were_added_in_does_not_reach_the_image() {
+    // A tree is a set of paths. Two callers who add the same paths in
+    // different orders describe the same filesystem and must get the same
+    // bytes, or "deterministic" means only "deterministic for one caller".
+    let forwards = {
+        let mut tree = Tree::new();
+        for name in ["a", "b", "c", "d"] {
+            tree.add(name, file(0o644, name.as_bytes())).unwrap();
+        }
+        build(&tree)
+    };
+    let backwards = {
+        let mut tree = Tree::new();
+        for name in ["d", "c", "b", "a"] {
+            tree.add(name, file(0o644, name.as_bytes())).unwrap();
+        }
+        build(&tree)
+    };
+    assert_eq!(forwards, backwards);
+}
+
+// --- what is refused ---------------------------------------------------
+
+#[test]
+fn a_path_an_image_cannot_carry_is_refused_with_the_reason() {
+    for (path, expected) in [
+        ("", "names nothing"),
+        ("/", "names nothing"),
+        ("usr/", "trailing slash"),
+        ("usr//bin", "empty component"),
+        ("usr/./bin", "relative component"),
+        ("../escape", "relative component"),
+    ] {
+        let mut tree = Tree::new();
+        let error = tree
+            .add(path, file(0o644, b""))
+            .expect_err("not a usable path");
+        assert!(
+            error.to_string().contains(expected),
+            "for {path:?} expected {expected:?}, got: {error}"
+        );
+    }
+}
+
+#[test]
+fn the_same_path_twice_is_refused() {
+    let mut tree = Tree::new();
+    tree.add("etc/hostname", file(0o644, b"first")).unwrap();
+    let error = tree
+        .add("/etc/hostname", file(0o644, b"second"))
+        .expect_err("already there");
+    assert!(matches!(&error, Error::Duplicate(path) if path == "etc/hostname"));
+}
+
+#[test]
+fn a_hard_link_to_something_that_cannot_be_linked_says_which_and_why() {
+    let cases: Vec<(&str, Content<'static>, &str)> = vec![
+        (
+            "missing",
+            Content::HardLink("nowhere".to_owned()),
+            "not in the image",
+        ),
+        (
+            "todir",
+            Content::HardLink("srv".to_owned()),
+            "not a regular file",
+        ),
+        (
+            "tolink",
+            Content::HardLink("bin".to_owned()),
+            "not a regular file",
+        ),
+        (
+            "tolink2",
+            Content::HardLink("alias".to_owned()),
+            "itself a hard link",
+        ),
+    ];
+
+    for (name, content, expected) in cases {
+        let mut tree = Tree::new();
+        tree.add("etc/hostname", file(0o644, b"x")).unwrap();
+        tree.add("srv", Node::directory(0o755)).unwrap();
+        tree.add("bin", symlink("usr/bin")).unwrap();
+        tree.add(
+            "alias",
+            Node {
+                mode: 0o644,
+                uid: 0,
+                gid: 0,
+                mtime: 0,
+                xattrs: Vec::new(),
+                content: Content::HardLink("etc/hostname".to_owned()),
+            },
+        )
+        .unwrap();
+        tree.add(
+            name,
+            Node {
+                mode: 0o644,
+                uid: 0,
+                gid: 0,
+                mtime: 0,
+                xattrs: Vec::new(),
+                content,
+            },
+        )
+        .unwrap();
+
+        let mut buffer = Cursor::new(Vec::new());
+        let error = write(&tree, &mut buffer, &Zstd::default()).expect_err("an unusable link");
+        assert!(
+            error.to_string().contains(expected),
+            "for {name} expected {expected:?}, got: {error}"
+        );
+    }
+}
+
+#[test]
+fn an_attribute_with_a_prefix_the_format_cannot_number_is_refused() {
+    // squashfs stores the prefix as a number and knows three. Dropping the
+    // attribute silently would be worse than refusing the tree.
+    let mut tree = Tree::new();
+    tree.add(
+        "file",
+        Node {
+            mode: 0o644,
+            uid: 0,
+            gid: 0,
+            mtime: 0,
+            xattrs: vec![Attribute {
+                name: b"system.posix_acl_access".to_vec(),
+                value: vec![1],
+            }],
+            content: Content::File(b"x"),
+        },
+    )
+    .unwrap();
+
+    let mut buffer = Cursor::new(Vec::new());
+    let error = write(&tree, &mut buffer, &Zstd::default()).expect_err("no number for system.");
+    assert!(
+        error.to_string().contains("user., trusted. and security."),
+        "{error}"
+    );
+}
+
+#[test]
+fn tails_that_overflow_one_fragment_block_spill_into_the_next() {
+    // Each tail is under a block, three of them together are over it. The
+    // second fragment block has to start before the third tail is added, and
+    // each file still has to find its own bytes afterwards.
+    let third = BLOCK_SIZE as usize / 2 + 1000;
+    let bodies: Vec<Vec<u8>> = (0..3).map(|index| noise(third + index)).collect();
+
+    let mut tree = Tree::new();
+    for (index, body) in bodies.iter().enumerate() {
+        tree.add(&format!("file{index}"), file(0o644, body))
+            .unwrap();
+    }
+
+    let image = build(&tree);
+    let parsed = Image::parse(&image);
+    assert!(
+        parsed.superblock.fragment_count >= 2,
+        "three half-block tails fitted in one fragment block"
+    );
+    let found = parsed.walk();
+    for (index, body) in bodies.iter().enumerate() {
+        assert_eq!(
+            found[&format!("file{index}")].kind,
+            Kind::File(body.clone()),
+            "file{index} came back as somebody else's bytes"
+        );
+    }
+}

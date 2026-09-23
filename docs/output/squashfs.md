@@ -1,0 +1,141 @@
+# The squashfs image
+
+The whole root filesystem, compressed, read-only, in one file. It travels
+inside the [initramfs](initramfs.md), which travels inside the [UKI](uki.md);
+at boot it is mounted read-only with a tmpfs overlay on top, which is what
+makes the running system stateless and the image replaceable.
+
+## Why we write it
+
+[Decision 0005](../decisions/0005-own-squashfs-writer.md) settles this, and the
+reason is a narrowness rather than an ambition. We do not need a general
+squashfs writer. We need one that writes the kind of tree atomos produces: one
+block size, one compressor, no device nodes — the rootless build sandbox cannot
+create them — written once and never modified. A general-purpose library
+carries the cases we will never hit and the defects that live in them, which is
+what [measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md)
+found when it caught `backhand` silently writing wrong file contents.
+
+## The shape of the format
+
+Five things, and each needs the one before it to be finished:
+
+| | What it holds |
+| --- | --- |
+| Data area | File contents, in 128 KiB blocks, each compressed on its own |
+| Fragments | The tails of files, several packed into one block |
+| Inode table | One record per distinct thing, in a metadata stream |
+| Directory table | The names, in a metadata stream |
+| Tables | Owners, fragments and extended attributes |
+| Superblock | 96 bytes at the front, pointing at all of it |
+
+**Metadata streams** are the structure everything but file data lives in: a
+stream chopped into blocks of at most 8 KiB uncompressed, each compressed
+separately behind a two-byte length whose top bit says the block was stored as
+it is. A record in such a stream is addressed by *which block and how far in*,
+never by a byte offset — compressed blocks are of unequal size, so there is
+nothing to divide.
+
+## The order things are written in
+
+The chain runs the opposite way from how a person reads a filesystem:
+
+1. **File data**, because a file's inode records where its blocks are.
+2. **Leaf inodes**, all of them, before any directory. A hard link is a second
+   directory entry pointing at the *same* inode, so the target's inode has to
+   exist when the entry is built — and the two names can sit anywhere in the
+   tree relative to each other.
+3. **Directory inodes, from the inside out.** A directory records where its
+   listing is; the listing records where each child's inode is. So children
+   first, and the root last — which is why the root's address is the one the
+   superblock carries.
+4. **The tables**, which collect what the earlier steps accumulated.
+5. **The superblock**, at the front of the file and known only at the end. It
+   is written by seeking back, which is why writing takes something that can
+   seek as well as write.
+
+Inode numbers are assigned before any of this, because a directory records its
+parent's number and the parent is written after it.
+
+## Basic and extended inodes
+
+Most inode types come in two forms. The basic one is smaller with narrower
+fields; the extended one exists for what the basic one cannot express — a
+listing over 64 KiB, a file over 4 GiB, more than one name, or any extended
+attributes at all. The choice is made from the values rather than by the
+caller: a caller who picked wrong would produce an image that is valid, larger,
+and structurally unlike the reference for no reason.
+
+The basic file inode has **no field for a link count**, which is why a hard
+link forces the extended form. Written as a basic inode, a hard-linked file is
+one the filesystem believes has a single name.
+
+## What determinism means here
+
+The same tree gives byte-identical output, across runs and across machines
+([§13](../../CONTRIBUTING.md)). Every ordering is fixed here rather than
+inherited from a filesystem: paths are sorted, directory entries are sorted by
+name as bytes, the id table is in first-seen order, and the order a caller
+*added* nodes in does not reach the image — a tree is a set of paths, and two
+callers describing the same filesystem get the same bytes.
+
+Nothing records the clock. The superblock's modification time is zero and each
+inode carries the time it was given.
+
+## What is deliberately not implemented
+
+**Device nodes, sockets and FIFOs.** The rootless build sandbox cannot create
+them, so an image containing one would describe something the build could not
+have seen.
+
+**Duplicate detection.** `mksquashfs` notices two files with identical contents
+and stores the blocks once. It changes no part of the format — an inode simply
+points at blocks another inode also points at — so it is an optimisation to
+measure rather than a structure to get right.
+
+**The export table**, which exists so an image can be served over NFS by inode
+number. Nothing here is.
+
+**Reading, beyond what the round-trip test needs.** Also no appending, no
+modifying an existing image, and no legacy format versions. Anything outside
+the subset is refused with a message rather than half-supported.
+
+## What is refused
+
+| Refused | Because |
+| --- | --- |
+| A path with `.`, `..` or an empty component | An image has no working directory for a relative name |
+| The same path twice | The second would silently win |
+| A hard link to something absent, to a directory, to a symlink, or to another link | A hard link is a second name for a file, and none of those is one |
+| An attribute prefixed anything but `user.`, `trusted.` or `security.` | The format stores the prefix as a number and has one for three. Dropping the attribute silently would be worse than refusing the tree |
+| More than 65536 distinct owners | Every inode stores the id as a 16-bit index; the 65537th has nowhere to be recorded |
+
+## How it is proven
+
+**By round trip**, which is what decision 0005 makes the correctness property:
+unpacking reproduces the tree attribute for attribute. That is the property
+`backhand` failed.
+
+The reader the tests use is written **from the format description rather than
+from the writer** — two implementations written from each other agree with each
+other about a format neither reads correctly.
+
+And then across an implementation boundary: a second set of tests hands the
+image to `unsquashfs` and checks what it says. Those are marked `#[ignore]` and
+run by the `integration` stage when the tool is installed, because a test that
+failed on a machine without it would make `mksquashfs` a dependency of the test
+suite — which is exactly what [§3](../../CONTRIBUTING.md) moved it out of. When
+it is absent the stage reports a skip, so the gap is visible rather than
+silent.
+
+The metadata reader is **fuzzed**, by name in decision 0005: it is where every
+table and every inode enters, from a two-byte length and a body that claims a
+size. A block claiming to decompress to more than a block is refused rather
+than allocated for.
+
+## Related
+
+- [decision 0005](../decisions/0005-own-squashfs-writer.md) — why this is ours
+- [decision 0008](../decisions/0008-link-libzstd.md) — why the compressor is not
+- [measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md) — the evidence
+- [The initramfs](initramfs.md) — what carries it

@@ -1140,6 +1140,24 @@ stage_unit() {
 stage_integration() {
     cargo_test_step "integration tests" "no crate has a tests/ directory yet" \
         cargo test --workspace --tests
+
+    # Tests that consult a reference implementation. §3 permits it -- a test
+    # runs on our machines and a build runs on the operator's -- but a test
+    # that failed where the tool is absent would make it a dependency of the
+    # suite, which is what §3 moved it out of. So they are #[ignore]d and run
+    # from here, and their absence is a reported skip rather than silence.
+    local oracles=(unsquashfs mksquashfs)
+    local missing=()
+    local tool
+    for tool in "${oracles[@]}"; do
+        command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+    done
+    if [ ${#missing[@]} -gt 0 ]; then
+        skip "oracle tests: ${missing[*]} not installed"
+        return
+    fi
+    cargo_test_step "oracle tests" "none are marked #[ignore] yet" \
+        cargo test --workspace --tests -- --ignored
 }
 
 stage_coverage() {
@@ -1185,6 +1203,10 @@ stage_coverage() {
         "crates/atomos-image/src/initramfs.rs"
         "crates/atomos-image/src/squashfs/mod.rs"
         "crates/atomos-image/src/squashfs/metadata.rs"
+        "crates/atomos-image/src/squashfs/inode.rs"
+        "crates/atomos-image/src/squashfs/directory.rs"
+        "crates/atomos-image/src/squashfs/tables.rs"
+        "crates/atomos-image/src/squashfs/write.rs"
         "crates/atomos-image/src/uki.rs"
     )
     local present=0
