@@ -149,7 +149,12 @@ impl Default for Zstd {
 
 impl Compressor for Zstd {
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
-        zstd::encode_all(data, self.level).map_err(|error| error.to_string())
+        // One call, with the size known. A streaming compressor writes the
+        // level's default window into the frame header because it cannot know
+        // how much is coming, and a decompressor working from a fixed
+        // workspace then refuses the frame. See the same note on the squashfs
+        // compressor, where it cost us a bootable image.
+        zstd::bulk::compress(data, self.level).map_err(|error| error.to_string())
     }
 
     fn name(&self) -> &'static str {

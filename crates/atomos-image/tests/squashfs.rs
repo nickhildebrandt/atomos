@@ -544,3 +544,51 @@ fn tails_that_overflow_one_fragment_block_spill_into_the_next() {
         );
     }
 }
+
+#[test]
+fn no_block_asks_for_a_bigger_window_than_the_kernel_will_give_it() {
+    // The bug that only a real kernel found. A streaming compressor does not
+    // know how much is coming, so it writes the level's default window into
+    // the frame header -- four megabytes at level 15. The kernel's squashfs
+    // decompressor works from a workspace sized for one block and refuses
+    // anything larger, reporting it as a failed allocation. `unsquashfs`
+    // allocates as it goes and reads the same image perfectly, so the image
+    // passed every test here and would not mount on the machine it was built
+    // for.
+    //
+    // The ceiling is the data block size: that is what the kernel sizes its
+    // workspace from, for metadata blocks and data blocks alike.
+    let data = noise(BLOCK_SIZE as usize * 2 + 4321);
+    let mut tree = Tree::new();
+    tree.add("usr/lib/big", file(0o644, &data)).unwrap();
+    tree.add("etc/hostname", file(0o644, b"atomos\n")).unwrap();
+    let image = build(&tree);
+
+    let ceiling = BLOCK_SIZE.trailing_zeros();
+    let (mut frames, mut with_window) = (0, 0);
+    for at in 0..image.len().saturating_sub(6) {
+        if image[at..at + 4] != [0x28, 0xB5, 0x2F, 0xFD] {
+            continue;
+        }
+        frames += 1;
+        // A single-segment frame carries no window descriptor at all: its
+        // window is the content size, which is bounded by the block it came
+        // from. That is what compressing in one call produces for everything
+        // this writer emits, and it is the shape the bug's absence looks like.
+        if image[at + 4] & 0b0010_0000 != 0 {
+            continue;
+        }
+        with_window += 1;
+        let window_log = 10 + u32::from(image[at + 5] >> 3);
+        assert!(
+            window_log <= ceiling,
+            "a frame at {at} asks for a window of 2^{window_log} bytes; the kernel's squashfs \
+             gives it 2^{ceiling} and reports the difference as a failed allocation"
+        );
+    }
+    assert!(frames > 0, "found no zstd frames to check at all");
+    assert_eq!(
+        with_window, 0,
+        "every frame should size its window from the data; {with_window} declared one instead"
+    );
+}

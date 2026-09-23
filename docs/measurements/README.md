@@ -27,3 +27,4 @@ committed because of its size, say precisely how to regenerate it.
 | --- | --- |
 | [0001](0001-squashfs-backhand-vs-mksquashfs.md) | Can `backhand` replace `mksquashfs` for writing the root filesystem image? |
 | [0002](0002-serde-saphyr-acceptance.md) | Does `serde-saphyr` read the schema 2 design, typed, with source locations? |
+| [0003](0003-unprivileged-boot-harness.md) | Can the test harness run unprivileged, and does an image built by our own encoders boot? |

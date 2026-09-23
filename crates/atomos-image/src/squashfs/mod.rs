@@ -87,6 +87,17 @@ pub trait Decompressor {
 /// read block by block for the life of the system. Past 15 the returns on an
 /// already-compressed Debian tree are small and the cost is paid on every
 /// build; the measurement that says so is the one `mksquashfs` was run at.
+///
+/// **Compressed in one call, with the size known.** That is not a detail. A
+/// streaming compressor does not know how much is coming, so it writes the
+/// level's default window into the frame header — four megabytes at level 15.
+/// The kernel's squashfs decompressor works from a workspace sized for one
+/// block, refuses a frame asking for more, and reports it as a failed
+/// allocation; `unsquashfs`, which allocates as it goes, reads the same image
+/// perfectly. So an image can pass every test on the build machine and be
+/// unmountable on the machine it was built for. Telling the compressor the
+/// size shrinks the declared window to fit the data
+/// ([measurement 0003](../../../docs/measurements/0003-unprivileged-boot-harness.md)).
 #[derive(Debug)]
 pub struct Zstd {
     level: i32,
@@ -100,7 +111,7 @@ impl Default for Zstd {
 
 impl Compressor for Zstd {
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
-        zstd::encode_all(data, self.level).map_err(|error| error.to_string())
+        zstd::bulk::compress(data, self.level).map_err(|error| error.to_string())
     }
 
     fn id(&self) -> u16 {

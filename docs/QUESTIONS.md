@@ -164,7 +164,7 @@ to a process that is not the builder.
 | --- | --- |
 | **Date** | 2026-09-23 |
 | **Area** | `atomos-testkit`; master prompt section 21 |
-| **Status** | open — this one is a measurement, not a preference |
+| **Status** | measured; the shape of the harness is still open |
 
 **Question:** The specification says an unprivileged harness "would be the
 nicer variant" and asks for it to be investigated. Can QEMU plus the simulated
@@ -183,9 +183,20 @@ a setuid helper, and the same question arises here in a different form.
 can run without being trusted with root, which changes who can reproduce a
 failing test. That is worth measuring rather than assuming in either direction.
 
-**Interim approach:** no harness code is written. This is the first thing to
-measure when the harness starts, and the result belongs in
-`docs/measurements/`.
+**Answered, in part:** [measurement 0003](measurements/0003-unprivileged-boot-harness.md).
+On this machine an ordinary user can open `/dev/kvm`, create a user namespace,
+create a network namespace inside it, create `veth` pairs and `tap` devices in
+that namespace, and boot QEMU with KVM. So the pieces are reachable without
+privilege.
+
+What remains open is the shape of the harness rather than whether it can exist:
+how it reaches the guest to make assertions — virtio-serial needs no network at
+all, which may make the whole question smaller than it looks — and what a skip
+should say on a machine whose `/dev/kvm` is not reachable, which is a group
+membership and not something the harness can fix for itself.
+
+**Interim approach:** no harness code is written yet, but the measurement is
+done and the answer is not "no".
 
 ---
 
