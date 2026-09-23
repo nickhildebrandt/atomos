@@ -212,3 +212,21 @@ disagree about a cache.
 which is what we want; the optional `asm` feature is the one we are not taking.
 
 **C:** none.
+
+## `serde_json`
+
+**What it does:** reads and writes JSON.
+
+**Why this one:** registries speak JSON, and so do the build manifest and the
+lockfile. It is serde's own JSON implementation, so the manifest types are
+ordinary `Deserialize` structs rather than a second way of describing the same
+shapes — which matters because `atomos-config` already describes its shapes
+that way, and two idioms for one job is one too many.
+
+**Alternative considered:** writing a parser. JSON is small enough to write and
+is exactly what §4 says to take rather than build: it is specified, universally
+implemented, and a subtle mistake in it shows up as a registry that works
+everywhere except here. `simd-json` is faster and irrelevant — the documents
+here are kilobytes.
+
+**C:** none.

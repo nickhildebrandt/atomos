@@ -1278,6 +1278,9 @@ stage_coverage() {
     local core_paths=(
         "crates/atomos-engine/src/plan.rs"
         "crates/atomos-engine/src/keys.rs"
+        "crates/atomos-oci/src/reference.rs"
+        "crates/atomos-oci/src/manifest.rs"
+        "crates/atomos-oci/src/digest.rs"
         "crates/atomos-config/src/schema/mod.rs"
         "crates/atomos-config/src/schema/packages.rs"
         "crates/atomos-config/src/schema/system.rs"
