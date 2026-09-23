@@ -814,6 +814,91 @@ stage_deps() {
 # Stage: docs — §8
 # ---------------------------------------------------------------------------
 
+# §8: a dead link breaks the build -- internal links, anchors and referenced
+# file paths alike.
+#
+# Markdown fails silently. A link to a page that has been renamed still renders
+# as a link, still looks right in review, and gives a dead end to the one
+# person who follows it. Anchors are worse: the page loads, so nothing looks
+# broken at all, and the reader simply lands somewhere else.
+#
+# External links are deliberately not fetched. A check that reaches the network
+# turns somebody else's outage into our failed build, and the thing it would
+# catch -- a site reorganising -- is not something this repository can fix.
+check_links() {
+    local report
+    report="$(git -C "$REPO_ROOT" ls-files -z -- '*.md' | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|" \
+        | xargs --no-run-if-empty python3 -c '
+import os, re, sys, unicodedata
+
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+FENCE = re.compile(r"^\s*```")
+HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+
+
+def slug(text):
+    # GitHub`s heading anchors: inline code and emphasis markers dropped,
+    # lowercased, punctuation removed, spaces to hyphens.
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"[*_]{1,2}([^*_]*)[*_]{1,2}", r"\1", text)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = unicodedata.normalize("NFKD", text).lower()
+    text = re.sub(r"[^\w\s-]", "", text)
+    return re.sub(r"\s+", "-", text.strip())
+
+
+def anchors_of(path):
+    found, in_fence = set(), False
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return found
+    for line in lines:
+        if FENCE.match(line):
+            in_fence = not in_fence
+        elif not in_fence:
+            match = HEADING.match(line)
+            if match:
+                found.add(slug(match.group(2)))
+    return found
+
+
+for path in sys.argv[1:]:
+    directory = os.path.dirname(path)
+    in_fence = False
+    for number, line in enumerate(open(path, encoding="utf-8").read().splitlines(), 1):
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        for target in LINK.findall(line):
+            if target.startswith(("http://", "https://", "mailto:")):
+                continue
+            file_part, _, anchor = target.partition("#")
+            resolved = path
+            if file_part:
+                resolved = os.path.normpath(os.path.join(directory, file_part))
+                if not os.path.exists(resolved):
+                    print(f"{path}:{number}|{target}|no such file")
+                    continue
+            if anchor and os.path.isfile(resolved) and anchor not in anchors_of(resolved):
+                print(f"{path}:{number}|{target}|no such heading")
+')"
+
+    local checked
+    checked="$(git -C "$REPO_ROOT" ls-files -- '*.md' | wc -l)"
+    if [ -z "$report" ]; then
+        note "every internal link in $checked documents resolves, anchors included"
+        return
+    fi
+    while IFS='|' read -r where target why; do
+        [ -z "$where" ] && continue
+        fail "$(rel "${where%:*}"):${where##*:} links to \"$target\": $why (§8)"
+        action "fix the link or write the page; a dead link is a dead end for the next reader"
+    done <<<"$report"
+}
+
 stage_docs() {
     local module_src="$REPO_ROOT/crates/atomos-modules/src/modules"
     local module_docs="$REPO_ROOT/docs/modules"
@@ -839,19 +924,7 @@ stage_docs() {
         done < <(find "$module_src" -mindepth 1 -maxdepth 1 -type d)
     fi
 
-    while IFS= read -r doc; do
-        local docdir; docdir="$(dirname "$doc")"
-        while IFS= read -r target; do
-            [ -z "$target" ] && continue
-            case "$target" in http://*|https://*|mailto:*|\#*) continue ;; esac
-            local path="${target%%#*}"
-            [ -z "$path" ] && continue
-            [ -e "$docdir/$path" ] || [ -e "$REPO_ROOT/$path" ] && continue
-            fail "$(rel "$doc") links to \"$target\", which does not exist (§8)"
-            action "fix the link or write the page; a dead link is a dead end for the next reader"
-        done < <(grep -oE '\]\([^)]+\)' "$doc" | sed -E 's/^\]\((.*)\)$/\1/')
-    done < <(find "$REPO_ROOT/docs" "$REPO_ROOT" -maxdepth 3 -name '*.md' -type f \
-             -not -path "$REPO_ROOT/target/*" 2>/dev/null | sort -u)
+    check_links
 
     check_documented_examples
 
