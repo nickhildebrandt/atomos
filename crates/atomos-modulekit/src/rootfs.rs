@@ -20,6 +20,7 @@
 //! other way round.
 
 use std::io;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Component, Path, PathBuf};
 
 /// A tree being built, and the only way into it.
@@ -114,19 +115,37 @@ impl Rootfs {
         Ok(resolved)
     }
 
-    /// Write a file, creating the directories above it.
+    /// Write a file with its mode, creating the directories above it.
+    ///
+    /// The mode is an argument rather than something set afterwards, because a
+    /// file that exists for a moment with the wrong permissions is a file
+    /// something could read in that moment — and because two calls are two
+    /// places for one of them to be forgotten.
     ///
     /// # Errors
     ///
     /// [`io::Error`], or a resolution failure rendered into one so that a
     /// module has a single error type to handle.
-    pub fn write(&self, path: &str, contents: &[u8]) -> io::Result<()> {
+    pub fn write(&self, path: &str, contents: &[u8], mode: u32) -> io::Result<()> {
+        use std::os::unix::fs::OpenOptionsExt as _;
+
         let resolved = self.resolve(path).map_err(io::Error::other)?;
         // A resolved path is the root joined with at least one component, so
         // it always has a parent. Written without a branch, because an arm
         // nothing can reach is an arm nothing can test.
         std::fs::create_dir_all(resolved.parent().unwrap_or(&self.root))?;
-        std::fs::write(resolved, contents)
+
+        // Created with the mode rather than chmodded after, and truncated so a
+        // second build over the same tree writes the file rather than growing
+        // it. An existing file keeps its own mode, so it is set either way.
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(mode)
+            .open(&resolved)?;
+        std::io::Write::write_all(&mut file, contents)?;
+        std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(mode))
     }
 
     /// Read a file the image already has.

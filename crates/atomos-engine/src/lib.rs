@@ -10,5 +10,7 @@
 
 pub mod keys;
 pub mod plan;
+pub mod run;
 
 pub use plan::{Plan, Planned};
+pub use run::Report;

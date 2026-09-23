@@ -2,9 +2,33 @@
 
 //! The module standard library.
 //!
-//! One module per directory, each with a documentation page that CI requires to
-//! exist (§8) and assertions that reach level 3 or 4 wherever the module exposes
-//! a port, a user or a file (§7).
+//! One module per thing the configuration can ask for, plus the **base
+//! modules** that several of them share. Nothing here is a helper: shared
+//! logic is a module, addressable from the configuration, with the project's
+//! standards built into it so that they apply without anybody remembering them
+//! ([§5a](../../CONTRIBUTING.md)).
+//!
+//! [`registry`] is how a build gets all of them. A module that is written and
+//! not registered there does nothing, which is why registering is one place
+//! rather than an `init` somewhere in each module.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+pub mod hostname;
+pub mod systemfile;
+
+use atomos_modulekit::Registry;
+
+/// Every module, ready to build with.
+///
+/// # Errors
+///
+/// [`atomos_modulekit::registry::Error`] if two modules claim one name, which
+/// is a mistake in this function rather than in a configuration.
+pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
+    let mut registry = Registry::new();
+    registry.add(Box::new(systemfile::SystemFileModule))?;
+    registry.add(Box::new(hostname::Hostname))?;
+    Ok(registry)
+}

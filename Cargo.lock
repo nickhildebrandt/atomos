@@ -149,6 +149,11 @@ dependencies = [
 [[package]]
 name = "atomos-modules"
 version = "0.1.0"
+dependencies = [
+ "atomos-config",
+ "atomos-engine",
+ "atomos-modulekit",
+]
 
 [[package]]
 name = "atomos-oci"

@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `system-file` — the one place a system configuration file is written.
+//!
+//! The first of the base modules [§5a] asks for, and the one every other
+//! module writing into `/etc` goes through. It exists so that the conventions
+//! this project settled once apply everywhere without anybody remembering
+//! them:
+//!
+//! - **A configuration file is not written into a path a package owns.** A
+//!   file dropped on top of `/etc/ssh/sshd_config` is a file the next package
+//!   upgrade fights over, silently, on somebody else's machine. Where a
+//!   program reads a directory of fragments, the fragment is what gets
+//!   written.
+//! - **A file that describes the system is `0644`, owned by `root`.** Not
+//!   because those are safe defaults but because they are the *only* ones
+//!   here: a system file that is group-writable is a system file somebody else
+//!   can change.
+//! - **A secret is not a system file.** Anything that needs different
+//!   permissions needs a different module, and there is no argument here that
+//!   would give it to it.
+//!
+//! A module that wrote its own file could forget any of these. A module that
+//! calls this one cannot, because there is no argument for them.
+//!
+//! [§5a]: ../../../CONTRIBUTING.md
+
+use atomos_config::Config;
+use atomos_modulekit::{Error, Module, Rootfs, Step};
+
+/// The mode every system file has.
+///
+/// Not a default. A system file that is group-writable is a system file
+/// somebody else can change, and a file that is not world-readable is one a
+/// service running as its own user cannot read — which is the arrangement
+/// every service here uses (§12).
+const MODE: u32 = 0o644;
+
+/// What a caller asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemFile {
+    /// Where it goes, absolute inside the image.
+    pub path: String,
+    /// What goes in it.
+    pub contents: String,
+    /// Why, in one line, for the build log and for whoever reads the image.
+    pub because: String,
+}
+
+/// Write a system file, through the conventions.
+///
+/// The interface other modules call (§5a): typed, and with no argument for
+/// anything this module decides.
+///
+/// # Errors
+///
+/// [`Error::Io`] naming the path.
+pub fn install(rootfs: &Rootfs, file: &SystemFile) -> Result<(), Error> {
+    let mut contents = format!(
+        "# Written by atomos: {}.\n\
+         # Changes here are replaced on the next build; change the configuration instead.\n",
+        file.because
+    );
+    contents.push_str(&file.contents);
+    if !contents.ends_with('\n') {
+        contents.push('\n');
+    }
+
+    rootfs
+        .write(&file.path, contents.as_bytes(), MODE)
+        .map_err(|source| Error::io(ID, format!("writing {}", file.path), source))
+}
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "system-file";
+
+/// The module itself, for the registry.
+///
+/// It contributes no steps of its own: nothing in the configuration says
+/// "write this system file" directly, and the schema has no field for it
+/// (§11b). What it is in the registry for is the interface above — and being
+/// registered is what makes the ordering declarations of the modules that call
+/// it mean something.
+#[derive(Debug)]
+pub struct SystemFileModule;
+
+impl Module for SystemFileModule {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u32 {
+        1
+    }
+
+    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+        Ok(Vec::new())
+    }
+
+    fn run(&self, step: &Step, _: &Rootfs) -> Result<(), Error> {
+        // Nothing produces a step for this module, so nothing should arrive
+        // here. Saying so is better than doing nothing quietly (§6a): a step
+        // that reached this point would mean the plan and the module disagree
+        // about what the module does.
+        Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "a step arrived -- {:?} -- and this module contributes none. The \
+                 configuration has no way to ask for a system file directly yet; other \
+                 modules reach it through `systemfile::install`",
+                step.summary
+            ),
+        })
+    }
+}

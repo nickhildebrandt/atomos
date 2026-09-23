@@ -39,7 +39,7 @@ fn a_file_lands_inside_the_image_with_its_directories_made() {
     let ws = Workspace::new("write");
     let rootfs = ws.rootfs();
     rootfs
-        .write("/etc/systemd/system/thing.service", b"[Unit]\n")
+        .write("/etc/systemd/system/thing.service", b"[Unit]\n", 0o644)
         .expect("a writable tree");
 
     assert_eq!(
@@ -113,7 +113,7 @@ fn writing_onto_a_symbolic_link_is_refused_too() {
 
     let error = ws
         .rootfs()
-        .write("/etc/passwd", b"root:x:0:0\n")
+        .write("/etc/passwd", b"root:x:0:0\n", 0o644)
         .expect_err("a link at the destination");
     assert!(error.to_string().contains("symbolic link"), "{error}");
 }
@@ -141,4 +141,53 @@ fn a_dot_component_names_the_directory_it_is_in_and_is_accepted() {
         ws.rootfs().resolve("/etc/./thing").expect("a spelling"),
         ws.0.join("etc/thing")
     );
+}
+
+#[test]
+fn a_file_is_created_with_its_mode_rather_than_given_one_afterwards() {
+    // A file that exists for a moment with the wrong permissions is a file
+    // something could read in that moment.
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let ws = Workspace::new("mode");
+    ws.rootfs()
+        .write("/etc/shadow-ish", b"secret\n", 0o600)
+        .expect("a writable tree");
+    let mode = fs::metadata(ws.0.join("etc/shadow-ish"))
+        .expect("the file")
+        .permissions()
+        .mode()
+        & 0o7777;
+    assert_eq!(mode, 0o600);
+}
+
+#[test]
+fn writing_again_replaces_rather_than_grows() {
+    // A second build over the same tree writes the file. Appending would make
+    // a build depend on how many times it had run.
+    let ws = Workspace::new("again");
+    let rootfs = ws.rootfs();
+    rootfs.write("/etc/motd", b"first\n", 0o644).expect("write");
+    rootfs
+        .write("/etc/motd", b"second\n", 0o644)
+        .expect("write");
+    assert_eq!(rootfs.read("/etc/motd").expect("read"), b"second\n");
+}
+
+#[test]
+fn a_file_that_is_there_already_gets_the_mode_it_is_asked_for() {
+    // Creating with a mode only applies to a file that did not exist; a build
+    // that re-runs must still end with the mode it asked for.
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let ws = Workspace::new("remode");
+    let rootfs = ws.rootfs();
+    rootfs.write("/etc/thing", b"a\n", 0o666).expect("write");
+    rootfs.write("/etc/thing", b"b\n", 0o600).expect("write");
+    let mode = fs::metadata(ws.0.join("etc/thing"))
+        .expect("the file")
+        .permissions()
+        .mode()
+        & 0o7777;
+    assert_eq!(mode, 0o600);
 }
