@@ -1,4 +1,4 @@
-# The twelve crates exist from day one, even while empty. Cutting a grown
+# The thirteen crates exist from day one, even while empty. Cutting a grown
 # monolith into crates afterwards does not work: by the time you try,
 # everything depends on everything. CONTRIBUTING.md §5.
 
@@ -19,6 +19,9 @@ members = [
     "crates/atomos-vault",
     "crates/atomos-agent",
 ]
+# The fuzz targets build with AFL's instrumentation, which the rest of the tree
+# must not inherit. They are a project of their own, built by the fuzz stage.
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.1.0"

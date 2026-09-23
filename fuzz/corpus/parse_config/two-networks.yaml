@@ -1,0 +1,14 @@
+schema: 2
+name: gw
+networks:
+  - name: a
+    role: provider
+    address: 192.168.1.1/24
+  - name: b
+    role: consumer
+    address: dhcp
+    public: true
+firewall:
+  routes:
+    - from: a
+      to: b

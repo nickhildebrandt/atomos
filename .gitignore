@@ -12,3 +12,6 @@
 /coverage/
 /fuzz/artifacts/
 /fuzz/target/
+# AFL's working directory. The corpus is committed; the queue and the stats
+# are per-run and per-machine.
+/fuzz/out/

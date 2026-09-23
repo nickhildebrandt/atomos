@@ -1,0 +1,6 @@
+schema: 2
+name: gw
+files:
+  - from: a
+    to: /a
+    mode: "rwsr-xr-x"

@@ -1,0 +1,90 @@
+# A router and application host. Everything not written here is a default --
+# the hardening, the journal, the kernel and the rate limits are not options
+# and so do not appear.
+#
+# This file grows with the schema: it contains exactly the blocks that are
+# implemented, and a test asserts that it parses. The shape it is growing
+# towards is in docs/schema/README.md.
+
+schema: 2
+name: office_gateway
+description: Gateway and app host for the Berlin office
+
+# One domain, inside and out. Networks take subdomains below it.
+domain: office.example.com
+
+system:
+  hostname: gw01
+  timezone: Europe/Berlin
+  keyboard: de
+  locale: de_DE.UTF-8
+
+packages:
+  - vim
+  - tcpdump
+
+files:
+  - from: ./motd
+    to: /etc/motd
+
+users:
+  - name: nick
+    groups: [sudo]
+    ssh_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
+
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    subdomain: lan
+    vlan: 10
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+
+  - name: external
+    role: consumer
+    address: pppoe
+    public: true
+
+# Who may reach whom. Everything not written is denied, and `allow: all` only
+# goes from a network we run out to one we merely join -- the reverse would
+# expose this network's DNS, DHCP and NTP.
+firewall:
+  groups:
+    - name: printers
+      network: private
+      clients:
+        - ip: 192.168.10.50
+          mac: "aa:bb:cc:dd:ee:ff"
+
+  routes:
+    - from: private
+      to: external
+
+# SSH is off unless this block exists, and access is never inferred from the
+# presence of keys on an account.
+ssh:
+  reachable_from: [private]
+  users:
+    - name: nick
+      keys: declared
+
+# No device paths and no serial numbers: the pool says what it needs, and the
+# installer decides which disks those are against the machine in front of it.
+storage:
+  pools:
+    - name: system
+      disks: 2
+      subvolumes:
+        - name: postgres
+          mount: /var/lib/postgresql
+        - name: srv
+          mount: /srv
+
+# Last in the file, because it is the last thing worth knowing: first what the
+# system is, then what to build from it.
+target: installation
+
+output:
+  - uki

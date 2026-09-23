@@ -1,0 +1,10 @@
+schema: 2
+name: gw
+storage:
+  pools:
+    - name: p
+      disks: 2
+      layout: mirror
+      subvolumes:
+        - name: s
+          mount: /srv

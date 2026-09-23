@@ -86,14 +86,21 @@ in_merge_tier() {
     return 1
 }
 
+# The repository's own sources: tracked files, plus new ones that are not
+# ignored. Asking git rather than walking the tree is the point -- a build
+# directory anywhere but the workspace root used to slip in, and the checks
+# then reported a dependency's generated code as our defect.
 rust_sources() {
-    find "$REPO_ROOT" -path "$REPO_ROOT/.git" -prune -o -path "$REPO_ROOT/target" -prune -o \
-        -name '*.rs' -type f -print
+    git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -z -- '*.rs' \
+        | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|"
 }
 
+# The workspace crates, and only those: §5 governs the direction between them.
+# A cargo project outside the workspace -- fuzz/ is one -- is not a fourteenth
+# crate and must not be reported as one.
 crate_manifests() {
-    find "$REPO_ROOT" -path "$REPO_ROOT/.git" -prune -o -path "$REPO_ROOT/target" -prune -o \
-        -name 'Cargo.toml' -type f -print | grep -v "^$REPO_ROOT/Cargo.toml$" || true
+    git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -z -- 'crates/*/Cargo.toml' \
+        | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|"
 }
 
 crate_roots() { rust_sources | grep -E '/src/(lib|main)\.rs$' || true; }
@@ -284,7 +291,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the twelve crates. The table lives here, in one
+    # §5: the direction between the thirteen crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     local allowed_table=(
         "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit"
@@ -309,7 +316,7 @@ check_dependency_direction() {
             if [ "${entry%%:*}" = "$crate" ]; then allowed="${entry#*: }"; found=1; break; fi
         done
         if [ "$found" -eq 0 ]; then
-            fail "$(rel "$manifest") declares crate \"$crate\", not one of the twelve in §5"
+            fail "$(rel "$manifest") declares crate \"$crate\", not one of the thirteen in §5"
             action "either rename it or amend §5 and this table together"
             continue
         fi
@@ -964,26 +971,60 @@ PYEOF
 stage_fuzz() {
     local fuzz_dir="$REPO_ROOT/fuzz"
     if [ ! -d "$fuzz_dir" ]; then skip "fuzz: no targets yet"; return; fi
-    if ! command -v cargo-afl >/dev/null 2>&1; then
-        skip "fuzz smoke run: cargo-afl is not installed"
+
+    # Build first, always. Every target has a stdin entry point that works
+    # without AFL, so a target that no longer compiles is caught here even on a
+    # machine that cannot fuzz -- otherwise the stage skips and the rot is
+    # invisible until somebody installs the tool.
+    if ! cargo_step "fuzz targets build" cargo \
+         cargo build --manifest-path "$fuzz_dir/Cargo.toml"; then
         return
     fi
+
+    local targets=()
     while IFS= read -r target; do
-        local name; name="$(basename "$target" .rs)"
+        targets+=("$(basename "$target" .rs)")
+    done < <(find "$fuzz_dir/targets" -maxdepth 1 -name '*.rs' 2>/dev/null | sort)
+
+    if [ ${#targets[@]} -eq 0 ]; then
+        fail "fuzz/ exists but declares no targets (§7)"
+        action "add one under fuzz/targets/, or remove the directory"
+        return
+    fi
+
+    # Every seed must survive. A corpus entry that already crashes the target
+    # would make the smoke run below fail for a reason that has nothing to do
+    # with this commit, and this check says which file it was.
+    for name in "${targets[@]}"; do
         local corpus="$fuzz_dir/corpus/$name"
-        if [ ! -d "$corpus" ]; then
+        if [ ! -d "$corpus" ] || [ -z "$(ls -A "$corpus" 2>/dev/null)" ]; then
             fail "fuzz target \"$name\" has no committed corpus (§7)"
             action "commit seed inputs under fuzz/corpus/$name; a corpus that starts empty every time never gets deep"
             continue
         fi
-        # A smoke run only: enough to prove the target still builds and runs.
+        local seed
+        for seed in "$corpus"/*; do
+            if ! timeout 10 "$fuzz_dir/target/debug/$name" <"$seed" >/dev/null 2>&1; then
+                fail "fuzz target \"$name\" already fails on its own seed $(basename "$seed")"
+                action "reproduce it: cargo run --manifest-path fuzz/Cargo.toml --bin $name < ${seed#"$REPO_ROOT"/}"
+            fi
+        done
+    done
+    note "every seed still parses without crashing"
+
+    if ! command -v cargo-afl >/dev/null 2>&1; then
+        skip "fuzz smoke run: cargo-afl is not installed"
+        return
+    fi
+    for name in "${targets[@]}"; do
+        # A smoke run only: enough to prove the target still runs under AFL.
         # The long, coverage-guided runs happen on a schedule, not per commit.
-        if ! timeout 60 cargo afl fuzz -i "$corpus" -o "$fuzz_dir/out/$name" -V 30 \
+        if ! timeout 120 cargo afl fuzz -i "$fuzz_dir/corpus/$name" -o "$fuzz_dir/out/$name" -V 30 \
              "$fuzz_dir/target/debug/$name" >/dev/null 2>&1; then
             fail "fuzz target \"$name\" failed its smoke run (§7)"
             action "reproduce with the crash input under fuzz/out/$name/crashes"
         fi
-    done < <(find "$fuzz_dir" -maxdepth 2 -name '*.rs' -path '*targets*' 2>/dev/null)
+    done
 }
 
 # ---------------------------------------------------------------------------
