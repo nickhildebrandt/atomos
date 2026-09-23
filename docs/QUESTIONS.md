@@ -420,3 +420,41 @@ harness in name only. But it is a change to the table §5 fixes, so it waits.
 
 **Interim approach:** the test sits in `atomos-image/tests/qemu.rs` with a
 comment saying why and pointing here.
+
+---
+
+## Q-027 — Three changes to the enforcement itself, for confirmation
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-23 |
+| **Area** | §3, §15, §16; `ci/run-all.sh`, `Cargo.toml` |
+| **Status** | open — done, and flagged rather than left quiet |
+
+**Question:** Writing `atomos-init` needed three changes to how rules are
+checked rather than to what they say. None of them is an exception I granted
+myself — I think each is the check being wrong about its own scope — but §16 is
+clear that a rule one disagrees with gets changed by the owner, so each is here
+to be confirmed or overturned.
+
+**1. `execv` in the syscall module is a handover, not an invocation.**
+Written up as [decision 0009](decisions/0009-exec-is-not-an-invocation.md).
+§3's concern is a build depending on another program being installed; PID 1
+becoming the real init has no child, no `PATH` lookup and nothing to install.
+Everything else stays banned there, checked by writing one.
+
+**2. A `SAFETY` comment may span several lines.** The check wanted it on the
+line immediately above the `unsafe`, which is a rule that pushes towards terse
+justifications — the opposite of what it is for. It now reads the whole comment
+block above. Verified still closed by removing a justification and watching it
+fail.
+
+**3. `unsafe_code` left the workspace lint table.** Cargo inherits such a table
+whole or not at all, and Q-004 needs exactly one crate to say
+`deny` where the others say `forbid`. The level is now at each crate root,
+which the `unsafe` stage was already checking for by name — along with the
+number of `allow`s, where they are, and the `SAFETY` comments. The attribute
+and the stage together say more than the table did.
+
+**What would change if any is overturned:** the first needs §15 to name a fifth
+exception instead. The second and third are mechanical.

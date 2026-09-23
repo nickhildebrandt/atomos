@@ -47,6 +47,7 @@ write two sentences.
 | [0003](0003-esp-on-every-pool-disk.md) | An ESP on every disk in the pool, written and deleted all-or-nothing |
 | [0007](0007-initial-dependencies.md) | What serde, serde-saphyr, thiserror, indoc, clap and anyhow are for |
 | [0008](0008-link-libzstd.md) | libzstd is linked, not rewritten; the container writer stays ours |
+| [0009](0009-exec-is-not-an-invocation.md) | `execv` in PID 1 is a handover, not an invocation §3 forbids |
 | [0004](0004-squashfs-writer.md) | *(superseded by 0005)* `mksquashfs` writes the image; `backhand` rejected on fidelity, correctness and C |
 | [0005](0005-own-squashfs-writer.md) | atomos writes squashfs itself; `mksquashfs` becomes a test oracle |
 | [0006](0006-zstd-encoder.md) | *(superseded by 0008)* The compressor is zstd, written in Rust, under measured bounds |
