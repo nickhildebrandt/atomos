@@ -18,6 +18,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let system = config.system.as_ref().unwrap_or(&default);
 
     let mut out = hostname(config, system);
+    out.extend(fully_qualified_name(config, system));
     out.extend(timezone(system));
     out.extend(keyboard(system));
     out.extend(locale(system));
@@ -56,6 +57,31 @@ fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
             },
         },
     ]
+}
+
+/// With a domain, the machine has a fully qualified name, and it is one name.
+///
+/// Coherence has already refused a hostname that carries a domain of its own
+/// beside `domain`, so the two compose without ambiguity. The claim is worth
+/// making separately from the hostname because it is the one that fails when
+/// `/etc/hosts` is wrong: `hostname` reads a file, `hostname -f` resolves.
+fn fully_qualified_name(config: &Config, system: &System) -> Vec<Expectation> {
+    let Some(domain) = &config.domain else {
+        return Vec::new();
+    };
+    let short = system
+        .hostname
+        .as_ref()
+        .map_or(config.name.value.as_str(), |h| h.value.as_str());
+    vec![Expectation {
+        id: "system:fqdn".to_owned(),
+        level: Level::Three,
+        origin: Origin::declared("domain", domain.defined.line()),
+        check: Check::CommandOutputContains {
+            argv: vec!["hostname".to_owned(), "-f".to_owned()],
+            needle: format!("{short}.{}", domain.value),
+        },
+    }]
 }
 
 fn timezone(system: &System) -> Vec<Expectation> {

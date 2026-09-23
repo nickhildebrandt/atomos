@@ -1000,3 +1000,58 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
     };
     assert_eq!(needle, "1", "a machine that runs a network is a router");
 }
+
+#[test]
+fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
+    // Separate from the hostname on purpose: `hostname` reads a file and
+    // `hostname -f` resolves, so this is the one that fails when /etc/hosts is
+    // wrong -- which is the failure nobody notices until something else breaks.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        domain: office.example.com
+        system:
+          hostname: gw01
+    "};
+    let fqdn = derive(&config(source))
+        .into_iter()
+        .find(|e| e.id == "system:fqdn")
+        .expect("fqdn claim");
+    assert_eq!(
+        fqdn.check,
+        Check::CommandOutputContains {
+            argv: vec!["hostname".to_owned(), "-f".to_owned()],
+            needle: "gw01.office.example.com".to_owned(),
+        }
+    );
+    assert!(fqdn.level >= Level::Three, "asking the file would not do");
+}
+
+#[test]
+fn without_a_domain_there_is_no_fully_qualified_name_to_claim() {
+    let ids: BTreeSet<String> = derive(&config("schema: 2\nname: gw\n"))
+        .into_iter()
+        .map(|e| e.id)
+        .collect();
+    assert!(!ids.contains("system:fqdn"), "invented a domain");
+}
+
+#[test]
+fn the_fully_qualified_name_uses_the_build_name_when_no_hostname_is_declared() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        domain: office.example.com
+    "};
+    let fqdn = derive(&config(source))
+        .into_iter()
+        .find(|e| e.id == "system:fqdn")
+        .expect("fqdn claim");
+    assert_eq!(
+        fqdn.check,
+        Check::CommandOutputContains {
+            argv: vec!["hostname".to_owned(), "-f".to_owned()],
+            needle: "gw.office.example.com".to_owned(),
+        }
+    );
+}
