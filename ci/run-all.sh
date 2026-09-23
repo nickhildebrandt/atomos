@@ -95,6 +95,13 @@ rust_sources() {
         | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|"
 }
 
+# Everything §1 applies to: prose, sources and configuration alike.
+repo_texts() {
+    git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -z \
+        -- '*.rs' '*.md' '*.toml' '*.sh' '*.yml' '*.yaml' \
+        | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|"
+}
+
 # The workspace crates, and only those: §5 governs the direction between them.
 # A cargo project outside the workspace -- fuzz/ is one -- is not a fourteenth
 # crate and must not be reported as one.
@@ -174,7 +181,9 @@ stage_commit() {
 check_language() {
     # §1: English throughout, no exempt path. Non-ASCII *letters* are the
     # signal; typographic characters are fine in English prose.
+    local read=0
     while IFS= read -r file; do
+        read=$((read + 1))
         local relpath; relpath="$(rel "$file")"
         # The licence is a verbatim legal text; it is not ours to reword.
         [ "$relpath" = "LICENSE" ] && continue
@@ -183,8 +192,8 @@ check_language() {
         fail "$relpath contains non-ASCII letters (§1: English throughout, no exempt path)"
         while IFS= read -r hit; do note "$hit"; done <<<"$hits"
         action "rewrite the passage in English"
-    done < <(find "$REPO_ROOT" -path "$REPO_ROOT/.git" -prune -o -path "$REPO_ROOT/target" -prune -o \
-        \( -name '*.rs' -o -name '*.md' -o -name '*.toml' -o -name '*.sh' -o -name '*.yml' -o -name '*.yaml' \) -type f -print)
+    done < <(repo_texts)
+    note "$read documents and sources are English throughout"
 }
 
 check_toolchain() {
@@ -223,11 +232,16 @@ check_toolchain() {
 
 check_license_headers() {
     # §11: every source file carries the licence notice.
+    local carried=0
     while IFS= read -r file; do
-        head -5 "$file" | grep -q 'SPDX-License-Identifier: Apache-2.0' && continue
+        if head -5 "$file" | grep -q 'SPDX-License-Identifier: Apache-2.0'; then
+            carried=$((carried + 1))
+            continue
+        fi
         fail "$(rel "$file") is missing the SPDX licence header (§11)"
         action "add: // SPDX-License-Identifier: Apache-2.0"
     done < <(rust_sources)
+    note "$carried Rust sources carry the licence notice"
 }
 
 check_anyhow() {
@@ -246,6 +260,7 @@ check_anyhow() {
         fail "$relpath uses anyhow:: (§6 confines it to atomos-cli)"
         action "return a typed error; the CLI is where context is added"
     done < <(rust_sources)
+    note "anyhow appears nowhere outside atomos-cli"
 }
 
 check_no_async() {
@@ -275,24 +290,33 @@ check_no_async() {
         fail "atomos-oci exposes a public async fn (§14: it must look synchronous from outside)"
         action "keep the runtime inside; expose blocking functions"
     fi
+    note "the tree outside atomos-oci is synchronous"
 }
 
 check_allow_comments() {
     # §10: a suppressed warning needs a justification on the same line.
+    local suppressions=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
+            suppressions=$((suppressions + 1))
             printf '%s' "$text" | grep -qE '//' && continue
             fail "$relpath:$line suppresses a lint with no justification on the same line (§10)"
             action "say why this specific case is sound, not that the lint is noisy"
         done < <(grep -nE '#!?\[allow\(' "$file" || true)
     done < <(rust_sources)
+    if [ "$suppressions" -eq 0 ]; then
+        note "no lint is suppressed anywhere"
+    else
+        note "$suppressions suppressed lint(s), each justified on its own line"
+    fi
 }
 
 check_dependency_direction() {
     # §5: the direction between the thirteen crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
+    local crates_seen=0 edges_seen=0
     local allowed_table=(
         "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit"
         "atomos-config:"
@@ -312,6 +336,7 @@ check_dependency_direction() {
         local crate allowed found=0
         crate="$(grep -m1 -E '^[[:space:]]*name[[:space:]]*=' "$manifest" | sed -E 's/.*"(.*)".*/\1/')"
         [ -z "$crate" ] && continue
+        crates_seen=$((crates_seen + 1))
         for entry in "${allowed_table[@]}"; do
             if [ "${entry%%:*}" = "$crate" ]; then allowed="${entry#*: }"; found=1; break; fi
         done
@@ -322,6 +347,7 @@ check_dependency_direction() {
         fi
         while IFS= read -r dep; do
             [ -z "$dep" ] && continue
+            edges_seen=$((edges_seen + 1))
             case " $allowed " in
                 *" $dep "*) ;;
                 *) fail "$crate depends on $dep, which §5 does not permit"
@@ -330,6 +356,11 @@ check_dependency_direction() {
         done < <(awk '/^\[/ { in_deps = ($0 ~ /^\[(build-)?dependencies\]/); next }
                       in_deps && /^[[:space:]]*atomos-/ { print $1 }' "$manifest" | sort -u)
     done < <(crate_manifests)
+    if [ "$crates_seen" -ne ${#allowed_table[@]} ]; then
+        fail "§5 names ${#allowed_table[@]} crates and the workspace has $crates_seen"
+        action "the table here and the members in Cargo.toml are two halves of one statement; change both"
+    fi
+    note "$crates_seen crates, $edges_seen internal edge(s), all permitted by §5"
 }
 
 check_cache_epoch() {
@@ -361,6 +392,7 @@ check_test_levels() {
     # §7: anything exposing ports, users or files needs an L3 or L4 assertion.
     local module_src="$REPO_ROOT/crates/atomos-modules/src/modules"
     [ -d "$module_src" ] || { note "no modules yet"; return; }
+    local inspected=0
     while IFS= read -r dir; do
         local id sources exposes=""
         id="$(basename "$dir")"
@@ -370,10 +402,12 @@ check_test_levels() {
         grep -qE 'useradd|create_user|fn[[:space:]]+users' $sources 2>/dev/null && exposes="${exposes:+$exposes, }users"
         grep -qE 'write_if_changed|fn[[:space:]]+write_file|rootfs\.write' $sources 2>/dev/null && exposes="${exposes:+$exposes, }files"
         [ -z "$exposes" ] && continue
+        inspected=$((inspected + 1))
         grep -qE 'Level::(Three|Four)|level:[[:space:]]*[34]' $sources 2>/dev/null && continue
         fail "module \"$id\" exposes $exposes but has no L3/L4 assertion (§7)"
         action "assert the system reflects the intent, not that the file was written; if it deliberately stops lower, document the reason in its tests source"
     done < <(find "$module_src" -mindepth 1 -maxdepth 1 -type d)
+    note "$inspected module(s) that expose ports, users or files assert at L3 or L4"
 }
 
 check_hardening() {
@@ -382,8 +416,10 @@ check_hardening() {
     [ -d "$modules" ] || { note "no modules yet"; return; }
     local service_baseline=(NoNewPrivileges ProtectSystem PrivateTmp ProtectHome RestrictSUIDSGID SystemCallFilter)
     local container_baseline=(NoNewPrivileges DropCapability ReadOnly UserNS)
+    local units=0
 
     while IFS= read -r file; do
+        units=$((units + 1))
         local relpath; relpath="$(rel "$file")"
         if grep -q '\[Service\]' "$file"; then
             for directive in "${service_baseline[@]}"; do
@@ -399,6 +435,11 @@ check_hardening() {
             done
         fi
     done < <(find "$modules" -type f \( -name '*.template' -o -name '*.service' -o -name '*.container' \))
+    if [ "$units" -eq 0 ]; then
+        note "no unit templates to inspect yet"
+    else
+        note "$units unit template(s) carry the §12 baseline"
+    fi
 
     if grep -rnE '(disable|skip|no)_hardening|hardening[[:space:]]*[:=][[:space:]]*(false|off)' "$modules" 2>/dev/null \
         | grep -vE '^\s*//' >/dev/null; then
@@ -454,7 +495,14 @@ for path in sys.argv[1:]:
                 print(f"{path}:{n + 1}:{name}={value}")
 ' 2>/dev/null)"
 
-    [ -z "$violations" ] && return
+    if [ -z "$violations" ]; then
+        if grep -rqE '\b(m_cost|t_cost|p_cost)\b' "$vault" 2>/dev/null; then
+            note "every Argon2 parameter outside #[cfg(test)] is at or above the floor"
+        else
+            note "no Argon2 parameters to inspect yet"
+        fi
+        return
+    fi
     while IFS= read -r v; do
         [ -z "$v" ] && continue
         local loc="${v%:*}" param="${v##*:}"
@@ -553,7 +601,10 @@ for spellings in sorted(fields):
 PYEOF
 )"
 
-    [ -z "$uncovered" ] && return
+    if [ -z "$uncovered" ]; then
+        note "every schema field is either derived into an expectation or listed as unassertable"
+        return
+    fi
     while IFS= read -r field; do
         [ -z "$field" ] && continue
         fail "schema field \"$field\" has no derived expectation and is not listed as unassertable (§7)"
@@ -572,11 +623,13 @@ check_no_external_commands() {
     # implementation as an oracle. A build runs on the operator's and may not.
     local pattern='process::Command|process::Child|Command::new|\bexecvp?e?\b|posix_spawn'
 
+    local build_paths=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
         case "$relpath" in
             */tests/*|*/benches/*) continue ;;
         esac
+        build_paths=$((build_paths + 1))
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
             # Inside a #[cfg(test)] module the same exemption applies; the
@@ -589,6 +642,7 @@ check_no_external_commands() {
             action "do it in the binary; a build must not depend on another program being installed"
         done < <(sed 's#//.*##' "$file" | grep -nE "$pattern" || true)
     done < <(rust_sources)
+    note "$build_paths build-path source(s) invoke no external command"
 }
 
 stage_contract() {
