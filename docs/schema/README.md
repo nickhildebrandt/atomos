@@ -160,11 +160,20 @@ output:
 ### Still to come
 
 These blocks are specified and not yet implemented, so they are described
-rather than shown: `domains` beyond the single instance domain, `postgres`,
-`web_apps`, `containers`, the WireGuard and exposure blocks, and `tests` for
+rather than shown: `postgres`, `web_apps`, `containers`, and `tests` for
 user-written assertions. They arrive with their phases, and their examples
 arrive with them — held to the same rule, that an example which does not
 validate fails the build.
+
+Two are held back for a different reason: the **WireGuard** and **exposure**
+blocks are not waiting on a phase, they are waiting on an answer. How a peer,
+an endpoint and the choice between joining a network and creating one are
+written down is [Q-017](../QUESTIONS.md), and how a global exposure setting
+meets the per-service `reachable_from` is [Q-018](../QUESTIONS.md). Guessing
+either would produce a field that has to be unwritten later.
+
+`domains`, plural, is gone rather than pending: there is **one** domain for the
+whole instance, inside and out, and networks take subdomains below it.
 
 [`examples/office-gateway.atomos.yaml`](../../examples/office-gateway.atomos.yaml)
 holds the part of this that is implemented today, and a test asserts it parses.
