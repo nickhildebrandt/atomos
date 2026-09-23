@@ -23,6 +23,7 @@ product (CONTRIBUTING.md §8).
 | [decisions/](decisions/) | One document per decision: what was chosen, why, and what the alternative was. Every direct dependency needs one (§4); so does every decision taken where the master prompt was silent. |
 | [measurements/](measurements/) | Numbers that were measured rather than assumed, reproducible by a third party (§13). The decisions built on them live next door. |
 | [modules/](modules/) | One page per module: fields, prerequisites, declared ports, tests, pitfalls, a complete example. A module without a page breaks the build (§8). |
+| [build/](build/plan.md) | How a build is worked out before it is run: [the plan and its cache keys](build/plan.md), [what a module is](build/modules.md), and [where the base image comes from](build/base-image.md). |
 | [boot/](boot/atomos-init.md) | What happens between the firmware and the first service: PID 1, the overlay, and what it does when it cannot continue. |
 | [output/](output/uki.md) | The encoders that turn a finished root filesystem into something a machine boots: [the squashfs image](output/squashfs.md), [the initramfs](output/initramfs.md) and [the UKI](output/uki.md). |
 | [planning/](planning/master-prompt.md) | The master prompt: the binding specification. |

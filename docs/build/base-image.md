@@ -1,0 +1,112 @@
+# The base image
+
+Every build starts from a Debian root filesystem pulled from a registry.
+**Which one is not configurable** ([§11b](../../CONTRIBUTING.md)): the
+distribution a system is built from is a decision the project made, and a field
+for it would be a field for combinations nobody has tested.
+
+## Naming it
+
+`debian:trixie-slim` is three things written as one — a registry, a repository
+inside it, and a version — and two of the three are usually left out. `debian`
+means `registry-1.docker.io/library/debian:latest`, and every part of that
+expansion is a convention rather than a rule, including that a colon after the
+last slash is a tag while one before it is a port.
+
+So a reference is expanded once, and everything afterwards works with the
+parts. A string that is passed around and re-split gets split differently in
+two places eventually.
+
+A **digest** pins content and a **tag** does not, which is why the lockfile
+holds the first.
+
+## The conversation with a registry
+
+1. Ask for the manifest without credentials.
+2. The registry answers `401` with a header naming where tokens come from.
+3. Ask there, using the parameters it gave.
+4. Ask again, with the token.
+
+Following the registry's own challenge rather than hard-coding Docker Hub's
+token endpoint is what makes one client work against Docker Hub, GitHub's
+registry, Quay, and one somebody runs themselves.
+
+A `401` is the **first half of the conversation**, not a failure. The HTTP
+client has to be told that, or the headers naming where to get a token never
+arrive and every anonymous pull ends as "authentication atomos cannot provide".
+
+Trust comes from the machine's own certificate store, not a bundle compiled
+into the binary: a vendored list ages on its own schedule, while the operator's
+store is what they maintain and what every other tool on the machine honours.
+
+The token is kept for the life of the pull and written nowhere — including out
+of the debug rendering, because a debug line ends up in a log and a log ends up
+somewhere.
+
+## Index, then manifest
+
+Asking for an image gives back one of two documents, and which one is not the
+caller's choice: an **index** listing the same image for several machines, or a
+**manifest** listing the layers of one of them. The media type is read rather
+than guessed, because an index has no `layers` and treating it as a manifest
+produces a message about a missing field instead of about the wrong document.
+
+Both the OCI and the older Docker spellings are accepted, and neither is
+preferred; they differ in their media types and in nothing this needs.
+
+An image with nothing for this machine **lists what it does have**, because the
+next question a person asks is whether to look elsewhere.
+
+## Verification is not optional
+
+Every blob a registry serves is named by the digest of its contents, which
+makes verification cheap and makes skipping it invisible. So there is no way to
+ask for a blob without it: the only function that hands back bytes is the one
+that has already checked them.
+
+A registry is a third party, a mirror is a fourth, and the base image is the
+root of everything the build produces. An unverified layer is arbitrary code in
+the image, delivered over a connection somebody else terminates.
+
+The refusal deliberately says nothing about what the bytes *are*. Printing the
+digest of unverified bytes invites somebody to trust it.
+
+## A layer is read as data
+
+A layer is a gzip-compressed tar, and applying several in order is what makes a
+root filesystem. atomos reads one and hands back what it contains; it writes
+nothing.
+
+That separation is the point rather than tidiness. Running unprivileged, no
+process here can give a file to `root` — but the [squashfs writer](../output/squashfs.md)
+takes ownership as an **argument**, so a build that never applies ownership to
+a filesystem can still put it in the image. An unpacker that wrote files would
+have had to choose.
+
+| In the layer | What comes back |
+| --- | --- |
+| A file, directory, symlink or hard link | Its path, kind, mode, owner and extended attributes |
+| `.wh.<name>` | *That path is gone* — not a file called `.wh.name` |
+| `.wh..wh..opq` | *This directory is emptied* — the directory stays, its contents do not |
+| A device node, socket or named pipe | Refused, by name. The build sandbox cannot create one and the packer cannot describe one, so an image would otherwise be quietly missing it |
+
+Extended attributes are kept. A base image ships capabilities on binaries, and
+an image that dropped them would fail at runtime in a way nothing in the build
+could explain.
+
+## Folding them together
+
+An image is not its layers — it is what is left after each has been applied
+over the one before. A removal takes the path *and everything under it*,
+because a directory left half-removed is a tree nothing can reach. Emptying
+`var/log` must not take `var/logrotate` with it, which a prefix match on the
+name would.
+
+This happens in memory, whole, which is deliberate and is the first thing to
+revisit if a base image ever grows enough to notice
+([Q-029](../QUESTIONS.md)).
+
+## Related
+
+- [The plan](plan.md) — what runs against the tree this produces
+- [The squashfs image](../output/squashfs.md) — where it ends up

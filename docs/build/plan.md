@@ -1,0 +1,92 @@
+# The plan
+
+Everything a build will do, worked out before it does any of it.
+
+Deriving a plan touches no filesystem, no network and no sandbox. It is a pure
+function of the parsed configuration and the registered modules, and that is
+what makes a build something you can look at: printed, compared, and reasoned
+about without running it. "The same configuration produces the same plan"
+becomes a property rather than a hope ([§13](../../CONTRIBUTING.md)).
+
+## A step is not a module
+
+A module is a piece of code. A **step** is one thing that code was asked to do
+— this file copied there, this package installed. A module contributes as many
+steps as the configuration asks of it, and each one caches on its own, so
+changing one file re-runs one step rather than everything the module does.
+
+A step carries its inputs as a sorted map: everything that decides the result,
+and nothing else. The summary — the line a person reads in a build log — is
+deliberately *not* an input. A cache that is invalidated by rewording a log
+line is a cache that stops log lines being improved.
+
+## The order is declared by the modules
+
+Each module says which modules it comes after. Not a list of phases somewhere
+central, because the reason for an order lives with the module that has it:
+the files module knows that a file it places may be inside a package, and
+therefore that packages come first. A second place to keep that knowledge is a
+second place for it to drift.
+
+Where the declarations leave a choice, **the name decides**. So a plan is the
+same on every machine and in every run, and two people comparing plans are
+comparing the same thing. A declared order that cannot be satisfied names
+everything caught in it, and nothing else.
+
+## The cache key
+
+```
+SHA256( parent ‖ cache_epoch ‖ module_id ‖ canonical inputs ‖ auxiliary inputs )
+```
+
+Two properties follow from the shape, and both are the point.
+
+**A key depends on everything before it.** `parent` is the key of the step that
+ran previously, so a chain of steps produces a chain of keys. Changing the
+first step changes every key after it — which is correct: a layer built on a
+different base is a different layer, whatever the step itself did.
+
+**A key depends on nothing else.** Not the clock, not the machine, not the
+order a map iterated.
+
+Every part is length-prefixed, both here and in a step's own rendering, so that
+two different sets of parts can never produce the same stream of bytes. Without
+it, `to=/a` plus `mode=0777` and a single `to=/a\nmode=0777` would hash alike.
+
+### The epoch is per module, not per release
+
+A global version number invalidates every cached layer in the world on every
+release, which makes the cache nearly worthless — and a worthless cache is one
+people work around. A per-module epoch invalidates what actually changed.
+
+It is a version of the *result*, not of the code: rewording an error message
+leaves it alone, writing a different file does not. The cost is that raising it
+is a decision somebody has to make, which is why the `contract` stage refuses a
+module whose source changed and whose epoch did not, unless the commit message
+says why the behaviour is identical.
+
+### Auxiliary inputs
+
+Anything a step reads that the configuration does not contain — a file on the
+build machine, most often.
+
+Without them, a step that copies a file would cache on the file's **name**, and
+editing the file would leave the build serving the old contents. So they are a
+parameter rather than an afterthought, and they are gathered by the caller
+rather than by the planner: a planner that opened files could not be run
+against a configuration whose files are somewhere else, which is exactly what
+validating on another machine is.
+
+## What is refused before anything is built
+
+| Refused | Because |
+| --- | --- |
+| A module asking for the same work twice | The second would do nothing, and a plan that lists it says otherwise |
+| A module that cannot serve the configuration | Named, with what it cannot do — the configuration is valid and this module cannot serve it, which is a different thing from a validation error |
+| An order that cannot exist | Naming every module caught in the cycle |
+| A module coming after one that is not registered | Either that module belongs in the build or the declaration is stale, and the message leaves both open |
+
+## Related
+
+- [What a module is](modules.md) — the contract a plan is derived through
+- [The base image](base-image.md) — where the tree the plan runs against comes from
