@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The handle a module writes the image through.
+//!
+//! The claim is not that a module would not write outside the image. It is
+//! that the type it is handed has no way to express it, which is the same
+//! argument §11b makes about the configuration, one level down.
+
+use std::fs;
+use std::path::PathBuf;
+
+use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::PathError;
+
+/// A tree of its own per test, so they can run in parallel.
+struct Workspace(PathBuf);
+
+impl Workspace {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("atomos-rootfs-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create workspace");
+        Self(dir)
+    }
+
+    fn rootfs(&self) -> Rootfs {
+        Rootfs::new(&self.0)
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn a_file_lands_inside_the_image_with_its_directories_made() {
+    let ws = Workspace::new("write");
+    let rootfs = ws.rootfs();
+    rootfs
+        .write("/etc/systemd/system/thing.service", b"[Unit]\n")
+        .expect("a writable tree");
+
+    assert_eq!(
+        fs::read(ws.0.join("etc/systemd/system/thing.service")).expect("read back"),
+        b"[Unit]\n"
+    );
+    assert_eq!(
+        rootfs
+            .read("/etc/systemd/system/thing.service")
+            .expect("read"),
+        b"[Unit]\n"
+    );
+    assert!(rootfs.exists("/etc/systemd/system/thing.service"));
+    assert!(!rootfs.exists("/etc/nothing"));
+}
+
+#[test]
+fn a_path_that_tries_to_leave_the_image_is_refused() {
+    let ws = Workspace::new("escape");
+    let rootfs = ws.rootfs();
+
+    for (path, expected) in [
+        ("../outside", "absolute"),
+        ("etc/relative", "absolute"),
+        ("/etc/../../outside", "`..`"),
+        ("/../outside", "`..`"),
+    ] {
+        let Err(error) = rootfs.resolve(path) else {
+            panic!("{path} should not resolve");
+        };
+        assert!(
+            error.to_string().contains(expected),
+            "for {path} expected {expected:?}, got: {error}"
+        );
+    }
+}
+
+#[test]
+fn a_refusal_names_the_path_the_module_wrote() {
+    // Not the resolved form. The module can go and fix the one it wrote.
+    let ws = Workspace::new("naming");
+    let Err(PathError::Unusable { path, .. }) = ws.rootfs().resolve("/etc/../../outside") else {
+        panic!("should be refused");
+    };
+    assert_eq!(path, "/etc/../../outside");
+}
+
+#[test]
+fn a_path_through_a_symbolic_link_is_refused_and_the_link_is_named() {
+    // Following it would let a link the base image shipped decide where a
+    // module writes -- /etc/mtab pointing at /proc/self/mounts, say.
+    let ws = Workspace::new("link");
+    fs::create_dir_all(ws.0.join("etc")).expect("create etc");
+    std::os::unix::fs::symlink("/proc/self", ws.0.join("etc/elsewhere")).expect("symlink");
+
+    let Err(PathError::ThroughLink { path, link }) = ws.rootfs().resolve("/etc/elsewhere/mounts")
+    else {
+        panic!("a path through a link should be refused");
+    };
+    assert_eq!(path, "/etc/elsewhere/mounts");
+    assert_eq!(link, "elsewhere");
+}
+
+#[test]
+fn writing_onto_a_symbolic_link_is_refused_too() {
+    // The last component counts as much as the ones before it: a link at the
+    // destination is the classic way to have a write land somewhere else.
+    let ws = Workspace::new("link-last");
+    fs::create_dir_all(ws.0.join("etc")).expect("create etc");
+    std::os::unix::fs::symlink("/etc/shadow", ws.0.join("etc/passwd")).expect("symlink");
+
+    let error = ws
+        .rootfs()
+        .write("/etc/passwd", b"root:x:0:0\n")
+        .expect_err("a link at the destination");
+    assert!(error.to_string().contains("symbolic link"), "{error}");
+}
+
+#[test]
+fn the_whole_tree_is_reachable_for_the_packer_and_nobody_else() {
+    let ws = Workspace::new("path");
+    assert_eq!(ws.rootfs().path(), ws.0);
+}
+
+#[test]
+fn a_path_that_cannot_be_used_is_not_there_rather_than_answering_twice() {
+    // `exists` returning true for a path `write` would refuse would invite a
+    // caller to act on a path it may not use.
+    let ws = Workspace::new("exists");
+    assert!(!ws.rootfs().exists("../outside"));
+}
+
+#[test]
+fn a_dot_component_names_the_directory_it_is_in_and_is_accepted() {
+    // `components` folds it away before the handle sees it, and it means the
+    // same path either way. Refusing it would be refusing a spelling.
+    let ws = Workspace::new("dot");
+    assert_eq!(
+        ws.rootfs().resolve("/etc/./thing").expect("a spelling"),
+        ws.0.join("etc/thing")
+    );
+}

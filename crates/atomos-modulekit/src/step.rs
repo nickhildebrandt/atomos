@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A step: one unit of work, and everything that decides whether it can be
+//! taken from the cache instead of done again.
+//!
+//! A step is not a module. A module is a piece of code; a step is one thing
+//! that code was asked to do — this file copied there, this package installed.
+//! A module contributes as many steps as the configuration asks of it, and
+//! each one caches on its own, so changing one file re-runs one step rather
+//! than everything the module does.
+
+use std::collections::BTreeMap;
+
+/// One unit of work, and its inputs.
+///
+/// The inputs are a map rather than a typed value on purpose: this crate knows
+/// no concrete module (§5), so it cannot name their parameters. What it needs
+/// from them is the one thing every module owes it — a **canonical, ordered,
+/// complete** rendering of everything that decides the result, because that is
+/// what the cache key is computed over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    /// Which module does the work.
+    pub module: &'static str,
+
+    /// What distinguishes this step from the module's others, and what a
+    /// person sees in a build log. One line, no punctuation at the end.
+    pub summary: String,
+
+    /// Everything that decides the result, sorted by key.
+    ///
+    /// A `BTreeMap` rather than a list of pairs because the order must not
+    /// depend on how a module happened to build it: two steps that describe
+    /// the same work must produce the same key, or the cache is a source of
+    /// differences rather than a saver of time (§13).
+    pub inputs: BTreeMap<String, String>,
+}
+
+impl Step {
+    /// A step with no inputs yet.
+    #[must_use]
+    pub fn new(module: &'static str, summary: impl Into<String>) -> Self {
+        Self {
+            module,
+            summary: summary.into(),
+            inputs: BTreeMap::new(),
+        }
+    }
+
+    /// Record something that decides the result.
+    #[must_use]
+    pub fn with(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.inputs.insert(key.into(), value.into());
+        self
+    }
+
+    /// The canonical rendering the cache key is computed over.
+    ///
+    /// Length-prefixed rather than separated by a character, so that no value
+    /// can be written to look like the end of one field and the start of
+    /// another. `a=1, b=2` and `a=1\nb=2` differ as text and agree as data;
+    /// two steps that agree as data must produce one key, and two that differ
+    /// must never produce the same one.
+    #[must_use]
+    pub fn canonical(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (key, value) in &self.inputs {
+            push_field(&mut out, key.as_bytes());
+            push_field(&mut out, value.as_bytes());
+        }
+        out
+    }
+}
+
+/// One length-prefixed field: eight bytes of length, then the bytes.
+fn push_field(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+    out.extend_from_slice(bytes);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Step;
+
+    #[test]
+    fn the_order_a_module_records_its_inputs_in_does_not_reach_the_key() {
+        // Two steps describing the same work must render identically, or the
+        // cache turns into a source of differences (§13).
+        let one = Step::new("files", "copy /etc/motd")
+            .with("to", "/etc/motd")
+            .with("mode", "0644");
+        let other = Step::new("files", "copy /etc/motd")
+            .with("mode", "0644")
+            .with("to", "/etc/motd");
+        assert_eq!(one.canonical(), other.canonical());
+    }
+
+    #[test]
+    fn a_value_cannot_be_written_to_look_like_two_fields() {
+        // The reason the rendering is length-prefixed rather than separated by
+        // a character. With `key=value` lines, these two would render the same
+        // and cache as one another.
+        let sneaky = Step::new("files", "copy").with("to", "/a\nmode=0777");
+        let plain = Step::new("files", "copy")
+            .with("to", "/a")
+            .with("mode", "0777");
+        assert_ne!(sneaky.canonical(), plain.canonical());
+    }
+
+    #[test]
+    fn changing_any_input_changes_the_rendering() {
+        let base = Step::new("files", "copy").with("to", "/etc/motd");
+        for changed in [
+            Step::new("files", "copy").with("to", "/etc/issue"),
+            Step::new("files", "copy")
+                .with("to", "/etc/motd")
+                .with("mode", "0644"),
+        ] {
+            assert_ne!(base.canonical(), changed.canonical());
+        }
+    }
+
+    #[test]
+    fn the_summary_is_for_people_and_does_not_reach_the_key() {
+        // Rewording a log line must not invalidate a cache. If it did, nobody
+        // would improve a message.
+        let one = Step::new("files", "copy /etc/motd").with("to", "/etc/motd");
+        let other = Step::new("files", "place the message of the day").with("to", "/etc/motd");
+        assert_eq!(one.canonical(), other.canonical());
+    }
+
+    #[test]
+    fn recording_the_same_input_twice_keeps_the_last() {
+        let step = Step::new("files", "copy").with("to", "/a").with("to", "/b");
+        assert_eq!(step.inputs["to"], "/b");
+        assert_eq!(step.inputs.len(), 1);
+    }
+}

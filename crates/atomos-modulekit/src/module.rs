@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a module is, and what the engine may ask of it.
+//!
+//! Two questions, and they are asked at different times. **Before anything is
+//! built**, the engine asks every module what the configuration asks of it,
+//! and gets steps back — that is the plan, and it is a pure function of the
+//! parsed configuration. **Then**, for each step that is not already in the
+//! cache, it asks the module to do that one thing.
+//!
+//! Keeping the two apart is what makes a build predictable: the plan can be
+//! derived, printed and compared without a filesystem, a network or a
+//! sandbox, and a step that is cached is a step whose module is never asked to
+//! run at all.
+
+use atomos_config::Config;
+
+use crate::rootfs::Rootfs;
+use crate::step::Step;
+
+/// What went wrong inside a module.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The configuration asks for something this module cannot do.
+    ///
+    /// Not a validation error — the configuration is valid, and this module
+    /// cannot serve it. Saying which module and what it cannot do is the
+    /// difference between a bug report and a shrug (§6).
+    #[error("{module}: {problem}")]
+    Unsupported {
+        /// Which module.
+        module: &'static str,
+        /// What it cannot do, and what to do instead.
+        problem: String,
+    },
+
+    /// Something the module did to the tree failed.
+    #[error("{module}: {doing}: {source}")]
+    Io {
+        /// Which module.
+        module: &'static str,
+        /// What it was doing, in words.
+        doing: String,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+impl Error {
+    /// A failure while doing something to the tree.
+    pub fn io(module: &'static str, doing: impl Into<String>, source: std::io::Error) -> Self {
+        Self::Io {
+            module,
+            doing: doing.into(),
+            source,
+        }
+    }
+}
+
+/// One piece of the standard library.
+pub trait Module: Sync {
+    /// The name the configuration and the build log use.
+    ///
+    /// Kebab-case, because it is written in YAML.
+    fn id(&self) -> &'static str;
+
+    /// Raised on every behavioural change (§13).
+    ///
+    /// Not a version of the code — a version of the *result*. Rewording an
+    /// error message leaves it alone; writing a different file does not. It
+    /// exists so that a release does not invalidate every cached layer in the
+    /// world, which is what a global version number does.
+    fn cache_epoch(&self) -> u32;
+
+    /// Modules whose steps must all be finished before any of this one's.
+    ///
+    /// Declared here rather than as a global ordering, because the reason for
+    /// the order lives with the module that has it: the files module knows
+    /// that a file it places may be inside a package, and therefore that
+    /// packages come first. A fixed list of phases somewhere else would be a
+    /// second place to keep that knowledge, and the two would drift.
+    fn after(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// What this configuration asks of this module.
+    ///
+    /// A pure function: no filesystem, no clock, no network. The plan has to
+    /// be derivable and comparable without building anything, and a step whose
+    /// inputs depend on the machine would cache against the wrong key.
+    ///
+    /// Returning nothing is the normal answer for a configuration that does
+    /// not mention this module's area.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unsupported`] for a configuration this module cannot serve.
+    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error>;
+
+    /// Do one step.
+    ///
+    /// Called only for steps the cache does not already have, and given the
+    /// tree as it stands after every earlier step.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], naming the module and what it was doing.
+    fn run(&self, step: &Step, rootfs: &Rootfs) -> Result<(), Error>;
+}

@@ -7,3 +7,13 @@
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+pub mod module;
+pub mod registry;
+pub mod rootfs;
+pub mod step;
+
+pub use module::{Error, Module};
+pub use registry::Registry;
+pub use rootfs::Rootfs;
+pub use step::Step;
