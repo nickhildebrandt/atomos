@@ -11,10 +11,21 @@ held in RAM with a tmpfs overlay on top, so a disk failure does not stop the
 machine and the image can be replaced wholesale. Persistent data lives on btrfs
 pools that the YAML describes and the installer binds to real disks.
 
-> **Status: phase 0.** The repository contract and its enforcement exist; the
-> Rust workspace does not yet. This is a ground-up rewrite of an earlier Go
-> proof of concept, which is not imported and not the benchmark for scope or
-> quality.
+> **Status: early.** A ground-up rewrite of an earlier Go proof of concept,
+> which is not imported and is not the benchmark for scope or quality.
+
+What exists today, and is proven by booting it:
+
+| | State |
+| --- | --- |
+| The configuration schema, its three-level check, and the expectations every declaration implies | Written. `atomos validate <file>` |
+| The three output encoders — [squashfs](docs/output/squashfs.md), [initramfs](docs/output/initramfs.md), [UKI](docs/output/uki.md) | Written, and an image built from them boots on real firmware ([measurement 0003](docs/measurements/0003-unprivileged-boot-harness.md)) |
+| [`atomos-init`](docs/boot/atomos-init.md), PID 1 inside the image | Written, and it brings a machine up |
+| The engine, the cache, the OCI pull, the modules | Not started. There is no `atomos build` yet |
+
+So the pieces that turn a root filesystem into something a machine boots are
+there and are tested end to end; the pieces that produce the root filesystem in
+the first place are not.
 
 ## Where to start
 
@@ -30,10 +41,15 @@ pools that the YAML describes and the installer binds to real disks.
 Everything the pipeline runs, runs locally:
 
 ```sh
-./ci/run-all.sh            # every stage, stopping at the first failure
-./ci/run-all.sh lint docs  # those stages alone
-./ci/run-all.sh --list     # the stages, in execution order
+./ci/run-all.sh              # the commit tier, stopping at the first failure
+./ci/run-all.sh --tier merge # and the stages that boot a machine
+./ci/run-all.sh lint docs    # those stages alone
+./ci/run-all.sh --list       # the stages, in execution order
 ```
+
+It exits 0 when everything ran and passed, **2 when something was skipped**,
+and 1 when something failed. A skip is not a pass: a stage that cannot run says
+so by name, and `--strict` turns every skip into a failure.
 
 The pipeline is one script divided into stages. Each stage enforces one or more
 paragraphs of the contract and names the paragraph, the file, and what to do
