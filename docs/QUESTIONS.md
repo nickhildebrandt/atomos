@@ -70,3 +70,41 @@ OCI pull and no modules.
 
 This entry exists so that neither is mistaken for done, and so that whoever
 gets the first real root filesystem out of the pipeline knows what to run.
+
+---
+
+## Q-029 — A base image is read into memory, whole
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | `atomos-oci::layer`; `atomos-image::squashfs` |
+| **Status** | open — right for today, and the first thing to revisit |
+
+**What it is:** `layer::flatten` holds every file's contents in memory while it
+works out what an image contains. A Debian root filesystem is around six
+hundred megabytes, which is nothing on a build machine and is not nothing
+forever.
+
+**Why it is that way, deliberately:** the whole point of reading a layer as
+data is that nothing decides what to do with ownership — running unprivileged,
+no process here can give a file to `root`, and the squashfs writer takes
+ownership as an *argument*. Keeping the tree in memory is what lets those two
+meet without a sandbox in between.
+
+**What the alternatives cost, so the next person does not re-derive it:**
+
+- **Write files out and keep a metadata table beside them.** Bounded memory,
+  and two things that can disagree — and the table is a second source of truth
+  for something the filesystem already half-holds.
+- **Write files out inside a user namespace with real ownership.** One source
+  of truth and no table, at the cost of the sandbox being required before
+  anything can be packed. That is what v1 did.
+- **Stream layer by layer into the packer.** Bounded memory and no table, but
+  the packer would have to accept entries in an order the image decides rather
+  than the order squashfs wants, and a later layer replacing an earlier file
+  means the packer cannot write anything until the last layer is read.
+
+**When to act:** when a base image is large enough that a build machine
+notices, or when the build needs a sandbox for another reason anyway — at which
+point the second option costs nothing extra.

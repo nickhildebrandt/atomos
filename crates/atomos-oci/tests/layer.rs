@@ -347,3 +347,142 @@ fn a_file_without_attributes_carries_none_rather_than_an_empty_guess() {
     let entries = read(&Layer::new().file("./etc/hostname", 0o644, b"x").build());
     assert!(present(&entries, "etc/hostname").xattrs.is_empty());
 }
+
+// --- what an image is ---------------------------------------------------
+
+/// The entries of a layer, built from a description rather than from a tar,
+/// because flattening is about the entries and not about the format.
+fn entries(items: &[(&str, &str)]) -> Vec<Entry> {
+    items
+        .iter()
+        .map(|(path, what)| match *what {
+            "removed" => Entry::Removed {
+                path: (*path).to_owned(),
+            },
+            "emptied" => Entry::Emptied {
+                path: (*path).to_owned(),
+            },
+            "dir" => Entry::Present(atomos_oci::layer::Present {
+                path: (*path).to_owned(),
+                kind: Kind::Directory,
+                mode: 0o755,
+                uid: 0,
+                gid: 0,
+                xattrs: BTreeMap::new(),
+            }),
+            contents => Entry::Present(atomos_oci::layer::Present {
+                path: (*path).to_owned(),
+                kind: Kind::File(contents.as_bytes().to_vec()),
+                mode: 0o644,
+                uid: 0,
+                gid: 0,
+                xattrs: BTreeMap::new(),
+            }),
+        })
+        .collect()
+}
+
+fn flatten(layers: &[&[(&str, &str)]]) -> Vec<String> {
+    let layers: Vec<Vec<Entry>> = layers.iter().map(|items| entries(items)).collect();
+    layer::flatten(&layers).into_keys().collect()
+}
+
+#[test]
+fn a_later_layer_replaces_what_an_earlier_one_put_there() {
+    let layers: Vec<Vec<Entry>> = vec![
+        entries(&[("etc/hostname", "base")]),
+        entries(&[("etc/hostname", "ours")]),
+    ];
+    let tree = layer::flatten(&layers);
+    assert_eq!(
+        tree["etc/hostname"].kind,
+        Kind::File(b"ours".to_vec()),
+        "the last layer wins, which is what makes an image an image"
+    );
+    assert_eq!(tree.len(), 1);
+}
+
+#[test]
+fn a_deletion_takes_the_path_and_everything_under_it() {
+    // A directory left half-removed is a tree nothing can reach.
+    let paths = flatten(&[
+        &[
+            ("var/cache", "dir"),
+            ("var/cache/apt", "dir"),
+            ("var/cache/apt/pkgcache.bin", "cached"),
+            ("etc/hostname", "base"),
+        ],
+        &[("var/cache", "removed")],
+    ]);
+    assert_eq!(paths, ["etc/hostname"]);
+}
+
+#[test]
+fn emptying_a_directory_keeps_the_directory() {
+    // The marker says what was inside is gone, not that the directory is.
+    let paths = flatten(&[
+        &[
+            ("var/log", "dir"),
+            ("var/log/old.log", "old"),
+            ("var/logrotate", "kept"),
+        ],
+        &[("var/log", "emptied")],
+    ]);
+    assert_eq!(
+        paths,
+        ["var/log", "var/logrotate"],
+        "a prefix match on the name would have taken var/logrotate too"
+    );
+}
+
+#[test]
+fn a_path_put_back_after_a_deletion_is_there_again() {
+    let paths = flatten(&[
+        &[("etc/hostname", "base")],
+        &[("etc/hostname", "removed")],
+        &[("etc/hostname", "again")],
+    ]);
+    assert_eq!(paths, ["etc/hostname"]);
+}
+
+#[test]
+fn deleting_something_that_was_never_there_is_not_an_error() {
+    // Images contain these: a layer built from a Dockerfile that removed a
+    // file an earlier build had, and no longer does.
+    assert!(flatten(&[&[("etc/nothing", "removed")]]).is_empty());
+}
+
+#[test]
+fn no_layers_at_all_is_an_empty_filesystem() {
+    assert!(layer::flatten(&[]).is_empty());
+}
+
+#[test]
+fn what_a_layer_recorded_about_a_path_survives_flattening() {
+    // Ownership and attributes are the whole reason a layer is read as data.
+    let mut present = atomos_oci::layer::Present {
+        path: "usr/bin/ping".to_owned(),
+        kind: Kind::File(b"ELF".to_vec()),
+        mode: 0o755,
+        uid: 0,
+        gid: 106,
+        xattrs: BTreeMap::new(),
+    };
+    present
+        .xattrs
+        .insert("security.capability".to_owned(), b"cap".to_vec());
+
+    let tree = layer::flatten(&[vec![Entry::Present(present.clone())]]);
+    assert_eq!(tree["usr/bin/ping"], present);
+}
+
+#[test]
+fn a_layer_can_empty_the_image_root_itself() {
+    // `.wh..wh..opq` at the top, which is how an image starts over: everything
+    // the base put there is gone, and what this layer adds is what is left.
+    let paths = flatten(&[
+        &[("etc/hostname", "base"), ("usr/bin/thing", "base")],
+        &[("", "emptied"), ("etc/hostname", "ours")],
+    ]);
+    assert_eq!(paths, ["etc/hostname"]);
+}

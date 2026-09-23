@@ -225,3 +225,49 @@ fn describe(entry_type: tar::EntryType) -> &'static str {
         _ => "kind of file atomos does not carry",
     }
 }
+
+/// Apply layers in order and say what the root filesystem contains.
+///
+/// This is what an image *is*: not the layers, but what is left after each has
+/// been applied over the one before it. A later layer replaces a path, removes
+/// it, or empties a directory it owns.
+///
+/// Pure, and in memory. That is right for what it is used for — a base image
+/// is read once and packed once — and it is the thing to revisit first if a
+/// base image ever gets large enough for it to matter (Q-029).
+#[must_use]
+pub fn flatten(layers: &[Vec<Entry>]) -> BTreeMap<String, Present> {
+    let mut out: BTreeMap<String, Present> = BTreeMap::new();
+
+    for layer in layers {
+        for entry in layer {
+            match entry {
+                Entry::Present(present) => {
+                    out.insert(present.path.clone(), present.clone());
+                }
+                Entry::Removed { path } => {
+                    // A directory is removed with everything under it: the
+                    // marker names the directory, and a tree left behind
+                    // would be a tree nothing can reach.
+                    remove_under(&mut out, path);
+                }
+                Entry::Emptied { path } => {
+                    let prefix = if path.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{path}/")
+                    };
+                    // The directory itself stays; what was inside it does not.
+                    out.retain(|candidate, _| !candidate.starts_with(&prefix));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Remove a path and anything below it.
+fn remove_under(tree: &mut BTreeMap<String, Present>, path: &str) {
+    let prefix = format!("{path}/");
+    tree.retain(|candidate, _| candidate != path && !candidate.starts_with(&prefix));
+}
