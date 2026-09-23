@@ -1197,13 +1197,16 @@ fn a_mac_rule_used_across_a_boundary_is_refused() {
 }
 
 #[test]
-fn opening_dns_dhcp_or_ntp_across_a_boundary_is_refused() {
-    for (port, service) in [("udp/53", "DNS"), ("udp/67", "DHCP"), ("udp/123", "NTP")] {
-        let c = expect_contradiction(&fw(&format!(
-            "  routes:\n    - from: private\n      to: external\n      ports: [{port}]\n"
+fn a_port_number_is_just_a_number() {
+    // There used to be a blanket refusal of 53, 67, 68 and 123 here, and it
+    // was too blunt: a user may run their own service on any of them. What
+    // needs protecting is atomos's own resolver and time service, and that
+    // follows from the network role and the matrix rather than from a rule
+    // about numbers -- see the derived service claims.
+    for port in ["udp/53", "udp/67", "udp/123", "tcp/53"] {
+        accepts(&fw(&format!(
+            "routes:\n  - from: private\n    to: external\n    ports: [{port:?}]\n"
         )));
-        assert!(c.problem.contains(service), "for {port}: {}", c.problem);
-        assert!(c.remedy.contains("amplifiers"), "{}", c.remedy);
     }
 }
 

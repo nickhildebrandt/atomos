@@ -22,6 +22,17 @@
 //! Groups exist, and are what `only` refers to. They name clients; they do not
 //! grant anything by themselves.
 //!
+//! ## Three levels of limit
+//!
+//! A rate may sit on a route, on a group, or on a single client. They do not
+//! interfere: **each counts independently and the strictest bites first.**
+//! Nothing is summed, and a limit never widens anything — which is why three
+//! levels of it do not reintroduce the precedence problem that one layer of
+//! permissions exists to avoid.
+//!
+//! A group limit caps a group's traffic taken together; a client limit catches
+//! one outlier inside that group.
+//!
 //! ## What a route may carry
 //!
 //! TCP and UDP. Everything else is forbidden in principle, including ICMP from
@@ -60,8 +71,7 @@ pub struct Group {
     /// The clients.
     pub clients: Vec<Client>,
 
-    /// A limit applied to **each client** in the group, independently of any
-    /// limit on the route.
+    /// A limit on the group's traffic taken together.
     #[serde(default)]
     pub rate: Option<Spanned<String>>,
 }
@@ -76,11 +86,17 @@ pub struct Client {
     /// The hardware address, when it should also have to match.
     ///
     /// Only meaningful where the traffic has not been routed — that is, on the
-    /// network the client is on. The check step refuses a group with MAC
-    /// entries used from anywhere else, rather than letting it enforce
-    /// nothing.
+    /// network the client is on. A group can only ever be used from its own
+    /// network, so that holds by construction rather than by a check.
     #[serde(default)]
     pub mac: Option<Spanned<String>>,
+
+    /// A limit on this client alone.
+    ///
+    /// The innermost of the three levels. A group limit caps the group's
+    /// traffic together; this catches a single outlier inside it.
+    #[serde(default)]
+    pub rate: Option<Spanned<String>>,
 }
 
 /// One permission.
@@ -184,6 +200,11 @@ pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), ConfigErro
         }
         if let Some(rate) = &group.rate {
             validate_rate(path, rate, "firewall.groups.rate")?;
+        }
+        for client in &group.clients {
+            if let Some(rate) = &client.rate {
+                validate_rate(path, rate, "firewall.groups.clients.rate")?;
+            }
         }
     }
     for route in &firewall.routes {

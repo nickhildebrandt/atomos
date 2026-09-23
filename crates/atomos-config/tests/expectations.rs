@@ -612,33 +612,6 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
     assert!(matches!(claim.check, Check::DoesNotRouteFrom { .. }));
 }
 
-#[test]
-fn infrastructure_services_are_claimed_unreachable_from_every_other_network() {
-    let source = indoc! {"
-        schema: 2
-        name: gw
-        networks:
-          - name: private
-            role: provider
-            address: 192.168.10.1/24
-          - name: external
-            role: consumer
-            address: pppoe
-    "};
-    let expectations = derive(&config(source));
-    for (service, port) in [("dns", 53u16), ("dhcp", 67), ("ntp", 123)] {
-        let claim = expectations
-            .iter()
-            .find(|e| e.id == format!("firewall:{service}_closed/private/from/external"))
-            .unwrap_or_else(|| panic!("no claim for {service}"));
-        let Check::PortNotReachableFrom { network, port: p } = &claim.check else {
-            panic!("expected a reachability check");
-        };
-        assert_eq!(network, "external");
-        assert_eq!(*p, port);
-    }
-}
-
 // --- delivery ----------------------------------------------------------
 
 #[test]
@@ -864,4 +837,101 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
     assert!(!ids.contains(&"firewall:group_rate/printers"));
     assert!(!ids.contains(&"firewall:member_mac/printers/192.168.10.50"));
     assert!(!ids.iter().any(|i| i.starts_with("firewall:rate/")));
+}
+
+#[test]
+fn the_resolver_follows_the_matrix_in_both_directions() {
+    // dnsmasq is one process on several interfaces, so a client on a network
+    // that may reach the served one reaches its resolver too -- and one that
+    // may not, must not.
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: guest
+            role: consumer
+            address: dhcp
+          - name: external
+            role: consumer
+            address: pppoe
+        firewall:
+          routes:
+            - from: guest
+              to: private
+    "}));
+    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+
+    assert!(
+        ids.contains(&"services:resolver/private"),
+        "it answers where it serves"
+    );
+    assert!(
+        ids.contains(&"services:resolver_reachable/private/from/guest"),
+        "guest may reach private, so it reaches the resolver"
+    );
+    assert!(
+        ids.contains(&"services:resolver_closed/private/from/external"),
+        "external may not, so it must not"
+    );
+}
+
+#[test]
+fn dhcp_is_only_claimed_where_it_serves() {
+    // It is not routed by anybody, so "reachable from another network" is not
+    // a state it can be in and a claim about it would be noise.
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: external
+            role: consumer
+            address: pppoe
+    "}));
+    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    assert!(ids.contains(&"services:dhcp/private"));
+    assert!(!ids.iter().any(|i| i.starts_with("services:dhcp_")));
+}
+
+#[test]
+fn a_client_may_carry_its_own_limit() {
+    // The innermost of the three levels: a group limit caps the group
+    // together, this catches one outlier inside it.
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: external
+            role: consumer
+            address: pppoe
+        firewall:
+          groups:
+            - name: printers
+              network: private
+              rate: 1000/minute
+              clients:
+                - ip: 192.168.10.50
+                  rate: 100/minute
+          routes:
+            - from: private
+              to: external
+              only: [printers]
+              rate: 10000/minute
+    "}));
+    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    for expected in [
+        "firewall:rate/private->external",
+        "firewall:group_rate/printers",
+        "firewall:member_rate/printers/192.168.10.50",
+    ] {
+        assert!(ids.contains(&expected), "missing {expected}");
+    }
 }

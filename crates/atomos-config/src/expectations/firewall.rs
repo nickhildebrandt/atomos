@@ -11,15 +11,25 @@
 //! permitted. The other four or five are what catch a ruleset that grew a
 //! hole.
 //!
-//! DNS, DHCP and NTP get claims of their own, derived from the networks rather
-//! than from anything the file asks for: the configuration **cannot** ask for
-//! them to be exposed, so the claim is that they are not.
+//! atomos's own resolver, DHCP server and time service get claims of their
+//! own, and they follow the matrix rather than overriding it. dnsmasq is one
+//! process on several interfaces, not a resolver per network, so a client on
+//! `A` reaches the resolver serving `B` exactly when `A` to `B` is permitted.
+//!
+//! That is the whole rule, and it is derived in both directions: where the
+//! matrix permits, the service answers; where it does not, it must not. The
+//! port number itself is protected by nothing, because a number is not a
+//! service — a user is free to run their own on 53.
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::{Config, Role, Route, firewall::parse_port};
 
-/// The ports that answer only on the network they serve.
-const INFRASTRUCTURE: &[(&str, u16)] = &[("dns", 53), ("dhcp", 67), ("ntp", 123)];
+/// The services atomos runs on a network it provides.
+///
+/// DHCP is deliberately absent from the cross-network half: it is not routed
+/// at all, by anybody, so "reachable from another network" is not a state it
+/// can be in and a claim about it would be noise.
+const CORE_SERVICES: &[(&str, u16)] = &[("resolver", 53), ("ntp", 123)];
 
 /// One claim per ordered pair, plus the narrowings and the standing promises.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -38,7 +48,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(narrowing(route));
     }
     out.extend(groups(config));
-    out.extend(infrastructure(config));
+    out.extend(core_services(config));
     out
 }
 
@@ -164,6 +174,18 @@ fn groups(config: &Config) -> Vec<Expectation> {
                 },
             });
 
+            if let Some(rate) = &client.rate {
+                out.push(Expectation {
+                    id: format!("firewall:member_rate/{name}/{}", client.ip.value),
+                    level: Level::Two,
+                    origin: Origin::declared("firewall.groups.clients.rate", rate.defined.line()),
+                    check: Check::CommandOutputContains {
+                        argv: nft_ruleset(),
+                        needle: "limit rate".to_owned(),
+                    },
+                });
+            }
+
             if let Some(mac) = &client.mac {
                 out.push(Expectation {
                     id: format!("firewall:member_mac/{name}/{}", client.ip.value),
@@ -192,29 +214,76 @@ fn groups(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// DNS, DHCP and NTP answer on the network they serve and nowhere else.
-fn infrastructure(config: &Config) -> Vec<Expectation> {
+/// atomos's own services, claimed in whichever direction the matrix decided.
+///
+/// Where a network may reach the one being served, the service answers there;
+/// where it may not, it does not. Both halves are derived, because a resolver
+/// that answers where nothing routes is as much a fault as one that does not
+/// answer where something does.
+fn core_services(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
-    for network in &config.networks {
-        if network.role.value != Role::Provider {
+    for served in &config.networks {
+        if served.role.value != Role::Provider {
             continue;
         }
-        let served = &network.name.value;
-        for (service, port) in INFRASTRUCTURE {
-            for other in &config.networks {
-                if other.name.value == *served {
+        let target = &served.name.value;
+
+        // DHCP is not routed by anyone, so the only claim worth making is
+        // that it answers on the network it serves.
+        out.push(Expectation {
+            id: format!("services:dhcp/{target}"),
+            level: Level::Four,
+            origin: Origin::declared("networks.role", served.role.defined.line()),
+            check: Check::PortReachableFrom {
+                network: target.clone(),
+                port: 67,
+            },
+        });
+
+        for (service, port) in CORE_SERVICES {
+            for from in &config.networks {
+                if from.name.value == *target {
+                    // On the network it serves, the service answers.
+                    out.push(Expectation {
+                        id: format!("services:{service}/{target}"),
+                        level: Level::Four,
+                        origin: Origin::declared("networks.role", served.role.defined.line()),
+                        check: Check::PortReachableFrom {
+                            network: target.clone(),
+                            port: *port,
+                        },
+                    });
                     continue;
                 }
+
+                let permitted = config
+                    .firewall
+                    .routes
+                    .iter()
+                    .any(|r| r.from.value == from.name.value && r.to.value == *target);
+
                 out.push(Expectation {
                     id: format!(
-                        "firewall:{service}_closed/{served}/from/{}",
-                        other.name.value
+                        "services:{service}_{}/{target}/from/{}",
+                        if permitted { "reachable" } else { "closed" },
+                        from.name.value
                     ),
                     level: Level::Four,
-                    origin: Origin::defaulted("networks.role"),
-                    check: Check::PortNotReachableFrom {
-                        network: other.name.value.clone(),
-                        port: *port,
+                    origin: if permitted {
+                        Origin::declared("firewall.routes", served.role.defined.line())
+                    } else {
+                        Origin::defaulted("firewall.routes")
+                    },
+                    check: if permitted {
+                        Check::PortReachableFrom {
+                            network: from.name.value.clone(),
+                            port: *port,
+                        }
+                    } else {
+                        Check::PortNotReachableFrom {
+                            network: from.name.value.clone(),
+                            port: *port,
+                        }
                     },
                 });
             }

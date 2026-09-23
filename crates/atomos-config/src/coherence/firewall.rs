@@ -4,23 +4,26 @@
 //!
 //! Every route is a permission and nothing denies, so there is no precedence
 //! to check. What is left is whether each permission refers to things that
-//! exist, whether it can be enforced at all, and whether it opens something
-//! that must never be open.
+//! exist and whether it can be enforced at all.
+//!
+//! **A port number is not protected.** There used to be a check here refusing
+//! 53, 67, 68 and 123 in any route, and it was too blunt: those are numbers,
+//! and a user may perfectly well run their own service on one. What needs
+//! protecting is atomos's *own* resolver, DHCP server and time service — and
+//! that is not a property of a user's route.
+//!
+//! Their reachability follows from the network role and from this matrix
+//! together: dnsmasq is one process on several interfaces, not a resolver per
+//! network, so a client on A reaches the resolver serving B exactly when A to
+//! B is permitted. That is derived as an expectation
+//! ([`crate::expectations`]) rather than forbidden here, because it is a
+//! consequence of the configuration rather than a mistake in it.
 
 use std::collections::BTreeMap;
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{ConfigError, Location};
-use crate::schema::{
-    Config, Role, firewall::parse_port, networks::parse_cidr, networks::parse_octets,
-};
-
-/// Ports that are never routed, whatever the configuration says.
-///
-/// DNS, DHCP (both ends) and NTP answer on the network they serve. Reachable
-/// from anywhere else they become amplifiers for attacks on third parties, and
-/// nobody opens them on purpose — so the configuration is made unable to.
-const NEVER_ROUTED: &[(u16, &str)] = &[(53, "DNS"), (67, "DHCP"), (68, "DHCP"), (123, "NTP")];
+use crate::schema::{Config, Role, networks::parse_cidr, networks::parse_octets};
 
 /// Every firewall check.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
@@ -33,7 +36,6 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     groups_are_used_from_their_own_network(path, config)?;
     each_permission_is_stated_once(path, config)?;
     a_pair_is_either_open_or_narrowed(path, config)?;
-    nothing_routes_the_services_that_never_route(path, config)?;
     a_machine_that_serves_nothing_routes_nothing(path, config)?;
     Ok(())
 }
@@ -348,41 +350,6 @@ fn a_pair_is_either_open_or_narrowed(path: &str, config: &Config) -> Result<(), 
             "the open entry already permits everything the narrow one does. Remove whichever \
              is not meant, because together they read as a restriction that is not one",
         ));
-    }
-    Ok(())
-}
-
-fn nothing_routes_the_services_that_never_route(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
-    // Level one accepted every port, so each one parses.
-    let ports = config
-        .firewall
-        .routes
-        .iter()
-        .flat_map(|route| &route.ports)
-        .filter_map(|declared| parse_port(&declared.value).map(|port| (declared, port)));
-
-    for (declared, port) in ports {
-        {
-            let Some((_, service)) = NEVER_ROUTED.iter().find(|(n, _)| *n == port.number) else {
-                continue;
-            };
-            return Err(pair(
-                path,
-                format!("a route opens {service} across a network boundary"),
-                (
-                    location(declared),
-                    "firewall.routes.ports",
-                    format!("{} is {service}", declared.value),
-                ),
-                None,
-                "DNS, DHCP and NTP answer on the network they serve. Reachable from anywhere \
-                 else they are amplifiers for attacks on third parties, so the configuration \
-                 cannot say it",
-            ));
-        }
     }
     Ok(())
 }

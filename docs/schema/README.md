@@ -298,15 +298,26 @@ firewall:
       clients:
         - ip: 192.168.10.50
           mac: "aa:bb:cc:dd:ee:ff"
-      rate: 100/minute
+      rate: 1000/minute            # the group together
+      clients:
+        - ip: 192.168.10.50
+          rate: 100/minute         # one client inside it
 
   routes:
     - from: private
       to: external
       only: [printers]     # optional: whose traffic
       ports: [tcp/443]     # optional: which ports
-      rate: 1000/second    # optional: how much
+      rate: 10000/minute   # optional: the route as a whole
 ```
+
+**The firewall is always on.** There is no field to disable it, globally or
+otherwise, and there will not be one.
+
+A rate may sit at three levels — route, group, client — and they do not
+interfere: each counts independently and the strictest bites first. Nothing is
+summed. Three levels of limit do not reintroduce a precedence problem, because
+a limit never widens anything.
 
 The specification asks for a network-to-network matrix as the upper bound, with
 ACLs and groups narrowing inside it and never widening. **That is achieved by
@@ -320,9 +331,14 @@ Two consequences fall out rather than being ruled:
 - A group is usable only from the network it is on. That also settles hardware
   addresses: a MAC is visible only on its own segment, and a group's traffic
   has never been routed when the rule sees it.
-- Ports 53, 67, 68 and 123 cannot appear in any route. DNS, DHCP and NTP answer
-  on the network they serve; reachable from anywhere else they are amplifiers
-  for attacks on third parties, so the file cannot say it.
+- **A port number is just a number.** Nothing stops you routing to 53; you may
+  well be running your own service there. What is protected is atomos's *own*
+  resolver, DHCP server and time service — and their reachability follows from
+  the network role and this matrix, not from a rule about numbers. dnsmasq is
+  one process on several interfaces, so a client on `A` reaches the resolver
+  serving `B` exactly when `A` to `B` is permitted. Both halves of that are
+  derived as claims: where the matrix permits, the service answers; where it
+  does not, it must not.
 
 Making a service on *this host* reachable is a different thing, with one
 expression: `reachable_from` on the service.
