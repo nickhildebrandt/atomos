@@ -379,3 +379,44 @@ implementation boundary against `unsquashfs` — and entirely unmeasured.
 
 **Until then:** the writer is not to be treated as meeting decision 0005. It
 meets four of its five requirements and the fifth is unattempted.
+
+---
+
+## Q-026 — Where an acceptance test that spans two crates belongs
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-23 |
+| **Area** | §5; `atomos-image`, `atomos-init`, `atomos-testkit` |
+| **Status** | open — working around it, visibly |
+
+**Question:** The test that boots `atomos-init` needs an image to boot, and
+building one needs `atomos-image`. §5 says `atomos-init` "depends on nothing
+from the build side" and that it must "stay small and independently
+auditable". Does that include a development dependency used by a test?
+
+**Context:** A dev-dependency never enters the shipped binary, so the
+auditability argument does not obviously reach it. But §5's sentence is
+emphatic and §16 says a rule one disagrees with gets changed by the owner, not
+worked around — so the test lives in `atomos-image` instead, where it is out of
+place: that crate now contains the acceptance test for another crate's binary,
+and builds it by invoking cargo rather than by depending on it.
+
+Three ways out:
+
+1. **Dev-dependencies are outside §5**, stated in the paragraph. The direction
+   check already reads only `[dependencies]` and `[build-dependencies]`, so the
+   rule and the check would then agree with each other, which today they do
+   only by accident.
+2. **`atomos-testkit` owns every acceptance test**, which is what its row in the
+   table already says: "Test harness, QEMU, level hierarchy". It would need
+   `atomos-image` and `atomos-init` in its allowed set, which is a table change
+   rather than a paragraph change.
+3. **Leave it.** The test works where it is, and the oddity is one comment.
+
+**Which I would pick:** the second. The table already names testkit as the home
+for QEMU tests, and a harness that cannot reach the things it boots is a
+harness in name only. But it is a change to the table §5 fixes, so it waits.
+
+**Interim approach:** the test sits in `atomos-image/tests/qemu.rs` with a
+comment saying why and pointing here.

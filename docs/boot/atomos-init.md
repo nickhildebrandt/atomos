@@ -1,0 +1,99 @@
+# atomos-init
+
+PID 1 inside the image. The kernel unpacks the [initramfs](../output/initramfs.md),
+finds this, and runs it. What it does is short and in one order:
+
+1. Mount `/proc`, `/sys` and `/dev`, which nothing else works without. `/dev`
+   is a devtmpfs rather than a written-down set of nodes, because the loop
+   device does not exist until the kernel is asked for one.
+2. Read `/proc/cmdline` and take its own two parameters out of it.
+3. Load `loop`, `squashfs` and `overlay`. A module that is not there is not an
+   error — it means the kernel was built with the driver rather than beside it.
+4. Put the [squashfs](../output/squashfs.md) behind a loop device and mount it
+   read-only.
+5. Mount a tmpfs over it and stack an overlay, which is the writable layer.
+6. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
+   them again there — mounting again would leave the old ones behind with
+   everything that had opened them pointing at copies nobody can reach.
+7. `chroot` into the merged root and become `/sbin/init`.
+
+## The two parameters
+
+| Parameter | Meaning |
+| --- | --- |
+| `atomos.upper_size=` | How large the writable layer may grow: a share of memory (`80%`) or a size (`4G`, `512M`, `1024K`, or a plain byte count). Defaults to 80 % |
+| `atomos.rescue` | Opens the rescue shell. A bare name, not a value |
+
+A share is handed to tmpfs **as a share**. Resolving it here would cap the
+overlay against the number we read rather than the memory the kernel has, and
+those are not the same number.
+
+A value that is there and wrong is **refused**, not defaulted. Falling back
+would give a machine that boots with a setting nobody chose, and the only sign
+would be a line in a log.
+
+## If it fails, the machine stops
+
+There is no shell. A root shell that appears by itself on a physical console is
+a back door, not a convenience: anyone holding the machine gets root without
+holding a credential.
+
+What happens instead is a message — on the console, where somebody standing in
+front of the machine will see it, and on standard error, where a test harness
+captures it — saying what was being attempted and what went wrong, in words.
+Then the machine halts.
+
+```
+atomos-init: cannot start this system.
+
+  while: mounting the root filesystem
+  because: No such device (os error 19)
+
+The machine will stop. There is no shell here on purpose; boot with
+atomos.rescue on the kernel command line if you need one.
+```
+
+The rescue shell exists and is reachable only by putting `atomos.rescue` on the
+kernel command line — a decision someone made, rather than a door that was
+already open.
+
+## The `unsafe`
+
+This is the only crate in the project that may say it, and `src/sys.rs` is the
+only file ([§15](../../CONTRIBUTING.md)). Everything in it is a thin wrapper:
+it converts arguments, makes one call, and turns a negative return into an
+error. There is no logic, because logic there would be logic nobody can test
+without booting a machine — the decisions live in `src/boot.rs`, which is pure
+and tested in process.
+
+Every `unsafe` states what makes it sound, and the pipeline's `unsafe` stage
+checks that: the crate root carries `deny` rather than `forbid` (a `forbid`
+cannot be lifted from inside the crate, which is what the syscall module
+needs), there is exactly one `allow`, it is on the allowlisted file, and no use
+of `unsafe` anywhere lacks a `SAFETY` comment above it.
+
+`execv` is in that file, and the no-external-commands check has a hole cut for
+exactly it. That is not a softening: §3 forbids a *build* depending on another
+program being installed, and this is PID 1 becoming the real init — no child
+process, no `PATH` lookup, and nothing to be installed that the image did not
+put there. The bans on starting a program still apply here.
+
+## How it is proven
+
+The parameter handling is a pure function of a string, so it is tested in
+process: every shape of the size parameter, every way of getting it wrong, that
+a later value wins over an earlier one, and that the rescue shell is off unless
+named.
+
+The rest is proven by booting it. A QEMU acceptance test builds `atomos-init`
+the way it ships — static, against musl — puts it in an initramfs with a
+squashfs that has a real `/sbin/init` in it, and boots the result under OVMF.
+It then asks the guest: is the handover process PID 1, is the root the one from
+the image, is it an overlay, is it writable, and did `/proc` and `/dev` come
+across. Breaking any step of the sequence fails that test.
+
+## Related
+
+- [The initramfs](../output/initramfs.md) — what carries this
+- [The squashfs image](../output/squashfs.md) — what it mounts
+- [measurement 0003](../measurements/0003-unprivileged-boot-harness.md) — the harness this is tested with

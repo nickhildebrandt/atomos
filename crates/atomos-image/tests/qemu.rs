@@ -367,3 +367,181 @@ fn an_image_built_here_boots_on_real_firmware_and_a_real_kernel() {
         "reading through the overlay differed from reading under it:\n{said}"
     );
 }
+
+// --- atomos-init ---------------------------------------------------------
+
+/// What the *real* root filesystem runs once `atomos-init` has handed over.
+///
+/// A shell script rather than systemd: this test is about whether PID 1 got
+/// the machine into the right shape, and systemd would answer a much larger
+/// question much more slowly.
+const REAL_INIT: &str = r#"#!/bin/busybox sh
+B=/bin/busybox
+echo "PROBE handover $$"
+echo "PROBE hostname $($B cat /etc/hostname)"
+$B mount | $B grep -q 'on / type overlay' && echo "PROBE root overlay"
+echo written > /etc/from-the-overlay && echo "PROBE writable"
+$B test -e /proc/self && echo "PROBE proc carried"
+$B test -c /dev/null && echo "PROBE dev carried"
+echo PROBE done
+$B poweroff -f
+"#;
+
+/// Build `atomos-init` the way it ships: static, against musl (§5).
+fn build_init() -> PathBuf {
+    let status = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
+        .args(["build", "--quiet", "-p", "atomos-init", "--release"])
+        .args(["--target", "x86_64-unknown-linux-musl"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .status()
+        .expect("cargo runs");
+    assert!(status.success(), "atomos-init did not build for musl");
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/x86_64-unknown-linux-musl/release/atomos-init");
+    assert!(path.exists(), "{} was not produced", path.display());
+    path
+}
+
+/// A root filesystem with a shell and something to run.
+fn root_with_an_init(busybox: &Path) -> Vec<u8> {
+    let shell = std::fs::read(busybox).expect("busybox is readable");
+    let mut tree = Tree::new();
+    let node = |mode, data: &'static [u8]| Node {
+        mode,
+        uid: 0,
+        gid: 0,
+        mtime: 0,
+        xattrs: Vec::new(),
+        content: Content::File(data),
+    };
+    tree.add(
+        "etc/hostname",
+        node(
+            0o644,
+            b"atomos-init-probe
+",
+        ),
+    )
+    .unwrap();
+    tree.add("sbin/init", node(0o755, REAL_INIT.as_bytes()))
+        .unwrap();
+    tree.add(
+        "bin/busybox",
+        Node {
+            mode: 0o755,
+            uid: 0,
+            gid: 0,
+            mtime: 0,
+            xattrs: Vec::new(),
+            content: Content::File(&shell),
+        },
+    )
+    .unwrap();
+    for directory in ["proc", "sys", "dev", "run", "tmp"] {
+        tree.add(directory, Node::directory(0o755)).unwrap();
+    }
+
+    let mut buffer = Cursor::new(Vec::new());
+    write_squashfs(&tree, &mut buffer, &SquashfsZstd::default()).expect("a writable tree");
+    buffer.into_inner()
+}
+
+#[test]
+fn atomos_init_brings_up_the_overlay_and_hands_over() {
+    // This test lives here rather than beside atomos-init because §5 says that
+    // crate depends on nothing from the build side, and booting an image means
+    // building one. Where an acceptance test that spans two crates should live
+    // is Q-026.
+    let host = Host::find();
+    let at = workspace("init");
+
+    let mut fs = Initramfs::new();
+    fs.add(
+        "init",
+        0o755,
+        Entry::File(std::fs::read(build_init()).expect("the init is readable")),
+    )
+    .unwrap();
+    fs.add(
+        "rootfs.squashfs",
+        0o444,
+        Entry::File(root_with_an_init(&host.busybox)),
+    )
+    .unwrap();
+    for (name, relative) in [
+        ("loop.ko.xz", "drivers/block/loop.ko.xz"),
+        ("squashfs.ko.xz", "fs/squashfs/squashfs.ko.xz"),
+        ("overlay.ko.xz", "fs/overlayfs/overlay.ko.xz"),
+    ] {
+        fs.add(
+            &format!("modules/{name}"),
+            0o644,
+            Entry::File(host.module(relative)),
+        )
+        .unwrap();
+    }
+    let cpio = fs
+        .write(&InitramfsZstd::default())
+        .expect("a writable archive");
+
+    let kernel = std::fs::read(&host.kernel).expect("the kernel is readable");
+    let stub = std::fs::read(&host.stub).expect("the stub is readable");
+    let image = assemble(
+        &stub,
+        &[
+            Payload {
+                section: Section::OsRelease,
+                data: b"ID=atomos
+",
+            },
+            Payload {
+                section: Section::Cmdline,
+                data: b"console=ttyS0 panic=1 atomos.upper_size=50%",
+            },
+            Payload {
+                section: Section::Uname,
+                data: host.release.as_bytes(),
+            },
+            Payload {
+                section: Section::Linux,
+                data: &kernel,
+            },
+            Payload {
+                section: Section::Initrd,
+                data: &cpio,
+            },
+        ],
+    )
+    .expect("a usable stub");
+    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
+
+    let said = boot(&host, &at);
+    let probe = reported(&said);
+
+    assert_eq!(
+        probe.get("handover").copied(),
+        Some("1"),
+        "the real init is not PID 1; the handover replaced the wrong process:\n{said}"
+    );
+    assert_eq!(
+        probe["hostname"], "atomos-init-probe",
+        "the root that was entered is not the one in the image:\n{said}"
+    );
+    assert!(
+        probe.contains_key("root"),
+        "the root is not an overlay, so nothing written to it would survive the image:\n{said}"
+    );
+    assert!(
+        probe.contains_key("writable"),
+        "the overlay refused a write:\n{said}"
+    );
+    assert!(
+        probe.contains_key("proc"),
+        "/proc did not come across:\n{said}"
+    );
+    assert!(
+        probe.contains_key("dev"),
+        "/dev did not come across:\n{said}"
+    );
+}

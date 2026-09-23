@@ -8,6 +8,10 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# The C library, for the calls Rust's standard library does not expose:
+# mount(2), finit_module(2), chroot(2), execv(3), the loop ioctls and
+# sysinfo(2). Linked, never invoked (§3, decision 0007).
+libc = "0.2.180"
 
 [lints]
 workspace = true

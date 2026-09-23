@@ -118,6 +118,9 @@ dependencies = [
 [[package]]
 name = "atomos-init"
 version = "0.1.0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "atomos-modulekit"

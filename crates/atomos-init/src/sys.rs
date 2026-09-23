@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The syscalls, and the only place in the project that may say `unsafe`.
+//!
+//! §15's first granted exception, and the whole of it. Everything here is a
+//! thin wrapper: it converts arguments, makes one call, and turns a negative
+//! return into an [`io::Error`]. There is no logic, because logic in here
+//! would be logic nobody can test without booting a machine — the decisions
+//! live in [`crate::boot`], which is pure.
+//!
+//! Each `unsafe` states what makes it sound. The pattern is the same
+//! throughout and is stated once here so that each site can say only what is
+//! particular to it: **every pointer handed to a syscall points at a
+//! `CString` that outlives the call**, which is what `as_ptr` requires and
+//! what a `CString` built in the same function guarantees.
+
+// The one place the project lifts the lint, and the reason §3 names this file.
+#[allow(unsafe_code)] // §15.1: the syscall module, and nothing beyond it.
+mod raw {
+    use std::ffi::CString;
+    use std::io;
+    use std::os::fd::{AsRawFd as _, OwnedFd};
+    use std::path::Path;
+
+    /// Turn a syscall's return value into a result.
+    fn checked(returned: libc::c_int) -> io::Result<()> {
+        if returned < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    /// A path as the C library wants it.
+    fn c_path(path: &Path) -> io::Result<CString> {
+        CString::new(path.as_os_str().as_encoded_bytes())
+            .map_err(|_| io::Error::other(format!("{} contains a NUL byte", path.display())))
+    }
+
+    /// `mount(2)`.
+    ///
+    /// `data` is the filesystem-specific option string — what `mount -o`
+    /// passes through.
+    pub(super) fn mount(
+        source: &str,
+        target: &Path,
+        filesystem: &str,
+        flags: libc::c_ulong,
+        data: &str,
+    ) -> io::Result<()> {
+        let (source, filesystem) = (CString::new(source)?, CString::new(filesystem)?);
+        let (target, data) = (c_path(target)?, CString::new(data)?);
+        // SAFETY: four NUL-terminated strings that outlive the call, and a
+        // flags word the kernel validates. mount(2) reads the strings and
+        // writes nothing back.
+        checked(unsafe {
+            libc::mount(
+                source.as_ptr(),
+                target.as_ptr(),
+                filesystem.as_ptr(),
+                flags,
+                data.as_ptr().cast(),
+            )
+        })
+    }
+
+    /// `finit_module(2)`: load a kernel module from an open file.
+    ///
+    /// The file descriptor form rather than `init_module(2)` so the kernel
+    /// reads the module itself — which is also what lets it decompress one,
+    /// with the flag below.
+    pub(super) fn load_module(file: &OwnedFd, flags: libc::c_int) -> io::Result<()> {
+        let parameters = CString::new("")?;
+        // SAFETY: a descriptor this function borrows for the duration of the
+        // call, and an empty NUL-terminated parameter string that outlives it.
+        let returned = unsafe {
+            libc::syscall(
+                libc::SYS_finit_module,
+                file.as_raw_fd(),
+                parameters.as_ptr(),
+                flags,
+            )
+        };
+        checked(libc::c_int::try_from(returned).unwrap_or(-1))
+    }
+
+    /// `ioctl(2)` with one integer argument, for the loop device.
+    pub(super) fn ioctl(
+        file: &OwnedFd,
+        request: super::IoctlRequest,
+        argument: libc::c_int,
+    ) -> io::Result<libc::c_int> {
+        // SAFETY: a descriptor borrowed for the call and an integer argument.
+        // Both loop requests used here take an int by value, not a pointer, so
+        // there is no buffer for the kernel to write past.
+        let returned = unsafe { libc::ioctl(file.as_raw_fd(), request, argument) };
+        if returned < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(returned)
+    }
+
+    /// `chroot(2)` followed by `chdir(2)`, which is the only useful order.
+    ///
+    /// A `chroot` without the `chdir` leaves the working directory outside the
+    /// new root, which is the classic way to make one escapable.
+    pub(super) fn enter_root(path: &Path) -> io::Result<()> {
+        let path = c_path(path)?;
+        let root = CString::new("/")?;
+        // SAFETY: a NUL-terminated path that outlives the call.
+        checked(unsafe { libc::chroot(path.as_ptr()) })?;
+        // SAFETY: the same, for a literal that cannot fail to be a directory
+        // once the chroot above has succeeded.
+        checked(unsafe { libc::chdir(root.as_ptr()) })
+    }
+
+    /// `execv(3)`. Returns only on failure; on success this process becomes
+    /// the program.
+    pub(super) fn exec(path: &Path) -> io::Error {
+        let Ok(path) = c_path(path) else {
+            return io::Error::other("the path contains a NUL byte");
+        };
+        let argv = [path.as_ptr(), std::ptr::null()];
+        // SAFETY: an argument vector of one NUL-terminated string and a null
+        // terminator, all outliving the call. execv either replaces this
+        // process or returns, and the pointers are untouched afterwards.
+        unsafe { libc::execv(path.as_ptr(), argv.as_ptr()) };
+        io::Error::last_os_error()
+    }
+
+    /// `reboot(2)`, to stop rather than to restart.
+    pub(super) fn halt() -> ! {
+        // SAFETY: a constant the kernel recognises, with no arguments to get
+        // wrong. It does not return; the loop is there because the compiler
+        // cannot know that.
+        unsafe { libc::reboot(libc::RB_POWER_OFF) };
+        loop {
+            std::hint::spin_loop();
+        }
+    }
+}
+
+use std::ffi::OsStr;
+use std::io;
+use std::os::fd::OwnedFd;
+use std::path::{Path, PathBuf};
+
+/// Mount a filesystem.
+///
+/// # Errors
+///
+/// Whatever the kernel said, with the target named.
+pub(crate) fn mount(
+    source: &str,
+    target: &Path,
+    filesystem: &str,
+    options: &str,
+) -> io::Result<()> {
+    raw::mount(source, target, filesystem, 0, options)
+}
+
+/// Mount something read-only.
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn mount_readonly(source: &str, target: &Path, filesystem: &str) -> io::Result<()> {
+    raw::mount(source, target, filesystem, libc::MS_RDONLY, "")
+}
+
+/// Move a mount somewhere else, taking whatever is under it along.
+///
+/// This is how the pseudo-filesystems get from the initramfs into the new root
+/// without being unmounted and mounted again — which would lose anything that
+/// had opened them.
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn move_mount(from: &Path, to: &Path) -> io::Result<()> {
+    let from = from.to_string_lossy().into_owned();
+    raw::mount(&from, to, "", libc::MS_MOVE, "")
+}
+
+/// How `ioctl`'s request argument is declared, which is not the same
+/// everywhere: musl says `c_int` and glibc says `c_ulong`. The values are
+/// identical; only the declaration differs, and the shipped binary is musl
+/// (§5) while an ordinary `cargo build` here is not.
+#[cfg(target_env = "musl")]
+type IoctlRequest = libc::c_int;
+/// See the musl form above.
+#[cfg(not(target_env = "musl"))]
+type IoctlRequest = libc::c_ulong;
+
+/// The flag that tells `finit_module` the file is compressed.
+///
+/// Whether the kernel can act on it depends on `CONFIG_MODULE_DECOMPRESS`. A
+/// kernel without it refuses the flag, which is a clearer failure than handing
+/// it a compressed file it will read as corrupt.
+const MODULE_COMPRESSED: libc::c_int = 4;
+
+/// Load a kernel module.
+///
+/// The compressed flag is set from the file's name, because that is the only
+/// thing that says so — a module is a module whatever it is wrapped in.
+///
+/// # Errors
+///
+/// Whatever the kernel said, with the file named.
+pub(crate) fn load_module(path: &Path) -> io::Result<()> {
+    let file = OwnedFd::from(std::fs::File::open(path)?);
+    let compressed = matches!(
+        path.extension().and_then(OsStr::to_str),
+        Some("xz" | "gz" | "zst")
+    );
+    let flags = if compressed { MODULE_COMPRESSED } else { 0 };
+    raw::load_module(&file, flags)
+        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
+}
+
+/// `LOOP_CTL_GET_FREE`: ask for a free loop device, creating one if needed.
+const LOOP_CTL_GET_FREE: IoctlRequest = 0x4C82;
+
+/// `LOOP_SET_FD`: back a loop device with an open file.
+const LOOP_SET_FD: IoctlRequest = 0x4C00;
+
+/// Attach a file to a loop device and return the device's path.
+///
+/// The file is opened read-only, which is what makes the loop device
+/// read-only: there is no separate flag for it, and a writable device over the
+/// root image would be a way to modify a filesystem the whole design says is
+/// immutable.
+///
+/// # Errors
+///
+/// Whatever the kernel said, naming which step failed — asking for a device
+/// and attaching to it fail for different reasons.
+pub(crate) fn attach_loop(image: &Path) -> io::Result<PathBuf> {
+    let control = OwnedFd::from(std::fs::File::open("/dev/loop-control")?);
+    let number = raw::ioctl(&control, LOOP_CTL_GET_FREE, 0).map_err(|error| {
+        io::Error::new(error.kind(), format!("asking for a loop device: {error}"))
+    })?;
+
+    let device = PathBuf::from(format!("/dev/loop{number}"));
+    let backing = OwnedFd::from(std::fs::File::open(image)?);
+    let loop_device = OwnedFd::from(std::fs::File::open(&device)?);
+    raw::ioctl(
+        &loop_device,
+        LOOP_SET_FD,
+        libc::c_int::try_from(std::os::fd::AsRawFd::as_raw_fd(&backing)).unwrap_or(-1),
+    )
+    .map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "attaching {} to {}: {error}",
+                image.display(),
+                device.display()
+            ),
+        )
+    })?;
+    Ok(device)
+}
+
+/// Make a directory the root, and put the working directory inside it.
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn enter_root(path: &Path) -> io::Result<()> {
+    raw::enter_root(path)
+}
+
+/// Become another program. Returns only if it could not be started.
+pub(crate) fn exec(path: &Path) -> io::Error {
+    raw::exec(path)
+}
+
+/// Stop the machine.
+pub(crate) fn halt() -> ! {
+    raw::halt()
+}

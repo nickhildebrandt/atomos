@@ -166,3 +166,28 @@ a decoder for the legacy pre-1.0 frame format; nothing here asks for either.
 
 **C:** libzstd, compiled from the bundled sources and linked. Nothing is
 invoked, which is the half of §3 that did not change.
+
+## `libc`
+
+**What it does:** the declarations for the C library, so that a Rust program
+can make the calls the standard library does not expose.
+
+**Why this one:** `atomos-init` is PID 1 and its whole job is six calls the
+standard library has no interface for — `mount(2)`, `finit_module(2)`, two loop
+ioctls, `chroot(2)` and `execv(3)`. There is no alternative binding with any
+standing; `libc` is what every crate that needs a syscall uses, and it is
+maintained by the language's own project.
+
+**Alternative considered:** writing the syscalls by hand with inline assembly,
+which would remove the dependency and add a per-architecture assembly block
+that nobody can test on the architectures they do not have. `rustix`, which is
+a nicer interface over the same ground, was the other candidate; it would be a
+larger dependency for a crate §5 says must stay small and independently
+auditable, and it does not cover `finit_module` or the loop ioctls, so the
+`unsafe` module would exist either way.
+
+**Where it lives:** `atomos-init` only. §5 keeps that crate small, and this is
+the one thing it cannot do without.
+
+**C:** the platform's C library, which the binary is linked against in any
+case. Nothing is invoked.

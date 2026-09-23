@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The decisions, separated from the syscalls that act on them.
+//!
+//! Everything here is a pure function of the kernel command line and a number
+//! read from the kernel. That is not tidiness: it is the only part of PID 1
+//! that can be tested without booting a machine, so it is worth having all of
+//! it in one place and none of the rest mixed into it.
+
+/// How large the writable layer may grow.
+///
+/// The root filesystem is a read-only squashfs held in RAM with a tmpfs over
+/// it, so this is a cap on the tmpfs — not an allocation. Nothing is reserved;
+/// the number is what the overlay may reach before writes start failing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UpperSize {
+    /// A share of the machine's memory. What almost every system wants,
+    /// because the right number depends on the machine and not on the image.
+    Percent(u8),
+    /// An exact number of bytes, for a machine where the share is wrong.
+    Bytes(u64),
+}
+
+impl UpperSize {
+    /// The option string `mount` wants for the tmpfs.
+    ///
+    /// A percentage is passed through as a percentage rather than resolved to
+    /// bytes here: tmpfs understands it, and letting the kernel do the
+    /// arithmetic means the cap follows the memory the kernel actually has
+    /// rather than the number we happened to read.
+    #[must_use]
+    pub(crate) fn mount_option(self) -> String {
+        match self {
+            Self::Percent(share) => format!("size={share}%"),
+            Self::Bytes(bytes) => format!("size={bytes}"),
+        }
+    }
+}
+
+/// What the command line asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Options {
+    /// The cap on the writable layer.
+    pub upper_size: UpperSize,
+    /// Whether the rescue shell is reachable.
+    ///
+    /// Off unless asked for, by name, on the command line. A root shell that
+    /// appears by itself on a physical console is a back door and not a
+    /// convenience (master prompt section 17).
+    pub rescue: bool,
+}
+
+/// The share of memory the writable layer may reach when nothing says
+/// otherwise.
+pub(crate) const DEFAULT_UPPER_SHARE: u8 = 80;
+
+/// The parameter that sets the cap.
+const UPPER_SIZE: &str = "atomos.upper_size";
+
+/// The parameter that opens the rescue shell.
+const RESCUE: &str = "atomos.rescue";
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            upper_size: UpperSize::Percent(DEFAULT_UPPER_SHARE),
+            rescue: false,
+        }
+    }
+}
+
+/// Read the options out of a kernel command line.
+///
+/// Unknown parameters are ignored, because the command line is not ours: the
+/// kernel's own parameters are on it, and so is anything the operator added.
+///
+/// # Errors
+///
+/// A message naming the parameter and what it should have looked like, for a
+/// value that is there and wrong. Silently falling back to the default would
+/// mean a machine that boots with a setting nobody chose.
+pub(crate) fn parse(cmdline: &str) -> Result<Options, String> {
+    let mut options = Options::default();
+    for token in cmdline.split_ascii_whitespace() {
+        match token.split_once('=') {
+            Some((UPPER_SIZE, value)) => options.upper_size = parse_size(value)?,
+            None if token == RESCUE => options.rescue = true,
+            _ => {}
+        }
+    }
+    Ok(options)
+}
+
+/// `80%`, or a byte count with an optional `K`, `M` or `G`.
+fn parse_size(value: &str) -> Result<UpperSize, String> {
+    let refuse = |why: &str| {
+        Err(format!(
+            "{UPPER_SIZE}={value}: {why}. Write a share of memory such as 80%, or a size such \
+             as 4G, 512M, 1024K or a plain number of bytes"
+        ))
+    };
+
+    if let Some(digits) = value.strip_suffix('%') {
+        let Ok(share) = digits.parse::<u8>() else {
+            return refuse("not a whole percentage between 1 and 100");
+        };
+        if !(1..=100).contains(&share) {
+            return refuse("a share outside 1 to 100");
+        }
+        return Ok(UpperSize::Percent(share));
+    }
+
+    let (digits, scale) = match value.as_bytes().last() {
+        Some(b'K' | b'k') => (&value[..value.len() - 1], 1024),
+        Some(b'M' | b'm') => (&value[..value.len() - 1], 1024 * 1024),
+        Some(b'G' | b'g') => (&value[..value.len() - 1], 1024 * 1024 * 1024),
+        _ => (value, 1),
+    };
+    let Ok(count) = digits.parse::<u64>() else {
+        return refuse("not a number");
+    };
+    let Some(bytes) = count.checked_mul(scale) else {
+        return refuse("a size larger than any machine has memory");
+    };
+    if bytes == 0 {
+        return refuse("a size of zero, which is a system that cannot write anything");
+    }
+    Ok(UpperSize::Bytes(bytes))
+}
+
+/// The kernel modules to load, in the order they are loaded.
+///
+/// `loop` first, because the squashfs is a file and needs a block device in
+/// front of it. Then `squashfs`, then `overlay`. A module already built into
+/// the kernel is not an error: the file is simply absent, and the driver is
+/// there anyway.
+pub(crate) const MODULES: &[&str] = &["loop", "squashfs", "overlay"];
+
+/// Where the initramfs keeps them.
+pub(crate) const MODULE_DIRECTORY: &str = "/modules";
+
+/// The root filesystem, inside the initramfs.
+pub(crate) const IMAGE: &str = "/rootfs.squashfs";
+
+/// The candidates for the real init, in the order they are tried.
+///
+/// A list rather than one path because the name differs between distributions
+/// and the image is not always ours to shape.
+pub(crate) const INIT_CANDIDATES: &[&str] = &[
+    "/sbin/init",
+    "/lib/systemd/systemd",
+    "/usr/lib/systemd/systemd",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::{DEFAULT_UPPER_SHARE, Options, UpperSize, parse};
+
+    #[test]
+    fn a_command_line_with_nothing_of_ours_on_it_gives_the_defaults() {
+        // The usual case: the kernel's parameters and the operator's, and
+        // nothing addressed to us.
+        let options = parse("ro quiet console=ttyS0 root=UUID=1234").unwrap();
+        assert_eq!(
+            options,
+            Options {
+                upper_size: UpperSize::Percent(DEFAULT_UPPER_SHARE),
+                rescue: false,
+            }
+        );
+    }
+
+    #[test]
+    fn a_share_and_a_size_are_both_understood() {
+        for (written, expected) in [
+            ("80%", UpperSize::Percent(80)),
+            ("1%", UpperSize::Percent(1)),
+            ("100%", UpperSize::Percent(100)),
+            ("4G", UpperSize::Bytes(4 * 1024 * 1024 * 1024)),
+            ("512M", UpperSize::Bytes(512 * 1024 * 1024)),
+            ("1024K", UpperSize::Bytes(1024 * 1024)),
+            ("65536", UpperSize::Bytes(65536)),
+            ("2g", UpperSize::Bytes(2 * 1024 * 1024 * 1024)),
+        ] {
+            let options = parse(&format!("quiet atomos.upper_size={written} ro")).unwrap();
+            assert_eq!(options.upper_size, expected, "for {written}");
+        }
+    }
+
+    #[test]
+    fn a_value_that_is_there_and_wrong_is_refused_rather_than_defaulted() {
+        // Falling back would give a machine that boots with a setting nobody
+        // chose, and the only sign would be a line in a log.
+        for (written, expected) in [
+            ("0%", "outside 1 to 100"),
+            ("101%", "outside 1 to 100"),
+            ("half%", "whole percentage"),
+            ("lots", "not a number"),
+            ("0", "size of zero"),
+            ("99999999999999999999G", "not a number"),
+            ("18014398509481984G", "larger than any machine"),
+        ] {
+            let error = parse(&format!("atomos.upper_size={written}"))
+                .expect_err("a value that cannot mean anything");
+            assert!(
+                error.contains(expected),
+                "for {written} expected {expected:?}, got: {error}"
+            );
+            assert!(
+                error.contains("such as 80%"),
+                "the message must show what a good value looks like: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_rescue_shell_is_off_unless_it_is_asked_for_by_name() {
+        assert!(!parse("quiet ro").unwrap().rescue);
+        assert!(parse("quiet atomos.rescue ro").unwrap().rescue);
+        assert!(
+            !parse("quiet atomos.rescue=0").unwrap().rescue,
+            "a bare name is the switch; anything else is a parameter we do not have"
+        );
+    }
+
+    #[test]
+    fn a_later_value_wins_over_an_earlier_one() {
+        // Which is how the kernel treats its own parameters, and how anyone
+        // appending to a command line expects it to work.
+        let options = parse("atomos.upper_size=50% atomos.upper_size=2G").unwrap();
+        assert_eq!(options.upper_size, UpperSize::Bytes(2 * 1024 * 1024 * 1024));
+    }
+
+    #[test]
+    fn a_share_is_handed_to_tmpfs_as_a_share() {
+        // Resolving it here would cap the overlay against the number we read
+        // rather than the memory the kernel has, and those differ.
+        assert_eq!(UpperSize::Percent(80).mount_option(), "size=80%");
+        assert_eq!(UpperSize::Bytes(4096).mount_option(), "size=4096");
+    }
+}

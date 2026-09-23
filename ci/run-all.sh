@@ -710,6 +710,14 @@ check_no_external_commands() {
     # Tests are exempt: a test runs on our machines and may invoke a reference
     # implementation as an oracle. A build runs on the operator's and may not.
     local pattern='process::Command|process::Child|Command::new|\bexecvp?e?\b|posix_spawn'
+    # The handover is not an invocation. §3 forbids a build depending on another
+    # program being installed; `atomos-init` is PID 1 on the target and its last
+    # act is to *become* the real init -- no child, no PATH lookup, and nothing
+    # to be installed that the image did not put there. The master prompt names
+    # `exec` among the five calls it is allowed. So the syscall module keeps the
+    # bans that are about starting a program and loses the one that is about
+    # replacing this one.
+    local handover_pattern='process::Command|process::Child|Command::new|posix_spawn'
 
     local build_paths=0
     while IFS= read -r file; do
@@ -718,6 +726,8 @@ check_no_external_commands() {
             */tests/*|*/benches/*) continue ;;
         esac
         build_paths=$((build_paths + 1))
+        local applies="$pattern"
+        is_unsafe_allowlisted "$relpath" && applies="$handover_pattern"
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
             # Inside a #[cfg(test)] module the same exemption applies; the
@@ -728,7 +738,7 @@ check_no_external_commands() {
             fail "$relpath:$line invokes an external command (§3)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
             action "do it in the binary; a build must not depend on another program being installed"
-        done < <(sed 's#//.*##' "$file" | grep -nE "$pattern" || true)
+        done < <(sed 's#//.*##' "$file" | grep -nE "$applies" || true)
     done < <(rust_sources)
     note "$build_paths build-path source(s) invoke no external command"
 }
@@ -807,8 +817,17 @@ stage_unsafe() {
                 fail "$relpath:$line uses unsafe outside the allowlisted syscall module (§3, §15)"
                 continue
             fi
-            local prev=$((line - 1))
-            local above; above="$([ "$prev" -ge 1 ] && sed -n "${prev}p" "$file")"
+            # Walk up through the comment block directly above, not just the
+            # one line. A justification worth reading is often three lines
+            # long, and requiring it on the line immediately before would be a
+            # rule that pushes towards the terse ones.
+            local above="" cursor=$((line - 1))
+            while [ "$cursor" -ge 1 ]; do
+                local text; text="$(sed -n "${cursor}p" "$file")"
+                grep -qE '^[[:space:]]*//' <<<"$text" || break
+                above="$text$above"
+                cursor=$((cursor - 1))
+            done
             grep -qE '//[[:space:]]*SAFETY:' <<<"$above" && continue
             fail "$relpath:$line unsafe without a preceding // SAFETY: comment (§3)"
             action "state the precondition, why it holds, and what happens if it is violated"
@@ -833,7 +852,7 @@ stage_unsafe() {
     if [ "$unsafe_uses" -eq 0 ]; then
         note "no unsafe anywhere; every crate root forbids or denies it"
     else
-        note "$unsafe_uses unsafe use(s), all in the allowlisted syscall module with a SAFETY comment"
+        note "$unsafe_uses unsafe use(s), each in the allowlisted syscall module under a SAFETY comment"
     fi
 }
 
@@ -1451,6 +1470,13 @@ stage_qemu() {
     done
     if ! ls /lib/modules/*/kernel >/dev/null 2>&1; then
         skip "qemu acceptance tests: no kernel under /lib/modules has its modules"
+        return
+    fi
+    # atomos-init ships static against musl (§5), and its acceptance test
+    # builds it the way it ships rather than the way this machine builds by
+    # default -- a glibc binary would need a loader the initramfs does not have.
+    if ! rustup target list --installed 2>/dev/null | grep -qx 'x86_64-unknown-linux-musl'; then
+        skip "qemu acceptance tests: the musl target is not installed (rustup target add x86_64-unknown-linux-musl)"
         return
     fi
 
