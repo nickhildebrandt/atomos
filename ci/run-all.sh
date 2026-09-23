@@ -740,6 +740,11 @@ stage_unsafe() {
         fail "the unsafe lint is lifted but no unsafe code uses it (§3)"
         action "remove the allow; an exception that is not exercised is one nobody notices being used later"
     fi
+    if [ "$unsafe_uses" -eq 0 ]; then
+        note "no unsafe anywhere; every crate root forbids or denies it"
+    else
+        note "$unsafe_uses unsafe use(s), all in the allowlisted syscall module with a SAFETY comment"
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -759,17 +764,30 @@ stage_lint() {
 
 check_dependency_docs() {
     # §4: every direct dependency has a paragraph in docs/decisions/.
+    #
+    # Development dependencies count. `indoc` has had an entry since the first
+    # one was written, and a test dependency is a choice in exactly the same
+    # way -- it is simply a choice about a different environment, which is what
+    # its entry has to say.
+    #
+    # fuzz/ is included although it is not a workspace member: it is ours, and
+    # §4 is about what we decided to depend on, not about what gets linked.
+    local documented=0
     while IFS= read -r manifest; do
         local crate; crate="$(grep -m1 -E '^[[:space:]]*name[[:space:]]*=' "$manifest" | sed -E 's/.*"(.*)".*/\1/')"
         while IFS= read -r dep; do
             [ -z "$dep" ] && continue
             case "$dep" in atomos-*) continue ;; esac
-            grep -rqE "(^|[^a-z0-9_-])${dep}([^a-z0-9_-]|$)" "$REPO_ROOT/docs/decisions" 2>/dev/null && continue
+            if grep -rqE "(^|[^a-z0-9_-])${dep}([^a-z0-9_-]|$)" "$REPO_ROOT/docs/decisions" 2>/dev/null; then
+                documented=$((documented + 1))
+                continue
+            fi
             fail "$crate depends on \"$dep\" with no entry in docs/decisions/ (§4)"
             action "write what it does, why this one, and what the alternative was"
-        done < <(awk '/^\[/ { in_deps = ($0 ~ /^\[(build-)?dependencies\]/); next }
+        done < <(awk '/^\[/ { in_deps = ($0 ~ /^\[(build-|dev-)?dependencies\]/); next }
                       in_deps && /^[[:space:]]*[a-zA-Z]/ { print $1 }' "$manifest" | sort -u)
-    done < <(crate_manifests)
+    done < <(crate_manifests; [ -f "$REPO_ROOT/fuzz/Cargo.toml" ] && printf '%s\n' "$REPO_ROOT/fuzz/Cargo.toml")
+    note "$documented direct dependency declaration(s), each with a decision entry"
 }
 
 stage_deps() {
@@ -780,6 +798,16 @@ stage_deps() {
     # forbids. --with-metadata resolves crates whose package name differs from
     # the name they are imported under, which is this tool's one sharp edge.
     cargo_step "cargo machete" cargo-machete cargo machete --with-metadata || true
+
+    # fuzz/ resolves its own dependency graph, so the workspace run does not
+    # see it. Nothing there is linked into an image, which is what §11's
+    # copyleft reasoning is about -- but "we never looked" is a worse answer
+    # than a check that costs a tenth of a second.
+    if [ -f "$REPO_ROOT/fuzz/Cargo.toml" ]; then
+        cargo_step "cargo deny (fuzz)" cargo-deny \
+            cargo deny --manifest-path "$REPO_ROOT/fuzz/Cargo.toml" --config "$REPO_ROOT/deny.toml" \
+            check licenses advisories || true
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -1021,6 +1049,7 @@ stage_coverage() {
         return
     fi
 
+    local covered=0
     for path in "${core_paths[@]}"; do
         [ -f "$REPO_ROOT/$path" ] || continue
         local uncovered
@@ -1049,13 +1078,14 @@ PYEOF
                 # test still appears, with every line at zero, so this is not
                 # the case that hides an untested file.
                 note "$path has no executable lines" ;;
-            "") ;;
+            "") covered=$((covered + 1)) ;;
             *)
                 fail "$path has uncovered lines: $uncovered (§7 requires the core at 100 %)"
                 action "cover them, or move the code out of the core -- not the threshold" ;;
         esac
     done
     rm -f "$lcov"
+    note "$covered of ${#core_paths[@]} core path(s) fully covered; $((${#core_paths[@]} - present)) do not exist yet"
 }
 
 # ---------------------------------------------------------------------------

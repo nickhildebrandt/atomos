@@ -99,3 +99,49 @@ ecosystem's settled answer.
 **Alternative considered:** `eyre`. Equivalent in practice, less widely used.
 
 **C:** none.
+
+## `proptest`
+
+**What it does:** generates inputs from a declared strategy, runs a property
+against each, and shrinks any counterexample to the smallest input that still
+fails.
+
+**Why this one:** §7 names it directly, alongside `afl.rs`, and the two do
+different jobs. Proptest runs inside every `cargo test` in under half a second
+and reports a failure as a readable input rather than as a file of bytes; AFL
+goes deep with coverage feedback and takes as long as you give it. The
+shrinking is the part that cannot be had otherwise — a counterexample nobody
+can read is a bug report nobody acts on.
+
+**Alternative considered:** `quickcheck`. Older, no shrinking worth the name,
+and `Arbitrary` derived from types rather than strategies written per property
+— which is the wrong way round when the interesting inputs are *nearly* valid
+files rather than arbitrary ones.
+
+**Default features are off.** The `fork` and `timeout` features spawn processes
+to contain a panicking case; nothing here panics on purpose, and §3 has
+opinions about spawning.
+
+**C:** none.
+
+## `afl`
+
+**What it does:** the runtime half of AFL++ for Rust — the loop that feeds
+instrumented bytes to a target. The instrumentation itself comes from
+`cargo-afl`, a developer tool rather than a dependency.
+
+**Why this one:** §7 chose it over `cargo-fuzz`, because libFuzzer needs Rust's
+sanitizer flags, which have never been stabilised, and §2 is not bent for one
+tool.
+
+**Where it lives:** `fuzz/`, a cargo project of its own outside the workspace.
+It is never linked into anything the workspace builds, which is the whole
+reason for keeping it out: AFL++ pulls a C toolchain into the *test*
+environment, and §3's ban is about the build.
+
+**Alternative considered:** `honggfuzz`. Comparable, less used with Rust, and
+it would be a second thing to install for no gain over the tool §7 already
+names.
+
+**C:** AFL++ itself, built by `cargo-afl` at install time. Test environment
+only; nothing it produces reaches an image.
