@@ -754,7 +754,7 @@ every declared identity.
 | --- | --- |
 | **Date** | 2026-09-22 |
 | **Area** | `atomos-vault`; master prompt section 20; D-35; [decision 0001](decisions/0001-argon2-parameters.md) |
-| **Status** | **open — blocks the vault** |
+| **Status** | **answered** (2026-09-23) |
 
 **Question:** The follow-up says the vault "is unlocked at start by entering a
 device password — there is no other way". Section 20 and D-35 say the secret is
@@ -789,6 +789,29 @@ anyway, since unattended boot is the weaker setting.
 **Interim approach:** no vault code is written. The contradiction is recorded
 in [the sweep](planning/contradictions-2026-09-22.md) as C-2.
 
+### Answer
+
+**Neither side wins: it is chosen per image, by whoever builds it.**
+
+The TPM variant is the one where a machine boots through unattended — for the
+till and the central server, where nobody is at the console after a power cut.
+The password variant is deliberately the one where somebody has to unlock it at
+start.
+
+Sealing is to the **boot PCRs** — firmware, bootloader, kernel. The vault opens
+only when exactly this image booted: the disk moved to another machine, or the
+image altered, and the TPM hands out nothing.
+
+That every upgrade must re-seal is not a price. It coincides with the wrapping
+principle: an upgrade rewrites only the envelope around the runtime vault's
+master key anyway.
+
+**If the TPM variant is chosen and the target has no usable TPM 2.0, the check
+step refuses the build.** No silent fall back to a password — that is exactly
+the behaviour §6a forbids.
+
+Section 20 and D-35 are rewritten to "selectable", not to "TPM".
+
 ---
 
 ## Q-015 — Which crate holds the runtime socket interface?
@@ -797,7 +820,7 @@ in [the sweep](planning/contradictions-2026-09-22.md) as C-2.
 | --- | --- |
 | **Date** | 2026-09-22 |
 | **Area** | §5; the socket interface |
-| **Status** | **open — blocks the socket interface** |
+| **Status** | **answered** (2026-09-23) |
 
 **Question:** §5 fixes twelve crates by name, three of which run on the target
 system. The runtime socket interface is a fourth thing running there. Where
@@ -824,6 +847,17 @@ would think to audit for it.
 
 **Interim approach:** no socket code is written.
 
+### Answer
+
+**A thirteenth crate.** §5 goes from twelve to thirteen.
+
+The reasoning holds: the socket writes network and WireGuard configuration, of
+which only a part is vault work, and inside `atomos-vault` nobody would go
+looking for it.
+
+It is a **binary crate**, not a library — a self-contained sub-project that
+nonetheless belongs fully to atomos, in the same way the init crate does.
+
 ---
 
 ## Q-016 — Where does a network-booted machine keep its runtime vault?
@@ -832,7 +866,7 @@ would think to audit for it.
 | --- | --- |
 | **Date** | 2026-09-22 |
 | **Area** | `atomos-vault`; the `storage` and `target` blocks |
-| **Status** | **open — blocks network boot with any runtime secret** |
+| **Status** | **answered** (2026-09-23) |
 
 **Question:** The runtime vault lives on its own partition or subvolume,
 outside the image. A network-booted machine has no disk, and the check step
@@ -869,3 +903,21 @@ patched. The check step should say so — a `wireguard` block together with
 
 **Interim approach:** no vault code is written. The `target`/`storage` check
 stands as it is.
+
+### Answer
+
+**The build-time vault travels; the runtime vault does not.** The
+recommendation was right but a level too high.
+
+The vault is part of the image, encrypted. So it travels over PXE like the rest
+of the image, and that is unobjectionable: PXE sees ciphertext. It is unlocked
+**on the device**, by password or TPM, exactly as on the disk variant. A
+network-booted machine is therefore not secretless.
+
+What falls away is only the **runtime vault**, because the partition does not
+exist. It is **not supported under network boot** — a deliberately absent
+feature, reported loudly, not a hole to be patched.
+
+Explicitly rejected: putting the vault *unlocked* into the network-boot image.
+It would then be in clear on the wire, and every machine in the fleet would
+share the same secrets.

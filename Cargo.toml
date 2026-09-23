@@ -17,6 +17,7 @@ members = [
     "crates/atomos-init",
     "crates/atomos-testd",
     "crates/atomos-vault",
+    "crates/atomos-agent",
 ]
 
 [workspace.package]

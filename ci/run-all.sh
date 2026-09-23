@@ -299,6 +299,7 @@ check_dependency_direction() {
         "atomos-init:"
         "atomos-testd:"
         "atomos-vault:"
+        "atomos-agent:"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0

@@ -1,0 +1,13 @@
+[package]
+name = "atomos-agent"
+description = "The runtime Unix socket: networks, WireGuard profiles, access"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

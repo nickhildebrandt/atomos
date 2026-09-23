@@ -384,8 +384,12 @@ does, why this one, what the alternative was. `cargo-udeps` removes unused ones,
 
 ## §5 Workspace and dependency direction
 
-All twelve crates come into being on day one, even if they are empty at first.
-Cutting a grown monolith apart afterwards does not work.
+All thirteen crates come into being on day one, even if they are empty at
+first. Cutting a grown monolith apart afterwards does not work.
+
+*(Twelve originally. The thirteenth, `atomos-agent`, was added deliberately
+when the runtime socket turned out to be a genuinely new responsibility rather
+than something to hide in the vault — `Q-015`.)*
 
 | Crate | Responsibility |
 | --- | --- |
@@ -401,14 +405,15 @@ Cutting a grown monolith apart afterwards does not work.
 | `atomos-init` | PID 1 in the image |
 | `atomos-testd` | Assertion daemon in the guest system |
 | `atomos-vault` | Secrets, keys, TPM |
+| `atomos-agent` | The runtime Unix socket: networks, WireGuard profiles, access |
 
 The direction of the dependencies is a rule CI enforces, not an intention:
 
 - `atomos-config` does not know `atomos-engine`.
 - `atomos-modulekit` knows not a single concrete module.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-testd` and `atomos-vault` depend on nothing from the
-  build side; they run on the target system.
+- `atomos-init`, `atomos-testd`, `atomos-vault` and `atomos-agent` depend on
+  nothing from the build side; they run on the target system.
 
 A pull request that violates this direction is rejected by the pipeline — not by
 a reviewer.
@@ -1454,8 +1459,28 @@ Three rules follow, and none of them is a preference:
 Separate from the root password and separate from the application administrator
 password. Three things, three secrets.
 
-On machines with a TPM the vault secret is sealed to the firmware, so that
-nothing has to be entered at startup.
+### Unlocking: chosen per image
+
+Two variants, and **whoever builds the image picks one**. Neither is the
+default in the sense of being slipped in.
+
+| | Unlocked by | For |
+| --- | --- | --- |
+| **Password** | somebody typing the device password at start | machines where a person is present, and where that is wanted |
+| **TPM** | the TPM, against the boot PCRs | machines that must come back on their own after a power cut — the till, the rack |
+
+The TPM seal is to the **boot PCRs**: firmware, bootloader, kernel. The vault
+opens only when *this* image booted on *this* machine. Move the disk elsewhere,
+or alter the image, and the TPM hands out nothing.
+
+Re-sealing on every upgrade is not a cost added by this: an upgrade already
+rewrites the envelope around the runtime vault's master key, and the re-seal
+falls out with it.
+
+**If the TPM variant is chosen and the machine has no usable TPM 2.0, the build
+is refused.** There is no fall back to a password — a silent downgrade from
+"opens only for this image" to "opens for whoever knows the password" is
+exactly what §6a exists to prevent.
 
 ### Cryptographic parameters
 
@@ -1954,7 +1979,7 @@ section is given alongside.
 | D-32a | ACME challenge | **Reversed 2026-09-22.** The DNS challenge is dropped entirely; HTTP, or TLS-ALPN-01 where 443 is already open. Caddy does the certificate management (section 13) |
 | D-33 | Secure Boot | First release. Shim with a Microsoft signature; `atomos install` sets the entries for the concrete machine |
 | D-34 | dm-verity | First release |
-| D-35 | TPM | **Contested.** The follow-up says the vault is unlocked by a device password and there is no other way, which would remove unattended boot — `Q-014` |
+| D-35 | TPM | **Selectable per image** (`Q-014`). Password or TPM, chosen by whoever builds; the TPM seal is to the boot PCRs, and a TPM build on a machine without one is refused rather than downgraded |
 | D-36 | Vault keys in memory | Raise the Argon2 parameters, use `zeroize` and `secrecy` (section 20) |
 | D-37 | /dev/net/tun 0666 | A group-based solution instead of a world-based one |
 | D-38 | DynDNS password | Through the vault, never in plain text in the YAML |

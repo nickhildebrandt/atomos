@@ -169,9 +169,14 @@ corresponding entry under `docs/decisions/`.
 
 ## §5 Workspace and dependency direction
 
-All twelve crates are created on day one, even while empty. Cutting a grown
+All thirteen crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
+
+The list grew from twelve to thirteen once, deliberately and with a reason
+written down (`Q-015`). That is the bar: a crate is added because a
+responsibility is genuinely new, not because something was convenient to put
+somewhere.
 
 | Crate | Responsibility |
 | --- | --- |
@@ -187,6 +192,7 @@ depends on everything.
 | `atomos-init` | PID 1 inside the image |
 | `atomos-testd` | Assertion daemon inside the guest |
 | `atomos-vault` | Secrets, keys, TPM |
+| `atomos-agent` | The runtime Unix socket: networks, WireGuard profiles, access |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -196,9 +202,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   the SDK and its consumers are one unit and third-party modules become
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-testd` and `atomos-vault` depend on nothing from the
-  build side. They run on the target system and must stay small and
-  independently auditable.
+- `atomos-init`, `atomos-testd`, `atomos-vault` and `atomos-agent` depend on
+  nothing from the build side. They run on the target system and must stay
+  small and independently auditable.
 
 A pull request that violates the direction is rejected by the pipeline, not by a
 reviewer.
