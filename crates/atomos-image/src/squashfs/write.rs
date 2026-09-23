@@ -47,8 +47,12 @@ use super::tables::{self, Attribute, Fragment, Ids, UNCOMPRESSED, Xattrs};
 /// The size of a data block. Fixed, not chosen: one block size is the whole
 /// reason this writer is small enough to own ([decision 0005]).
 ///
-/// 128 KiB is what `mksquashfs` uses by default and what the differential test
-/// compares against.
+/// 128 KiB is `mksquashfs`'s own default. It is *not* the 256 KiB that
+/// [measurement 0001] ran at, so that measurement's numbers are not a baseline
+/// this can be compared against directly — which one we should ship is a
+/// question with an answer nobody has measured yet (Q-024).
+///
+/// [measurement 0001]: ../../../../docs/measurements/0001-squashfs-backhand-vs-mksquashfs.md
 ///
 /// [decision 0005]: ../../../../docs/decisions/0005-own-squashfs-writer.md
 pub const BLOCK_SIZE: u32 = 128 * 1024;

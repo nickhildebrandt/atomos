@@ -22,7 +22,7 @@ Five things, and each needs the one before it to be finished:
 
 | | What it holds |
 | --- | --- |
-| Data area | File contents, in 128 KiB blocks, each compressed on its own |
+| Data area | File contents, in 128 KiB blocks, each compressed on its own ([Q-024](../QUESTIONS.md)) |
 | Fragments | The tails of files, several packed into one block |
 | Inode table | One record per distinct thing, in a metadata stream |
 | Directory table | The names, in a metadata stream |
@@ -107,7 +107,7 @@ the subset is refused with a message rather than half-supported.
 | A path with `.`, `..` or an empty component | An image has no working directory for a relative name |
 | The same path twice | The second would silently win |
 | A hard link to something absent, to a directory, to a symlink, or to another link | A hard link is a second name for a file, and none of those is one |
-| An attribute prefixed anything but `user.`, `trusted.` or `security.` | The format stores the prefix as a number and has one for three. Dropping the attribute silently would be worse than refusing the tree |
+| An attribute prefixed anything but `user.`, `trusted.` or `security.` | The format stores the prefix as a number and has one for three. Dropping the attribute silently would be worse than refusing the tree — and a real Debian tree has one, so see [Q-023](../QUESTIONS.md) |
 | More than 65536 distinct owners | Every inode stores the id as a 16-bit index; the 65537th has nowhere to be recorded |
 
 ## How it is proven

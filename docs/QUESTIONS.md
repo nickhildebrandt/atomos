@@ -261,3 +261,110 @@ rule or the exception is still open.
 **Interim approach:** tests go wherever they can reach what they need to
 reach, and the question is revisited once there is more than one file with an
 answer.
+
+---
+
+## Q-023 — A real Debian tree carries an attribute squashfs cannot store
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-23 |
+| **Area** | `atomos-image::squashfs`; decision 0005 |
+| **Status** | open — this one blocks packing a real root filesystem |
+
+**Question:** POSIX ACLs are stored as `system.posix_acl_access`. squashfs
+records an attribute's prefix as a *number* and has numbers for exactly three:
+`user.`, `trusted.` and `security.`. There is no way to put an ACL in the
+image. What should the build do about the one Debian ships?
+
+**Context:** This is not hypothetical. [Measurement 0001] counted the extended
+attributes in a real Debian root filesystem built by our own pipeline: two, and
+both are POSIX ACLs on `/var/log/journal`. systemd puts them there so that
+members of `systemd-journal` can read the journal.
+
+The two available behaviours are both bad in different ways:
+
+- **`mksquashfs` warns and drops it.** The image builds, the ACL is gone, and
+  the only trace is a line in the output nobody read. §6a forbids that shape.
+- **We refuse the tree.** Which is what decision 0005 says to do with anything
+  outside the subset, and what the writer does today — so a real Debian
+  filesystem cannot currently be packed at all.
+
+**What I think the answer is, written down to be argued with:** the stripping
+is a decision, so it should be made where decisions are visible — in the
+configuration, or by whichever module owns `/var/log/journal`, and not by the
+packer. The packer keeps refusing, because a packer that drops things is a
+packer you cannot trust with the things it kept.
+
+But that leaves the question of what happens to journal access on the running
+system, and that is a question about the target system rather than about the
+image format.
+
+**Why I have not decided:** the answer changes what a real build does, and
+getting it wrong means either an image that silently loses access control or a
+build that cannot run at all.
+
+[Measurement 0001]: measurements/0001-squashfs-backhand-vs-mksquashfs.md
+
+---
+
+## Q-024 — Which block size the image ships with
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-23 |
+| **Area** | `atomos-image::squashfs` |
+| **Status** | open — a measurement, not a preference |
+
+**Question:** 128 KiB or 256 KiB?
+
+**Context:** The writer uses 128 KiB, which is `mksquashfs`'s own default.
+[Measurement 0001] ran at **256 KiB**, so its numbers — 7.0 s and 1.07 GiB of
+peak memory — are not a baseline the current writer can be compared against
+directly.
+
+The trade is real and goes both ways. A larger block compresses better, because
+the compressor sees more context, and it means fewer blocks and a shorter block
+list in every large file's inode. It also means that reading one byte costs
+decompressing a quarter of a megabyte, and the root filesystem here is read
+block by block for the life of the system, out of a tmpfs overlay that is
+already holding the decompressed pages.
+
+**What it needs:** both, measured on the same tree, for image size and for the
+cost of a cold read. Not a preference.
+
+---
+
+## Q-025 — The speed gate decision 0005 sets has not been run
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-23 |
+| **Area** | `atomos-image::squashfs`; decision 0005, requirement 5 |
+| **Status** | open — the writer is correct and unmeasured |
+
+**Question:** Is our writer at least as fast as `mksquashfs` on our input, and
+what does it cost in memory?
+
+**Context:** Decision 0005 states it as a requirement with a number attached:
+*"At least as fast as `mksquashfs` on our input, measured, with the numbers in
+`docs/measurements/`. The 7.0 s and 1.07 GiB of peak memory from measurement
+0001 are the baseline to beat."*
+
+Nothing about that has been done. The writer is proven correct — by round trip
+against a reader written from the format description, and across an
+implementation boundary against `unsquashfs` — and entirely unmeasured.
+
+**What it needs, and why it is not a five-minute job:**
+
+- A real Debian root filesystem, built by our own pipeline. The one measurement
+  0001 used came from a v1 build with the layer cache on btrfs, because the tar
+  form is lossy. v2 cannot produce one yet: there is no engine, no OCI pull and
+  no module.
+- The same block size on both sides, which is Q-024 above.
+- A way to hand the writer a tree of that size. Contents arrive as slices,
+  which is what a memory map gives you — but nothing here maps files yet, and
+  reading six hundred megabytes into memory would measure the reading.
+
+**Until then:** the writer is not to be treated as meeting decision 0005. It
+meets four of its five requirements and the fifth is unattempted.
