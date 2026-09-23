@@ -1,51 +1,292 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Who may reach whom, as a relation between two named networks.
+//! Who may reach whom.
 //!
-//! The user writes relations, never chains. Everything not written is denied,
-//! and that is not a default that can be changed — there is no field for it,
+//! **Everything not written is denied.** There is no field to change that,
 //! because a firewall whose default is open is a firewall nobody can reason
 //! about.
 //!
-//! This block governs **routing between networks**. Making a service on this
-//! host reachable is a different thing and has exactly one expression:
-//! `reachable_from` on the service. Two ways to open a port is one way too
-//! many.
+//! ## One layer, on purpose
+//!
+//! The specification describes two: a network-to-network matrix as the upper
+//! bound, with ACLs and security groups narrowing within it and never
+//! widening. That property is what matters, and it is achieved more strongly
+//! by having **one** layer than by having two with a precedence rule.
+//!
+//! Here, every entry in `routes` is a *permission* and nothing anywhere can
+//! deny. So there is no precedence question to get wrong, nothing to reconcile
+//! while debugging, and "narrow only" holds by construction rather than by
+//! rule. An entry that names `only`, `ports` or `rate` permits less than one
+//! that does not; it cannot permit more.
+//!
+//! Groups exist, and are what `only` refers to. They name clients; they do not
+//! grant anything by themselves.
+//!
+//! ## What a route may carry
+//!
+//! TCP and UDP. Everything else is forbidden in principle, including ICMP from
+//! outside — there is no field for it.
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-/// One directed relation between two networks.
+use super::at;
+use super::networks::parse_octets;
+use crate::error::ConfigError;
+
+/// The whole firewall.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Firewall {
+    /// Named sets of clients, each inside one network.
+    #[serde(default)]
+    pub groups: Vec<Group>,
+
+    /// What is permitted. Everything else is denied.
+    #[serde(default)]
+    pub routes: Vec<Route>,
+}
+
+/// A named set of clients within one network.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Rule {
+pub struct Group {
+    /// How routes refer to this set.
+    pub name: Spanned<String>,
+
+    /// The network these clients are on. A group does not span networks.
+    pub network: Spanned<String>,
+
+    /// The clients.
+    pub clients: Vec<Client>,
+
+    /// A limit applied to **each client** in the group, independently of any
+    /// limit on the route.
+    #[serde(default)]
+    pub rate: Option<Spanned<String>>,
+}
+
+/// One client.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Client {
+    /// The address.
+    pub ip: Spanned<String>,
+
+    /// The hardware address, when it should also have to match.
+    ///
+    /// Only meaningful where the traffic has not been routed — that is, on the
+    /// network the client is on. The check step refuses a group with MAC
+    /// entries used from anywhere else, rather than letting it enforce
+    /// nothing.
+    #[serde(default)]
+    pub mac: Option<Spanned<String>>,
+}
+
+/// One permission.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Route {
     /// The source network.
     pub from: Spanned<String>,
 
     /// The destination network.
     pub to: Spanned<String>,
 
-    /// What may pass.
-    pub allow: Spanned<Allow>,
+    /// Restrict the permission to these groups. Absent means the whole source
+    /// network.
+    #[serde(default)]
+    pub only: Vec<Spanned<String>>,
+
+    /// Restrict the permission to these ports. Absent means any TCP or UDP
+    /// port.
+    #[serde(default)]
+    pub ports: Vec<Spanned<String>>,
+
+    /// A limit on this route as a whole.
+    #[serde(default)]
+    pub rate: Option<Spanned<String>>,
 }
 
-/// What a rule permits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Allow {
-    /// Traffic is routed from the source network to the destination.
-    ///
-    /// This is the router case and it is directional: a network we run, out to
-    /// a network we merely join. The reverse — letting a network we do not
-    /// control reach one we do — is not expressible, by design.
-    All,
-
-    /// Nothing passes. Writing it changes nothing, and says so out loud where
-    /// a reader would otherwise wonder whether the pair was forgotten.
-    None,
+/// A port specification: a protocol and a port number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Port {
+    /// `tcp` or `udp`. Nothing else exists here.
+    pub protocol: Protocol,
+    /// The port number.
+    pub number: u16,
 }
 
-// There is no level-one validation here on purpose. Both endpoints are names
-// and `allow` is an enum the parser already constrains, so everything that can
-// be wrong about a rule is a question about the file as a whole -- and that
-// lives in `crate::coherence`.
+/// The two protocols a route may carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    /// TCP.
+    Tcp,
+    /// UDP.
+    Udp,
+}
+
+/// `tcp/443`.
+#[must_use]
+pub fn parse_port(value: &str) -> Option<Port> {
+    let (protocol, number) = value.split_once('/')?;
+    let protocol = match protocol {
+        "tcp" => Protocol::Tcp,
+        "udp" => Protocol::Udp,
+        _ => return None,
+    };
+    let number: u16 = number.parse().ok()?;
+    (number != 0).then_some(Port { protocol, number })
+}
+
+/// `<count>/<second|minute|hour>`, as the count and the window in seconds.
+#[must_use]
+pub fn parse_rate(value: &str) -> Option<(u32, u32)> {
+    let (count, window) = value.split_once('/')?;
+    let count: u32 = count.parse().ok()?;
+    let seconds = match window {
+        "second" => 1,
+        "minute" => 60,
+        "hour" => 3600,
+        _ => return None,
+    };
+    (count > 0).then_some((count, seconds))
+}
+
+/// Six colon-separated hex octets, lowercase.
+#[must_use]
+pub fn parse_mac(value: &str) -> Option<[u8; 6]> {
+    let mut octets = [0u8; 6];
+    let mut parts = value.split(':');
+    for octet in &mut octets {
+        let part = parts.next()?;
+        if part.len() != 2 || part.chars().any(|c| c.is_ascii_uppercase()) {
+            return None;
+        }
+        *octet = u8::from_str_radix(part, 16).ok()?;
+    }
+    parts.next().is_none().then_some(octets)
+}
+
+/// Check every group and route on its own terms.
+///
+/// # Errors
+///
+/// Returns the first [`ConfigError::Invalid`] found.
+pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), ConfigError> {
+    for group in &firewall.groups {
+        validate_group_name(path, &group.name)?;
+        for client in &group.clients {
+            validate_ip(path, &client.ip)?;
+            if let Some(mac) = &client.mac {
+                validate_mac(path, mac)?;
+            }
+        }
+        if let Some(rate) = &group.rate {
+            validate_rate(path, rate, "firewall.groups.rate")?;
+        }
+    }
+    for route in &firewall.routes {
+        for port in &route.ports {
+            validate_port(path, port)?;
+        }
+        if let Some(rate) = &route.rate {
+            validate_rate(path, rate, "firewall.routes.rate")?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_group_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &name.value;
+    let ok = !value.is_empty()
+        && value.len() <= 32
+        && value.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        && value
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if ok {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(name),
+        field: "firewall.groups.name".to_owned(),
+        problem: "not a usable group name".to_owned(),
+        expected: "1 to 32 characters of a-z, 0-9 and underscore, starting with a letter"
+            .to_owned(),
+        found: format!("{value:?}"),
+        remedy: "the name is how a route refers to the group".to_owned(),
+    }
+    .at())
+}
+
+fn validate_ip(path: &str, ip: &Spanned<String>) -> Result<(), ConfigError> {
+    if parse_octets(&ip.value).is_some() {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(ip),
+        field: "firewall.groups.clients.ip".to_owned(),
+        problem: "not an IPv4 address".to_owned(),
+        expected: "four dotted octets, such as 192.168.10.50".to_owned(),
+        found: format!("{:?}", ip.value),
+        remedy: "a client is one address; a range belongs in the network's own definition"
+            .to_owned(),
+    }
+    .at())
+}
+
+fn validate_mac(path: &str, mac: &Spanned<String>) -> Result<(), ConfigError> {
+    if parse_mac(&mac.value).is_some() {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(mac),
+        field: "firewall.groups.clients.mac".to_owned(),
+        problem: "not a hardware address".to_owned(),
+        expected: "six lowercase hex octets separated by colons, such as aa:bb:cc:dd:ee:ff"
+            .to_owned(),
+        found: format!("{:?}", mac.value),
+        remedy: "one spelling, so that two entries for one device cannot look different".to_owned(),
+    }
+    .at())
+}
+
+fn validate_port(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
+    if parse_port(&port.value).is_some() {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(port),
+        field: "firewall.routes.ports".to_owned(),
+        problem: "not a port".to_owned(),
+        expected: "tcp/<port> or udp/<port>, such as tcp/443".to_owned(),
+        found: format!("{:?}", port.value),
+        remedy: "TCP and UDP are the only protocols a route carries; there is no field for \
+                 the others because they are not permitted"
+            .to_owned(),
+    }
+    .at())
+}
+
+fn validate_rate(path: &str, rate: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
+    if parse_rate(&rate.value).is_some() {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(rate),
+        field: field.to_owned(),
+        problem: "not a rate".to_owned(),
+        expected: "<count>/second, <count>/minute or <count>/hour, such as 100/minute".to_owned(),
+        found: format!("{:?}", rate.value),
+        remedy: "where several rates apply they count independently and the strictest bites \
+                 first; they are not added together"
+            .to_owned(),
+    }
+    .at())
+}

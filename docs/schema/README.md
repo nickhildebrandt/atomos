@@ -49,8 +49,9 @@ accident — which is how ports get left open.
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`) |
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` |
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` |
-| `networks` | list | `name`, `role` (`participant` or `provider`), `address` (`dhcp`, `pppoe`, or a CIDR) |
-| `firewall` | list | Directed pairs: `from`, `to`, `allow` (`all` or `none`) |
+| `domain` | string | The one name this instance answers to, inside and out |
+| `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan` |
+| `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `domains` | list | `name`, `challenge`, and the DynDNS fields |
 | `postgres` | map | `version`, `databases` |
 | `web_apps` | list | `name`, `framework`, `source`, `domain`, `reachable_from` |
@@ -263,21 +264,68 @@ A **numeric id** is passed through, because there is nothing in the
 configuration to check it against and inventing a check would mean inventing an
 answer.
 
-## The firewall routes; it does not open ports
+## Networks say what this machine is, not which socket
 
-`firewall` says which networks may reach which. Making a service on *this
-host* reachable is the other thing, and it has exactly one expression:
-`reachable_from` on the service. Two ways to open a port is one way too many.
+A network has one **role**, and the role decides everything else.
 
-`allow: all` has a direction. It goes from a network we provide out to one we
-merely join — the router case. The reverse is refused, because a network we
-provide is where our DNS, DHCP and NTP live, and section 12 says those can
-never be opened outward at all. The way to keep that true is to make the file
-unable to say it.
+| Role | Means | Then it may have |
+| --- | --- | --- |
+| `consumer` | somebody else runs this network and we are on it | `wlan` to join it, `public` if our address comes from here |
+| `provider` | we run it: we address it, serve DHCP, answer DNS | `subdomain`, `dhcp` |
 
-Everything not written is denied, and that is checked rather than asserted:
-three networks produce six ordered pairs, and every pair no rule mentions
-becomes a claim that traffic does not pass.
+Either may be a **VLAN**, and ideally is — then a switch plugs in and several
+networks share one physical interface without the file changing shape. Two
+networks on one VLAN id are refused: one id is one broadcast domain, and two
+names for it would mean a firewall between them that does not exist.
+
+There is **one domain** for the whole instance, the same inside and out.
+Networks take subdomains below it, written out rather than derived from the
+network name.
+
+Secrets never appear. A WLAN passphrase is a `vault:` reference, and that is
+enforced by the field's **type** rather than by a check — a check can be
+forgotten on the next secret-bearing field, a type cannot.
+
+## The firewall permits; nothing denies
+
+One list, and everything not in it is denied.
+
+```yaml
+firewall:
+  groups:
+    - name: printers
+      network: private
+      clients:
+        - ip: 192.168.10.50
+          mac: "aa:bb:cc:dd:ee:ff"
+      rate: 100/minute
+
+  routes:
+    - from: private
+      to: external
+      only: [printers]     # optional: whose traffic
+      ports: [tcp/443]     # optional: which ports
+      rate: 1000/second    # optional: how much
+```
+
+The specification asks for a network-to-network matrix as the upper bound, with
+ACLs and groups narrowing inside it and never widening. **That is achieved by
+having one layer rather than two.** Every entry is a permission and nothing
+anywhere denies, so there is no precedence to get wrong and nothing to
+reconcile while debugging. An entry naming `only`, `ports` or `rate` permits
+less than one that does not; it cannot permit more.
+
+Two consequences fall out rather than being ruled:
+
+- A group is usable only from the network it is on. That also settles hardware
+  addresses: a MAC is visible only on its own segment, and a group's traffic
+  has never been routed when the rule sees it.
+- Ports 53, 67, 68 and 123 cannot appear in any route. DNS, DHCP and NTP answer
+  on the network they serve; reachable from anywhere else they are amplifiers
+  for attacks on third parties, so the file cannot say it.
+
+Making a service on *this host* reachable is a different thing, with one
+expression: `reachable_from` on the service.
 
 ## Target decides what the first boot remembers
 

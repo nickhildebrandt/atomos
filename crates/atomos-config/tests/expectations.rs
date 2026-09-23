@@ -291,7 +291,7 @@ const COHERENT: &str = indoc! {"
         role: provider
         address: 192.168.10.1/24
       - name: external
-        role: participant
+        role: consumer
         address: pppoe
     ssh:
       reachable_from: [private]
@@ -347,7 +347,7 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
             role: provider
             address: 192.168.10.1/24
           - name: external
-            role: participant
+            role: consumer
             address: pppoe
     "};
     let expectations = derive(&config(source));
@@ -361,12 +361,12 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
 }
 
 #[test]
-fn a_participant_network_is_claimed_to_serve_nothing() {
+fn a_consumer_network_is_claimed_to_serve_nothing() {
     let expectations = derive(&config(COHERENT));
     let claim = expectations
         .iter()
         .find(|e| e.id == "networks:serves_nothing/external")
-        .expect("the participant negative");
+        .expect("the consumer negative");
     assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
 }
 
@@ -408,13 +408,13 @@ fn declared_keys_make_no_private_key_claim() {
 }
 
 #[test]
-fn a_dhcp_participant_is_claimed_to_use_automatic_addressing() {
+fn a_dhcp_consumer_is_claimed_to_use_automatic_addressing() {
     let source = indoc! {"
         schema: 2
         name: gw
         networks:
           - name: wan
-            role: participant
+            role: consumer
             address: dhcp
     "};
     let expectations = derive(&config(source));
@@ -562,12 +562,12 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
             role: provider
             address: 192.168.20.1/24
           - name: external
-            role: participant
+            role: consumer
             address: pppoe
         firewall:
-          - from: private
-            to: external
-            allow: all
+          routes:
+            - from: private
+              to: external
     "};
     let expectations = derive(&config(source));
 
@@ -598,7 +598,7 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
             role: provider
             address: 192.168.10.1/24
           - name: external
-            role: participant
+            role: consumer
             address: pppoe
     "};
     let claim = derive(&config(source))
@@ -622,7 +622,7 @@ fn infrastructure_services_are_claimed_unreachable_from_every_other_network() {
             role: provider
             address: 192.168.10.1/24
           - name: external
-            role: participant
+            role: consumer
             address: pppoe
     "};
     let expectations = derive(&config(source));
@@ -722,4 +722,146 @@ fn declared_file_metadata_carries_its_own_line() {
         assert_eq!(claim.origin.field, field);
         assert_eq!(claim.origin.line, Some(line), "for {id}");
     }
+}
+
+#[test]
+fn the_public_network_is_claimed_to_carry_the_default_route() {
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: external
+            role: consumer
+            address: pppoe
+            public: true
+    "}));
+    assert!(
+        expectations
+            .iter()
+            .any(|e| e.id == "networks:public/external"),
+        "the public network makes a claim"
+    );
+    assert!(
+        !expectations
+            .iter()
+            .any(|e| e.id == "networks:public/private"),
+        "a network not marked public makes none"
+    );
+}
+
+#[test]
+fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: laptop
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: OfficeNet
+              passphrase: vault:office_wifi
+    "}));
+    let ssid = expectations
+        .iter()
+        .find(|e| e.id == "networks:wlan/office")
+        .expect("the ssid claim");
+    let Check::CommandOutputContains { needle, .. } = &ssid.check else {
+        panic!("expected a command check");
+    };
+    assert_eq!(needle, "OfficeNet");
+
+    // The one that matters: a reference in the configuration must not have
+    // become a literal on the way into the image.
+    let secret = expectations
+        .iter()
+        .find(|e| e.id == "networks:wlan_secret_not_in_image/office")
+        .expect("the passphrase claim");
+    assert!(matches!(secret.check, Check::CommandOutputExcludes { .. }));
+    assert_eq!(secret.origin.field, "networks.wlan.passphrase");
+}
+
+#[test]
+fn the_domain_is_claimed_to_be_the_machines_own_name() {
+    let expectations = derive(&config("schema: 2\nname: gw\ndomain: office.example.com\n"));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "domain:resolves")
+        .expect("the domain claim");
+    assert_eq!(claim.level, Level::Three, "asking a file is not enough");
+}
+
+#[test]
+fn a_narrowed_route_claims_each_of_its_narrowings() {
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: external
+            role: consumer
+            address: pppoe
+        firewall:
+          groups:
+            - name: printers
+              network: private
+              clients:
+                - ip: 192.168.10.50
+                  mac: \"aa:bb:cc:dd:ee:ff\"
+              rate: 100/minute
+          routes:
+            - from: private
+              to: external
+              only: [printers]
+              ports: [tcp/443]
+              rate: 1000/second
+    "}));
+    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    for expected in [
+        "firewall:port/private->external/tcp/443",
+        "firewall:only/private->external/printers",
+        "firewall:rate/private->external",
+        "firewall:group/printers",
+        "firewall:group_network/printers",
+        "firewall:member/printers/192.168.10.50",
+        "firewall:member_mac/printers/192.168.10.50",
+        "firewall:group_rate/printers",
+    ] {
+        assert!(ids.contains(&expected), "missing {expected}");
+    }
+}
+
+#[test]
+fn a_group_without_a_rate_or_a_mac_claims_neither() {
+    // A claim follows from a declaration, not from the shape of the type.
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: external
+            role: consumer
+            address: pppoe
+        firewall:
+          groups:
+            - name: printers
+              network: private
+              clients:
+                - ip: 192.168.10.50
+          routes:
+            - from: private
+              to: external
+              only: [printers]
+    "}));
+    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    assert!(!ids.contains(&"firewall:group_rate/printers"));
+    assert!(!ids.contains(&"firewall:member_mac/printers/192.168.10.50"));
+    assert!(!ids.iter().any(|i| i.starts_with("firewall:rate/")));
 }

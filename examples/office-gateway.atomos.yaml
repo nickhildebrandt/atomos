@@ -10,6 +10,9 @@ schema: 2
 name: office_gateway
 description: Gateway and app host for the Berlin office
 
+# One domain, inside and out. Networks take subdomains below it.
+domain: office.example.com
+
 system:
   hostname: gw01
   timezone: Europe/Berlin
@@ -34,18 +37,30 @@ networks:
   - name: private
     role: provider
     address: 192.168.10.1/24
+    subdomain: lan
+    vlan: 10
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
 
   - name: external
-    role: participant
+    role: consumer
     address: pppoe
+    public: true
 
 # Who may reach whom. Everything not written is denied, and `allow: all` only
 # goes from a network we run out to one we merely join -- the reverse would
 # expose this network's DNS, DHCP and NTP.
 firewall:
-  - from: private
-    to: external
-    allow: all
+  groups:
+    - name: printers
+      network: private
+      clients:
+        - ip: 192.168.10.50
+          mac: "aa:bb:cc:dd:ee:ff"
+
+  routes:
+    - from: private
+      to: external
 
 # SSH is off unless this block exists, and access is never inferred from the
 # presence of keys on an account.

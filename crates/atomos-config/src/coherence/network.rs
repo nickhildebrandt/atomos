@@ -1,0 +1,520 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Contradictions inside and between network declarations.
+
+use std::collections::BTreeMap;
+
+use super::{Anchor, Contradiction, location};
+use crate::error::{ConfigError, Location};
+use crate::schema::{Config, Network, Role, networks::parse_cidr, networks::parse_range};
+
+/// Every network check, in the order a reader would ask the questions.
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+    named_once(path, config)?;
+    vlan_ids_are_unique(path, config)?;
+    at_most_one_public(path, config)?;
+    the_public_network_is_one_we_join(path, config)?;
+    providers_have_a_fixed_address(path, config)?;
+    provider_addresses_are_host_addresses(path, config)?;
+    networks_do_not_overlap(path, config)?;
+    subdomains_belong_to_networks_we_serve(path, config)?;
+    subdomains_are_unique(path, config)?;
+    a_subdomain_needs_a_domain(path, config)?;
+    dhcp_belongs_to_networks_we_serve(path, config)?;
+    dhcp_ranges_sit_inside_their_network(path, config)?;
+    dhcp_ranges_do_not_include_us(path, config)?;
+    wlan_belongs_to_networks_we_join(path, config)?;
+    Ok(())
+}
+
+fn named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
+    for network in &config.networks {
+        let name = network.name.value.as_str();
+        if let Some(there) = seen.get(name) {
+            return Err(two_of_a_kind(
+                path,
+                format!("two networks are both called {name:?}"),
+                (
+                    location(&network.name),
+                    "networks.name",
+                    format!("declares {name:?}"),
+                ),
+                (*there, "networks.name", "already declared here".to_owned()),
+                "every reference to this name would mean one of the two, and which one is not \
+                 something a reader can tell",
+            ));
+        }
+        seen.insert(name, location(&network.name));
+    }
+    Ok(())
+}
+
+/// Two networks on one VLAN id are one broadcast domain wearing two names.
+fn vlan_ids_are_unique(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<u16, (Location, &str)> = BTreeMap::new();
+    for network in &config.networks {
+        let Some(vlan) = &network.vlan else { continue };
+        if let Some((there, other)) = seen.get(&vlan.value) {
+            return Err(two_of_a_kind(
+                path,
+                format!("VLAN {} is used by two networks", vlan.value),
+                (
+                    location(vlan),
+                    "networks.vlan",
+                    format!("on {:?}", network.name.value),
+                ),
+                (*there, "networks.vlan", format!("and on {other:?}")),
+                "one VLAN id is one broadcast domain; two networks sharing it are one network \
+                 with two names, and the firewall between them would not exist",
+            ));
+        }
+        seen.insert(vlan.value, (location(vlan), network.name.value.as_str()));
+    }
+    Ok(())
+}
+
+fn at_most_one_public(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let public: Vec<&Network> = config.networks.iter().filter(|n| n.public).collect();
+    let (Some(first), Some(second)) = (public.first(), public.get(1)) else {
+        return Ok(());
+    };
+    Err(two_of_a_kind(
+        path,
+        "two networks are marked as the public one".to_owned(),
+        (
+            location(&second.name),
+            "networks.public",
+            format!("{:?}", second.name.value),
+        ),
+        (
+            location(&first.name),
+            "networks.public",
+            format!("and {:?}", first.name.value),
+        ),
+        "the public address comes from one place; with two, which one a firewall rule or a \
+         certificate meant is decided by ordering",
+    ))
+}
+
+/// A network we serve has the address we gave it. The public address is the
+/// one somebody else gives us, so it cannot come from there.
+fn the_public_network_is_one_we_join(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for network in &config.networks {
+        if !network.public || network.role.value == Role::Consumer {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?} provides its own addresses and is also marked public",
+                network.name.value
+            ),
+            primary: Anchor {
+                location: location(&network.role),
+                field: "networks.role".to_owned(),
+                note: "provider: we hand out the addresses on this network".to_owned(),
+            },
+            related: vec![Anchor {
+                location: location(&network.name),
+                field: "networks.public".to_owned(),
+                note: "and this is where the public address would come from".to_owned(),
+            }],
+            remedy: "the public address is the one somebody else gives us. Mark the uplink \
+                     instead -- the network with pppoe or dhcp on it"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+fn providers_have_a_fixed_address(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for network in &config.networks {
+        if network.role.value != Role::Provider {
+            continue;
+        }
+        let address = &network.address.value;
+        if address != "dhcp" && address != "pppoe" {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "network {:?} serves the network and also asks it for an address",
+                network.name.value
+            ),
+            primary: Anchor {
+                location: location(&network.role),
+                field: "networks.role".to_owned(),
+                note: "provider: we are this network, and we run its DHCP server".to_owned(),
+            },
+            related: vec![Anchor {
+                location: location(&network.address),
+                field: "networks.address".to_owned(),
+                note: format!("{address}: we ask somebody else for an address"),
+            }],
+            remedy: "give it a fixed address with a prefix length, such as 192.168.10.1/24; \
+                     there is nobody else on this network to ask"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+fn provider_addresses_are_host_addresses(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let providers = config
+        .networks
+        .iter()
+        .filter(|n| n.role.value == Role::Provider)
+        .filter_map(|n| parse_cidr(&n.address.value).map(|(o, p)| (n, o, p)));
+
+    for (network, octets, prefix) in providers {
+        let problem = if prefix >= 31 {
+            Some(format!(
+                "a /{prefix} has no room for anyone to be handed an address"
+            ))
+        } else {
+            let address = u32::from_be_bytes(octets);
+            let mask = u32::MAX << (32 - u32::from(prefix));
+            if address == address & mask {
+                Some("this is the network address, which no host holds".to_owned())
+            } else if address == (address & mask) | !mask {
+                Some("this is the broadcast address, which no host holds".to_owned())
+            } else {
+                None
+            }
+        };
+        let Some(problem) = problem else { continue };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "network {:?} cannot serve from {}",
+                network.name.value, network.address.value
+            ),
+            primary: Anchor {
+                location: location(&network.address),
+                field: "networks.address".to_owned(),
+                note: problem,
+            },
+            related: vec![Anchor {
+                location: location(&network.role),
+                field: "networks.role".to_owned(),
+                note: "provider: this address is where clients look for us".to_owned(),
+            }],
+            remedy: "give the interface a host address inside the range, conventionally the \
+                     first one"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let ranges: Vec<(&Network, u32, u32)> = config
+        .networks
+        .iter()
+        .filter_map(|n| {
+            let (octets, prefix) = parse_cidr(&n.address.value)?;
+            let mask = u32::MAX << (32 - u32::from(prefix));
+            Some((n, u32::from_be_bytes(octets) & mask, mask))
+        })
+        .collect();
+
+    for (index, (network, base, mask)) in ranges.iter().enumerate() {
+        for (other, other_base, other_mask) in ranges.iter().take(index) {
+            // Compared under the *less* specific of the two masks: using the
+            // more specific one would miss a subnet sitting inside a larger.
+            let wider = mask.min(other_mask);
+            if base & wider != other_base & wider {
+                continue;
+            }
+            return Err(two_of_a_kind(
+                path,
+                format!(
+                    "networks {:?} and {:?} cover the same addresses",
+                    other.name.value, network.name.value
+                ),
+                (
+                    location(&network.address),
+                    "networks.address",
+                    network.address.value.clone(),
+                ),
+                (
+                    location(&other.address),
+                    "networks.address",
+                    other.address.value.clone(),
+                ),
+                "an address in the overlap belongs to both networks, so which one carries it \
+                 is decided by routing order rather than by this file",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn subdomains_belong_to_networks_we_serve(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for network in &config.networks {
+        let Some(subdomain) = &network.subdomain else {
+            continue;
+        };
+        if network.role.value == Role::Provider {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?} takes a subdomain on a network we do not run",
+                network.name.value
+            ),
+            primary: Anchor {
+                location: location(subdomain),
+                field: "networks.subdomain".to_owned(),
+                note: format!("names {:?}", subdomain.value),
+            },
+            related: vec![Anchor {
+                location: location(&network.role),
+                field: "networks.role".to_owned(),
+                note: "consumer: somebody else answers DNS here".to_owned(),
+            }],
+            remedy: "a subdomain is something we serve, and on a network we only join the \
+                     resolver is not ours to configure"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+fn subdomains_are_unique(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
+    for network in &config.networks {
+        let Some(subdomain) = &network.subdomain else {
+            continue;
+        };
+        let value = subdomain.value.as_str();
+        if let Some(there) = seen.get(value) {
+            return Err(two_of_a_kind(
+                path,
+                format!("two networks answer under {value:?}"),
+                (
+                    location(subdomain),
+                    "networks.subdomain",
+                    format!("on {:?}", network.name.value),
+                ),
+                (*there, "networks.subdomain", "already used here".to_owned()),
+                "a name that resolves to two networks resolves to whichever answered first",
+            ));
+        }
+        seen.insert(value, location(subdomain));
+    }
+    Ok(())
+}
+
+fn a_subdomain_needs_a_domain(path: &str, config: &Config) -> Result<(), ConfigError> {
+    if config.domain.is_some() {
+        return Ok(());
+    }
+    for network in &config.networks {
+        let Some(subdomain) = &network.subdomain else {
+            continue;
+        };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?} takes a subdomain and the instance has no domain",
+                network.name.value
+            ),
+            primary: Anchor {
+                location: location(subdomain),
+                field: "networks.subdomain".to_owned(),
+                note: format!("{:?} below what?", subdomain.value),
+            },
+            related: Vec::new(),
+            remedy: "a subdomain is placed under the instance's `domain`, so there has to be \
+                     one"
+            .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+fn dhcp_belongs_to_networks_we_serve(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for network in &config.networks {
+        let Some(dhcp) = &network.dhcp else { continue };
+        if network.role.value == Role::Provider {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?} hands out addresses on a network we do not run",
+                network.name.value
+            ),
+            primary: Anchor {
+                location: location(&dhcp.range),
+                field: "networks.dhcp.range".to_owned(),
+                note: dhcp.range.value.clone(),
+            },
+            related: vec![Anchor {
+                location: location(&network.role),
+                field: "networks.role".to_owned(),
+                note: "consumer: somebody else's DHCP server is already here".to_owned(),
+            }],
+            remedy: "two DHCP servers on one network hand out conflicting addresses, and which \
+                     client believes which is a race"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+fn dhcp_ranges_sit_inside_their_network(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for (network, dhcp, (octets, prefix), (first, last)) in serving_networks(config) {
+        let mask = u32::MAX << (32 - u32::from(prefix));
+        let base = u32::from_be_bytes(octets) & mask;
+        if first & mask == base && last & mask == base {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "the range handed out on {:?} is not inside it",
+                network.name.value
+            ),
+            primary: Anchor {
+                location: location(&dhcp.range),
+                field: "networks.dhcp.range".to_owned(),
+                note: dhcp.range.value.clone(),
+            },
+            related: vec![Anchor {
+                location: location(&network.address),
+                field: "networks.address".to_owned(),
+                note: format!("the network is {}", network.address.value),
+            }],
+            remedy: "a client handed an address outside its own network cannot reach its \
+                     gateway, and the failure looks like a cable fault"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+fn dhcp_ranges_do_not_include_us(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for (network, dhcp, (octets, _), (first, last)) in serving_networks(config) {
+        let ours = u32::from_be_bytes(octets);
+        if ours < first || ours > last {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "the range handed out on {:?} contains this machine's own address",
+                network.name.value
+            ),
+            primary: Anchor {
+                location: location(&dhcp.range),
+                field: "networks.dhcp.range".to_owned(),
+                note: dhcp.range.value.clone(),
+            },
+            related: vec![Anchor {
+                location: location(&network.address),
+                field: "networks.address".to_owned(),
+                note: format!("we are {}", network.address.value),
+            }],
+            remedy: "some client would be handed the gateway's address and the network would \
+                     work until it did not"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// Joining a wireless network is supported. Being the access point is not, and
+/// saying so is better than accepting the field and ignoring it.
+fn wlan_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for network in &config.networks {
+        let Some(wlan) = &network.wlan else { continue };
+        if network.role.value == Role::Consumer {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?} would be a wireless network we run, which is not supported",
+                network.name.value
+            ),
+            primary: Anchor {
+                location: location(&wlan.ssid),
+                field: "networks.wlan.ssid".to_owned(),
+                note: format!("joining {:?}", wlan.ssid.value),
+            },
+            related: vec![Anchor {
+                location: location(&network.role),
+                field: "networks.role".to_owned(),
+                note: "provider: we would have to be the access point".to_owned(),
+            }],
+            remedy: "atomos joins a wireless network; it does not run one. Attach an access \
+                     point to a wired network instead"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// Networks that hand out addresses, with everything already parsed.
+///
+/// By the time these run, level one has accepted the address and the range,
+/// and `dhcp_belongs_to_networks_we_serve` and `providers_have_a_fixed_address`
+/// have rejected the cases where either is missing. Selecting here rather than
+/// guarding inside each loop keeps that from becoming a branch nothing can
+/// reach.
+type Serving<'a> = (
+    &'a crate::schema::Network,
+    &'a crate::schema::Dhcp,
+    ([u8; 4], u8),
+    (u32, u32),
+);
+
+fn serving_networks(config: &Config) -> impl Iterator<Item = Serving<'_>> {
+    config.networks.iter().filter_map(|network| {
+        let dhcp = network.dhcp.as_ref()?;
+        let cidr = parse_cidr(&network.address.value)?;
+        let range = parse_range(&dhcp.range.value)?;
+        Some((network, dhcp, cidr, range))
+    })
+}
+
+/// The shape most of these take: this one here, that one there, and why they
+/// cannot both hold.
+fn two_of_a_kind(
+    path: &str,
+    problem: String,
+    here: (Location, &str, String),
+    there: (Location, &str, String),
+    remedy: &str,
+) -> ConfigError {
+    Contradiction {
+        path: path.to_owned(),
+        problem,
+        primary: Anchor {
+            location: here.0,
+            field: here.1.to_owned(),
+            note: here.2,
+        },
+        related: vec![Anchor {
+            location: there.0,
+            field: there.1.to_owned(),
+            note: there.2,
+        }],
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}

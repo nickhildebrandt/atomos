@@ -428,7 +428,7 @@ fn network_names_that_cannot_be_interface_aliases_are_rejected() {
     // have opinions about length and character set.
     for bad in ["Private", "2lan", "lan-guest", "", &"n".repeat(16), "lan.1"] {
         let invalid = expect_invalid(&format!(
-            "networks:\n  - name: {bad:?}\n    role: participant\n    address: dhcp\n"
+            "networks:\n  - name: {bad:?}\n    role: consumer\n    address: dhcp\n"
         ));
         assert_eq!(invalid.field, "networks.name", "for {bad:?}");
     }
@@ -447,7 +447,7 @@ fn addresses_that_are_not_addresses_are_rejected() {
         "",
     ] {
         let invalid = expect_invalid(&format!(
-            "networks:\n  - name: lan\n    role: participant\n    address: {bad:?}\n"
+            "networks:\n  - name: lan\n    role: consumer\n    address: {bad:?}\n"
         ));
         assert_eq!(invalid.field, "networks.address", "for {bad:?}");
     }
@@ -457,7 +457,7 @@ fn addresses_that_are_not_addresses_are_rejected() {
 fn the_three_ways_of_having_an_address_are_accepted() {
     for good in ["dhcp", "pppoe", "10.0.0.2/8"] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: lan\n    role: participant\n    address: {good}\n"
+            "networks:\n  - name: lan\n    role: consumer\n    address: {good}\n"
         ));
         parse("test.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
     }
@@ -468,7 +468,7 @@ fn an_unknown_role_lists_the_roles_that_exist() {
     let source = with_preamble("networks:\n  - name: lan\n    role: gateway\n    address: dhcp\n");
     let err = parse("test.yaml", &source).expect_err("rejected");
     let rendered = err.to_string();
-    assert!(rendered.contains("participant"), "{rendered}");
+    assert!(rendered.contains("consumer"), "{rendered}");
     assert!(rendered.contains("provider"), "{rendered}");
 }
 
@@ -674,4 +674,213 @@ fn an_absent_mode_stays_absent_rather_than_defaulting() {
         None,
         "there is no default mode; the source's is kept"
     );
+}
+
+// --- domain ------------------------------------------------------------
+
+#[test]
+fn a_single_label_is_not_a_domain() {
+    // It would resolve differently depending on the resolver's search list,
+    // which is the one thing a machine's own name must not do.
+    for bad in ["gw", "", "-gw.local", "gw..local", "GW.local"] {
+        let invalid = expect_invalid(&format!("domain: {bad:?}\n"));
+        assert_eq!(invalid.field, "domain", "for {bad:?}");
+    }
+}
+
+#[test]
+fn a_local_or_public_fqdn_is_accepted() {
+    for good in ["gw.local", "office.example.com", "a.b.c.d.example"] {
+        parse("t.yaml", &format!("schema: 2\nname: gw\ndomain: {good}\n"))
+            .unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+    }
+}
+
+// --- networks, the new fields ------------------------------------------
+
+fn one_network(extra: &str) -> String {
+    with_preamble(&format!(
+        "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n{extra}"
+    ))
+}
+
+#[test]
+fn vlan_ids_outside_the_standard_are_rejected() {
+    for bad in [0, 4095, 9999] {
+        let source = one_network(&format!("    vlan: {bad}\n"));
+        let err = parse("t.yaml", &source).expect_err("rejected");
+        assert!(err.to_string().contains("VLAN"), "for {bad}: {err}");
+    }
+}
+
+#[test]
+fn a_subdomain_is_one_label() {
+    for bad in ["lan.office", "-lan", "LAN", ""] {
+        let source = one_network(&format!("    subdomain: {bad:?}\n"));
+        let err = parse("t.yaml", &source).expect_err("rejected");
+        assert!(err.to_string().contains("DNS label"), "for {bad:?}: {err}");
+    }
+}
+
+#[test]
+fn dhcp_ranges_that_are_not_ranges_are_rejected() {
+    for bad in [
+        "192.168.10.200-192.168.10.100", // backwards
+        "192.168.10.100",                // one end
+        "192.168.10.100-",
+        "192.168.010.1-192.168.10.9", // leading zero
+    ] {
+        let source = one_network(&format!("    dhcp:\n      range: {bad:?}\n"));
+        let err = parse("t.yaml", &source).expect_err("rejected");
+        assert!(err.to_string().contains("range"), "for {bad:?}: {err}");
+    }
+}
+
+#[test]
+fn an_ssid_has_to_be_something_an_access_point_could_broadcast() {
+    for bad in ["", &"a".repeat(33)] {
+        let source = with_preamble(&format!(
+            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: {bad:?}\n      passphrase: vault:wifi\n"
+        ));
+        let err = parse("t.yaml", &source).expect_err("rejected");
+        assert!(err.to_string().contains("SSID"), "for {bad:?}: {err}");
+    }
+}
+
+// --- vault references --------------------------------------------------
+
+#[test]
+fn a_passphrase_written_out_is_refused_by_the_type() {
+    // Not a check that could be forgotten on the next secret-bearing field:
+    // the field's type will not hold anything else.
+    let source = with_preamble(indoc! {"
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: OfficeNet
+              passphrase: hunter2
+    "});
+    let err = parse("t.yaml", &source).expect_err("rejected");
+    let rendered = err.to_string();
+    assert!(rendered.contains("vault reference"), "{rendered}");
+    assert!(
+        rendered.contains("Secrets are never written in the configuration"),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn a_vault_reference_with_an_unusable_entry_name_is_refused() {
+    for bad in ["vault:", "vault:Wifi", "vault:wifi-psk", "vault:wifi psk"] {
+        let source = with_preamble(&format!(
+            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {bad:?}\n"
+        ));
+        parse("t.yaml", &source).expect_err(&format!("{bad:?} should be rejected"));
+    }
+}
+
+#[test]
+fn a_vault_reference_keeps_its_entry_name() {
+    let source = with_preamble(indoc! {"
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: OfficeNet
+              passphrase: vault:office_wifi
+    "});
+    let config = parse("t.yaml", &source).expect("should parse");
+    let wlan = config.networks[0].wlan.as_ref().expect("wlan");
+    assert_eq!(wlan.passphrase.value.entry(), "office_wifi");
+    assert_eq!(wlan.passphrase.value.to_string(), "vault:office_wifi");
+}
+
+// --- firewall, the new fields ------------------------------------------
+
+fn one_group(clients: &str) -> String {
+    with_preamble(&format!(
+        "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\nfirewall:\n  groups:\n    - name: printers\n      network: lan\n      clients:\n{clients}"
+    ))
+}
+
+#[test]
+fn group_names_must_be_identifiers() {
+    let source = with_preamble(
+        "firewall:\n  groups:\n    - name: Printers\n      network: lan\n      clients: []\n",
+    );
+    let invalid = match parse("t.yaml", &source) {
+        Err(ConfigError::Invalid(invalid)) => *invalid,
+        other => panic!("expected a validation error, got {other:?}"),
+    };
+    assert_eq!(invalid.field, "firewall.groups.name");
+}
+
+#[test]
+fn a_client_address_must_be_an_address() {
+    for bad in ["192.168.10", "192.168.10.1/32", "printer.local", ""] {
+        let source = one_group(&format!("        - ip: {bad:?}\n"));
+        let err = parse("t.yaml", &source).expect_err("rejected");
+        assert!(err.to_string().contains("IPv4"), "for {bad:?}: {err}");
+    }
+}
+
+#[test]
+fn hardware_addresses_have_one_spelling() {
+    // So that two entries for one device cannot look different.
+    for bad in [
+        "AA:BB:CC:DD:EE:FF",
+        "aa-bb-cc-dd-ee-ff",
+        "aa:bb:cc:dd:ee",
+        "a:b:c:d:e:f",
+    ] {
+        let source = one_group(&format!(
+            "        - ip: 192.168.10.50\n          mac: {bad:?}\n"
+        ));
+        let err = parse("t.yaml", &source).expect_err("rejected");
+        assert!(
+            err.to_string().contains("hardware address"),
+            "for {bad:?}: {err}"
+        );
+    }
+}
+
+#[test]
+fn a_lowercase_mac_is_accepted() {
+    let source = one_group("        - ip: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n");
+    parse("t.yaml", &source).expect("should parse");
+}
+
+#[test]
+fn only_tcp_and_udp_ports_exist() {
+    for bad in ["443", "icmp/0", "tcp/0", "tcp/abc", "sctp/443"] {
+        let source = with_preamble(&format!(
+            "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      ports: [{bad:?}]\n"
+        ));
+        let err = parse("t.yaml", &source).expect_err("rejected");
+        assert!(err.to_string().contains("port"), "for {bad:?}: {err}");
+    }
+}
+
+#[test]
+fn rates_have_a_count_and_a_window() {
+    for bad in ["100", "100/", "0/second", "100/fortnight", "abc/second"] {
+        let source = with_preamble(&format!(
+            "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      rate: {bad:?}\n"
+        ));
+        let err = parse("t.yaml", &source).expect_err("rejected");
+        assert!(err.to_string().contains("rate"), "for {bad:?}: {err}");
+    }
+}
+
+#[test]
+fn the_three_windows_are_accepted() {
+    for good in ["1/second", "100/minute", "5000/hour"] {
+        let source = with_preamble(&format!(
+            "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      rate: {good:?}\n"
+        ));
+        parse("t.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+    }
 }

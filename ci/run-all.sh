@@ -498,7 +498,16 @@ for dirpath, _, names in os.walk(schema_dir):
             text = open(os.path.join(dirpath, n), encoding="utf-8").read()
         except (OSError, UnicodeDecodeError):
             continue
-        for body in re.findall(r"struct\s+\w+\s*\{(.*?)\n\}", text, re.S):
+        # Only structs serde fills in are schema shapes. A value type with a
+        # hand-written Deserialize -- or none at all -- has fields that never
+        # appear in the YAML, and demanding an expectation for those would be
+        # demanding one for an implementation detail.
+        bodies = [
+            m.group(1)
+            for m in re.finditer(r"struct\s+\w+\s*\{(.*?)\n\}", text, re.S)
+            if "Deserialize" in text[max(0, m.start() - 400):m.start()].rsplit("}", 1)[-1]
+        ]
+        for body in bodies:
             pending = None
             for line in body.splitlines():
                 r = RENAME.search(line)
@@ -790,6 +799,9 @@ stage_coverage() {
         "crates/atomos-config/src/schema/firewall.rs"
         "crates/atomos-config/src/schema/files.rs"
         "crates/atomos-config/src/coherence.rs"
+        "crates/atomos-config/src/coherence/network.rs"
+        "crates/atomos-config/src/coherence/firewall.rs"
+        "crates/atomos-config/src/schema/vault_ref.rs"
         "crates/atomos-config/src/inputs.rs"
         "crates/atomos-config/src/expectations/mod.rs"
         "crates/atomos-config/src/expectations/packages.rs"

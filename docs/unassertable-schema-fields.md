@@ -35,6 +35,8 @@ inconvenient. In practice that is three cases:
 | `networks` | A container, not a setting. The list carries no value; every claim comes from the networks in it, each of which is asserted to be configured, to hold the declared address, and — for a participant — to serve nothing. |
 | `files` | A container, not a setting. Every claim comes from the copies in it: each is asserted to exist, to hold what its source holds, and to carry the declared mode, owner and group. |
 | `firewall` | A container, not a setting. Every claim comes from the rules in it — and from the pairs no rule mentions, since everything not written is denied and that is checked too. |
+| `clients` | A container, not a setting. Every claim comes from the clients in it — each address, and each hardware address where one is given. |
+| `wlan` | A container, not a setting. Its two fields carry the claims: the SSID the connection joins, and — the one that matters — that the passphrase never became a literal anywhere in the image. |
 | `storage` | A container, not a setting. It holds only `pools`, and every claim comes from the pools and their subvolumes. |
 | `pools` | A container, as above: the list carries no value of its own. |
 | `subvolumes` | A container, as above. |

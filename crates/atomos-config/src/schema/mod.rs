@@ -10,22 +10,24 @@
 
 mod delivery;
 mod files;
-pub(crate) mod firewall;
-pub(crate) mod networks;
+pub mod firewall;
+pub mod networks;
 mod packages;
 mod ssh;
-pub(crate) mod storage;
+pub mod storage;
 mod system;
 mod users;
+mod vault_ref;
 
 pub use delivery::{Artefact, DEFAULT_OUTPUT, Target, artefacts};
 pub use files::{FileCopy, parse_mode};
-pub use firewall::{Allow, Rule};
-pub use networks::{Network, Role};
+pub use firewall::{Client, Firewall, Group, Port, Protocol, Route, parse_port, parse_rate};
+pub use networks::{Dhcp, Network, Role, Wlan};
 pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
 pub use users::{DEFAULT_SHELL, User};
+pub use vault_ref::VaultRef;
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -45,6 +47,11 @@ pub struct Config {
     /// Identifies the build. Mixed into the cache chain, so renaming it forks a
     /// fresh chain rather than invalidating the old one.
     pub name: Spanned<String>,
+
+    /// The one domain this instance answers under, inside and out. Networks
+    /// take subdomains below it.
+    #[serde(default)]
+    pub domain: Option<Spanned<String>>,
 
     /// Free text for a human reader.
     #[serde(default)]
@@ -72,7 +79,7 @@ pub struct Config {
 
     /// Who may reach whom. Everything not written is denied.
     #[serde(default)]
-    pub firewall: Vec<Rule>,
+    pub firewall: Firewall,
 
     /// Remote access. Absent means SSH is off.
     #[serde(default)]
@@ -142,6 +149,10 @@ impl Config {
         files::validate(path, &self.files)?;
         users::validate(path, &self.users)?;
         networks::validate(path, &self.networks)?;
+        firewall::validate(path, &self.firewall)?;
+        if let Some(domain) = &self.domain {
+            validate_domain(path, domain)?;
+        }
         if let Some(storage) = &self.storage {
             storage::validate(path, storage)?;
         }
@@ -183,6 +194,43 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
         },
         remedy: "the name reaches os-release and the cache chain, so it cannot contain spaces, \
                  uppercase or punctuation"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A fully qualified domain name: dot-separated labels, at most 253 characters.
+///
+/// There is exactly one per instance, and it is the same name inside and out —
+/// either a local FQDN or a public one. A machine that answers to two
+/// different names depending on where you ask from is a machine nobody can
+/// write a certificate for.
+fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &domain.value;
+    let label_ok = |l: &str| {
+        !l.is_empty()
+            && l.len() <= 63
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    };
+    if !value.is_empty()
+        && value.len() <= 253
+        && value.contains('.')
+        && value.split('.').all(label_ok)
+    {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(domain),
+        field: "domain".to_owned(),
+        problem: "not a fully qualified domain name".to_owned(),
+        expected: "at least two dot-separated labels, such as office.example.com or gw.local"
+            .to_owned(),
+        found: format!("{value:?}"),
+        remedy: "one name, used inside and out. A single label would resolve differently                  depending on the resolver's search list"
             .to_owned(),
     }
     .at())

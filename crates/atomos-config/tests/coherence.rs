@@ -61,9 +61,9 @@ fn a_provider_that_asks_for_an_address_is_rejected() {
 }
 
 #[test]
-fn a_participant_may_ask_for_an_address() {
+fn a_consumer_may_ask_for_an_address() {
     accepts(
-        "schema: 2\nname: gw\nnetworks:\n  - name: wan\n    role: participant\n    address: dhcp\n",
+        "schema: 2\nname: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n",
     );
 }
 
@@ -131,7 +131,7 @@ fn networks_that_do_not_overlap_are_accepted() {
             role: provider
             address: 192.168.20.1/24
           - name: external
-            role: participant
+            role: consumer
             address: pppoe
     "});
 }
@@ -313,7 +313,7 @@ fn a_coherent_file_is_accepted() {
             role: provider
             address: 192.168.10.1/24
           - name: external
-            role: participant
+            role: consumer
             address: pppoe
         ssh:
           reachable_from: [private]
@@ -757,131 +757,6 @@ fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
     }
 }
 
-// --- firewall ----------------------------------------------------------
-
-const TWO_NETWORKS: &str = indoc! {"
-    networks:
-      - name: private
-        role: provider
-        address: 192.168.10.1/24
-      - name: external
-        role: participant
-        address: pppoe
-"};
-
-fn with_networks(rules: &str) -> String {
-    format!("schema: 2\nname: gw\n{TWO_NETWORKS}firewall:\n{rules}")
-}
-
-#[test]
-fn the_router_case_is_accepted() {
-    accepts(&with_networks(
-        "  - from: private\n    to: external\n    allow: all\n",
-    ));
-}
-
-#[test]
-fn routing_inbound_from_a_network_we_do_not_control_is_refused() {
-    // The reverse of the router case exposes the DNS, DHCP and NTP that live
-    // on the network we provide. Section 12 says that must not be expressible.
-    let c = expect_contradiction(&with_networks(
-        "  - from: external\n    to: private\n    allow: all\n",
-    ));
-    assert!(
-        c.primary.note.contains("DNS, DHCP and NTP"),
-        "{}",
-        c.primary.note
-    );
-    assert!(c.remedy.contains("reachable_from"), "{}", c.remedy);
-    assert_eq!(
-        c.related[0].note, "participant",
-        "roles read as the file spells them"
-    );
-    assert_eq!(c.related[1].note, "provider");
-}
-
-#[test]
-fn denying_a_pair_explicitly_is_always_allowed() {
-    accepts(&with_networks(
-        "  - from: external\n    to: private\n    allow: none\n",
-    ));
-}
-
-#[test]
-fn a_rule_naming_an_undeclared_network_is_refused() {
-    let c = expect_contradiction(&with_networks(
-        "  - from: private\n    to: guest\n    allow: all\n",
-    ));
-    assert_eq!(c.primary.field, "firewall.to");
-    assert!(c.remedy.contains("private, external"), "{}", c.remedy);
-}
-
-#[test]
-fn a_rule_from_a_network_to_itself_is_refused() {
-    let c = expect_contradiction(&with_networks(
-        "  - from: private\n    to: private\n    allow: none\n",
-    ));
-    assert!(c.problem.contains("to itself"), "{}", c.problem);
-    assert!(c.remedy.contains("no effect"), "{}", c.remedy);
-}
-
-#[test]
-fn the_same_pair_decided_twice_is_refused() {
-    let c = expect_contradiction(&with_networks(indoc! {"
-          - from: private
-            to: external
-            allow: all
-          - from: private
-            to: external
-            allow: none
-    "}));
-    assert!(c.problem.contains("decided twice"), "{}", c.problem);
-    assert_eq!(c.related.len(), 1);
-}
-
-#[test]
-fn a_firewall_rule_with_no_networks_at_all_says_so() {
-    let c = expect_contradiction(indoc! {"
-        schema: 2
-        name: gw
-        firewall:
-          - from: private
-            to: external
-            allow: none
-    "});
-    assert!(
-        c.remedy.contains("no networks are declared at all"),
-        "{}",
-        c.remedy
-    );
-}
-
-#[test]
-fn routing_between_two_networks_we_only_join_is_refused() {
-    // Neither end is ours, so `allow: all` makes this host a transit router
-    // between two networks it does not control.
-    let c = expect_contradiction(indoc! {"
-        schema: 2
-        name: gw
-        networks:
-          - name: uplink_a
-            role: participant
-            address: dhcp
-          - name: uplink_b
-            role: participant
-            address: dhcp
-        firewall:
-          - from: uplink_a
-            to: uplink_b
-            allow: all
-    "});
-    assert!(
-        c.primary.note.contains("somewhere we do not control"),
-        "{}",
-        c.primary.note
-    );
-}
-
 // --- delivery ----------------------------------------------------------
 
 #[test]
@@ -992,4 +867,481 @@ fn a_file_owned_by_a_declared_account_or_by_root_is_accepted() {
             to: /etc/c
             owner: \"33\"
     "});
+}
+
+// --- networks, the parts that are new ----------------------------------
+
+fn nets(body: &str) -> String {
+    format!("schema: 2\nname: gw\n{body}")
+}
+
+const LAN_AND_UPLINK: &str = indoc! {"
+    networks:
+      - name: private
+        role: provider
+        address: 192.168.10.1/24
+      - name: external
+        role: consumer
+        address: pppoe
+"};
+
+#[test]
+fn two_networks_on_one_vlan_are_refused() {
+    let c = expect_contradiction(&nets(indoc! {"
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+            vlan: 10
+          - name: guest
+            role: provider
+            address: 192.168.20.1/24
+            vlan: 10
+    "}));
+    assert_eq!(c.primary.field, "networks.vlan");
+    assert!(c.remedy.contains("one broadcast domain"), "{}", c.remedy);
+}
+
+#[test]
+fn only_one_network_can_be_the_public_one() {
+    let c = expect_contradiction(&nets(indoc! {"
+        networks:
+          - name: wan_a
+            role: consumer
+            address: dhcp
+            public: true
+          - name: wan_b
+            role: consumer
+            address: dhcp
+            public: true
+    "}));
+    assert!(
+        c.problem.contains("two networks are marked"),
+        "{}",
+        c.problem
+    );
+}
+
+#[test]
+fn a_network_we_run_cannot_be_where_the_public_address_comes_from() {
+    let c = expect_contradiction(&nets(indoc! {"
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+            public: true
+    "}));
+    assert_eq!(c.primary.field, "networks.role");
+    assert!(c.remedy.contains("somebody else gives us"), "{}", c.remedy);
+}
+
+#[test]
+fn a_subdomain_needs_a_network_we_run_and_a_domain() {
+    let c = expect_contradiction(&nets(indoc! {"
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            subdomain: lan
+    "}));
+    assert_eq!(
+        c.related[0].note,
+        "consumer: somebody else answers DNS here"
+    );
+
+    let c = expect_contradiction(&nets(indoc! {"
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+            subdomain: lan
+    "}));
+    assert!(c.problem.contains("no domain"), "{}", c.problem);
+}
+
+#[test]
+fn two_networks_cannot_answer_under_one_subdomain() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        domain: office.example.com
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+            subdomain: lan
+          - name: guest
+            role: provider
+            address: 192.168.20.1/24
+            subdomain: lan
+    "});
+    assert_eq!(c.primary.field, "networks.subdomain");
+}
+
+#[test]
+fn we_do_not_hand_out_addresses_on_somebody_elses_network() {
+    let c = expect_contradiction(&nets(indoc! {"
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            dhcp:
+              range: 192.168.1.100-192.168.1.200
+    "}));
+    assert!(c.remedy.contains("two DHCP servers"), "{}", c.remedy);
+}
+
+#[test]
+fn a_dhcp_range_outside_its_own_network_is_refused() {
+    let c = expect_contradiction(&nets(indoc! {"
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+            dhcp:
+              range: 192.168.99.100-192.168.99.200
+    "}));
+    assert!(c.problem.contains("not inside it"), "{}", c.problem);
+    assert!(
+        c.remedy.contains("cannot reach its gateway"),
+        "{}",
+        c.remedy
+    );
+}
+
+#[test]
+fn a_dhcp_range_containing_the_gateway_is_refused() {
+    // Some client would be handed the gateway's own address, and the network
+    // would work until it did not.
+    let c = expect_contradiction(&nets(indoc! {"
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+            dhcp:
+              range: 192.168.10.1-192.168.10.200
+    "}));
+    assert!(c.problem.contains("own address"), "{}", c.problem);
+}
+
+#[test]
+fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
+    let c = expect_contradiction(&nets(indoc! {"
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+            wlan:
+              ssid: OfficeNet
+              passphrase: vault:office_wifi
+    "}));
+    assert!(c.remedy.contains("does not run one"), "{}", c.remedy);
+}
+
+#[test]
+fn joining_a_wireless_network_is_accepted() {
+    accepts(&nets(indoc! {"
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: OfficeNet
+              passphrase: vault:office_wifi
+    "}));
+}
+
+// --- firewall ----------------------------------------------------------
+
+/// Wraps a firewall body in the surrounding blocks. The body is dedented and
+/// re-indented here so that a fixture written with `indoc!` and one written as
+/// a plain literal end up the same -- getting that right per fixture is how
+/// the last three of these tests failed.
+fn fw(body: &str) -> String {
+    let lines: Vec<&str> = body.lines().filter(|l| !l.trim().is_empty()).collect();
+    let common = lines
+        .iter()
+        .map(|l| l.len() - l.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    let mut indented = String::new();
+    for line in lines {
+        indented.push_str("  ");
+        indented.push_str(&line[common..]);
+        indented.push('\n');
+    }
+    format!("schema: 2\nname: gw\n{LAN_AND_UPLINK}firewall:\n{indented}")
+}
+
+#[test]
+fn a_plain_route_is_accepted() {
+    accepts(&fw("  routes:\n    - from: private\n      to: external\n"));
+}
+
+#[test]
+fn a_route_naming_an_undeclared_network_is_refused() {
+    let c = expect_contradiction(&fw("  routes:\n    - from: private\n      to: guest\n"));
+    assert_eq!(c.primary.field, "firewall.routes.to");
+    assert!(c.remedy.contains("private, external"), "{}", c.remedy);
+}
+
+#[test]
+fn a_route_to_itself_is_refused() {
+    let c = expect_contradiction(&fw("  routes:\n    - from: private\n      to: private\n"));
+    assert!(c.problem.contains("to itself"), "{}", c.problem);
+}
+
+#[test]
+fn the_same_permission_twice_is_refused() {
+    let c = expect_contradiction(&fw(indoc! {"
+          routes:
+            - from: private
+              to: external
+            - from: private
+              to: external
+    "}));
+    assert!(c.problem.contains("permitted twice"), "{}", c.problem);
+}
+
+#[test]
+fn a_pair_that_is_open_and_also_narrowed_is_refused() {
+    // The open entry already permits everything the narrow one does, so
+    // together they read as a restriction that is not one.
+    let c = expect_contradiction(&fw(indoc! {"
+          groups:
+            - name: printers
+              network: private
+              clients:
+                - ip: 192.168.10.50
+          routes:
+            - from: private
+              to: external
+            - from: private
+              to: external
+              only: [printers]
+    "}));
+    assert_eq!(c.primary.field, "firewall.routes.only");
+}
+
+#[test]
+fn a_route_limited_to_an_unknown_group_is_refused() {
+    let c = expect_contradiction(&fw(
+        "  routes:\n    - from: private\n      to: external\n      only: [printers]\n",
+    ));
+    assert_eq!(c.primary.field, "firewall.routes.only");
+    assert!(c.remedy.contains("no groups are declared"), "{}", c.remedy);
+}
+
+#[test]
+fn a_group_used_from_the_wrong_network_is_refused() {
+    // None of those clients is ever the source of that traffic, so the limit
+    // permits nothing while reading as though it permits something.
+    let c = expect_contradiction(&fw(indoc! {"
+          groups:
+            - name: printers
+              network: private
+              clients:
+                - ip: 192.168.10.50
+          routes:
+            - from: external
+              to: private
+              only: [printers]
+    "}));
+    assert!(
+        c.problem.contains("and the route comes from"),
+        "{}",
+        c.problem
+    );
+}
+
+#[test]
+fn a_client_outside_its_own_network_is_refused() {
+    let c = expect_contradiction(&fw(indoc! {"
+          groups:
+            - name: printers
+              network: private
+              clients:
+                - ip: 10.0.0.5
+          routes:
+            - from: private
+              to: external
+              only: [printers]
+    "}));
+    assert_eq!(c.primary.field, "firewall.groups.clients.ip");
+    assert!(c.remedy.contains("never matches"), "{}", c.remedy);
+}
+
+#[test]
+fn a_mac_rule_used_across_a_boundary_is_refused() {
+    // Refused by the rule that a group is only usable from its own network,
+    // which subsumes this: once a packet has been routed the MAC is the
+    // router's, and a group can never be used on routed traffic.
+    let c = expect_contradiction(&fw(indoc! {"
+          groups:
+            - name: printers
+              network: private
+              clients:
+                - ip: 192.168.10.50
+                  mac: \"aa:bb:cc:dd:ee:ff\"
+          routes:
+            - from: external
+              to: private
+              only: [printers]
+    "}));
+    assert_eq!(c.primary.field, "firewall.routes.only");
+    assert!(
+        c.problem.contains("and the route comes from"),
+        "{}",
+        c.problem
+    );
+}
+
+#[test]
+fn opening_dns_dhcp_or_ntp_across_a_boundary_is_refused() {
+    for (port, service) in [("udp/53", "DNS"), ("udp/67", "DHCP"), ("udp/123", "NTP")] {
+        let c = expect_contradiction(&fw(&format!(
+            "  routes:\n    - from: private\n      to: external\n      ports: [{port}]\n"
+        )));
+        assert!(c.problem.contains(service), "for {port}: {}", c.problem);
+        assert!(c.remedy.contains("amplifiers"), "{}", c.remedy);
+    }
+}
+
+#[test]
+fn a_machine_that_runs_no_network_cannot_route() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: laptop
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+          - name: home
+            role: consumer
+            address: dhcp
+        firewall:
+          routes:
+            - from: office
+              to: home
+    "});
+    assert!(
+        c.problem.contains("runs no network of its own"),
+        "{}",
+        c.problem
+    );
+    assert!(c.remedy.contains("role: provider"), "{}", c.remedy);
+}
+
+#[test]
+fn a_full_router_configuration_is_accepted() {
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        domain: office.example.com
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+            subdomain: lan
+            vlan: 10
+            dhcp:
+              range: 192.168.10.100-192.168.10.200
+          - name: external
+            role: consumer
+            address: pppoe
+            public: true
+        firewall:
+          groups:
+            - name: printers
+              network: private
+              clients:
+                - ip: 192.168.10.50
+                  mac: \"aa:bb:cc:dd:ee:ff\"
+              rate: 100/minute
+          routes:
+            - from: private
+              to: external
+              ports: [tcp/443, tcp/80]
+              rate: 1000/second
+    "});
+}
+
+#[test]
+fn two_groups_under_one_name_are_refused() {
+    let c = expect_contradiction(&fw(indoc! {"
+        groups:
+          - name: printers
+            network: private
+            clients:
+              - ip: 192.168.10.50
+          - name: printers
+            network: private
+            clients:
+              - ip: 192.168.10.51
+    "}));
+    assert_eq!(c.primary.field, "firewall.groups.name");
+    assert_eq!(c.related.len(), 1);
+}
+
+#[test]
+fn a_group_on_an_undeclared_network_is_refused() {
+    let c = expect_contradiction(&fw(indoc! {"
+        groups:
+          - name: printers
+            network: guest
+            clients:
+              - ip: 192.168.10.50
+    "}));
+    assert_eq!(c.primary.field, "firewall.groups.network");
+    assert!(c.remedy.contains("private, external"), "{}", c.remedy);
+}
+
+#[test]
+fn a_group_on_a_network_with_no_fixed_range_is_accepted() {
+    // There is no range for a client to be outside of, so there is nothing to
+    // check -- and inventing a check would mean inventing an answer.
+    accepts(&fw(indoc! {"
+        groups:
+          - name: laptops
+            network: external
+            clients:
+              - ip: 10.0.0.5
+        routes:
+          - from: external
+            to: private
+            only: [laptops]
+    "}));
+}
+
+#[test]
+fn a_route_naming_the_wrong_group_lists_the_groups_that_exist() {
+    let c = expect_contradiction(&fw(indoc! {"
+        groups:
+          - name: printers
+            network: private
+            clients:
+              - ip: 192.168.10.50
+        routes:
+          - from: private
+            to: external
+            only: [scanners]
+    "}));
+    assert!(c.remedy.contains("printers"), "{}", c.remedy);
+}
+
+#[test]
+fn a_firewall_route_with_no_networks_at_all_says_so() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        firewall:
+          routes:
+            - from: private
+              to: external
+    "});
+    assert!(
+        c.remedy.contains("no networks are declared at all"),
+        "{}",
+        c.remedy
+    );
 }
