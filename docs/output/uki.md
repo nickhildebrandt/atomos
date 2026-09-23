@@ -14,7 +14,7 @@ sections by name, sets up the command line and hands control to the kernel.
 | Section | Contents |
 | --- | --- |
 | `.linux` | The kernel image |
-| `.initrd` | The initramfs, which holds the whole root filesystem as squashfs |
+| `.initrd` | [The initramfs](initramfs.md), which holds the whole root filesystem as squashfs |
 | `.cmdline` | The kernel command line, as text |
 | `.osrel` | `os-release` contents, so a boot menu can name the entry |
 | `.uname` | The kernel version string, as `uname -r` would print it |
@@ -86,4 +86,5 @@ about bytes: the QEMU acceptance tests, which boot the result.
 
 - [decision 0002](../decisions/0002-efi-size-limit.md) — where the size limit comes from
 - [decision 0005](../decisions/0005-own-squashfs-writer.md) — the same reasoning, applied to squashfs
+- [The initramfs](initramfs.md) — what goes into `.initrd`
 - [The schema](../schema/README.md) — where `output` decides whether a UKI is shipped on its own

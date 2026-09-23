@@ -23,7 +23,7 @@ product (CONTRIBUTING.md §8).
 | [decisions/](decisions/) | One document per decision: what was chosen, why, and what the alternative was. Every direct dependency needs one (§4); so does every decision taken where the master prompt was silent. |
 | [measurements/](measurements/) | Numbers that were measured rather than assumed, reproducible by a third party (§13). The decisions built on them live next door. |
 | [modules/](modules/) | One page per module: fields, prerequisites, declared ports, tests, pitfalls, a complete example. A module without a page breaks the build (§8). |
-| [output/](output/uki.md) | The encoders that turn a finished root filesystem into something a machine boots. |
+| [output/](output/uki.md) | The encoders that turn a finished root filesystem into something a machine boots: [the initramfs](output/initramfs.md) and [the UKI](output/uki.md). |
 | [planning/](planning/master-prompt.md) | The master prompt: the binding specification. |
 
 ## The shape of the system
