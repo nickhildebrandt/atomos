@@ -1276,9 +1276,8 @@ stage_coverage() {
     # whether anything is checked at all. Paths that do not exist yet are not
     # counted; the list grows as they land.
     local core_paths=(
-        "crates/atomos-engine/src/planner.rs"
+        "crates/atomos-engine/src/plan.rs"
         "crates/atomos-engine/src/keys.rs"
-        "crates/atomos-engine/src/compose.rs"
         "crates/atomos-config/src/schema/mod.rs"
         "crates/atomos-config/src/schema/packages.rs"
         "crates/atomos-config/src/schema/system.rs"

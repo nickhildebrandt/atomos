@@ -191,3 +191,24 @@ the one thing it cannot do without.
 
 **C:** the platform's C library, which the binary is linked against in any
 case. Nothing is invoked.
+
+## `sha2`
+
+**What it does:** SHA-256, which is the hash every cache key in the project is.
+
+**Why this one:** it is the RustCrypto implementation, which is what the
+ecosystem uses, is audited, and is pure Rust — so a cache key is computed the
+same way on every machine without a C library in the path. §13 names SHA-256
+specifically, so the choice is the implementation and not the algorithm.
+
+**Alternative considered:** `ring` and `openssl`, both of which bring C and
+both of which are aimed at protocol work rather than at hashing a few hundred
+bytes per step. And writing it: SHA-256 is short enough to write and is exactly
+the kind of thing §4 says to take rather than build — it is specified, widely
+implemented, and a subtle mistake in it is invisible until two machines
+disagree about a cache.
+
+**Default features are on.** They are `std` and the assembly-free backend,
+which is what we want; the optional `asm` feature is the one we are not taking.
+
+**C:** none.

@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Deriving a plan, and the keys it hangs on.
+//!
+//! The acceptance criterion for this phase is that a plan is derived
+//! reproducibly from a YAML file, so most of what is here is about the same
+//! input producing the same plan — across runs, across the order modules were
+//! registered in, and across everything that is not an input.
+
+use std::collections::BTreeMap;
+
+use atomos_config::{Config, parse};
+use atomos_engine::keys::{AuxInput, Key, digest};
+use atomos_engine::plan::{self, Auxiliary, Error};
+use atomos_modulekit::module::Error as ModuleError;
+use atomos_modulekit::{Module, Registry, Rootfs, Step};
+
+/// A module that turns each declared user into a step, so a plan has
+/// something to be derived from without any real module existing.
+struct Users {
+    epoch: u32,
+}
+
+impl Module for Users {
+    fn id(&self) -> &'static str {
+        "users"
+    }
+    fn cache_epoch(&self) -> u32 {
+        self.epoch
+    }
+    fn steps(&self, config: &Config) -> Result<Vec<Step>, ModuleError> {
+        Ok(config
+            .users
+            .iter()
+            .map(|user| {
+                Step::new("users", format!("create {}", user.name.value))
+                    .with("name", &user.name.value)
+                    .with("shell", user.shell_or_default())
+            })
+            .collect())
+    }
+    fn run(&self, _: &Step, _: &Rootfs) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+/// A module that contributes one step whatever the configuration says.
+struct Always {
+    id: &'static str,
+    after: &'static [&'static str],
+}
+
+impl Module for Always {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+    fn cache_epoch(&self) -> u32 {
+        1
+    }
+    fn after(&self) -> &'static [&'static str] {
+        self.after
+    }
+    fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
+        Ok(vec![
+            Step::new("always", "do the one thing").with("id", self.id),
+        ])
+    }
+    fn run(&self, _: &Step, _: &Rootfs) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+const TWO_USERS: &str = "schema: 2\nname: gw\nusers:\n  - name: nick\n  - name: ada\n";
+
+fn config(source: &str) -> Config {
+    parse("gw.yaml", source).expect("the fixture must parse")
+}
+
+fn with_users(epoch: u32) -> Registry {
+    let mut registry = Registry::new();
+    registry.add(Box::new(Users { epoch })).expect("registers");
+    registry
+}
+
+fn nothing() -> Auxiliary {
+    BTreeMap::new()
+}
+
+#[test]
+fn a_configuration_becomes_one_step_per_thing_it_asks_for() {
+    let plan = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    assert_eq!(plan.len(), 2);
+    let summaries: Vec<&str> = plan
+        .steps
+        .iter()
+        .map(|planned| planned.step.summary.as_str())
+        .collect();
+    assert_eq!(summaries, ["create nick", "create ada"]);
+    assert!(plan.steps.iter().all(|planned| planned.module == "users"));
+}
+
+#[test]
+fn a_configuration_that_asks_for_nothing_plans_nothing() {
+    let plan =
+        plan::derive(&config("schema: 2\nname: gw\n"), &with_users(1), &nothing()).expect("a plan");
+    assert!(plan.is_empty());
+    assert_eq!(
+        plan.result(),
+        Key::root(),
+        "a build that does nothing leaves the base image, so the result is where it started"
+    );
+}
+
+#[test]
+fn the_same_configuration_gives_the_same_plan() {
+    // The acceptance criterion for this phase, stated as a test.
+    let first = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let second = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    assert_eq!(first, second);
+}
+
+#[test]
+fn the_order_modules_were_registered_in_does_not_reach_the_plan() {
+    let build = |ids: [&'static str; 3]| {
+        let mut registry = Registry::new();
+        for id in ids {
+            registry
+                .add(Box::new(Always { id, after: &[] }))
+                .expect("registers");
+        }
+        plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()).expect("a plan")
+    };
+    assert_eq!(
+        build(["apt", "files", "systemd"]),
+        build(["systemd", "apt", "files"])
+    );
+}
+
+#[test]
+fn a_declared_order_decides_which_steps_come_first() {
+    let mut registry = Registry::new();
+    registry
+        .add(Box::new(Always {
+            id: "files",
+            after: &["apt"],
+        }))
+        .expect("registers");
+    registry
+        .add(Box::new(Always {
+            id: "apt",
+            after: &[],
+        }))
+        .expect("registers");
+
+    let plan =
+        plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()).expect("a plan");
+    assert_eq!(plan::modules_used(&plan), ["apt", "files"]);
+}
+
+// --- the keys ----------------------------------------------------------
+
+#[test]
+fn every_step_gets_a_key_of_its_own() {
+    let plan = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    assert_ne!(plan.steps[0].key, plan.steps[1].key);
+    assert_ne!(plan.steps[0].key, Key::root());
+}
+
+#[test]
+fn a_key_depends_on_everything_before_it() {
+    // A layer built on a different base is a different layer, whatever the
+    // step itself did. So changing the first step has to change the second's
+    // key, or the cache would serve a layer built on something else.
+    let one = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let other = plan::derive(
+        &config("schema: 2\nname: gw\nusers:\n  - name: nick\n    shell: /bin/sh\n  - name: ada\n"),
+        &with_users(1),
+        &nothing(),
+    )
+    .expect("a plan");
+
+    assert_ne!(one.steps[0].key, other.steps[0].key, "the changed step");
+    assert_ne!(
+        one.steps[1].key, other.steps[1].key,
+        "and everything after it"
+    );
+}
+
+#[test]
+fn raising_a_modules_epoch_changes_its_keys_and_nothing_else_does() {
+    let before = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let after = plan::derive(&config(TWO_USERS), &with_users(2), &nothing()).expect("a plan");
+    assert_ne!(before.steps[0].key, after.steps[0].key);
+
+    // And the same epoch twice is the same key, so raising it is a decision
+    // rather than something that happens on its own.
+    let again = plan::derive(&config(TWO_USERS), &with_users(2), &nothing()).expect("a plan");
+    assert_eq!(after, again);
+}
+
+#[test]
+fn a_file_a_step_reads_reaches_its_key() {
+    // Without this a step that copies a file would cache on the file's name,
+    // and editing the file would leave the build serving the old contents.
+    let plan_with = |contents: &[u8]| {
+        let mut aux: Auxiliary = BTreeMap::new();
+        aux.insert(
+            "create nick".to_owned(),
+            vec![AuxInput {
+                name: "./motd".to_owned(),
+                digest: digest(contents),
+            }],
+        );
+        plan::derive(&config(TWO_USERS), &with_users(1), &aux).expect("a plan")
+    };
+
+    let one = plan_with(b"hello");
+    let other = plan_with(b"goodbye");
+    assert_ne!(one.steps[0].key, other.steps[0].key);
+    assert_ne!(
+        one.steps[1].key, other.steps[1].key,
+        "and the chain carries it forward"
+    );
+}
+
+#[test]
+fn the_order_a_module_collected_its_inputs_in_does_not_reach_the_key() {
+    let plan_with = |inputs: Vec<AuxInput>| {
+        let mut aux: Auxiliary = BTreeMap::new();
+        aux.insert("create nick".to_owned(), inputs);
+        plan::derive(&config(TWO_USERS), &with_users(1), &aux).expect("a plan")
+    };
+    let a = AuxInput {
+        name: "./a".to_owned(),
+        digest: digest(b"a"),
+    };
+    let b = AuxInput {
+        name: "./b".to_owned(),
+        digest: digest(b"b"),
+    };
+    assert_eq!(plan_with(vec![a.clone(), b.clone()]), plan_with(vec![b, a]));
+}
+
+#[test]
+fn a_key_renders_as_something_a_person_can_paste() {
+    let key = Key::root();
+    let rendered = key.to_string();
+    assert_eq!(rendered.len(), 64);
+    assert!(
+        rendered
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_uppercase())
+    );
+    assert_eq!(key.bytes().len(), 32);
+}
+
+#[test]
+fn the_root_is_not_a_value_something_could_arrive_at_by_accident() {
+    // A key of zero is what an uninitialised buffer looks like.
+    assert_ne!(*Key::root().bytes(), [0u8; 32]);
+}
+
+// --- what is refused ---------------------------------------------------
+
+#[test]
+fn a_module_asking_for_the_same_work_twice_is_refused() {
+    // The second would do nothing, and a plan that lists it says otherwise.
+    struct Twice;
+    impl Module for Twice {
+        fn id(&self) -> &'static str {
+            "twice"
+        }
+        fn cache_epoch(&self) -> u32 {
+            1
+        }
+        fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
+            Ok(vec![
+                Step::new("twice", "the one thing").with("to", "/etc/motd"),
+                Step::new("twice", "the one thing again").with("to", "/etc/motd"),
+            ])
+        }
+        fn run(&self, _: &Step, _: &Rootfs) -> Result<(), ModuleError> {
+            Ok(())
+        }
+    }
+
+    let mut registry = Registry::new();
+    registry.add(Box::new(Twice)).expect("registers");
+    let Err(error) = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()) else {
+        panic!("the same work twice should be refused");
+    };
+    assert!(
+        matches!(
+            error,
+            Error::Duplicate {
+                module: "twice",
+                ..
+            }
+        ),
+        "{error}"
+    );
+    assert!(error.to_string().contains("would do nothing"), "{error}");
+}
+
+#[test]
+fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
+    struct Refuses;
+    impl Module for Refuses {
+        fn id(&self) -> &'static str {
+            "refuses"
+        }
+        fn cache_epoch(&self) -> u32 {
+            1
+        }
+        fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
+            Err(ModuleError::Unsupported {
+                module: "refuses",
+                problem: "this needs a thing that does not exist".to_owned(),
+            })
+        }
+        fn run(&self, _: &Step, _: &Rootfs) -> Result<(), ModuleError> {
+            Ok(())
+        }
+    }
+
+    let mut registry = Registry::new();
+    registry.add(Box::new(Refuses)).expect("registers");
+    let Err(error) = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()) else {
+        panic!("a module that refuses should stop the plan");
+    };
+    assert!(error.to_string().contains("refuses:"), "{error}");
+}
+
+#[test]
+fn an_order_that_cannot_exist_stops_the_plan_rather_than_producing_one() {
+    let mut registry = Registry::new();
+    for (id, after) in [("a", &["b"][..]), ("b", &["a"][..])] {
+        registry
+            .add(Box::new(Always { id, after }))
+            .expect("registers");
+    }
+    let Err(error) = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()) else {
+        panic!("a cycle has no plan");
+    };
+    assert!(error.to_string().contains("no order"), "{error}");
+}
+
+// --- reading a plan ----------------------------------------------------
+
+#[test]
+fn the_steps_one_module_contributed_can_be_asked_for() {
+    let plan = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    assert_eq!(plan::steps_of(&plan, "users").len(), 2);
+    assert!(plan::steps_of(&plan, "apt").is_empty());
+    assert!(plan::uses(&plan, &Users { epoch: 1 }));
+}

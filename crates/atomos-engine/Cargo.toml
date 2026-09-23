@@ -8,6 +8,10 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+atomos-config = { version = "0.1.0", path = "../atomos-config" }
+atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
+sha2 = "0.11.0"
+thiserror = "2.0.20"
 
 [lints]
 workspace = true
