@@ -1425,7 +1425,26 @@ without rebuilding.
 
 ## 20. Vault, secrets, access
 
-### Two vaults, and the reason there are two
+### One vault, as far as anyone can tell
+
+**The build-time and runtime vaults present as exactly one vault.** The split
+is an implementation and storage question; no module and no user knows about
+it.
+
+- A reference in the YAML names an **entry**, never which half holds it.
+- Therefore the same name in both is an **error**, not a precedence rule: one
+  namespace, and nothing guessed.
+- **Writes always land in the runtime vault**, because the build-time half sits
+  inside an immutable image and cannot be written to at all.
+- Under network boot there is no runtime half, so the vault is **read-only**. A
+  module that tries to write there must **fail loudly** — writing into nothing
+  and reporting success is exactly the silent behaviour §6a forbids.
+
+That last point is worth stating as a capability rather than a defect: a
+network-booted machine can hold secrets, because the encrypted vault travels
+with the image, and it cannot acquire new ones.
+
+### Two halves, and the reason there are two
 
 | | Build-time vault | Runtime vault |
 | --- | --- | --- |

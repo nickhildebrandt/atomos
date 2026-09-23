@@ -622,6 +622,35 @@ A build that is slow enough to discourage running `--test` costs security
 indirectly, which is the argument for the second rank — not speed for its own
 sake.
 
+## §11b The surface is curated, not configurable
+
+For everything atomos runs itself — the resolver, the DHCP server, the time
+service, the proxy, the firewall — **the configuration exposes only the options
+we have tested, and only the combinations we have tested.**
+
+This is stronger than refusing unsafe settings, and the difference is the
+point:
+
+| | |
+| --- | --- |
+| Refusing an unsafe setting | The setting exists; a check says no. The check can be wrong, forgotten, or argued with |
+| **Not exposing it** | There is no field. The configuration cannot express it, so nothing has to catch it |
+
+**Anything internal that is not deliberately exposed is not merely
+unconfigurable — it is unreachable.** No escape hatch, no passthrough block, no
+"advanced" section. A configuration that could express a state we do not test
+is a configuration whose guarantees stop at the tested edge without saying so.
+
+The cost is real and accepted: somebody will want a knob that is not there. The
+answer is to add it deliberately, with its tests and its documentation, not to
+provide a way around the schema. Where that answer is "no", it is a design
+conversation (§12), not a flag.
+
+**Enforcement:** structural. A field that does not exist needs no check, which
+is the whole argument. What review has to ask of every new option is the
+inverse question: *which combinations does this create, and are all of them
+tested?*
+
 ## §12 The hardening maxim
 
 This is the most important substantive paragraph:

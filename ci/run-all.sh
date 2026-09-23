@@ -764,7 +764,80 @@ stage_docs() {
     done < <(find "$REPO_ROOT/docs" "$REPO_ROOT" -maxdepth 3 -name '*.md' -type f \
              -not -path "$REPO_ROOT/target/*" 2>/dev/null | sort -u)
 
+    check_documented_examples
+
     RUSTDOCFLAGS=-Dwarnings cargo_step "cargo doc" cargo cargo doc --workspace --no-deps
+}
+
+# §8: the examples in the documentation are real. Every fenced YAML block that
+# looks like a whole configuration -- it starts with `schema:` -- is put
+# through the check step. An example that goes stale fails the build, which is
+# the only way prose about a field stays true.
+check_documented_examples() {
+    if ! have_workspace; then
+        skip "documented examples: no workspace yet"
+        return
+    fi
+    local validate="$REPO_ROOT/target/debug/atomos"
+    if [ ! -x "$validate" ] && ! cargo build -p atomos-cli >/dev/null 2>&1; then
+        skip "documented examples: the CLI did not build"
+        return
+    fi
+
+    local extracted index
+    extracted="$(mktemp -d)"
+    index="$extracted/index"
+
+    # An extracted example is checked in full, inputs included -- there is no
+    # way to skip that part and there should not be (Q-013). So the fixtures
+    # the repository ships alongside its own example are placed beside it: a
+    # documented `from: ./motd` then resolves to the same file the shipped
+    # configuration uses. A path to something that does not exist anywhere
+    # still fails, which is the point.
+    find "$REPO_ROOT/examples" -maxdepth 1 -type f ! -name '*.yaml' \
+        -exec cp {} "$extracted/" \; 2>/dev/null || true
+
+    python3 - "$REPO_ROOT/docs" "$extracted" > "$index" <<'PYEOF'
+import os, re, sys
+
+docs, out = sys.argv[1], sys.argv[2]
+FENCE = re.compile(r"```yaml\n(.*?)```", re.S)
+
+for dirpath, _, names in os.walk(docs):
+    for name in sorted(names):
+        if not name.endswith(".md"):
+            continue
+        source = os.path.join(dirpath, name)
+        try:
+            text = open(source, encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for number, block in enumerate(FENCE.findall(text)):
+            # A fragment is not a configuration. Whole ones start with the
+            # schema version, which is required and always first.
+            if not block.lstrip().startswith("schema:"):
+                continue
+            relative = os.path.relpath(source, docs)
+            target = os.path.join(out, f"{relative.replace('/', '_')[:-3]}.{number}.yaml")
+            with open(target, "w", encoding="utf-8") as handle:
+                handle.write(block)
+            print(f"{target}\t{relative}\t{number}")
+PYEOF
+
+    local found=0
+    while IFS=$'\t' read -r file source number; do
+        [ -z "$file" ] && continue
+        found=$((found + 1))
+        local output
+        if ! output="$("$validate" validate "$file" 2>&1)"; then
+            fail "the example in docs/$source (block $number) no longer validates (§8)"
+            while IFS= read -r line; do note "  $line"; done <<<"$output"
+            action "fix the example or the schema; an example nobody can run is worse than no example"
+        fi
+    done < "$index"
+
+    [ "$found" -gt 0 ] && note "$found documented example(s) validated"
+    rm -rf "$extracted"
 }
 
 # ---------------------------------------------------------------------------

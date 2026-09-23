@@ -70,15 +70,22 @@ It is the last thing you want to know when reading a file: first what the system
 *is*, then what artefact to produce from it. Putting it first would mean
 scrolling past packaging detail to reach the substance.
 
-## The shape it is growing towards
+## A whole configuration
 
-A router with two networks, a web application and a database. If it cannot be
-understood in one pass, the schema is wrong and the schema is what changes.
+A router with two networks, a printer group, a web application and a database.
+If it cannot be understood in one pass, the schema is wrong and the schema is
+what changes.
+
+Everything below **validates today**, and a test proves it: every fenced block
+in this documentation that starts with `schema:` is extracted and put through
+the check step, so an example that goes stale fails the build (§8).
 
 ```yaml
 schema: 2
 name: office_gateway
 description: Gateway and app host for the Berlin office
+
+domain: office.example.com
 
 system:
   hostname: gw01
@@ -90,6 +97,10 @@ packages:
   - vim
   - tcpdump
 
+files:
+  - from: ./motd
+    to: /etc/motd
+
 users:
   - name: nick
     groups: [sudo]
@@ -100,7 +111,6 @@ storage:
   pools:
     - name: system
       disks: 2
-      enforce_integrity: true
       subvolumes:
         - name: postgres
           mount: /var/lib/postgresql
@@ -108,51 +118,53 @@ storage:
           mount: /srv
 
 networks:
-  - name: external
-    role: participant
-    address: pppoe
-
   - name: private
     role: provider
     address: 192.168.10.1/24
+    subdomain: lan
+    vlan: 10
     dhcp:
       range: 192.168.10.100-192.168.10.200
 
+  - name: external
+    role: consumer
+    address: pppoe
+    public: true
+
 firewall:
-  - from: private
-    to: external
-    allow: all
+  groups:
+    - name: printers
+      network: private
+      rate: 1000/minute
+      clients:
+        - ip: 192.168.10.50
+          mac: "aa:bb:cc:dd:ee:ff"
+          rate: 100/minute
 
-domains:
-  - name: app.example.com
-    challenge: dns
-    dyndns: true
+  routes:
+    - from: private
+      to: external
 
-postgres:
-  version: 17
-  databases:
-    - name: dashboard
-      owner: dashboard
-
-web_apps:
-  - name: dashboard
-    framework: sveltekit
-    source: ./dashboard
-    domain: app.example.com
-    reachable_from: [private]
-    database: dashboard
-
-tests:
-  - module: http_status
-    with:
-      url: https://app.example.com/healthz
-      expect: 200
+ssh:
+  reachable_from: [private]
+  users:
+    - name: nick
+      keys: declared
 
 target: installation
 
 output:
   - uki
 ```
+
+### Still to come
+
+These blocks are specified and not yet implemented, so they are described
+rather than shown: `domains` beyond the single instance domain, `postgres`,
+`web_apps`, `containers`, the WireGuard and exposure blocks, and `tests` for
+user-written assertions. They arrive with their phases, and their examples
+arrive with them — held to the same rule, that an example which does not
+validate fails the build.
 
 [`examples/office-gateway.atomos.yaml`](../../examples/office-gateway.atomos.yaml)
 holds the part of this that is implemented today, and a test asserts it parses.
