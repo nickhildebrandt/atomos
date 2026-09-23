@@ -167,6 +167,21 @@ pub enum Check {
         /// Owning group name.
         group: String,
     },
+    /// A directory's contents match the tree it was declared to be copied
+    /// from, with the dot-file answer that was given.
+    ///
+    /// One claim for a whole tree rather than one per file, because the
+    /// derivation cannot read a tree without making the expectation set depend
+    /// on the machine that derived it (§13). Like [`Check::FileMatchesSource`]
+    /// it needs the build tree, and reports as not run without it.
+    TreeMatchesSource {
+        /// Absolute path inside the image.
+        path: String,
+        /// Source path, as written in the configuration.
+        source: String,
+        /// Whether names beginning with a dot were copied.
+        dot_files: bool,
+    },
     /// The file's contents match the source it was declared to be copied from.
     ///
     /// This is the only check that needs something outside the image: the

@@ -31,6 +31,12 @@ impl Workspace {
     fn config(&self, body: &str) -> PathBuf {
         self.write("gw.yaml", body)
     }
+
+    /// Write a configuration and require the input check to pass it.
+    fn accepts(&self, body: &str) {
+        let path = self.config(body);
+        check(&path).unwrap_or_else(|error| panic!("should be accepted:\n{error}"));
+    }
 }
 
 impl Drop for Workspace {
@@ -87,12 +93,87 @@ fn the_resolved_path_reads_cleanly() {
 }
 
 #[test]
-fn a_directory_is_not_a_file() {
+fn a_directory_is_not_a_file_unless_the_copy_says_so() {
     let ws = Workspace::new("dir");
     fs::create_dir(ws.0.join("stuff")).expect("create dir");
     let config = ws.config("schema: 2\nname: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n");
     let invalid = expect_invalid(&config);
-    assert_eq!(invalid.problem, "the source is a directory");
+    assert_eq!(
+        invalid.problem,
+        "the source is a directory and the copy is not recursive"
+    );
+    assert!(
+        invalid.remedy.contains("one file into a thousand"),
+        "the message must say why this is not inferred: {}",
+        invalid.remedy
+    );
+}
+
+#[test]
+fn a_recursive_copy_of_a_directory_is_accepted() {
+    let ws = Workspace::new("tree");
+    fs::create_dir_all(ws.0.join("stuff/deeper")).expect("create dirs");
+    fs::write(ws.0.join("stuff/a"), "one").expect("write");
+    fs::write(ws.0.join("stuff/deeper/b"), "two").expect("write");
+    ws.accepts(
+        "schema: 2\nname: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
+         recursive: true\n    dot_files: false\n",
+    );
+}
+
+#[test]
+fn a_recursive_copy_of_something_that_is_not_a_directory_is_refused() {
+    let ws = Workspace::new("not-a-tree");
+    fs::write(ws.0.join("one"), "x").expect("write");
+    let invalid = expect_invalid(&ws.config(
+        "schema: 2\nname: gw\nfiles:\n  - from: ./one\n    to: /etc/one\n    \
+         recursive: true\n    dot_files: true\n",
+    ));
+    assert_eq!(
+        invalid.problem,
+        "a recursive copy of something that is not a directory"
+    );
+}
+
+#[test]
+fn a_privilege_bit_buried_in_a_tree_is_refused_too() {
+    // On its own it is visible in the configuration's one source path. In a
+    // tree nobody reading the file can see how many files the copy covers,
+    // which makes it worse rather than the same.
+    let ws = Workspace::new("tree-setuid");
+    fs::create_dir_all(ws.0.join("stuff/bin")).expect("create dirs");
+    let buried = ws.0.join("stuff/bin/helper");
+    fs::write(&buried, "x").expect("write");
+    fs::set_permissions(&buried, fs::Permissions::from_mode(0o4755)).expect("chmod");
+
+    let invalid = expect_invalid(&ws.config(
+        "schema: 2\nname: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
+         recursive: true\n    dot_files: false\n",
+    ));
+    assert!(
+        invalid.problem.contains("setuid or setgid"),
+        "{}",
+        invalid.problem
+    );
+    assert!(invalid.found.contains("helper"), "{}", invalid.found);
+}
+
+#[test]
+fn a_dot_file_the_copy_excludes_is_not_looked_at() {
+    // The answer decides what the copy covers, so it has to decide what the
+    // check covers too -- otherwise a tree is refused for a file that was
+    // never going to be copied.
+    let ws = Workspace::new("tree-dot");
+    fs::create_dir_all(ws.0.join("stuff")).expect("create dirs");
+    let hidden = ws.0.join("stuff/.helper");
+    fs::write(&hidden, "x").expect("write");
+    fs::set_permissions(&hidden, fs::Permissions::from_mode(0o4755)).expect("chmod");
+
+    let body = "schema: 2\nname: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
+                recursive: true\n    dot_files: ";
+    ws.accepts(&format!("{body}false\n"));
+    let invalid = expect_invalid(&ws.config(&format!("{body}true\n")));
+    assert!(invalid.found.contains(".helper"), "{}", invalid.found);
 }
 
 #[test]
@@ -167,5 +248,32 @@ fn an_absolute_source_that_is_missing_is_reported_as_written() {
         invalid.found.starts_with("/nonexistent/atomos/shared.conf"),
         "the path is not joined to the config directory: {}",
         invalid.found
+    );
+}
+
+#[test]
+fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
+    // The build copies what it can see. A directory it cannot read would
+    // become an empty one in the image, which is a worse answer than this.
+    let ws = Workspace::new("tree-unreadable");
+    let closed = ws.0.join("stuff/closed");
+    fs::create_dir_all(&closed).expect("create dirs");
+    fs::write(closed.join("inside"), "x").expect("write");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
+
+    let invalid = expect_invalid(&ws.config(
+        "schema: 2\nname: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
+         recursive: true\n    dot_files: false\n",
+    ));
+
+    // Put it back, or the workspace cannot be removed afterwards.
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("chmod back");
+
+    assert_eq!(invalid.problem, "something inside the tree cannot be read");
+    assert!(invalid.found.contains("closed"), "{}", invalid.found);
+    assert!(
+        invalid.remedy.contains("empty directory"),
+        "the message must say what the alternative would have been: {}",
+        invalid.remedy
     );
 }

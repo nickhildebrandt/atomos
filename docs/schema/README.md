@@ -280,6 +280,39 @@ quiet kind — every one of these succeeds at build time and does nothing:
 | A file at `/etc/hostname` while `system.hostname` is set | Both write it; which survives depends on builder order |
 | A file under `/run`, `/tmp`, `/proc`, `/sys`, `/dev` | The kernel replaces the filesystem at boot |
 
+### A whole directory, when the copy says so
+
+```yaml
+files:
+  - from: ./site
+    to: /srv/site
+    recursive: true
+    dot_files: false
+```
+
+`recursive` is asked for and never inferred. A `from` that has quietly become
+a directory would otherwise turn one file into a thousand, and the
+configuration would read exactly the same before and after.
+
+`dot_files` has **no default**, and that is the point of it. Both answers are
+wrong often enough that neither can be the quiet one: leaving them out drops an
+`.htaccess` or a `.env` without saying so, and taking them along ships a `.git`
+directory into the image. Writing `recursive: true` without an answer is an
+error, and so is answering without recursing — one file is one file, and a
+field that decides nothing reads as though it does.
+
+The input check walks the tree it is about to copy and applies the same
+privilege rule as for a single file: an inherited setuid or setgid bit is
+refused. Buried in a tree it is worse than on its own, because nobody reading
+the configuration can see how many files the copy covers. The dot-file answer
+decides what the walk looks at, so a tree is never refused for a file that was
+never going to be copied.
+
+What it claims afterwards is two things — the destination is a directory, and
+its contents match the source tree with that answer — rather than one claim per
+file. Deriving a claim per file would mean reading the tree while deriving, and
+the expectation set would then depend on the machine that derived it (§13).
+
 ### The mode, and the one thing that is refused
 
 Write it octally (`"0644"`) or in the absolute symbolic form `ls` prints

@@ -5,6 +5,12 @@
 //! Four claims per copy: the file is there, it holds what its source holds,
 //! it has the permissions asked for, and it is owned by who it should be.
 //!
+//! A **recursive** copy claims two things instead: the destination is a
+//! directory, and its contents match the source tree with the dot-file answer
+//! that was given. Not one claim per file — derivation is a pure function of
+//! the parsed model (§13), and naming the files would mean reading a tree,
+//! which would make the expectation set depend on the machine that derived it.
+//!
 //! The content claim is the one that makes `from` observable at all — without
 //! it, a copy that silently took the wrong source would leave no trace anyone
 //! could check. It is also the only check in the project that needs something
@@ -32,6 +38,48 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
                 needle: String::new(),
             },
         });
+
+        if file.recursive {
+            let answered_on = file
+                .dot_files
+                .as_ref()
+                .map_or(file.to.defined.line(), |a| a.defined.line());
+            // A recursive copy claims that the destination is a directory and
+            // that its contents match the source tree -- and nothing about
+            // individual files, because derivation is a pure function of the
+            // parsed model (§13) and cannot look at a tree to find out what is
+            // in it. Naming the files would mean reading the filesystem here,
+            // which would make the expectation set depend on the machine that
+            // derived it.
+            // Each claim is attributed to the field that decided it, not to
+            // the block it sits in: the destination is a directory because
+            // `recursive` says so, and which files are in it is what
+            // `dot_files` answers. A failure then points at the line somebody
+            // would have to change.
+            out.push(Expectation {
+                id: format!("files:directory{to}"),
+                level: Level::One,
+                origin: Origin::declared("files.recursive", file.to.defined.line()),
+                check: Check::CommandOutputContains {
+                    argv: vec!["test".to_owned(), "-d".to_owned(), to.clone()],
+                    needle: String::new(),
+                },
+            });
+            out.push(Expectation {
+                id: format!("files:tree{to}"),
+                level: Level::One,
+                // Validation refuses `recursive` without `dot_files`, so the
+                // answer is there by the time anything is derived. Its line is
+                // the one somebody would change.
+                origin: Origin::declared("files.dot_files", answered_on),
+                check: Check::TreeMatchesSource {
+                    path: to.clone(),
+                    source: file.from.value.clone(),
+                    dot_files: file.dot_files.as_ref().is_some_and(|answer| answer.value),
+                },
+            });
+            continue;
+        }
 
         out.push(Expectation {
             id: format!("files:content{to}"),

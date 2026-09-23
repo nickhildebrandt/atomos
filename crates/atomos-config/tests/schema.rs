@@ -906,3 +906,66 @@ fn the_three_windows_are_accepted() {
         parse("t.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
     }
 }
+
+// --- recursive copies --------------------------------------------------
+
+#[test]
+fn a_recursive_copy_must_answer_the_dot_file_question() {
+    // No default, because both answers are wrong often enough: leaving them
+    // out drops an .htaccess silently, taking them along ships a .git.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./site
+            to: /srv/site
+            recursive: true
+    "};
+    let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("no answer given")
+    else {
+        panic!("expected a validation error");
+    };
+    assert_eq!(invalid.field, "files.dot_files");
+    assert!(invalid.remedy.contains(".htaccess"), "{}", invalid.remedy);
+    assert!(invalid.remedy.contains(".git"), "{}", invalid.remedy);
+}
+
+#[test]
+fn answering_the_dot_file_question_without_recursing_is_refused() {
+    // One file is one file; there is nothing for the answer to decide, and a
+    // field that does nothing reads as though it does.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./motd
+            to: /etc/motd
+            dot_files: true
+    "};
+    let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("nothing to decide")
+    else {
+        panic!("expected a validation error");
+    };
+    assert_eq!(invalid.field, "files.dot_files");
+    assert_eq!(
+        invalid.location.line, 6,
+        "it points at the field, not the block"
+    );
+}
+
+#[test]
+fn both_answers_are_accepted_and_carried() {
+    for answer in [true, false] {
+        let source = format!(
+            "schema: 2\nname: gw\nfiles:\n  - from: ./site\n    to: /srv/site\n    \
+             recursive: true\n    dot_files: {answer}\n"
+        );
+        let config = parse("gw.yaml", &source).expect("a complete answer");
+        let file = &config.files[0];
+        assert!(file.recursive);
+        assert_eq!(
+            file.dot_files.as_ref().expect("the answer is kept").value,
+            answer
+        );
+    }
+}

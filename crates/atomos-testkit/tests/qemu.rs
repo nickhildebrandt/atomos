@@ -53,25 +53,46 @@ struct Host {
 impl Host {
     /// Find it, or say what is missing and which stage checks for it.
     fn find() -> Self {
-        // The newest kernel that still has its modules beside it: a kernel
-        // whose modules were removed cannot load squashfs, and the failure
-        // would look like ours.
-        let mut candidates: Vec<(String, PathBuf)> = std::fs::read_dir("/boot")
-            .expect("/boot is readable")
-            .filter_map(Result::ok)
-            .filter_map(|entry| {
-                let name = entry.file_name().into_string().ok()?;
-                let release = name.strip_prefix("vmlinuz-")?.to_owned();
-                Path::new("/lib/modules")
-                    .join(&release)
+        // The kernel this machine is running, when it is one we can boot: it
+        // is certain to have its modules, and it is the one whose behaviour
+        // anyone working here can reason about.
+        //
+        // Not "the newest under /boot". Sorting release strings puts 6.12.43
+        // after 6.12.107, because 4 is a greater character than 1, and the
+        // test then boots a kernel nobody expected -- which is how a flake in
+        // these tests was traced.
+        let running = std::fs::read_to_string("/proc/sys/kernel/osrelease")
+            .map(|line| line.trim().to_owned())
+            .unwrap_or_default();
+
+        let usable = |release: &str| {
+            Path::new("/boot")
+                .join(format!("vmlinuz-{release}"))
+                .is_file()
+                && Path::new("/lib/modules")
+                    .join(release)
+                    .join("kernel")
                     .is_dir()
-                    .then(|| (release, entry.path()))
-            })
-            .collect();
-        candidates.sort();
-        let (release, kernel) = candidates
-            .pop()
-            .unwrap_or_else(|| panic!("no kernel under /boot has its modules under /lib/modules"));
+        };
+
+        let release = if usable(&running) {
+            running
+        } else {
+            let mut candidates: Vec<String> = std::fs::read_dir("/boot")
+                .expect("/boot is readable")
+                .filter_map(Result::ok)
+                .filter_map(|entry| {
+                    let name = entry.file_name().into_string().ok()?;
+                    let release = name.strip_prefix("vmlinuz-")?.to_owned();
+                    usable(&release).then_some(release)
+                })
+                .collect();
+            candidates.sort();
+            candidates
+                .pop()
+                .unwrap_or_else(|| panic!("no kernel under /boot has its modules"))
+        };
+        let kernel = PathBuf::from(format!("/boot/vmlinuz-{release}"));
 
         let firmware = PathBuf::from("/usr/share/OVMF/OVMF_CODE_4M.fd");
         let variables = PathBuf::from("/usr/share/OVMF/OVMF_VARS_4M.fd");
@@ -387,19 +408,21 @@ echo PROBE done
 $B poweroff -f
 "#;
 
-/// Build `atomos-init` the way it ships: static, against musl (§5).
-fn build_init() -> PathBuf {
-    let status = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
-        .args(["build", "--quiet", "-p", "atomos-init", "--release"])
-        .args(["--target", "x86_64-unknown-linux-musl"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .status()
-        .expect("cargo runs");
-    assert!(status.success(), "atomos-init did not build for musl");
-
+/// Where `atomos-init` is, built the way it ships: static, against musl (§5).
+///
+/// Built by the `effect` stage before the tests run, not from inside one. A
+/// `cargo build` nested inside a `cargo test` waits on the outer run's lock on
+/// the target directory, which turned this into a test that passed most of the
+/// time — and a test that fails sometimes is worse than none (§7).
+fn built_init() -> PathBuf {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/x86_64-unknown-linux-musl/release/atomos-init");
-    assert!(path.exists(), "{} was not produced", path.display());
+    assert!(
+        path.exists(),
+        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
+         cargo build -p atomos-init --release --target x86_64-unknown-linux-musl",
+        path.display()
+    );
     path
 }
 
@@ -456,7 +479,7 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
     fs.add(
         "init",
         0o755,
-        Entry::File(std::fs::read(build_init()).expect("the init is readable")),
+        Entry::File(std::fs::read(built_init()).expect("the init is readable")),
     )
     .unwrap();
     fs.add(
@@ -599,7 +622,7 @@ fn build_initless_image(host: &Host, at: &Path, cmdline: &str) {
     fs.add(
         "init",
         0o755,
-        Entry::File(std::fs::read(build_init()).expect("the init is readable")),
+        Entry::File(std::fs::read(built_init()).expect("the init is readable")),
     )
     .unwrap();
     fs.add(

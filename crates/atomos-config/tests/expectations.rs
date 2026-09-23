@@ -1055,3 +1055,42 @@ fn the_fully_qualified_name_uses_the_build_name_when_no_hostname_is_declared() {
         }
     );
 }
+
+#[test]
+fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
+    // Derivation is a pure function of the parsed model (§13). Naming the
+    // files would mean reading the tree, and the expectation set would then
+    // depend on the machine that derived it.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./site
+            to: /srv/site
+            recursive: true
+            dot_files: false
+    "};
+    let expectations = derive(&config(source));
+    let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+
+    assert!(ids.contains("files:directory/srv/site"), "{ids:?}");
+    assert!(ids.contains("files:tree/srv/site"), "{ids:?}");
+    assert!(
+        !ids.contains("files:content/srv/site"),
+        "a tree is not one file's contents: {ids:?}"
+    );
+
+    let tree = expectations
+        .iter()
+        .find(|e| e.id == "files:tree/srv/site")
+        .expect("the tree claim");
+    assert_eq!(
+        tree.check,
+        Check::TreeMatchesSource {
+            path: "/srv/site".to_owned(),
+            source: "./site".to_owned(),
+            dot_files: false,
+        },
+        "the dot-file answer decides what was copied, so the claim has to carry it"
+    );
+}

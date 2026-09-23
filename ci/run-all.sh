@@ -1565,6 +1565,15 @@ stage_effect() {
         return
     fi
 
+    # atomos-init is built here rather than from inside a test: a cargo build
+    # nested in a cargo test waits on the outer run's lock on the target
+    # directory, which made the acceptance tests pass most of the time.
+    if ! cargo_step "atomos-init, the way it ships" cargo \
+         cargo build --quiet -p atomos-init --release \
+         --target x86_64-unknown-linux-musl; then
+        return
+    fi
+
     for target in "${targets[@]}"; do
         local crate name
         # tracked_files yields absolute paths, so the crate is the directory

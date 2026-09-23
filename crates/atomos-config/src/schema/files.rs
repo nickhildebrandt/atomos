@@ -13,6 +13,19 @@
 //! without saying so, because an inherited privilege bit reaches the image
 //! without appearing anywhere in the configuration. That check needs to look
 //! at the source, so it lives in [`crate::inputs`].
+//!
+//! ## A directory is copied only when it is asked for
+//!
+//! `recursive: true` copies a whole tree. It is not inferred from the source
+//! being a directory: a `from` that has quietly become a directory would
+//! otherwise turn one file into a thousand, and the configuration would look
+//! the same before and after.
+//!
+//! `dot_files` then says whether names beginning with a dot come along, and it
+//! has **no default**. Both answers are wrong often enough that neither can be
+//! the quiet one — leaving them out drops an `.htaccess` or a `.env` without
+//! saying so, taking them along ships a `.git` directory into the image. The
+//! configuration has to say which it meant.
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -43,6 +56,22 @@ pub struct FileCopy {
     /// Owning group, by name or numeric id. Absent means `root`.
     #[serde(default)]
     pub group: Option<Spanned<String>>,
+
+    /// Copy a whole directory tree rather than one file.
+    ///
+    /// Asked for, never inferred. A source that has become a directory would
+    /// otherwise silently turn one file into a thousand.
+    #[serde(default)]
+    pub recursive: bool,
+
+    /// Whether names beginning with a dot come along, for a recursive copy.
+    ///
+    /// Required when `recursive` is set, and meaningless without it. There is
+    /// no default because both answers are wrong often enough: leaving them
+    /// out drops an `.htaccess` without saying so, taking them along ships a
+    /// `.git` directory into the image.
+    #[serde(default)]
+    pub dot_files: Option<Spanned<bool>>,
 }
 
 impl FileCopy {
@@ -133,6 +162,7 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), ConfigError
     for file in files {
         validate_source(path, &file.from)?;
         super::validate_absolute_path(path, &file.to, "files.to")?;
+        validate_recursion(path, file)?;
         if let Some(mode) = &file.mode {
             validate_mode(path, mode)?;
         }
@@ -170,6 +200,37 @@ fn validate_source(path: &str, from: &Spanned<String>) -> Result<(), ConfigError
             .to_owned(),
     }
     .at())
+}
+
+/// `recursive` and `dot_files` are one decision written in two fields, so
+/// neither may be there without the other.
+fn validate_recursion(path: &str, file: &FileCopy) -> Result<(), ConfigError> {
+    match (file.recursive, &file.dot_files) {
+        (true, None) => Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(&file.from),
+            field: "files.dot_files".to_owned(),
+            problem: "a recursive copy that does not say whether dot files come along".to_owned(),
+            expected: "`dot_files: true` or `dot_files: false`".to_owned(),
+            found: "neither".to_owned(),
+            remedy: "there is no default because both answers are wrong often enough: \
+                     leaving them out drops an .htaccess without saying so, taking them \
+                     along ships a .git directory into the image"
+                .to_owned(),
+        }
+        .at()),
+        (false, Some(dot_files)) => Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(dot_files),
+            field: "files.dot_files".to_owned(),
+            problem: "dot files answered for a copy that is not recursive".to_owned(),
+            expected: "`recursive: true` as well, or the field removed".to_owned(),
+            found: format!("dot_files: {}", dot_files.value),
+            remedy: "one file is one file; there is nothing for this to decide".to_owned(),
+        }
+        .at()),
+        _ => Ok(()),
+    }
 }
 
 fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), ConfigError> {
