@@ -104,6 +104,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-dyndns"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-engine"
 version = "0.1.0"
 
@@ -141,6 +145,9 @@ version = "0.1.0"
 [[package]]
 name = "atomos-testkit"
 version = "0.1.0"
+dependencies = [
+ "atomos-image",
+]
 
 [[package]]
 name = "atomos-vault"

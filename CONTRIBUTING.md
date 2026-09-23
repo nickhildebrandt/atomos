@@ -169,14 +169,16 @@ corresponding entry under `docs/decisions/`.
 
 ## §5 Workspace and dependency direction
 
-All thirteen crates are created on day one, even while empty. Cutting a grown
+All fourteen crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
-The list grew from twelve to thirteen once, deliberately and with a reason
-written down (`Q-015`). That is the bar: a crate is added because a
-responsibility is genuinely new, not because something was convenient to put
-somewhere.
+The list grew from twelve to thirteen and then to fourteen, each time
+deliberately and with the reason written down (`Q-015`, `Q-019`). That is the
+bar: a crate is added because a responsibility is genuinely new, not because
+something was convenient to put somewhere. `atomos-dyndns` is the example — it
+could have gone into `atomos-agent`, and did not, so that the agent stays a
+process that answers a local socket and never makes an outbound request.
 
 | Crate | Responsibility |
 | --- | --- |
@@ -193,6 +195,7 @@ somewhere.
 | `atomos-testd` | Assertion daemon inside the guest |
 | `atomos-vault` | Secrets, keys, TPM |
 | `atomos-agent` | The runtime Unix socket: networks, WireGuard profiles, access |
+| `atomos-dyndns` | Determines the public address and keeps the record current |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -202,9 +205,18 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   the SDK and its consumers are one unit and third-party modules become
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-testd`, `atomos-vault` and `atomos-agent` depend on
-  nothing from the build side. They run on the target system and must stay
-  small and independently auditable.
+- `atomos-init`, `atomos-testd`, `atomos-vault`, `atomos-agent` and
+  `atomos-dyndns` depend on nothing from the build side. They run on the target
+  system and must stay small and independently auditable.
+- `atomos-testkit` is the exception that proves it, and the only one:
+  **it owns every acceptance test**, so it may depend on the crates it boots —
+  `atomos-image` to build one and `atomos-init` to put inside it. A test that
+  cannot reach the thing it tests is a test somewhere else.
+- Each on-target service reaches the vault for **its own secret and no other**.
+  `atomos-dyndns` gets the credential for the service it updates; it cannot
+  enumerate the vault and cannot read anything else in it. That is the first
+  requirement placed on vault access by a process that is not the builder, and
+  it is the shape every later one takes.
 
 A pull request that violates the direction is rejected by the pipeline, not by a
 reviewer.
@@ -218,6 +230,95 @@ Installation is `cargo install`; no Debian package is needed.
 **Enforcement:** the `contract` stage parses the workspace manifests and fails
 on any forbidden edge. The rules live in one table in `ci/run-all.sh`, so adding
 a crate means updating the table — a deliberate, reviewable diff.
+
+## §5a Shared logic is a module, not a copy
+
+Anything two modules both need — writing a systemd unit, installing packages
+with apt, placing a system configuration file — is **one module**, and that
+module is addressable from the configuration like any other. There is no second
+implementation of it anywhere, and no private helper that does the same job
+slightly differently.
+
+### Modules call modules through Rust, never through YAML
+
+A module that needs another module's work calls it **through a Rust interface**.
+It does not assemble a configuration fragment and hand it back to the parser.
+
+That is not a style preference. A module that generates YAML has turned a typed
+call with a compiler behind it into a string with a parser behind it: the
+argument names are no longer checked, the caller cannot be found by searching
+for a function, an error surfaces as a parse failure in a file nobody wrote, and
+the schema has quietly become an internal API that must now stay stable for
+reasons the documentation does not mention.
+
+```
+                     wanted                             forbidden
+
+  systemd-timer  ──calls──▶  systemd-service      systemd-timer
+                     │                                  │ renders
+                     ▼                                  ▼
+             fn unit(&self, Unit) -> …            "kind: systemd-service\n…"
+                                                        │ parses
+                                                        ▼
+                                                  the schema loader
+```
+
+A **composer** — a module that expands into sub-steps the planner inserts — is
+the *declarative* form of the same thing, and it is fine: what the planner
+receives is typed steps, not text. What is forbidden is producing configuration
+**source**.
+
+### The standards live inside the shared module
+
+This is the reason the rule pays for itself. Everything the project decided once
+and wants everywhere is built into the one implementation, so it applies without
+anybody remembering it:
+
+| Shared module | What it carries, unconditionally |
+| --- | --- |
+| The systemd unit module | The §12 hardening baseline, and a **service user of its own** — never `root` |
+| The apt module | No recommends, no interactive prompts, a pinned index, the failure modes handled once |
+| The system-file module | The file-placement convention: where a file goes, who owns it, which mode, and that a configuration file is not written into a path a package owns |
+
+A module that wrote its own unit could forget `NoNewPrivileges`. A module that
+calls the unit module **cannot**, because there is no argument for it. That is
+the difference between a convention and a mechanism, and §12 asks for the
+second.
+
+**A shared standard is therefore not a parameter.** If the unit module let a
+caller turn the hardening off, the rule would be back to being a convention with
+a flag, and the flag would eventually be set. Where a service genuinely cannot
+run under the baseline, that is a documented decision in the shared module — one
+place, reviewed once, visible to everyone — not an argument each caller passes.
+
+### Worked shape
+
+```rust
+// In the module that needs a unit. It says what the service is, and nothing
+// about how a unit is hardened -- there is no way for it to say that.
+let unit = systemd::Service {
+    description: "Tracks the public address",
+    executable: "/usr/lib/atomos/dyndns",
+    // The user is created by the unit module, with no shell and no home,
+    // because every service gets its own. Not an option.
+    user: systemd::ServiceUser::Own("atomos-dyndns"),
+    wants_network: true,
+};
+systemd::install(rootfs, &unit)?;
+```
+
+versus what this paragraph exists to prevent:
+
+```rust
+// Forbidden: a module producing configuration source.
+let fragment = format!("kind: systemd-service\nname: {name}\nexec: {path}\n");
+engine.run_yaml(&fragment)?;
+```
+
+**Enforcement:** the `contract` stage. A module that constructs a string
+containing a schema key and hands it to a parser fails; a module that writes a
+`[Unit]`, `[Service]` or `[Container]` section without going through the shared
+module fails (§12 already checks the directives, this checks the route).
 
 ## §6 Error handling
 
@@ -496,8 +597,8 @@ The pipeline runs at least:
 | --- | --- |
 | `cargo fmt` | Any deviation is an error |
 | `cargo clippy` | `clippy::pedantic` as errors, no blanket exemptions |
-| `cargo test` | Every level that runs without a VM |
-| QEMU harness | The L3 and L4 tests |
+| `cargo test` | L1 and L2: the `mechanism` stage |
+| QEMU harness | L3 and L4: the `effect` stage |
 | `cargo-deny` | Licences, duplicates, the no-C list |
 | `cargo-audit` | Known vulnerabilities |
 | `cargo-machete` | Unused dependencies |
@@ -523,8 +624,28 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 | `ci/run-all.sh --list` | the stages, in execution order |
 
 The stages are `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`,
-`unit`, `integration`, `coverage`, `fuzz`, `qemu` — cheap and fast first, so a
-typo fails in seconds rather than after a QEMU boot.
+`mechanism`, `coverage`, `fuzz`, `effect` — cheap and fast first, so a typo
+fails in seconds rather than after a QEMU boot.
+
+### The test stages follow the level hierarchy, not cargo's target kinds
+
+There are two of them and the line between them is §7's:
+
+| Stage | Levels | What it can assume |
+| --- | --- | --- |
+| `mechanism` | **L1–L2** | Nothing is running. The mechanism works and the system accepted the setting |
+| `effect` | **L3–L4** | A machine is booted. The setting is effective, and the whole stack does what it should |
+
+Not `unit` and `integration`. Those are cargo's words for *where a test file
+sits* — beside the code or in `tests/` — and where a test sits says nothing
+about what it proves. A test in `tests/` that reads back a written file is L1; a
+test in `src/` that drives a live service is L3. Splitting on the file's
+location put those two in the wrong stages and left the stage names describing
+nothing.
+
+A test therefore lives wherever it can reach what it needs to reach — in the
+module when it needs a private function, in `tests/` when the public surface is
+the point — and its *level* decides which stage runs it.
 
 ### Two tiers
 
@@ -533,7 +654,7 @@ One list of stages, two tiers deciding which of them run:
 | Tier | When | Stages |
 | --- | --- | --- |
 | **commit** | every commit, and what `ci/run-all.sh` runs by default | everything that does not boot a machine |
-| **merge** | before anything reaches the main line | all of them, `qemu` and `fuzz` included |
+| **merge** | before anything reaches the main line | all of them, `effect` and `fuzz` included |
 
 `ci/run-all.sh --tier merge` runs the second. The split exists because booting
 QEMU images for every commit is slow enough that it stops being run, and a
@@ -650,6 +771,80 @@ conversation (§12), not a flag.
 is the whole argument. What review has to ask of every new option is the
 inverse question: *which combinations does this create, and are all of them
 tested?*
+
+## §11c The home zone: one place per thing
+
+Every thing has exactly **one** place where it is created, declared, and its
+behaviour described. That place is its **home zone**. Everywhere else in the
+configuration, the thing is *referenced* by name and nothing more.
+
+A network is created under `networks`, with its address range, its role and its
+VLAN. A firewall rule mentions it by name. A WireGuard block joins one by name.
+None of those may bring one into being, and none of them may say anything about
+how it behaves.
+
+| Thing | Home zone | Everywhere else |
+| --- | --- | --- |
+| A network | `networks` | A name |
+| A user | `users` | A name |
+| A storage pool | `storage.pools` | A name |
+| A secret | The vault | `vault:<entry>` |
+
+The rule removes a class of question rather than answering it. A block that
+could *either* reference an existing thing *or* create a new one has to say
+which, needs the creating fields to be optional, and leaves every reader asking
+which mode a given file is in. Once creation lives in one place, the fields that
+belong to creation live there too, and a reference is always just a name.
+
+It also gives contradictions somewhere to be found. Two definitions of one thing
+are two entries in one block, which is a check over a list; two definitions
+spread across two blocks is a check over a cross-product that nobody writes.
+
+**Enforcement:** the schema, and the coherence level. A reference to something
+no home zone declares is refused, naming what was declared. A block outside a
+home zone carrying a field that belongs to creation is a schema error, because
+the field is not there to write.
+
+## §11d atomos's own services always work
+
+The services atomos runs to do its job — the resolver, the DHCP server, the time
+service, the reverse proxy, the certificate client — are **infrastructure, not
+content**. They are a documented black box: the configuration says what the
+operator wants, and atomos is responsible for the machinery that delivers it
+working.
+
+The operator cannot misconfigure them into failure, because the configuration
+has no way to reach them (§11b). They are not weakened by a user-facing setting
+either: if the exposure block says "nothing but WireGuard", the certificate
+client still gets its challenge answered, because answering it is atomos's own
+business and not the operator's exposure.
+
+**What the operator expresses in the configuration is their own business, and it
+is considered as a whole.** Not a set of ports and processes to be assembled —
+"this application, reachable from there" — with atomos deciding what that
+requires.
+
+### The boundary
+
+Infrastructure is not sacred. An operator who **actively** writes a rule that
+disables an internal service gets that rule: atomos does not silently sweep it
+away, because a configuration that says one thing and does another is worse than
+one that is wrong (§6a).
+
+But it cannot pass in silence. **The check step, or at the latest the test step,
+must report it**, naming the internal service, the rule that breaks it, and what
+stops working. An operator who meant it proceeds; one who did not finds out
+before the machine does.
+
+The difference from §11b is the direction. §11b is about what the configuration
+*cannot say*. This is about what it *can* say and what must then be reported
+rather than absorbed.
+
+**Enforcement:** the check step derives the reachability of atomos's own
+services from the network roles and the firewall matrix, in both directions, and
+the derived expectations assert them at L3. An internal service that the
+configuration has made unreachable therefore fails a claim rather than
+disappearing quietly.
 
 ## §12 The hardening maxim
 

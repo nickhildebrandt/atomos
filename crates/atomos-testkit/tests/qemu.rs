@@ -24,9 +24,9 @@
 //!
 //! [Measurement 0003]: ../../../docs/measurements/0003-unprivileged-boot-harness.md
 
-// Behind a feature rather than #[ignore]: an ignored test is one the ordinary
-// run still compiles and the oracle step would then run, and this one needs a
-// machine that can boot another machine. The qemu stage turns it on.
+// Behind a feature rather than #[ignore]: an ignored test is one the mechanism
+// stage still compiles and the oracle step would then run, and this one needs a
+// machine that can boot another machine. The `effect` stage turns it on.
 #![cfg(feature = "qemu")]
 
 use std::io::Cursor;
@@ -449,10 +449,6 @@ fn root_with_an_init(busybox: &Path) -> Vec<u8> {
 
 #[test]
 fn atomos_init_brings_up_the_overlay_and_hands_over() {
-    // This test lives here rather than beside atomos-init because §5 says that
-    // crate depends on nothing from the build side, and booting an image means
-    // building one. Where an acceptance test that spans two crates should live
-    // is Q-026.
     let host = Host::find();
     let at = workspace("init");
 

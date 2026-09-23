@@ -5,7 +5,7 @@
 # inside a CI provider is a check nobody runs before pushing.
 #
 #   ci/run-all.sh                 the commit tier: every stage that does not boot a machine
-#   ci/run-all.sh --tier merge    every stage, qemu and fuzz included
+#   ci/run-all.sh --tier merge    every stage, effect and fuzz included
 #   ci/run-all.sh --strict        as above, but a skipped stage is a failure
 #   ci/run-all.sh lint docs       run those stages only
 #   ci/run-all.sh commit <file>   check one commit message file (used by the hook)
@@ -45,12 +45,12 @@ cd "$REPO_ROOT"
 
 # Stages in execution order: cheap and fast first, so a typo fails in seconds
 # rather than after a QEMU boot.
-STAGES=(commit contract format lint unsafe deps docs unit integration coverage fuzz qemu)
+STAGES=(commit contract format lint unsafe deps docs mechanism coverage fuzz effect)
 
 # The stages that boot a machine or run for minutes. They belong to the merge
 # tier: running them for every commit is slow enough that they stop being run,
 # and a check nobody runs is a check that does not exist (§10).
-MERGE_ONLY_STAGES=(fuzz qemu)
+MERGE_ONLY_STAGES=(fuzz effect)
 TIER=commit
 
 # ---------------------------------------------------------------------------
@@ -102,23 +102,30 @@ in_merge_tier() {
 # directory anywhere but the workspace root used to slip in, and the checks
 # then reported a dependency's generated code as our defect.
 rust_sources() {
-    git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -z -- '*.rs' \
-        | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|"
+    tracked_files '*.rs'
+}
+
+# Everything git knows about that is also still on disk.
+#
+# The second half matters: a file deleted but not yet staged is still "cached",
+# and a check that read it would open nothing and report whatever an empty file
+# lacks. That happened on the first rename.
+tracked_files() {
+    git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -z -- "$@" \
+        | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|" \
+        | while IFS= read -r path; do [ -f "$path" ] && printf '%s\n' "$path"; done
 }
 
 # Everything §1 applies to: prose, sources and configuration alike.
 repo_texts() {
-    git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -z \
-        -- '*.rs' '*.md' '*.toml' '*.sh' '*.yml' '*.yaml' \
-        | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|"
+    tracked_files '*.rs' '*.md' '*.toml' '*.sh' '*.yml' '*.yaml'
 }
 
 # The workspace crates, and only those: §5 governs the direction between them.
 # A cargo project outside the workspace -- fuzz/ is one -- is not a fourteenth
 # crate and must not be reported as one.
 crate_manifests() {
-    git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -z -- 'crates/*/Cargo.toml' \
-        | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|"
+    tracked_files 'crates/*/Cargo.toml'
 }
 
 crate_roots() { rust_sources | grep -E '/src/(lib|main)\.rs$' || true; }
@@ -327,7 +334,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the thirteen crates. The table lives here, in one
+    # §5: the direction between the fourteen crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     local crates_seen=0 edges_seen=0
     local allowed_table=(
@@ -339,11 +346,12 @@ check_dependency_direction() {
         "atomos-cache:"
         "atomos-oci:"
         "atomos-image:"
-        "atomos-testkit: atomos-config"
+        "atomos-testkit: atomos-config atomos-image atomos-init"
         "atomos-init:"
         "atomos-testd:"
         "atomos-vault:"
         "atomos-agent:"
+        "atomos-dyndns:"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -354,7 +362,7 @@ check_dependency_direction() {
             if [ "${entry%%:*}" = "$crate" ]; then allowed="${entry#*: }"; found=1; break; fi
         done
         if [ "$found" -eq 0 ]; then
-            fail "$(rel "$manifest") declares crate \"$crate\", not one of the thirteen in §5"
+            fail "$(rel "$manifest") declares crate \"$crate\", not one of the fourteen in §5"
             action "either rename it or amend §5 and this table together"
             continue
         fi
@@ -939,7 +947,7 @@ stage_deps() {
 # catch -- a site reorganising -- is not something this repository can fix.
 check_links() {
     local report
-    report="$(git -C "$REPO_ROOT" ls-files -z -- '*.md' | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|" \
+    report="$(tracked_files '*.md' \
         | xargs --no-run-if-empty python3 -c '
 import os, re, sys, unicodedata
 
@@ -999,7 +1007,7 @@ for path in sys.argv[1:]:
 ')"
 
     local checked
-    checked="$(git -C "$REPO_ROOT" ls-files -- '*.md' | wc -l)"
+    checked="$(tracked_files '*.md' | wc -l)"
     if [ -z "$report" ]; then
         note "every internal link in $checked documents resolves, anchors included"
         return
@@ -1086,8 +1094,7 @@ check_documented_transcripts() {
                 '$ atomos '*) in_block=1; command="${line#$ }"; block="" ;;
             esac
         done <"$doc"
-    done < <(git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -- '*.md' \
-             | sed "s|^|$REPO_ROOT/|")
+    done < <(tracked_files '*.md')
     note "$checked documented transcript(s) still say what the tool says"
 }
 
@@ -1190,7 +1197,7 @@ PYEOF
 }
 
 # ---------------------------------------------------------------------------
-# Stage: unit, integration, coverage — §7
+# Stage: mechanism, coverage — §7
 # ---------------------------------------------------------------------------
 
 # Run a cargo test command and report how many tests it actually ran.
@@ -1229,14 +1236,16 @@ cargo_test_step() {
     return 0
 }
 
-stage_unit() {
-    cargo_test_step "unit tests" "no lib or bin carries a #[test] yet" \
-        cargo test --workspace --lib --bins
-}
-
-stage_integration() {
-    cargo_test_step "integration tests" "no crate has a tests/ directory yet" \
-        cargo test --workspace --tests
+# §10: the test stages follow §7's level hierarchy, not cargo's target kinds.
+# Where a test file sits says nothing about what it proves -- a test in tests/
+# that reads back a written file is L1, and a test in src/ that drives a live
+# service is L3.
+#
+# L1 and L2: the mechanism works, and the system accepted the setting. Nothing
+# is running, so this is every test cargo can execute here.
+stage_mechanism() {
+    cargo_test_step "L1-L2 tests" "no crate has a test yet" \
+        cargo test --workspace --lib --bins --tests
 
     # Tests that consult a reference implementation. §3 permits it -- a test
     # runs on our machines and a build runs on the operator's -- but a test
@@ -1495,33 +1504,34 @@ stage_fuzz() {
 }
 
 # ---------------------------------------------------------------------------
-# Stage: qemu — §7 levels 3 and 4, the load-bearing acceptance tests
+# Stage: effect — §7 levels 3 and 4, the load-bearing acceptance tests
 # ---------------------------------------------------------------------------
 
-stage_qemu() {
-    if ! have_workspace; then skip "qemu tests: no workspace yet"; return; fi
+# L3 and L4: the setting is effective, and the whole stack does what it should.
+# A machine is booted, which is why this is merge tier.
+stage_effect() {
+    if ! have_workspace; then skip "L3-L4 tests: no workspace yet"; return; fi
 
     # The acceptance tests are the test targets named qemu*, and nothing else.
-    # Running the whole workspace here instead would report "qemu acceptance
+    # Running the whole workspace here instead would report "acceptance
     # tests passed" on the strength of unit tests that the `unit` stage has
     # already run -- a green line for work that did not happen, which is the
     # one thing §10 is about.
     local targets=() target
     while IFS= read -r target; do
         targets+=("$target")
-    done < <(git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard \
-             -- 'crates/*/tests/qemu*.rs' | sort)
+    done < <(tracked_files 'crates/*/tests/qemu*.rs' | sort)
 
     if [ ${#targets[@]} -eq 0 ]; then
-        skip "qemu acceptance tests: none are written yet"
+        skip "L3-L4 tests: none are written yet"
         return
     fi
     if ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
-        skip "qemu acceptance tests: qemu-system-x86_64 is not installed"
+        skip "L3-L4 tests: qemu-system-x86_64 is not installed"
         return
     fi
     if [ ! -e /dev/kvm ]; then
-        skip "qemu acceptance tests: /dev/kvm is unavailable (nested virtualisation is required)"
+        skip "L3-L4 tests: /dev/kvm is unavailable (nested virtualisation is required)"
         return
     fi
 
@@ -1539,29 +1549,31 @@ stage_qemu() {
     local entry
     for entry in "${needs[@]}"; do
         if [ ! -e "${entry%%:*}" ]; then
-            skip "qemu acceptance tests: ${entry#*:} (${entry%%:*}) is not installed"
+            skip "L3-L4 tests: ${entry#*:} (${entry%%:*}) is not installed"
             return
         fi
     done
     if ! ls /lib/modules/*/kernel >/dev/null 2>&1; then
-        skip "qemu acceptance tests: no kernel under /lib/modules has its modules"
+        skip "L3-L4 tests: no kernel under /lib/modules has its modules"
         return
     fi
     # atomos-init ships static against musl (§5), and its acceptance test
     # builds it the way it ships rather than the way this machine builds by
     # default -- a glibc binary would need a loader the initramfs does not have.
     if ! rustup target list --installed 2>/dev/null | grep -qx 'x86_64-unknown-linux-musl'; then
-        skip "qemu acceptance tests: the musl target is not installed (rustup target add x86_64-unknown-linux-musl)"
+        skip "L3-L4 tests: the musl target is not installed (rustup target add x86_64-unknown-linux-musl)"
         return
     fi
 
     for target in "${targets[@]}"; do
         local crate name
-        crate="$(printf '%s' "$target" | cut -d/ -f2)"
+        # tracked_files yields absolute paths, so the crate is the directory
+        # two levels above the test file rather than a fixed field number.
+        crate="$(basename "$(dirname "$(dirname "$target")")")"
         name="$(basename "$target" .rs)"
         # The crate declares a `qemu` feature guarding its acceptance tests, so
-        # an ordinary `cargo test` does not try to boot anything.
-        cargo_test_step "qemu: $crate/$name" "the qemu feature compiled nothing in" \
+        # the mechanism stage does not try to boot anything.
+        cargo_test_step "L3-L4: $crate/$name" "the qemu feature compiled nothing in" \
             cargo test -p "$crate" --test "$name" --features "$crate/qemu" || true
     done
 }
