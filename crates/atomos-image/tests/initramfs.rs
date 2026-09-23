@@ -355,3 +355,95 @@ fn the_compressor_sees_the_whole_archive_and_its_output_is_what_is_returned() {
     let plain = fs.write(&Stored).expect("a writable archive");
     assert_eq!(out, format!("{} bytes", plain.len()).into_bytes());
 }
+
+// --- the compressor that ships -----------------------------------------
+
+#[test]
+fn the_shipped_compressor_produces_something_zstd_can_read_back() {
+    use atomos_image::initramfs::Zstd;
+
+    let mut fs = Initramfs::new();
+    fs.add("init", 0o755, Content::File(vec![0x41; 100_000]))
+        .unwrap();
+    let compressed = fs.write(&Zstd::default()).expect("a writable archive");
+    let plain = fs.write(&Stored).expect("a writable archive");
+
+    // The name only ever surfaces inside a compression error, which this one
+    // does not raise in any test; asserting it here is the only thing keeping
+    // it from being whatever was pasted in last.
+    assert_eq!(Zstd::default().name(), "zstd");
+
+    assert_eq!(
+        &compressed[..4],
+        &[0x28, 0xB5, 0x2F, 0xFD],
+        "not a zstd frame"
+    );
+    assert!(
+        compressed.len() * 10 < plain.len(),
+        "a hundred kilobytes of one byte compressed to {} from {}",
+        compressed.len(),
+        plain.len()
+    );
+    assert_eq!(
+        zstd::decode_all(&compressed[..]).expect("a readable frame"),
+        plain,
+        "what comes back out is not the archive that went in"
+    );
+}
+
+#[test]
+fn the_shipped_compressor_gives_the_same_bytes_twice() {
+    // §13 reaches through the compressor: a build that differed only in its
+    // compressed output would still be a build that differed.
+    use atomos_image::initramfs::Zstd;
+
+    let build = |fs: &mut Initramfs| {
+        fs.add("init", 0o755, Content::File(b"#!/bin/sh\n".to_vec()))
+            .unwrap();
+        fs.add(
+            "usr/lib/modules/loop.ko",
+            0o644,
+            Content::File(vec![7; 5000]),
+        )
+        .unwrap();
+    };
+    let mut first = Initramfs::new();
+    build(&mut first);
+    let mut second = Initramfs::new();
+    build(&mut second);
+    assert_eq!(
+        first.write(&Zstd::default()).unwrap(),
+        second.write(&Zstd::default()).unwrap()
+    );
+}
+
+#[test]
+fn the_window_stays_inside_what_a_kernel_will_allocate() {
+    // The frame header records the window size. Above zstd's ordinary range it
+    // grows past what a decompressor is obliged to provide, and the
+    // decompressor here is the kernel's, before anything else has run.
+    use atomos_image::initramfs::Zstd;
+
+    let mut fs = Initramfs::new();
+    fs.add("big", 0o644, Content::File(vec![0x5A; 2_000_000]))
+        .unwrap();
+    let compressed = fs.write(&Zstd::default()).expect("a writable archive");
+
+    // Frame_Header_Descriptor is the byte after the four-byte magic; bits 3..5
+    // are Window_Descriptor's exponent when no single-segment flag is set.
+    // Frame_Header_Descriptor is the byte after the magic. With its
+    // Single_Segment_flag clear, the next byte is the Window_Descriptor: five
+    // bits of exponent, and the window is 2^(10 + exponent) rounded up by its
+    // mantissa. With the flag set there is no window at all -- the frame is
+    // one segment and the decompressor sizes its buffer from the content.
+    let descriptor = compressed[4];
+    let window_log = if descriptor & 0b0010_0000 == 0 {
+        10 + u32::from(compressed[5] >> 3)
+    } else {
+        0
+    };
+    assert!(
+        window_log <= 23,
+        "a window of 2^{window_log} bytes is past the eight megabytes level 19 promises"
+    );
+}

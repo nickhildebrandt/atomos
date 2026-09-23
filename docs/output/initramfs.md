@@ -63,6 +63,18 @@ field anywhere that selects a compressor, and there is not going to be one
 the one real case where it is right — an archive the kernel unpacks from memory
 anyway, where compression costs time at boot to save nothing at rest.
 
+### The level is 19, and not because higher is better
+
+Level 19 is the highest that stays inside zstd's ordinary range, with a window
+of eight megabytes. Everything above it is the *ultra* range, which widens the
+window past what a decompressor is obliged to allocate — and the decompressor
+here is the kernel's, unpacking the archive before anything else has run. A
+smaller image that some kernels cannot unpack is not a smaller image.
+
+Within that range the answer is the top of it, because build time is cheap and
+`.efi` size is not. The window the frame actually records is asserted in the
+tests, so a later change to the level cannot quietly cross that line.
+
 ## What is refused
 
 | Refused | Because |

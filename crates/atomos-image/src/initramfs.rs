@@ -124,6 +124,39 @@ impl Compressor for Stored {
     }
 }
 
+/// zstd, which is what actually ships.
+///
+/// The level is fixed rather than configurable, and it is fixed at 19 for a
+/// reason that is not "high is good": level 19 is the highest that stays
+/// inside zstd's ordinary range, with a window of eight megabytes. The levels
+/// above it are the "ultra" ones, which widen the window past what a
+/// decompressor is obliged to allocate — and the decompressor here is the
+/// kernel's, unpacking the archive before anything else has run. A smaller
+/// image that some kernels cannot unpack is not a smaller image.
+///
+/// Build time is cheap and `.efi` size is not, so within that range the answer
+/// is the top of it.
+#[derive(Debug)]
+pub struct Zstd {
+    level: i32,
+}
+
+impl Default for Zstd {
+    fn default() -> Self {
+        Self { level: 19 }
+    }
+}
+
+impl Compressor for Zstd {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+        zstd::encode_all(data, self.level).map_err(|error| error.to_string())
+    }
+
+    fn name(&self) -> &'static str {
+        "zstd"
+    }
+}
+
 /// An initramfs under construction.
 #[derive(Debug, Default)]
 pub struct Initramfs {

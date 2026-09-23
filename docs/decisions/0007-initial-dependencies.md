@@ -145,3 +145,24 @@ names.
 
 **C:** AFL++ itself, built by `cargo-afl` at install time. Test environment
 only; nothing it produces reaches an image.
+
+## `zstd`
+
+**What it does:** the Rust binding to libzstd, the reference implementation of
+the zstd format.
+
+**Why this one:** [decision 0008](0008-link-libzstd.md) settled that libzstd is
+linked rather than rewritten, and this is the binding everything else in the
+ecosystem uses. It bundles the C sources and builds them, so there is no
+question of which libzstd the operator happens to have — which is the same
+reason §3 draws its line at *invoking* a program rather than at C.
+
+**Alternative considered:** `ruzstd`, which is a pure-Rust decoder and not an
+encoder, so it does not do the job. Writing the encoder was the plan in
+decision 0006 and is what 0008 reversed.
+
+**Default features are off.** The ones dropped pull in a threading runtime and
+a decoder for the legacy pre-1.0 frame format; nothing here asks for either.
+
+**C:** libzstd, compiled from the bundled sources and linked. Nothing is
+invoked, which is the half of §3 that did not change.
