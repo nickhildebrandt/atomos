@@ -302,6 +302,31 @@ There is **one domain** for the whole instance, the same inside and out.
 Networks take subdomains below it, written out rather than derived from the
 network name.
 
+### Joining a wireless network
+
+A `consumer` network may be a wireless one. Two fields, and no more: the
+network's name as it is broadcast, and where the passphrase comes from.
+
+```yaml
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+    wlan:
+      ssid: Office 5GHz
+      passphrase: vault:office_wifi
+```
+
+`ssid` is what an access point announces, so it is taken as written —
+thirty-two bytes, spaces and punctuation included. It is not a hostname and is
+not treated as one.
+
+Being a wireless access point is a different thing and is refused rather than
+quietly ignored: a `provider` network with a `wlan` block would mean running an
+access point, which needs a channel, a band, a regulatory domain and a
+security mode, none of which this block has. When that is wanted it gets its
+own fields rather than a second meaning for these.
+
 Secrets never appear. A WLAN passphrase is a `vault:` reference, and that is
 enforced by the field's **type** rather than by a check — a check can be
 forgotten on the next secret-bearing field, a type cannot.

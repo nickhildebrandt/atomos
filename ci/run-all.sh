@@ -29,6 +29,17 @@
 
 set -uo pipefail
 
+# A note about a shape that is not used anywhere below, deliberately:
+#
+#     printf '%s' "$text" | grep -q PATTERN
+#
+# `grep -q` stops at the first match and closes the pipe. If anything is still
+# writing, it takes a SIGPIPE, and under `pipefail` the pipeline then reports
+# failure -- so a check reads as "no match" precisely when the match came early
+# and the input was long. It cost us the §9 attribution check, which passed a
+# message whose offending line was near the top. Feed grep a here-string or a
+# file, never a pipe from something that may still have output left.
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
@@ -140,7 +151,7 @@ check_one_commit_message() {
     local label="$1" message="$2" subject
     subject="$(printf '%s\n' "$message" | head -1)"
 
-    if ! printf '%s' "$subject" | grep -qE "^(${COMMIT_TYPES})(\([a-z0-9._-]+\))?!?: [^ ].*$"; then
+    if ! grep -qE "^(${COMMIT_TYPES})(\([a-z0-9._-]+\))?!?: [^ ].*$" <<<"$subject"; then
         fail "$label: subject is not a Conventional Commit (§9)"
         note "found:    $subject"
         action "write it as <type>(<scope>): <subject>, type one of: ${COMMIT_TYPES//|/, }"
@@ -149,11 +160,11 @@ check_one_commit_message() {
         fail "$label: subject is ${#subject} characters, the limit is $COMMIT_SUBJECT_MAX (§9)"
         action "shorten the subject; the detail belongs in the body, which says why"
     fi
-    if printf '%s' "$message" | grep -qiE 'co-authored-by:.*(claude|gpt|copilot|assistant|anthropic|openai)'; then
+    if grep -qiE 'co-authored-by:.*(claude|gpt|copilot|assistant|anthropic|openai)' <<<"$message"; then
         fail "$label: carries an AI co-author trailer (§9, without exception)"
         action "remove the trailer and amend the commit"
     fi
-    if printf '%s' "$message" | grep -qiE 'generated with .*(claude|copilot|chatgpt)|🤖'; then
+    if grep -qiE 'generated with .*(claude|copilot|chatgpt)|🤖' <<<"$message"; then
         fail "$label: mentions AI authorship (§9, without exception)"
         action "remove the reference and amend the commit"
     fi
@@ -214,7 +225,8 @@ check_toolchain() {
     esac
 
     if command -v rustup >/dev/null 2>&1; then
-        if rustup check 2>/dev/null | grep -qE '^stable-.*update available'; then
+        local rustup_report; rustup_report="$(rustup check 2>/dev/null)"
+        if grep -qE '^stable-.*update available' <<<"$rustup_report"; then
             local latest; latest="$(rustup check 2>/dev/null | grep -E '^stable-' | sed -E 's/.*-> ([0-9.]+).*/\1/')"
             fail "pinned to $channel but current stable is $latest (§2: the MSRV is current stable)"
             action "rustup update stable, then raise the pin in its own commit"
@@ -234,7 +246,8 @@ check_license_headers() {
     # §11: every source file carries the licence notice.
     local carried=0
     while IFS= read -r file; do
-        if head -5 "$file" | grep -q 'SPDX-License-Identifier: Apache-2.0'; then
+        local opening; opening="$(head -5 "$file")"
+        if grep -q 'SPDX-License-Identifier: Apache-2.0' <<<"$opening"; then
             carried=$((carried + 1))
             continue
         fi
@@ -301,7 +314,7 @@ check_allow_comments() {
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
             suppressions=$((suppressions + 1))
-            printf '%s' "$text" | grep -qE '//' && continue
+            case "$text" in *//*) continue ;; esac
             fail "$relpath:$line suppresses a lint with no justification on the same line (§10)"
             action "say why this specific case is sound, not that the lint is noisy"
         done < <(grep -nE '#!?\[allow\(' "$file" || true)
@@ -378,8 +391,9 @@ check_cache_epoch() {
     while IFS= read -r module; do
         [ -z "$module" ] && continue
         local diff; diff="$(git diff "$base"...HEAD -- "$module_src/$module" || true)"
-        printf '%s' "$diff" | grep -qE '^\+.*CACHE_EPOCH' && continue
-        if git log "$base"...HEAD --format='%B' | grep -q "CACHE_EPOCH-UNCHANGED: $module"; then
+        grep -qE '^\+.*CACHE_EPOCH' <<<"$diff" && continue
+        local messages; messages="$(git log "$base"...HEAD --format='%B')"
+        if grep -q "CACHE_EPOCH-UNCHANGED: $module" <<<"$messages"; then
             note "module \"$module\" changed without an epoch bump, justified in the commit message"
             continue
         fi
@@ -509,6 +523,80 @@ for path in sys.argv[1:]:
         fail "$(rel "${loc%:*}"):${loc##*:} sets $param below the Argon2 floor outside #[cfg(test)] (decision 0001)"
         action "the floor is m_cost=65536, t_cost=3, p_cost=4; test parameters belong in a #[cfg(test)] module"
     done <<<"$violations"
+}
+
+# §8: a schema field that is not mentioned in the documentation breaks the
+# build. A field nobody wrote about is a field nobody can use -- it exists, it
+# validates, it does something, and the only way to find it is to read the
+# source, which is exactly what the documentation is for.
+#
+# Mentioned is a low bar on purpose. Whether the mention is any good is a
+# question for a reader; whether it exists at all is a question a script can
+# answer, and the two failures are different sizes.
+check_documented_schema_fields() {
+    local schema="$REPO_ROOT/crates/atomos-config/src/schema"
+    local pages="$REPO_ROOT/docs/schema"
+    [ -d "$schema" ] && [ -d "$pages" ] || { note "no schema documentation yet"; return; }
+
+    local prose
+    prose="$(cat "$pages"/*.md 2>/dev/null)"
+    local documented=0
+    while IFS= read -r field; do
+        [ -z "$field" ] && continue
+        # The leaf: the documentation writes `hostname` under a heading about
+        # the system block rather than spelling out `system.hostname`.
+        local leaf="${field##*.}"
+        # A here-string rather than a pipe: `grep -q` stops at the first
+        # match and closes the pipe, `printf` takes a SIGPIPE, and under
+        # `pipefail` the whole pipeline then reports failure -- so every field
+        # would read as undocumented, which is exactly what it did.
+        if grep -qE "(^|[^a-z0-9_.])${leaf}([^a-z0-9_]|$)" <<<"$prose"; then
+            documented=$((documented + 1))
+            continue
+        fi
+        fail "schema field \"$field\" appears nowhere in docs/schema/ (§8)"
+        action "write what it does and show it in an example; being in a table is not being shown"
+    done < <(schema_fields "$schema")
+    note "$documented schema field(s) appear in the documentation"
+}
+
+# Every field of every struct the schema deserialises, as a dotted path.
+# Shared by the checks that ask different questions about the same list.
+schema_fields() {
+    python3 - "$1" <<'PYEOF'
+import os, re, sys
+
+FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*[^=]")
+RENAME = re.compile(r'#\[serde\([^)]*rename\s*=\s*"([^"]+)"')
+
+out = set()
+for dirpath, _, names in os.walk(sys.argv[1]):
+    for n in names:
+        if not n.endswith(".rs"):
+            continue
+        try:
+            text = open(os.path.join(dirpath, n), encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        bodies = [
+            m.group(1)
+            for m in re.finditer(r"struct\s+\w+\s*\{(.*?)\n\}", text, re.S)
+            if "Deserialize" in text[max(0, m.start() - 400):m.start()].rsplit("}", 1)[-1]
+        ]
+        for body in bodies:
+            pending = None
+            for line in body.splitlines():
+                r = RENAME.search(line)
+                if r:
+                    pending = r.group(1)
+                    continue
+                m = FIELD.match(line)
+                if m:
+                    out.add(pending or m.group(1))
+                    pending = None
+for field in sorted(out):
+    print(field)
+PYEOF
 }
 
 check_expectation_coverage() {
@@ -659,6 +747,7 @@ stage_contract() {
     check_hardening
     check_argon2_floor
     check_expectation_coverage
+    check_documented_schema_fields
 }
 
 # ---------------------------------------------------------------------------
@@ -719,7 +808,8 @@ stage_unsafe() {
                 continue
             fi
             local prev=$((line - 1))
-            [ "$prev" -ge 1 ] && sed -n "${prev}p" "$file" | grep -qE '//[[:space:]]*SAFETY:' && continue
+            local above; above="$([ "$prev" -ge 1 ] && sed -n "${prev}p" "$file")"
+            grep -qE '//[[:space:]]*SAFETY:' <<<"$above" && continue
             fail "$relpath:$line unsafe without a preceding // SAFETY: comment (§3)"
             action "state the precondition, why it holds, and what happens if it is violated"
         done < <(
