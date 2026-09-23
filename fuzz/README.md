@@ -11,10 +11,18 @@ inherit.
 
 ```sh
 cargo install cargo-afl                       # once
-cargo afl build --manifest-path fuzz/Cargo.toml
-cargo afl fuzz -i fuzz/corpus/parse_config -o fuzz/out/parse_config \
-    fuzz/target/debug/parse_config
+cargo afl build --manifest-path fuzz/Cargo.toml --target-dir fuzz/target-afl
+AFL_SKIP_CPUFREQ=1 cargo afl fuzz -i fuzz/corpus/parse_config \
+    -o fuzz/out/parse_config fuzz/target-afl/debug/parse_config
 ```
+
+The instrumented build goes into a target directory of its own: the same
+binary built two ways in one place has the two builds overwriting each other.
+
+`AFL_SKIP_CPUFREQ` because AFL otherwise refuses to start on any machine whose
+governor is on demand, which is every laptop. It costs throughput, and for a
+smoke run throughput is not the point. For a real campaign, switch the governor
+as AFL suggests.
 
 `ci/run-all.sh fuzz --tier merge` does a 30-second smoke run of the same thing.
 That is not a fuzzing campaign and is not meant to be: it proves the target
@@ -43,3 +51,21 @@ model.
 Every seed is run through its target before the smoke run. A seed that already
 crashes would make the run fail for a reason that has nothing to do with the
 commit under test, and the stage would report the wrong thing.
+
+**A campaign's queue is not committed wholesale.** Thirty seconds already
+produces some fifteen hundred inputs, and `cargo afl cmin` narrows that to
+eight hundred — all of them anonymous, none of them readable. Committing that
+would replace a set of shapes somebody can read with a directory nobody ever
+opens. What gets promoted into `corpus/` is an input that found something: a
+crash, or a genuinely new shape. It gets a name saying what it is, like every
+seed already there.
+
+## What the fuzz stage actually checks
+
+Three things, and each was verified by causing it to fail:
+
+1. the targets still compile, on a machine with no fuzzer installed;
+2. no committed seed crashes its target;
+3. a 30-second instrumented run saves no crash — AFL reports a finding by
+   writing it to disk rather than by failing, so a stage that only looked at
+   the exit status would pass with crashes sitting in `out/`.

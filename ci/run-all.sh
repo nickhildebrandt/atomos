@@ -1016,13 +1016,42 @@ stage_fuzz() {
         skip "fuzz smoke run: cargo-afl is not installed"
         return
     fi
+
+    # Instrumented, into a target directory of its own: the same binary built
+    # two ways in one place would have the two builds overwriting each other.
+    if ! cargo_step "fuzz targets build (instrumented)" cargo \
+         cargo afl build --manifest-path "$fuzz_dir/Cargo.toml" \
+                         --target-dir "$fuzz_dir/target-afl"; then
+        return
+    fi
+
     for name in "${targets[@]}"; do
-        # A smoke run only: enough to prove the target still runs under AFL.
-        # The long, coverage-guided runs happen on a schedule, not per commit.
-        if ! timeout 120 cargo afl fuzz -i "$fuzz_dir/corpus/$name" -o "$fuzz_dir/out/$name" -V 30 \
-             "$fuzz_dir/target/debug/$name" >/dev/null 2>&1; then
-            fail "fuzz target \"$name\" failed its smoke run (§7)"
-            action "reproduce with the crash input under fuzz/out/$name/crashes"
+        local out="$fuzz_dir/out/$name"
+        rm -rf "$out"
+        mkdir -p "$fuzz_dir/out"
+        # A smoke run only: enough to prove the target still runs under AFL and
+        # that nothing in the corpus has started crashing it. The long,
+        # coverage-guided campaigns run on a schedule, not per commit.
+        #
+        # AFL_SKIP_CPUFREQ because throughput is not what thirty seconds
+        # measures, and the alternative is refusing to run on any machine whose
+        # governor is on demand -- which is every laptop.
+        if ! AFL_SKIP_CPUFREQ=1 AFL_NO_AFFINITY=1 \
+             timeout 180 cargo afl fuzz -i "$fuzz_dir/corpus/$name" -o "$out" -V 30 \
+             "$fuzz_dir/target-afl/debug/$name" >"$out.log" 2>&1; then
+            fail "fuzz target \"$name\" did not complete its smoke run (§7)"
+            action "see ${out#"$REPO_ROOT"/}.log; if it names core_pattern or shared memory, run: cargo afl system-config"
+            continue
+        fi
+        # AFL reports a finding by saving it, not by failing. A stage that only
+        # looked at the exit status would pass while crashes sat on disk.
+        local found
+        found="$(find "$out" -path '*/crashes/*' -type f ! -name 'README.txt' 2>/dev/null | wc -l)"
+        if [ "$found" -gt 0 ]; then
+            fail "fuzz target \"$name\" crashed on $found input(s) (§7)"
+            action "reproduce: cargo run --manifest-path fuzz/Cargo.toml --bin $name < <one of> ${out#"$REPO_ROOT"/}/default/crashes/*"
+        else
+            note "$name survived a 30 s run with no crashes"
         fi
     done
 }
@@ -1033,16 +1062,38 @@ stage_fuzz() {
 
 stage_qemu() {
     if ! have_workspace; then skip "qemu tests: no workspace yet"; return; fi
+
+    # The acceptance tests are the test targets named qemu*, and nothing else.
+    # Running the whole workspace here instead would report "qemu acceptance
+    # tests passed" on the strength of unit tests that the `unit` stage has
+    # already run -- a green line for work that did not happen, which is the
+    # one thing §10 is about.
+    local targets=() target
+    while IFS= read -r target; do
+        targets+=("$target")
+    done < <(git -C "$REPO_ROOT" ls-files -- 'crates/*/tests/qemu*.rs' | sort)
+
+    if [ ${#targets[@]} -eq 0 ]; then
+        skip "qemu acceptance tests: none are written yet"
+        return
+    fi
     if ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
-        skip "qemu tests: qemu-system-x86_64 is not installed"
+        skip "qemu acceptance tests: qemu-system-x86_64 is not installed"
         return
     fi
     if [ ! -e /dev/kvm ]; then
-        skip "qemu tests: /dev/kvm is unavailable (nested virtualisation is required)"
+        skip "qemu acceptance tests: /dev/kvm is unavailable (nested virtualisation is required)"
         return
     fi
-    cargo_step "qemu acceptance tests" cargo \
-        cargo test --workspace --features atomos-testkit/qemu -- --include-ignored
+
+    for target in "${targets[@]}"; do
+        local crate name
+        crate="$(printf '%s' "$target" | cut -d/ -f2)"
+        name="$(basename "$target" .rs)"
+        cargo_step "qemu: $crate/$name" cargo \
+            cargo test -p "$crate" --test "$name" --features atomos-testkit/qemu \
+            -- --include-ignored || true
+    done
 }
 
 # ---------------------------------------------------------------------------
