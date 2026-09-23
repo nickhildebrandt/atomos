@@ -214,3 +214,42 @@ chosen.
 
 **Interim approach:** the expectation set is derived and printable
 (`atomos validate --expectations`) but is not embedded anywhere.
+
+---
+
+## Q-022 — Where tests live, and whether the `unit` stage means anything
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-23 |
+| **Area** | §7, §10; `ci/run-all.sh` |
+| **Status** | open — the pipeline exits 2 until it is answered |
+
+**Question:** Every test in the repository is an integration test under
+`tests/`. The `unit` stage runs `cargo test --lib --bins`, finds nothing, and
+now says so. Is that permanent?
+
+**Context:** The stage used to print "unit tests passed" after running zero
+tests, which is why this surfaced. It is now an honest skip, and an honest skip
+is uncomfortable on purpose — but a stage that will skip forever is not
+better than no stage.
+
+Three ways out, and they are genuinely different positions:
+
+1. **Tests stay in `tests/`.** Then `unit` and `integration` are one stage
+   split along a cargo target boundary that means nothing here, and the stage
+   list in §10 should say so.
+2. **Private functions get `#[cfg(test)]` tests.** There are a few worth it on
+   their own terms — the symbolic mode parser, the source-path resolver — but
+   writing them *to clear a skip* is precisely the reason §7 says not to write
+   a test.
+3. **The split follows the level hierarchy instead of cargo's target kinds:**
+   L1–L2 in one stage, L3–L4 in another. That matches what §7 actually
+   describes, and would mean renaming both stages.
+
+**Why I have not decided:** the third is the one I would pick, and it changes
+the stage names that §10 fixes in a table. Renaming a paragraph of the contract
+to fit an implementation detail is the wrong way round, so it waits.
+
+**Interim approach:** the skip stands, and the commit tier exits 2. Nothing is
+hidden, which was the point.

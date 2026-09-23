@@ -851,9 +851,51 @@ PYEOF
 # Stage: unit, integration, coverage — §7
 # ---------------------------------------------------------------------------
 
-stage_unit() { cargo_step "unit tests" cargo cargo test --workspace --lib --bins; }
+# Run a cargo test command and report how many tests it actually ran.
+#
+# `cargo test` prints "ok" for a target with no tests in it, so a stage built on
+# its exit status alone reports "passed" after running nothing at all. That is
+# the same defect as a stage that silently disables itself, in a shape that is
+# harder to see: there is no SKIP line, only a green one.
+#
+# Zero tests is therefore a skip, named for what is missing. Output is captured
+# and shown only on failure, because thirteen empty result blocks bury the one
+# line that matters.
+cargo_test_step() {
+    local what="$1" nothing="$2"; shift 2
+    if ! have_workspace; then skip "$what: no workspace yet"; return 0; fi
+    if ! command -v cargo >/dev/null 2>&1; then
+        skip "$what: cargo is not installed"
+        return 0
+    fi
+    local log status total
+    log="$(mktemp)"
+    "$@" >"$log" 2>&1; status=$?
+    total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
+    if [ "$status" -ne 0 ]; then
+        cat "$log" >&2
+        rm -f "$log"
+        fail "$what failed"
+        return 1
+    fi
+    rm -f "$log"
+    if [ "$total" -eq 0 ]; then
+        skip "$what: $nothing"
+        return 0
+    fi
+    note "$what passed ($total tests)"
+    return 0
+}
 
-stage_integration() { cargo_step "integration tests" cargo cargo test --workspace --tests; }
+stage_unit() {
+    cargo_test_step "unit tests" "no lib or bin carries a #[test] yet" \
+        cargo test --workspace --lib --bins
+}
+
+stage_integration() {
+    cargo_test_step "integration tests" "no crate has a tests/ directory yet" \
+        cargo test --workspace --tests
+}
 
 stage_coverage() {
     # §7: hard thresholds, and the core at 100 %. Core means planner, cache-key
@@ -1179,15 +1221,41 @@ if [ $# -eq 0 ]; then
     summarise_and_exit
 fi
 
-# One named stage, with any remaining arguments passed to it.
-stage="$1"; shift
-for known in "${STAGES[@]}"; do
-    if [ "$known" = "$stage" ]; then
-        run_stage "$stage" "$@" || exit 1
-        [ "${#SKIPPED_STAGES[@]}" -gt 0 ] && exit 2
-        exit 0
+is_stage() {
+    local candidate
+    for candidate in "${STAGES[@]}"; do
+        [ "$candidate" = "$1" ] && return 0
+    done
+    return 1
+}
+
+# One stage, with arguments of its own: `run-all.sh commit <file>`. The second
+# argument decides -- anything that is not itself a stage name belongs to the
+# first one.
+if [ $# -ge 2 ] && is_stage "$1" && ! is_stage "$2"; then
+    stage="$1"; shift
+    run_stage "$stage" "$@" || exit 1
+    [ "${#SKIPPED_STAGES[@]}" -gt 0 ] && exit 2
+    exit 0
+fi
+
+# Otherwise: named stages, in the order given. Every name is checked before
+# anything runs, because a typo that silently ran a shorter pipeline and
+# reported success is the same defect this script exists to catch.
+for stage in "$@"; do
+    known=0
+    for candidate in "${STAGES[@]}"; do
+        [ "$candidate" = "$stage" ] && { known=1; break; }
+    done
+    if [ "$known" -eq 0 ]; then
+        printf 'unknown stage: %s\n\n' "$stage" >&2
+        usage >&2
+        exit 3
     fi
 done
-printf 'unknown stage: %s\n\n' "$stage" >&2
-usage >&2
-exit 3
+
+for stage in "$@"; do
+    run_stage "$stage" || exit 1
+done
+[ "${#SKIPPED_STAGES[@]}" -gt 0 ] && exit 2
+exit 0
