@@ -175,9 +175,20 @@ either would produce a field that has to be unwritten later.
 `domains`, plural, is gone rather than pending: there is **one** domain for the
 whole instance, inside and out, and networks take subdomains below it.
 
-[`examples/office-gateway.atomos.yaml`](../../examples/office-gateway.atomos.yaml)
-holds the part of this that is implemented today, and a test asserts it parses.
-It grows as the schema does, so the example and the code cannot drift.
+Two examples hold the part of this that is implemented today, and a test
+asserts each one parses. They grow as the schema does, so the examples and the
+code cannot drift.
+
+| | |
+| --- | --- |
+| [`office-gateway.atomos.yaml`](../../examples/office-gateway.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH |
+| [`kiosk.atomos.yaml`](../../examples/kiosk.atomos.yaml) | The other end of the range: booted over the network, no disks, no SSH, one network it does not run |
+
+Two rather than one because the interesting rules are the ones that apply to
+only some machines. A network-booted system has nowhere to record that
+first-boot work already happened, so it cannot declare storage pools and cannot
+ship a live installer — and those refusals are only exercised by a
+configuration that would want to.
 
 ## SSH, because it is the case everything else follows
 

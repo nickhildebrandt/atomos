@@ -6,6 +6,7 @@
 //! types, contradictory settings and boundary values. A validator is only as
 //! good as the cases it rejects.
 
+use atomos_config::schema::Target;
 use atomos_config::{ConfigError, parse};
 use indoc::indoc;
 
@@ -43,6 +44,27 @@ fn the_worked_example_parses() {
     assert_eq!(system.timezone_or_default(), "Europe/Berlin");
     assert_eq!(system.keyboard_or_default(), "de");
     assert_eq!(system.locale_or_default(), "de_DE.UTF-8");
+}
+
+#[test]
+fn the_network_booted_example_parses_and_is_the_other_end_of_the_range() {
+    // Two examples rather than one, because the interesting rules are the ones
+    // that apply to only some machines. This one has no disks and runs no
+    // network, so the storage and provider rules never fire for it -- and the
+    // rules that *only* apply to a network-booted system do.
+    let source = include_str!("../../../examples/kiosk.atomos.yaml");
+    let config = parse("examples/kiosk.atomos.yaml", source).expect("example must parse");
+    assert_eq!(config.name.value, "lobby_kiosk");
+    assert_eq!(
+        config.target.expect("the example declares a target").value,
+        Target::NetworkBoot
+    );
+    assert!(
+        config.storage.is_none(),
+        "a network-booted system has nowhere to record that first-boot work happened, \
+         so declaring pools is a contradiction the check step refuses"
+    );
+    assert!(config.ssh.is_none(), "nothing logs into a kiosk");
 }
 
 // --- schema version ----------------------------------------------------

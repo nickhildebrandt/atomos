@@ -1,0 +1,41 @@
+# A machine that boots over the network and keeps nothing.
+#
+# The opposite end of the range from office-gateway: one network it does not
+# run, no disks, no SSH, and an image that is fetched rather than installed. It
+# exists as an example because the interesting rules are the ones that only
+# apply here -- a network-booted system has nowhere to record that first-boot
+# work already happened, so it cannot declare storage pools and cannot ship a
+# live installer, and the check step refuses both rather than letting them
+# quietly do nothing.
+
+schema: 2
+name: lobby_kiosk
+description: Display in the entrance hall, booted over the network
+
+system:
+  hostname: kiosk01
+  timezone: Europe/Berlin
+  keyboard: de
+  locale: de_DE.UTF-8
+
+packages:
+  - chromium
+
+# Somebody else's network, and we take an address from it. No subdomain and no
+# dhcp block: both belong to a network we run, and this machine runs none.
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+    public: true
+
+users:
+  - name: kiosk
+    shell: /usr/sbin/nologin
+    groups: [video, audio]
+
+# Nothing to install and nothing to install onto. The image is fetched by the
+# firmware every time, which is why there is no `storage` block here: a pool
+# would describe disks this machine is not going to look at.
+target: network_boot
+output: [uki]
