@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! squashfs 4.0: the read-only filesystem the whole root travels in.
+//!
+//! The image holds the complete Debian root filesystem, compressed, and is
+//! mounted read-only with a tmpfs overlay on top. So the running system is
+//! stateless and the image is replaceable — which is the property the rest of
+//! atomos is built on.
+//!
+//! **We write it ourselves** ([decision 0005]), and the reason is a narrowness
+//! rather than an ambition: we do not need a general squashfs writer. We need
+//! one that writes the kind of tree atomos produces — one block size, one
+//! compressor, no device nodes (the rootless build sandbox cannot create
+//! them), written once and never modified. A general-purpose library carries
+//! the cases we will never hit, and the defects that live in them.
+//!
+//! ## What is deliberately not implemented
+//!
+//! Writing only, squashfs 4.0 little-endian, one block size, one compressor
+//! family. No device nodes, no sockets or FIFOs, no append, no modification of
+//! an existing image, no legacy versions. Anything outside that is refused
+//! with a message rather than half-supported.
+//!
+//! ## How it is proven
+//!
+//! By round trip, not by inspection: unpacking the image must reproduce the
+//! source tree byte for byte and attribute for attribute. That is the property
+//! `backhand` failed in [measurement 0001], and it is the reason this module
+//! exists at all.
+//!
+//! [decision 0005]: ../../../docs/decisions/0005-own-squashfs-writer.md
+//! [measurement 0001]: ../../../docs/measurements/0001-squashfs-backhand-vs-mksquashfs.md
+
+pub mod metadata;
+
+/// Something that compresses a block.
+///
+/// The same seam as the initramfs has, and for the same reason: it makes the
+/// writer testable without compressing anything, and it is where the
+/// differential test against `mksquashfs` runs across
+/// ([decision 0005]). It is not a configuration point — there is no field
+/// anywhere that selects a compressor.
+///
+/// [decision 0005]: ../../../docs/decisions/0005-own-squashfs-writer.md
+pub trait Compressor {
+    /// Compress one block.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying compressor reports, as text.
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String>;
+
+    /// The identifier squashfs records in its superblock: 1 gzip, 2 lzma,
+    /// 3 lzo, 4 xz, 5 lz4, 6 zstd.
+    fn id(&self) -> u16;
+}
+
+/// Something that reverses a [`Compressor`].
+///
+/// Only the round-trip test and the fuzz target need this — nothing on a build
+/// path reads an image back. It carries a limit because it is reached by
+/// arbitrary bytes: a block can claim to decompress to more than exists, and
+/// an unbounded decoder would answer that by allocating until the machine
+/// stops.
+pub trait Decompressor {
+    /// Decompress, refusing to produce more than `limit` bytes.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying decompressor reports, or a message saying the
+    /// limit was reached.
+    fn decompress(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, String>;
+}
+
+/// zstd, which is what ships.
+///
+/// Level 15 rather than the initramfs's 19. The two are decompressed by
+/// different things under different constraints: the initramfs is unpacked
+/// once at boot by the kernel's own decompressor, while this is mounted and
+/// read block by block for the life of the system. Past 15 the returns on an
+/// already-compressed Debian tree are small and the cost is paid on every
+/// build; the measurement that says so is the one `mksquashfs` was run at.
+#[derive(Debug)]
+pub struct Zstd {
+    level: i32,
+}
+
+impl Default for Zstd {
+    fn default() -> Self {
+        Self { level: 15 }
+    }
+}
+
+impl Compressor for Zstd {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+        zstd::encode_all(data, self.level).map_err(|error| error.to_string())
+    }
+
+    fn id(&self) -> u16 {
+        6
+    }
+}
+
+impl Decompressor for Zstd {
+    fn decompress(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, String> {
+        use std::io::Read as _;
+
+        let mut decoder = zstd::stream::Decoder::new(data).map_err(|error| error.to_string())?;
+        let mut out = Vec::new();
+        // One byte past the limit, so that reaching it is distinguishable from
+        // a block that happens to be exactly that long.
+        decoder
+            .by_ref()
+            .take(limit as u64 + 1)
+            .read_to_end(&mut out)
+            .map_err(|error| error.to_string())?;
+        if out.len() > limit {
+            return Err(format!("decompresses to more than {limit} bytes"));
+        }
+        Ok(out)
+    }
+}

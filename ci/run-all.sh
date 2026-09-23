@@ -1183,6 +1183,8 @@ stage_coverage() {
         "crates/atomos-config/src/expectations/files.rs"
         "crates/atomos-modulekit/src/unit.rs"
         "crates/atomos-image/src/initramfs.rs"
+        "crates/atomos-image/src/squashfs/mod.rs"
+        "crates/atomos-image/src/squashfs/metadata.rs"
         "crates/atomos-image/src/uki.rs"
     )
     local present=0

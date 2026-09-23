@@ -10,4 +10,5 @@
 #![warn(missing_docs)]
 
 pub mod initramfs;
+pub mod squashfs;
 pub mod uki;
