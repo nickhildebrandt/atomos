@@ -251,5 +251,13 @@ Three ways out, and they are genuinely different positions:
 the stage names that §10 fixes in a table. Renaming a paragraph of the contract
 to fit an implementation detail is the wrong way round, so it waits.
 
-**Interim approach:** the skip stands, and the commit tier exits 2. Nothing is
-hidden, which was the point.
+**What has happened since:** the skip is gone, but not because the question was
+answered. `atomos-image` has a `#[cfg(test)]` module because two things there
+— the checksum as a function, and the size gate with a limit small enough to
+cross — cannot be reached from outside the crate. That is position 2 arriving
+one file at a time, for the right reason in that one case. Whether it is the
+rule or the exception is still open.
+
+**Interim approach:** tests go wherever they can reach what they need to
+reach, and the question is revisited once there is more than one file with an
+answer.

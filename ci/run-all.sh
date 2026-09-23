@@ -1057,6 +1057,31 @@ stage_coverage() {
 import sys
 
 lcov_path, wanted = sys.argv[1], sys.argv[2]
+
+# Lines inside a #[cfg(test)] module are not the core: they are the thing that
+# exercises it. An unreached panic arm in a test's `else` is exactly the line
+# this rule should not be demanding, and demanding it would push tests out of
+# the files where they can reach what they need to reach.
+in_test = set()
+try:
+    lines = open(wanted, encoding="utf-8").read().splitlines()
+except (OSError, UnicodeDecodeError):
+    lines = []
+index = 0
+while index < len(lines):
+    if "#[cfg(test)]" in lines[index]:
+        depth, started, cursor = 0, False, index
+        while cursor < len(lines):
+            depth += lines[cursor].count("{") - lines[cursor].count("}")
+            started = started or "{" in lines[cursor]
+            in_test.add(cursor + 1)
+            if started and depth <= 0:
+                break
+            cursor += 1
+        index = cursor + 1
+        continue
+    index += 1
+
 current = None
 missing = []
 seen = False
@@ -1066,6 +1091,8 @@ for line in open(lcov_path, encoding="utf-8"):
     elif line.startswith("DA:") and current == wanted:
         seen = True
         number, count = line[3:].strip().split(",")
+        if int(number) in in_test:
+            continue
         if count == "0":
             missing.append(number)
 print("NODATA" if not seen else ",".join(missing))
