@@ -844,8 +844,11 @@ stage_unsafe() {
 stage_format() { cargo_step "cargo fmt" cargo cargo fmt --all -- --check; }
 
 stage_lint() {
+    # --all-features, because a test behind a feature is a test that is not
+    # compiled and therefore not linted. The acceptance tests live behind one.
     cargo_step "cargo clippy" cargo \
-        cargo clippy --workspace --all-targets -- -D warnings -D clippy::pedantic
+        cargo clippy --workspace --all-targets --all-features \
+        -- -D warnings -D clippy::pedantic
 }
 
 # ---------------------------------------------------------------------------
@@ -1412,7 +1415,8 @@ stage_qemu() {
     local targets=() target
     while IFS= read -r target; do
         targets+=("$target")
-    done < <(git -C "$REPO_ROOT" ls-files -- 'crates/*/tests/qemu*.rs' | sort)
+    done < <(git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard \
+             -- 'crates/*/tests/qemu*.rs' | sort)
 
     if [ ${#targets[@]} -eq 0 ]; then
         skip "qemu acceptance tests: none are written yet"
@@ -1427,13 +1431,37 @@ stage_qemu() {
         return
     fi
 
+    # What booting a machine needs from this one. None of it is a build
+    # dependency -- §3 is about what an operator's build reaches for, and a
+    # build reaches for none of this -- but a machine without them cannot run
+    # the acceptance tests, and saying which one is missing is the difference
+    # between a skip and a puzzle.
+    local needs=(
+        "/usr/share/OVMF/OVMF_CODE_4M.fd:UEFI firmware"
+        "/usr/share/OVMF/OVMF_VARS_4M.fd:UEFI variables"
+        "/usr/lib/systemd/boot/efi/linuxx64.efi.stub:systemd's EFI stub"
+        "/usr/bin/busybox:a static busybox for the guest"
+    )
+    local entry
+    for entry in "${needs[@]}"; do
+        if [ ! -e "${entry%%:*}" ]; then
+            skip "qemu acceptance tests: ${entry#*:} (${entry%%:*}) is not installed"
+            return
+        fi
+    done
+    if ! ls /lib/modules/*/kernel >/dev/null 2>&1; then
+        skip "qemu acceptance tests: no kernel under /lib/modules has its modules"
+        return
+    fi
+
     for target in "${targets[@]}"; do
         local crate name
         crate="$(printf '%s' "$target" | cut -d/ -f2)"
         name="$(basename "$target" .rs)"
-        cargo_step "qemu: $crate/$name" cargo \
-            cargo test -p "$crate" --test "$name" --features atomos-testkit/qemu \
-            -- --include-ignored || true
+        # The crate declares a `qemu` feature guarding its acceptance tests, so
+        # an ordinary `cargo test` does not try to boot anything.
+        cargo_test_step "qemu: $crate/$name" "the qemu feature compiled nothing in" \
+            cargo test -p "$crate" --test "$name" --features "$crate/qemu" || true
     done
 }
 

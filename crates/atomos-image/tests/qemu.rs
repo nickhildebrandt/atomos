@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The acceptance test: an image built by our own encoders, booted.
+//!
+//! Everything else about the three encoders is proven by reading the bytes
+//! back — with a reader written from the format description, and with the
+//! reference implementation. [Measurement 0003] is what that turned out to be
+//! worth on its own: both readers agreed, and the image could not be mounted
+//! by the kernel it was built for, because both of them allocate freely and
+//! the one that matters does not.
+//!
+//! So this is the test that asks the only question that finally counts. Real
+//! UEFI firmware loads the PE we assembled; the stub finds our sections; the
+//! kernel unpacks our cpio, mounts our squashfs through a loop device and
+//! stacks an overlay on it — the arrangement the running system actually uses.
+//!
+//! ## What it borrows from the host
+//!
+//! A kernel and its modules, a static `busybox`, OVMF, and systemd's EFI stub.
+//! None of them is a *build* dependency — §3 is about what an operator's build
+//! reaches for, and this reaches for nothing on that path. They are what a
+//! machine needs in order to run this test at all, and the `qemu` stage checks
+//! for each of them and says which is missing rather than failing here.
+//!
+//! [Measurement 0003]: ../../../docs/measurements/0003-unprivileged-boot-harness.md
+
+// Behind a feature rather than #[ignore]: an ignored test is one the ordinary
+// run still compiles and the oracle step would then run, and this one needs a
+// machine that can boot another machine. The qemu stage turns it on.
+#![cfg(feature = "qemu")]
+
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use atomos_image::initramfs::{Content as Entry, Initramfs, Zstd as InitramfsZstd};
+use atomos_image::squashfs::{
+    Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
+};
+use atomos_image::uki::{Payload, Section, assemble};
+
+/// What the host has to provide.
+struct Host {
+    kernel: PathBuf,
+    release: String,
+    modules: PathBuf,
+    busybox: PathBuf,
+    firmware: PathBuf,
+    variables: PathBuf,
+    stub: PathBuf,
+}
+
+impl Host {
+    /// Find it, or say what is missing and which stage checks for it.
+    fn find() -> Self {
+        // The newest kernel that still has its modules beside it: a kernel
+        // whose modules were removed cannot load squashfs, and the failure
+        // would look like ours.
+        let mut candidates: Vec<(String, PathBuf)> = std::fs::read_dir("/boot")
+            .expect("/boot is readable")
+            .filter_map(Result::ok)
+            .filter_map(|entry| {
+                let name = entry.file_name().into_string().ok()?;
+                let release = name.strip_prefix("vmlinuz-")?.to_owned();
+                Path::new("/lib/modules")
+                    .join(&release)
+                    .is_dir()
+                    .then(|| (release, entry.path()))
+            })
+            .collect();
+        candidates.sort();
+        let (release, kernel) = candidates
+            .pop()
+            .unwrap_or_else(|| panic!("no kernel under /boot has its modules under /lib/modules"));
+
+        let firmware = PathBuf::from("/usr/share/OVMF/OVMF_CODE_4M.fd");
+        let variables = PathBuf::from("/usr/share/OVMF/OVMF_VARS_4M.fd");
+        let stub = PathBuf::from("/usr/lib/systemd/boot/efi/linuxx64.efi.stub");
+        let busybox = PathBuf::from("/usr/bin/busybox");
+        for path in [&firmware, &variables, &stub, &busybox] {
+            assert!(
+                path.exists(),
+                "{} is missing; the qemu stage checks for it and should have skipped",
+                path.display()
+            );
+        }
+
+        Self {
+            modules: PathBuf::from("/lib/modules").join(&release).join("kernel"),
+            kernel,
+            release,
+            busybox,
+            firmware,
+            variables,
+            stub,
+        }
+    }
+
+    fn module(&self, relative: &str) -> Vec<u8> {
+        let path = self.modules.join(relative);
+        std::fs::read(&path).unwrap_or_else(|_| panic!("{} is readable", path.display()))
+    }
+}
+
+/// A directory of our own under the system's temporary one.
+fn workspace(name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("atomos-qemu-{name}"));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(path.join("esp/EFI/BOOT")).expect("a writable temporary directory");
+    path
+}
+
+/// Noise that does not compress, so the block handling is exercised on its own
+/// terms rather than on how well a repeated byte squeezes.
+fn noise(len: usize) -> Vec<u8> {
+    (0..len)
+        .map(|index| {
+            let scrambled = (index as u64).wrapping_mul(2_654_435_761) >> 11;
+            u8::try_from(scrambled & 0xFF).unwrap()
+        })
+        .collect()
+}
+
+/// A root filesystem with one of everything the writer can produce.
+fn root_filesystem(big: &[u8]) -> Vec<u8> {
+    let plain = |mode, data| Node {
+        mode,
+        uid: 0,
+        gid: 0,
+        mtime: 0,
+        xattrs: Vec::new(),
+        content: Content::File(data),
+    };
+
+    let mut tree = Tree::new();
+    tree.add("etc/hostname", plain(0o644, b"atomos-probe\n"))
+        .unwrap();
+    tree.add("usr/share/big", plain(0o644, big)).unwrap();
+    tree.add("srv/data", Node::directory(0o750)).unwrap();
+    tree.add(
+        "etc/link",
+        Node {
+            content: Content::HardLink("etc/hostname".to_owned()),
+            ..plain(0o644, b"")
+        },
+    )
+    .unwrap();
+    tree.add(
+        "etc/symlink",
+        Node {
+            mode: 0o777,
+            content: Content::Symlink(b"hostname".to_vec()),
+            ..plain(0o777, b"")
+        },
+    )
+    .unwrap();
+    tree.add(
+        "etc/marked",
+        Node {
+            mode: 0o600,
+            uid: 1000,
+            gid: 1000,
+            xattrs: vec![Attribute {
+                name: b"user.origin".to_vec(),
+                value: b"atomos".to_vec(),
+            }],
+            ..plain(0o600, b"marked")
+        },
+    )
+    .unwrap();
+
+    let mut buffer = Cursor::new(Vec::new());
+    write_squashfs(&tree, &mut buffer, &SquashfsZstd::default()).expect("a writable tree");
+    buffer.into_inner()
+}
+
+/// What PID 1 does in the guest.
+///
+/// Deliberately a shell script over `busybox` rather than `atomos-init`: this
+/// test is about the three encoders, and using our own init would mean a
+/// failure could be either. When `atomos-init` exists it gets its own test.
+const GUEST: &str = r#"#!/bin/busybox sh
+B=/bin/busybox
+$B mount -t proc proc /proc
+$B mount -t devtmpfs dev /dev
+$B insmod /modules/loop.ko.xz
+$B insmod /modules/squashfs.ko.xz
+$B insmod /modules/overlay.ko.xz
+$B mkdir -p /mnt/lower /mnt/upper /mnt/merged
+L=$($B losetup -f)
+$B losetup $L /rootfs.squashfs
+$B mount -t squashfs -o ro $L /mnt/lower && echo 'PROBE mounted'
+echo "PROBE hostname $($B cat /mnt/lower/etc/hostname)"
+echo "PROBE symlink $($B readlink /mnt/lower/etc/symlink)"
+echo "PROBE links $($B stat -c %h /mnt/lower/etc/hostname)"
+echo "PROBE inodes $($B stat -c %i /mnt/lower/etc/hostname) $($B stat -c %i /mnt/lower/etc/link)"
+echo "PROBE owner $($B stat -c %u:%g /mnt/lower/etc/marked)"
+echo "PROBE mode $($B stat -c %a /mnt/lower/srv/data)"
+echo "PROBE size $($B stat -c %s /mnt/lower/usr/share/big)"
+$B cmp /mnt/lower/usr/share/big /reference/big && echo "PROBE bytes identical"
+$B mount -t tmpfs -o size=80% tmpfs /mnt/upper
+$B mkdir -p /mnt/upper/upper /mnt/upper/work
+$B mount -t overlay overlay -o lowerdir=/mnt/lower,upperdir=/mnt/upper/upper,workdir=/mnt/upper/work /mnt/merged
+echo written > /mnt/merged/etc/newfile && echo "PROBE overlay $($B cat /mnt/lower/etc/hostname)"
+$B cmp /mnt/merged/usr/share/big /reference/big && echo "PROBE merged identical"
+echo PROBE done
+$B poweroff -f
+"#;
+
+/// Build the UKI and put it where the firmware will find it.
+fn build_image(host: &Host, at: &Path, squashfs: Vec<u8>, reference: &[u8]) {
+    let mut fs = Initramfs::new();
+    fs.add("init", 0o755, Entry::File(GUEST.as_bytes().to_vec()))
+        .unwrap();
+    fs.add(
+        "bin/busybox",
+        0o755,
+        Entry::File(std::fs::read(&host.busybox).expect("busybox is readable")),
+    )
+    .unwrap();
+    fs.add("rootfs.squashfs", 0o444, Entry::File(squashfs))
+        .unwrap();
+    // The same bytes a second time, so the guest can compare what the kernel
+    // reads out of the squashfs against what went in -- without either side
+    // having to implement a hash to answer "are these the same bytes".
+    fs.add("reference/big", 0o444, Entry::File(reference.to_vec()))
+        .unwrap();
+    for (name, relative) in [
+        ("loop.ko.xz", "drivers/block/loop.ko.xz"),
+        ("squashfs.ko.xz", "fs/squashfs/squashfs.ko.xz"),
+        ("overlay.ko.xz", "fs/overlayfs/overlay.ko.xz"),
+    ] {
+        fs.add(
+            &format!("modules/{name}"),
+            0o644,
+            Entry::File(host.module(relative)),
+        )
+        .unwrap();
+    }
+    for directory in ["proc", "dev", "mnt", "tmp"] {
+        fs.add(directory, 0o755, Entry::Directory).unwrap();
+    }
+    let cpio = fs
+        .write(&InitramfsZstd::default())
+        .expect("a writable archive");
+
+    let kernel = std::fs::read(&host.kernel).expect("the kernel is readable");
+    let stub = std::fs::read(&host.stub).expect("the stub is readable");
+    let image = assemble(
+        &stub,
+        &[
+            Payload {
+                section: Section::OsRelease,
+                data: b"ID=atomos\nPRETTY_NAME=\"atomos acceptance probe\"\n",
+            },
+            Payload {
+                section: Section::Cmdline,
+                data: b"console=ttyS0 panic=1",
+            },
+            Payload {
+                section: Section::Uname,
+                data: host.release.as_bytes(),
+            },
+            Payload {
+                section: Section::Linux,
+                data: &kernel,
+            },
+            Payload {
+                section: Section::Initrd,
+                data: &cpio,
+            },
+        ],
+    )
+    .expect("a usable stub");
+
+    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
+}
+
+/// Boot it and return everything the guest said on the serial line.
+fn boot(host: &Host, at: &Path) -> String {
+    // The firmware writes its variables, so it gets a copy of its own.
+    let variables = at.join("vars.fd");
+    std::fs::copy(&host.variables, &variables).expect("the firmware variables are readable");
+
+    let output = Command::new("qemu-system-x86_64")
+        .args(["-enable-kvm", "-m", "2048", "-nographic", "-nodefaults"])
+        .args(["-serial", "stdio"])
+        .arg("-drive")
+        .arg(format!(
+            "if=pflash,format=raw,unit=0,readonly=on,file={}",
+            host.firmware.display()
+        ))
+        .arg("-drive")
+        .arg(format!(
+            "if=pflash,format=raw,unit=1,file={}",
+            variables.display()
+        ))
+        // VVFAT: the ESP is a directory, so nothing here needs mtools or a
+        // loop device on the host.
+        .arg("-drive")
+        .arg(format!(
+            "file=fat:rw:{},format=raw,media=disk",
+            at.join("esp").display()
+        ))
+        .output()
+        .expect("qemu-system-x86_64 runs; the stage checks that it is installed");
+
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(
+        said.contains("PROBE done"),
+        "the guest did not reach the end of its script:\n{said}"
+    );
+    said
+}
+
+/// What the guest reported, keyed by the word after `PROBE`.
+fn reported(said: &str) -> std::collections::BTreeMap<&str, &str> {
+    said.lines()
+        .filter_map(|line| line.trim().strip_prefix("PROBE "))
+        .map(|rest| rest.split_once(' ').unwrap_or((rest, "")))
+        .collect()
+}
+
+#[test]
+fn an_image_built_here_boots_on_real_firmware_and_a_real_kernel() {
+    let host = Host::find();
+    let at = workspace("boot");
+    let big = noise(900_000);
+    build_image(&host, &at, root_filesystem(&big), &big);
+
+    let said = boot(&host, &at);
+    let probe = reported(&said);
+
+    assert!(
+        probe.contains_key("mounted"),
+        "the squashfs did not mount:\n{said}"
+    );
+    assert_eq!(probe["hostname"], "atomos-probe", "{said}");
+    assert_eq!(probe["symlink"], "hostname", "{said}");
+    assert_eq!(probe["mode"], "750", "a declared directory mode was lost");
+    assert_eq!(probe["owner"], "1000:1000", "an owner was lost");
+    assert_eq!(probe["size"], "900000");
+
+    // The whole of a file spanning six blocks and a fragment tail, as the
+    // kernel reads it rather than as our own reader does.
+    assert_eq!(
+        probe.get("bytes").copied(),
+        Some("identical"),
+        "the kernel read different bytes out of the squashfs:\n{said}"
+    );
+
+    // A hard link is one inode under two names, which is the only thing that
+    // makes it a hard link rather than a copy.
+    assert_eq!(probe["links"], "2");
+    let (one, other) = probe["inodes"].split_once(' ').expect("two inode numbers");
+    assert_eq!(one, other, "the two names are two inodes");
+
+    // The arrangement the running system uses: a tmpfs overlay over the
+    // read-only image, writable, with the image underneath unchanged.
+    assert_eq!(
+        probe["overlay"], "atomos-probe",
+        "writing through the overlay changed the layer below it"
+    );
+    assert_eq!(
+        probe.get("merged").copied(),
+        Some("identical"),
+        "reading through the overlay differed from reading under it:\n{said}"
+    );
+}

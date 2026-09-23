@@ -14,6 +14,12 @@ thiserror = "2.0.20"
 # nothing here asks for.
 zstd = { version = "0.13.3", default-features = false }
 
+# The acceptance tests boot a machine. They are not part of an ordinary test
+# run: the merge tier's qemu stage turns this on, having first checked that the
+# host can actually run them.
+[features]
+qemu = []
+
 [lints]
 workspace = true
 
