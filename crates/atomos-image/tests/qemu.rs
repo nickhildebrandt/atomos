@@ -545,3 +545,161 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
         "/dev did not come across:\n{said}"
     );
 }
+
+#[test]
+fn a_boot_that_cannot_continue_says_so_and_stops() {
+    // The failure path, which is the one nobody exercises until they need it.
+    // The image is left out of the initramfs entirely, so PID 1 gets as far as
+    // looking for a root filesystem and finds nothing.
+    let host = Host::find();
+    let at = workspace("failure");
+    build_initless_image(&host, &at, "console=ttyS0 panic=1");
+
+    let said = boot_expecting_failure(&host, &at);
+    assert!(
+        said.contains("cannot start this system"),
+        "no message a person could act on:\n{said}"
+    );
+    assert!(
+        said.contains("while: putting /rootfs.squashfs behind a loop device")
+            || said.contains("while: mounting the root filesystem"),
+        "the message does not say what was being attempted:\n{said}"
+    );
+    assert!(
+        said.contains("The machine will stop"),
+        "it did not say that it is stopping:\n{said}"
+    );
+    assert!(
+        !said.contains("rescue shell at"),
+        "a shell appeared without anybody asking for one:\n{said}"
+    );
+}
+
+#[test]
+fn the_rescue_shell_appears_only_when_it_was_asked_for() {
+    // Same broken boot, with atomos.rescue on the command line. The difference
+    // has to be visible, because "there is no shell on purpose" is only true
+    // if the parameter that opens one does something.
+    let host = Host::find();
+    let at = workspace("rescue");
+    build_initless_image(&host, &at, "console=ttyS0 panic=1 atomos.rescue");
+
+    let said = boot_expecting_failure(&host, &at);
+    assert!(
+        said.contains("A rescue shell was asked for"),
+        "the message still says the machine will stop:\n{said}"
+    );
+    assert!(
+        said.contains("starting the rescue shell at /bin/busybox")
+            || said.contains("starting the rescue shell at /bin/sh"),
+        "the shell that was asked for did not appear:\n{said}"
+    );
+}
+
+/// An initramfs with our init and a shell, but no root filesystem for it to
+/// find.
+fn build_initless_image(host: &Host, at: &Path, cmdline: &str) {
+    let mut fs = Initramfs::new();
+    fs.add(
+        "init",
+        0o755,
+        Entry::File(std::fs::read(build_init()).expect("the init is readable")),
+    )
+    .unwrap();
+    fs.add(
+        "bin/busybox",
+        0o755,
+        Entry::File(std::fs::read(&host.busybox).expect("busybox is readable")),
+    )
+    .unwrap();
+    let cpio = fs
+        .write(&InitramfsZstd::default())
+        .expect("a writable archive");
+
+    let kernel = std::fs::read(&host.kernel).expect("the kernel is readable");
+    let stub = std::fs::read(&host.stub).expect("the stub is readable");
+    let image = assemble(
+        &stub,
+        &[
+            Payload {
+                section: Section::OsRelease,
+                data: b"ID=atomos\n",
+            },
+            Payload {
+                section: Section::Cmdline,
+                data: cmdline.as_bytes(),
+            },
+            Payload {
+                section: Section::Uname,
+                data: host.release.as_bytes(),
+            },
+            Payload {
+                section: Section::Linux,
+                data: &kernel,
+            },
+            Payload {
+                section: Section::Initrd,
+                data: &cpio,
+            },
+        ],
+    )
+    .expect("a usable stub");
+    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
+}
+
+/// Boot something that is meant to fail, and return what it said.
+///
+/// Unlike [`boot`], this does not wait for the guest to power itself off --
+/// a machine that has stopped, or is sitting at a rescue prompt, never will.
+fn boot_expecting_failure(host: &Host, at: &Path) -> String {
+    let variables = at.join("vars.fd");
+    std::fs::copy(&host.variables, &variables).expect("the firmware variables are readable");
+    let log = at.join("serial.log");
+
+    let child = Command::new("qemu-system-x86_64")
+        .args(["-enable-kvm", "-m", "1024", "-nographic", "-nodefaults"])
+        .arg("-serial")
+        .arg(format!("file:{}", log.display()))
+        .arg("-drive")
+        .arg(format!(
+            "if=pflash,format=raw,unit=0,readonly=on,file={}",
+            host.firmware.display()
+        ))
+        .arg("-drive")
+        .arg(format!(
+            "if=pflash,format=raw,unit=1,file={}",
+            variables.display()
+        ))
+        .arg("-drive")
+        .arg(format!(
+            "file=fat:rw:{},format=raw,media=disk",
+            at.join("esp").display()
+        ))
+        .spawn()
+        .expect("qemu-system-x86_64 runs");
+    // Stopped however this function leaves, including through a panic in an
+    // assertion: a guest left running would hold the machine's memory and the
+    // next test's port.
+    let _guest = Guest(child);
+
+    // Long enough for firmware, kernel and a failing init; short enough that a
+    // hang is a failed test rather than a stopped pipeline.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let said = std::fs::read_to_string(&log).unwrap_or_default();
+        if said.contains("cannot start this system") || std::time::Instant::now() > deadline {
+            return said;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+/// A guest that stops when this goes out of scope.
+struct Guest(std::process::Child);
+
+impl Drop for Guest {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}

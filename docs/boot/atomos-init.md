@@ -55,7 +55,13 @@ atomos.rescue on the kernel command line if you need one.
 
 The rescue shell exists and is reachable only by putting `atomos.rescue` on the
 kernel command line — a decision someone made, rather than a door that was
-already open.
+already open. When it was asked for, the message says so instead, and a shell
+from the *initramfs* is started: by then the image may be the thing that failed
+to mount, so a shell from inside it would not be there.
+
+If `atomos.rescue` was asked for and there is no shell in the initramfs either,
+that is said as well. A rescue shell that was requested and quietly did not
+appear is worse than one that was never offered.
 
 ## The `unsafe`
 
@@ -91,6 +97,15 @@ squashfs that has a real `/sbin/init` in it, and boots the result under OVMF.
 It then asks the guest: is the handover process PID 1, is the root the one from
 the image, is it an overlay, is it writable, and did `/proc` and `/dev` come
 across. Breaking any step of the sequence fails that test.
+
+The failure path is booted too, since it is the one nobody exercises until they
+need it. An image with no root filesystem in it is booted twice — once plain,
+where the message has to name what was being attempted and say the machine is
+stopping and no shell may appear; and once with `atomos.rescue`, where a shell
+has to. The first version of this read the command line before mounting
+`/proc`, so it found no command line, and `atomos.rescue` did nothing at all —
+silently. That is the defect this page is mostly about, and it took booting to
+find.
 
 ## Related
 

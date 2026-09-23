@@ -38,13 +38,62 @@ const UPPER: &str = "/mnt/upper";
 const MERGED: &str = "/mnt/merged";
 
 fn main() {
-    if let Err(problem) = run() {
+    // `/proc` first and on its own, because the kernel command line is in it
+    // and the failure path has to know what the command line said. Reading it
+    // before mounting anything was the first version of this, and it found no
+    // command line at all -- so `atomos.rescue` did nothing, silently, which
+    // is the shape of defect this whole file is written against.
+    let mounted = mount_pseudo_filesystems();
+    let rescue = mounted.is_ok() && wants_rescue();
+
+    if let Err(problem) = mounted.and_then(|()| run()) {
         // Everything after this point is about the person standing in front of
         // the machine, who has no journal to read and no shell to get one
         // from.
-        report(&problem);
+        report(&problem, rescue);
+        if rescue {
+            start_rescue_shell();
+        }
         sys::halt();
     }
+}
+
+/// Whether `atomos.rescue` is on the command line.
+///
+/// Read separately and early, tolerating a command line that cannot be read at
+/// all: the point of the rescue shell is the boots that go wrong, and refusing
+/// to look for it because something else failed would be exactly backwards.
+fn wants_rescue() -> bool {
+    std::fs::read_to_string("/proc/cmdline")
+        .ok()
+        .and_then(|cmdline| boot::parse(&cmdline).ok())
+        .is_some_and(|options| options.rescue)
+}
+
+/// Start a shell instead of stopping, when the command line asked for one.
+///
+/// From the initramfs, not from the image: by the time this runs the image may
+/// be the thing that failed to mount. If there is no shell there either, that
+/// is said rather than silently becoming a halt — a rescue shell that was
+/// asked for and did not appear is worse than one that was never offered.
+fn start_rescue_shell() {
+    for candidate in ["/bin/sh", "/bin/busybox"] {
+        let path = Path::new(candidate);
+        if !path.exists() {
+            continue;
+        }
+        announce(&format!(
+            "atomos-init: starting the rescue shell at {candidate}.\n"
+        ));
+        let error = sys::exec(path);
+        announce(&format!(
+            "atomos-init: {candidate} could not be started: {error}\n"
+        ));
+    }
+    announce(
+        "atomos-init: atomos.rescue was on the command line and there is no shell in the \
+         initramfs to start. The machine will stop.\n",
+    );
 }
 
 /// Anything that stops the boot, in words rather than as a number.
@@ -64,19 +113,26 @@ impl Failure {
     }
 }
 
-/// Say what happened, on the console and on standard error.
+/// Say what happened, and what happens next.
+fn report(problem: &Failure, rescue: bool) {
+    let ending = if rescue {
+        "A rescue shell was asked for on the kernel command line and follows."
+    } else {
+        "The machine will stop. There is no shell here on purpose; boot with\n         atomos.rescue on the kernel command line if you need one."
+    };
+    announce(&format!(
+        "\natomos-init: cannot start this system.\n\
+         \n  while: {}\n  because: {}\n\n{ending}\n",
+        problem.doing, problem.because
+    ));
+}
+
+/// Say something where it will be seen.
 ///
-/// Both, because they are not the same place: the console is where somebody
+/// Both places, because they are not the same: the console is where somebody
 /// looking at the machine will see it, and standard error is where it lands if
 /// something is capturing this — which is what the test harness does.
-fn report(problem: &Failure) {
-    let message = format!(
-        "\natomos-init: cannot start this system.\n\
-         \n  while: {}\n  because: {}\n\
-         \nThe machine will stop. There is no shell here on purpose; boot with\n\
-         atomos.rescue on the kernel command line if you need one.\n",
-        problem.doing, problem.because
-    );
+fn announce(message: &str) {
     eprint!("{message}");
     if let Ok(mut console) = std::fs::OpenOptions::new().write(true).open("/dev/console") {
         let _ = console.write_all(message.as_bytes());
@@ -85,8 +141,6 @@ fn report(problem: &Failure) {
 
 /// The whole of the boot.
 fn run() -> Result<(), Failure> {
-    mount_pseudo_filesystems()?;
-
     let cmdline = std::fs::read_to_string("/proc/cmdline")
         .map_err(|error| Failure::new("reading the kernel command line", error))?;
     let options = boot::parse(&cmdline)
