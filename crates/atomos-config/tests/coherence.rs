@@ -1348,3 +1348,116 @@ fn a_firewall_route_with_no_networks_at_all_says_so() {
         c.remedy
     );
 }
+
+// --- ssh facing outward ------------------------------------------------
+
+#[test]
+fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: external
+            role: consumer
+            address: dhcp
+            public: true
+        users:
+          - name: nick
+            ssh_keys:
+              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host
+        ssh:
+          reachable_from: [external]
+          users:
+            - name: nick
+              keys: declared
+    "});
+    assert_eq!(c.primary.field, "ssh.reachable_from");
+    assert_eq!(
+        c.related[0].field, "networks.public",
+        "the line that makes it outward-facing must be named too"
+    );
+    assert_eq!(c.related[0].location.line, 7);
+}
+
+#[test]
+fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: external
+            role: consumer
+            address: dhcp
+            public: true
+        users:
+          - name: nick
+            ssh_keys:
+              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host
+        ssh:
+          reachable_from: [private]
+          users:
+            - name: nick
+              keys: declared
+    "});
+}
+
+// --- identity ----------------------------------------------------------
+
+#[test]
+fn a_hostname_carrying_its_own_domain_beside_a_domain_is_refused() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        domain: office.example.com
+        system:
+          hostname: gw.other.test
+    "});
+    assert_eq!(c.primary.field, "system.hostname");
+    assert_eq!(c.related[0].field, "domain");
+    assert!(
+        c.remedy.contains("hostname: gw"),
+        "the remedy names the label to keep: {}",
+        c.remedy
+    );
+}
+
+#[test]
+fn a_bare_hostname_below_a_domain_is_the_normal_case() {
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        domain: office.example.com
+        system:
+          hostname: gw
+    "});
+}
+
+#[test]
+fn a_hostname_with_dots_and_no_domain_is_its_own_fully_qualified_name() {
+    // Nothing contradicts it: a machine that is not under an atomos-managed
+    // domain may carry its full name here, and often does.
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        system:
+          hostname: gw.other.test
+    "});
+}
+
+#[test]
+fn a_system_block_that_sets_no_hostname_says_nothing_about_the_domain() {
+    // The hostname then defaults to the build name, which is one label.
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        domain: office.example.com
+        system:
+          timezone: Europe/Berlin
+    "});
+}

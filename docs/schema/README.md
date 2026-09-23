@@ -237,6 +237,14 @@ pool nested inside a mount point on another is legal, and means the inner data
 silently becomes an empty directory whenever the outer pool is missing. Those
 are reported too.
 
+One class is worth naming on its own, because it looks like a detail and is
+not: **two fields that each say the whole answer.** `system.hostname: gw` with
+`domain: office.example.com` gives one fully qualified name. `system.hostname:
+gw.other.test` with the same `domain` gives two, and whichever the builder
+picks, the file says the other. A hostname carrying dots is fine on its own —
+a machine outside any atomos-managed domain may well be spelled that way — so
+level one accepts it and level two refuses the pair.
+
 ## Copied files are the narrow escape hatch
 
 `files` exists for what no module covers yet: a path in, a path out, and the
@@ -353,7 +361,14 @@ Two consequences fall out rather than being ruled:
   does not, it must not.
 
 Making a service on *this host* reachable is a different thing, with one
-expression: `reachable_from` on the service.
+expression: `reachable_from` on the service — and it answers one question only:
+**which of our networks reach it**. Naming the network marked `public: true`
+there is a contradiction, not a shortcut to exposing the service outward.
+Whether anything outside reaches this machine at all is one decision for the
+whole machine, in one place, precisely so that it cannot be assembled by hand
+out of parts that each look harmless. That block is not written yet
+([Q-018](../QUESTIONS.md)); until it is, the check refuses rather than quietly
+honours.
 
 ## Target decides what the first boot remembers
 

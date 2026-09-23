@@ -35,6 +35,8 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     network::validate(path, config)?;
     firewall::validate(path, config)?;
     ssh_reaches_declared_networks(path, config)?;
+    ssh_is_not_reachable_from_outside(path, config)?;
+    the_hostname_does_not_argue_with_the_domain(path, config)?;
 
     // Resolving once and reusing the pairs is not only tidier: it is what
     // keeps the later checks from having to handle an account that cannot be
@@ -102,6 +104,99 @@ fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), Conf
         .at());
     }
     Ok(())
+}
+
+/// A service does not reach outward because a network happened to be named.
+///
+/// `reachable_from` answers one question: which of *our* networks reach this
+/// service. Whether anything outside reaches it at all is a different question,
+/// and one the file answers in one place for the whole machine rather than
+/// service by service — that is what keeps "reachable from the internet" from
+/// being assembled by hand out of parts that each look harmless.
+///
+/// Until that global setting exists (Q-018), naming the public network here is
+/// refused rather than quietly honoured. Silently opening a port outward
+/// because a list contains a name is exactly the side effect the file is meant
+/// to make impossible.
+fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let Some(ssh) = &config.ssh else {
+        return Ok(());
+    };
+    for wanted in &ssh.reachable_from {
+        let Some(network) = config
+            .networks
+            .iter()
+            .find(|n| n.name.value == wanted.value && n.public)
+        else {
+            continue;
+        };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "ssh answers on {:?}, which is the network the public address comes from",
+                wanted.value
+            ),
+            primary: Anchor {
+                location: location(wanted),
+                field: "ssh.reachable_from".to_owned(),
+                note: format!("makes ssh reachable from {:?}", wanted.value),
+            },
+            related: vec![Anchor {
+                location: location(&network.name),
+                field: "networks.public".to_owned(),
+                note: "this network faces outward".to_owned(),
+            }],
+            remedy: "name the inward networks the service answers on. Reaching it from \
+                     outside is a decision about the whole machine, not one a service list \
+                     makes on the side"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+// --- identity ----------------------------------------------------------
+
+/// Two ways to spell the fully qualified name, disagreeing.
+///
+/// `hostname: gw` plus `domain: example.com` gives `gw.example.com` and there
+/// is one answer. `hostname: gw.other.test` plus a domain gives two, and
+/// whichever one wins, the file says the other. Level one accepts dots in a
+/// hostname because a machine with no `domain` may legitimately carry its full
+/// name there; it is the pair that is wrong.
+fn the_hostname_does_not_argue_with_the_domain(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    let (Some(system), Some(domain)) = (&config.system, &config.domain) else {
+        return Ok(());
+    };
+    let Some(hostname) = &system.hostname else {
+        return Ok(());
+    };
+    let Some((label, rest)) = hostname.value.split_once('.') else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: "the hostname carries a domain of its own, and so does `domain`".to_owned(),
+        primary: Anchor {
+            location: location(hostname),
+            field: "system.hostname".to_owned(),
+            note: format!("says the machine is under {rest:?}"),
+        },
+        related: vec![Anchor {
+            location: location(domain),
+            field: "domain".to_owned(),
+            note: format!("says it is under {:?}", domain.value),
+        }],
+        remedy: format!(
+            "the fully qualified name is the hostname below the domain. Write `hostname: \
+             {label}` and let `domain` say the rest"
+        ),
+    }
+    .at())
 }
 
 /// One granted SSH user, paired with the account it refers to.
