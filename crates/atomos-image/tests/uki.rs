@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Assembling a Unified Kernel Image.
+//!
+//! The fixtures are built here rather than read from disk. A test that needs
+//! systemd's stub installed is a test that skips on half the machines that run
+//! it, and §10 is clear about what a skip costs. Building the PE in the test
+//! also means the awkward cases — a stub with no room in its header, a 32-bit
+//! one, a truncated one — can exist at all; they are not shapes you can
+//! reasonably keep a binary around for.
+//!
+//! The real stub is exercised where the claim is about firmware rather than
+//! about bytes: the QEMU acceptance tests, which boot the result.
+
+use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, assemble};
+
+/// A minimal but genuine PE32+ image: DOS stub, PE signature, COFF header,
+/// optional header, and a section table with room to spare.
+struct Stub {
+    bytes: Vec<u8>,
+}
+
+const PE_OFFSET: usize = 0x80;
+const COFF: usize = PE_OFFSET + 4;
+const OPTIONAL: usize = COFF + 20;
+const OPTIONAL_SIZE: usize = 240;
+const SECTION_TABLE: usize = OPTIONAL + OPTIONAL_SIZE;
+const FILE_ALIGNMENT: u32 = 512;
+const SECTION_ALIGNMENT: u32 = 4096;
+
+impl Stub {
+    /// `capacity` is how many section entries the headers leave room for: the
+    /// first section's data begins right after that many, which is exactly how
+    /// a linker decides it.
+    ///
+    /// A section's data has to start on a file-alignment boundary, so not
+    /// every capacity is one a real linker could produce. Asking for one that
+    /// is not fails here rather than quietly rounding up -- the first version
+    /// of this fixture did round up, and the test that wanted a full header
+    /// table got one with room for twelve more sections and passed for the
+    /// wrong reason.
+    fn new(sections: u16, capacity: u32) -> Self {
+        let headers = u32::try_from(SECTION_TABLE).unwrap() + capacity * 40;
+        assert_eq!(
+            headers % FILE_ALIGNMENT,
+            0,
+            "a capacity of {capacity} puts the first section's data at {headers}, which is              not a multiple of the file alignment. Usable capacities here are 3, 67, 131, ..."
+        );
+
+        let mut bytes = vec![0u8; headers as usize];
+        bytes[0..2].copy_from_slice(b"MZ");
+        put32(&mut bytes, 0x3C, u32::try_from(PE_OFFSET).unwrap());
+        bytes[PE_OFFSET..PE_OFFSET + 4].copy_from_slice(b"PE\0\0");
+        put16(&mut bytes, COFF + 2, sections);
+        put16(&mut bytes, COFF + 16, u16::try_from(OPTIONAL_SIZE).unwrap());
+        put16(&mut bytes, OPTIONAL, 0x20B);
+        put32(&mut bytes, OPTIONAL + 32, SECTION_ALIGNMENT);
+        put32(&mut bytes, OPTIONAL + 36, FILE_ALIGNMENT);
+        put32(&mut bytes, OPTIONAL + 60, headers);
+
+        let mut virtual_address = SECTION_ALIGNMENT;
+        let mut offset = headers;
+        for index in 0..u32::from(sections) {
+            let entry = SECTION_TABLE + (index as usize) * 40;
+            bytes[entry..entry + 6].copy_from_slice(b".text\0");
+            put32(&mut bytes, entry + 8, 100);
+            put32(&mut bytes, entry + 12, virtual_address);
+            put32(&mut bytes, entry + 16, FILE_ALIGNMENT);
+            put32(&mut bytes, entry + 20, offset);
+            virtual_address += SECTION_ALIGNMENT;
+            offset += FILE_ALIGNMENT;
+        }
+        bytes.resize(offset as usize, 0x5A);
+        put32(&mut bytes, OPTIONAL + 56, virtual_address);
+        Self { bytes }
+    }
+}
+
+fn put16(buffer: &mut [u8], offset: usize, value: u16) {
+    buffer[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+}
+
+fn put32(buffer: &mut [u8], offset: usize, value: u32) {
+    buffer[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn get16(buffer: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes(buffer[offset..offset + 2].try_into().unwrap())
+}
+
+fn get32(buffer: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes(buffer[offset..offset + 4].try_into().unwrap())
+}
+
+/// Read a section back the way a loader would: by name, from the table,
+/// without knowing how it got there.
+fn read_section(image: &[u8], name: &str) -> Option<Vec<u8>> {
+    let count = get16(image, COFF + 2);
+    for index in 0..usize::from(count) {
+        let entry = SECTION_TABLE + index * 40;
+        let found = String::from_utf8_lossy(&image[entry..entry + 8])
+            .trim_end_matches('\0')
+            .to_owned();
+        if found != name {
+            continue;
+        }
+        let size = get32(image, entry + 8) as usize;
+        let offset = get32(image, entry + 20) as usize;
+        return Some(image[offset..offset + size].to_vec());
+    }
+    None
+}
+
+fn payloads<'a>() -> Vec<Payload<'a>> {
+    vec![
+        Payload {
+            section: Section::OsRelease,
+            data: b"ID=atomos\n",
+        },
+        Payload {
+            section: Section::Cmdline,
+            data: b"quiet atomos.upper_size=80%",
+        },
+        Payload {
+            section: Section::Linux,
+            data: &[0xAA; 3000],
+        },
+    ]
+}
+
+#[test]
+fn every_payload_comes_back_out_byte_for_byte() {
+    let stub = Stub::new(3, 67);
+    let image = assemble(&stub.bytes, &payloads()).expect("a well-formed stub");
+
+    assert_eq!(
+        read_section(&image, ".osrel").as_deref(),
+        Some(&b"ID=atomos\n"[..])
+    );
+    assert_eq!(
+        read_section(&image, ".cmdline").as_deref(),
+        Some(&b"quiet atomos.upper_size=80%"[..])
+    );
+    assert_eq!(read_section(&image, ".linux"), Some(vec![0xAA; 3000]));
+}
+
+#[test]
+fn the_sections_the_stub_already_had_are_untouched() {
+    let stub = Stub::new(3, 67);
+    let image = assemble(&stub.bytes, &payloads()).expect("a well-formed stub");
+
+    // Everything from the end of the section table to the end of the stub:
+    // its own sections' data, which nothing here has any business changing.
+    let after_table = SECTION_TABLE + 6 * 40;
+    assert_eq!(
+        image[after_table..stub.bytes.len()],
+        stub.bytes[after_table..],
+        "the stub's own bytes must survive verbatim under the new sections"
+    );
+}
+
+#[test]
+fn the_header_agrees_with_the_table_it_describes() {
+    let stub = Stub::new(3, 67);
+    let image = assemble(&stub.bytes, &payloads()).expect("a well-formed stub");
+
+    assert_eq!(get16(&image, COFF + 2), 6, "three sections were added");
+
+    let size_of_image = get32(&image, OPTIONAL + 56);
+    let mut furthest = 0;
+    for index in 0..6usize {
+        let entry = SECTION_TABLE + index * 40;
+        furthest = furthest.max(get32(&image, entry + 12) + get32(&image, entry + 8));
+    }
+    assert!(
+        furthest <= size_of_image,
+        "SizeOfImage {size_of_image:#x} does not cover the last section, which ends at \
+         {furthest:#x}; the loader would map less than the table describes"
+    );
+}
+
+#[test]
+fn every_section_starts_where_the_alignment_says_it_does() {
+    let stub = Stub::new(3, 67);
+    let image = assemble(&stub.bytes, &payloads()).expect("a well-formed stub");
+    for index in 3..6usize {
+        let entry = SECTION_TABLE + index * 40;
+        assert_eq!(get32(&image, entry + 12) % SECTION_ALIGNMENT, 0);
+        assert_eq!(get32(&image, entry + 20) % FILE_ALIGNMENT, 0);
+    }
+}
+
+#[test]
+fn the_padding_between_sections_is_zero_rather_than_whatever_was_there() {
+    // What lands in an alignment gap is not cosmetic: it goes into a signed
+    // image, and anything but zero is bytes nobody chose to put there.
+    let stub = Stub::new(1, 67);
+    let image = assemble(
+        &stub.bytes,
+        &[Payload {
+            section: Section::Cmdline,
+            data: b"quiet",
+        }],
+    )
+    .expect("a well-formed stub");
+
+    let entry = SECTION_TABLE + 40;
+    let offset = get32(&image, entry + 20) as usize;
+    let raw = get32(&image, entry + 16) as usize;
+    assert!(
+        image[offset + 5..offset + raw].iter().all(|&b| b == 0),
+        "the alignment gap carries something other than zeroes"
+    );
+}
+
+#[test]
+fn the_same_inputs_give_the_same_bytes() {
+    // §13. Two separate runs, because a length, a timestamp or an address
+    // leaking into the output would show up here and nowhere else.
+    let stub = Stub::new(3, 67);
+    let first = assemble(&stub.bytes, &payloads()).expect("a well-formed stub");
+    let second = assemble(&stub.bytes, &payloads()).expect("a well-formed stub");
+    assert_eq!(first, second);
+}
+
+#[test]
+fn the_checksum_is_the_one_a_signing_tool_would_compute() {
+    // An oracle written from the specification rather than from the
+    // implementation: a ones-complement sum over 16-bit words with the field
+    // itself read as zero, plus the file length.
+    let stub = Stub::new(3, 67);
+    let image = assemble(&stub.bytes, &payloads()).expect("a well-formed stub");
+
+    let stored = get32(&image, OPTIONAL + 64);
+    let mut zeroed = image.clone();
+    put32(&mut zeroed, OPTIONAL + 64, 0);
+
+    let mut sum: u32 = 0;
+    for pair in zeroed.chunks(2) {
+        let word = match pair {
+            [low, high] => u32::from(u16::from_le_bytes([*low, *high])),
+            [low] => u32::from(*low),
+            _ => unreachable!("chunks(2) yields one or two bytes"),
+        };
+        sum = (sum & 0xFFFF) + word + (sum >> 16);
+    }
+    sum = (sum & 0xFFFF) + (sum >> 16);
+    let expected = sum.wrapping_add(u32::try_from(zeroed.len()).unwrap());
+
+    assert_eq!(
+        stored, expected,
+        "a stale checksum works everywhere until it meets the one implementation \
+         that verifies it"
+    );
+}
+
+// --- what is refused ---------------------------------------------------
+
+#[test]
+fn a_stub_whose_headers_are_full_says_so_in_those_terms() {
+    // Capacity is decided when the stub is linked, so the message has to say
+    // that smaller payloads will not help.
+    let stub = Stub::new(3, 3);
+    let error = assemble(&stub.bytes, &payloads()).expect_err("no room for three more");
+    let Error::NoHeaderRoom {
+        capacity,
+        used,
+        wanted,
+    } = error
+    else {
+        panic!("expected NoHeaderRoom, got {error:?}");
+    };
+    assert_eq!((capacity, used, wanted), (3, 3, 3));
+    assert!(
+        error.to_string().contains("property of the stub"),
+        "the message must say what will not help: {error}"
+    );
+}
+
+#[test]
+fn the_same_section_twice_is_refused_rather_than_written_twice() {
+    let stub = Stub::new(1, 67);
+    let error = assemble(
+        &stub.bytes,
+        &[
+            Payload {
+                section: Section::Cmdline,
+                data: b"quiet",
+            },
+            Payload {
+                section: Section::Cmdline,
+                data: b"loud",
+            },
+        ],
+    )
+    .expect_err("two command lines");
+    assert!(matches!(error, Error::Duplicate(".cmdline")), "{error:?}");
+}
+
+#[test]
+fn an_image_with_no_payloads_is_not_an_image() {
+    let stub = Stub::new(1, 67);
+    assert!(matches!(
+        assemble(&stub.bytes, &[]).expect_err("nothing to append"),
+        Error::Empty
+    ));
+}
+
+#[test]
+fn something_that_is_not_a_pe_binary_says_which_part_was_wrong() {
+    let cases: Vec<(Vec<u8>, &str)> = vec![
+        (b"not an executable at all".to_vec(), "MZ"),
+        (
+            {
+                let mut bytes = Stub::new(1, 67).bytes;
+                bytes[PE_OFFSET..PE_OFFSET + 4].copy_from_slice(b"XX\0\0");
+                bytes
+            },
+            "PE signature",
+        ),
+        (
+            {
+                let mut bytes = Stub::new(1, 67).bytes;
+                put16(&mut bytes, OPTIONAL, 0x10B);
+                bytes
+            },
+            "PE32+",
+        ),
+        (
+            // Valid up to and including the pointer to the PE header, which
+            // then points past the end. A file can be a plausible PE for
+            // sixty-four bytes and nothing after that.
+            Stub::new(1, 67).bytes[..0x40].to_vec(),
+            "truncated",
+        ),
+    ];
+
+    for (input, expected) in cases {
+        let error = assemble(
+            &input,
+            &[Payload {
+                section: Section::Cmdline,
+                data: b"quiet",
+            }],
+        )
+        .expect_err("not a usable stub");
+        assert!(
+            error.to_string().contains(expected),
+            "expected the message to mention {expected:?}, got: {error}"
+        );
+    }
+}
+
+#[test]
+fn an_alignment_of_zero_is_refused_rather_than_divided_by() {
+    let mut bytes = Stub::new(1, 67).bytes;
+    put32(&mut bytes, OPTIONAL + 36, 0);
+    let error = assemble(
+        &bytes,
+        &[Payload {
+            section: Section::Cmdline,
+            data: b"quiet",
+        }],
+    )
+    .expect_err("an alignment of zero");
+    assert!(error.to_string().contains("alignment of zero"), "{error}");
+}
+
+#[test]
+fn the_size_limit_is_the_one_fat32_imposes() {
+    // Deliberately not exercised by building an oversized image: that would
+    // mean allocating four gigabytes on every commit to prove an inequality.
+    // What is checked is the constant, because it is the part that could be
+    // wrong -- a limit written as 4 GiB rather than 4 GiB minus one byte is
+    // off by exactly the file that fails.
+    assert_eq!(MAX_IMAGE_SIZE, 4 * 1024 * 1024 * 1024 - 1);
+    assert_eq!(MAX_IMAGE_SIZE, u64::from(u32::MAX));
+}
+
+#[test]
+fn a_section_name_cannot_be_misspelled() {
+    // Not a test of behaviour but of the shape of the interface: the names are
+    // an enumeration, so the compiler refuses what the firmware would merely
+    // ignore. A new variant fails here until its name is written down.
+    let names: Vec<&str> = [
+        Section::Linux,
+        Section::Initrd,
+        Section::Cmdline,
+        Section::OsRelease,
+        Section::Uname,
+    ]
+    .iter()
+    .map(|section| section.name())
+    .collect();
+    assert_eq!(
+        names,
+        [".linux", ".initrd", ".cmdline", ".osrel", ".uname"],
+        "these are the names the UEFI stub looks for; they are not ours to change"
+    );
+    for name in names {
+        assert!(name.len() <= 8, "{name} does not fit a PE section name");
+    }
+}

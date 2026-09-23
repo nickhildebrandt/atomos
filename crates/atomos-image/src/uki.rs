@@ -1,0 +1,544 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The Unified Kernel Image: kernel, initramfs, command line and metadata in
+//! one PE32+ binary that UEFI loads directly.
+//!
+//! The file is systemd's `linuxx64.efi.stub` with our payloads appended as PE
+//! sections. The stub is the program the firmware actually starts; it finds
+//! the sections by name, sets up the command line and hands control to the
+//! kernel. Nothing here interprets the payloads — this module's whole job is
+//! to put bytes into a PE binary in a way the firmware will accept.
+//!
+//! **Why we write the PE ourselves.** §3 forbids invoking an external command
+//! on any build path, so `ukify` and `objcopy` are out. That is less of a loss
+//! than it sounds: appending a section is a short, closed operation on a format
+//! that has not changed in thirty years, and the alternative is a build that
+//! fails differently depending on which binutils the operator has.
+//!
+//! **What is deliberately not here.** No section is emitted that the operator
+//! did not ask for, and no section name can be spelled freely: [`Section`] is
+//! an enumeration of what a UKI may contain, so a typo cannot produce an image
+//! that builds, signs, boots, and silently ignores its command line (§11b).
+//!
+//! The output is a pure function of its inputs — the same stub and the same
+//! payloads give the same bytes, every time (§13).
+
+use std::collections::BTreeSet;
+
+/// The largest `.efi` a machine can be asked to boot.
+///
+/// Not an empirical figure and not a policy: the UKI lives on the EFI System
+/// Partition, an ESP is FAT32, and FAT32 cannot hold a file of 4 GiB or more.
+/// A larger image cannot exist in the only place it would ever be read from.
+/// See `docs/decisions/0002-efi-size-limit.md`.
+pub const MAX_IMAGE_SIZE: u64 = 4 * 1024 * 1024 * 1024 - 1;
+
+/// A section a Unified Kernel Image may carry.
+///
+/// Closed on purpose. The UEFI stub looks its payloads up by name, so a
+/// misspelled name does not fail: it produces an image that builds, signs and
+/// boots with the section silently absent. Naming them in the type means the
+/// compiler rejects what firmware would merely ignore.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Section {
+    /// `.linux` — the kernel image.
+    Linux,
+    /// `.initrd` — the initramfs archive.
+    Initrd,
+    /// `.cmdline` — the kernel command line, as text.
+    Cmdline,
+    /// `.osrel` — `os-release` contents, so the boot menu can name the entry.
+    OsRelease,
+    /// `.uname` — the kernel version string, as `uname -r` would print it.
+    Uname,
+}
+
+impl Section {
+    /// The name as it appears in the PE section table.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Linux => ".linux",
+            Self::Initrd => ".initrd",
+            Self::Cmdline => ".cmdline",
+            Self::OsRelease => ".osrel",
+            Self::Uname => ".uname",
+        }
+    }
+}
+
+/// One section and the bytes it carries.
+#[derive(Debug)]
+pub struct Payload<'a> {
+    /// Which section this is.
+    pub section: Section,
+    /// Its contents, written verbatim.
+    pub data: &'a [u8],
+}
+
+/// What can go wrong assembling an image.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The stub is not a PE32+ binary we can extend.
+    #[error("uki: the stub is not usable: {0}")]
+    Stub(String),
+
+    /// The stub's headers have no room for another section entry.
+    ///
+    /// Not a size problem and not fixable by making the payloads smaller: the
+    /// section table lives in the space before the first section's data, and
+    /// that space is fixed when the stub is linked.
+    #[error(
+        "uki: the stub has room for {capacity} sections and already uses {used}, \
+         so {wanted} more do not fit. This is a property of the stub, not of the \
+         payloads -- a stub built with more header room is the only fix"
+    )]
+    NoHeaderRoom {
+        /// How many section entries the stub's headers can hold.
+        capacity: u16,
+        /// How many it already uses.
+        used: u16,
+        /// How many we were asked to add.
+        wanted: usize,
+    },
+
+    /// The same section was given twice.
+    #[error("uki: section {0} was given twice; the firmware would read only one of them")]
+    Duplicate(&'static str),
+
+    /// No payloads at all.
+    #[error("uki: no sections to append; that would copy the stub and call it an image")]
+    Empty,
+
+    /// The result would not fit on an EFI System Partition.
+    #[error(
+        "uki: the image would be {size} bytes and the limit is {MAX_IMAGE_SIZE}. \
+         The EFI System Partition is FAT32, which cannot hold a file of 4 GiB or more, \
+         so this image could not be written to the only place it would be read from"
+    )]
+    TooLarge {
+        /// The size the finished image would have had.
+        size: u64,
+    },
+}
+
+/// Append `payloads` to `stub` and return the finished image.
+///
+/// Sections are laid out in the order given, each aligned as the stub's own
+/// headers require. Existing sections are untouched.
+///
+/// # Errors
+///
+/// [`Error`], which says which of the four things went wrong and, where it is
+/// a property of the stub rather than of the input, says that too.
+pub fn assemble(stub: &[u8], payloads: &[Payload<'_>]) -> Result<Vec<u8>, Error> {
+    assemble_within(stub, payloads, MAX_IMAGE_SIZE)
+}
+
+/// [`assemble`], with the size limit as an argument.
+///
+/// The limit exists as a parameter for one reason: the alternative way to
+/// exercise the gate is to allocate four gigabytes in a test that runs on
+/// every commit, to prove an inequality. [`MAX_IMAGE_SIZE`] is asserted
+/// separately, so nothing about the real limit goes unchecked.
+fn assemble_within(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<Vec<u8>, Error> {
+    if payloads.is_empty() {
+        return Err(Error::Empty);
+    }
+    let mut seen = BTreeSet::new();
+    for payload in payloads {
+        if !seen.insert(payload.section) {
+            return Err(Error::Duplicate(payload.section.name()));
+        }
+    }
+
+    // Before anything is laid out, not after it is built: an image that cannot
+    // exist should be refused without first being assembled in memory. The sum
+    // is an underestimate -- alignment padding comes on top -- so a payload set
+    // that passes here can still be refused below, and one refused here could
+    // never have fitted.
+    let declared: u64 =
+        stub.len() as u64 + payloads.iter().map(|p| p.data.len() as u64).sum::<u64>();
+    if declared > limit {
+        return Err(Error::TooLarge { size: declared });
+    }
+
+    let pe = Pe::parse(stub)?;
+    // Checked before anything is written, and the count comes back narrowed:
+    // everything below can then add sections without another fallible
+    // conversion in the middle of building the file.
+    let added = pe.room_for(payloads.len())?;
+
+    // Where the new sections go: after everything the stub already occupies,
+    // in memory and in the file. Both are read from the section table rather
+    // than assumed, because a stub is at liberty to leave gaps.
+    let mut next_address = align_up(pe.end_of_image(), pe.section_alignment);
+    let mut next_offset = align_up(pe.end_of_data(), pe.file_alignment);
+
+    let mut image = stub.to_vec();
+    let mut headers = Vec::with_capacity(payloads.len());
+
+    for payload in payloads {
+        // In range because the gate above refused anything whose parts add up
+        // past the limit, and the limit never exceeds what a u32 can hold.
+        let size = u32::try_from(payload.data.len()).unwrap_or(u32::MAX);
+        let on_disk = align_up(size, pe.file_alignment);
+
+        // The file is padded out to the section's start before its bytes are
+        // written, so the gap an alignment leaves is zeroes rather than
+        // whatever happened to be in the buffer. Reproducibility depends on
+        // padding being defined (§13).
+        image.resize(next_offset as usize, 0);
+        image.extend_from_slice(payload.data);
+        image.resize((next_offset + on_disk) as usize, 0);
+
+        headers.push(SectionHeader {
+            name: payload.section.name(),
+            virtual_size: size,
+            virtual_address: next_address,
+            size_of_raw_data: on_disk,
+            pointer_to_raw_data: next_offset,
+        });
+
+        next_address = align_up(next_address + size, pe.section_alignment);
+        next_offset += on_disk;
+    }
+
+    let size = image.len() as u64;
+    if size > limit {
+        return Err(Error::TooLarge { size });
+    }
+
+    pe.write_headers(&mut image, &headers, added, next_address);
+    write_checksum(&mut image, &pe);
+    Ok(image)
+}
+
+/// `IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ`: data the loader maps
+/// read-only. Every section a UKI carries is a payload, never code — the stub
+/// is the only thing that executes.
+const CHARACTERISTICS: u32 = 0x0000_0040 | 0x4000_0000;
+
+/// Size of one `IMAGE_SECTION_HEADER`.
+const SECTION_HEADER_SIZE: u32 = 40;
+
+/// What we are about to write into the section table.
+struct SectionHeader {
+    name: &'static str,
+    virtual_size: u32,
+    virtual_address: u32,
+    size_of_raw_data: u32,
+    pointer_to_raw_data: u32,
+}
+
+/// The parts of a PE32+ header we need. Nothing else is read, and nothing that
+/// is read is trusted without a bounds check first: the stub is a file on the
+/// build machine and a malformed one must produce a message, not a panic.
+struct Pe {
+    optional_header: u32,
+    section_table: u32,
+    number_of_sections: u16,
+    section_alignment: u32,
+    file_alignment: u32,
+    size_of_headers: u32,
+    first_section_data: u32,
+    sections: Vec<(u32, u32, u32, u32)>,
+}
+
+impl Pe {
+    fn parse(raw: &[u8]) -> Result<Self, Error> {
+        let at = |offset: u32, len: u32| -> Result<&[u8], Error> {
+            let (start, end) = (offset as usize, (offset + len) as usize);
+            raw.get(start..end)
+                .ok_or_else(|| Error::Stub(format!("truncated at offset {offset}")))
+        };
+        let u16_at = |offset: u32| -> Result<u16, Error> {
+            Ok(u16::from_le_bytes(
+                at(offset, 2)?.try_into().unwrap_or([0; 2]),
+            ))
+        };
+        let u32_at = |offset: u32| -> Result<u32, Error> {
+            Ok(u32::from_le_bytes(
+                at(offset, 4)?.try_into().unwrap_or([0; 4]),
+            ))
+        };
+
+        if u16_at(0)? != 0x5A4D {
+            return Err(Error::Stub("no MZ signature: not a PE binary".to_owned()));
+        }
+        let pe_header = u32_at(0x3C)?;
+        if u32_at(pe_header)? != 0x0000_4550 {
+            return Err(Error::Stub(
+                "no PE signature where the MZ header points".to_owned(),
+            ));
+        }
+
+        let coff = pe_header + 4;
+        let number_of_sections = u16_at(coff + 2)?;
+        let size_of_optional_header = u32::from(u16_at(coff + 16)?);
+        let optional_header = coff + 20;
+
+        if u16_at(optional_header)? != 0x20B {
+            return Err(Error::Stub(
+                "not PE32+; a UKI is 64-bit and the stub must be too".to_owned(),
+            ));
+        }
+
+        let section_alignment = u32_at(optional_header + 32)?;
+        let file_alignment = u32_at(optional_header + 36)?;
+        let size_of_headers = u32_at(optional_header + 60)?;
+        if section_alignment == 0 || file_alignment == 0 {
+            return Err(Error::Stub("an alignment of zero".to_owned()));
+        }
+
+        let section_table = optional_header + size_of_optional_header;
+        let mut sections = Vec::with_capacity(number_of_sections as usize);
+        for index in 0..u32::from(number_of_sections) {
+            let entry = section_table + index * SECTION_HEADER_SIZE;
+            let virtual_size = u32_at(entry + 8)?;
+            let virtual_address = u32_at(entry + 12)?;
+            let size_of_raw_data = u32_at(entry + 16)?;
+            let pointer_to_raw_data = u32_at(entry + 20)?;
+            sections.push((
+                virtual_size,
+                virtual_address,
+                size_of_raw_data,
+                pointer_to_raw_data,
+            ));
+        }
+
+        // Where the section table has to stop. In a well-formed stub this is
+        // SizeOfHeaders, and every section's data sits at or after it; the fold
+        // is written as a minimum anyway, so a stub that disagrees with its own
+        // header is bounded by the truth rather than by the claim.
+        let first_section_data = sections
+            .iter()
+            .filter(|&&(.., size_of_raw_data, _)| size_of_raw_data > 0)
+            .map(|&(.., pointer_to_raw_data)| pointer_to_raw_data)
+            .fold(size_of_headers, u32::min);
+
+        Ok(Self {
+            optional_header,
+            section_table,
+            number_of_sections,
+            section_alignment,
+            file_alignment,
+            size_of_headers,
+            first_section_data,
+            sections,
+        })
+    }
+
+    /// The section table grows into the space before the first section's data.
+    /// How much of that space there is was fixed when the stub was linked.
+    fn room_for(&self, wanted: usize) -> Result<u16, Error> {
+        let available = self.first_section_data.saturating_sub(self.section_table);
+        let capacity = u16::try_from(available / SECTION_HEADER_SIZE).unwrap_or(u16::MAX);
+        let refuse = || Error::NoHeaderRoom {
+            capacity,
+            used: self.number_of_sections,
+            wanted,
+        };
+        if usize::from(capacity) < usize::from(self.number_of_sections) + wanted {
+            return Err(refuse());
+        }
+        u16::try_from(wanted).map_err(|_| refuse())
+    }
+
+    /// The first virtual address past everything the stub already maps.
+    fn end_of_image(&self) -> u32 {
+        self.sections
+            .iter()
+            .map(|&(virtual_size, virtual_address, ..)| virtual_address + virtual_size)
+            .max()
+            .unwrap_or(self.size_of_headers)
+    }
+
+    /// The first file offset past everything the stub already stores.
+    fn end_of_data(&self) -> u32 {
+        self.sections
+            .iter()
+            .map(|&(.., size_of_raw_data, pointer_to_raw_data)| {
+                pointer_to_raw_data + size_of_raw_data
+            })
+            .max()
+            .filter(|&end| end > 0)
+            .unwrap_or(self.size_of_headers)
+    }
+
+    /// Write the new entries into the section table and bring the two header
+    /// fields that describe the whole image back into agreement with it.
+    fn write_headers(
+        &self,
+        image: &mut [u8],
+        headers: &[SectionHeader],
+        added: u16,
+        size_of_image: u32,
+    ) {
+        let mut entry = (self.section_table
+            + u32::from(self.number_of_sections) * SECTION_HEADER_SIZE)
+            as usize;
+        for header in headers {
+            let mut name = [0u8; 8];
+            name[..header.name.len()].copy_from_slice(header.name.as_bytes());
+            image[entry..entry + 8].copy_from_slice(&name);
+            put32(image, entry + 8, header.virtual_size);
+            put32(image, entry + 12, header.virtual_address);
+            put32(image, entry + 16, header.size_of_raw_data);
+            put32(image, entry + 20, header.pointer_to_raw_data);
+            // PointerToRelocations, PointerToLinenumbers, NumberOfRelocations,
+            // NumberOfLinenumbers: zero for a section that is only data.
+            image[entry + 24..entry + 36].fill(0);
+            put32(image, entry + 36, CHARACTERISTICS);
+            entry += SECTION_HEADER_SIZE as usize;
+        }
+
+        let count = self.number_of_sections + added;
+        let coff = self.optional_header - 20;
+        image[coff as usize + 2..coff as usize + 4].copy_from_slice(&count.to_le_bytes());
+        put32(image, self.optional_header as usize + 56, size_of_image);
+
+        // SizeOfInitializedData describes the same bytes the new sections
+        // hold; leaving it behind would make the header contradict the table.
+        let added: u32 = headers.iter().map(|h| h.size_of_raw_data).sum();
+        let previous = get32(image, self.optional_header as usize + 8);
+        put32(
+            image,
+            self.optional_header as usize + 8,
+            previous.saturating_add(added),
+        );
+    }
+}
+
+/// The PE checksum: a ones-complement sum over the whole file with the
+/// checksum field itself read as zero, plus the file's length.
+///
+/// Firmware rarely verifies it, but a signing tool does recompute it, and a
+/// stale checksum is the kind of thing that works everywhere until it meets
+/// the one implementation that checks.
+fn write_checksum(image: &mut [u8], pe: &Pe) {
+    // Zeroed rather than skipped in the loop: the algorithm is defined as
+    // "with the checksum read as zero", and zeroing it says that once instead
+    // of once per word.
+    let field = pe.optional_header as usize + 64;
+    put32(image, field, 0);
+    let checksum = pe_checksum(image);
+    put32(image, field, checksum);
+}
+
+/// The ones-complement sum the PE format defines, over a buffer whose checksum
+/// field already reads as zero.
+fn pe_checksum(bytes: &[u8]) -> u32 {
+    let (words, tail) = bytes.as_chunks::<2>();
+    let mut sum: u32 = 0;
+    for pair in words {
+        let value = u32::from(u16::from_le_bytes(*pair));
+        sum = (sum & 0xFFFF) + value + (sum >> 16);
+    }
+    // A PE is file-aligned and therefore even, but the sum is defined over
+    // bytes rather than over sections, and a function that silently drops the
+    // last one of an odd buffer is a function that is wrong somewhere else.
+    if let [last] = tail {
+        sum = (sum & 0xFFFF) + u32::from(*last) + (sum >> 16);
+    }
+    sum = (sum & 0xFFFF) + (sum >> 16);
+    // In range because the size gate refused anything past a limit that never
+    // exceeds what a u32 holds.
+    sum.wrapping_add(u32::try_from(bytes.len()).unwrap_or(u32::MAX))
+}
+
+fn align_up(value: u32, alignment: u32) -> u32 {
+    value.div_ceil(alignment) * alignment
+}
+
+fn put32(buffer: &mut [u8], offset: usize, value: u32) {
+    buffer[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn get32(buffer: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes(buffer[offset..offset + 4].try_into().unwrap_or([0; 4]))
+}
+
+#[cfg(test)]
+mod tests {
+    //! The two things a test from outside the crate cannot reach: the checksum
+    //! as a function, and the size gate with a limit small enough to cross.
+    //!
+    //! Everything else about this module is tested as a black box, in
+    //! `tests/uki.rs`, because that is how it is used.
+
+    use super::{Error, Payload, Section, assemble_within, pe_checksum};
+
+    /// The smallest thing `Pe::parse` accepts, so the gate can be reached
+    /// without first constructing a plausible image.
+    fn minimal_stub() -> Vec<u8> {
+        let mut bytes = vec![0u8; 512];
+        bytes[0..2].copy_from_slice(b"MZ");
+        bytes[0x3C..0x40].copy_from_slice(&128u32.to_le_bytes());
+        bytes[128..132].copy_from_slice(b"PE\0\0");
+        bytes[148..150].copy_from_slice(&240u16.to_le_bytes()); // SizeOfOptionalHeader
+        bytes[152..154].copy_from_slice(&0x20Bu16.to_le_bytes()); // PE32+
+        bytes[184..188].copy_from_slice(&4096u32.to_le_bytes()); // SectionAlignment
+        bytes[188..192].copy_from_slice(&512u32.to_le_bytes()); // FileAlignment
+        bytes[212..216].copy_from_slice(&512u32.to_le_bytes()); // SizeOfHeaders
+        bytes
+    }
+
+    #[test]
+    fn a_payload_set_that_cannot_fit_is_refused_before_anything_is_built() {
+        let stub = minimal_stub();
+        let error = assemble_within(
+            &stub,
+            &[Payload {
+                section: Section::Linux,
+                data: &[0; 600],
+            }],
+            1000,
+        )
+        .expect_err("512 + 600 is past the limit");
+        let Error::TooLarge { size } = error else {
+            panic!("expected TooLarge, got {error:?} -- this arm must stay reachable in principle");
+        };
+        assert_eq!(size, 1112, "the reported size is the one that was refused");
+    }
+
+    #[test]
+    fn a_set_that_only_fails_once_it_is_aligned_is_refused_too() {
+        // 512 + 600 is 1112, under the limit. Padded out to the file
+        // alignment the payload occupies 1024, so the image is 1536 and is
+        // not. The first gate cannot see the padding, which is why there is a
+        // second one after the layout is known.
+        let stub = minimal_stub();
+        let error = assemble_within(
+            &stub,
+            &[Payload {
+                section: Section::Linux,
+                data: &[0; 600],
+            }],
+            1200,
+        )
+        .expect_err("512 + 1024 is past the limit");
+        assert!(matches!(error, Error::TooLarge { size: 1536 }), "{error:?}");
+    }
+
+    #[test]
+    fn the_checksum_covers_the_last_byte_of_an_odd_buffer() {
+        // A PE is always even, so this is the case the format never produces
+        // and the function must still get right: dropping the tail byte would
+        // be invisible until the day something hands it an odd buffer.
+        assert_ne!(
+            pe_checksum(&[0x01, 0x00, 0x7F]),
+            pe_checksum(&[0x01, 0x00, 0x00]),
+            "the third byte made no difference"
+        );
+        assert_eq!(pe_checksum(&[0x01, 0x00, 0x7F]), 0x01 + 0x7F + 3);
+    }
+
+    #[test]
+    fn the_checksum_folds_its_carry_rather_than_wrapping() {
+        // Two words that sum past 16 bits. The carry belongs back at the
+        // bottom; a plain 32-bit addition would give 0x1FFFE and be accepted
+        // by every test that only ever adds small numbers.
+        assert_eq!(pe_checksum(&[0xFF, 0xFF, 0xFF, 0xFF]), 0xFFFF + 4);
+    }
+}

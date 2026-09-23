@@ -10,8 +10,9 @@ product (CONTRIBUTING.md §8).
   principles, the target system, and the decision register.
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — the binding contract, and the check
   behind each paragraph.
-- [Open questions](QUESTIONS.md) — what is unresolved right now. German, for
-  the same reason.
+- [Open questions](QUESTIONS.md) — what is unresolved right now, each with the
+  context needed to pick it up, and a note on why it was left rather than
+  guessed at.
 
 ## Sections
 
@@ -22,6 +23,7 @@ product (CONTRIBUTING.md §8).
 | [decisions/](decisions/) | One document per decision: what was chosen, why, and what the alternative was. Every direct dependency needs one (§4); so does every decision taken where the master prompt was silent. |
 | [measurements/](measurements/) | Numbers that were measured rather than assumed, reproducible by a third party (§13). The decisions built on them live next door. |
 | [modules/](modules/) | One page per module: fields, prerequisites, declared ports, tests, pitfalls, a complete example. A module without a page breaks the build (§8). |
+| [output/](output/uki.md) | The encoders that turn a finished root filesystem into something a machine boots. |
 | [planning/](planning/master-prompt.md) | The master prompt: the binding specification. |
 
 ## The shape of the system
