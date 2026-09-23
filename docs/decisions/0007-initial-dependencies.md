@@ -230,3 +230,29 @@ everywhere except here. `simd-json` is faster and irrelevant — the documents
 here are kilobytes.
 
 **C:** none.
+
+## `ureq`
+
+**What it does:** makes HTTP requests, synchronously.
+
+**Why this one:** §14 names it. The engine is synchronous with threads, and the
+one place with network load is fetching container images — so what is wanted is
+a client that blocks, not a runtime that has to be kept out of everything else.
+`ureq` is that, and it is small enough to read.
+
+**Alternative considered:** `reqwest`, which is the ecosystem's default and
+brings tokio. §14 rules that out in as many words: an async runtime buys nothing
+where the work is waiting on one download at a time, and costs a stack trace
+that reads as a puzzle. Writing the client: TLS is not something to write.
+
+**Default features are off, and what is taken instead matters.** Rustls without
+its bundled certificate list, and the **platform verifier** for trust. A
+vendored certificate bundle is a second trust store that ages on its own
+schedule; the machine's own store is what its operator maintains and what every
+other tool on the machine already honours. It also happens to be distributed
+under a data licence the dependency policy would have to be widened for, which
+is a lot of argument for a list we did not want.
+
+**C:** none in the default path. The platform verifier uses the operating
+system's certificate store through OpenSSL on Linux, which is the library every
+process on the machine already links.

@@ -1264,6 +1264,18 @@ stage_mechanism() {
     fi
     cargo_test_step "oracle tests" "none are marked #[ignore] yet" \
         cargo test --workspace --tests -- --ignored
+
+    # Talking to a real registry. The protocol is pure and tested without one;
+    # what these add is the part only a registry can answer -- the challenge it
+    # sends, the token it issues, and whether the blob it serves hashes to its
+    # own name. A machine that cannot reach it gets a named skip rather than a
+    # failure about something it cannot fix.
+    if ! timeout 10 bash -c 'exec 3<>/dev/tcp/registry-1.docker.io/443' 2>/dev/null; then
+        skip "registry tests: registry-1.docker.io is not reachable from here"
+        return
+    fi
+    cargo_test_step "registry tests" "the network feature compiled nothing in" \
+        cargo test -p atomos-oci --features network --test registry
 }
 
 stage_coverage() {

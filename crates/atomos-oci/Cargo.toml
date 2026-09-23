@@ -12,6 +12,30 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.145"
 sha2 = "0.11.0"
 thiserror = "2.0.20"
+# The one place in the project with network load (§14).
+#
+# Rustls without its bundled certificate list, and the platform's verifier
+# instead. Two reasons, and the second is the one that matters: a vendored
+# certificate bundle is a second trust store that ages on its own schedule,
+# while the machine's own store is what its operator maintains and what every
+# other tool on it already honours. The bundle is also distributed under a data
+# licence the dependency policy would have to be widened for, which is a lot of
+# argument for a list we did not want to carry.
+ureq = { version = "3.4.2", default-features = false, features = [
+    "rustls-no-provider",
+    "_ring",
+    "platform-verifier",
+    "gzip",
+] }
+
+[dev-dependencies]
+serde_json = "1.0.145"
+
+[features]
+# Talking to a real registry. Off by default so that an ordinary test run needs
+# no network: the protocol is pure and tested without one, and what these add
+# is the part only a real registry can answer.
+network = []
 
 [lints]
 workspace = true

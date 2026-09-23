@@ -8,10 +8,13 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod challenge;
+pub mod client;
 pub mod digest;
 pub mod manifest;
 pub mod reference;
 
+pub use client::Client;
 pub use digest::Digest;
 pub use manifest::{Document, Index, Manifest};
 pub use reference::{Reference, Version};
