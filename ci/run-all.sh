@@ -884,6 +884,7 @@ stage_coverage() {
         "crates/atomos-config/src/expectations/ssh.rs"
         "crates/atomos-config/src/expectations/storage.rs"
         "crates/atomos-config/src/expectations/delivery.rs"
+        "crates/atomos-config/src/expectations/hardening.rs"
         "crates/atomos-config/src/expectations/firewall.rs"
         "crates/atomos-config/src/expectations/files.rs"
         "crates/atomos-modulekit/src/unit.rs"

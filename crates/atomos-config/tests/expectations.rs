@@ -935,3 +935,68 @@ fn a_client_may_carry_its_own_limit() {
         assert!(ids.contains(&expected), "missing {expected}");
     }
 }
+
+// --- hardening ---------------------------------------------------------
+
+#[test]
+fn every_image_claims_the_standing_hardening() {
+    // None of it is configurable, which is exactly why it needs claiming: an
+    // unchecked promise is a sentence in a document.
+    let expectations = derive(&config("schema: 2\nname: gw\n"));
+    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    for facet in [
+        "hardening:syncookies",
+        "hardening:rp_filter/all",
+        "hardening:redirects/accept",
+        "hardening:source_route",
+        "hardening:martians",
+        "hardening:aslr",
+        "hardening:kptr",
+        "hardening:dmesg",
+        "hardening:modules_locked",
+        "hardening:ipv6/all",
+    ] {
+        assert!(ids.contains(&facet), "missing {facet}");
+    }
+}
+
+#[test]
+fn forwarding_is_claimed_on_only_where_a_network_is_run() {
+    // A consumer-only machine that forwards is a router nobody asked for.
+    let laptop = derive(&config(indoc! {"
+        schema: 2
+        name: laptop
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+    "}));
+    let claim = laptop
+        .iter()
+        .find(|e| e.id == "hardening:ip_forward")
+        .expect("the forwarding claim");
+    let Check::CommandOutputContains { needle, .. } = &claim.check else {
+        panic!("expected a command check");
+    };
+    assert_eq!(
+        needle, "0",
+        "a machine that runs no network does not forward"
+    );
+
+    let router = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+    "}));
+    let claim = router
+        .iter()
+        .find(|e| e.id == "hardening:ip_forward")
+        .expect("the forwarding claim");
+    let Check::CommandOutputContains { needle, .. } = &claim.check else {
+        panic!("expected a command check");
+    };
+    assert_eq!(needle, "1", "a machine that runs a network is a router");
+}
