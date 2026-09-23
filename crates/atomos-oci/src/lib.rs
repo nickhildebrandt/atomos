@@ -11,6 +11,7 @@
 pub mod challenge;
 pub mod client;
 pub mod digest;
+pub mod layer;
 pub mod manifest;
 pub mod reference;
 

@@ -256,3 +256,35 @@ is a lot of argument for a list we did not want.
 **C:** none in the default path. The platform verifier uses the operating
 system's certificate store through OpenSSL on Linux, which is the library every
 process on the machine already links.
+
+## `flate2` and `tar`
+
+**What they do:** read the two formats a container layer arrives in — a tar
+archive, gzip-compressed.
+
+**Why these:** both are the crate everyone uses for their format, and both are
+exactly what §4 says to take rather than build. gzip and tar are specified,
+universally implemented, and a subtle mistake in either produces an image that
+is almost right — a long file name truncated, an extended attribute dropped,
+a hard link read as a copy. That is the failure mode worth paying a dependency
+to avoid, and it is the opposite of the squashfs case
+([decision 0005](0005-own-squashfs-writer.md)), where the general implementation
+carried cases we will never hit and a defect in one of them.
+
+`tar` is used for **reading only**, and for reading headers rather than for
+unpacking: its `unpack` would write files and decide what to do about ownership,
+and that decision belongs to the caller
+(`atomos-oci::layer` hands a layer back as data). Running unprivileged nothing
+can give a file to `root`, while the squashfs writer takes ownership as an
+argument — so a build that never applies ownership to a filesystem still puts it
+in the image.
+
+**Alternative considered:** writing both. A tar reader is a weekend and a PAX
+header parser is not; the extended attributes and long names live there, and
+they are exactly what a hand-written reader gets wrong quietly.
+
+**`flate2`'s default features are off**, and `rust_backend` is on instead: the
+default pulls in `miniz` through C, and there is no reason to take C for a
+decompressor that is fast enough in Rust for the one gigabyte a build reads.
+
+**C:** none.

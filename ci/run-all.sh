@@ -1293,6 +1293,8 @@ stage_coverage() {
         "crates/atomos-oci/src/reference.rs"
         "crates/atomos-oci/src/manifest.rs"
         "crates/atomos-oci/src/digest.rs"
+        "crates/atomos-oci/src/challenge.rs"
+        "crates/atomos-oci/src/layer.rs"
         "crates/atomos-config/src/schema/mod.rs"
         "crates/atomos-config/src/schema/packages.rs"
         "crates/atomos-config/src/schema/system.rs"

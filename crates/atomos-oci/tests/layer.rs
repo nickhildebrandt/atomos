@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Reading a layer.
+//!
+//! The layers are built here rather than committed, so that what is being
+//! tested is visible in the test: a fixture whose contents nobody can see is a
+//! fixture nobody can reason about when it fails.
+
+use std::collections::BTreeMap;
+use std::io::Write as _;
+
+use atomos_oci::layer::{self, Entry, Error, Kind};
+
+/// One PAX record, prefixed by its own total length -- including the digits of
+/// the length itself, so the number has to be found rather than computed.
+fn pax_record(record: &str) -> String {
+    let mut length = record.len() + 2;
+    loop {
+        let candidate = format!("{length} {record}");
+        if candidate.len() == length {
+            return candidate;
+        }
+        length = candidate.len();
+    }
+}
+
+/// A layer under construction: a tar, gzip-compressed at the end.
+struct Layer(tar::Builder<Vec<u8>>);
+
+impl Layer {
+    fn new() -> Self {
+        Self(tar::Builder::new(Vec::new()))
+    }
+
+    fn file(mut self, path: &str, mode: u32, contents: &[u8]) -> Self {
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(tar::EntryType::Regular);
+        header.set_mode(mode);
+        header.set_size(contents.len() as u64);
+        header.set_uid(0);
+        header.set_gid(0);
+        header.set_cksum();
+        self.0
+            .append_data(&mut header, path, contents)
+            .expect("append");
+        self
+    }
+
+    fn owned(mut self, path: &str, uid: u64, gid: u64) -> Self {
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(tar::EntryType::Regular);
+        header.set_mode(0o600);
+        header.set_size(0);
+        header.set_uid(uid);
+        header.set_gid(gid);
+        header.set_cksum();
+        self.0
+            .append_data(&mut header, path, &[][..])
+            .expect("append");
+        self
+    }
+
+    fn directory(mut self, path: &str, mode: u32) -> Self {
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(tar::EntryType::Directory);
+        header.set_mode(mode);
+        header.set_size(0);
+        header.set_uid(0);
+        header.set_gid(0);
+        header.set_cksum();
+        self.0
+            .append_data(&mut header, path, &[][..])
+            .expect("append");
+        self
+    }
+
+    fn symlink(mut self, path: &str, target: &str) -> Self {
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_mode(0o777);
+        header.set_size(0);
+        header.set_uid(0);
+        header.set_gid(0);
+        header.set_link_name(target).expect("link name");
+        header.set_cksum();
+        self.0
+            .append_data(&mut header, path, &[][..])
+            .expect("append");
+        self
+    }
+
+    fn hard_link(mut self, path: &str, target: &str) -> Self {
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(tar::EntryType::Link);
+        header.set_mode(0o644);
+        header.set_size(0);
+        header.set_uid(0);
+        header.set_gid(0);
+        header.set_link_name(target).expect("link name");
+        header.set_cksum();
+        self.0
+            .append_data(&mut header, path, &[][..])
+            .expect("append");
+        self
+    }
+
+    /// A file with an extended attribute, which tar carries in a PAX header
+    /// written in front of the entry it belongs to.
+    fn with_xattr(mut self, path: &str, name: &str, value: &str) -> Self {
+        // Two records: the attribute, and one of the many a real PAX header
+        // also carries. The second is there because a reader that took every
+        // record as an attribute would invent `mtime` and `path` ones.
+        let record = format!("SCHILY.xattr.{name}={value}\n");
+        // A PAX record is prefixed by its own total length, including the
+        // digits of the length itself -- so the number has to be found rather
+        // than computed in one step.
+        let pax = format!(
+            "{}{}",
+            pax_record(&record),
+            pax_record("mtime=1700000000\n")
+        );
+
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(tar::EntryType::XHeader);
+        header.set_mode(0o644);
+        header.set_uid(0);
+        header.set_gid(0);
+        header.set_size(pax.len() as u64);
+        header.set_cksum();
+        self.0
+            .append_data(&mut header, "PaxHeaders/0", pax.as_bytes())
+            .expect("append");
+
+        self.file(path, 0o755, b"ELF")
+    }
+
+    fn device(mut self, path: &str, entry_type: tar::EntryType) -> Self {
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(entry_type);
+        header.set_mode(0o666);
+        header.set_size(0);
+        header.set_uid(0);
+        header.set_gid(0);
+        header.set_cksum();
+        self.0
+            .append_data(&mut header, path, &[][..])
+            .expect("append");
+        self
+    }
+
+    fn build(self) -> Vec<u8> {
+        let tar = self.0.into_inner().expect("finish the tar");
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&tar).expect("compress");
+        encoder.finish().expect("finish")
+    }
+}
+
+fn read(layer: &[u8]) -> Vec<Entry> {
+    layer::read(layer).unwrap_or_else(|error| panic!("{error}"))
+}
+
+fn present(entries: &[Entry], path: &str) -> atomos_oci::layer::Present {
+    entries
+        .iter()
+        .find_map(|entry| match entry {
+            Entry::Present(present) if present.path == path => Some(present.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{path} is not in the layer: {entries:?}"))
+}
+
+#[test]
+fn a_file_comes_back_with_its_contents_and_its_mode() {
+    let entries = read(
+        &Layer::new()
+            .file("./etc/hostname", 0o644, b"base\n")
+            .build(),
+    );
+    let file = present(&entries, "etc/hostname");
+    assert_eq!(file.kind, Kind::File(b"base\n".to_vec()));
+    assert_eq!(file.mode, 0o644);
+}
+
+#[test]
+fn a_path_loses_the_leading_dot_slash_that_every_image_writes() {
+    // Every builder writes `./etc/hostname`, and nothing downstream wants to
+    // know that.
+    let entries = read(&Layer::new().file("./etc/hostname", 0o644, b"x").build());
+    assert_eq!(present(&entries, "etc/hostname").path, "etc/hostname");
+}
+
+#[test]
+fn ownership_is_carried_rather_than_applied() {
+    // The point of reading a layer as data: running unprivileged, nothing here
+    // could give a file to root -- and the packer takes ownership as an
+    // argument, so the image gets it anyway.
+    let entries = read(&Layer::new().owned("./var/log/journal", 0, 106).build());
+    let file = present(&entries, "var/log/journal");
+    assert_eq!((file.uid, file.gid), (0, 106));
+}
+
+#[test]
+fn directories_symlinks_and_hard_links_are_told_apart() {
+    let entries = read(
+        &Layer::new()
+            .directory("./usr/bin", 0o755)
+            .symlink("./bin", "usr/bin")
+            .file("./usr/bin/perl", 0o755, b"#!")
+            .hard_link("./usr/bin/perl5", "./usr/bin/perl")
+            .build(),
+    );
+    assert_eq!(present(&entries, "usr/bin").kind, Kind::Directory);
+    assert_eq!(
+        present(&entries, "bin").kind,
+        Kind::Symlink("usr/bin".to_owned())
+    );
+    assert_eq!(
+        present(&entries, "usr/bin/perl5").kind,
+        Kind::HardLink("usr/bin/perl".to_owned()),
+        "a hard link names the file it is another name for, without the ./"
+    );
+}
+
+#[test]
+fn a_deletion_arrives_as_a_deletion_and_not_as_a_file() {
+    // The marker is a convention of the image format. A file called
+    // `.wh.hostname` in the result would be a file nobody asked for.
+    let entries = read(&Layer::new().file("./etc/.wh.hostname", 0o644, b"").build());
+    assert_eq!(
+        entries,
+        [Entry::Removed {
+            path: "etc/hostname".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn an_emptied_directory_says_which_directory() {
+    let entries = read(
+        &Layer::new()
+            .file("./var/cache/.wh..wh..opq", 0o644, b"")
+            .build(),
+    );
+    assert_eq!(
+        entries,
+        [Entry::Emptied {
+            path: "var/cache".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn a_deletion_at_the_top_of_the_image_has_no_directory_in_front_of_it() {
+    let entries = read(&Layer::new().file("./.wh.oldfile", 0o644, b"").build());
+    assert_eq!(
+        entries,
+        [Entry::Removed {
+            path: "oldfile".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn the_order_of_a_layer_is_the_order_it_comes_back_in() {
+    // Applying them in order is what makes a root filesystem; a set would be
+    // a different image.
+    let entries = read(
+        &Layer::new()
+            .file("./a", 0o644, b"1")
+            .file("./b", 0o644, b"2")
+            .file("./c", 0o644, b"3")
+            .build(),
+    );
+    let paths: Vec<&str> = entries
+        .iter()
+        .map(|entry| match entry {
+            Entry::Present(present) => present.path.as_str(),
+            _ => panic!("all present"),
+        })
+        .collect();
+    assert_eq!(paths, ["a", "b", "c"]);
+}
+
+#[test]
+fn something_the_image_cannot_carry_is_refused_and_named() {
+    // The build sandbox cannot create a device node and the packer cannot
+    // describe one, so a base image that shipped one would produce an image
+    // quietly missing it.
+    for (entry_type, expected) in [
+        (tar::EntryType::Char, "character device"),
+        (tar::EntryType::Block, "block device"),
+        (tar::EntryType::Fifo, "named pipe"),
+        (
+            tar::EntryType::Continuous,
+            "kind of file atomos does not carry",
+        ),
+    ] {
+        let Err(error) = layer::read(&Layer::new().device("./dev/thing", entry_type).build())
+        else {
+            panic!("{expected} should be refused");
+        };
+        let Error::Unsupported { path, kind } = &error else {
+            panic!("expected Unsupported, got {error:?}");
+        };
+        assert_eq!((path.as_str(), *kind), ("dev/thing", expected));
+        assert!(error.to_string().contains("cannot describe it"), "{error}");
+    }
+}
+
+#[test]
+fn bytes_that_are_not_a_layer_are_a_message_rather_than_a_panic() {
+    for bytes in [&b""[..], b"not gzip at all", &[0x1f, 0x8b, 0x08, 0x00]] {
+        let Err(error) = layer::read(bytes) else {
+            panic!("{bytes:?} is not a layer");
+        };
+        assert!(matches!(error, Error::Malformed(_)), "{error:?}");
+    }
+}
+
+#[test]
+fn an_empty_layer_is_empty_rather_than_an_error() {
+    // Images contain them: a layer whose whole content was metadata.
+    assert_eq!(read(&Layer::new().build()), Vec::<Entry>::new());
+    assert_eq!(BTreeMap::<String, Vec<u8>>::new().len(), 0);
+}
+
+#[test]
+fn an_extended_attribute_survives_the_pax_header_it_travels_in() {
+    // The capability on a binary is the case that matters: a base image ships
+    // them, and an image that dropped them would fail at runtime in a way
+    // nothing in the build could explain.
+    let entries = read(
+        &Layer::new()
+            .with_xattr("./usr/bin/ping", "security.capability", "cap-data")
+            .build(),
+    );
+    let file = present(&entries, "usr/bin/ping");
+    assert_eq!(
+        file.xattrs.get("security.capability").map(Vec::as_slice),
+        Some(&b"cap-data"[..])
+    );
+}
+
+#[test]
+fn a_file_without_attributes_carries_none_rather_than_an_empty_guess() {
+    let entries = read(&Layer::new().file("./etc/hostname", 0o644, b"x").build());
+    assert!(present(&entries, "etc/hostname").xattrs.is_empty());
+}

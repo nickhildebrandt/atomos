@@ -200,11 +200,11 @@ mod tests {
     #[test]
     fn characters_a_query_string_cannot_carry_are_escaped() {
         let challenge =
-            Challenge::parse(r#"Bearer realm="https://auth.example/token",scope="a b&c""#)
+            Challenge::parse(r#"Bearer realm="https://auth.example/token",scope="a b&c#d+e""#)
                 .expect("a challenge");
         assert_eq!(
             challenge.token_url(),
-            "https://auth.example/token?scope=a%20b%26c"
+            "https://auth.example/token?scope=a%20b%26c%23d%2Be"
         );
     }
 }

@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What is inside a layer, as data.
+//!
+//! A layer is a gzip-compressed tar, and applying several of them in order is
+//! what makes a root filesystem. This module reads one and hands back what it
+//! contains; it writes nothing, so what a caller does with the ownership, the
+//! modes and the extended attributes is the caller's decision rather than a
+//! decision hidden in an unpacker.
+//!
+//! That separation is not tidiness. Running unprivileged, a process cannot
+//! give a file to `root` — but the [squashfs writer] takes ownership as an
+//! *argument*, so a build that never applies ownership to the filesystem can
+//! still put it in the image. Reading a layer as data is what makes that
+//! possible; an unpacker that wrote files would have had to choose.
+//!
+//! ## Whiteouts
+//!
+//! A layer deletes something by shipping a marker: a file named `.wh.<name>`
+//! beside it, or `.wh..wh..opq` inside a directory meaning "everything that was
+//! here before is gone". Those are conventions of the image format and not
+//! files anybody wants in the result, so they arrive here as
+//! [`Entry::Removed`] and [`Entry::Emptied`] rather than as files named
+//! `.wh.something`.
+//!
+//! [squashfs writer]: ../../atomos_image/squashfs/index.html
+
+use std::collections::BTreeMap;
+use std::io::Read as _;
+
+/// The prefix that marks a deletion.
+const WHITEOUT: &str = ".wh.";
+
+/// The name that marks a directory as emptied.
+const OPAQUE: &str = ".wh..wh..opq";
+
+/// What a layer does to one path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    /// Something exists at this path, with these attributes.
+    Present(Present),
+    /// Whatever was at this path is gone.
+    Removed {
+        /// The path, relative to the image root and without a leading slash.
+        path: String,
+    },
+    /// Everything that was inside this directory before this layer is gone.
+    Emptied {
+        /// The directory, relative to the image root.
+        path: String,
+    },
+}
+
+/// Something a layer puts at a path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Present {
+    /// Relative to the image root, without a leading slash.
+    pub path: String,
+    /// What it is.
+    pub kind: Kind,
+    /// Permission bits only.
+    pub mode: u32,
+    /// The owning user, as the layer recorded it.
+    pub uid: u32,
+    /// The owning group.
+    pub gid: u32,
+    /// Extended attributes, by full name.
+    pub xattrs: BTreeMap<String, Vec<u8>>,
+}
+
+/// What kind of thing a layer put there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kind {
+    /// A directory.
+    Directory,
+    /// A regular file, with its contents.
+    File(Vec<u8>),
+    /// A symbolic link, with its target as written.
+    Symlink(String),
+    /// Another name for a file earlier in the same layer.
+    HardLink(String),
+}
+
+/// Why a layer could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The bytes are not a gzip stream, or the tar inside is malformed.
+    #[error("reading a layer: {0}")]
+    Malformed(#[from] std::io::Error),
+
+    /// Something the image format allows and atomos does not carry.
+    ///
+    /// Device nodes, sockets and FIFOs. The build sandbox cannot create them
+    /// and the squashfs writer cannot describe them, so a base image that
+    /// shipped one would produce an image quietly missing it.
+    #[error(
+        "the layer contains {path:?}, which is a {kind}. atomos images carry files, \
+         directories and links; the build sandbox cannot create anything else and the \
+         packer cannot describe it"
+    )]
+    Unsupported {
+        /// Where it is.
+        path: String,
+        /// What it is.
+        kind: &'static str,
+    },
+}
+
+/// Read one layer.
+///
+/// # Errors
+///
+/// [`Error`], naming the path where the layer contains something that cannot
+/// be carried.
+pub fn read(compressed: &[u8]) -> Result<Vec<Entry>, Error> {
+    let mut tar = Vec::new();
+    flate2::read::GzDecoder::new(compressed).read_to_end(&mut tar)?;
+
+    let mut out = Vec::new();
+    let mut archive = tar::Archive::new(tar.as_slice());
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        let header = entry.header().clone();
+        let path = normalise(&entry.path()?.to_string_lossy());
+
+        if let Some(entry) = whiteout(&path) {
+            out.push(entry);
+            continue;
+        }
+
+        let kind = match header.entry_type() {
+            tar::EntryType::Directory => Kind::Directory,
+            tar::EntryType::Symlink => Kind::Symlink(
+                header
+                    .link_name()?
+                    .map(|target| target.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+            ),
+            tar::EntryType::Link => Kind::HardLink(
+                header
+                    .link_name()?
+                    .map(|target| normalise(&target.to_string_lossy()))
+                    .unwrap_or_default(),
+            ),
+            tar::EntryType::Regular => {
+                let mut contents = Vec::new();
+                entry.read_to_end(&mut contents)?;
+                Kind::File(contents)
+            }
+            // PAX headers are not listed here because they never arrive: they
+            // carry the metadata of the entry that follows, and the reader
+            // applies and consumes them before an entry is handed over.
+            other => {
+                return Err(Error::Unsupported {
+                    path,
+                    kind: describe(other),
+                });
+            }
+        };
+
+        out.push(Entry::Present(Present {
+            path,
+            kind,
+            mode: header.mode()? & 0o7777,
+            uid: u32::try_from(header.uid()?).unwrap_or(0),
+            gid: u32::try_from(header.gid()?).unwrap_or(0),
+            xattrs: attributes(&mut entry),
+        }));
+    }
+    Ok(out)
+}
+
+/// The extended attributes a PAX header recorded.
+fn attributes(entry: &mut tar::Entry<'_, &[u8]>) -> BTreeMap<String, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    let Ok(Some(extensions)) = entry.pax_extensions() else {
+        return out;
+    };
+    for extension in extensions.flatten() {
+        let Ok(key) = extension.key() else { continue };
+        // `SCHILY.xattr.` is the convention every implementation writes.
+        let Some(name) = key.strip_prefix("SCHILY.xattr.") else {
+            continue;
+        };
+        out.insert(name.to_owned(), extension.value_bytes().to_vec());
+    }
+    out
+}
+
+/// A path as the image stores it: no leading slash, no `./`.
+fn normalise(path: &str) -> String {
+    path.trim_start_matches("./")
+        .trim_start_matches('/')
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+/// Whether a path is a deletion marker, and what it deletes.
+fn whiteout(path: &str) -> Option<Entry> {
+    let (directory, name) = match path.rsplit_once('/') {
+        Some((directory, name)) => (format!("{directory}/"), name),
+        None => (String::new(), path),
+    };
+
+    if name == OPAQUE {
+        return Some(Entry::Emptied {
+            path: directory.trim_end_matches('/').to_owned(),
+        });
+    }
+    let removed = name.strip_prefix(WHITEOUT)?;
+    Some(Entry::Removed {
+        path: format!("{directory}{removed}"),
+    })
+}
+
+/// What an entry type is, for a message a person reads.
+fn describe(entry_type: tar::EntryType) -> &'static str {
+    match entry_type {
+        tar::EntryType::Block => "block device",
+        tar::EntryType::Char => "character device",
+        tar::EntryType::Fifo => "named pipe",
+        // Continuous files, GNU's long-name records and sparse entries. None
+        // of them belongs in a root filesystem, and naming each would be a
+        // list that has to be kept up with the format.
+        _ => "kind of file atomos does not carry",
+    }
+}

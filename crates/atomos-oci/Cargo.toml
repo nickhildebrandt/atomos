@@ -8,9 +8,14 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# Layers arrive as gzip-compressed tar. Neither is something to write: both are
+# specified, universally implemented, and a subtle mistake in either shows up
+# as an image that is almost right.
+flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.145"
 sha2 = "0.11.0"
+tar = "0.4.46"
 thiserror = "2.0.20"
 # The one place in the project with network load (§14).
 #
@@ -29,7 +34,9 @@ ureq = { version = "3.4.2", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
 serde_json = "1.0.145"
+tar = "0.4.46"
 
 [features]
 # Talking to a real registry. Off by default so that an ordinary test run needs
