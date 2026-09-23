@@ -17,3 +17,4 @@ workspace = true
 
 [dev-dependencies]
 indoc = "2.0.7"
+proptest = { version = "1.8.0", default-features = false, features = ["std"] }
