@@ -48,6 +48,7 @@ them.
 | `dnsmasq` | The one place a network this machine runs is served: DHCP, DNS, the clock, and where the machine asks about everything else | `networks`, and whatever serves a network later |
 | `networks` | What this machine is on each network — the half that needs no device yet | `networks`, `dns` |
 | `firewall` | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |
+| `ssh` | Remote access: keys only, nothing forwarded, no SFTP, and no host key that was made at build time | `ssh` |
 | `time` | The clock on every machine, and a time server on the networks it runs | Nothing — time is not a field |
 | `hardening` | The kernel settings every image gets, and the one the role decides | Nothing — §12 is not a block |
 

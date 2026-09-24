@@ -26,7 +26,7 @@ examples/office-gateway.atomos.yaml: valid
   packages:     2
   users:        1
   expectations: 86
-  steps:        12
+  steps:        13
 ```
 
 The last line is the point. Every declaration in the file is a claim about the

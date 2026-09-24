@@ -170,7 +170,7 @@ check that cannot be run here is a check written blind.
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-09-24 |
-| **Area** | `networks`; D-31 (NetworkManager); the installer's half of [Q-034](#q-034--) |
+| **Area** | `networks`; D-31 (NetworkManager); the installer's half of Q-034 |
 | **Status** | open — three separate holes, two of which need an answer before anything can be written |
 
 The serving half of a network is built: DHCP, DNS, the clock, the firewall
@@ -227,3 +227,67 @@ deliberately rather than as a side effect of this.
 hole 2 blocks it as well (`address: pppoe`). So the simple ethernet case could
 be built today and would not be exercised by the example that matters. Given
 that, this is written down whole rather than built by thirds.
+
+---
+
+## Q-039 — The two halves of an SSH key this project does not yet have
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | `atomos-modules::ssh`; `ssh.users.keys: generate`; the first boot |
+| **Status** | open — the `declared` half is built and works; both of these are refused or deferred rather than guessed |
+
+### `keys: generate` — where does the private half go?
+
+The schema has it and the check step already reasons about it: a pair is made
+at build time, the public half goes on the account, and **the private half
+never enters the image and never enters the vault** — it is handed to the
+person running the build, once, and that is the only copy.
+
+Two things are undecided, and neither can be picked quietly:
+
+1. **How it is handed over.** Written to standard output, where it lands in a
+   terminal scrollback and quite possibly in a CI log? To a file beside the
+   image, which is then a private key sitting in a directory somebody will
+   `rsync`? To a path the operator names, so the decision is theirs? The last
+   is the only one that does not choose a hiding place on the operator's
+   behalf, and it needs a flag on `atomos build` — which is a CLI decision.
+2. **What generates it.** Nothing in the workspace can make an ed25519 key
+   today. It means a dependency (`ed25519-dalek` plus something that writes
+   OpenSSH's private key format, or `ssh-key`, which does both), and §4 wants
+   a paragraph in `docs/decisions/` saying why that one. Shelling out to
+   `ssh-keygen` is not available: §3 forbids invoking a program on a build
+   path, and the §15.5 grant is the package module's alone.
+
+Until both are answered, a configuration that says `keys: generate` is
+**refused at planning time** with a message naming this question and pointing
+at `keys: declared`. Nothing is half-built.
+
+**Recommendation:** an explicit `--private-key <path>` on `atomos build`,
+refusing to overwrite and writing 0600; and `ssh-key` for the format, because
+the OpenSSH private key encoding is where a hand-rolled implementation would
+quietly go wrong.
+
+### Host keys — they are made on first boot, and then?
+
+This is built, and it works: the host keys the package generated inside the
+build sandbox are **removed** from the image (they would otherwise be the same
+on every machine built from one configuration), and Debian's own
+`sshd-keygen.service` is enabled, which makes a fresh set on first boot. That
+matches master prompt section 25 exactly: machine-own keys are one of the two
+things left for the first start.
+
+**What is not settled is how long they last.** `/etc` is a RAM overlay over a
+read-only image, and `ConditionFirstBoot=yes` is true whenever the machine ID
+is uninitialised — which, with nothing persistent underneath, is *every* boot.
+So every reboot produces a new host key, and every client says the host
+identification has changed. For an operator that is indistinguishable from
+being attacked, which is the worst possible way to spend that warning.
+
+The fix belongs with storage and the first boot rather than here: the machine
+ID and `/etc/ssh` host keys live on the data partition and are bind-mounted in,
+or the first boot writes them there and the image links to it. Both need the
+storage block, which is not built. **It is recorded here so that the first
+storage work knows it has a customer**, and so that nobody reads "host keys are
+generated on first boot" as "host keys are stable".

@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Remote access, off unless it was asked for — and narrow when it was.
+//!
+//! Most of what this module does is *take away*, which is the half a test has
+//! to carry: a package that installed cleanly and left a shared host key
+//! behind looks exactly like one that did not.
+
+mod base;
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use atomos_config::parse;
+use atomos_engine::plan::{self, Auxiliary};
+use atomos_engine::run;
+use atomos_engine::store::Cache;
+use atomos_modulekit::rootfs::{Content, Entry};
+use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::{Rootfs, Sources};
+
+/// A sandbox that leaves behind what `openssh-server` leaves behind.
+///
+/// The two things that matter are what the maintainer script produced — a set
+/// of host keys, made here in the sandbox — and the program behind the SFTP
+/// subsystem. A test against a sandbox that installed nothing would prove
+/// nothing about either.
+#[derive(Default)]
+struct Packaging {
+    asked: Mutex<Vec<String>>,
+}
+
+impl Sandbox for Packaging {
+    fn run(
+        &self,
+        image: &Rootfs,
+        commands: &[Vec<String>],
+        _: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, Refusal> {
+        let mut asked = self.asked.lock().expect("nothing else holds it");
+        let installing_ssh = commands
+            .iter()
+            .flatten()
+            .any(|word| word == "openssh-server");
+        for command in commands {
+            asked.extend(command.iter().cloned());
+        }
+
+        let mut entries = image.entries().clone();
+        if installing_ssh {
+            for directory in ["etc/ssh", "usr/lib", "usr/lib/openssh"] {
+                entries
+                    .entry(directory.to_owned())
+                    .or_insert_with(|| Entry::directory(0o755));
+            }
+            for key in [
+                "etc/ssh/ssh_host_ed25519_key",
+                "etc/ssh/ssh_host_ed25519_key.pub",
+                "etc/ssh/ssh_host_rsa_key",
+                "etc/ssh/ssh_host_rsa_key.pub",
+            ] {
+                entries.insert(key.to_owned(), Entry::file("made in the sandbox", 0o600));
+            }
+            entries.insert(
+                "usr/lib/openssh/sftp-server".to_owned(),
+                Entry::file("ELF", 0o755),
+            );
+            entries.insert(
+                "etc/ssh/sshd_config".to_owned(),
+                Entry::file("Include /etc/ssh/sshd_config.d/*.conf\n", 0o644),
+            );
+        }
+        Ok(Rootfs::seeded(entries))
+    }
+}
+
+fn build(source: &str, sandbox: &Packaging) -> Rootfs {
+    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        sandbox,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    image
+}
+
+fn text(image: &Rootfs, path: &str) -> String {
+    String::from_utf8(
+        image
+            .read(path)
+            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
+            .to_vec(),
+    )
+    .expect("a text file")
+}
+
+/// A machine with two accounts and one way in.
+///
+/// `backup` is the point of the second one: an account that exists, is not in
+/// the block, and therefore cannot log in. It carries no keys, because
+/// declaring keys for an account nothing lets in is itself a contradiction the
+/// check step refuses -- which is the same rule seen from the other side.
+const GRANTED: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
+                       role: provider\n    address: 192.168.10.1/24\ndns:\n  \
+                       upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    \
+                       ssh_keys:\n      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@x\n  \
+                       - name: backup\n\
+                       ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      \
+                       keys: declared\n";
+
+/// The same machine, without the block -- and so without the keys either.
+const WITHOUT: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
+                       role: provider\n    address: 192.168.10.1/24\ndns:\n  \
+                       upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n";
+
+const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
+
+// --- off unless asked for ----------------------------------------------
+
+#[test]
+fn a_machine_that_did_not_ask_for_ssh_does_not_get_it() {
+    // Not the package, not the configuration, not the step. An account with
+    // keys on it is not a request: access is declared or it does not exist.
+    let sandbox = Packaging::default();
+    let image = build(WITHOUT, &sandbox);
+
+    assert!(!image.exists(CONFIGURATION));
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    assert!(
+        !asked.contains(&"openssh-server".to_owned()),
+        "and nothing installed it: {asked:?}"
+    );
+
+    let config = parse("gw.yaml", WITHOUT).expect("it parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    assert!(plan::steps_of(&plan, "ssh").is_empty());
+}
+
+#[test]
+fn a_machine_that_did_ask_installs_it_and_starts_it() {
+    let sandbox = Packaging::default();
+    let image = build(GRANTED, &sandbox);
+
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    assert!(asked.contains(&"openssh-server".to_owned()), "{asked:?}");
+    assert_eq!(
+        image
+            .entry("/etc/systemd/system/multi-user.target.wants/ssh.service")
+            .expect("enabled")
+            .content,
+        Content::Symlink("/usr/lib/systemd/system/ssh.service".to_owned())
+    );
+}
+
+// --- what it says ------------------------------------------------------
+
+#[test]
+fn keys_are_the_only_way_in() {
+    let sandbox = Packaging::default();
+    let written = text(&build(GRANTED, &sandbox), CONFIGURATION);
+
+    for line in [
+        "PubkeyAuthentication yes",
+        "AuthenticationMethods publickey",
+        "PasswordAuthentication no",
+        "KbdInteractiveAuthentication no",
+        "PermitEmptyPasswords no",
+        "PermitRootLogin no",
+    ] {
+        assert!(written.contains(line), "{line} is missing:\n{written}");
+    }
+}
+
+#[test]
+fn nothing_is_carried_through_the_connection_but_the_session() {
+    // A forwarded port is a way into a network for something that was only
+    // allowed a shell.
+    let sandbox = Packaging::default();
+    let written = text(&build(GRANTED, &sandbox), CONFIGURATION);
+
+    for line in [
+        "AllowTcpForwarding no",
+        "AllowAgentForwarding no",
+        "AllowStreamLocalForwarding no",
+        "GatewayPorts no",
+        "PermitTunnel no",
+        "X11Forwarding no",
+        "PermitUserEnvironment no",
+    ] {
+        assert!(written.contains(line), "{line} is missing:\n{written}");
+    }
+}
+
+#[test]
+fn the_algorithms_are_written_out_rather_than_left_to_the_distribution() {
+    // "Whatever this build of OpenSSH defaults to" is not something anybody
+    // can check, and it is not the same on two distributions.
+    let sandbox = Packaging::default();
+    let written = text(&build(GRANTED, &sandbox), CONFIGURATION);
+
+    assert!(written.contains("KexAlgorithms sntrup761x25519-sha512@openssh.com"));
+    assert!(written.contains("Ciphers chacha20-poly1305@openssh.com"));
+    assert!(written.contains("MACs hmac-sha2-512-etm@openssh.com"));
+    assert!(!written.contains("hmac-sha1"), "{written}");
+    assert!(!written.contains("cbc"), "{written}");
+}
+
+#[test]
+fn only_the_accounts_the_block_names_may_log_in() {
+    // `backup` is an account with a key on it, which is exactly the situation
+    // this is about: a key is not a permission.
+    let sandbox = Packaging::default();
+    let written = text(&build(GRANTED, &sandbox), CONFIGURATION);
+
+    assert!(written.contains("AllowUsers nick"), "{written}");
+    assert!(
+        !written.contains("backup"),
+        "an account with keys and no grant stays out:\n{written}"
+    );
+}
+
+// --- what it takes away again ------------------------------------------
+
+#[test]
+fn the_host_keys_the_package_made_do_not_ship() {
+    // They were made in the build sandbox, so every machine built from this
+    // configuration would carry the same ones -- which is the one thing a host
+    // key may never be.
+    let sandbox = Packaging::default();
+    let image = build(GRANTED, &sandbox);
+
+    let left: Vec<&String> = image
+        .entries()
+        .keys()
+        .filter(|path| path.starts_with("etc/ssh/ssh_host_"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn this_machine_makes_its_own_host_keys_on_its_first_boot() {
+    // The package's own unit does it, so nothing here needs root or a unit of
+    // its own. It is `WantedBy=ssh.service`, which is where it is enabled: the
+    // keys exist before anything answers with them.
+    let sandbox = Packaging::default();
+    let image = build(GRANTED, &sandbox);
+
+    assert_eq!(
+        image
+            .entry("/etc/systemd/system/ssh.service.wants/sshd-keygen.service")
+            .expect("enabled")
+            .content,
+        Content::Symlink("/usr/lib/systemd/system/sshd-keygen.service".to_owned())
+    );
+}
+
+#[test]
+fn sftp_is_off_because_the_program_behind_it_is_not_there() {
+    // It cannot be switched off in a drop-in: a second `Subsystem` line makes
+    // sshd refuse to start at all. So what goes is the program, which an image
+    // can do and a configuration file cannot.
+    let sandbox = Packaging::default();
+    let image = build(GRANTED, &sandbox);
+
+    assert!(!image.exists("/usr/lib/openssh/sftp-server"));
+    assert!(
+        image.exists("/etc/ssh/sshd_config"),
+        "and the distribution's own file is untouched"
+    );
+}
+
+// --- the port ----------------------------------------------------------
+
+#[test]
+fn the_port_is_open_where_the_block_said_and_nowhere_else() {
+    // The firewall writes this, not this module -- a ruleset has one writer.
+    // It is asserted here because it is the `ssh` block's statement.
+    let sandbox = Packaging::default();
+    let rules = text(&build(GRANTED, &sandbox), "/etc/nftables.conf");
+
+    assert!(
+        rules.contains("iifname \"private\" tcp dport 22 accept"),
+        "{rules}"
+    );
+    assert!(
+        rules.contains("# ssh, which this file asked for"),
+        "with the reason beside it:\n{rules}"
+    );
+
+    let sandbox = Packaging::default();
+    let closed = text(&build(WITHOUT, &sandbox), "/etc/nftables.conf");
+    assert!(!closed.contains("dport 22"), "{closed}");
+}
+
+// --- what is refused ---------------------------------------------------
+
+#[test]
+fn a_generated_key_pair_is_refused_rather_than_half_done() {
+    // The private half has to reach the person running the build and nothing
+    // else, and how it is handed over is not decided. A build that wrote it
+    // somewhere convenient would be the wrong answer made permanent.
+    let config = parse(
+        "gw.yaml",
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
+         - name: nick\n      keys: generate\n",
+    )
+    .expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+
+    let Err(error) = plan::derive(&config, &registry, &Auxiliary::new()) else {
+        panic!("a key pair nobody can hand over is not something to build");
+    };
+    assert!(error.to_string().contains("Q-039"), "{error}");
+    assert!(error.to_string().contains("declared"), "{error}");
+}
+
+#[test]
+fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let sandbox = Packaging::default();
+    let mut image = base::image();
+    let Err(error) = atomos_modules::ssh::Ssh.run(
+        &Step::new("ssh", "let somebody in over ssh"),
+        &mut Build {
+            image: &mut image,
+            sources: &base::nothing_to_read(),
+            sandbox: &sandbox,
+        },
+    ) else {
+        panic!("a step naming no account should be refused");
+    };
+    assert!(error.to_string().contains("no accounts"), "{error}");
+}

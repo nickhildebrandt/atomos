@@ -583,6 +583,10 @@ fn an_attribute_with_a_prefix_the_format_cannot_number_is_refused() {
         error.to_string().contains("user., trusted. and security."),
         "{error}"
     );
+    assert!(
+        error.to_string().contains("file:"),
+        "and it says which file carries it: {error}"
+    );
 }
 
 #[test]

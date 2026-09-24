@@ -762,7 +762,13 @@ impl<'a> Writer<'a> {
         };
         let uid = self.ids.index_of(uid).map_err(Error::Unsupported)?;
         let gid = self.ids.index_of(gid).map_err(Error::Unsupported)?;
-        let xattr = self.xattrs.index_of(&xattrs).map_err(Error::Unsupported)?;
+        // With the path in front of it: which attribute the format has no
+        // number for is half the answer, and *which file carries it* is the
+        // half somebody needs to do anything about it (§6).
+        let xattr = self
+            .xattrs
+            .index_of(&xattrs)
+            .map_err(|why| Error::Unsupported(format!("{path}: {why}")))?;
         Ok((
             Header {
                 mode,

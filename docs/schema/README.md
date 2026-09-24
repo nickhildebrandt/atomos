@@ -272,7 +272,25 @@ keys written on the account. `keys: generate` makes a pair at build time — and
 the private half **never enters the image and never enters the vault**. It is
 handed to the person running the build, once, and that is the only copy. A
 private key inside the image would mean every machine built from that file
-carries the same one.
+carries the same one. How it is handed over is not decided yet, so
+`keys: generate` is **refused rather than half-done** — with a message saying
+so and pointing at [Q-039](../QUESTIONS.md).
+
+Three things follow from the block that nothing in it asks for:
+
+- **The port is 22 and is not configurable.** A non-standard port is
+  obscurity, and the firewall already decides who may reach it —
+  `reachable_from` is a firewall statement and is written into the ruleset,
+  with the reason beside it.
+- **SFTP is off**, because the master prompt says only on explicit request and
+  there is nothing to request it with. It cannot be switched off in a
+  configuration fragment — a second `Subsystem` line makes `sshd` refuse to
+  start — so the image simply does not contain the program behind it.
+- **The host keys made while building do not ship.** They were generated
+  inside the build sandbox, so every machine built from one configuration
+  would have the same ones; they are removed, and this machine makes its own on
+  its first boot. How long those survive a reboot is the storage question, and
+  it is [written down](../QUESTIONS.md) rather than assumed.
 
 ## Storage says how many disks, never which
 

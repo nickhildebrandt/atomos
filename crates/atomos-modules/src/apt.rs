@@ -86,6 +86,24 @@ const NOT_SHIPPED: &[&str] = &[
     "/var/log/alternatives.log",
 ];
 
+/// What the image does not carry, because the target makes it itself.
+///
+/// `/var/log/journal` arrives as a side effect: a package with a `tmpfiles.d`
+/// snippet makes dpkg run `systemd-tmpfiles --create`, which creates the
+/// journal directory **and puts an ACL on it** — the default access entry that
+/// lets `adm` read the journal.
+///
+/// squashfs cannot store an ACL: it keeps an attribute's prefix as a number
+/// and has one for `user.`, `trusted.` and `security.` only. The packer refuses
+/// rather than dropping it, which is right ([Q-023](../../../docs/QUESTIONS.md))
+/// — an image quietly missing an access rule is worse than a build that stops.
+///
+/// So the directory is not shipped. On the target, the same `tmpfiles.d` rule
+/// creates it at boot on a filesystem that has ACLs, which is where it always
+/// belonged: a persistent journal inside a read-only image is a contradiction,
+/// and one in a RAM overlay is a log that dies with the machine.
+const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
+
 /// What a caller asks for.
 ///
 /// The rich face (§5b): the packages, and room for what a package module will
@@ -139,7 +157,7 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     // a root filesystem.
     build.image.becomes(produced);
 
-    for path in NOT_SHIPPED {
+    for path in NOT_SHIPPED.iter().chain(CREATED_ON_THE_TARGET) {
         build
             .image
             .remove(path)
