@@ -320,6 +320,62 @@ containing a schema key and hands it to a parser fails; a module that writes a
 `[Unit]`, `[Service]` or `[Container]` section without going through the shared
 module fails (§12 already checks the directives, this checks the route).
 
+## §5b Two levels: rich inside, curated outside
+
+Every base module has **two faces**, and they are deliberately not the same
+size.
+
+| | The internal interface | The user's block |
+| --- | --- | --- |
+| Who uses it | Other modules, in Rust | A person, in YAML |
+| How much it can express | **Everything the underlying thing can do** | The coarse decisions, and no more |
+| What it optimises for | Sufficiency — anything a module might need | Being understandable at a glance |
+| Example, for systemd | Every sandboxing, namespacing, capability and resource directive the unit format has | *Isolate this service: yes or no* |
+
+### The outside is small on purpose
+
+The configuration is meant to be read, not configured: large blocks graspable
+at a glance, safe defaults, and only the coarse points adjustable. No
+over-configuration — [§11b](#11b-the-surface-is-curated-not-configurable) is the
+rule, and this is what it looks like in a module. A great deal is achievable;
+much of it is simplified.
+
+"Isolate this service" is one switch, not thirty directives passed through.
+Somebody reading the file should be able to see what the machine will do
+without knowing what `ProtectKernelTunables` is, and somebody writing it should
+not be able to produce a combination nobody has tested.
+
+### The inside is large on purpose, and that is not a contradiction
+
+A base module is used by other modules, and they need very different things
+from it. The one that installs a web application, the one that runs a
+container, the one that keeps the address record current and the one that
+serves DNS all want a unit — and they want different units.
+
+**A base module that could only do the simplified user subset would undermine
+[§5a](#5a-shared-logic-is-a-module-not-a-copy).** The module that needed the
+directive the facade left out would write its own unit, and the standards the
+shared module carries would stop applying exactly where they were needed most.
+So the internal interface is rich from the beginning, not grown on demand: a
+missing option there is not an inconvenience, it is a second implementation
+waiting to be written.
+
+### What does not have two levels
+
+The **standards** ([§12](#12-the-hardening-maxim)). The hardening baseline, the
+service user, the file conventions — those are built into the one
+implementation and neither face can switch them off. A rich internal interface
+is rich in what a service *is*, not in how much of the baseline it may skip.
+
+So the rule reads in full: **everything the underlying thing can do, minus
+everything the project has already decided.**
+
+**Enforcement:** the `contract` stage, which already fails a generated unit
+missing a baseline directive, and review. What review asks of a base module is
+the inverse of what it asks of a user-facing field: not *which combinations
+does this create*, but *which caller will have to write its own because this
+cannot express what they need*.
+
 ## §6 Error handling
 
 `thiserror` for library errors, `anyhow` **only** at the CLI boundary. No

@@ -60,7 +60,13 @@ OCI pull and no modules.
    compressed once and decompressed countless times. Both 128 and 256 KiB are
    still to be measured on the same tree, for image size and for the cost of a
    cold read.
-2. **The writer against `mksquashfs`.** Baseline 7.0 s and 1.07 GiB of peak
+2. **Peak memory, ours and theirs.** `mksquashfs` is measured at 1.07 GiB.
+   Ours is unmeasured, and it holds the whole flattened image in memory by
+   design ([Q-029](#q-029--a-base-image-is-read-into-memory-whole)) — so this
+   number is what turns that design's limit from a feeling into a figure. It
+   costs nothing to record while the timings are being taken, and a great deal
+   to go back for later.
+3. **The writer against `mksquashfs`.** Baseline 7.0 s and 1.07 GiB of peak
    memory ([measurement 0001](measurements/0001-squashfs-backhand-vs-mksquashfs.md)).
    The writer is to be built so that it can exploit what `mksquashfs` cannot —
    the cache and the layer structure — rather than merely matching it. If it
@@ -79,7 +85,7 @@ gets the first real root filesystem out of the pipeline knows what to run.
 | --- | --- |
 | **Date** | 2026-09-24 |
 | **Area** | `atomos-oci::layer`; `atomos-image::squashfs` |
-| **Status** | open — right for today, and the first thing to revisit |
+| **Status** | settled: the memory approach stays. What is left is a number to put on its limit |
 
 **What it is:** `layer::flatten` holds every file's contents in memory while it
 works out what an image contains. A Debian root filesystem is around six
@@ -105,6 +111,20 @@ meet without a sandbox in between.
   than the order squashfs wants, and a later layer replacing an earlier file
   means the packer cannot write anything until the last layer is read.
 
+**Why it is not merely the simplest:** it is also the fastest of the four. Each
+layer is read from disk once and everything after that is memory; every
+alternative trades memory for disk work it then has to do again.
+
+**Where it breaks, and how:** the only limit is absolute consumption, and it is
+not a gradual one. Up to the point where the machine starts swapping this is
+the quickest route; past it, it collapses rather than degrades.
+
+**What to do about that:** record **peak memory** alongside the timings when
+[Q-028](#q-028--what-still-has-to-be-measured-once-there-is-something-to-measure-it-on)'s
+measurement runs. `mksquashfs` is already measured at 1.07 GiB, so the number
+has something to sit beside — and then the limit is a figure rather than a
+feeling.
+
 **When to act:** when a base image is large enough that a build machine
 notices, or when the build needs a sandbox for another reason anyway — at which
-point the second option costs nothing extra.
+point the alternative that writes files out costs nothing extra.

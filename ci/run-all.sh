@@ -974,7 +974,11 @@ def slug(text):
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = unicodedata.normalize("NFKD", text).lower()
     text = re.sub(r"[^\w\s-]", "", text)
-    return re.sub(r"\s+", "-", text.strip())
+    # One hyphen per space, not one per run. A heading with an em dash in it
+    # loses the dash and keeps both spaces around it, so GitHub anchors it with
+    # two hyphens -- and a checker that collapsed them would accept a link that
+    # does not work and refuse one that does.
+    return re.sub(r"\s", "-", text.strip())
 
 
 def anchors_of(path):
