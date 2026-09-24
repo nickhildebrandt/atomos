@@ -36,6 +36,8 @@ fn two_networks_under_one_name_are_rejected_naming_both() {
           - name: private
             role: provider
             address: 192.168.20.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert_eq!(c.primary.location.line, 7);
     assert_eq!(
@@ -112,6 +114,8 @@ fn a_subnet_inside_another_network_is_an_overlap() {
           - name: guest
             role: provider
             address: 192.168.10.129/25
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert!(c.problem.contains("same addresses"), "{}", c.problem);
     assert_eq!(c.primary.location.line, 9);
@@ -133,6 +137,8 @@ fn networks_that_do_not_overlap_are_accepted() {
           - name: external
             role: consumer
             address: pppoe
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
 }
 
@@ -154,6 +160,8 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
           users:
             - name: nick
               keys: generate
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert_eq!(c.primary.field, "ssh.reachable_from");
     assert!(
@@ -179,6 +187,8 @@ fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
           users:
             - name: ops
               keys: generate
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert_eq!(c.primary.field, "ssh.users.name");
     assert!(
@@ -204,6 +214,8 @@ fn declared_keys_that_do_not_exist_are_a_contradiction() {
           users:
             - name: nick
               keys: declared
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert_eq!(c.primary.field, "ssh.users.keys");
     assert_eq!(c.related[0].field, "users.name");
@@ -228,6 +240,8 @@ fn generating_a_key_for_an_account_that_declares_one_is_a_contradiction() {
           users:
             - name: nick
               keys: generate
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert_eq!(c.primary.field, "ssh.users.keys");
     assert_eq!(c.related[0].field, "users.ssh_keys");
@@ -273,6 +287,8 @@ fn keys_for_an_account_the_ssh_block_omits_are_a_contradiction() {
           users:
             - name: ops
               keys: generate
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert!(
         c.related[0].note.contains("does not name this account"),
@@ -320,6 +336,8 @@ fn a_coherent_file_is_accepted() {
           users:
             - name: nick
               keys: declared
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
 }
 
@@ -332,6 +350,8 @@ fn a_contradiction_renders_every_line_it_involves() {
           - name: lan
             role: provider
             address: dhcp
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     let rendered = c.to_string();
     assert!(rendered.starts_with("gw.yaml:5:11:"), "{rendered}");
@@ -373,6 +393,8 @@ fn granting_access_with_no_accounts_at_all_says_so() {
           users:
             - name: nick
               keys: generate
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert!(
         c.remedy.contains("no accounts are declared at all"),
@@ -400,6 +422,8 @@ fn the_missing_account_is_reported_once_not_twice() {
           users:
             - name: ops
               keys: declared
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert!(c.problem.contains("no account creates"), "{}", c.problem);
 }
@@ -724,6 +748,8 @@ fn a_copy_over_the_generated_ssh_configuration_is_rejected() {
         files:
           - from: ./sshd
             to: /etc/ssh/sshd_config.d/10-atomos.conf
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert!(c.problem.contains("generated from ssh"), "{}", c.problem);
 }
@@ -883,6 +909,8 @@ const LAN_AND_UPLINK: &str = indoc! {"
       - name: external
         role: consumer
         address: pppoe
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
 "};
 
 #[test]
@@ -897,6 +925,8 @@ fn two_networks_on_one_vlan_are_refused() {
             role: provider
             address: 192.168.20.1/24
             vlan: 10
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     assert_eq!(c.primary.field, "networks.vlan");
     assert!(c.remedy.contains("one broadcast domain"), "{}", c.remedy);
@@ -930,6 +960,8 @@ fn a_network_we_run_cannot_be_where_the_public_address_comes_from() {
             role: provider
             address: 192.168.10.1/24
             public: true
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     assert_eq!(c.primary.field, "networks.role");
     assert!(c.remedy.contains("somebody else gives us"), "{}", c.remedy);
@@ -955,6 +987,8 @@ fn a_subdomain_needs_a_network_we_run_and_a_domain() {
             role: provider
             address: 192.168.10.1/24
             subdomain: lan
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     assert!(c.problem.contains("no domain"), "{}", c.problem);
 }
@@ -974,6 +1008,8 @@ fn two_networks_cannot_answer_under_one_subdomain() {
             role: provider
             address: 192.168.20.1/24
             subdomain: lan
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert_eq!(c.primary.field, "networks.subdomain");
 }
@@ -1000,6 +1036,8 @@ fn a_dhcp_range_outside_its_own_network_is_refused() {
             address: 192.168.10.1/24
             dhcp:
               range: 192.168.99.100-192.168.99.200
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     assert!(c.problem.contains("not inside it"), "{}", c.problem);
     assert!(
@@ -1020,6 +1058,8 @@ fn a_dhcp_range_containing_the_gateway_is_refused() {
             address: 192.168.10.1/24
             dhcp:
               range: 192.168.10.1-192.168.10.200
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     assert!(c.problem.contains("own address"), "{}", c.problem);
 }
@@ -1034,6 +1074,8 @@ fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
             wlan:
               ssid: OfficeNet
               passphrase: vault:office_wifi
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     assert!(c.remedy.contains("does not run one"), "{}", c.remedy);
 }
@@ -1266,6 +1308,8 @@ fn a_full_router_configuration_is_accepted() {
               to: external
               ports: [tcp/443, tcp/80]
               rate: 1000/second
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
 }
 
@@ -1373,6 +1417,8 @@ fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
           users:
             - name: nick
               keys: declared
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert_eq!(c.primary.field, "ssh.reachable_from");
     assert_eq!(
@@ -1404,6 +1450,8 @@ fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
           users:
             - name: nick
               keys: declared
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
 }
 
@@ -1469,8 +1517,9 @@ fn svc(body: &str) -> String {
     format!(
         "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n    public: true\nservices:\n  - name: metrics\n    \
-         description: A thing\n    command: /usr/bin/thing\n{body}"
+         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         services:\n  - name: metrics\n    description: A thing\n    \
+         command: /usr/bin/thing\n{body}"
     )
 }
 
@@ -1578,4 +1627,75 @@ fn a_service_reaching_for_a_network_in_a_file_with_none_says_so() {
         "{}",
         c.remedy
     );
+}
+
+// --- where this machine asks -------------------------------------------
+
+#[test]
+fn a_machine_that_serves_a_network_has_to_say_where_it_asks() {
+    // Its clients are told to ask it, and it would have nowhere to forward to.
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+    "});
+    assert_eq!(c.primary.field, "networks.role");
+    assert_eq!(c.related[0].field, "networks.name");
+    assert!(
+        c.remedy.contains("your network and your contract"),
+        "{}",
+        c.remedy
+    );
+}
+
+#[test]
+fn a_machine_that_serves_nothing_has_nothing_to_forward() {
+    // §11b: a field that does nothing is a field somebody will believe in.
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: laptop
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+    "});
+    assert_eq!(c.primary.field, "dns.upstream");
+    assert!(c.remedy.contains("take the block out"), "{}", c.remedy);
+}
+
+#[test]
+fn the_same_resolver_twice_is_not_two_resolvers() {
+    // A list of length two and a single point of failure, which is the thing
+    // two resolvers are for.
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 9.9.9.9]
+    "});
+    assert_eq!(c.primary.field, "dns.upstream");
+    assert_eq!(c.related[0].note, "already named here");
+}
+
+#[test]
+fn two_different_resolvers_on_a_machine_that_serves_are_accepted() {
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+    "});
 }

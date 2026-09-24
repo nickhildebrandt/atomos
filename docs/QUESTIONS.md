@@ -47,6 +47,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-031 | Option A: the package module may invoke `apt` and `dpkg`, under four conditions that are also its own contract — §3, §15.5. No lockfile, no snapshot pinning; packages are the named permanent exception to byte identity — §13 |
 | Q-032 | Confirmed: the tree a module writes into is data — [decision 0010](decisions/0010-the-tree-is-data.md) |
 | Q-033 | The store is bounded by size, least-recently-used first, with the ceiling a number in the tool; the btrfs backend is dropped — §5, §13 |
+| Q-035 | Neither a guess nor a default: the operator names the upstream resolvers, two of them, in a `dns` block — it is their network and their contract. The check step refuses one, and whether a resolver answers is a note from the build machine and a claim on the target |
 | Q-034 | Hardware assignment always comes from outside the YAML: with PXE the MAC is known at build time and the profile is complete; with the installer the build writes everything but the binding and the installer fills that line. The same shape for storage and for firewall rules |
 
 ---
@@ -83,42 +84,10 @@ makes it more than an afternoon is knowing *which* blocks did not change, which
 means knowing where each file's blocks were, which is a second index over the
 image.
 
-**Why it is not next:** a second of a warm build, against a boot path that does
-not exist yet. It is written down so that the advantage decision 0005 asked for
-is not quietly forgotten.
+**When:** not next — a second of a warm build is worth less than a boot path
+that does not exist yet — but **planned rather than possible**. The owner has
+said so explicitly: this gets built once the more fundamental pieces stand, and
+it stays on the list until it does. It is not a "perhaps one day"; it is the
+advantage decision 0005 asked for, deferred with a date-less but definite
+commitment.
 
----
-
-## Q-035 — Where a query nobody here can answer goes
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-24 |
-| **Area** | §11c; the `dnsmasq` module; the network block |
-| **Status** | open — the served half is built, the upstream half is one line nobody should write twice |
-
-**What it is:** a machine that serves a network answers for the names on it and
-has to ask somebody about everything else. dnsmasq needs to be told who, and
-there is more than one defensible answer:
-
-| | What it means |
-| --- | --- |
-| **The resolver a consumer network handed us** | What a gateway usually wants: the provider's resolver, learned by DHCP. It moves when the uplink does, and dnsmasq has to be told where to look — which on a NetworkManager system is a file NetworkManager writes |
-| **A fixed pair, in the tool** | Predictable and auditable, and a decision about whose resolver every atomos machine talks to. That is a real decision and not a default |
-| **The machine's own stub** | systemd-resolved in front of dnsmasq, or behind it. Two resolvers on one machine is exactly the "one place per thing" §11c refuses, unless one of them is clearly the front |
-
-**What is built meanwhile:** everything about a network this machine *serves* —
-the interface it binds to, the pool it hands out, the router, resolver and
-clock a client is told about, and the subdomain answered authoritatively. None
-of that depends on the answer.
-
-**What is deliberately not written:** any `server=`, `no-resolv` or
-`resolv-file` line. A wrong one is a machine that resolves nothing, or one that
-asks a resolver nobody chose, and both are worse than a file that says nothing
-about it yet.
-
-**What I would propose:** the first, with the file NetworkManager writes named
-explicitly rather than inherited — so that "where does this machine ask" has
-one answer, in one file, that a person can read. It is the same shape as
-Q-034 in the settled index: both are about what the installer and the runtime
-agree on, and neither is a field in the YAML.

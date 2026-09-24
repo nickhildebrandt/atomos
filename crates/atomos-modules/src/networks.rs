@@ -20,7 +20,7 @@ use atomos_config::Config;
 use atomos_config::schema::Role;
 use atomos_modulekit::{Build, Error, Module, Step};
 
-use crate::dnsmasq::{self, Served};
+use crate::dnsmasq::{self, Served, Upstream};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "networks";
@@ -43,28 +43,52 @@ impl Module for Networks {
     }
 
     fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
-        Ok(config
-            .networks
-            .iter()
-            .filter(|network| network.role.value == Role::Provider)
-            .map(|network| {
-                // One step per served network, so that adding a second one
-                // does not redo the first.
-                let mut step = Step::new(ID, format!("serve the {} network", network.name.value))
-                    .with("network", &network.name.value)
-                    .with("address", &network.address.value);
+        let mut steps: Vec<Step> = Vec::new();
 
-                if let Some(dhcp) = &network.dhcp {
-                    step = step.with("pool", &dhcp.range.value);
-                }
-                // The subdomain is a name under the instance's domain, and it
-                // is one name: neither half means anything alone.
-                if let (Some(subdomain), Some(domain)) = (&network.subdomain, &config.domain) {
-                    step = step.with("domain", format!("{}.{}", subdomain.value, domain.value));
-                }
-                step
-            })
-            .collect())
+        // Where this machine asks is one fact about the machine, so it is one
+        // step -- and it comes first, because a served network whose resolver
+        // has nowhere to forward to is a network that answers only for the
+        // names it already knows.
+        if let Some(dns) = &config.dns {
+            let resolvers: Vec<&str> = dns
+                .upstream
+                .iter()
+                .map(|resolver| resolver.value.as_str())
+                .collect();
+            steps.push(
+                Step::new(
+                    ID,
+                    format!("ask {} about the rest", resolvers.join(" and ")),
+                )
+                .with("upstream", resolvers.join(" ")),
+            );
+        }
+
+        steps.extend(
+            config
+                .networks
+                .iter()
+                .filter(|network| network.role.value == Role::Provider)
+                .map(|network| {
+                    // One step per served network, so that adding a second one
+                    // does not redo the first.
+                    let mut step =
+                        Step::new(ID, format!("serve the {} network", network.name.value))
+                            .with("network", &network.name.value)
+                            .with("address", &network.address.value);
+
+                    if let Some(dhcp) = &network.dhcp {
+                        step = step.with("pool", &dhcp.range.value);
+                    }
+                    // The subdomain is a name under the instance's domain, and it
+                    // is one name: neither half means anything alone.
+                    if let (Some(subdomain), Some(domain)) = (&network.subdomain, &config.domain) {
+                        step = step.with("domain", format!("{}.{}", subdomain.value, domain.value));
+                    }
+                    step
+                }),
+        );
+        Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -72,6 +96,20 @@ impl Module for Networks {
             module: ID,
             problem: format!("a step with no {what} in it, which the planner does not produce"),
         };
+        // The step that says where to ask, which names no network.
+        if let Some(upstream) = step.inputs.get("upstream") {
+            return dnsmasq::ask(
+                build,
+                &Upstream {
+                    resolvers: upstream
+                        .split(' ')
+                        .filter(|resolver| !resolver.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                },
+            );
+        }
+
         let network = step
             .inputs
             .get("network")

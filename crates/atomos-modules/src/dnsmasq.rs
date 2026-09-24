@@ -25,13 +25,17 @@
 //!   here rather than asked of the internet — which is both faster and one
 //!   fewer place our names are visible.
 //!
-//! ## What is not here yet
+//! ## Where a query nobody here can answer goes
 //!
-//! **Where a query nobody here can answer goes.** dnsmasq needs an upstream,
-//! and which one is a question with more than one defensible answer — the
-//! resolver a consumer network handed us, a fixed pair, or the machine's own
-//! stub. It is [Q-035](../../../docs/QUESTIONS.md) and the module writes no
-//! line about it rather than one somebody would have to undo.
+//! The operator says, in the `dns` block, and this module writes exactly that
+//! and **nothing else**: `no-resolv`, so that whatever `/etc/resolv.conf`
+//! happens to say — which on a machine with a DHCP uplink is a resolver
+//! somebody else chose — is not added to the list.
+//!
+//! Two resolvers, because one is a single point of failure that takes every
+//! name with it, and the failure looks like the internet being broken rather
+//! than like a resolver being down. The check step refuses a list with one in
+//! it; this module writes what the list says and does not second-guess it.
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 
@@ -67,6 +71,47 @@ pub struct Served {
     pub pool: Option<(String, String)>,
     /// The domain names on this network live under, if it has one.
     pub domain: Option<String>,
+}
+
+/// Where this machine asks about names it does not serve.
+///
+/// One file for the whole machine rather than one per network: what a
+/// resolver forwards to is a property of the machine, and two networks served
+/// by one dnsmasq do not get to disagree about it (§11c).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Upstream {
+    /// The resolvers, in the order they are asked.
+    pub resolvers: Vec<String>,
+}
+
+/// Write down where queries go that this machine cannot answer.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the file.
+pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
+    let mut contents = String::new();
+
+    // First, and the reason the rest is worth writing: without it dnsmasq adds
+    // whatever /etc/resolv.conf says to the list, and on a machine with a DHCP
+    // uplink that is a resolver nobody chose.
+    let _ = writeln!(contents, "no-resolv");
+    for resolver in &upstream.resolvers {
+        let _ = writeln!(contents, "server={resolver}");
+    }
+    // Asked in order rather than at random, so that "the first one" means
+    // something and a slow second resolver is a fallback rather than half the
+    // queries.
+    let _ = writeln!(contents, "strict-order");
+
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: format!("{DIRECTORY}/00-upstream.conf"),
+            contents,
+            because: "dns.upstream, which is the operator's decision".to_owned(),
+        },
+    )
 }
 
 /// Serve a network.

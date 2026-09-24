@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use atomos_config::{expectations, inputs};
+use atomos_config::{advisories, expectations, inputs};
 use atomos_engine::store::Cache;
 use atomos_modulekit::Sources;
 use clap::{Parser, Subcommand};
@@ -185,6 +185,20 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
                 &planned.key.to_string()[7..19]
             );
         }
+    }
+
+    // Never an error, and never silent: whether a resolver answers depends on
+    // the network the target will be on, and the build machine is somewhere
+    // else. The same question is asked again on the machine itself, where the
+    // answer means something.
+    for advisory in advisories::gather(&config) {
+        let where_it_is = advisory.line.map_or_else(
+            || advisory.field.clone(),
+            |line| format!("{}:{line}", advisory.field),
+        );
+        println!();
+        println!("  note: {}", advisory.noticed);
+        println!("        from {where_it_is}; {}", advisory.because);
     }
 
     if show_expectations {

@@ -46,6 +46,8 @@ const GATEWAY: &str = "\
 schema: 2
 name: gw
 domain: office.example.com
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
 networks:
   - name: private
     role: provider
@@ -125,10 +127,10 @@ fn a_network_we_only_joined_is_not_served() {
         image
             .entries()
             .keys()
-            .filter(|path| path.starts_with("etc/dnsmasq.d/"))
+            .filter(|path| path.starts_with("etc/dnsmasq.d/10-"))
             .count(),
         1,
-        "one file, for the one network this machine runs"
+        "one served-network file, for the one network this machine runs"
     );
 }
 
@@ -147,9 +149,9 @@ fn every_served_network_is_a_step_of_its_own() {
     // Adding a second network does not redo the first.
     let config = parse(
         "gw.yaml",
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
-         address: 192.168.10.1/24\n  - name: guest\n    role: provider\n    \
-         address: 192.168.20.1/24\n",
+        "schema: 2\nname: gw\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nnetworks:\n  \
+         - name: private\n    role: provider\n    address: 192.168.10.1/24\n  - name: guest\n    \
+         role: provider\n    address: 192.168.20.1/24\n",
     )
     .expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
@@ -161,7 +163,13 @@ fn every_served_network_is_a_step_of_its_own() {
         .collect();
     assert_eq!(
         summaries,
-        ["serve the private network", "serve the guest network"]
+        [
+            // Where to ask comes first: a served network whose resolver has
+            // nowhere to forward to answers only for the names it knows.
+            "ask 9.9.9.9 and 149.112.112.112 about the rest",
+            "serve the private network",
+            "serve the guest network"
+        ]
     );
 }
 
@@ -202,4 +210,53 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     };
     assert!(error.to_string().contains("contributes none"), "{error}");
     assert!(error.to_string().contains("dnsmasq::serve"), "{error}");
+}
+
+// --- where it asks about the rest --------------------------------------
+
+#[test]
+fn the_resolvers_the_operator_named_are_the_ones_that_are_asked() {
+    // Their network, their contract, their decision -- this module writes it
+    // down and does not second-guess it.
+    let upstream = text(&build(GATEWAY), "/etc/dnsmasq.d/00-upstream.conf");
+    assert!(upstream.contains("server=9.9.9.9"), "{upstream}");
+    assert!(upstream.contains("server=149.112.112.112"), "{upstream}");
+}
+
+#[test]
+fn nothing_else_is_asked() {
+    // Without `no-resolv`, dnsmasq adds whatever /etc/resolv.conf says -- and
+    // on a machine with a DHCP uplink that is a resolver nobody chose.
+    let upstream = text(&build(GATEWAY), "/etc/dnsmasq.d/00-upstream.conf");
+    assert!(upstream.contains("no-resolv"), "{upstream}");
+    assert!(
+        !upstream.contains("resolv-file"),
+        "and it does not learn them from a file either: {upstream}"
+    );
+}
+
+#[test]
+fn they_are_asked_in_the_order_they_were_written() {
+    // So that "the first one" means something, and a slow second resolver is a
+    // fallback rather than half the queries.
+    let upstream = text(&build(GATEWAY), "/etc/dnsmasq.d/00-upstream.conf");
+    assert!(upstream.contains("strict-order"), "{upstream}");
+
+    let first = upstream.find("9.9.9.9").expect("the first resolver");
+    let second = upstream.find("149.112.112.112").expect("the second");
+    assert!(
+        first < second,
+        "in the order the file wrote them:\n{upstream}"
+    );
+}
+
+#[test]
+fn a_machine_that_serves_nothing_asks_nothing() {
+    // The check step refuses resolvers on a machine that serves no network, so
+    // this is the other side of that: nothing is written either.
+    let image = build(
+        "schema: 2\nname: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
+         address: dhcp\n",
+    );
+    assert!(!image.exists("/etc/dnsmasq.d/00-upstream.conf"));
 }

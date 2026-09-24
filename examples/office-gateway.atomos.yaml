@@ -47,6 +47,13 @@ networks:
     address: pppoe
     public: true
 
+# We answer for the names on the networks we run, and ask these about the rest.
+# Two of them, because one is a single point of failure that takes every name
+# with it -- and whose they are is a decision about this network rather than
+# something atomos picks.
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
 # Who may reach whom. Everything not written is denied, and `allow: all` only
 # goes from a network we run out to one we merely join -- the reverse would
 # expose this network's DNS, DHCP and NTP.

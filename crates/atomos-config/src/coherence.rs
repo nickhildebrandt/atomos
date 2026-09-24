@@ -24,7 +24,9 @@ use crate::error::{Anchor, ConfigError, Contradiction, Location};
 mod firewall;
 mod network;
 
-use crate::schema::{Artefact, Config, KeySource, Pool, Subvolume, Target, storage::SYSTEM_PATHS};
+use crate::schema::{
+    Artefact, Config, KeySource, Pool, RESILIENT, Role, Subvolume, Target, storage::SYSTEM_PATHS,
+};
 
 /// Check the configuration as a whole.
 ///
@@ -67,10 +69,140 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 
     artefacts_are_asked_for_once(path, config)?;
     a_network_booted_system_has_no_installer(path, config)?;
+
+    // Last, because it is the one a file gets to only after everything else
+    // about it holds: a configuration whose networks contradict each other has
+    // a more useful thing to be told first.
+    a_machine_that_serves_dns_says_where_it_asks(path, config)?;
+    nothing_asks_upstream_when_nothing_serves_dns(path, config)?;
+    resolvers_are_two_different_machines(path, config)?;
     Ok(())
 }
 
 // --- networks ----------------------------------------------------------
+
+/// A machine that serves a network answers for the names on it and has to ask
+/// somebody about everything else.
+///
+/// That somebody is the operator's decision — their network, their contract —
+/// so it is a field rather than something this project picks. A served network
+/// with nothing behind it is a network whose clients are told to use a
+/// resolver that answers only for the names it already knows.
+fn a_machine_that_serves_dns_says_where_it_asks(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    let Some(serves) = config
+        .networks
+        .iter()
+        .find(|network| network.role.value == Role::Provider)
+    else {
+        return Ok(());
+    };
+    if config.dns.is_some() {
+        return Ok(());
+    }
+
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?} is a network this machine serves, and nothing says where it asks about \
+             names it does not serve",
+            serves.name.value
+        ),
+        primary: Anchor {
+            location: location(&serves.role),
+            field: "networks.role".to_owned(),
+            note: "this machine answers DNS on this network".to_owned(),
+        },
+        related: vec![Anchor {
+            location: location(&serves.name),
+            field: "networks.name".to_owned(),
+            note: "and its clients are told to ask it".to_owned(),
+        }],
+        remedy: format!(
+            "add a `dns` block with {RESILIENT} `upstream` resolvers. Which ones is your \
+             decision rather than this tool's: it is your network and your contract"
+        ),
+    }
+    .at())
+}
+
+/// And a machine that serves nothing has nothing to forward.
+///
+/// §11b: a field that does nothing is a field somebody will believe in.
+fn nothing_asks_upstream_when_nothing_serves_dns(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    let Some(dns) = &config.dns else {
+        return Ok(());
+    };
+    if config
+        .networks
+        .iter()
+        .any(|network| network.role.value == Role::Provider)
+    {
+        return Ok(());
+    }
+
+    let first = dns
+        .upstream
+        .first()
+        .expect("level one refuses a block with fewer than two resolvers");
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: "resolvers are declared and nothing on this machine serves DNS".to_owned(),
+        primary: Anchor {
+            location: location(first),
+            field: "dns.upstream".to_owned(),
+            note: "these are asked by a resolver this machine does not run".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "a machine that only joins networks is told where to ask by whoever runs them. \
+                 Give a network `role: provider`, or take the block out"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// Two resolvers, and two *different* ones.
+///
+/// The same address twice is a list of length two and a single point of
+/// failure, which is the one thing asking for two was about.
+fn resolvers_are_two_different_machines(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let Some(dns) = &config.dns else {
+        return Ok(());
+    };
+
+    for (index, resolver) in dns.upstream.iter().enumerate() {
+        let Some(again) = dns.upstream[index + 1..]
+            .iter()
+            .find(|other| other.value == resolver.value)
+        else {
+            continue;
+        };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!("{:?} is named twice", resolver.value),
+            primary: Anchor {
+                location: location(again),
+                field: "dns.upstream".to_owned(),
+                note: "the same resolver again".to_owned(),
+            },
+            related: vec![Anchor {
+                location: location(resolver),
+                field: "dns.upstream".to_owned(),
+                note: "already named here".to_owned(),
+            }],
+            remedy: "two entries pointing at one machine is a list of length two and a single \
+                     point of failure, which is the thing two resolvers are for"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
 
 // --- ssh ---------------------------------------------------------------
 

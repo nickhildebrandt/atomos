@@ -12,3 +12,6 @@ networks:
   - name: lan
     role: provider
     address: 10.0.0.1/24
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]

@@ -51,6 +51,7 @@ accident — which is how ports get left open.
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` |
 | `domain` | string | The one name this instance answers to, inside and out |
 | `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan` |
+| `dns` | map | `upstream`: where this machine asks about names it does not serve. Needed once it serves a network |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `domains` | list | `name`, `challenge`, and the DynDNS fields |
 | `postgres` | map | `version`, `databases` |
@@ -131,6 +132,9 @@ networks:
     role: consumer
     address: pppoe
     public: true
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
 
 firewall:
   groups:
@@ -444,6 +448,40 @@ own fields rather than a second meaning for these.
 Secrets never appear. A WLAN passphrase is a `vault:` reference, and that is
 enforced by the field's **type** rather than by a check — a check can be
 forgotten on the next secret-bearing field, a type cannot.
+
+### Where this machine asks about everything else
+
+A machine that only *joins* networks needs nothing: it is told where to ask by
+whoever runs the network it joined. A machine that **serves** one answers for
+the names on it and has to ask somebody about the rest — and who that is
+belongs to the operator. It is their network, their contract and often their
+regulator, so it is a field:
+
+```yaml
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+```
+
+**Two of them, and two different ones.** One resolver is a single point of
+failure that takes every name with it, and the failure looks like the internet
+being broken rather than like a resolver being down. A list with one entry is
+refused, and so is the same address twice.
+
+A `provider` network with no `dns` block is refused too, because its clients
+are told to ask this machine and this machine would have nowhere to forward
+to. The other way round is also refused: resolvers on a machine that serves
+nothing are a field that does nothing (§11b).
+
+The machine asks **these and nothing else**. Without that, a resolver learned
+from the uplink's DHCP joins the list, and the machine ends up talking to a
+resolver nobody chose.
+
+Whether a resolver actually answers is checked twice, in two different places
+and for two different reasons. `atomos validate` asks it from the build machine
+and prints a **note** if it does not answer — never an error, because the
+machine that boots the image is on a different network than the one that built
+it. The image also *claims* it can reach each resolver, and that claim is
+checked on the machine itself, where the answer means something.
 
 ## The firewall permits; nothing denies
 

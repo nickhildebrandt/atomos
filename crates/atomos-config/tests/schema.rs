@@ -320,6 +320,7 @@ fn a_user_with_a_key_and_a_group_is_accepted() {
     let source = with_preamble(&format!(
         "users:\n  - name: nick\n    groups: [sudo]\n    ssh_keys:\n      - {EXAMPLE_KEY}\n\
          networks:\n  - name: private\n    role: provider\n    address: 192.168.10.1/24\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys: declared\n"
     ));
     let config = parse("test.yaml", &source).expect("should parse");
@@ -512,6 +513,8 @@ fn granting_the_same_account_access_twice_is_rejected() {
               keys: generate
             - name: nick
               keys: declared
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert_eq!(invalid.field, "ssh.users.name");
     assert!(
@@ -823,8 +826,13 @@ fn a_vault_reference_keeps_its_entry_name() {
 // --- firewall, the new fields ------------------------------------------
 
 fn one_group(clients: &str) -> String {
+    // The `dns` block is here because a machine that serves a network has to
+    // say where it asks about the rest, which is coherence rather than what
+    // these fixtures are about.
     with_preamble(&format!(
-        "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\nfirewall:\n  groups:\n    - name: printers\n      network: lan\n      clients:\n{clients}"
+        "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
+         - name: printers\n      network: lan\n      clients:\n{clients}"
     ))
 }
 
@@ -901,7 +909,10 @@ fn rates_have_a_count_and_a_window() {
 fn the_three_windows_are_accepted() {
     for good in ["1/second", "100/minute", "5000/hour"] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      rate: {good:?}\n"
+            "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n  \
+             - name: wan\n    role: consumer\n    address: dhcp\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      \
+             to: wan\n      rate: {good:?}\n"
         ));
         parse("t.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
     }
@@ -1093,4 +1104,68 @@ fn a_port_of_zero_is_not_a_port_anybody_can_be_told_to_reach() {
         panic!("expected a validation error");
     };
     assert_eq!(invalid.field, "services.port");
+}
+
+// --- where this machine asks -------------------------------------------
+
+/// A configuration with a served network, so that a `dns` block is in place.
+fn with_dns(upstream: &str) -> String {
+    with_preamble(&format!(
+        "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n\
+         dns:\n  upstream: {upstream}\n"
+    ))
+}
+
+#[test]
+fn one_resolver_is_not_resilience() {
+    let invalid = match parse("t.yaml", &with_dns("[9.9.9.9]")) {
+        Err(ConfigError::Invalid(invalid)) => *invalid,
+        other => panic!("expected one resolver to be refused, got {other:?}"),
+    };
+    assert_eq!(invalid.field, "dns.upstream");
+    assert!(invalid.problem.contains("not resilience"), "{invalid:?}");
+    assert!(
+        invalid.remedy.contains("single point of failure"),
+        "{invalid:?}"
+    );
+}
+
+#[test]
+fn an_empty_list_is_refused_like_a_short_one() {
+    // And says so without a line to point at, which is the case that would
+    // otherwise panic looking for one.
+    let invalid = match parse("t.yaml", &with_dns("[]")) {
+        Err(ConfigError::Invalid(invalid)) => *invalid,
+        other => panic!("expected an empty list to be refused, got {other:?}"),
+    };
+    assert_eq!(invalid.field, "dns.upstream");
+}
+
+#[test]
+fn a_resolver_is_an_address_a_query_can_be_sent_to() {
+    for (bad, expected) in [
+        ("[dns.example.com, 9.9.9.9]", "not an IPv4 address"),
+        ("[127.0.0.1, 9.9.9.9]", "loopback"),
+        ("[0.0.0.0, 9.9.9.9]", "not an address"),
+        ("[224.0.0.1, 9.9.9.9]", "multicast"),
+        ("[255.255.255.255, 9.9.9.9]", "multicast"),
+    ] {
+        let invalid = match parse("t.yaml", &with_dns(bad)) {
+            Err(ConfigError::Invalid(invalid)) => *invalid,
+            other => panic!("expected {bad} to be refused, got {other:?}"),
+        };
+        assert!(
+            invalid.problem.contains(expected),
+            "for {bad}: {}",
+            invalid.problem
+        );
+    }
+}
+
+#[test]
+fn two_ordinary_resolvers_are_accepted() {
+    let config = parse("t.yaml", &with_dns("[9.9.9.9, 149.112.112.112]")).expect("should parse");
+    let dns = config.dns.expect("the block is there");
+    assert_eq!(dns.upstream.len(), 2);
+    assert_eq!(dns.upstream[0].value, "9.9.9.9");
 }

@@ -9,6 +9,7 @@
 //! reader wants to hear about immediately, not a setting silently ignored.
 
 mod delivery;
+pub mod dns;
 mod files;
 pub mod firewall;
 pub mod networks;
@@ -21,6 +22,7 @@ mod users;
 mod vault_ref;
 
 pub use delivery::{Artefact, DEFAULT_OUTPUT, Target, artefacts};
+pub use dns::{Dns, RESILIENT};
 pub use files::{FileCopy, parse_mode};
 pub use firewall::{Client, Firewall, Group, Port, Protocol, Route, parse_port, parse_rate};
 pub use networks::{Dhcp, Network, Role, Wlan};
@@ -78,6 +80,11 @@ pub struct Config {
     /// Logical networks and what we are on each of them.
     #[serde(default)]
     pub networks: Vec<Network>,
+
+    /// Where this machine asks about names it does not serve. Needed once it
+    /// serves a network of its own, and meaningless before that.
+    #[serde(default)]
+    pub dns: Option<Dns>,
 
     /// Who may reach whom. Everything not written is denied.
     #[serde(default)]
@@ -156,6 +163,9 @@ impl Config {
         services::validate(path, &self.services)?;
         users::validate(path, &self.users)?;
         networks::validate(path, &self.networks)?;
+        if let Some(dns) = &self.dns {
+            dns::validate(path, dns)?;
+        }
         firewall::validate(path, &self.firewall)?;
         if let Some(domain) = &self.domain {
             validate_domain(path, domain)?;

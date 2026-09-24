@@ -123,7 +123,7 @@ fn no_rule_names_an_address() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
-         address: 192.168.10.1/24\n",
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
     assert!(!baseline.contains("192.168"), "{baseline}");

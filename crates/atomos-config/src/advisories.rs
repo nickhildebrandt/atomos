@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the check step can see from here, and will not fail a build over.
+//!
+//! [`crate::inputs`] is level three and it is strict: every path the
+//! configuration names is resolved and looked at, and a missing one is an
+//! error. That works because a file the build needs is a file on *this*
+//! machine.
+//!
+//! Some things are not like that. Whether a resolver answers depends on the
+//! network the *target* will be on, and the build machine is somewhere else —
+//! behind a different firewall, on a different uplink, in a different country.
+//! A build that failed because the machine that ran it could not reach a
+//! resolver would be a build that refuses to produce an image for a network it
+//! was never on.
+//!
+//! So this is the third kind of answer, beside "valid" and "invalid": **what
+//! this machine noticed**. It is printed, it is never an error, and the same
+//! question is asked again as an expectation on the machine that will actually
+//! use it — where the answer means something (§7, level four).
+
+use std::io::{Read as _, Write as _};
+use std::net::{IpAddr, SocketAddr, TcpStream};
+use std::time::Duration;
+
+use crate::schema::Config;
+
+/// Something worth saying that is not a reason to stop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Advisory {
+    /// The field it is about, as the file writes it.
+    pub field: String,
+    /// The line it is on, if it has one.
+    pub line: Option<u64>,
+    /// What was noticed.
+    pub noticed: String,
+    /// Why it is not an error, which is the half a person needs to decide
+    /// whether to act on it.
+    pub because: String,
+}
+
+/// How long to wait for a resolver before saying nothing came back.
+///
+/// Short: this runs on somebody's build machine while they wait, and a
+/// resolver that takes longer than this to answer a query about the root
+/// servers is one worth hearing about anyway.
+const PATIENCE: Duration = Duration::from_millis(1500);
+
+/// Everything this machine noticed about the configuration.
+///
+/// Never an error, whatever happens: a network that cannot be reached from
+/// here is the normal case for a build machine that is not the target.
+#[must_use]
+pub fn gather(config: &Config) -> Vec<Advisory> {
+    let Some(dns) = &config.dns else {
+        return Vec::new();
+    };
+
+    dns.upstream
+        .iter()
+        .filter_map(|resolver| {
+            let address: IpAddr = resolver.value.parse().ok()?;
+            if answers(SocketAddr::new(address, PORT)) {
+                return None;
+            }
+            Some(Advisory {
+                field: "dns.upstream".to_owned(),
+                line: Some(resolver.defined.line()),
+                noticed: format!("{} did not answer from this machine", resolver.value),
+                because: "the machine that boots this image is on a different network than the \
+                          one that built it, so this is worth knowing and not worth stopping \
+                          for. The image claims it can reach this resolver, and that claim is \
+                          checked on the machine itself"
+                    .to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Where a resolver listens.
+const PORT: u16 = 53;
+
+/// Whether something is listening where a resolver should be.
+///
+/// A TCP connection to port 53 and one query over it. DNS over TCP is part of
+/// the protocol rather than an extra — every resolver has to answer a
+/// truncated reply over it — so a resolver that refuses one is a resolver
+/// worth asking about.
+fn answers(at: SocketAddr) -> bool {
+    let Ok(mut stream) = TcpStream::connect_timeout(&at, PATIENCE) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(PATIENCE));
+    let _ = stream.set_write_timeout(Some(PATIENCE));
+
+    // Two bytes of length and a header is enough: what is being asked is
+    // whether a resolver is there, not what it thinks. Asking and hearing are
+    // one step, because a failure at either is the same answer.
+    let mut answer = [0u8; 14];
+    let asked = stream.write_all(&query());
+    let Ok(read) = asked.and_then(|()| stream.read(&mut answer)) else {
+        return false;
+    };
+    // The identifier comes back in the first two bytes after the length, and a
+    // reply has the response bit set. Both, so that something else listening
+    // on 53 does not read as a resolver.
+    read >= 6 && answer[2..4] == QUERY_ID && answer[4] & 0x80 != 0
+}
+
+/// The identifier the query carries and the answer has to echo.
+///
+/// Fixed rather than random: this is one query to one address over a
+/// connection nobody else can write into, and a build that behaved differently
+/// from run to run would be one nobody could reason about (§13).
+const QUERY_ID: [u8; 2] = [0xa7, 0x05];
+
+/// A DNS query for the root, over TCP: two bytes of length, then the message.
+fn query() -> Vec<u8> {
+    let mut message = Vec::with_capacity(20);
+    message.extend_from_slice(&QUERY_ID);
+    // Standard query, recursion desired.
+    message.extend_from_slice(&[0x01, 0x00]);
+    // One question, no answers, no authority, no additional.
+    message.extend_from_slice(&[0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    // The root, which is one empty label: every resolver in the world has an
+    // answer for it and none of them has to look anything up.
+    message.push(0x00);
+    // NS, IN.
+    message.extend_from_slice(&[0x00, 0x02, 0x00, 0x01]);
+
+    let mut framed = Vec::with_capacity(message.len() + 2);
+    framed.extend_from_slice(&u16::try_from(message.len()).unwrap_or(0).to_be_bytes());
+    framed.extend_from_slice(&message);
+    framed
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+
+    use super::{QUERY_ID, answers, gather, query};
+
+    /// Something that listens on a port of its own and answers the way the
+    /// test tells it to. A real resolver is not needed to find out whether a
+    /// reply is read as one.
+    fn listening(reply: Option<Vec<u8>>) -> SocketAddr {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of its own");
+        let at = listener.local_addr().expect("its address");
+
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut asked = [0u8; 64];
+            let _ = stream.read(&mut asked);
+            if let Some(reply) = reply {
+                let _ = stream.write_all(&reply);
+            }
+        });
+        at
+    }
+
+    /// What a resolver sends back: a length, the identifier it was asked
+    /// with, and the response bit.
+    fn reply(id: [u8; 2], response: bool) -> Vec<u8> {
+        let mut message = Vec::new();
+        message.extend_from_slice(&id);
+        message.extend_from_slice(&[if response { 0x81 } else { 0x01 }, 0x80]);
+        message.extend_from_slice(&[0, 1, 0, 1, 0, 0, 0, 0]);
+        let mut framed = vec![0, u8::try_from(message.len()).expect("a short reply")];
+        framed.extend_from_slice(&message);
+        framed
+    }
+
+    #[test]
+    fn something_that_answers_like_a_resolver_reads_as_one() {
+        assert!(answers(listening(Some(reply(QUERY_ID, true)))));
+    }
+
+    #[test]
+    fn something_else_listening_on_the_port_does_not() {
+        // A reply to a question nobody asked, and a reply that is a question:
+        // both are things on a port, and neither is a resolver.
+        assert!(!answers(listening(Some(reply([0x00, 0x01], true)))));
+        assert!(!answers(listening(Some(reply(QUERY_ID, false)))));
+    }
+
+    /// Something that accepts the connection and then holds it open without
+    /// ever answering, which is the case a timeout is for: not a refusal, not
+    /// an end of stream, just silence.
+    fn listening_silently() -> SocketAddr {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of its own");
+        let at = listener.local_addr().expect("its address");
+
+        std::thread::spawn(move || {
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            // Held rather than dropped: dropping it would be an answer of
+            // sorts, and this is the one that is not.
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            drop(stream);
+        });
+        at
+    }
+
+    #[test]
+    fn silence_runs_out_rather_than_waiting_for_ever() {
+        // The wait is short on purpose: this runs on somebody's build machine
+        // while they watch.
+        let started = std::time::Instant::now();
+        assert!(!answers(listening_silently()));
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(3),
+            "it waited {:?}, which is longer than it said it would",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn something_that_says_nothing_at_all_is_no_answer() {
+        // It accepted the connection and then stopped: the wait ends and the
+        // answer is the same as if nothing had been there.
+        assert!(!answers(listening(Some(Vec::new()))));
+    }
+
+    #[test]
+    fn nothing_listening_is_no_answer() {
+        assert!(!answers(listening(None)));
+
+        let nobody = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let at = nobody.local_addr().expect("its address");
+        drop(nobody);
+        assert!(!answers(at));
+    }
+
+    #[test]
+    fn a_configuration_with_no_resolvers_has_nothing_to_notice() {
+        let config = crate::parse("t.yaml", "schema: 2\nname: gw\n").expect("it parses");
+        assert!(gather(&config).is_empty());
+    }
+
+    #[test]
+    fn a_resolver_that_does_not_answer_is_noticed_and_not_refused() {
+        // 192.0.2.0/24 is the range set aside for documentation, so nothing
+        // answers there and nothing ever will.
+        let config = crate::parse(
+            "t.yaml",
+            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    \
+             address: 192.168.10.1/24\ndns:\n  upstream: [192.0.2.1, 192.0.2.2]\n",
+        )
+        .expect("it parses");
+
+        let noticed = gather(&config);
+        assert_eq!(noticed.len(), 2, "{noticed:?}");
+        assert_eq!(noticed[0].field, "dns.upstream");
+        assert!(noticed[0].noticed.contains("192.0.2.1"), "{noticed:?}");
+        assert!(
+            noticed[0].because.contains("different network"),
+            "{noticed:?}"
+        );
+    }
+
+    #[test]
+    fn the_query_is_a_dns_message_with_a_length_in_front_of_it() {
+        let framed = query();
+        let length = u16::from_be_bytes([framed[0], framed[1]]) as usize;
+        assert_eq!(length, framed.len() - 2, "the length is the message's");
+
+        let message = &framed[2..];
+        assert_eq!(message[..2], QUERY_ID, "the identifier an answer echoes");
+        assert_eq!(message[2..4], [0x01, 0x00], "a standard query");
+        assert_eq!(message[4..6], [0x00, 0x01], "with one question in it");
+        assert_eq!(*message.last().unwrap(), 0x01, "in the internet class");
+    }
+
+    #[test]
+    fn the_question_is_the_root_which_nobody_has_to_look_up() {
+        let framed = query();
+        let message = &framed[2..];
+        // Twelve bytes of header, then the name: one empty label.
+        assert_eq!(message[12], 0x00);
+        assert_eq!(message[13..15], [0x00, 0x02], "asking for its name servers");
+    }
+}

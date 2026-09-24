@@ -298,6 +298,8 @@ const COHERENT: &str = indoc! {"
       users:
         - name: nick
           keys: declared
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
 "};
 
 #[test]
@@ -349,6 +351,8 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
           - name: external
             role: consumer
             address: pppoe
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "};
     let expectations = derive(&config(source));
     for network in ["private", "external"] {
@@ -386,6 +390,8 @@ fn generating_a_key_claims_none_of_it_reached_the_image() {
           users:
             - name: nick
               keys: generate
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "};
     let expectations = derive(&config(source));
     let claim = expectations
@@ -568,6 +574,8 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
           routes:
             - from: private
               to: external
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "};
     let expectations = derive(&config(source));
 
@@ -600,6 +608,8 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
           - name: external
             role: consumer
             address: pppoe
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "};
     let claim = derive(&config(source))
         .into_iter()
@@ -710,6 +720,8 @@ fn the_public_network_is_claimed_to_carry_the_default_route() {
             role: consumer
             address: pppoe
             public: true
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     assert!(
         expectations
@@ -793,6 +805,8 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
               only: [printers]
               ports: [tcp/443]
               rate: 1000/second
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for expected in [
@@ -832,6 +846,8 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
             - from: private
               to: external
               only: [printers]
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     assert!(!ids.contains(&"firewall:group_rate/printers"));
@@ -861,6 +877,8 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
           routes:
             - from: guest
               to: private
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
 
@@ -892,6 +910,8 @@ fn dhcp_is_only_claimed_where_it_serves() {
           - name: external
             role: consumer
             address: pppoe
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     assert!(ids.contains(&"services:dhcp/private"));
@@ -925,6 +945,8 @@ fn a_client_may_carry_its_own_limit() {
               to: external
               only: [printers]
               rate: 10000/minute
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for expected in [
@@ -990,6 +1012,8 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
           - name: private
             role: provider
             address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "}));
     let claim = router
         .iter()
@@ -1174,6 +1198,8 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
             isolated: false
             port: 9100
             reachable_from: [private]
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "};
     let expectations = derive(&config(source));
 
@@ -1217,6 +1243,8 @@ fn a_service_with_no_port_claims_nothing_about_reachability() {
             description: A thing
             command: /usr/bin/thing
             isolated: true
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
     "};
     let ids: BTreeSet<String> = derive(&config(source)).into_iter().map(|e| e.id).collect();
     assert!(

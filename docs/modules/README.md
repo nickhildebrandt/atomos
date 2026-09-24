@@ -45,8 +45,8 @@ them.
 | `files` | What the operator shipped beside the configuration, copied byte for byte | `files` |
 | `apt` | The one place a Debian package is installed, and the only module that runs somebody else's program | Every module that needs software in the image |
 | `packages` | What a system needs, written down as a list of names | `packages` |
-| `dnsmasq` | The one place a network this machine runs is served: DHCP, DNS, and the clock | `networks`, and whatever serves a network later |
-| `networks` | What this machine is on each network — the half that needs no device yet | `networks` |
+| `dnsmasq` | The one place a network this machine runs is served: DHCP, DNS, the clock, and where the machine asks about everything else | `networks`, and whatever serves a network later |
+| `networks` | What this machine is on each network — the half that needs no device yet | `networks`, `dns` |
 | `firewall` | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |
 | `hardening` | The kernel settings every image gets, and the one the role decides | Nothing — §12 is not a block |
 

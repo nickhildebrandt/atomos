@@ -25,8 +25,8 @@ examples/office-gateway.atomos.yaml: valid
   description:  Gateway and app host for the Berlin office
   packages:     2
   users:        1
-  expectations: 80
-  steps:        10
+  expectations: 86
+  steps:        11
 ```
 
 The last line is the point. Every declaration in the file is a claim about the
@@ -68,7 +68,7 @@ $ atomos build examples/office-gateway.atomos.yaml --output gw.squashfs
 examples/office-gateway.atomos.yaml: built gw.squashfs
   base:         sha256:
   from base:    3268 paths
-  steps:        10 ran, 0 from the cache
+  steps:        11 ran, 0 from the cache
     - call the machine gw01
     - lay the keyboard out as de
     - speak de_DE.UTF-8
@@ -78,8 +78,9 @@ examples/office-gateway.atomos.yaml: built gw.squashfs
     - copy ./motd to /etc/motd
     - close everything that was not opened
     - harden the kernel, and route
+    - ask 9.9.9.9 and 149.112.112.112 about the rest
     - serve the private network
-  image:        5897 paths, 41869312 bytes
+  image:        5898 paths, 41873408 bytes
 ```
 
 It checks the configuration first, exactly as `validate` does — a build that
@@ -115,6 +116,27 @@ A machine without one is told so by name.
 
 **What it does not do yet:** the UKI. The image is the root filesystem; making
 it bootable is the next piece.
+
+### What it notices but does not refuse
+
+Some questions cannot be answered from the machine that builds. Whether a
+resolver answers depends on the network the *target* will be on, and the build
+machine is somewhere else — a different uplink, a different firewall, a
+different country. A build that failed over that would be a build that refuses
+to produce an image for a network it was never on.
+
+So `validate` asks, and says what it found, and carries on:
+
+```
+  note: 192.0.2.1 did not answer from this machine
+        from dns.upstream:8; the machine that boots this image is on a different
+        network than the one that built it, so this is worth knowing and not
+        worth stopping for. The image claims it can reach this resolver, and
+        that claim is checked on the machine itself
+```
+
+The exit code is unchanged. The same question is asked again as an expectation
+on the machine that will use the resolver, where the answer means something.
 
 ### When it fails
 

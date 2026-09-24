@@ -15,6 +15,7 @@
 //! rule tested only from the side that should succeed is not tested.
 
 mod delivery;
+mod dns;
 mod files;
 mod firewall;
 mod hardening;
@@ -269,6 +270,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(files::derive(&config.files));
     out.extend(users::derive(&config.users));
     out.extend(networks::derive(config));
+    out.extend(dns::derive(config.dns.as_ref()));
     out.extend(firewall::derive(config));
     out.extend(services::derive(config));
     out.extend(ssh::derive(config));
