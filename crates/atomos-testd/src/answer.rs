@@ -1,0 +1,561 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Answering a claim about the machine this is running on.
+//!
+//! Every answer is one of three things, and the third is the one that makes
+//! the other two worth having:
+//!
+//! - **ok** — the machine says what the claim said it would.
+//! - **failed** — it does not, and the answer says what it found instead.
+//! - **elsewhere** — this claim cannot be answered from inside the machine,
+//!   and who can answer it is named. Never a pass: a checker that treats what
+//!   it cannot see as correct produces a green line and no information.
+
+use std::path::Path;
+use std::process::Command;
+
+use crate::claim::Claim;
+
+/// What came of asking.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Answer {
+    /// The machine agrees.
+    Ok,
+    /// It does not, and this is what it said instead.
+    Failed(String),
+    /// Not a question for this machine, and this is whose it is.
+    Elsewhere(&'static str),
+}
+
+impl Answer {
+    /// The word that goes in the report.
+    pub(crate) fn word(&self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Failed(_) => "failed",
+            Self::Elsewhere(_) => "elsewhere",
+        }
+    }
+
+    /// What is worth saying beside it.
+    pub(crate) fn detail(&self) -> &str {
+        match self {
+            Self::Ok => "",
+            Self::Failed(why) => why,
+            Self::Elsewhere(why) => why,
+        }
+    }
+}
+
+/// Ask the machine about one claim.
+pub(crate) fn about(claim: &Claim) -> Answer {
+    let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+    let kind = claim.kind.as_str();
+
+    if let Some(answer) = about_a_file(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = about_a_command(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = not_from_here(kind) {
+        return answer;
+    }
+
+    // A kind this daemon has never heard of, or one with the wrong number of
+    // fields: both are the two halves disagreeing about the format, and both
+    // are worth seeing rather than skipping.
+    Answer::Failed(format!(
+        "this daemon does not understand a {kind:?} claim with {} field(s)",
+        fields.len()
+    ))
+}
+
+/// The claims that are about something in the filesystem.
+fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
+    Some(match (kind, fields) {
+        ("file-equals", [path, content]) => {
+            let Some(found) = read(path) else {
+                return Some(missing(path));
+            };
+            if found.trim() == *content {
+                Answer::Ok
+            } else {
+                Answer::Failed(format!("{path} holds {:?}", shorten(found.trim())))
+            }
+        }
+
+        ("file-contains", [path, needle]) => {
+            let Some(found) = read(path) else {
+                return Some(missing(path));
+            };
+            if found.contains(needle) {
+                Answer::Ok
+            } else {
+                Answer::Failed(format!("nothing in {path} matched {needle:?}"))
+            }
+        }
+
+        ("symlink-ends-with", [path, suffix]) => match std::fs::read_link(path) {
+            Ok(target) => {
+                let target = target.to_string_lossy().into_owned();
+                if target.ends_with(suffix) {
+                    Answer::Ok
+                } else {
+                    Answer::Failed(format!("{path} points at {target:?}"))
+                }
+            }
+            Err(error) => Answer::Failed(format!("{path} is not a symbolic link: {error}")),
+        },
+
+        ("file-mode", [path, bits]) => match mode(path) {
+            None => missing(path),
+            Some(found) => {
+                if format!("{found:o}") == *bits {
+                    Answer::Ok
+                } else {
+                    Answer::Failed(format!("{path} is {found:o}"))
+                }
+            }
+        },
+
+        ("file-owner", [path, owner]) => match owner_of(path) {
+            None => missing(path),
+            Some((uid, _)) => named(uid, "/etc/passwd", owner, path, "owned by"),
+        },
+
+        ("file-group", [path, group]) => match owner_of(path) {
+            None => missing(path),
+            Some((_, gid)) => named(gid, "/etc/group", group, path, "in group"),
+        },
+
+        ("no-private-keys", [root]) => match private_key_under(Path::new(root)) {
+            Some(found) => Answer::Failed(format!("{found} looks like a private key")),
+            None => Answer::Ok,
+        },
+
+        _ => return None,
+    })
+}
+
+/// The claims that are about what the machine says when it is asked.
+fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
+    let (needle, argv) = match (kind, fields) {
+        ("command-contains" | "command-excludes", [needle, argv @ ..]) if !argv.is_empty() => {
+            (needle, argv)
+        }
+        _ => return None,
+    };
+
+    let said = match output_of(argv) {
+        Ok(said) => said,
+        Err(why) => return Some(Answer::Failed(why)),
+    };
+
+    Some(match (kind, said.contains(needle)) {
+        ("command-contains", true) | ("command-excludes", false) => Answer::Ok,
+        ("command-contains", _) => Answer::Failed(format!(
+            "nothing in the output of {} matched {needle:?}",
+            argv.join(" ")
+        )),
+        _ => Answer::Failed(format!(
+            "the output of {} contains {needle:?}",
+            argv.join(" ")
+        )),
+    })
+}
+
+/// What a machine cannot ask about itself.
+///
+/// Each of these is a real claim and each is checked by something that is not
+/// here, so saying so is the answer rather than an apology for one.
+fn not_from_here(kind: &str) -> Option<Answer> {
+    Some(match kind {
+        "port-open" | "port-closed" => Answer::Elsewhere(
+            "a port is approached from a network, and asking this machine whether it is \
+             listening is a different question",
+        ),
+        "routes" | "no-route" => Answer::Elsewhere(
+            "whether traffic crosses is asked from the two networks, not from the machine \
+             between them",
+        ),
+        "file-matches-source" | "mode-matches-source" | "tree-matches-source" => Answer::Elsewhere(
+            "what the file was copied from is on the machine that built the image, which this \
+             is not",
+        ),
+        "artefact" => Answer::Elsewhere(
+            "what the build produced is beside the build, and a running machine cannot see it",
+        ),
+        _ => return None,
+    })
+}
+
+/// A file that is not there, which is a failure and not an error: the claim
+/// said it would be.
+fn missing(path: &str) -> Answer {
+    Answer::Failed(format!("{path} is not there"))
+}
+
+/// A file's contents, as text, or nothing if it cannot be read.
+fn read(path: &str) -> Option<String> {
+    std::fs::read(path)
+        .ok()
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The permission bits of a path, without its file type.
+fn mode(path: &str) -> Option<u32> {
+    use std::os::unix::fs::PermissionsExt as _;
+    Some(std::fs::metadata(path).ok()?.permissions().mode() & 0o7777)
+}
+
+/// The numeric owner and group of a path.
+fn owner_of(path: &str) -> Option<(u32, u32)> {
+    use std::os::unix::fs::MetadataExt as _;
+    let metadata = std::fs::metadata(path).ok()?;
+    Some((metadata.uid(), metadata.gid()))
+}
+
+/// Whether a numeric id is the one the named account or group has.
+///
+/// The names are looked up in the file that holds them rather than through the
+/// C library: this binary is static and has no name service to ask, and the
+/// two files are the name service on a machine like this one.
+fn named(id: u32, database: &str, wanted: &str, path: &str, relation: &str) -> Answer {
+    let Some(contents) = read(database) else {
+        return Answer::Failed(format!(
+            "{database} is not readable, so {wanted:?} is a guess"
+        ));
+    };
+
+    let found = contents.lines().find_map(|line| {
+        let mut parts = line.split(':');
+        let name = parts.next()?;
+        let number: u32 = parts.nth(1)?.parse().ok()?;
+        (number == id).then(|| name.to_owned())
+    });
+
+    match found {
+        Some(name) if name == wanted => Answer::Ok,
+        Some(name) => Answer::Failed(format!("{path} is {relation} {name:?}")),
+        None => Answer::Failed(format!(
+            "{path} is {relation} {id}, which {database} does not name"
+        )),
+    }
+}
+
+/// What a command printed, out and err together.
+///
+/// Both streams, because a program that answers on standard error has still
+/// answered — and a claim about what a machine says should not depend on which
+/// file descriptor it said it on.
+fn output_of(argv: &[&str]) -> Result<String, String> {
+    let (program, arguments) = argv
+        .split_first()
+        .ok_or("a command with no program in it")?;
+    let produced = Command::new(program)
+        .args(arguments)
+        .output()
+        .map_err(|error| format!("{program} could not be run: {error}"))?;
+
+    let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
+    said.push_str(&String::from_utf8_lossy(&produced.stderr));
+    Ok(said)
+}
+
+/// What the beginning of a private key looks like, whoever wrote it.
+const PRIVATE_KEY: &str = "PRIVATE KEY-----";
+
+/// How much of a file has to be read to see that beginning.
+const ENOUGH: usize = 256;
+
+/// Directories that are the kernel talking rather than the image.
+const NOT_THE_IMAGE: &[&str] = &["/proc", "/sys", "/dev", "/run"];
+
+/// The first file under a directory that looks like private key material.
+///
+/// Only the beginning of each file is read: every format that matters says so
+/// in its first line, and reading whole files under `/` would be reading the
+/// whole machine.
+fn private_key_under(root: &Path) -> Option<String> {
+    let mut left = vec![root.to_path_buf()];
+    while let Some(directory) = left.pop() {
+        if NOT_THE_IMAGE
+            .iter()
+            .any(|skipped| directory == Path::new(skipped))
+        {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_symlink() {
+                // Followed neither for the walk nor for the read: a link into
+                // a directory already being walked is a walk that does not
+                // end.
+                continue;
+            }
+            if kind.is_dir() {
+                left.push(path);
+                continue;
+            }
+            if beginning_of(&path).contains(PRIVATE_KEY) {
+                return Some(path.to_string_lossy().into_owned());
+            }
+        }
+    }
+    None
+}
+
+/// The first [`ENOUGH`] bytes of a file, as text.
+fn beginning_of(path: &Path) -> String {
+    use std::io::Read as _;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return String::new();
+    };
+    let mut buffer = vec![0u8; ENOUGH];
+    let read = file.read(&mut buffer).unwrap_or(0);
+    buffer.truncate(read);
+    String::from_utf8_lossy(&buffer).into_owned()
+}
+
+/// A value short enough to put in a line of a report.
+fn shorten(value: &str) -> String {
+    const LIMIT: usize = 60;
+    if value.chars().count() <= LIMIT {
+        return value.to_owned();
+    }
+    let kept: String = value.chars().take(LIMIT).collect();
+    format!("{kept}…")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Answer, about, shorten};
+    use crate::claim::Claim;
+
+    /// A claim of this kind, with these fields.
+    fn claim(kind: &str, fields: &[&str]) -> Claim {
+        Claim {
+            id: "area:facet".to_owned(),
+            level: 2,
+            origin: "field:1".to_owned(),
+            kind: kind.to_owned(),
+            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        }
+    }
+
+    /// A file of this test's own, with these contents.
+    fn file(name: &str, contents: &str) -> String {
+        let path = std::env::temp_dir().join(format!("atomos-testd-{name}"));
+        std::fs::write(&path, contents).expect("a writable temporary directory");
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn a_file_that_says_what_the_claim_said_it_would() {
+        let path = file("contains", "one\ntwo\nthree\n");
+        assert_eq!(about(&claim("file-contains", &[&path, "two"])), Answer::Ok);
+        assert_eq!(
+            about(&claim("file-equals", &[&path, "one\ntwo\nthree"])),
+            Answer::Ok
+        );
+    }
+
+    #[test]
+    fn a_file_that_says_something_else_says_what() {
+        let path = file("other", "nothing like it\n");
+        let Answer::Failed(why) = about(&claim("file-contains", &["/nonexistent", "x"])) else {
+            panic!("a file that is not there is a failed claim, not an error");
+        };
+        assert!(why.contains("is not there"), "{why}");
+
+        let Answer::Failed(why) = about(&claim("file-equals", &[&path, "something"])) else {
+            panic!("it does not equal that");
+        };
+        assert!(
+            why.contains("nothing like it"),
+            "and says what it does hold: {why}"
+        );
+    }
+
+    #[test]
+    fn a_very_long_value_is_cut_rather_than_printed_whole() {
+        let path = file("long", &"x".repeat(500));
+        let Answer::Failed(why) = about(&claim("file-equals", &[&path, "short"])) else {
+            panic!("it does not equal that");
+        };
+        assert!(why.len() < 200, "a report line is a line: {}", why.len());
+        assert!(why.contains('…'), "{why}");
+        assert_eq!(shorten("short"), "short", "and a short one is untouched");
+    }
+
+    #[test]
+    fn what_a_command_says_and_what_it_does_not() {
+        assert_eq!(
+            about(&claim("command-contains", &["atomos", "echo", "atomos"])),
+            Answer::Ok
+        );
+        assert_eq!(
+            about(&claim("command-excludes", &["nowhere", "echo", "atomos"])),
+            Answer::Ok
+        );
+
+        let Answer::Failed(why) = about(&claim("command-contains", &["missing", "echo", "x"]))
+        else {
+            panic!("the output does not contain it");
+        };
+        assert!(
+            why.contains("echo x"),
+            "the command is in the message: {why}"
+        );
+    }
+
+    #[test]
+    fn a_command_that_cannot_be_run_is_a_failed_claim_and_says_so() {
+        let Answer::Failed(why) = about(&claim("command-contains", &["x", "/nonexistent/program"]))
+        else {
+            panic!("a claim about a program that is not there is not a pass");
+        };
+        assert!(why.contains("could not be run"), "{why}");
+    }
+
+    #[test]
+    fn a_command_answering_on_standard_error_has_still_answered() {
+        // Which file descriptor a program says something on is not something a
+        // claim should have to know.
+        assert_eq!(
+            about(&claim(
+                "command-contains",
+                &["said", "sh", "-c", "echo said >&2"]
+            )),
+            Answer::Ok
+        );
+    }
+
+    #[test]
+    fn a_link_that_points_where_it_should() {
+        let target = file("link-target", "x");
+        let path = std::env::temp_dir().join("atomos-testd-link");
+        let _ = std::fs::remove_file(&path);
+        std::os::unix::fs::symlink(&target, &path).expect("a symbolic link");
+        let path = path.to_string_lossy().into_owned();
+
+        assert_eq!(
+            about(&claim("symlink-ends-with", &[&path, "link-target"])),
+            Answer::Ok
+        );
+        let Answer::Failed(why) = about(&claim("symlink-ends-with", &[&path, "somewhere/else"]))
+        else {
+            panic!("it does not point there");
+        };
+        assert!(why.contains("points at"), "{why}");
+
+        let plain = file("not-a-link", "x");
+        assert!(matches!(
+            about(&claim("symlink-ends-with", &[&plain, "x"])),
+            Answer::Failed(_)
+        ));
+    }
+
+    #[test]
+    fn a_mode_that_is_not_the_one_claimed_says_the_one_it_is() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = file("mode", "x");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640))
+            .expect("a settable mode");
+
+        assert_eq!(about(&claim("file-mode", &[&path, "640"])), Answer::Ok);
+        let Answer::Failed(why) = about(&claim("file-mode", &[&path, "644"])) else {
+            panic!("it is not 644");
+        };
+        assert!(why.ends_with("640"), "{why}");
+    }
+
+    #[test]
+    fn an_owner_is_looked_up_where_the_names_are() {
+        // This test runs as whoever runs it, so what is asserted is the
+        // lookup rather than a particular name: the file belongs to somebody,
+        // and claiming it belongs to root is wrong unless it does.
+        let path = file("owner", "x");
+        let Answer::Failed(why) = about(&claim("file-owner", &[&path, "definitely_not_a_user"]))
+        else {
+            panic!("nobody is called that");
+        };
+        assert!(
+            why.contains("owned by") || why.contains("does not name"),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn a_private_key_under_the_directory_is_found_and_named() {
+        let directory = std::env::temp_dir().join("atomos-testd-keys/deeper");
+        std::fs::create_dir_all(&directory).expect("a writable temporary directory");
+        let key = directory.join("id_ed25519");
+        std::fs::write(&key, "-----BEGIN OPENSSH PRIVATE KEY-----\nnot really\n")
+            .expect("a writable file");
+
+        let root = std::env::temp_dir()
+            .join("atomos-testd-keys")
+            .to_string_lossy()
+            .into_owned();
+        let Answer::Failed(why) = about(&claim("no-private-keys", &[&root])) else {
+            panic!("there is one, two directories down");
+        };
+        assert!(why.contains("id_ed25519"), "and it says which file: {why}");
+
+        std::fs::remove_file(&key).expect("it goes again");
+        assert_eq!(about(&claim("no-private-keys", &[&root])), Answer::Ok);
+    }
+
+    #[test]
+    fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
+        for kind in [
+            "port-open",
+            "port-closed",
+            "routes",
+            "no-route",
+            "file-matches-source",
+            "mode-matches-source",
+            "tree-matches-source",
+            "artefact",
+        ] {
+            let Answer::Elsewhere(who) = about(&claim(kind, &["a", "b"])) else {
+                panic!("{kind} is not a question for the machine itself");
+            };
+            assert!(!who.is_empty(), "and it says whose question it is");
+        }
+    }
+
+    #[test]
+    fn a_kind_this_daemon_has_never_heard_of_is_not_quietly_ignored() {
+        // Which is what the two halves disagreeing about the format looks
+        // like, and it is worth seeing.
+        let Answer::Failed(why) = about(&claim("something-new", &["a"])) else {
+            panic!("an unknown kind is not a pass");
+        };
+        assert!(why.contains("does not understand"), "{why}");
+
+        // The right kind with the wrong number of fields is the same thing.
+        assert!(matches!(
+            about(&claim("file-contains", &["only-a-path"])),
+            Answer::Failed(_)
+        ));
+    }
+
+    #[test]
+    fn the_word_and_the_detail_are_what_the_report_prints() {
+        assert_eq!(Answer::Ok.word(), "ok");
+        assert_eq!(Answer::Ok.detail(), "");
+        assert_eq!(Answer::Failed("why".to_owned()).word(), "failed");
+        assert_eq!(Answer::Failed("why".to_owned()).detail(), "why");
+        assert_eq!(Answer::Elsewhere("who").word(), "elsewhere");
+        assert_eq!(Answer::Elsewhere("who").detail(), "who");
+    }
+}

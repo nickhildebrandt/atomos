@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `hostname` — what the machine calls itself.
+//! `hostname` — what the machine calls itself, and what it answers to.
 //!
-//! The first module that does something a configuration asks for, and it is
-//! deliberately the smallest one: what it demonstrates is [§5a], not
-//! hostnames. It writes `/etc/hostname` by **calling the system-file module**
-//! rather than by writing a file, so the conventions that module carries apply
-//! here without this module knowing what they are.
+//! Two files, and the second one is the one that is easy to forget.
+//! `/etc/hostname` is the name; `/etc/hosts` is what makes the machine able to
+//! *resolve* it. `hostname` reads the first and `hostname -f` resolves through
+//! the second, and a machine with only the first is a machine whose own fully
+//! qualified name does not exist as far as anything on it can tell — which
+//! breaks a certificate request, a mail header and half of what a service logs
+//! about itself.
+//!
+//! Both are written by **calling the system-file module** rather than by
+//! writing a file, so the conventions that module carries apply here without
+//! this module knowing what they are ([§5a]). `/etc/hostname` goes through the
+//! entry point for a file that *is* a value: a comment inside the machine's
+//! name is a comment inside the machine's name.
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 
@@ -21,6 +29,9 @@ pub const ID: &str = "hostname";
 /// Where the name lives.
 const PATH: &str = "/etc/hostname";
 
+/// Where the machine learns to resolve it.
+const HOSTS: &str = "/etc/hosts";
+
 /// The module.
 #[derive(Debug)]
 pub struct Hostname;
@@ -31,7 +42,7 @@ impl Module for Hostname {
     }
 
     fn cache_epoch(&self) -> u32 {
-        1
+        2
     }
 
     fn after(&self) -> &'static [&'static str] {
@@ -52,9 +63,14 @@ impl Module for Hostname {
                 hostname.value.as_str()
             });
 
-        Ok(vec![
-            Step::new(ID, format!("call the machine {name}")).with("hostname", name),
-        ])
+        let mut step = Step::new(ID, format!("call the machine {name}")).with("hostname", name);
+        // The domain is part of this step rather than a step of its own: what
+        // `/etc/hosts` says is one line, and a machine with a domain and a
+        // machine without one differ in that line rather than in a file.
+        if let Some(domain) = &config.domain {
+            step = step.with("domain", &domain.value);
+        }
+        Ok(vec![step])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -68,12 +84,33 @@ impl Module for Hostname {
             });
         };
 
-        systemfile::install(
+        systemfile::install_value(
             rootfs,
             &SystemFile {
                 path: PATH.to_owned(),
                 contents: name.clone(),
                 because: "system.hostname".to_owned(),
+            },
+        )?;
+
+        // The loopback entries, and nothing else. A machine's own address on a
+        // network it is on belongs to that network's configuration, and one
+        // written here would be a second place that says where this machine is
+        // (§11c). IPv6 has no line because IPv6 is off (§12).
+        let itself = match step.inputs.get("domain") {
+            Some(domain) => format!("{name}.{domain} {name}"),
+            None => name.clone(),
+        };
+        let hosts = format!("127.0.0.1\tlocalhost\n127.0.1.1\t{itself}\n");
+
+        systemfile::install(
+            rootfs,
+            &SystemFile {
+                path: HOSTS.to_owned(),
+                contents: hosts,
+                because: "system.hostname and domain, which is what `hostname -f` resolves \
+                          through"
+                    .to_owned(),
             },
         )
     }

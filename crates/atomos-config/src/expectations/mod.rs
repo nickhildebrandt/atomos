@@ -26,6 +26,7 @@ mod ssh;
 mod storage;
 mod system;
 mod users;
+pub mod wire;
 
 use std::fmt;
 

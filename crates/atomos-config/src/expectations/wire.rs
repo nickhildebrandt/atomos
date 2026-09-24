@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The claims, as the daemon that answers them reads them.
+//!
+//! One line per claim, tab-separated, escaped so that a parser needs no state
+//! beyond "the last character was a backslash". The format is written down in
+//! [`docs/boot/testd.md`](../../../../docs/boot/testd.md) and **that document
+//! is the specification**: the daemon has its own parser, because §5 says the
+//! programs that run on the target depend on nothing from the build side, so
+//! the two halves cannot share a type.
+//!
+//! Which means the two halves are tested against the document rather than
+//! against each other. A round trip between them would prove only that this
+//! agrees with itself.
+
+use super::{Check, Expectation, Level};
+
+/// Every claim, as the file the daemon reads.
+#[must_use]
+pub fn write(claims: &[Expectation]) -> String {
+    let mut out = String::with_capacity(claims.len() * 96);
+    for claim in claims {
+        let origin = match claim.origin.line {
+            Some(line) => format!("{}:{line}", claim.origin.field),
+            None => format!("{}:-", claim.origin.field),
+        };
+        let mut fields = vec![claim.id.clone(), level(claim.level).to_owned(), origin];
+        fields.extend(check(&claim.check));
+
+        out.push_str(
+            &fields
+                .iter()
+                .map(|field| escape(field))
+                .collect::<Vec<_>>()
+                .join("\t"),
+        );
+        out.push('\n');
+    }
+    out
+}
+
+/// How much passing it proves, as one digit.
+fn level(level: Level) -> &'static str {
+    match level {
+        Level::One => "1",
+        Level::Two => "2",
+        Level::Three => "3",
+        Level::Four => "4",
+    }
+}
+
+/// The kind and its fields.
+///
+/// Exhaustive on purpose: a check added to the enumeration and not here is a
+/// compile error rather than a claim that quietly stops being written.
+fn check(check: &Check) -> Vec<String> {
+    let two = |kind: &str, first: &str, second: &str| {
+        vec![kind.to_owned(), first.to_owned(), second.to_owned()]
+    };
+
+    match check {
+        Check::FileEquals { path, content } => two("file-equals", path, content),
+        Check::FileContains { path, needle } => two("file-contains", path, needle),
+        Check::SymlinkTargetEndsWith { path, suffix } => two("symlink-ends-with", path, suffix),
+        Check::FileMode { path, bits } => two("file-mode", path, &format!("{bits:o}")),
+        Check::FileOwner { path, owner } => two("file-owner", path, owner),
+        Check::FileGroup { path, group } => two("file-group", path, group),
+        Check::NoPrivateKeyMaterial { root } => vec!["no-private-keys".to_owned(), root.clone()],
+        Check::CommandOutputContains { argv, needle } => {
+            let mut fields = two("command-contains", needle, "");
+            fields.pop();
+            fields.extend(argv.iter().cloned());
+            fields
+        }
+        Check::CommandOutputExcludes { argv, needle } => {
+            let mut fields = two("command-excludes", needle, "");
+            fields.pop();
+            fields.extend(argv.iter().cloned());
+            fields
+        }
+        Check::PortReachableFrom { network, port } => two("port-open", network, &port.to_string()),
+        Check::PortNotReachableFrom { network, port } => {
+            two("port-closed", network, &port.to_string())
+        }
+        Check::RoutesFrom { from, to } => two("routes", from, to),
+        Check::DoesNotRouteFrom { from, to } => two("no-route", from, to),
+        Check::FileMatchesSource { path, source } => two("file-matches-source", path, source),
+        Check::FileModeMatchesSource { path, source } => two("mode-matches-source", path, source),
+        Check::TreeMatchesSource {
+            path,
+            source,
+            dot_files,
+        } => {
+            let mut fields = two("tree-matches-source", path, source);
+            fields.push(
+                if *dot_files {
+                    "dotfiles"
+                } else {
+                    "no-dotfiles"
+                }
+                .to_owned(),
+            );
+            fields
+        }
+        Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
+    }
+}
+
+/// A field, with the three characters that would break a line taken out.
+fn escape(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    for character in field.chars() {
+        match character {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            _ => out.push(character),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Check, Expectation, Level, Origin};
+    use super::write;
+
+    fn claim(check: Check) -> Expectation {
+        Expectation {
+            id: "area:facet".to_owned(),
+            level: Level::Two,
+            origin: Origin::declared("system.hostname", 17),
+            check,
+        }
+    }
+
+    #[test]
+    fn a_claim_is_its_id_its_level_where_it_came_from_and_what_to_do() {
+        let written = write(&[claim(Check::FileContains {
+            path: "/etc/hostname".to_owned(),
+            needle: "gw01".to_owned(),
+        })]);
+        assert_eq!(
+            written,
+            "area:facet\t2\tsystem.hostname:17\tfile-contains\t/etc/hostname\tgw01\n"
+        );
+    }
+
+    #[test]
+    fn a_claim_from_a_default_says_so_rather_than_naming_a_line() {
+        let written = write(&[Expectation {
+            origin: Origin::defaulted("ssh"),
+            ..claim(Check::ArtefactExists {
+                kind: "uki".to_owned(),
+            })
+        }]);
+        assert_eq!(written, "area:facet\t2\tssh:-\tartefact\tuki\n");
+    }
+
+    #[test]
+    fn a_command_is_the_needle_and_then_the_argument_vector() {
+        // The vector is however long it is, so it goes last and nothing after
+        // it needs counting.
+        let written = write(&[claim(Check::CommandOutputContains {
+            argv: vec!["hostname".to_owned(), "--fqdn".to_owned()],
+            needle: "gw01.example".to_owned(),
+        })]);
+        assert_eq!(
+            written,
+            "area:facet\t2\tsystem.hostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn\n"
+        );
+    }
+
+    #[test]
+    fn the_three_characters_that_would_break_a_line_are_escaped() {
+        let written = write(&[claim(Check::FileEquals {
+            path: "/etc/x".to_owned(),
+            content: "a\tb\nc\\d".to_owned(),
+        })]);
+        assert!(
+            written.ends_with("file-equals\t/etc/x\ta\\tb\\nc\\\\d\n"),
+            "{written}"
+        );
+        assert_eq!(written.matches('\n').count(), 1, "still one line");
+        assert_eq!(written.matches('\t').count(), 5, "still five separators");
+    }
+
+    #[test]
+    fn a_mode_is_written_the_way_it_is_read() {
+        let written = write(&[claim(Check::FileMode {
+            path: "/etc/shadow".to_owned(),
+            bits: 0o640,
+        })]);
+        assert!(
+            written.ends_with("file-mode\t/etc/shadow\t640\n"),
+            "{written}"
+        );
+    }
+
+    #[test]
+    fn every_kind_has_a_name_and_they_are_all_different() {
+        // The enumeration is exhaustive in `check`, so what is left to check
+        // is that two kinds did not end up with one name -- which would make
+        // the daemon read one claim as another.
+        let kinds = [
+            Check::FileEquals {
+                path: String::new(),
+                content: String::new(),
+            },
+            Check::FileContains {
+                path: String::new(),
+                needle: String::new(),
+            },
+            Check::SymlinkTargetEndsWith {
+                path: String::new(),
+                suffix: String::new(),
+            },
+            Check::FileMode {
+                path: String::new(),
+                bits: 0,
+            },
+            Check::FileOwner {
+                path: String::new(),
+                owner: String::new(),
+            },
+            Check::FileGroup {
+                path: String::new(),
+                group: String::new(),
+            },
+            Check::NoPrivateKeyMaterial {
+                root: String::new(),
+            },
+            Check::CommandOutputContains {
+                argv: Vec::new(),
+                needle: String::new(),
+            },
+            Check::CommandOutputExcludes {
+                argv: Vec::new(),
+                needle: String::new(),
+            },
+            Check::PortReachableFrom {
+                network: String::new(),
+                port: 0,
+            },
+            Check::PortNotReachableFrom {
+                network: String::new(),
+                port: 0,
+            },
+            Check::RoutesFrom {
+                from: String::new(),
+                to: String::new(),
+            },
+            Check::DoesNotRouteFrom {
+                from: String::new(),
+                to: String::new(),
+            },
+            Check::FileMatchesSource {
+                path: String::new(),
+                source: String::new(),
+            },
+            Check::FileModeMatchesSource {
+                path: String::new(),
+                source: String::new(),
+            },
+            Check::TreeMatchesSource {
+                path: String::new(),
+                source: String::new(),
+                dot_files: true,
+            },
+            Check::ArtefactExists {
+                kind: String::new(),
+            },
+        ];
+        let mut names: Vec<String> = kinds
+            .iter()
+            .map(|check| super::check(check)[0].clone())
+            .collect();
+        let seen = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), seen, "two kinds share a name: {names:?}");
+    }
+}

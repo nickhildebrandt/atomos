@@ -28,18 +28,20 @@ use atomos_testkit::qemu::{Firmware, Machine, plain, workspace};
 /// contact with a real kernel, it is in here.
 const CONFIGURATION: &str = "../../examples/office-gateway.atomos.yaml";
 
-/// Where `atomos-init` is, built the way it ships: static, against musl (§5).
+/// One of the programs that run on the target, built the way it ships: static,
+/// against musl (§5).
 ///
 /// Built by the `effect` stage before the tests run, not from inside one: a
 /// `cargo build` nested in a `cargo test` waits on the outer run's lock on the
 /// target directory.
-fn init() -> Vec<u8> {
+fn shipped(program: &str) -> Vec<u8> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/x86_64-unknown-linux-musl/release/atomos-init");
+        .join("../../target/x86_64-unknown-linux-musl/release")
+        .join(program);
     std::fs::read(&path).unwrap_or_else(|_| {
         panic!(
             "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-             cargo build -p atomos-init --release --target x86_64-unknown-linux-musl",
+             cargo build -p {program} --release --target x86_64-unknown-linux-musl",
             path.display()
         )
     })
@@ -48,6 +50,31 @@ fn init() -> Vec<u8> {
 #[test]
 fn a_configuration_becomes_a_machine_that_starts() {
     let at = workspace("built-image");
+    let image = build_the_image(&at);
+    assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
+    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), &image).expect("a writable ESP");
+
+    let machine = Machine::boot(&Firmware::find(), &at.join("esp"), &at);
+    // Long enough for firmware to read a hundred and eighty megabytes off an
+    // emulated disk and for systemd to finish; short enough that a hang is a
+    // failed test rather than a stopped pipeline.
+    //
+    // Without the terminal's own half of it: a boot is coloured, and a test
+    // asserting on a sentence with escape sequences in the middle of it is a
+    // test about a terminal.
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Duration::from_secs(180),
+    ));
+
+    it_handed_over(&said);
+    the_system_came_up(&said);
+    every_claim_it_makes_about_itself(&said);
+    the_one_thing_that_is_known_not_to_work(&said);
+}
+
+/// Build the flagship example the way `atomos build --test` does.
+fn build_the_image(at: &Path) -> Vec<u8> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(CONFIGURATION);
     let text = std::fs::read_to_string(&source).expect("the example is readable");
     let config = atomos_config::parse("office-gateway.atomos.yaml", &text)
@@ -73,16 +100,18 @@ fn a_configuration_becomes_a_machine_that_starts() {
         &sandbox,
         &Cache::none(),
         Delivery {
-            init: &init(),
-            // The image that ships, with a serial console on it: what a
-            // harness proves has to be what an operator gets (Q-021).
-            fitting: Fitting::Test,
+            init: &shipped("atomos-init"),
+            // The image that ships, with a serial console and the daemon that
+            // answers this image's own claims: what a harness proves has to be
+            // what an operator gets (Q-021).
+            fitting: Fitting::Test {
+                testd: &shipped("atomos-testd"),
+            },
         },
         &mut image,
     )
     .unwrap_or_else(|error| panic!("{error}"));
 
-    assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
     assert_eq!(
         built.bytes,
         image.len() as u64,
@@ -94,37 +123,29 @@ fn a_configuration_becomes_a_machine_that_starts() {
         built.root,
         built.bytes
     );
-    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), &image).expect("a writable ESP");
+    image
+}
 
-    let machine = Machine::boot(&Firmware::find(), &at.join("esp"), &at);
-    // Long enough for firmware to read a hundred and eighty megabytes off an
-    // emulated disk and for systemd to finish; short enough that a hang is a
-    // failed test rather than a stopped pipeline.
-    // Without the terminal's own half of it: a boot is coloured, and a test
-    // asserting on a sentence with escape sequences in the middle of it is a
-    // test about a terminal.
-    let said = plain(&machine.until(
-        &["login:", "Reached target multi-user.target"],
-        Duration::from_secs(180),
-    ));
-
-    // --- the handover, which is atomos-init's whole job -----------------
+/// The handover, which is `atomos-init`'s whole job.
+fn it_handed_over(said: &str) {
     assert!(
         said.contains("Run /init as init process"),
         "the kernel did not reach our init:\n{}",
-        tail(&said)
+        tail(said)
     );
     assert!(
         !said.contains("cannot start this system"),
         "atomos-init refused to hand over:\n{}",
-        tail(&said)
+        tail(said)
     );
+}
 
-    // --- and then the system the configuration describes ----------------
+/// And then the system the configuration describes.
+fn the_system_came_up(said: &str) {
     assert!(
         said.contains("Reached target multi-user.target"),
         "systemd did not finish starting:\n{}",
-        tail(&said)
+        tail(said)
     );
     for what in [
         // The build's own description, out of os-release, which is the
@@ -138,29 +159,142 @@ fn a_configuration_becomes_a_machine_that_starts() {
         // The clock, which no configuration asked for.
         "Started chrony.service",
     ] {
-        assert!(said.contains(what), "{what:?} is missing:\n{}", tail(&said));
+        assert!(said.contains(what), "{what:?} is missing:\n{}", tail(said));
+    }
+}
+
+/// The claims this image does not make true yet, and why.
+///
+/// Every one of them is a thing that is **not built**, not a thing that is
+/// broken: a failure outside this list is a regression, and a line in it that
+/// matches nothing is work that has landed and a line somebody should delete.
+/// Both are failures of this test, which is the point of writing it as a list
+/// rather than as a count.
+const NOT_BUILT_YET: &[(&str, &str)] = &[
+    (
+        "networks:",
+        "nothing in the image gives an interface its name or its address: that is the \
+         installer's half and it is not built (Q-038)",
+    ),
+    (
+        "dns:",
+        "this machine has no network interface at all -- the harness boots it with no NIC, and \
+         the simulated networks the master prompt describes are a later phase",
+    ),
+    (
+        "storage:",
+        "there is no storage module: a pool, its subvolumes and what mounts them are the \
+         installer's half as well",
+    ),
+    (
+        "target:",
+        "nothing records the target or runs the first boot yet; both belong with storage",
+    ),
+    (
+        "system:timezone/live",
+        "timedatectl talks over D-Bus, which this image does not install. The timezone is \
+         right; the instrument cannot reach it (Q-043)",
+    ),
+    (
+        "system:keyboard/live",
+        "localectl, and the same reason (Q-043)",
+    ),
+];
+
+/// Every claim the configuration produced, answered on the machine itself.
+///
+/// §7 is explicit that reading back the file a module just wrote proves
+/// nothing, so the daemon in the image asks the machine. What it cannot answer
+/// from inside it says so about, by name, and that is not a pass either.
+fn every_claim_it_makes_about_itself(said: &str) {
+    let reported = reported(said);
+    let summary = reported
+        .iter()
+        .find_map(|line| line.strip_prefix("TESTD summary "))
+        .unwrap_or_else(|| panic!("the daemon did not report:\n{}", tail(said)));
+
+    let failures: Vec<&str> = reported
+        .iter()
+        .filter_map(|line| line.strip_prefix("TESTD failed "))
+        .collect();
+
+    let unexpected: Vec<&&str> = failures
+        .iter()
+        .filter(|failure| {
+            !NOT_BUILT_YET
+                .iter()
+                .any(|(claim, _)| failure.starts_with(claim))
+        })
+        .collect();
+    assert!(
+        unexpected.is_empty(),
+        "{} claim(s) this image makes about itself are not true, and are not on the list of \
+         things that are not built:\n{}",
+        unexpected.len(),
+        unexpected
+            .iter()
+            .map(|line| format!("  {line}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+
+    for (claim, why) in NOT_BUILT_YET {
+        assert!(
+            failures.iter().any(|failure| failure.starts_with(claim)),
+            "nothing beginning {claim:?} failed any more. It was on the list because {why}, so \
+             either that is built now -- in which case delete the line -- or the claim stopped \
+             being derived, which is worse"
+        );
     }
 
-    // --- what is known not to work yet, named rather than tolerated -----
-    //
-    // dnsmasq is told to serve a network called `private`, and nothing in the
-    // image gives an interface that name: assigning hardware is the
-    // installer's half and is not built (Q-038). The test asserts the *shape*
-    // of that failure, so that the day it is built this line fails and
-    // somebody deletes it -- rather than the failure quietly staying.
+    let answered: usize = summary
+        .split_once(" answered")
+        .and_then(|(count, _)| count.parse().ok())
+        .unwrap_or_default();
+    assert!(
+        answered > 40,
+        "only {answered} claim(s) were answered on the machine, which is too few to mean \
+         anything: {summary}"
+    );
+}
+
+/// What is known not to work yet, named rather than tolerated.
+///
+/// dnsmasq is told to serve a network called `private`, and nothing in the
+/// image gives an interface that name: assigning hardware is the installer's
+/// half and is not built (Q-038). This asserts the *shape* of that failure, so
+/// that the day it is built this fails and somebody deletes it — rather than
+/// the failure quietly staying.
+fn the_one_thing_that_is_known_not_to_work(said: &str) {
     assert!(
         said.contains("dnsmasq: unknown interface private"),
         "the one known failure changed its shape:\n{}",
-        tail(&said)
+        tail(said)
     );
     let failures: Vec<&str> = said
         .lines()
         .filter(|line| line.contains("Failed to start"))
+        // The daemon's own unit exits non-zero when a claim failed, which is
+        // its report rather than the system failing to come up. What it found
+        // is asserted where the claims are.
+        .filter(|line| !line.contains("atomos-testd"))
         .collect();
     assert!(
         failures.iter().all(|line| line.contains("dnsmasq")),
         "something else failed to start as well: {failures:?}"
     );
+}
+
+/// What the daemon said, whichever way its lines reached the console.
+///
+/// systemd gives a service's output to the journal and to the console, and the
+/// journal's copy comes back with the time and the program's name in front of
+/// it. Which of the two a line arrived as is not something this test has an
+/// opinion about.
+fn reported(said: &str) -> Vec<&str> {
+    said.lines()
+        .filter_map(|line| line.find("TESTD ").map(|at| &line[at..]))
+        .collect()
 }
 
 /// The end of what a machine said, which is where a failure is.

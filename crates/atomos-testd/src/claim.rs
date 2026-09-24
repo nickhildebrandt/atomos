@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Reading the claims the build wrote.
+//!
+//! The format is written down in
+//! [`docs/boot/testd.md`](../../../docs/boot/testd.md) and that document is
+//! the specification: the build has its own writer, because §5 says the
+//! programs that run on the target depend on nothing from the build side. So
+//! the tests here are against the lines in that document rather than against
+//! the other half.
+//!
+//! The parser is deliberately dumb. It knows about tabs, backslashes and the
+//! first three fields; what the rest of a line means is
+//! [`crate::answer`]'s business, so a kind this daemon has never heard of
+//! arrives intact and is *reported* rather than dropped.
+
+/// One claim, as far as reading it goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Claim {
+    /// `<area>:<facet>`, the same string the build prints.
+    pub(crate) id: String,
+    /// How much passing it proves: 1 to 4.
+    pub(crate) level: u8,
+    /// Where it came from: `<field>:<line>`, or `<field>:-` for a default.
+    pub(crate) origin: String,
+    /// What kind of check it is.
+    pub(crate) kind: String,
+    /// Its fields, in the order the format puts them.
+    pub(crate) fields: Vec<String>,
+}
+
+/// Why a line could not be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Unreadable {
+    /// Which line, counting from one.
+    pub(crate) line: usize,
+    /// What is wrong with it.
+    pub(crate) why: String,
+}
+
+/// Every claim in the file, and every line that is not one.
+///
+/// A file with a bad line in it is still read: one claim nobody can parse is
+/// not a reason to answer none of the others, and the bad line is reported
+/// rather than skipped.
+pub(crate) fn read(contents: &str) -> (Vec<Claim>, Vec<Unreadable>) {
+    let mut claims = Vec::new();
+    let mut unreadable = Vec::new();
+
+    for (index, line) in contents.lines().enumerate() {
+        let number = index + 1;
+        if line.trim().is_empty() {
+            continue;
+        }
+        match one(line) {
+            Ok(claim) => claims.push(claim),
+            Err(why) => unreadable.push(Unreadable { line: number, why }),
+        }
+    }
+    (claims, unreadable)
+}
+
+/// One line.
+fn one(line: &str) -> Result<Claim, String> {
+    let fields: Vec<String> = line.split('\t').map(unescape).collect();
+    let [id, level, origin, kind, rest @ ..] = &fields[..] else {
+        return Err(format!(
+            "{} field(s); a claim is an id, a level, an origin, a kind and what the kind needs",
+            fields.len()
+        ));
+    };
+
+    let level = match level.as_str() {
+        "1" => 1,
+        "2" => 2,
+        "3" => 3,
+        "4" => 4,
+        other => return Err(format!("a level of {other:?}, which is not 1, 2, 3 or 4")),
+    };
+
+    Ok(Claim {
+        id: id.clone(),
+        level,
+        origin: origin.clone(),
+        kind: kind.clone(),
+        fields: rest.to_vec(),
+    })
+}
+
+/// One field, with the escapes taken back out.
+///
+/// A backslash before anything else is left as it is, both characters of it: a
+/// field that arrived with an escape this side has never heard of is a field
+/// somebody should see, not one to quietly change.
+fn unescape(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    let mut characters = field.chars();
+    while let Some(character) = characters.next() {
+        if character != '\\' {
+            out.push(character);
+            continue;
+        }
+        match characters.next() {
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            // An escaped backslash, and a backslash at the very end of a
+            // field: both are one backslash, and neither takes anything with
+            // it.
+            Some('\\') | None => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Claim, read};
+
+    /// The line the specification shows.
+    const DOCUMENTED: &str =
+        "area:facet\t2\tsystem.hostname:17\tfile-contains\t/etc/hostname\tgw01";
+
+    #[test]
+    fn the_line_in_the_specification_reads_as_the_claim_it_describes() {
+        let (claims, unreadable) = read(DOCUMENTED);
+        assert!(unreadable.is_empty(), "{unreadable:?}");
+        assert_eq!(
+            claims,
+            vec![Claim {
+                id: "area:facet".to_owned(),
+                level: 2,
+                origin: "system.hostname:17".to_owned(),
+                kind: "file-contains".to_owned(),
+                fields: vec!["/etc/hostname".to_owned(), "gw01".to_owned()],
+            }]
+        );
+    }
+
+    #[test]
+    fn a_command_keeps_its_whole_argument_vector() {
+        let (claims, _) = read(
+            "area:facet\t2\tsystem.hostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn",
+        );
+        assert_eq!(
+            claims[0].fields,
+            ["gw01.example", "hostname", "--fqdn"],
+            "however long it is"
+        );
+    }
+
+    #[test]
+    fn the_three_escapes_come_back_out() {
+        let (claims, _) = read("i\t2\tf:-\tfile-equals\t/etc/x\ta\\tb\\nc\\\\d");
+        assert_eq!(claims[0].fields[1], "a\tb\nc\\d");
+    }
+
+    #[test]
+    fn an_escape_this_side_has_never_heard_of_arrives_as_it_was_written() {
+        // Quietly turning `\q` into `q` would be this daemon editing a claim.
+        let (claims, _) = read("i\t2\tf:-\tfile-equals\t/etc/x\ta\\qb");
+        assert_eq!(claims[0].fields[1], "a\\qb");
+    }
+
+    #[test]
+    fn a_claim_from_a_default_keeps_the_dash() {
+        let (claims, _) = read("i\t2\tssh:-\tartefact\tuki");
+        assert_eq!(claims[0].origin, "ssh:-");
+    }
+
+    #[test]
+    fn a_line_that_is_not_a_claim_is_reported_rather_than_skipped() {
+        let (claims, unreadable) = read("i\t2\tf:-\nsomething else entirely\n");
+        assert!(claims.is_empty());
+        assert_eq!(unreadable.len(), 2);
+        assert_eq!(unreadable[0].line, 1);
+        assert!(unreadable[0].why.contains("3 field(s)"), "{unreadable:?}");
+        assert_eq!(unreadable[1].line, 2);
+    }
+
+    #[test]
+    fn a_level_that_is_not_one_of_the_four_is_not_a_claim() {
+        let (_, unreadable) = read("i\tnine\tf:-\tartefact\tuki");
+        assert!(
+            unreadable[0].why.contains("not 1, 2, 3 or 4"),
+            "{unreadable:?}"
+        );
+    }
+
+    #[test]
+    fn blank_lines_are_nothing_at_all() {
+        let (claims, unreadable) = read("\n\ni\t1\tf:-\tartefact\tuki\n\n");
+        assert_eq!(claims.len(), 1);
+        assert!(unreadable.is_empty());
+    }
+}

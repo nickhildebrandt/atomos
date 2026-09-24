@@ -391,3 +391,88 @@ a UKI.
 actually loads — and then decide between "the installer says" and "leave it".
 Nothing here is urgent while the machines are the size they are, and getting it
 wrong produces a machine that boots without its disk.
+
+---
+
+## Q-042 — How the programs that run on the target reach the image
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | `atomos-cli`; §5's "Shipping" paragraph |
+| **Status** | open — built one way, and §5 already names another |
+
+§5 says: *"A single binary, statically linked against musl. `atomos-init`,
+`atomos-testd` and `atomos-vault` are embedded with `include_bytes!`."*
+
+What is built is the other thing: `atomos build` looks for `atomos-init` and
+`atomos-testd` **beside itself**, and `--init` and `--testd` say otherwise. It
+works, it fails loudly when the file is not there or is not static, and it made
+the boot path possible without deciding this — but it is not what §5 says.
+
+**What embedding costs.** `include_bytes!` needs those binaries to exist when
+`atomos-cli` is compiled, and they are a different target
+(`x86_64-unknown-linux-musl`). Cargo cannot build a second target of the same
+workspace as part of building the first, so it means a `build.rs` that invokes
+cargo — which in turn means:
+
+- the musl target and a musl linker become prerequisites for compiling
+  **atomos itself**, including for somebody doing `cargo install atomos`;
+- `ci/run-all.sh` grows a §3 allowlist entry for the `build.rs`, since it
+  invokes a program;
+- a nested cargo has to use a target directory of its own, or it waits on the
+  outer build's lock — the same trap the `effect` stage already documents.
+
+**What the current way costs.** A release has to ship three files rather than
+one, and somebody who copies only `atomos` gets a clear error rather than a
+working tool.
+
+**Recommendation:** keep the flags as the mechanism and add embedding as a
+*fallback* when it is built — that is, look beside the binary, and fall back to
+what was compiled in. Then `cargo install` can work without the musl target
+(with a message saying what is missing), and a release build produces the
+single binary §5 promises. It needs the owner because it changes what building
+this project requires.
+
+---
+
+## Q-043 — Two claims that need a package this project does not install
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | `atomos-config::expectations::system`; package discipline |
+| **Status** | open — found by the daemon, and the daemon is right either way |
+
+`atomos-testd` answered 51 claims on the first machine it ran on. Two of the
+failures are not defects in the image:
+
+```
+system:timezone/live	nothing in the output of timedatectl show -p Timezone --value matched "Europe/Berlin"
+system:keyboard/live	nothing in the output of localectl status matched "X11 Layout: de"
+```
+
+`timedatectl` and `localectl` are front ends for `systemd-timedated` and
+`systemd-localed`, and both talk over **D-Bus**, which this image does not
+install. The machine's timezone and keyboard are in fact right; the instrument
+cannot reach them.
+
+Three ways out:
+
+- **Install `dbus`.** It is what makes systemd's own tools work, and plenty of
+  services expect it. It is also a package nothing in the configuration asked
+  for, and the master prompt's package discipline is explicit that every one
+  needs a justification.
+- **Ask something else.** `date +%Z` answers the timezone from the C library,
+  which is what every program on the machine actually reads — arguably a
+  *better* level-three check than asking a daemon what it was told. The
+  keyboard has no equivalent without a graphical stack; the honest live check
+  there may be reading what the console was configured with.
+- **Leave them.** They then report as failed on every machine for ever, which
+  is the one answer that is certainly wrong: a permanently red claim is a
+  claim people learn to ignore.
+
+**Recommendation:** the second for the timezone, and for the keyboard a claim
+about what the console actually loaded rather than about what `localectl` says.
+Changing what a claim asks is a decision about the meaning of a level-three
+check, which is why it is here rather than done.

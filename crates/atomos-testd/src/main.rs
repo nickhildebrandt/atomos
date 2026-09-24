@@ -2,15 +2,72 @@
 
 //! The assertion daemon running inside the guest.
 //!
-//! Injected only into test images. A production image contains neither this binary
-//! nor the serial plumbing that talks to it.
+//! It reads the claims the build derived from the configuration, asks the
+//! machine about each of them, and says what it found. It is in **test images
+//! only**: a shipped image contains neither this binary nor anything that
+//! talks to it ([§5](../../CONTRIBUTING.md)).
+//!
+//! That is also why it runs without the hardening baseline every other unit
+//! gets. A checker confined to what the hardening allows it to see would be
+//! answering a different question from the one it was asked — and it is in no
+//! image an operator ever boots.
+//!
+//! The format it reads and the report it writes are one document,
+//! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
+//! of both is in a crate this one may not depend on (§5).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-fn main() {
-    // Phase 2 creates the crates; the pipeline enforces their shape from here
-    // on. Behaviour arrives in its own phase.
-    eprintln!("atomos-testd: not implemented yet");
-    std::process::exit(1);
+mod answer;
+mod claim;
+
+use std::process::ExitCode;
+
+/// Where the build puts the claims.
+const CLAIMS: &str = "/usr/lib/atomos/expectations";
+
+fn main() -> ExitCode {
+    let path = std::env::args().nth(1).unwrap_or_else(|| CLAIMS.to_owned());
+
+    let Ok(contents) = std::fs::read_to_string(&path) else {
+        // Not a failed claim: a machine with no claims on it is a machine
+        // nobody asked anything about, and saying that clearly is the answer.
+        println!("TESTD nothing {path} could not be read");
+        return ExitCode::FAILURE;
+    };
+
+    let (claims, unreadable) = claim::read(&contents);
+    let (mut answered, mut failed, mut elsewhere) = (0usize, 0usize, 0usize);
+
+    for bad in &unreadable {
+        failed += 1;
+        println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
+    }
+
+    for claim in &claims {
+        let answer = answer::about(claim);
+        match answer {
+            answer::Answer::Ok => answered += 1,
+            answer::Answer::Failed(_) => failed += 1,
+            answer::Answer::Elsewhere(_) => elsewhere += 1,
+        }
+        // The origin travels with the answer: a claim that failed is a line
+        // somebody wrote, and the first question is always which one (§6).
+        let detail = answer.detail();
+        let separator = if detail.is_empty() { "" } else { "\t" };
+        println!(
+            "TESTD {} {} [{}]{separator}{detail}",
+            answer.word(),
+            claim.id,
+            claim.origin
+        );
+    }
+
+    println!("TESTD summary {answered} answered, {failed} failed, {elsewhere} elsewhere");
+    if failed == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }

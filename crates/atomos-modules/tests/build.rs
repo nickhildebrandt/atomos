@@ -116,7 +116,7 @@ fn a_system_file_says_where_it_came_from() {
     let mut workspace = Workspace::new();
     build(&mut workspace, "schema: 2\nname: gw\n");
 
-    let written = workspace.read("etc/hostname");
+    let written = workspace.read("etc/hosts");
     assert!(written.starts_with("# Written by atomos:"), "{written}");
     assert!(written.contains("system.hostname"), "{written}");
     assert!(
@@ -126,11 +126,23 @@ fn a_system_file_says_where_it_came_from() {
 }
 
 #[test]
+fn a_file_that_is_a_value_is_the_value_and_nothing_else() {
+    // /etc/hostname is the machine's name. systemd happens to skip a comment
+    // in it; `hostname`, a shell script and anything else that simply reads
+    // the file do not -- and a machine whose name began with a hash mark was
+    // found by a daemon asking the machine what it is called.
+    let mut workspace = Workspace::new();
+    build(&mut workspace, "schema: 2\nname: gw\n");
+    assert_eq!(workspace.read("etc/hostname"), "gw\n");
+}
+
+#[test]
 fn a_system_file_has_the_one_mode_a_system_file_has() {
     // Not a default. Group-writable would mean somebody else can change it.
     let mut workspace = Workspace::new();
     build(&mut workspace, "schema: 2\nname: gw\n");
     assert_eq!(workspace.mode("etc/hostname"), 0o644);
+    assert_eq!(workspace.mode("etc/hosts"), 0o644, "however it was written");
 }
 
 #[test]

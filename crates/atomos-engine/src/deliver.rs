@@ -85,24 +85,28 @@ const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1
 /// Which of the two images this is (Q-021).
 ///
 /// **One build, one cache, two fittings.** The test image is the shipped image
-/// with one thing added, and the difference is this enumeration rather than a
-/// second path through the build — so what a harness proves is what an
-/// operator gets.
+/// with two things added — a serial console, and the daemon that answers the
+/// claims the configuration produced — and the difference is this enumeration
+/// rather than a second path through the build, so what a harness proves is
+/// what an operator gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Fitting {
+pub enum Fitting<'a> {
     /// What ships.
     #[default]
     Shipped,
-    /// What a test harness boots: the same image, talking on a serial line.
-    Test,
+    /// What a test harness boots.
+    Test {
+        /// The assertion daemon, which is in no shipped image (§5).
+        testd: &'a [u8],
+    },
 }
 
-impl Fitting {
+impl Fitting<'_> {
     /// The command line this fitting boots with.
     fn cmdline(self) -> String {
         match self {
             Self::Shipped => CMDLINE.to_owned(),
-            Self::Test => format!("{CMDLINE}{TEST_FITTING}"),
+            Self::Test { .. } => format!("{CMDLINE}{TEST_FITTING}"),
         }
     }
 }
@@ -203,7 +207,7 @@ pub fn uki(
     rootfs: &Rootfs,
     squashfs: Vec<u8>,
     init: &[u8],
-    fitting: Fitting,
+    fitting: Fitting<'_>,
 ) -> Result<Vec<u8>, Error> {
     let cmdline = fitting.cmdline();
     let parts = gather(rootfs)?;

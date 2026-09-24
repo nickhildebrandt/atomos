@@ -16,8 +16,10 @@
 use std::io::{Cursor, Write};
 
 use atomos_config::Config;
+use atomos_config::expectations;
 use atomos_image::squashfs::{self, Zstd};
-use atomos_modulekit::{Registry, Sandbox, Sources};
+use atomos_modulekit::rootfs;
+use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
 
 use crate::store::Cache;
 use crate::{bootstrap, deliver, plan, run};
@@ -38,7 +40,7 @@ pub struct Assembled {
     /// What the build did and did not have to do.
     pub report: run::Report,
     /// The system itself.
-    pub rootfs: atomos_modulekit::Rootfs,
+    pub rootfs: Rootfs,
 }
 
 /// What a build did.
@@ -88,6 +90,10 @@ pub enum Error {
     /// The packed tree could not be made bootable.
     #[error("making it bootable: {0}")]
     Deliver(#[from] deliver::Error),
+
+    /// A test image could not be fitted out.
+    #[error("fitting the image out for a test: {0}")]
+    Fitting(Box<rootfs::PathError>),
 }
 
 /// What a build needs that no configuration can say.
@@ -101,7 +107,7 @@ pub struct Delivery<'a> {
     /// The program that becomes PID 1 inside the image.
     pub init: &'a [u8],
     /// Which of the two images this run produces (Q-021).
-    pub fitting: deliver::Fitting,
+    pub fitting: deliver::Fitting<'a>,
 }
 
 /// Build an image from a configuration, and write it out.
@@ -119,6 +125,11 @@ pub fn build<W: Write>(
     out: &mut W,
 ) -> Result<Built, Error> {
     let assembled = assemble(config, registry, sources, sandbox, cache)?;
+
+    let mut assembled = assembled;
+    if let deliver::Fitting::Test { testd } = delivery.fitting {
+        fit_for_a_test(config, &mut assembled.rootfs, testd)?;
+    }
 
     // Through memory rather than to a file: the packed image is not the
     // output, it is what goes inside the output, and the kernel that boots it
@@ -141,6 +152,70 @@ pub fn build<W: Write>(
         bytes: bootable.len() as u64,
     })
 }
+
+/// Put the assertion daemon and the claims it answers into a test image.
+///
+/// Not a module, and deliberately: this is not part of the system the
+/// configuration describes. §5 says a shipped image contains neither this
+/// binary nor anything that talks to it, so it belongs to the fitting rather
+/// than to the build — and it goes in before the tree is packed, because a
+/// running machine can only read what the image it booted carries.
+///
+/// The unit is written here rather than through the unit module for the same
+/// reason, and because the hardening baseline is the wrong thing for it: a
+/// checker confined to what the hardening lets it see would be answering a
+/// different question from the one it was asked.
+fn fit_for_a_test(config: &Config, rootfs: &mut Rootfs, testd: &[u8]) -> Result<(), Error> {
+    let tree = |error: rootfs::PathError| Error::Fitting(Box::new(error));
+
+    rootfs.write(DAEMON, testd, 0o755).map_err(tree)?;
+    rootfs
+        .write(
+            CLAIMS,
+            expectations::wire::write(&expectations::derive(config)).as_bytes(),
+            0o644,
+        )
+        .map_err(tree)?;
+
+    rootfs
+        .write(
+            "/etc/systemd/system/atomos-testd.service",
+            format!(
+                "[Unit]\n\
+                 Description=Answer the claims this image was built from\n\
+                 Documentation=file:///usr/share/doc/atomos/testd.md\n\
+                 After=multi-user.target\n\
+                 \n\
+                 [Service]\n\
+                 Type=oneshot\n\
+                 RemainAfterExit=yes\n\
+                 # On the console as well as in the journal: the harness reads a\n\
+                 # serial line and cannot log in to ask.\n\
+                 StandardOutput=journal+console\n\
+                 StandardError=journal+console\n\
+                 ExecStart={DAEMON} {CLAIMS}\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy=multi-user.target\n"
+            )
+            .as_bytes(),
+            0o644,
+        )
+        .map_err(tree)?;
+    rootfs
+        .link(
+            "/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
+            "/etc/systemd/system/atomos-testd.service",
+        )
+        .map_err(tree)?;
+    Ok(())
+}
+
+/// Where the assertion daemon goes in a test image.
+const DAEMON: &str = "/usr/lib/atomos/atomos-testd";
+
+/// And the claims it answers.
+const CLAIMS: &str = "/usr/lib/atomos/expectations";
 
 /// Fetch the base image, derive the plan, and run the steps.
 ///

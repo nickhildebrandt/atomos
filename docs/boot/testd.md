@@ -1,0 +1,113 @@
+# atomos-testd
+
+The assertion daemon. It runs **inside** a test image, reads the claims the
+build derived from the configuration, answers the ones a machine can answer
+about itself, and says plainly which ones it cannot.
+
+It is in test images only. A shipped image contains neither this binary nor
+anything that talks to it ([§5](../../CONTRIBUTING.md)), which is also why it
+is the one program here that runs without the hardening baseline: a checker
+confined to what the hardening allows it to see would be answering a different
+question from the one it was asked.
+
+## Why it exists
+
+Every declaration in a configuration becomes a derived expectation — 86 of them
+for `examples/office-gateway.atomos.yaml`. Until something evaluates them on a
+running machine they are a list, and [§7](../../CONTRIBUTING.md) is explicit
+that reading back the file a module just wrote proves nothing: *"assert that the
+system reflects the intent — run the live `hostname`, ask the service."* This is
+the thing that asks.
+
+## What it can answer, and what it cannot
+
+| It answers | Because |
+| --- | --- |
+| A file's contents, mode, owner, group | It is on the machine, looking at the machine |
+| Where a symbolic link points | The same |
+| What a command prints, and what it does not print | It can run it, on the machine, as it is now |
+| That no private key material is under a directory | It can walk it |
+
+| It cannot answer | Who can |
+| --- | --- |
+| Whether a port answers **from another network** | The harness, from the simulated network — asking the host whether it is listening is not the same question |
+| Whether traffic crosses between two networks | The same |
+| Whether a file matches the source it was copied from | Something that has the build tree, which a running machine does not |
+| Whether the build produced an artefact | Something that has the build's output |
+
+A claim it cannot answer is reported as **elsewhere**, never as passed. That is
+the whole discipline: a checker that quietly treats what it cannot see as
+correct is worse than no checker, because it produces a green line.
+
+## The file it reads
+
+`/usr/lib/atomos/expectations`, written by the build. One claim per line, fields
+separated by a tab:
+
+```
+<id>	<level>	<origin>	<kind>	<field>…
+```
+
+- **id** — `<area>:<facet>`, the same string the build prints.
+- **level** — `1`, `2`, `3` or `4`.
+- **origin** — `<field path>:<line>`, or `<field path>:-` for a claim that came
+  from a default rather than from something somebody wrote.
+- **kind** and its fields — the table below.
+
+Every field is escaped: a backslash becomes `\\`, a tab `\t`, a newline `\n`.
+Nothing else is escaped and nothing is quoted, so a parser needs no state beyond
+"the last character was a backslash".
+
+| Kind | Fields |
+| --- | --- |
+| `file-equals` | path, contents |
+| `file-contains` | path, needle |
+| `symlink-ends-with` | path, suffix |
+| `file-mode` | path, bits in octal |
+| `file-owner` | path, user name |
+| `file-group` | path, group name |
+| `no-private-keys` | directory |
+| `command-contains` | needle, then the argument vector |
+| `command-excludes` | needle, then the argument vector |
+| `port-open` | network, port |
+| `port-closed` | network, port |
+| `routes` | from, to |
+| `no-route` | from, to |
+| `file-matches-source` | path, source |
+| `mode-matches-source` | path, source |
+| `tree-matches-source` | path, source, `dotfiles` or `no-dotfiles` |
+| `artefact` | kind |
+
+An unknown kind is **not** ignored: it is reported as a claim this daemon does
+not understand, which is what a version mismatch between the two halves looks
+like and is worth seeing.
+
+### Two implementations, one specification
+
+The build writes this format and `atomos-testd` reads it, and **neither depends
+on the other**: §5 says the programs that run on the target depend on nothing
+from the build side, so they cannot share a type. Both are therefore tested
+against the literal lines in this document rather than against each other — a
+round trip between two halves of one program proves only that it agrees with
+itself.
+
+## What it says
+
+One line per claim on standard output, and a summary:
+
+```
+TESTD ok       system:hostname/live
+TESTD failed   dns:reaches/9.9.9.9	nothing in the output matched "198.41.0.4"
+TESTD elsewhere ssh:reachable/private	a port is answered from a network, not from here
+TESTD summary 41 answered, 1 failed, 45 elsewhere
+```
+
+The exit status is zero when nothing failed. A claim reported as `elsewhere` is
+not a failure here and is not a pass anywhere: the harness that *can* answer it
+is the one that has to.
+
+## Related
+
+- [atomos-init](atomos-init.md) — what starts the machine this runs on
+- [The schema](../schema/README.md) — where the claims come from
+- [§7](../../CONTRIBUTING.md) — the level hierarchy, and why level one is never proof

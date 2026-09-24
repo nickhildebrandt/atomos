@@ -752,6 +752,13 @@ check_no_external_commands() {
     # with it -- one path, so widening it is a visible diff here.
     local harness_path="crates/atomos-testkit/src/qemu.rs"
 
+    # The assertion daemon, for the same reason and a narrower one. §3 is about
+    # what an operator's build reaches for; this runs on the target, in a test
+    # image only (§5), and *running programs to see what the machine says* is
+    # the whole of its job -- §7 asks for the live `hostname` rather than the
+    # file. One path again.
+    local daemon_path="crates/atomos-testd/src/answer.rs"
+
     local build_paths=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
@@ -763,6 +770,7 @@ check_no_external_commands() {
         is_unsafe_allowlisted "$relpath" && applies="$handover_pattern"
         [ "$relpath" = "$sandbox_path" ] && continue
         [ "$relpath" = "$harness_path" ] && continue
+        [ "$relpath" = "$daemon_path" ] && continue
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
             # Inside a #[cfg(test)] module the same exemption applies; the

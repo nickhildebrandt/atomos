@@ -114,9 +114,16 @@ occasion. There is a second acceptance test that boots an image this tool
 built from `examples/office-gateway.atomos.yaml` — packages, firewall,
 accounts, SSH and all — and asks the only question an operator has: does the
 file start a computer. It reaches a login prompt in under three seconds of
-guest time, and the one thing that does not come up is named in the test
-rather than tolerated ([Q-038](../QUESTIONS.md): nothing gives an interface
-its name yet, so `dnsmasq` has no `private` to serve).
+guest time, and then [`atomos-testd`](testd.md) answers the claims the
+configuration produced, on the machine, one by one.
+
+What is not true yet is a list in that test with a reason beside each line,
+rather than a number that is allowed to be non-zero: interfaces have no names
+([Q-038](../QUESTIONS.md)), there is no storage module, and two claims are
+asked through a D-Bus that this image does not install
+([Q-043](../QUESTIONS.md)). A failure outside the list fails the test, and so
+does a line in it that stops matching — which is what a gap being closed looks
+like.
 
 ## Related
 

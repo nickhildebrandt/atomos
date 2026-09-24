@@ -62,10 +62,32 @@ pub fn install(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
         file.because
     );
     contents.push_str(&file.contents);
+    put(rootfs, file, contents)
+}
+
+/// Write a file whose whole content **is** one value.
+///
+/// `/etc/hostname` is the machine's name and nothing else. The header this
+/// module puts on a configuration file would be two lines of comment inside a
+/// value — and while systemd happens to skip them, `hostname`, a shell script
+/// and anything else that simply reads the file do not. A file that is a value
+/// gets no header, and everything else about it is the same.
+///
+/// The reason is still an argument, because it still reaches the build log and
+/// the message when the write is refused.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the path.
+pub fn install_value(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
+    put(rootfs, file, file.contents.clone())
+}
+
+/// The half the two share: one mode, one owner, one newline at the end.
+fn put(rootfs: &mut Rootfs, file: &SystemFile, mut contents: String) -> Result<(), Error> {
     if !contents.ends_with('\n') {
         contents.push('\n');
     }
-
     rootfs
         .write(&file.path, contents.as_bytes(), MODE)
         .map_err(|source| Error::tree(ID, format!("writing {}", file.path), source))

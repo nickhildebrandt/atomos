@@ -208,3 +208,46 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         );
     }
 }
+
+// --- what the machine answers to ---------------------------------------
+
+#[test]
+fn a_machine_can_resolve_its_own_name() {
+    // `hostname` reads a file and `hostname -f` resolves, so a machine with
+    // only /etc/hostname is one whose own fully qualified name does not exist
+    // as far as anything on it can tell. Found by asking a booted machine.
+    let image =
+        build("schema: 2\nname: gw\ndomain: office.example.com\nsystem:\n  hostname: gw01\n");
+    let hosts = text(&image, "/etc/hosts");
+
+    assert!(hosts.contains("127.0.0.1\tlocalhost\n"), "{hosts}");
+    assert!(
+        hosts.contains("127.0.1.1\tgw01.office.example.com gw01\n"),
+        "the fully qualified name first, which is what `hostname -f` answers with:\n{hosts}"
+    );
+}
+
+#[test]
+fn a_machine_with_no_domain_answers_to_its_name_alone() {
+    let hosts = text(&build("schema: 2\nname: gw\n"), "/etc/hosts");
+    assert!(
+        hosts.contains("127.0.1.1\tgw\n"),
+        "the name alone, and no domain invented for it:\n{hosts}"
+    );
+}
+
+#[test]
+fn nothing_here_says_where_this_machine_is_on_a_network() {
+    // A machine's own address on a network it is on belongs to that network's
+    // configuration; one written here would be a second place that says it.
+    let hosts = text(
+        &build(
+            "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+             address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        ),
+        "/etc/hosts",
+    );
+    assert!(!hosts.contains("192.168"), "{hosts}");
+    // And IPv6 has no line at all, because IPv6 is off.
+    assert!(!hosts.contains("::1"), "{hosts}");
+}

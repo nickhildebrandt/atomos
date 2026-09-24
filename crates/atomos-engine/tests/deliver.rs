@@ -108,7 +108,13 @@ fn an_image_with_everything_in_it_becomes_one_file() {
 fn the_test_fitting_is_the_shipped_image_with_a_serial_line() {
     let image = bootable(CAPABLE);
     let shipped = deliver::uki(&image, b"x".to_vec(), b"i", Fitting::Shipped).expect("an image");
-    let tested = deliver::uki(&image, b"x".to_vec(), b"i", Fitting::Test).expect("an image");
+    let tested = deliver::uki(
+        &image,
+        b"x".to_vec(),
+        b"i",
+        Fitting::Test { testd: b"a daemon" },
+    )
+    .expect("an image");
 
     let (shipped, tested) = (
         String::from_utf8_lossy(&shipped).into_owned(),

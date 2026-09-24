@@ -77,10 +77,15 @@ enum Command {
         #[arg(long)]
         fresh: bool,
 
-        /// The same image with a serial console, for a harness that has to
-        /// read what it says.
+        /// The same image with a serial console and the assertion daemon in
+        /// it, for a harness that has to read what it says.
         #[arg(long = "test")]
         for_a_test: bool,
+
+        /// The daemon that answers this image's own claims, for `--test`.
+        /// Defaults to `atomos-testd` beside this program.
+        #[arg(long)]
+        testd: Option<PathBuf>,
     },
 }
 
@@ -112,13 +117,18 @@ fn run(cli: &Cli) -> Result<()> {
             cache,
             fresh,
             for_a_test,
+            testd,
         } => build(
             config,
             output.as_ref(),
             init.as_ref(),
             cache.as_ref(),
             *fresh,
-            *for_a_test,
+            if *for_a_test {
+                Wanted::ATest(testd.as_ref())
+            } else {
+                Wanted::WhatShips
+            },
         ),
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
@@ -244,10 +254,14 @@ fn build(
     init: Option<&PathBuf>,
     cache: Option<&PathBuf>,
     fresh: bool,
-    for_a_test: bool,
+    wanted: Wanted<'_>,
 ) -> Result<()> {
     let (display, config) = checked(path)?;
     let init = init_binary(init)?;
+    let testd = match wanted {
+        Wanted::ATest(named) => Some(shipped_program(named, TESTD)?),
+        Wanted::WhatShips => None,
+    };
 
     let default = PathBuf::from(format!("{}.efi", config.name.value));
     let target = output.unwrap_or(&default);
@@ -279,10 +293,9 @@ fn build(
         &store,
         atomos_engine::build::Delivery {
             init: &init,
-            fitting: if for_a_test {
-                atomos_engine::deliver::Fitting::Test
-            } else {
-                atomos_engine::deliver::Fitting::Shipped
+            fitting: match &testd {
+                Some(testd) => atomos_engine::deliver::Fitting::Test { testd },
+                None => atomos_engine::deliver::Fitting::Shipped,
             },
         },
         &mut file,
@@ -320,37 +333,56 @@ fn build(
     Ok(())
 }
 
+/// Which of the two images this run produces (Q-021).
+#[derive(Debug, Clone, Copy)]
+enum Wanted<'a> {
+    /// What an operator gets.
+    WhatShips,
+    /// The same, with a serial console and the assertion daemon in it — which
+    /// is where to find that daemon, when it is not beside this program.
+    ATest(Option<&'a PathBuf>),
+}
+
 /// What becomes PID 1 inside the image.
-///
-/// `atomos-init` is this project's own program, so it cannot come out of the
-/// image the way the kernel and the stub do. It is looked for **beside this
-/// program**, which is where a release puts it, and `--init` says otherwise.
-///
-/// It is checked before it is used, because the failure it would otherwise
-/// cause happens on somebody else's machine, at boot, with no shell: a
-/// dynamically linked init cannot start at all — there is no loader and no
-/// library in an initramfs — and the kernel says only that it could not run
-/// `/init`.
 fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>> {
+    shipped_program(named, INIT)
+}
+
+/// One of the programs this tool ships for the target, by name.
+///
+/// They are this project's own, so they cannot come out of the image the way
+/// the kernel and the stub do. They are looked for **beside this program**,
+/// which is where a release puts them, and a flag says otherwise.
+///
+/// Each is checked before it is used, because the failure it would otherwise
+/// cause happens on somebody else's machine, at boot, with no shell: there is
+/// no loader and no library where these run, so a dynamically linked one
+/// cannot start at all and the kernel says only that it could not run it.
+fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<Vec<u8>> {
     let path = match named {
         Some(named) => named.clone(),
         None => std::env::current_exe()
-            .context("finding this program, to look for atomos-init beside it")?
+            .with_context(|| format!("finding this program, to look for {program} beside it"))?
             .parent()
-            .map(|beside| beside.join(INIT))
+            .map(|beside| beside.join(program))
             .ok_or_else(|| anyhow::anyhow!("this program is not in a directory"))?,
     };
 
     let binary = std::fs::read(&path).with_context(|| {
         format!(
-            "cannot read the init at {}: a release puts it beside this program; a working copy              builds it with `cargo build -p atomos-init --release --target {MUSL}`, or --init              says where it is",
-            path.display()
+            "cannot read {program} at {}: a release puts it beside this program; a working copy \
+             builds it with `cargo build -p {program} --release --target {MUSL}`, or --{} says \
+             where it is",
+            path.display(),
+            program.trim_start_matches("atomos-")
         )
     })?;
 
     if let Some(why) = not_an_init(&binary) {
         anyhow::bail!(
-            "{} is not usable as an init: {why}. An initramfs has no loader and no library in              it, so this has to be a static binary -- build it with `cargo build -p atomos-init              --release --target {MUSL}`",
+            "{} is not usable: {why}. It runs where there is no loader and no library, so it \
+             has to be a static binary -- build it with `cargo build -p {program} --release \
+             --target {MUSL}`",
             path.display()
         );
     }
@@ -359,6 +391,9 @@ fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>> {
 
 /// What a release calls the program that becomes PID 1.
 const INIT: &str = "atomos-init";
+
+/// And the one that answers a test image's claims.
+const TESTD: &str = "atomos-testd";
 
 /// The target `atomos-init` ships for: static, and against musl (§5).
 const MUSL: &str = "x86_64-unknown-linux-musl";
