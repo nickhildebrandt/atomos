@@ -37,7 +37,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-021 | Two images from one build and one source: the shipped one and a test image identical but for the test fitting. The drift is accepted and kept minimal |
 | Q-022 | The test stages follow the level hierarchy — `mechanism` for L1–L2, `effect` for L3–L4 — not cargo's target kinds. §10 |
 | Q-023 | ACLs are never used. The packer keeps refusing and never drops anything quietly; the journal case is solved on the target system so that no ACL arises in the first place |
-| Q-024 | 128 KiB, from the principle: compressed once, decompressed countless times, so reading wins. Both sizes still to be measured on a real v2 root |
+| Q-024 | 128 KiB, from the principle: compressed once, decompressed countless times, so reading wins. [Measured](measurements/0005-block-size.md): it costs 5.7 % of the image and buys half the decompression per random read |
 | Q-025 | Measure against `mksquashfs`, baseline 7.0 s and 1.07 GiB, with the writer deliberately built to exploit caching and layer structure. If it loses and nothing is left to win, a conscious §3 exception for build time only |
 | Q-026 | `atomos-testkit` owns every acceptance test and may depend on what it boots. §5 |
 | Q-027 | All three confirmed: `execv` as a handover, a multi-line `SAFETY` block, `unsafe_code` at each crate root |
@@ -55,9 +55,12 @@ the number meaningful, because code comments and documents refer to them.
 > is 262 MiB against 240.6, which is the figure
 > [Q-029](#q-029--a-base-image-is-read-into-memory-whole) asked for.
 >
-> What is left of this entry is the block size, below, and the two advantages
-> the writer was told to build and has not: reusing packed output for unchanged
-> layers, and going registry to image without touching the disk.
+> The block size is measured too, in
+> [measurement 0005](measurements/0005-block-size.md). What is left of this
+> entry is one of the two advantages the writer was told to build: reusing
+> packed output for unchanged layers. The other — registry to image without
+> touching the disk — is how a build works now
+> ([decision 0010](decisions/0010-the-tree-is-data.md)).
 
 | Field | Content |
 | --- | --- |
@@ -69,10 +72,11 @@ Two measurements are decided and cannot be run yet, because both need a **real
 Debian root filesystem built by v2's own pipeline**, and v2 has no engine, no
 OCI pull and no modules.
 
-1. **Block size.** 128 KiB ships, from the principle that an image is
-   compressed once and decompressed countless times. Both 128 and 256 KiB are
-   still to be measured on the same tree, for image size and for the cost of a
-   cold read.
+1. ~~**Block size.**~~ Done in [measurement 0005](measurements/0005-block-size.md):
+   256 KiB is 5.7 % smaller and no faster to read sequentially, and 128 KiB
+   halves the decompression a random read costs. 128 KiB stays. What that
+   measurement could not do is read from a *mounted* image, which is the case
+   the choice is actually about; the boot test is where that belongs.
 2. ~~**Peak memory, ours and theirs.**~~ Done in measurement 0004: 262 MiB
    ours against 240.6 MiB `mksquashfs`, for a 75 MiB tree. That is what turns
    the design's limit in
