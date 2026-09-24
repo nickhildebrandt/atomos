@@ -162,3 +162,68 @@ about what an operator's *build* reaches for, and a build reaches for none of
 this — it is a question about your machine and about one more line in the
 oracle list. Until then this is written down rather than built, because a
 check that cannot be run here is a check written blind.
+
+---
+
+## Q-038 — Nothing in the image gives an interface an address
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | `networks`; D-31 (NetworkManager); the installer's half of [Q-034](#q-034--) |
+| **Status** | open — three separate holes, two of which need an answer before anything can be written |
+
+The serving half of a network is built: DHCP, DNS, the clock, the firewall
+between networks, and forwarding. **The addressing half is not, and nothing in
+the image supplies it.** A machine built today serves `private` on an interface
+that has no address and does not exist. `dnsmasq` writes `interface=private`,
+nftables writes `iifname "private"`, and nothing ever creates that name or puts
+`192.168.10.1/24` on it.
+
+The backend is decided — D-31, NetworkManager, not networkd — and the derived
+expectations already ask `nmcli connection show` about it. So the shape is a
+keyfile per network, `/etc/NetworkManager/system-connections/<name>.nmconnection`,
+0600, named after the logical network.
+
+**What is device-independent and can be written now.** An ethernet network with
+a static address or DHCP: `[connection] id=private interface-name=private`,
+`[ipv4] method=manual address1=192.168.10.1/24`, `[ipv6] method=disabled`. The
+`interface-name` is not a binding — it is the logical name, and the *binding*
+is the one line that makes some socket answer to that name, which is a systemd
+`.link` file matching a MAC. That file is the installer's (Q-034), and this is
+the neatest possible split: everything in the image is complete, and the
+installer writes one file that never mentions an address.
+
+**Hole 1 — the parent of a VLAN.** `vlan: 10` on `private` means a VLAN device
+on top of a physical one. The keyfile needs `[vlan] parent=<something>`, and
+the schema does not say what: it deliberately describes networks and not
+sockets. The schema's own argument is that *several* VLANs share one physical
+interface, so "the parent is this network's own link" cannot be right either.
+Either a convention is needed (one trunk per machine, under a fixed name that
+the installer binds, e.g. `trunk`), or the schema grows a way to say which
+physical link a VLAN sits on — which is a socket in a file that is about
+networks. **Recommendation: the convention.** One name, written down once, and
+the installer binds exactly one socket to it; a machine with two trunks is not
+a configuration this schema can express today and saying so is better than half
+an answer.
+
+**Hole 2 — PPPoE credentials.** `address: pppoe` is in the flagship example and
+a PPPoE session needs a username and a password. The password is a secret, so
+it is a `vault:` reference and never a literal — but there is no field for
+either. A profile written without them is a profile NetworkManager will not
+bring up. **Recommendation:** `pppoe: { username: …, password: vault:isp }`
+beside `address: pppoe`, refused by the check step when `address` is `pppoe`
+and the block is absent.
+
+**Hole 3 — the WLAN passphrase.** `wlan.passphrase` is already a vault
+reference, and the keyfile would have to carry the passphrase itself. It cannot
+be written at build time: the point of the vault is that the image does not
+hold the plaintext. So a wireless profile is written without the secret plus
+something at boot that asks the vault for it and hands it to NetworkManager —
+which is the first time a module needs the vault at runtime, and worth doing
+deliberately rather than as a side effect of this.
+
+**What is blocked by what:** hole 1 blocks the flagship example (`vlan: 10`),
+hole 2 blocks it as well (`address: pppoe`). So the simple ethernet case could
+be built today and would not be exercised by the example that matters. Given
+that, this is written down whole rather than built by thirds.
