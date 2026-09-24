@@ -323,3 +323,53 @@ now that the first is not copying root filesystems around.
 are kept under their digests, in a second store beside the first, and a build
 asks the cache before the registry. What is still asked every time is which
 digest a *tag* names, because that can move.
+
+---
+
+## Q-034 — A logical network has no device until somebody says which one
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | §11b; the network, firewall and storage modules; the installer |
+| **Status** | **open, and it blocks the network block** — which the master prompt calls the largest functional block of the project |
+
+**What it is:** the configuration names networks logically — `private`,
+`external` — and never `eth0`, which is right: the file describes networks and
+the machine in front of you decides which socket each one is. The master prompt
+says the assignment "happens in the installer and lands in the settings YAML".
+
+That settings YAML does not exist yet, and until it does, a build cannot write
+a finished NetworkManager profile. A profile has to say which device it is for
+— by name or by MAC — and an image that guessed would configure the wrong
+socket on every machine but one. The same gap reaches further than it first
+looks:
+
+| What is blocked | Why |
+| --- | --- |
+| The network module | A connection profile with no device is a profile NetworkManager applies to whatever it finds first |
+| The firewall module's rules | Rules bind to interfaces; the master prompt says they bind to stable connection names, which is the same unanswered question |
+| The storage module | The same shape one layer down: a pool says what it needs and the installer decides which disks those are |
+
+**What the options look like, so the next person does not re-derive them:**
+
+| | What it means |
+| --- | --- |
+| **A. The image carries complete profiles, the installer writes them** | The build writes nothing about networks; the installer does, from the settings YAML. Simple, and it moves the whole network block out of the build and into a component that does not exist |
+| **B. The image carries profiles with a hole, first boot fills it** | The build writes everything except the device binding; something at first boot reads the settings and binds. The build keeps the knowledge and the runtime keeps the one fact only it can know |
+| **C. The configuration may name a device after all** | A field for `eth0`. Cheap, and exactly the thing §11b exists to refuse |
+
+**What I would propose:** B, with the settings YAML read by a first-boot unit
+that writes only the binding — so a profile in the image is readable, testable
+and complete except for the one line that cannot be known at build time. It
+also gives the test image something to bind against, which A does not.
+
+**Why this is being asked rather than decided:** it settles what the installer
+is, and the installer is a component with its own phase. Deciding it here would
+be deciding the shape of something else from inside a module.
+
+**What can be built without the answer**, and is therefore what happens next:
+the parts of the network block that name no device — the DNS and DHCP
+configuration for a network we serve, the hardening that turns IPv6 off, and
+the firewall's baseline, which is the same on every machine and is what §11d
+means by the firewall always being on.
