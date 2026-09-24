@@ -107,6 +107,17 @@ has to. The first version of this read the command line before mounting
 silently. That is the defect this page is mostly about, and it took booting to
 find.
 
+## And the whole chain, once
+
+The tests above boot `atomos-init` with a root filesystem built for the
+occasion. There is a second acceptance test that boots an image this tool
+built from `examples/office-gateway.atomos.yaml` — packages, firewall,
+accounts, SSH and all — and asks the only question an operator has: does the
+file start a computer. It reaches a login prompt in under three seconds of
+guest time, and the one thing that does not come up is named in the test
+rather than tolerated ([Q-038](../QUESTIONS.md): nothing gives an interface
+its name yet, so `dnsmasq` has no `private` to serve).
+
 ## Related
 
 - [The initramfs](../output/initramfs.md) — what carries this

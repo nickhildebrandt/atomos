@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! One machine, booted, and everything it said on its serial line.
+//!
+//! The acceptance tests are the only place this project finds out whether an
+//! image is a system rather than a plausible pile of bytes, so the thing that
+//! boots them lives here rather than in one test file that another would have
+//! to copy ([§11c](../../../CONTRIBUTING.md)).
+//!
+//! **Nothing here asserts.** What a boot proves is the caller's business; what
+//! this does is start a machine, wait for it to say something, and stop it
+//! again — including when the caller panics halfway, because a guest left
+//! running holds a gigabyte of somebody's memory until they notice.
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::time::{Duration, Instant};
+
+/// The firmware a machine starts in.
+#[derive(Debug, Clone)]
+pub struct Firmware {
+    /// The firmware itself, read-only.
+    pub code: PathBuf,
+    /// Its variables, which it writes — so each machine gets a copy.
+    pub variables: PathBuf,
+}
+
+impl Firmware {
+    /// Where a Debian machine keeps OVMF.
+    ///
+    /// The `effect` stage checks for these and skips with a name when they are
+    /// missing, so a test that gets here and finds nothing says which stage
+    /// should have stopped it.
+    ///
+    /// # Panics
+    ///
+    /// If either file is absent, naming it and the stage that should have
+    /// caught it.
+    #[must_use]
+    pub fn find() -> Self {
+        let firmware = Self {
+            code: PathBuf::from("/usr/share/OVMF/OVMF_CODE_4M.fd"),
+            variables: PathBuf::from("/usr/share/OVMF/OVMF_VARS_4M.fd"),
+        };
+        for path in [&firmware.code, &firmware.variables] {
+            assert!(
+                path.exists(),
+                "{} is missing; the effect stage checks for it and should have skipped",
+                path.display()
+            );
+        }
+        firmware
+    }
+}
+
+/// How much memory a machine gets when nobody says, in megabytes.
+///
+/// Enough for the kernel to unpack an initramfs with a whole root filesystem
+/// in it and still have somewhere to put the overlay. A test booting something
+/// smaller can say so and get its memory back.
+pub const MEMORY: u32 = 4096;
+
+/// A running machine. Stopping it is [`Drop`]'s business.
+#[derive(Debug)]
+pub struct Machine {
+    guest: Child,
+    serial: PathBuf,
+}
+
+impl Machine {
+    /// Start a machine whose EFI System Partition is a directory.
+    ///
+    /// A directory rather than a filesystem image: QEMU serves one as FAT
+    /// itself, so nothing here needs `mkfs` or a loop device on the host.
+    ///
+    /// # Panics
+    ///
+    /// If the firmware variables cannot be copied, or QEMU is not installed —
+    /// both of which the `effect` stage checks for before it runs anything.
+    #[must_use]
+    pub fn boot(firmware: &Firmware, esp: &Path, workspace: &Path) -> Self {
+        Self::with_memory(firmware, esp, workspace, MEMORY)
+    }
+
+    /// The same, for a machine that needs less than [`MEMORY`].
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::boot`].
+    #[must_use]
+    pub fn with_memory(firmware: &Firmware, esp: &Path, workspace: &Path, megabytes: u32) -> Self {
+        let variables = workspace.join("vars.fd");
+        std::fs::copy(&firmware.variables, &variables)
+            .expect("the firmware variables are readable");
+        let serial = workspace.join("serial.log");
+
+        // To a file rather than to a pipe: what a machine says is read while
+        // it is still running, and a pipe would have to be drained by
+        // somebody.
+        let guest = Command::new("qemu-system-x86_64")
+            .args(["-enable-kvm", "-nographic", "-nodefaults"])
+            .args(["-m", &megabytes.to_string()])
+            .arg("-serial")
+            .arg(format!("file:{}", serial.display()))
+            .arg("-drive")
+            .arg(format!(
+                "if=pflash,format=raw,unit=0,readonly=on,file={}",
+                firmware.code.display()
+            ))
+            .arg("-drive")
+            .arg(format!(
+                "if=pflash,format=raw,unit=1,file={}",
+                variables.display()
+            ))
+            .arg("-drive")
+            .arg(format!(
+                "file=fat:rw:{},format=raw,media=disk",
+                esp.display()
+            ))
+            .spawn()
+            .expect("qemu-system-x86_64 runs; the effect stage checks that it is installed");
+
+        Self { guest, serial }
+    }
+
+    /// Everything the machine has said so far.
+    #[must_use]
+    pub fn said(&self) -> String {
+        std::fs::read_to_string(&self.serial).unwrap_or_default()
+    }
+
+    /// Wait until the machine has stopped itself, and return what it said.
+    ///
+    /// For a guest that powers off when it is done. One that does not — a
+    /// machine sitting at a login prompt, or at a rescue shell — never will,
+    /// and [`Self::until`] is the question to ask about those.
+    ///
+    /// Returns what was said either way, because a machine that did not stop
+    /// is something the caller has to be able to show.
+    #[must_use]
+    pub fn finished(&mut self, patience: Duration) -> String {
+        let deadline = Instant::now() + patience;
+        loop {
+            let stopped = matches!(self.guest.try_wait(), Ok(Some(_)) | Err(_));
+            if stopped || Instant::now() > deadline {
+                return self.said();
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    /// Wait until the machine has said any one of these, and return what it
+    /// said.
+    ///
+    /// For a boot that is meant to fail: which line comes last depends on how
+    /// it failed, so waiting for all of them would be waiting for lines that
+    /// were never going to come.
+    #[must_use]
+    pub fn until_any(&self, markers: &[&str], patience: Duration) -> String {
+        self.waiting(patience, |said| {
+            markers.iter().any(|marker| said.contains(marker))
+        })
+    }
+
+    /// Wait until the machine has said all of these, and return what it said.
+    ///
+    /// **All of them, not the first.** A boot says several things and which
+    /// one comes last depends on how it went; returning on the first is a test
+    /// that reads half a message and asserts something about the half it did
+    /// not read.
+    ///
+    /// Returns what was said either way: a caller that waited for something
+    /// that never came has to be able to show that.
+    #[must_use]
+    pub fn until(&self, markers: &[&str], patience: Duration) -> String {
+        self.waiting(patience, |said| {
+            markers.iter().all(|marker| said.contains(marker))
+        })
+    }
+
+    /// Read the serial line until something is true of it, or the patience
+    /// runs out.
+    fn waiting(&self, patience: Duration, enough: impl Fn(&str) -> bool) -> String {
+        let deadline = Instant::now() + patience;
+        loop {
+            let said = self.said();
+            if enough(&said) || Instant::now() > deadline {
+                return said;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+impl Drop for Machine {
+    fn drop(&mut self) {
+        // Including through a panic in an assertion: a guest left running
+        // holds a gigabyte of somebody's memory until they notice.
+        let _ = self.guest.kill();
+        let _ = self.guest.wait();
+    }
+}
+
+/// What a machine said, without the terminal's own half of it.
+///
+/// A boot is coloured: systemd writes `Welcome to \e[1m<name>\e[0m!`, and a
+/// test asserting on the sentence it *reads* would be asserting on a string
+/// with escape sequences in the middle of it. What is left here is the words —
+/// escape sequences gone, carriage returns gone, so a line is a line.
+///
+/// Two shapes are recognised, because those are the two a Linux console
+/// writes: a control sequence, which ends at the first character between `@`
+/// and `~`, and an operating-system command, which ends at a bell.
+#[must_use]
+pub fn plain(said: &str) -> String {
+    const ESCAPE: char = '\u{1b}';
+    const BELL: char = '\u{7}';
+
+    let mut out = String::with_capacity(said.len());
+    let mut characters = said.chars();
+    while let Some(character) = characters.next() {
+        if character != ESCAPE {
+            if character != '\r' {
+                out.push(character);
+            }
+            continue;
+        }
+        match characters.next() {
+            Some('[') => {
+                for inside in characters.by_ref() {
+                    if ('@'..='~').contains(&inside) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                for inside in characters.by_ref() {
+                    if inside == BELL {
+                        break;
+                    }
+                }
+            }
+            // A two-character sequence, or a stray escape at the end: both are
+            // one character and it has already been taken.
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A directory of this test's own, emptied first.
+///
+/// Under the system's temporary directory rather than beside the repository:
+/// an image is hundreds of megabytes and belongs where the operating system
+/// may clear it.
+///
+/// # Panics
+///
+/// If it cannot be created.
+#[must_use]
+pub fn workspace(name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("atomos-qemu-{name}"));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(path.join("esp/EFI/BOOT")).expect("a writable temporary directory");
+    path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain;
+
+    #[test]
+    fn what_is_left_is_the_words() {
+        assert_eq!(
+            plain("\u{1b}[0;1;39mWelcome to \u{1b}[0m\u{1b}[1mgw\u{1b}[0m!\r\n"),
+            "Welcome to gw!\n"
+        );
+    }
+
+    #[test]
+    fn a_sequence_that_is_not_a_colour_goes_too() {
+        // What a console writes when it asks the terminal where the cursor is,
+        // and what it writes to name a window.
+        assert_eq!(plain("a\u{1b}[6nb"), "ab");
+        assert_eq!(plain("a\u{1b}]0;title\u{7}b"), "ab");
+        assert_eq!(plain("a\u{1b}=b"), "ab", "a two-character sequence");
+    }
+
+    #[test]
+    fn an_escape_at_the_very_end_is_not_a_panic() {
+        // The log is read while the machine is still writing it, so the last
+        // line is whatever arrived.
+        assert_eq!(plain("done\u{1b}"), "done");
+        assert_eq!(plain("done\u{1b}["), "done");
+    }
+
+    #[test]
+    fn text_with_nothing_in_it_to_remove_is_unchanged() {
+        assert_eq!(
+            plain("[    0.000000] Linux version 6.12\n"),
+            "[    0.000000] Linux version 6.12\n"
+        );
+    }
+}

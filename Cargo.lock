@@ -101,6 +101,7 @@ dependencies = [
  "atomos-engine",
  "atomos-modulekit",
  "atomos-modules",
+ "atomos-testkit",
  "clap",
 ]
 

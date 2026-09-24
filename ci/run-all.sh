@@ -744,6 +744,14 @@ check_no_external_commands() {
     # is one path, so widening it is a visible diff here -- which is the point.
     local sandbox_path="crates/atomos-engine/src/sandbox/mod.rs"
 
+    # The QEMU driver, which is the harness rather than the tool. §3 is about
+    # what an operator's *build* reaches for, and a build reaches for none of
+    # this: atomos-testkit is a development dependency of one crate and is in
+    # no image. It moved out of a test file so that two acceptance tests could
+    # share one driver instead of two copies (§11c), and the exemption moved
+    # with it -- one path, so widening it is a visible diff here.
+    local harness_path="crates/atomos-testkit/src/qemu.rs"
+
     local build_paths=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
@@ -754,6 +762,7 @@ check_no_external_commands() {
         local applies="$pattern"
         is_unsafe_allowlisted "$relpath" && applies="$handover_pattern"
         [ "$relpath" = "$sandbox_path" ] && continue
+        [ "$relpath" = "$harness_path" ] && continue
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
             # Inside a #[cfg(test)] module the same exemption applies; the
@@ -1697,12 +1706,27 @@ stage_effect() {
         return
     fi
 
+    # One of these builds a whole image before it boots it, so it needs the
+    # archive the packages come from. A machine that cannot reach it gets a
+    # named skip rather than a failure about something it cannot fix -- the
+    # same answer the mechanism stage gives for the registry.
+    local archive_reachable=1
+    if ! timeout 10 bash -c 'exec 3<>/dev/tcp/deb.debian.org/80' 2>/dev/null; then
+        archive_reachable=0
+    fi
+
     for target in "${targets[@]}"; do
         local crate name
         # tracked_files yields absolute paths, so the crate is the directory
         # two levels above the test file rather than a fixed field number.
         crate="$(basename "$(dirname "$(dirname "$target")")")"
         name="$(basename "$target" .rs)"
+        # atomos-cli's acceptance test is the whole chain -- configuration,
+        # packages, image, boot -- so it is the one that needs an archive.
+        if [ "$crate" = "atomos-cli" ] && [ "$archive_reachable" -eq 0 ]; then
+            skip "L3-L4: $crate/$name builds an image, and deb.debian.org is not reachable"
+            continue
+        fi
         # The crate declares a `qemu` feature guarding its acceptance tests, so
         # the mechanism stage does not try to boot anything.
         cargo_test_step "L3-L4: $crate/$name" "the qemu feature compiled nothing in" \

@@ -31,13 +31,13 @@
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_image::initramfs::{Content as Entry, Initramfs, Zstd as InitramfsZstd};
 use atomos_image::squashfs::{
     Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
 };
 use atomos_image::uki::{Payload, Section, assemble};
+use atomos_testkit::qemu::{Firmware, Machine, plain};
 
 /// What the host has to provide.
 struct Host {
@@ -114,6 +114,14 @@ impl Host {
             firmware,
             variables,
             stub,
+        }
+    }
+
+    /// The firmware, as the driver wants it.
+    fn firmware(&self) -> Firmware {
+        Firmware {
+            code: self.firmware.clone(),
+            variables: self.variables.clone(),
         }
     }
 
@@ -299,34 +307,10 @@ fn build_image(host: &Host, at: &Path, squashfs: Vec<u8>, reference: &[u8]) {
 
 /// Boot it and return everything the guest said on the serial line.
 fn boot(host: &Host, at: &Path) -> String {
-    // The firmware writes its variables, so it gets a copy of its own.
-    let variables = at.join("vars.fd");
-    std::fs::copy(&host.variables, &variables).expect("the firmware variables are readable");
-
-    let output = Command::new("qemu-system-x86_64")
-        .args(["-enable-kvm", "-m", "2048", "-nographic", "-nodefaults"])
-        .args(["-serial", "stdio"])
-        .arg("-drive")
-        .arg(format!(
-            "if=pflash,format=raw,unit=0,readonly=on,file={}",
-            host.firmware.display()
-        ))
-        .arg("-drive")
-        .arg(format!(
-            "if=pflash,format=raw,unit=1,file={}",
-            variables.display()
-        ))
-        // VVFAT: the ESP is a directory, so nothing here needs mtools or a
-        // loop device on the host.
-        .arg("-drive")
-        .arg(format!(
-            "file=fat:rw:{},format=raw,media=disk",
-            at.join("esp").display()
-        ))
-        .output()
-        .expect("qemu-system-x86_64 runs; the stage checks that it is installed");
-
-    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let mut machine = Machine::with_memory(&host.firmware(), &at.join("esp"), at, 2048);
+    // This guest powers itself off when its script is done, so what is waited
+    // for is the machine stopping rather than a line in the log.
+    let said = plain(&machine.finished(std::time::Duration::from_secs(120)));
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its script:\n{said}"
@@ -678,63 +662,16 @@ fn build_initless_image(host: &Host, at: &Path, cmdline: &str) {
 
 /// Boot something that is meant to fail, and return what it said.
 ///
-/// Unlike [`boot`], this does not wait for the guest to power itself off --
-/// a machine that has stopped, or is sitting at a rescue prompt, never will.
+/// Unlike [`boot`], this does not wait for the guest to power itself off — a
+/// machine that has stopped, or is sitting at a rescue prompt, never will.
+///
+/// What it waits for is the caller's business, because "the boot failed" is
+/// several lines and which one is last depends on how it failed. Returning on
+/// the first of them is a test that reads half a message and asserts something
+/// about the half it did not read.
 fn boot_expecting_failure(host: &Host, at: &Path, until: &[&str]) -> String {
-    let variables = at.join("vars.fd");
-    std::fs::copy(&host.variables, &variables).expect("the firmware variables are readable");
-    let log = at.join("serial.log");
-
-    let child = Command::new("qemu-system-x86_64")
-        .args(["-enable-kvm", "-m", "1024", "-nographic", "-nodefaults"])
-        .arg("-serial")
-        .arg(format!("file:{}", log.display()))
-        .arg("-drive")
-        .arg(format!(
-            "if=pflash,format=raw,unit=0,readonly=on,file={}",
-            host.firmware.display()
-        ))
-        .arg("-drive")
-        .arg(format!(
-            "if=pflash,format=raw,unit=1,file={}",
-            variables.display()
-        ))
-        .arg("-drive")
-        .arg(format!(
-            "file=fat:rw:{},format=raw,media=disk",
-            at.join("esp").display()
-        ))
-        .spawn()
-        .expect("qemu-system-x86_64 runs");
-    // Stopped however this function leaves, including through a panic in an
-    // assertion: a guest left running would hold the machine's memory and the
-    // next test's port.
-    let _guest = Guest(child);
-
+    let machine = Machine::with_memory(&host.firmware(), &at.join("esp"), at, 1024);
     // Long enough for firmware, kernel and a failing init; short enough that a
     // hang is a failed test rather than a stopped pipeline.
-    //
-    // What it waits for is the caller's business, because "the boot failed" is
-    // several lines and which one is last depends on how it failed. Returning
-    // on the first of them is a test that reads half a message and asserts
-    // something about the half it did not read.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    loop {
-        let said = std::fs::read_to_string(&log).unwrap_or_default();
-        let ended = until.iter().any(|marker| said.contains(marker));
-        if ended || std::time::Instant::now() > deadline {
-            return said;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(200));
-    }
-}
-
-/// A guest that stops when this goes out of scope.
-struct Guest(std::process::Child);
-
-impl Drop for Guest {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
+    plain(&machine.until_any(until, std::time::Duration::from_secs(60)))
 }
