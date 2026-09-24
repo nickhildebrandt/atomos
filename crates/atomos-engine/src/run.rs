@@ -15,6 +15,7 @@
 use atomos_modulekit::{Registry, Rootfs, Sources};
 
 use crate::plan::{Plan, Planned};
+use crate::store::{Cache, Unstored};
 
 /// What went wrong while building.
 #[derive(Debug, thiserror::Error)]
@@ -56,6 +57,17 @@ pub enum Error {
 pub struct Report {
     /// The steps that ran, in order.
     pub ran: Vec<String>,
+
+    /// The steps that did not have to, because the cache had their result.
+    pub reused: Vec<String>,
+
+    /// The steps whose result could not be kept, and why.
+    ///
+    /// Not a failure: a build that produced an image and could not write it
+    /// down still produced the image. It is in the report because a build that
+    /// silently caches nothing looks exactly like one that is slow for a
+    /// reason nobody can see (§6a).
+    pub unstored: Vec<Unstored>,
 }
 
 /// Run every step of a plan.
@@ -69,13 +81,14 @@ pub fn run(
     registry: &Registry,
     image: &mut Rootfs,
     sources: &Sources,
+    cache: &Cache,
 ) -> Result<Report, Error> {
     let total = plan.len();
     let mut report = Report::default();
 
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
-        let Planned { step, module, .. } = planned;
+        let Planned { step, module, key } = planned;
 
         let Some(implementation) = registry.get(module) else {
             return Err(Error::Unknown {
@@ -84,6 +97,14 @@ pub fn run(
                 module,
             });
         };
+
+        // Asked before the module is, because a step whose result is known is
+        // a step whose module is never called at all.
+        if cache.restore(key, image) {
+            report.reused.push(step.summary.clone());
+            continue;
+        }
+
         implementation
             .run(step, image, sources)
             .map_err(|source| Error::Step {
@@ -92,6 +113,14 @@ pub fn run(
                 summary: step.summary.clone(),
                 source,
             })?;
+
+        let changed = image.take_changes();
+        if let Err(why) = cache.keep(key, image, &changed) {
+            report.unstored.push(Unstored {
+                summary: step.summary.clone(),
+                why,
+            });
+        }
         report.ran.push(step.summary.clone());
     }
     Ok(report)

@@ -68,7 +68,7 @@ $ atomos build examples/office-gateway.atomos.yaml --output gw.squashfs
 examples/office-gateway.atomos.yaml: built gw.squashfs
   base:         sha256:
   from base:    3268 paths
-  steps:        6
+  steps:        6 ran, 0 from the cache
     - call the machine gw01
     - lay the keyboard out as de
     - speak de_DE.UTF-8
@@ -85,6 +85,8 @@ configuration the check refuses.
 | Option | |
 | --- | --- |
 | `--output`, `-o` | Where to write the image. Defaults to `<name>.squashfs` in the current directory |
+| `--cache` | Where results are kept between builds. Defaults to `~/.cache/atomos/steps` |
+| `--fresh` | Do every step again, and keep what they produce |
 
 **What it needs:** a network, once, for the base image. The base image is
 `debian:trixie-slim` and is not configurable
@@ -97,6 +99,11 @@ registry and the image touches the disk, and ownership is carried as data
 rather than applied to files
 ([decision 0010](decisions/0010-the-tree-is-data.md)) — so a build running as
 an ordinary user still produces a root filesystem that belongs to `root`.
+
+A step that has been done before is not done again: its result is put back from
+the [cache](build/cache.md) and the module is never called. Such a step is
+printed with `=` rather than `-`. A build from a full cache and a build from an
+empty one produce the same image.
 
 **What it does not do yet:** packages, and the UKI. The image is the root
 filesystem; making it bootable is the next piece.

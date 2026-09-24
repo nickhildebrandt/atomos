@@ -32,7 +32,7 @@
 //! path stays inside the root can be forgotten at the next call site, and a
 //! handle that cannot leave cannot be forgotten.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Who owns something in the image.
 ///
@@ -141,6 +141,15 @@ pub struct Rootfs {
     /// Every path, without a leading slash, which is how a layer names them
     /// and how the packer wants them.
     entries: BTreeMap<String, Entry>,
+
+    /// Where the image has been changed since somebody last asked.
+    ///
+    /// What the cache stores is what a step *did*, and this is how it finds
+    /// out: a step's changes are the paths it touched, whatever it wrote at
+    /// each of them. Tracking it here rather than by comparing before and
+    /// after is the difference between a set of a dozen names and a copy of a
+    /// root filesystem.
+    changed: BTreeSet<String>,
 }
 
 /// Why a path was refused.
@@ -204,7 +213,23 @@ impl Rootfs {
     /// several hundred megabytes.
     #[must_use]
     pub fn seeded(entries: BTreeMap<String, Entry>) -> Self {
-        Self { entries }
+        Self {
+            entries,
+            // What the base image brought is not something a step did, so it
+            // is not a change: the first step's layer holds what that step
+            // wrote and nothing else.
+            changed: BTreeSet::new(),
+        }
+    }
+
+    /// Every path that has been written, made or taken away since the last
+    /// time this was asked, and then forgotten.
+    ///
+    /// The caller is the engine, once per step. A path is in the answer
+    /// whether it is still in the image or not — what is at it now is what the
+    /// step left there, and nothing there is what the step removed.
+    pub fn take_changes(&mut self) -> BTreeSet<String> {
+        std::mem::take(&mut self.changed)
     }
 
     /// Everything in the image, in path order, for the packer.
@@ -276,6 +301,30 @@ impl Rootfs {
             _ => {}
         }
         self.parents(&key);
+        self.changed.insert(key.clone());
+        self.entries.insert(key, entry);
+        Ok(())
+    }
+
+    /// Put an entry back exactly as a step left it.
+    ///
+    /// For restoring a step's result — what the cache stored — rather than for
+    /// a module deciding where to write. The checks [`Self::put`] makes are
+    /// about that decision: whether a link may be followed, whether a
+    /// directory may be replaced. Asking them again of a state that already
+    /// existed would refuse the image for being what it was: a step that
+    /// legitimately replaced `/etc/localtime` cannot have its own result put
+    /// back, because what is there now is the link it wrote.
+    ///
+    /// The path is still checked for being one an image can hold.
+    ///
+    /// # Errors
+    ///
+    /// [`PathError::Unusable`] for a path that is not one.
+    pub fn restore(&mut self, path: &str, entry: Entry) -> Result<(), PathError> {
+        let key = key_of(path)?;
+        self.parents(&key);
+        self.changed.insert(key.clone());
         self.entries.insert(key, entry);
         Ok(())
     }
@@ -304,6 +353,7 @@ impl Rootfs {
             None => {}
         }
         self.parents(&key);
+        self.changed.insert(key.clone());
         self.entries
             .insert(key, Entry::directory(mode).owned_by(owner));
         Ok(())
@@ -339,6 +389,7 @@ impl Rootfs {
             Some(Content::HardLink(_)) => return occupied("a hard link"),
         }
         self.parents(&key);
+        self.changed.insert(key.clone());
         self.entries.insert(
             key,
             Entry {
@@ -401,6 +452,7 @@ impl Rootfs {
             .collect();
         for path in &doomed {
             self.entries.remove(path);
+            self.changed.insert(path.clone());
         }
         Ok(doomed.len())
     }
@@ -450,9 +502,11 @@ impl Rootfs {
                 prefix.push('/');
             }
             prefix.push_str(part);
-            self.entries
-                .entry(prefix.clone())
-                .or_insert_with(|| Entry::directory(IMPLIED_DIRECTORY_MODE));
+            if !self.entries.contains_key(&prefix) {
+                self.entries
+                    .insert(prefix.clone(), Entry::directory(IMPLIED_DIRECTORY_MODE));
+                self.changed.insert(prefix.clone());
+            }
         }
     }
 }

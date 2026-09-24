@@ -12,6 +12,7 @@ mod base;
 use atomos_config::{Config, parse};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
+use atomos_engine::store::Cache;
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Content;
 
@@ -74,6 +75,7 @@ fn build(workspace: &mut Workspace, source: &str) -> atomos_engine::Report {
         &registry,
         workspace.rootfs(),
         &base::nothing_to_read(),
+        &Cache::none(),
     )
     .expect("the build runs")
 }
@@ -248,7 +250,13 @@ fn a_module_that_fails_says_which_step_of_how_many() {
     // redirected -- and is refused rather than followed.
     let mut blocked = Rootfs::new();
     blocked.link("/etc", "usr/etc").expect("a link");
-    let Err(error) = run::run(&plan, &registry, &mut blocked, &base::nothing_to_read()) else {
+    let Err(error) = run::run(
+        &plan,
+        &registry,
+        &mut blocked,
+        &base::nothing_to_read(),
+        &Cache::none(),
+    ) else {
         panic!("writing through a symbolic link cannot work");
     };
     let rendered = error.to_string();
@@ -275,6 +283,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
         &Registry::new(),
         workspace.rootfs(),
         &base::nothing_to_read(),
+        &Cache::none(),
     ) else {
         panic!("an empty registry cannot run a plan");
     };

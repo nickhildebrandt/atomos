@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A build that has already been done.
+//!
+//! The one property everything else serves: **a build that reuses results
+//! produces the image a build that did the work would have produced.** A cache
+//! that is fast and slightly wrong is worse than no cache, because what it is
+//! wrong about is invisible until the machine is running.
+
+mod base;
+
+use std::fs;
+use std::path::PathBuf;
+
+use atomos_config::parse;
+use atomos_engine::plan::{self};
+use atomos_engine::run;
+use atomos_engine::store::Cache;
+use atomos_modulekit::{Rootfs, Sources};
+
+/// A cache directory of its own per test.
+struct Workspace(PathBuf);
+
+impl Workspace {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "atomos-caching-{name}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        Self(dir)
+    }
+
+    fn cache(&self) -> Cache {
+        Cache::at(&self.0).expect("a usable cache")
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// One build, against one cache.
+fn build(source: &str, cache: &Cache) -> (Rootfs, run::Report) {
+    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let sources = Sources::new("/nonexistent");
+    let aux = plan::gather(&config, &registry, &sources).expect("nothing to gather");
+    let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+
+    let mut image = base::image();
+    let report = run::run(&plan, &registry, &mut image, &sources, cache)
+        .unwrap_or_else(|error| panic!("{error}"));
+    (image, report)
+}
+
+const GATEWAY: &str = "schema: 2\nname: gw\nsystem:\n  hostname: gw01\n  timezone: Europe/Berlin\n\
+                       \nusers:\n  - name: ada\n";
+
+#[test]
+fn a_build_from_the_cache_is_the_build_that_was_not_done() {
+    let workspace = Workspace::new("same");
+
+    let (first, ran) = build(GATEWAY, &workspace.cache());
+    let (second, reused) = build(GATEWAY, &workspace.cache());
+
+    assert!(reused.ran.is_empty(), "{reused:?}");
+    assert_eq!(reused.reused, ran.ran, "everything came back, in order");
+    assert_eq!(
+        first.entries(),
+        second.entries(),
+        "and the image is the same image, entry for entry"
+    );
+}
+
+#[test]
+fn nothing_is_reused_when_nothing_was_stored() {
+    let (_, report) = build(GATEWAY, &Cache::none());
+    assert!(report.reused.is_empty());
+    assert!(!report.ran.is_empty());
+    assert!(report.unstored.is_empty(), "there was nowhere to store it");
+}
+
+#[test]
+fn a_change_costs_the_step_it_changed_and_everything_after_it() {
+    // Keys chain, so a step's key covers everything the build did before it.
+    // That is what makes a hit safe in the middle of a run, and it is why a
+    // change early in a configuration is not free.
+    let workspace = Workspace::new("changed");
+    build(GATEWAY, &workspace.cache());
+
+    let (_, report) = build(
+        "schema: 2\nname: gw\nsystem:\n  hostname: other\n  timezone: Europe/Berlin\n\
+         \nusers:\n  - name: ada\n",
+        &workspace.cache(),
+    );
+
+    assert!(
+        report.ran.contains(&"call the machine other".to_owned()),
+        "the step that changed ran: {report:?}"
+    );
+    assert!(
+        report.reused.is_empty(),
+        "and so did everything after it, because their keys moved too: {report:?}"
+    );
+}
+
+#[test]
+fn a_second_configuration_reuses_what_the_first_one_did() {
+    // Two configurations that begin the same way share the beginning: the
+    // steps are the same work under the same keys, so the second build starts
+    // where the first one got to.
+    let workspace = Workspace::new("shared");
+    build(GATEWAY, &workspace.cache());
+
+    let (_, report) = build(
+        "schema: 2\nname: gw\nsystem:\n  hostname: gw01\n  timezone: Europe/Berlin\n\
+         \nusers:\n  - name: ada\n  - name: grace\n",
+        &workspace.cache(),
+    );
+
+    assert!(
+        report.reused.contains(&"call the machine gw01".to_owned()),
+        "the shared beginning came from the cache: {report:?}"
+    );
+    assert!(
+        report.ran.contains(&"create the account grace".to_owned()),
+        "and the part that is new was done: {report:?}"
+    );
+}
+
+#[test]
+fn an_entry_that_cannot_be_read_costs_the_step_and_nothing_else() {
+    // A crash, a half-deleted cache, a file somebody edited. Every one of them
+    // is a miss, because doing the work is always correct.
+    let workspace = Workspace::new("damaged");
+    build(GATEWAY, &workspace.cache());
+
+    let mut pending = vec![workspace.0.clone()];
+    while let Some(directory) = pending.pop() {
+        for child in fs::read_dir(&directory).expect("the cache").flatten() {
+            let path = child.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                fs::write(&path, b"not a layer").expect("damage it");
+            }
+        }
+    }
+
+    let (image, report) = build(GATEWAY, &workspace.cache());
+    assert!(report.reused.is_empty(), "{report:?}");
+    assert_eq!(
+        image.read("/etc/hostname").map(<[u8]>::to_vec),
+        build(GATEWAY, &Cache::none())
+            .0
+            .read("/etc/hostname")
+            .map(<[u8]>::to_vec),
+        "and the image is what a build with no cache at all produces"
+    );
+}
+
+#[test]
+fn a_cache_that_cannot_be_written_is_said_rather_than_swallowed() {
+    // Not a failure -- the image is there -- but not silence either: a build
+    // that caches nothing looks exactly like one that is slow for a reason
+    // nobody can see (§6a).
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let workspace = Workspace::new("readonly");
+    fs::create_dir_all(&workspace.0).expect("the directory");
+    let cache = workspace.cache();
+    fs::set_permissions(&workspace.0, fs::Permissions::from_mode(0o500)).expect("close it");
+
+    let (image, report) = build(GATEWAY, &cache);
+    fs::set_permissions(&workspace.0, fs::Permissions::from_mode(0o755)).expect("open it again");
+
+    assert!(!report.ran.is_empty(), "the build still happened");
+    assert!(image.exists("/etc/hostname"), "and produced an image");
+    assert_eq!(
+        report.unstored.len(),
+        report.ran.len(),
+        "and said so for every step it could not keep: {report:?}"
+    );
+}

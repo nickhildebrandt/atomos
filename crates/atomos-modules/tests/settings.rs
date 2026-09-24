@@ -14,6 +14,7 @@ mod base;
 use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
+use atomos_engine::store::Cache;
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Content;
 
@@ -23,8 +24,14 @@ fn build(source: &str) -> Rootfs {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let mut rootfs = base::image();
-    run::run(&plan, &registry, &mut rootfs, &base::nothing_to_read())
-        .unwrap_or_else(|error| panic!("{error}"));
+    run::run(
+        &plan,
+        &registry,
+        &mut rootfs,
+        &base::nothing_to_read(),
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
     rootfs
 }
 
@@ -91,7 +98,13 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
     let mut rootfs = base::image();
-    let Err(error) = run::run(&plan, &registry, &mut rootfs, &base::nothing_to_read()) else {
+    let Err(error) = run::run(
+        &plan,
+        &registry,
+        &mut rootfs,
+        &base::nothing_to_read(),
+        &Cache::none(),
+    ) else {
         panic!("a zone that is not in the image should be refused");
     };
     let rendered = error.to_string();

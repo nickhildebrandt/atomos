@@ -71,11 +71,26 @@ Anything a step reads that the configuration does not contain — a file on the
 build machine, most often.
 
 Without them, a step that copies a file would cache on the file's **name**, and
-editing the file would leave the build serving the old contents. So they are a
-parameter rather than an afterthought, and they are gathered by the caller
-rather than by the planner: a planner that opened files could not be run
-against a configuration whose files are somewhere else, which is exactly what
-validating on another machine is.
+editing the file would leave the build serving the old contents. So a step
+**declares what it reads**: one file, or a tree with the dot-file answer that
+was given. The declaration is part of what the step is, and what the file
+contains is gathered — read once, digested — before the plan is keyed.
+
+The gathering is the caller's, not the planner's: a planner that opened files
+could not be run against a configuration whose files are somewhere else, which
+is exactly what validating on another machine is. A step that says it reads
+something nobody gathered is refused rather than keyed as if it read nothing.
+
+## What a hit is worth, and what it costs
+
+A step whose key is in the [cache](cache.md) does not run: its stored result is
+put back and the module is never called. Because a key covers everything before
+it, that is safe anywhere in a run — the image reached this state either way.
+
+It also means a change is not free. Changing the third step changes the third
+key and every key after it, so everything from there on is done again. That is
+not a shortcoming of the cache; it is what "this step ran against that image"
+means.
 
 ## What is refused before anything is built
 
@@ -90,3 +105,4 @@ validating on another machine is.
 
 - [What a module is](modules.md) — the contract a plan is derived through
 - [The base image](base-image.md) — where the tree the plan runs against comes from
+- [The cache](cache.md) — what a key buys

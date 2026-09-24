@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The store, on its own terms.
+//!
+//! Two properties carry everything: what went in comes back out, and
+//! everything else is a miss. The second is the one worth testing hard,
+//! because the failure it prevents — serving bytes that are not what the key
+//! promised — is silent and produces a wrong image rather than a failed build.
+
+use std::fs;
+use std::path::PathBuf;
+
+use atomos_cache::{Error, Store};
+
+/// A key the store accepts: hexadecimal, and long enough to split.
+const KEY: &str = "cb16c6423edf29077462d490c231880887a7fcc5e0bfe62d7575d11d98af744e";
+const OTHER: &str = "820c16b5538a685054dce375d718b7e5fc58827f9050c78aaedeaa27914aa13d";
+
+/// A cache directory of its own per test.
+struct Workspace(PathBuf);
+
+impl Workspace {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "atomos-store-{name}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        Self(dir)
+    }
+
+    fn store(&self) -> Store {
+        Store::open(&self.0).expect("a usable cache")
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Every file the store holds, other than its staging directory.
+fn entries(root: &std::path::Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        let Ok(children) = fs::read_dir(&directory) else {
+            continue;
+        };
+        for child in children.flatten() {
+            let path = child.path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|name| name == "staging") {
+                    continue;
+                }
+                pending.push(path);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+// --- what went in ------------------------------------------------------
+
+#[test]
+fn what_was_put_under_a_key_comes_back_under_it() {
+    let workspace = Workspace::new("roundtrip");
+    let store = workspace.store();
+
+    store.put(KEY, b"a layer").expect("it is written");
+    assert_eq!(store.get(KEY).expect("readable"), Some(b"a layer".to_vec()));
+    assert!(store.contains(KEY).expect("readable"));
+}
+
+#[test]
+fn an_empty_payload_is_a_payload_rather_than_nothing() {
+    // A step that changed nothing has a result, and it is "nothing changed".
+    // A store that answered a miss for it would run that step every time.
+    let workspace = Workspace::new("empty");
+    let store = workspace.store();
+
+    store.put(KEY, b"").expect("it is written");
+    assert_eq!(store.get(KEY).expect("readable"), Some(Vec::new()));
+}
+
+#[test]
+fn a_payload_larger_than_a_buffer_survives_the_trip() {
+    let workspace = Workspace::new("large");
+    let store = workspace.store();
+    let payload: Vec<u8> = (0..4_000_000u32).map(|n| (n % 251) as u8).collect();
+
+    store.put(KEY, &payload).expect("it is written");
+    assert_eq!(store.get(KEY).expect("readable"), Some(payload));
+}
+
+#[test]
+fn a_key_written_twice_keeps_the_last_one() {
+    // Two builds that produced the same step differently is not a thing that
+    // should happen, and refusing the second would turn it into a failure
+    // rather than into the right answer.
+    let workspace = Workspace::new("again");
+    let store = workspace.store();
+
+    store.put(KEY, b"first").expect("written");
+    store.put(KEY, b"second").expect("written again");
+    assert_eq!(store.get(KEY).expect("readable"), Some(b"second".to_vec()));
+}
+
+#[test]
+fn keys_are_spread_rather_than_piled_into_one_directory() {
+    // A hundred thousand files in one directory is slow on every filesystem in
+    // a different way.
+    let workspace = Workspace::new("spread");
+    let store = workspace.store();
+
+    store.put(KEY, b"one").expect("written");
+    store.put(OTHER, b"two").expect("written");
+
+    let files = entries(&workspace.0);
+    assert_eq!(files.len(), 2);
+    for file in files {
+        let parent = file.parent().expect("a directory above it");
+        assert_eq!(
+            parent.file_name().expect("a name").len(),
+            2,
+            "spread by the first two characters: {}",
+            file.display()
+        );
+    }
+}
+
+#[test]
+fn nothing_is_left_behind_in_staging() {
+    // A temporary file that survived is a cache that grows without bound in a
+    // place nothing ever reads.
+    let workspace = Workspace::new("staging");
+    let store = workspace.store();
+    store.put(KEY, b"a layer").expect("written");
+
+    let staging: Vec<_> = fs::read_dir(workspace.0.join("staging"))
+        .expect("the directory is there")
+        .flatten()
+        .collect();
+    assert!(staging.is_empty(), "{staging:?}");
+}
+
+// --- everything else is a miss -----------------------------------------
+
+#[test]
+fn a_key_that_was_never_stored_is_a_miss() {
+    let workspace = Workspace::new("absent");
+    assert_eq!(workspace.store().get(KEY).expect("readable"), None);
+    assert!(!workspace.store().contains(KEY).expect("readable"));
+}
+
+#[test]
+fn a_file_that_is_not_one_of_ours_is_a_miss_rather_than_a_payload() {
+    let workspace = Workspace::new("foreign");
+    let store = workspace.store();
+    store.put(KEY, b"a layer").expect("written");
+
+    let file = entries(&workspace.0).pop().expect("the entry");
+    fs::write(&file, b"something else entirely").expect("overwrite it");
+    assert_eq!(store.get(KEY).expect("readable"), None);
+}
+
+#[test]
+fn an_entry_that_stops_early_is_a_miss() {
+    // What a crash halfway through a write would leave, if a write were not
+    // atomic. It is not, and this is the other half of that belt: an entry
+    // shorter than it says it is cannot be served.
+    let workspace = Workspace::new("truncated");
+    let store = workspace.store();
+    store
+        .put(KEY, b"a long layer that was cut short")
+        .expect("written");
+
+    let file = entries(&workspace.0).pop().expect("the entry");
+    let whole = fs::read(&file).expect("read it back");
+    fs::write(&file, &whole[..whole.len() - 5]).expect("cut it short");
+
+    assert_eq!(store.get(KEY).expect("readable"), None);
+}
+
+#[test]
+fn a_key_that_is_not_a_name_is_refused_rather_than_resolved() {
+    // The only thing standing between a key and the rest of the filesystem.
+    let workspace = Workspace::new("keys");
+    let store = workspace.store();
+
+    for key in [
+        "../../etc/passwd",
+        "ab/cd",
+        "ab",
+        "",
+        "zzzz",
+        "cb16c6423edf2907/462d490c231880887a7fcc5e0bfe62d7575d11d98af744e",
+    ] {
+        let Err(Error::BadKey { .. }) = store.get(key) else {
+            panic!("{key:?} should not be a key");
+        };
+        let Err(Error::BadKey { .. }) = store.put(key, b"x") else {
+            panic!("{key:?} should not be a key");
+        };
+    }
+}
+
+#[test]
+fn a_cache_that_cannot_be_made_says_so_rather_than_pretending() {
+    // A build that silently caches nothing looks exactly like one that is slow
+    // for a reason nobody can see.
+    let workspace = Workspace::new("blocked");
+    fs::create_dir_all(&workspace.0).expect("the directory");
+    fs::write(workspace.0.join("blocker"), b"x").expect("a file in the way");
+
+    let Err(Error::Unusable { path, .. }) = Store::open(workspace.0.join("blocker/cache")) else {
+        panic!("a cache underneath a file cannot be opened");
+    };
+    assert!(path.contains("blocker"), "{path}");
+}
+
+#[test]
+fn an_entry_that_claims_to_be_enormous_is_a_miss_rather_than_an_allocation() {
+    // A length field is a promise about what follows, and believing one that
+    // says eleven gigabytes would end the build rather than miss.
+    let workspace = Workspace::new("enormous");
+    let store = workspace.store();
+    store.put(KEY, b"a layer").expect("written");
+
+    let file = entries(&workspace.0).pop().expect("the entry");
+    let mut bytes = fs::read(&file).expect("read it back");
+    bytes[8..16].copy_from_slice(&(11u64 << 30).to_le_bytes());
+    fs::write(&file, &bytes).expect("claim more than there is");
+
+    assert_eq!(store.get(KEY).expect("readable"), None);
+}
+
+#[test]
+fn an_entry_that_cannot_be_written_says_which_cache() {
+    // The staging directory is where an entry is whole before it is named.
+    // A cache that cannot write there can read but not keep, and that is
+    // reported rather than silently doing nothing.
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let workspace = Workspace::new("unwritable");
+    let store = workspace.store();
+    let staging = workspace.0.join("staging");
+    fs::set_permissions(&staging, fs::Permissions::from_mode(0o500)).expect("close it");
+
+    let result = store.put(KEY, b"a layer");
+    fs::set_permissions(&staging, fs::Permissions::from_mode(0o755)).expect("open it again");
+
+    let Err(Error::Unusable { path, .. }) = result else {
+        panic!("a cache that cannot be written says so");
+    };
+    assert!(path.contains("unwritable"), "{path}");
+}
+
+#[test]
+fn where_the_cache_is_is_something_a_message_can_say() {
+    let workspace = Workspace::new("path");
+    assert_eq!(workspace.store().path(), workspace.0);
+}

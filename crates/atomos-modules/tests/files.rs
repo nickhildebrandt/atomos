@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use atomos_config::parse;
 use atomos_engine::plan::{self};
 use atomos_engine::run;
+use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::{Content, Owner};
 use atomos_modulekit::{Rootfs, Sources};
 
@@ -57,7 +58,8 @@ impl Shipped {
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
         let mut image = base::image();
-        run::run(&plan, &registry, &mut image, &sources).unwrap_or_else(|e| panic!("{e}"));
+        run::run(&plan, &registry, &mut image, &sources, &Cache::none())
+            .unwrap_or_else(|e| panic!("{e}"));
         image
     }
 }
@@ -313,7 +315,7 @@ fn a_source_that_moved_since_the_check_says_which_one() {
 
     fs::remove_file(shipped.0.join("motd")).expect("take it away again");
     let mut image = base::image();
-    let Err(error) = run::run(&plan, &registry, &mut image, &sources) else {
+    let Err(error) = run::run(&plan, &registry, &mut image, &sources, &Cache::none()) else {
         panic!("a source that is gone cannot be copied");
     };
     assert!(error.to_string().contains("motd"), "{error}");

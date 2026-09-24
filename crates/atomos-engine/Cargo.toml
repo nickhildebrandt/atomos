@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+atomos-cache = { version = "0.1.0", path = "../atomos-cache" }
 atomos-config = { version = "0.1.0", path = "../atomos-config" }
 atomos-image = { version = "0.1.0", path = "../atomos-image" }
 atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }

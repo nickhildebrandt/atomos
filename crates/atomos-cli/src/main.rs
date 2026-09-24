@@ -13,6 +13,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use atomos_config::{expectations, inputs};
+use atomos_engine::store::Cache;
 use atomos_modulekit::Sources;
 use clap::{Parser, Subcommand};
 
@@ -48,6 +49,14 @@ enum Command {
         /// Where to write the image. Defaults to `<name>.squashfs` here.
         #[arg(long, short)]
         output: Option<PathBuf>,
+
+        /// Where results are kept between builds. Defaults to the user cache.
+        #[arg(long)]
+        cache: Option<PathBuf>,
+
+        /// Do every step again, and keep what they produce.
+        #[arg(long)]
+        fresh: bool,
     },
 }
 
@@ -72,8 +81,26 @@ fn run(cli: &Cli) -> Result<()> {
             expectations: show,
             plan,
         } => validate(config, *show, *plan),
-        Command::Build { config, output } => build(config, output.as_ref()),
+        Command::Build {
+            config,
+            output,
+            cache,
+            fresh,
+        } => build(config, output.as_ref(), cache.as_ref(), *fresh),
     }
+}
+
+/// Where results are kept between builds when nothing says otherwise.
+///
+/// The user's cache directory, by the convention every other tool on the
+/// machine follows: a cache is something the operating system may clear, and
+/// putting it where the operating system expects is what makes that true.
+fn default_cache() -> PathBuf {
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("atomos").join("steps")
 }
 
 /// The directory the configuration lives in, which is where the files it
@@ -161,26 +188,56 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     Ok(())
 }
 
-fn build(path: &PathBuf, output: Option<&PathBuf>) -> Result<()> {
+fn build(
+    path: &PathBuf,
+    output: Option<&PathBuf>,
+    cache: Option<&PathBuf>,
+    fresh: bool,
+) -> Result<()> {
     let (display, config) = checked(path)?;
 
     let default = PathBuf::from(format!("{}.squashfs", config.name.value));
     let target = output.unwrap_or(&default);
     let registry = atomos_modules::registry().context("building the module registry")?;
 
+    // A build that is told to be fresh still keeps what it produces: the point
+    // of it is to distrust what is stored, not to stop storing.
+    let store = if fresh {
+        Cache::none()
+    } else {
+        Cache::at(cache.cloned().unwrap_or_else(default_cache)).context("opening the cache")?
+    };
+
     // Written to a file rather than through memory: the image is the output,
     // and a build that held it twice would hold it for no reason.
     let mut file = std::fs::File::create(target)
         .with_context(|| format!("cannot write {}", target.display()))?;
-    let built = atomos_engine::build::build(&config, &registry, &sources_beside(path), &mut file)
-        .context("building the image")?;
+    let built =
+        atomos_engine::build::build(&config, &registry, &sources_beside(path), &store, &mut file)
+            .context("building the image")?;
 
     println!("{display}: built {}", target.display());
     println!("  base:         {}", built.base);
     println!("  from base:    {} paths", built.from_base);
-    println!("  steps:        {}", built.ran.len());
-    for summary in &built.ran {
+    println!(
+        "  steps:        {} ran, {} from the cache",
+        built.report.ran.len(),
+        built.report.reused.len()
+    );
+    for summary in &built.report.ran {
         println!("    - {summary}");
+    }
+    for summary in &built.report.reused {
+        println!("    = {summary}");
+    }
+    // Not a failure -- the image is there -- but not silence either: a build
+    // that caches nothing looks exactly like one that is slow for a reason
+    // nobody can see.
+    for unstored in &built.report.unstored {
+        eprintln!(
+            "warning: {:?} was built but not kept: {}",
+            unstored.summary, unstored.why
+        );
     }
     println!(
         "  image:        {} paths, {} bytes",

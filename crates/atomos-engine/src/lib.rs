@@ -11,8 +11,10 @@
 pub mod bootstrap;
 pub mod build;
 pub mod keys;
+pub mod layer;
 pub mod plan;
 pub mod run;
+pub mod store;
 
 pub use build::Built;
 pub use plan::{Plan, Planned};

@@ -267,3 +267,49 @@ explicit boundary — it materialises the tree it is given, runs, and reads the
 result back as entries, the way a layer is read. That is more work than a
 shared directory would have been, and it is the one place where something
 outside our code touches the image, so it is worth seeing.
+
+---
+
+## Q-033 — The cache keeps everything, and the btrfs backend lost its reason
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | §5, §13; `atomos-cache`, [the cache](build/cache.md) |
+| **Status** | open — the cache works and two things about it are deliberately unbuilt |
+
+**Nothing is ever removed.** A step's result is stored under its key and stays
+there. Most entries are kilobytes; the one that will not be is the package
+step, and a machine that builds a few configurations a week will accumulate
+several of those. A cache that grows without bound is one somebody eventually
+deletes by hand, which is the worst of both worlds — no bound and no
+predictability.
+
+What it should be bounded by is a decision rather than a detail:
+
+| | What it means |
+| --- | --- |
+| **Size** | A ceiling, oldest-unused first. Predictable disk, and a build that was cheap yesterday can be expensive today |
+| **Age** | Anything not used in *n* days. Predictable behaviour, unpredictable disk |
+| **Nothing** | `atomos cache clear`, and it is the operator's business. Honest, and it makes the tool's footprint something they have to know about |
+
+I would build the first, with the ceiling as a number in the tool rather than a
+field in the YAML (§11b) — but a cache that deletes things is a cache that can
+delete the wrong thing, so it is worth saying out loud first.
+
+**The btrfs backend has lost most of its reason.** §5 names two backends,
+btrfs and tar, and the btrfs one was for a build whose tree lives on disk: a
+subvolume snapshot makes "the image after step N" free. Since
+[decision 0010](decisions/0010-the-tree-is-data.md) the tree is data and a
+cache entry is a layer of a few kilobytes, so there is nothing for a snapshot
+to be cheap about. What is left that btrfs would buy is reflinking large
+entries, which needs an ioctl this crate cannot make under `forbid(unsafe_code)`
+without a new dependency.
+
+So the store is one backend today: a file per key, written atomically. If the
+two backends are still wanted, the thing to say is what the second one is for
+now that the first is not copying root filesystems around.
+
+**A third thing, smaller and not a question:** the base image is pulled on
+every build, and it is addressed by digest and cannot change. The same store
+would hold it, and that is worth doing whether or not the above is answered.

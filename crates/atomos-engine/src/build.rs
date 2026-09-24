@@ -18,6 +18,7 @@ use atomos_config::Config;
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::{Registry, Sources};
 
+use crate::store::Cache;
 use crate::{bootstrap, plan, run};
 
 /// What a build did.
@@ -32,8 +33,8 @@ pub struct Built {
     pub base: String,
     /// What the base image brought, before any step ran.
     pub from_base: usize,
-    /// Each step's summary, in the order they ran.
-    pub ran: Vec<String>,
+    /// What the build did and did not have to do.
+    pub report: run::Report,
     /// How many paths the finished image holds.
     pub entries: usize,
     /// How large the image is.
@@ -72,6 +73,7 @@ pub fn build<W: Write + Seek>(
     config: &Config,
     registry: &Registry,
     sources: &Sources,
+    cache: &Cache,
     out: &mut W,
 ) -> Result<Built, Error> {
     // The plan first, because it needs nothing from the network and a
@@ -86,7 +88,7 @@ pub fn build<W: Write + Seek>(
     let mut rootfs = base.into_rootfs();
     let from_base = rootfs.len();
 
-    let report = run::run(&plan, registry, &mut rootfs, sources).map_err(Box::new)?;
+    let report = run::run(&plan, registry, &mut rootfs, sources, cache).map_err(Box::new)?;
 
     let tree = bootstrap::tree(&rootfs)?;
     squashfs::write(&tree, out, &Zstd::default())?;
@@ -97,7 +99,7 @@ pub fn build<W: Write + Seek>(
     Ok(Built {
         base: digest,
         from_base,
-        ran: report.ran,
+        report,
         entries: rootfs.len(),
         bytes,
     })

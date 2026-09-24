@@ -88,6 +88,9 @@ version = "0.1.0"
 [[package]]
 name = "atomos-cache"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-cli"
@@ -120,6 +123,7 @@ version = "0.1.0"
 name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
+ "atomos-cache",
  "atomos-config",
  "atomos-image",
  "atomos-modulekit",

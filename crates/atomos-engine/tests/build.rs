@@ -20,6 +20,7 @@ use std::io::Cursor;
 
 use atomos_config::Config;
 use atomos_engine::build;
+use atomos_engine::store::Cache;
 use atomos_modulekit::{Error as ModuleError, Module, Registry, Rootfs, Sources, Step};
 
 /// The magic at the front of every squashfs image: `hsqs`, little-endian.
@@ -60,8 +61,14 @@ fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
     registry.add(Box::new(Sentinel)).expect("one module");
 
     let mut image = Cursor::new(Vec::new());
-    let built = build::build(&config, &registry, &Sources::new("."), &mut image)
-        .unwrap_or_else(|error| panic!("{error}"));
+    let built = build::build(
+        &config,
+        &registry,
+        &Sources::new("."),
+        &Cache::none(),
+        &mut image,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
 
     assert!(
         built.base.starts_with("sha256:") && built.base.len() == 71,
@@ -73,7 +80,7 @@ fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
         "a Debian root filesystem is thousands of paths, not {}",
         built.from_base
     );
-    assert_eq!(built.ran, ["mark the image gw"]);
+    assert_eq!(built.report.ran, ["mark the image gw"]);
     assert_eq!(
         built.entries,
         built.from_base + 1,

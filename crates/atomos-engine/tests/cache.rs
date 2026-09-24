@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Deciding when to ask the cache, and what an answer means.
+//!
+//! The rules are short and the consequences are not: a hit puts a step's
+//! result back, a miss means do the work, and *everything* that is not a
+//! readable layer under this exact key is a miss.
+
+use std::fs;
+use std::path::PathBuf;
+
+use atomos_cache::Store;
+use atomos_engine::keys::{Key, digest};
+use atomos_engine::layer;
+use atomos_engine::store::Cache;
+use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Entry;
+
+/// A cache directory of its own per test.
+struct Workspace(PathBuf);
+
+impl Workspace {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "atomos-cache-{name}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        Self(dir)
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A key that is a key, derived the way the planner derives one.
+fn key() -> Key {
+    crate_key(b"a step")
+}
+
+fn crate_key(seed: &[u8]) -> Key {
+    use atomos_modulekit::Step;
+    atomos_engine::keys::derive(
+        Key::root(),
+        1,
+        &Step::new("thing", "do it").with("seed", String::from_utf8_lossy(seed)),
+        &[atomos_engine::keys::AuxInput {
+            name: "seed".to_owned(),
+            digest: digest(seed),
+        }],
+    )
+}
+
+/// An image with one step's worth of change in it.
+fn stepped() -> (Rootfs, std::collections::BTreeSet<String>) {
+    let mut image = Rootfs::new();
+    image
+        .put("/etc/hostname", Entry::file("gw01\n", 0o644))
+        .expect("written");
+    let changed = image.take_changes();
+    (image, changed)
+}
+
+#[test]
+fn a_step_whose_result_was_kept_does_not_have_to_run() {
+    let workspace = Workspace::new("hit");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let (image, changed) = stepped();
+
+    cache.keep(&key(), &image, &changed).expect("kept");
+
+    let mut fresh = Rootfs::new();
+    assert!(cache.restore(&key(), &mut fresh));
+    assert_eq!(fresh.read("/etc/hostname").expect("read"), b"gw01\n");
+    assert!(
+        fresh.take_changes().is_empty(),
+        "what a layer put back is the step's own change, and the step is not running"
+    );
+}
+
+#[test]
+fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
+    let cache = Cache::none();
+    let (image, changed) = stepped();
+
+    cache
+        .keep(&key(), &image, &changed)
+        .expect("nowhere to keep it");
+    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+}
+
+#[test]
+fn a_key_nobody_stored_is_a_miss() {
+    let workspace = Workspace::new("miss");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+}
+
+#[test]
+fn an_entry_that_is_not_a_layer_is_a_miss_rather_than_a_failure() {
+    // It is stored, it is readable, and it is not a layer this version wrote.
+    // Doing the work is always correct, so that is the answer.
+    let workspace = Workspace::new("garbage");
+    let store = Store::open(&workspace.0).expect("a usable cache");
+    store
+        .put(&key().to_string(), b"not a layer at all")
+        .expect("stored");
+
+    let cache = Cache::at(&workspace.0).expect("the same cache");
+    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+}
+
+#[test]
+fn what_one_build_kept_another_build_finds() {
+    // Two caches on one directory, because that is what two builds are.
+    let workspace = Workspace::new("shared");
+    let (image, changed) = stepped();
+
+    Cache::at(&workspace.0)
+        .expect("a usable cache")
+        .keep(&key(), &image, &changed)
+        .expect("kept");
+
+    let mut fresh = Rootfs::new();
+    assert!(
+        Cache::at(&workspace.0)
+            .expect("the same cache")
+            .restore(&key(), &mut fresh)
+    );
+    assert_eq!(fresh.entries(), image.entries());
+}
+
+#[test]
+fn two_steps_are_two_entries_and_neither_answers_for_the_other() {
+    let workspace = Workspace::new("distinct");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let (image, changed) = stepped();
+
+    cache
+        .keep(&crate_key(b"one"), &image, &changed)
+        .expect("kept");
+    assert!(!cache.restore(&crate_key(b"two"), &mut Rootfs::new()));
+}
+
+#[test]
+fn a_layer_that_cannot_be_applied_leaves_the_step_to_run() {
+    // A forged entry: readable as a stored payload, not readable as a layer.
+    // The step runs over whatever the layer managed to put there, which is
+    // what the step would have done anyway.
+    let workspace = Workspace::new("unapplyable");
+    let store = Store::open(&workspace.0).expect("a usable cache");
+
+    let mut forged = Vec::new();
+    forged.extend_from_slice(b"atomosL1");
+    let path = b"etc/thing";
+    forged.extend_from_slice(&(path.len() as u64).to_le_bytes());
+    forged.extend_from_slice(path);
+    forged.push(99); // no such kind of thing
+    store.put(&key().to_string(), &forged).expect("stored");
+
+    let cache = Cache::at(&workspace.0).expect("the same cache");
+    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+}
+
+#[test]
+fn a_layer_read_back_is_the_change_that_was_written() {
+    // The two halves in one place: what the engine keeps is what the engine
+    // encodes, so a hit is the same bytes a miss would have produced.
+    let (image, changed) = stepped();
+    let bytes = layer::encode(&image, &changed);
+
+    let mut fresh = Rootfs::new();
+    layer::apply(&mut fresh, &bytes).expect("a layer");
+    assert_eq!(fresh.entries(), image.entries());
+}
