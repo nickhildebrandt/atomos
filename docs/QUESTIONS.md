@@ -234,6 +234,15 @@ exceptions are the owner's. The apt module is the one thing on the current list
 that cannot be built without the answer, so it is logged and the work goes
 elsewhere until it comes.
 
+**What else waits on it: the build sandbox.** §15.4's sandbox exists to run
+something — `apt-get`, `dpkg`, the maintainer scripts — and if the answer to
+the above is A it is the boundary those run inside, with a shape that follows
+from it: materialise the tree, run, read the result back as entries
+([decision 0010](decisions/0010-the-tree-is-data.md)). If the answer is B it is
+a different boundary, and if it is C there is nothing for it to do. So the
+sandbox is not being built on a guess; it is the next thing, and it is one
+answer away.
+
 
 ---
 
