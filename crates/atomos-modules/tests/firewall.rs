@@ -230,10 +230,134 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
         sandbox: &sandbox,
     };
 
-    let Err(error) = atomos_modules::firewall::Firewall
-        .run(&Step::new("firewall", "close everything"), &mut build)
-    else {
+    let Err(error) = atomos_modules::firewall::Firewall.run(
+        &Step::new("firewall", "close everything").with("openings", ""),
+        &mut build,
+    ) else {
         panic!("nothing can be written through a link");
     };
     assert!(error.to_string().contains("nftables.conf"), "{error}");
+}
+
+// --- what is opened ----------------------------------------------------
+
+#[test]
+fn a_network_this_machine_serves_can_reach_what_it_serves() {
+    // Nothing in the configuration asked for these: they are what "this
+    // machine serves that network" means, and a served network whose clients
+    // cannot reach the server is a network that was configured and does not
+    // work.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        &sandbox,
+    ));
+
+    for rule in [
+        "iifname \"private\" udp dport 53 accept",
+        "iifname \"private\" tcp dport 53 accept",
+        "iifname \"private\" udp dport 67 accept",
+        "iifname \"private\" udp dport 123 accept",
+    ] {
+        assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
+    }
+}
+
+#[test]
+fn every_opening_says_why_it_is_there() {
+    // Somebody reading a running machine's firewall finds out why a port is
+    // open, not only that it is.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        &sandbox,
+    ));
+    assert!(
+        baseline.contains("# the clock this machine keeps"),
+        "{baseline}"
+    );
+    assert!(
+        baseline.contains("# the addresses this machine hands out"),
+        "{baseline}"
+    );
+}
+
+#[test]
+fn a_service_is_reachable_from_where_it_said_and_nowhere_else() {
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
+         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         services:\n  - name: metrics\n    description: A thing\n    \
+         command: /usr/bin/thing\n    isolated: false\n    port: 9100\n    \
+         reachable_from: [private]\n",
+        &sandbox,
+    ));
+
+    assert!(
+        baseline.contains("iifname \"private\" tcp dport 9100 accept"),
+        "{baseline}"
+    );
+    assert!(
+        !baseline.contains("iifname \"external\""),
+        "nothing was opened on the network nobody named:\n{baseline}"
+    );
+}
+
+#[test]
+fn a_machine_that_serves_nothing_and_offers_nothing_opens_nothing() {
+    let sandbox = Recording::default();
+    let baseline = rules(&build("schema: 2\nname: gw\n", &sandbox));
+    assert!(!baseline.contains("iifname"), "{baseline}");
+    assert!(!baseline.contains("accept\t#"), "{baseline}");
+}
+
+#[test]
+fn the_same_configuration_written_twice_opens_the_same_ports() {
+    // §13, one level down: the ruleset is part of the image, so two ways of
+    // writing one configuration have to produce one file.
+    let one = Recording::default();
+    let other = Recording::default();
+    let source = |services: &str| {
+        format!(
+            "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+             address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             services:\n{services}"
+        )
+    };
+    let thing = "  - name: thing\n    description: A\n    command: /usr/bin/a\n    \
+                 isolated: false\n    port: 8080\n    reachable_from: [private]\n";
+    let other_thing = "  - name: other\n    description: B\n    command: /usr/bin/b\n    \
+                       isolated: false\n    port: 9090\n    reachable_from: [private]\n";
+
+    assert_eq!(
+        rules(&build(&source(&format!("{thing}{other_thing}")), &one)),
+        rules(&build(&source(&format!("{other_thing}{thing}")), &other))
+    );
+}
+
+#[test]
+fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+    // "No openings" and "nothing said about openings" are different things,
+    // and closing everything because a step arrived empty would be a firewall
+    // built on a misunderstanding.
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let sandbox = Recording::default();
+    let mut image = base::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+    };
+
+    let Err(error) = atomos_modules::firewall::Firewall
+        .run(&Step::new("firewall", "close everything"), &mut build)
+    else {
+        panic!("a step that does not even say \"nothing\" should be refused");
+    };
+    assert!(error.to_string().contains("not even none"), "{error}");
 }

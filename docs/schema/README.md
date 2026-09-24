@@ -511,6 +511,14 @@ firewall:
 **The firewall is always on.** There is no field to disable it, globally or
 otherwise, and there will not be one.
 
+What a machine **serves** is opened without anybody writing it down: a network
+this machine provides can reach the resolver, the DHCP server and the clock on
+it, because that is what providing a network means. Everything else is opened
+by being named — a service's `port` and `reachable_from`, or the `ssh` block —
+and each opening carries the reason it exists into the ruleset, so that
+somebody reading a running machine's firewall finds out *why* a port is open
+rather than only that it is.
+
 A rate may sit at three levels — route, group, client — and they do not
 interfere: each counts independently and the strictest bites first. Nothing is
 summed. Three levels of limit do not reintroduce a precedence problem, because

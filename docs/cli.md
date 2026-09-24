@@ -76,7 +76,7 @@ examples/office-gateway.atomos.yaml: built gw.squashfs
     - keep time in Europe/Berlin
     - create the account nick
     - copy ./motd to /etc/motd
-    - close everything that was not opened
+    - close everything but 5 opening(s)
     - harden the kernel, and route
     - ask 9.9.9.9 and 149.112.112.112 about the rest
     - serve the private network
