@@ -16,6 +16,7 @@
 #![warn(missing_docs)]
 
 pub mod hostname;
+pub mod systemd;
 pub mod systemfile;
 
 use atomos_modulekit::Registry;
@@ -29,6 +30,7 @@ use atomos_modulekit::Registry;
 pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     let mut registry = Registry::new();
     registry.add(Box::new(systemfile::SystemFileModule))?;
+    registry.add(Box::new(systemd::SystemdUnit))?;
     registry.add(Box::new(hostname::Hostname))?;
     Ok(registry)
 }

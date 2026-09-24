@@ -87,6 +87,12 @@ impl Rootfs {
         if !path.starts_with('/') {
             return refuse("a path inside the image is absolute; there is no working directory");
         }
+        if path == "/" {
+            return refuse("the image root, which is not something to write");
+        }
+        if path.ends_with('/') {
+            return refuse("a trailing slash: this names a thing, not a directory to put it in");
+        }
 
         let mut resolved = self.root.clone();
         for component in Path::new(path).components() {
@@ -146,6 +152,59 @@ impl Rootfs {
             .open(&resolved)?;
         std::io::Write::write_all(&mut file, contents)?;
         std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(mode))
+    }
+
+    /// Make a symbolic link, creating the directories above it.
+    ///
+    /// The target is stored exactly as given and is not resolved: a link is
+    /// resolved inside the finished image, where paths mean something
+    /// different from here. An existing link is replaced, so a second build
+    /// over the same tree ends in the same state rather than failing on what
+    /// the first one did.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::write`].
+    pub fn link(&self, path: &str, target: &str) -> io::Result<()> {
+        // The path above the link is resolved strictly; the last component is
+        // not, because on a second build it is the link this call is about to
+        // replace. Resolving it would refuse the build for its own output.
+        let (directory, name) = self.resolve_parent(path).map_err(io::Error::other)?;
+        std::fs::create_dir_all(&directory)?;
+
+        let resolved = directory.join(name);
+        if resolved.symlink_metadata().is_ok() {
+            std::fs::remove_file(&resolved)?;
+        }
+        std::os::unix::fs::symlink(target, resolved)
+    }
+
+    /// Resolve everything above the last component, and hand back the last one
+    /// unresolved.
+    fn resolve_parent(&self, path: &str) -> Result<(PathBuf, String), PathError> {
+        // Everything `resolve` refuses is refused here too; what is different
+        // is only that the last component is not looked at on disk.
+        let refuse = |why| {
+            Err(PathError::Unusable {
+                path: path.to_owned(),
+                why,
+            })
+        };
+        if !path.starts_with('/') {
+            return refuse("a path inside the image is absolute; there is no working directory");
+        }
+        let Some((parent, name)) = path.rsplit_once('/').filter(|(_, name)| !name.is_empty())
+        else {
+            return refuse("a path with no name at the end of it");
+        };
+        let name = name.to_owned();
+        // The parent of a top-level name is the root itself.
+        let directory = if parent.is_empty() {
+            self.root.clone()
+        } else {
+            self.resolve(parent)?
+        };
+        Ok((directory, name))
     }
 
     /// Read a file the image already has.

@@ -7,7 +7,7 @@
 //! argument §11b makes about the configuration, one level down.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::PathError;
@@ -190,4 +190,101 @@ fn a_file_that_is_there_already_gets_the_mode_it_is_asked_for() {
         .mode()
         & 0o7777;
     assert_eq!(mode, 0o600);
+}
+
+#[test]
+fn a_link_lands_where_it_was_asked_for_with_its_target_as_written() {
+    // The target is not resolved: a link is resolved inside the finished
+    // image, where paths mean something different from here.
+    let ws = Workspace::new("link-make");
+    ws.rootfs()
+        .link(
+            "/etc/systemd/system/multi-user.target.wants/thing.service",
+            "../thing.service",
+        )
+        .expect("a writable tree");
+
+    let target =
+        fs::read_link(ws.0.join("etc/systemd/system/multi-user.target.wants/thing.service"))
+            .expect("the link is there");
+    assert_eq!(target, Path::new("../thing.service"));
+}
+
+#[test]
+fn linking_again_replaces_the_link_rather_than_refusing_it() {
+    // A second build over the same tree would otherwise be refused for its own
+    // output: the link is a symlink, and resolving the last component
+    // strictly would say so.
+    let ws = Workspace::new("link-twice");
+    let rootfs = ws.rootfs();
+    rootfs.link("/etc/thing", "../first").expect("first");
+    rootfs.link("/etc/thing", "../second").expect("second");
+    assert_eq!(
+        fs::read_link(ws.0.join("etc/thing")).expect("the link"),
+        Path::new("../second")
+    );
+}
+
+#[test]
+fn a_link_still_cannot_be_made_through_a_link() {
+    // Only the last component is unresolved. A directory on the way that is a
+    // link would still let the base image decide where this lands.
+    let ws = Workspace::new("link-through");
+    fs::create_dir_all(ws.0.join("etc")).expect("create etc");
+    std::os::unix::fs::symlink("/proc/self", ws.0.join("etc/elsewhere")).expect("symlink");
+
+    let error = ws
+        .rootfs()
+        .link("/etc/elsewhere/thing", "../x")
+        .expect_err("through a link");
+    assert!(error.to_string().contains("symbolic link"), "{error}");
+}
+
+#[test]
+fn a_path_that_names_nothing_at_the_end_cannot_be_linked() {
+    let ws = Workspace::new("link-noname");
+    for path in ["/", "/etc/"] {
+        assert!(ws.rootfs().link(path, "x").is_err(), "{path}");
+    }
+}
+
+#[test]
+fn the_image_root_and_a_trailing_slash_are_refused_everywhere() {
+    // Both name a directory rather than a thing to put in one, and neither a
+    // file nor a link is what the caller meant by them.
+    let ws = Workspace::new("shapes");
+    let rootfs = ws.rootfs();
+
+    for path in ["/", "/etc/"] {
+        assert!(rootfs.resolve(path).is_err(), "resolve {path}");
+        assert!(rootfs.write(path, b"x", 0o644).is_err(), "write {path}");
+        assert!(rootfs.link(path, "x").is_err(), "link {path}");
+    }
+    assert!(
+        rootfs
+            .resolve("/")
+            .unwrap_err()
+            .to_string()
+            .contains("image root"),
+        "the message says which of the two it was"
+    );
+}
+
+#[test]
+fn a_relative_path_is_refused_for_a_link_as_well_as_for_a_file() {
+    let ws = Workspace::new("relative-link");
+    let error = ws.rootfs().link("etc/thing", "x").expect_err("relative");
+    assert!(error.to_string().contains("absolute"), "{error}");
+}
+
+#[test]
+fn a_link_at_the_top_of_the_image_has_the_root_as_its_parent() {
+    let ws = Workspace::new("top-link");
+    ws.rootfs()
+        .link("/bin", "usr/bin")
+        .expect("a writable tree");
+    assert_eq!(
+        fs::read_link(ws.0.join("bin")).expect("the link"),
+        Path::new("usr/bin")
+    );
 }

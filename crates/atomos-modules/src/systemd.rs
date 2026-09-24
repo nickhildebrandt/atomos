@@ -1,0 +1,526 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `systemd-unit` — the one place a unit is written.
+//!
+//! The second of [§5a]'s base modules, and the one that proves why they are
+//! worth having. Every service atomos runs goes through here, so the
+//! [§12] baseline is applied to all of them without anybody remembering it:
+//! a module that wrote its own unit could forget `NoNewPrivileges`, and a
+//! module that calls this one **cannot**, because there is no argument for it.
+//!
+//! ## Two levels
+//!
+//! This is the internal face, and [§5b] says it is the large one. It can
+//! express what a service *is* — how it starts, what it may reach, what it
+//! needs to write, which capabilities it was granted — because the callers are
+//! very different from one another: something that keeps a DNS record current,
+//! something that serves DNS, something that terminates TLS and something that
+//! runs a web application all want a unit, and they want different units.
+//!
+//! What it cannot express is the baseline. That is not an omission, it is the
+//! rule: *everything the underlying thing can do, minus everything the project
+//! has already decided.*
+//!
+//! ## What is decided
+//!
+//! | | Why it is not an argument |
+//! | --- | --- |
+//! | The [§12] hardening baseline | A service that could turn it off is a service that eventually does |
+//! | A user of its own, never `root` | The one decision that makes every other one smaller |
+//! | Where the file goes, and how it is enabled | A unit somewhere else is a unit nothing starts |
+//!
+//! [§5a]: ../../../CONTRIBUTING.md
+//! [§5b]: ../../../CONTRIBUTING.md
+//! [§12]: ../../../CONTRIBUTING.md
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+use atomos_config::Config;
+use atomos_modulekit::{Error, Module, Rootfs, Step};
+
+use crate::systemfile::{self, SystemFile};
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "systemd-unit";
+
+/// Where units live. `/etc`, not `/usr`, because these are this machine's
+/// units and not the distribution's.
+const DIRECTORY: &str = "/etc/systemd/system";
+
+// --- what a caller describes -------------------------------------------
+
+/// A service, as richly as a caller may need one.
+#[derive(Debug, Clone)]
+pub struct Service {
+    /// The unit's name, without `.service`.
+    pub name: String,
+    /// One line, shown by `systemctl status`.
+    pub description: String,
+    /// The program and its arguments.
+    pub start: Vec<String>,
+    /// What to run before it, in order. Each runs to completion first.
+    pub start_before: Vec<Vec<String>>,
+    /// How systemd decides the service is up.
+    pub kind: Kind,
+    /// Who it runs as.
+    pub user: User,
+    /// What it does when it stops.
+    pub restart: Restart,
+    /// The directory it starts in, if it cares.
+    pub working_directory: Option<String>,
+    /// Variables it is started with.
+    pub environment: BTreeMap<String, String>,
+    /// What it may reach over the network.
+    pub network: Network,
+    /// Capabilities it was granted, which is a positive act and never a
+    /// default.
+    pub capabilities: Vec<Capability>,
+    /// Directories systemd creates, owns and hands to it, by kind.
+    pub directories: Directories,
+    /// Paths it may write that are not its own directories.
+    ///
+    /// The escape from `ProtectSystem=strict`, and deliberately a list of
+    /// exceptions rather than a switch: each one is visible in the unit and
+    /// in review.
+    pub writable: Vec<String>,
+    /// How much of the machine it may use.
+    pub limits: Limits,
+    /// Units it starts after.
+    pub after: Vec<String>,
+    /// Units it would like, and does not need.
+    pub wants: Vec<String>,
+    /// Units it cannot run without.
+    pub requires: Vec<String>,
+    /// What pulls it in. Empty means nothing starts it, which is right for a
+    /// service a timer or a socket activates.
+    pub wanted_by: Vec<String>,
+}
+
+/// How systemd decides a service has started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// It is up as soon as it is forked. The usual answer.
+    Simple,
+    /// As `Simple`, but up only once the program has been executed, so a
+    /// failure to start is reported as one.
+    Exec,
+    /// It runs once and exits. Ordering waits for it.
+    Oneshot,
+    /// It tells systemd itself, over `sd_notify`.
+    Notify,
+}
+
+/// Who a service runs as.
+///
+/// There is no `Root`. Running as `root` is the decision that makes every
+/// other hardening decision smaller, so it is not an argument here — a service
+/// that genuinely needs it is a design conversation ([§12]), not a field.
+///
+/// [§12]: ../../../CONTRIBUTING.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum User {
+    /// A user systemd makes up for the life of the service and takes away
+    /// afterwards. Nothing in `/etc/passwd`, nothing to clean up, and nothing
+    /// for a later service to inherit.
+    Dynamic,
+    /// A named account, for a service that has to own files between boots.
+    /// The account is another module's business; this only runs as it.
+    Fixed(String),
+}
+
+/// What happens when a service stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Restart {
+    /// Never. For something that is meant to run once.
+    Never,
+    /// Whenever it stops, however it stopped.
+    Always,
+    /// Only when it failed.
+    OnFailure,
+}
+
+/// What a service may reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Network {
+    /// Nothing. A network namespace of its own with nothing in it.
+    None,
+    /// Local sockets only.
+    Unix,
+    /// The network.
+    Internet,
+}
+
+/// A capability a service was granted.
+///
+/// A closed list, because a capability nobody thought about is a capability
+/// nobody reviewed. Each is the smallest thing that does the job it is there
+/// for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Capability {
+    /// Bind a port below 1024 without being root.
+    BindPrivilegedPort,
+    /// Configure interfaces, addresses and routes.
+    ManageNetwork,
+    /// Open a raw socket, which is what a DHCP client needs.
+    RawSocket,
+    /// Change the owner of a file.
+    ChangeOwner,
+}
+
+/// Directories systemd creates and gives to the service.
+///
+/// The right way to give a service somewhere to write: systemd makes them with
+/// the right owner and mode, they survive what they should survive, and none
+/// of them needs `ProtectSystem` relaxed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Directories {
+    /// Under `/var/lib`. Survives a reboot.
+    pub state: Vec<String>,
+    /// Under `/var/cache`. May be thrown away.
+    pub cache: Vec<String>,
+    /// Under `/var/log`.
+    pub logs: Vec<String>,
+    /// Under `/run`. Gone at reboot.
+    pub runtime: Vec<String>,
+    /// Under `/etc`, read-only to the service.
+    pub configuration: Vec<String>,
+}
+
+/// How much of the machine a service may use.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Limits {
+    /// A hard ceiling on memory, as systemd writes it: `512M`, `2G`.
+    pub memory: Option<String>,
+    /// A ceiling on processes and threads.
+    pub tasks: Option<u32>,
+    /// A share of one core, as a percentage: `50%` is half a core.
+    pub cpu: Option<String>,
+}
+
+impl Service {
+    /// A service with everything it is not asked about left alone.
+    ///
+    /// Starts nothing, reaches nothing, writes nothing, and is pulled in by
+    /// nothing. Every field a caller does not set stays at the closed end,
+    /// which is [§12]'s default rather than a convenience.
+    ///
+    /// [§12]: ../../../CONTRIBUTING.md
+    #[must_use]
+    pub fn new(name: impl Into<String>, description: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: description.into(),
+            start: Vec::new(),
+            start_before: Vec::new(),
+            kind: Kind::Simple,
+            user: User::Dynamic,
+            restart: Restart::OnFailure,
+            working_directory: None,
+            environment: BTreeMap::new(),
+            network: Network::None,
+            capabilities: Vec::new(),
+            directories: Directories::default(),
+            writable: Vec::new(),
+            limits: Limits::default(),
+            after: Vec::new(),
+            wants: Vec::new(),
+            requires: Vec::new(),
+            wanted_by: Vec::new(),
+        }
+    }
+
+    /// The program to run.
+    #[must_use]
+    pub fn running(mut self, argv: &[&str]) -> Self {
+        self.start = argv.iter().map(|part| (*part).to_owned()).collect();
+        self
+    }
+
+    /// What it may reach.
+    #[must_use]
+    pub fn reaching(mut self, network: Network) -> Self {
+        self.network = network;
+        self
+    }
+
+    /// What pulls it in.
+    #[must_use]
+    pub fn wanted_by(mut self, target: &str) -> Self {
+        self.wanted_by.push(target.to_owned());
+        self
+    }
+}
+
+// --- what is decided ---------------------------------------------------
+
+/// The directives every service gets, whatever it asked for.
+///
+/// [§12]'s baseline, plus the ones that cost nothing and close something. Each
+/// is here because turning it off would need an argument, and there is nowhere
+/// to make one.
+///
+/// Two that are **deliberately absent** are worth saying out loud, because
+/// their absence looks like an oversight:
+///
+/// - `MemoryDenyWriteExecute` stops anything with a just-in-time compiler,
+///   which is most application runtimes. §12 says hardening never goes so far
+///   that legitimate function breaks, and a directive that has to be switched
+///   off for half the callers is a switch rather than a baseline (Q-030).
+/// - `PrivateDevices` takes away `/dev/net/tun`, which is what a VPN needs.
+///   Device access is a positive grant, like a capability, and belongs in the
+///   caller's description rather than in a blanket the caller then fights.
+///
+/// [§12]: ../../../CONTRIBUTING.md
+const BASELINE: &[(&str, &str)] = &[
+    // The one that makes the others hold: no child of this can gain rights
+    // the parent did not have.
+    ("NoNewPrivileges", "yes"),
+    // The filesystem is read-only except for what the service was given.
+    ("ProtectSystem", "strict"),
+    ("ProtectHome", "yes"),
+    ("PrivateTmp", "yes"),
+    // A process table with nothing else in it.
+    ("ProtectProc", "invisible"),
+    ("ProcSubset", "pid"),
+    // The kernel is not the service's business.
+    ("ProtectKernelTunables", "yes"),
+    ("ProtectKernelModules", "yes"),
+    ("ProtectKernelLogs", "yes"),
+    ("ProtectControlGroups", "yes"),
+    ("ProtectClock", "yes"),
+    ("ProtectHostname", "yes"),
+    // No setuid binary it drops can be used to climb back out.
+    ("RestrictSUIDSGID", "yes"),
+    ("RemoveIPC", "yes"),
+    ("RestrictRealtime", "yes"),
+    ("RestrictNamespaces", "yes"),
+    ("LockPersonality", "yes"),
+    ("SystemCallArchitectures", "native"),
+    // The set a well-behaved service uses, and nothing beyond it.
+    ("SystemCallFilter", "@system-service"),
+    ("SystemCallErrorNumber", "EPERM"),
+    // What it creates is readable by nobody else.
+    ("UMask", "0077"),
+];
+
+impl Capability {
+    /// The name the kernel and systemd use.
+    fn directive(self) -> &'static str {
+        match self {
+            Self::BindPrivilegedPort => "CAP_NET_BIND_SERVICE",
+            Self::ManageNetwork => "CAP_NET_ADMIN",
+            Self::RawSocket => "CAP_NET_RAW",
+            Self::ChangeOwner => "CAP_CHOWN",
+        }
+    }
+}
+
+impl Kind {
+    fn directive(self) -> &'static str {
+        match self {
+            Self::Simple => "simple",
+            Self::Exec => "exec",
+            Self::Oneshot => "oneshot",
+            Self::Notify => "notify",
+        }
+    }
+}
+
+impl Restart {
+    fn directive(self) -> &'static str {
+        match self {
+            Self::Never => "no",
+            Self::Always => "always",
+            Self::OnFailure => "on-failure",
+        }
+    }
+}
+
+impl Network {
+    /// The address families a service may open a socket in.
+    fn families(self) -> &'static str {
+        match self {
+            // Nothing at all, so the directive is empty rather than absent:
+            // an absent one allows everything.
+            Self::None => "none",
+            Self::Unix => "AF_UNIX",
+            Self::Internet => "AF_UNIX AF_INET AF_INET6",
+        }
+    }
+}
+
+/// Render a service as a unit file.
+///
+/// Everything is in a fixed order, so that the same description produces the
+/// same bytes and a unit can be compared between builds (§13).
+#[must_use]
+pub fn render(service: &Service) -> String {
+    let mut out = String::new();
+
+    let _ = writeln!(out, "[Unit]");
+    let _ = writeln!(out, "Description={}", service.description);
+    for (directive, units) in [
+        ("Requires", &service.requires),
+        ("Wants", &service.wants),
+        ("After", &service.after),
+    ] {
+        if !units.is_empty() {
+            let _ = writeln!(out, "{directive}={}", units.join(" "));
+        }
+    }
+
+    let _ = writeln!(out, "\n[Service]");
+    let _ = writeln!(out, "Type={}", service.kind.directive());
+    for before in &service.start_before {
+        let _ = writeln!(out, "ExecStartPre={}", before.join(" "));
+    }
+    if !service.start.is_empty() {
+        let _ = writeln!(out, "ExecStart={}", service.start.join(" "));
+    }
+    let _ = writeln!(out, "Restart={}", service.restart.directive());
+
+    match &service.user {
+        User::Dynamic => {
+            let _ = writeln!(out, "DynamicUser=yes");
+        }
+        User::Fixed(name) => {
+            let _ = writeln!(out, "User={name}");
+            let _ = writeln!(out, "Group={name}");
+        }
+    }
+
+    if let Some(directory) = &service.working_directory {
+        let _ = writeln!(out, "WorkingDirectory={directory}");
+    }
+    for (name, value) in &service.environment {
+        let _ = writeln!(out, "Environment={name}={value}");
+    }
+
+    for (directive, paths) in [
+        ("StateDirectory", &service.directories.state),
+        ("CacheDirectory", &service.directories.cache),
+        ("LogsDirectory", &service.directories.logs),
+        ("RuntimeDirectory", &service.directories.runtime),
+        ("ConfigurationDirectory", &service.directories.configuration),
+    ] {
+        if !paths.is_empty() {
+            let _ = writeln!(out, "{directive}={}", paths.join(" "));
+        }
+    }
+    if !service.writable.is_empty() {
+        let _ = writeln!(out, "ReadWritePaths={}", service.writable.join(" "));
+    }
+
+    for (directive, value) in [
+        ("MemoryMax", service.limits.memory.as_ref()),
+        ("CPUQuota", service.limits.cpu.as_ref()),
+    ] {
+        if let Some(value) = value {
+            let _ = writeln!(out, "{directive}={value}");
+        }
+    }
+    if let Some(tasks) = service.limits.tasks {
+        let _ = writeln!(out, "TasksMax={tasks}");
+    }
+
+    let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
+    if service.network == Network::None {
+        let _ = writeln!(out, "PrivateNetwork=yes");
+    }
+    let _ = writeln!(
+        out,
+        "RestrictAddressFamilies={}",
+        service.network.families()
+    );
+
+    // Sorted and deduplicated: a granted capability is reviewed, and the same
+    // set written two ways would read as two different grants.
+    let mut capabilities: Vec<Capability> = service.capabilities.clone();
+    capabilities.sort_unstable();
+    capabilities.dedup();
+    let granted: Vec<&str> = capabilities.iter().map(|c| c.directive()).collect();
+    let _ = writeln!(out, "CapabilityBoundingSet={}", granted.join(" "));
+    if !granted.is_empty() {
+        let _ = writeln!(out, "AmbientCapabilities={}", granted.join(" "));
+    }
+
+    for (directive, value) in BASELINE {
+        let _ = writeln!(out, "{directive}={value}");
+    }
+
+    if !service.wanted_by.is_empty() {
+        let _ = writeln!(out, "\n[Install]");
+        let _ = writeln!(out, "WantedBy={}", service.wanted_by.join(" "));
+    }
+    out
+}
+
+/// Write a service's unit and enable it.
+///
+/// Enabling is a symbolic link into the target's `.wants` directory, which is
+/// exactly what `systemctl enable` makes. Running `systemctl` would be running
+/// a program on a build path, and there is no machine to run it on anyway.
+///
+/// # Errors
+///
+/// [`Error::Io`], naming the unit.
+pub fn install(rootfs: &Rootfs, service: &Service) -> Result<(), Error> {
+    let file = format!("{}.service", service.name);
+
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{file}"),
+            contents: render(service),
+            because: format!("the {} service", service.name),
+        },
+    )?;
+
+    for target in &service.wanted_by {
+        // A relative link, so it still points at the unit when the tree is
+        // mounted somewhere other than `/`, which during a build it always is.
+        let link = format!("{DIRECTORY}/{target}.wants/{file}");
+        rootfs
+            .link(&link, &format!("../{file}"))
+            .map_err(|source| Error::io(ID, format!("enabling {file} for {target}"), source))?;
+    }
+    Ok(())
+}
+
+/// The module, for the registry.
+///
+/// Contributes no steps of its own for the same reason `system-file` does not:
+/// the configuration reaches it through the modules that describe services,
+/// not directly.
+#[derive(Debug)]
+pub struct SystemdUnit;
+
+impl Module for SystemdUnit {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u32 {
+        1
+    }
+
+    fn after(&self) -> &'static [&'static str] {
+        &[systemfile::ID]
+    }
+
+    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+        Ok(Vec::new())
+    }
+
+    fn run(&self, step: &Step, _: &Rootfs) -> Result<(), Error> {
+        Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "a step arrived -- {:?} -- and this module contributes none. Modules that \
+                 describe services reach it through `systemd::install`",
+                step.summary
+            ),
+        })
+    }
+}

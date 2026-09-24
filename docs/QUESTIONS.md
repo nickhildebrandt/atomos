@@ -128,3 +128,40 @@ feeling.
 **When to act:** when a base image is large enough that a build machine
 notices, or when the build needs a sandbox for another reason anyway — at which
 point the alternative that writes files out costs nothing extra.
+
+---
+
+## Q-030 — Two hardening directives left out of the baseline
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | §12; `atomos-modules::systemd` |
+| **Status** | open — left out deliberately, and worth confirming |
+
+The unit baseline carries twenty directives no caller can turn off. Two that
+systemd offers are **not** in it, and their absence looks like an oversight
+rather than a decision, so it is written down.
+
+**`MemoryDenyWriteExecute=yes`** stops a process making a page both writable
+and executable. It also stops every just-in-time compiler, which is most
+application runtimes — Java, Node, .NET, anything with a modern JavaScript
+engine. §12 says hardening never goes so far that legitimate function breaks,
+and a directive that has to be switched off for half the callers is a switch
+rather than a baseline. A switch is what §12 forbids.
+
+**`PrivateDevices=yes`** takes away `/dev/net/tun`, which is what a VPN needs,
+and the block devices an installer needs. Device access looks like a
+capability: something granted positively, in the caller's description, where it
+is visible — rather than a blanket the caller then has to fight.
+
+**What I would propose**, if it is wanted:
+
+| | |
+| --- | --- |
+| `MemoryDenyWriteExecute` | In the baseline, with a **named §15 exception** for the runtimes that cannot live under it — so that turning it off is a decision somebody made and wrote down, not a field |
+| `PrivateDevices` | Not in the baseline; a `devices:` grant in the internal interface, listing what a service may reach, the way capabilities already work |
+
+Neither is built, because the first needs an exception only the owner can
+grant and the second needs a caller that wants a device — and there is none
+yet.

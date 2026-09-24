@@ -119,17 +119,33 @@ fn building_twice_gives_the_same_tree() {
 
 #[test]
 fn the_standard_library_has_an_order_that_can_be_satisfied() {
-    // hostname declares that it comes after system-file, because the
-    // conventions it writes through have to be registered. A declaration
-    // naming something absent would make every build fail at the plan.
+    // Every module comes after what it named, and a declaration naming
+    // something absent would make every build fail at the plan. Checked as the
+    // property rather than as a list, because a list has to be edited every
+    // time a module is added and says nothing more.
     let registry = atomos_modules::registry().expect("registers");
-    let order: Vec<&str> = registry
-        .ordered()
-        .unwrap_or_else(|error| panic!("{error}"))
-        .iter()
-        .map(|module| module.id())
-        .collect();
-    assert_eq!(order, ["system-file", "hostname"]);
+    let modules = registry.ordered().unwrap_or_else(|error| panic!("{error}"));
+    let order: Vec<&str> = modules.iter().map(|module| module.id()).collect();
+
+    for module in &modules {
+        for predecessor in module.after() {
+            let (Some(theirs), Some(ours)) = (
+                order.iter().position(|id| id == predecessor),
+                order.iter().position(|id| *id == module.id()),
+            ) else {
+                panic!(
+                    "{} comes after {predecessor}, which is not in the order",
+                    module.id()
+                );
+            };
+            assert!(
+                theirs < ours,
+                "{} comes after {predecessor} and was placed before it",
+                module.id()
+            );
+        }
+    }
+    assert!(order.contains(&"system-file"), "{order:?}");
 }
 
 #[test]
