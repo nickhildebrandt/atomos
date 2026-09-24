@@ -1,0 +1,53 @@
+# 0011 — `rustix` for the four syscalls the sandbox needs
+
+**Date:** 2026-09-24
+**Status:** accepted
+**Paragraphs:** §3, §4, §15.4, §15.5
+
+## Context
+
+The build sandbox needs four things the standard library does not expose:
+`unshare`, `mount`, `umount2` and `chroot`. Every one of them is a raw syscall,
+and every crate in this workspace except `atomos-init` carries
+`#![forbid(unsafe_code)]` (§3).
+
+That leaves three ways to make the call.
+
+## Decision
+
+**`rustix`, with the `thread`, `mount`, `process` and `fs` features.**
+
+It wraps the syscalls in safe functions, so the sandbox keeps `forbid` and the
+project keeps its "one file with `unsafe` in the entire workspace" property
+(§3). §3's other half is satisfied for the same reason libzstd is: this is a
+library we resolve, pin, audit and ship, not a program we hope is installed.
+
+## Alternatives
+
+| | What it would have cost |
+| --- | --- |
+| **A second `unsafe` allowlist entry** | The workspace's strongest claim — one file, in PID 1, with `unsafe` in it — becomes two files, one of which is on the build path. Each of the four calls would need its own `SAFETY` block and a test pinning its precondition (§3), which is real work to get right and no safer than a crate that has already done it |
+| **`libc` directly** | The same `unsafe`, without the work already done, and with the argument marshalling written by us |
+| **`nix`** | Comparable, and a larger surface: it wraps most of POSIX where `rustix` can be cut to four features |
+
+## Consequences
+
+**Not a new name in the supply chain.** `rustix` 1.1.5 is already in
+`Cargo.lock`, pulled in by the `tar` crate the OCI tests use. Making it direct
+adds a declared edge, not a dependency.
+
+**The features are the scope.** `thread` for `unshare`, `mount` for the bind
+mounts and `umount2`, `process` for `chroot`, `fs` for the extended attributes
+the image carries. Anything else it can do is not compiled in, which is the
+review surface this decision is about.
+
+**What it does not solve:** mapping more than one id inside the namespace still
+needs `newuidmap` and `newgidmap`, because the kernel checks the *calling
+process's* capability whatever language made the call. That is §15.4, and it
+predates this.
+
+## Related
+
+- [decision 0008](0008-link-libzstd.md) — the same argument, for a C library
+- [decision 0010](0010-the-tree-is-data.md) — why the sandbox is a boundary rather than where the build lives
+- §15.4 and §15.5 — what the sandbox may invoke, and why

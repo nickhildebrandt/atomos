@@ -574,7 +574,10 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
     let at = workspace("failure");
     build_initless_image(&host, &at, "console=ttyS0 panic=1");
 
-    let said = boot_expecting_failure(&host, &at);
+    // Waited for the *last* line the failure produces, not the first: the
+    // message is several lines and a read that caught only the beginning would
+    // make the negative assertion below true for the wrong reason.
+    let said = boot_expecting_failure(&host, &at, &["if you need one."]);
     assert!(
         said.contains("cannot start this system"),
         "no message a person could act on:\n{said}"
@@ -603,7 +606,14 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     let at = workspace("rescue");
     build_initless_image(&host, &at, "console=ttyS0 panic=1 atomos.rescue");
 
-    let said = boot_expecting_failure(&host, &at);
+    // The shell is announced *after* the failure is reported, so waiting for
+    // the failure would be waiting for the wrong line -- which is what made
+    // this test flake.
+    let said = boot_expecting_failure(
+        &host,
+        &at,
+        &["starting the rescue shell at", "no shell in the initramfs"],
+    );
     assert!(
         said.contains("A rescue shell was asked for"),
         "the message still says the machine will stop:\n{said}"
@@ -670,7 +680,7 @@ fn build_initless_image(host: &Host, at: &Path, cmdline: &str) {
 ///
 /// Unlike [`boot`], this does not wait for the guest to power itself off --
 /// a machine that has stopped, or is sitting at a rescue prompt, never will.
-fn boot_expecting_failure(host: &Host, at: &Path) -> String {
+fn boot_expecting_failure(host: &Host, at: &Path, until: &[&str]) -> String {
     let variables = at.join("vars.fd");
     std::fs::copy(&host.variables, &variables).expect("the firmware variables are readable");
     let log = at.join("serial.log");
@@ -703,10 +713,16 @@ fn boot_expecting_failure(host: &Host, at: &Path) -> String {
 
     // Long enough for firmware, kernel and a failing init; short enough that a
     // hang is a failed test rather than a stopped pipeline.
+    //
+    // What it waits for is the caller's business, because "the boot failed" is
+    // several lines and which one is last depends on how it failed. Returning
+    // on the first of them is a test that reads half a message and asserts
+    // something about the half it did not read.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     loop {
         let said = std::fs::read_to_string(&log).unwrap_or_default();
-        if said.contains("cannot start this system") || std::time::Instant::now() > deadline {
+        let ended = until.iter().any(|marker| said.contains(marker));
+        if ended || std::time::Instant::now() > deadline {
             return said;
         }
         std::thread::sleep(std::time::Duration::from_millis(200));

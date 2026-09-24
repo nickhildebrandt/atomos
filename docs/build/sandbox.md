@@ -1,0 +1,87 @@
+# The build sandbox
+
+Where somebody else's program is allowed to run.
+
+## Why there is one at all
+
+[§3](../../CONTRIBUTING.md) forbids a build depending on a program being
+installed on the operator's machine, and the [package module](../QUESTIONS.md)
+is the one thing that cannot obey it: installing Debian packages means running
+`apt`, `dpkg` and the maintainer scripts the packages carry, and there is no
+version of that which does not run somebody else's program.
+
+§15.5 grants exactly that, under four conditions — **in the sandbox, from the
+image being built, no network beyond the mirror, and an environment the module
+fixes**. This is the first of them, and the one the others hang on.
+
+## What it does
+
+The tree a build writes into is [data](../decisions/0010-the-tree-is-data.md),
+and `dpkg` needs a filesystem. So the boundary is explicit and costs what it
+costs:
+
+1. **Materialise.** The image is written out as files. The build runs
+   unprivileged, so every file belongs to whoever is building; who each path
+   *should* belong to goes into a manifest beside it.
+2. **Run.** Inside a namespace where the build is `root`, the manifest is
+   applied — ownership and extended attributes, the two things a build cannot
+   put on a file any other way — and the program runs against a tree that looks
+   like a root filesystem because it is one.
+3. **Read back.** The whole tree comes back as entries. The whole tree, not
+   what changed: after a package installs, the tree is the new truth, and a
+   diff would be a second opinion about it.
+
+## Two processes, because one cannot map itself
+
+Being `root` inside a user namespace is free. Having **more than one id** in
+there is not: mapping a range needs `CAP_SETUID` in the parent namespace, and
+on Linux that right is only exercised through a setuid binary — `newuidmap` and
+`newgidmap`, which §15.4 grants and which rootless Podman, Docker and Buildah
+all depend on for the same reason.
+
+Those two map somebody *else's* process, so there have to be two:
+
+```
+  the build                          the sandbox
+  ---------                          -----------
+  write the tree out
+  start the sandbox  ───────────▶    unshare(user, mount)
+  wait                    ◀───────   "I am in a namespace of my own"
+  newuidmap, newgidmap
+  "you are root now" ────────────▶   take ownership of the tree
+                                     mount /proc, /sys, /dev
+                                     chroot
+                                     run the program
+                                     read the tree back
+  read the result         ◀───────   write it where the build can read it
+```
+
+One byte each way is the whole protocol; everything else is a file in a
+directory both sides know. The inside is **this binary under another name**,
+because only our own code may run between `unshare` and `chroot`.
+
+The person building is `root` inside, which is what lets the build read the
+result back afterwards: every file the image says is root's belongs to them on
+the host. Everything else lands in the range `/etc/subuid` set aside.
+
+## What is not the image
+
+`/proc`, `/sys` and `/dev` are the host's, bound in — a namespace of our own
+cannot create them — and they are unmounted before the tree is read, so the
+machine the build ran on is not part of what was built. A test asserts exactly
+that, because it is the kind of thing that would go unnoticed for a long time.
+
+## What is not built yet
+
+**The network is the host's.** §15.5 says "no network beyond the configured
+mirror" and today that is enforced by what the module writes into
+`sources.list` rather than by the sandbox. A network namespace with only the
+mirror reachable is the honest form of it, and it needs either a proxy in the
+middle or the download split from the install. It is written down here rather
+than assumed away.
+
+## Related
+
+- [What a module is](modules.md) — what runs outside the sandbox, which is everything else
+- [decision 0010](../decisions/0010-the-tree-is-data.md) — why the tree has to be materialised at all
+- [decision 0011](../decisions/0011-rustix-for-the-sandbox.md) — how the four syscalls are made without `unsafe`

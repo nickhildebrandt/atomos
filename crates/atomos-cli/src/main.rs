@@ -41,6 +41,20 @@ enum Command {
         plan: bool,
     },
 
+    /// Be the inside of a build sandbox. Not for people.
+    ///
+    /// The build starts a copy of this binary under this name, because only
+    /// our own code may run between `unshare` and `chroot` (§15.4, §15.5).
+    #[command(name = "__sandbox", hide = true)]
+    Sandbox {
+        /// The directory the build and the sandbox share.
+        work: PathBuf,
+
+        /// The program to run inside, and its arguments.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
+    },
+
     /// Build the root filesystem a configuration describes.
     Build {
         /// The configuration file to read.
@@ -87,6 +101,9 @@ fn run(cli: &Cli) -> Result<()> {
             cache,
             fresh,
         } => build(config, output.as_ref(), cache.as_ref(), *fresh),
+        Command::Sandbox { work, command } => {
+            atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
+        }
     }
 }
 

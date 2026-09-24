@@ -49,6 +49,7 @@ write two sentences.
 | [0008](0008-link-libzstd.md) | libzstd is linked, not rewritten; the container writer stays ours |
 | [0009](0009-exec-is-not-an-invocation.md) | `execv` in PID 1 is a handover, not an invocation §3 forbids |
 | [0010](0010-the-tree-is-data.md) | The tree a module writes into is data, not a directory: ownership without privilege |
+| [0011](0011-rustix-for-the-sandbox.md) | `rustix` for `unshare`, `mount` and `chroot`, so the sandbox keeps `forbid(unsafe_code)` |
 | [0004](0004-squashfs-writer.md) | *(superseded by 0005)* `mksquashfs` writes the image; `backhand` rejected on fidelity, correctness and C |
 | [0005](0005-own-squashfs-writer.md) | atomos writes squashfs itself; `mksquashfs` becomes a test oracle |
 | [0006](0006-zstd-encoder.md) | *(superseded by 0008)* The compressor is zstd, written in Rust, under measured bounds |

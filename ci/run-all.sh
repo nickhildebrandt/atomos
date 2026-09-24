@@ -737,6 +737,13 @@ check_no_external_commands() {
     # replacing this one.
     local handover_pattern='process::Command|process::Child|Command::new|posix_spawn'
 
+    # The sandbox is the other side of the same distinction (§3, §15.4, §15.5).
+    # What it starts is not a program the build hopes is installed: it is a copy
+    # of this binary, the two setuid helpers the exception names, and whatever
+    # the package module was told to run *from the image being built*. The list
+    # is one path, so widening it is a visible diff here -- which is the point.
+    local sandbox_path="crates/atomos-engine/src/sandbox/mod.rs"
+
     local build_paths=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
@@ -746,6 +753,7 @@ check_no_external_commands() {
         build_paths=$((build_paths + 1))
         local applies="$pattern"
         is_unsafe_allowlisted "$relpath" && applies="$handover_pattern"
+        [ "$relpath" = "$sandbox_path" ] && continue
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
             # Inside a #[cfg(test)] module the same exemption applies; the
@@ -1365,6 +1373,7 @@ stage_coverage() {
         "crates/atomos-engine/src/run.rs"
         "crates/atomos-engine/src/layer.rs"
         "crates/atomos-engine/src/store.rs"
+        "crates/atomos-engine/src/sandbox/tree.rs"
         "crates/atomos-cache/src/lib.rs"
         "crates/atomos-modules/src/systemfile.rs"
         "crates/atomos-modules/src/account.rs"

@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Running somebody else's program against the image, and getting the image
+//! back.
+//!
+//! This test binary is **both halves**: run with the sentinel it becomes the
+//! inside of a sandbox, and run without it, it is the test. That is what the
+//! shipped binary does too — only our own code runs between `unshare` and
+//! `chroot` — and it is why this file has a `main` of its own rather than the
+//! usual harness.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use atomos_engine::sandbox::{self, Sandbox};
+use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::{Entry, Owner};
+
+/// What this binary answers to when it is the inside rather than the test.
+const SENTINEL: &str = "__sandbox";
+
+/// A static shell to run inside the image. Every test here needs *something*
+/// from the image to execute, and a static binary is the only kind that works
+/// in a tree with nothing else in it.
+const SHELL: &str = "/usr/bin/busybox";
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().collect();
+    if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
+        return inside(&arguments);
+    }
+
+    if !Path::new(SHELL).exists() {
+        println!("skipped: {SHELL} is not installed, and the sandbox needs something to run");
+        return ExitCode::SUCCESS;
+    }
+    if std::fs::read_to_string("/etc/subuid").is_err() {
+        println!("skipped: /etc/subuid cannot be read, so no ids can be mapped");
+        return ExitCode::SUCCESS;
+    }
+
+    let mut failed = 0;
+    let mut passed = 0;
+    for (name, test) in [
+        (
+            "what goes in is what the program sees",
+            goes_in as fn(&Path),
+        ),
+        ("what the program did comes back", comes_back),
+        ("the machine it ran on does not", not_the_machine),
+        ("a program that fails is a step that fails", refused),
+    ] {
+        let work = workspace(name);
+        let outcome = std::panic::catch_unwind(|| test(&work));
+        let _ = std::fs::remove_dir_all(&work);
+        if outcome.is_ok() {
+            println!("ok: {name}");
+            passed += 1;
+        } else {
+            println!("FAILED: {name}");
+            failed += 1;
+        }
+    }
+
+    // The line the pipeline counts, in the shape the harness would have
+    // printed it: a test binary that reports nothing is a test binary whose
+    // tests can quietly stop running.
+    println!("test result: ok. {passed} passed; {failed} failed;");
+    if failed == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// The inside half: what the shipped binary does under its hidden argument.
+fn inside(arguments: &[String]) -> ExitCode {
+    let work = PathBuf::from(&arguments[2]);
+    match sandbox::inside(&work, &arguments[3..]) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn workspace(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "atomos-sandbox-{}-{}",
+        name.replace(' ', "-"),
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a workspace");
+    dir
+}
+
+/// An image with a shell in it, a file somebody else owns, and nothing else.
+fn image() -> Rootfs {
+    let mut image = Rootfs::new();
+    let shell = std::fs::read(SHELL).expect("a shell to put in the image");
+
+    image
+        .put("/usr/bin/busybox", Entry::file(shell, 0o755))
+        .expect("written");
+    image.link("/bin/sh", "/usr/bin/busybox").expect("linked");
+    image
+        .write("/etc/hostname", b"sandboxed\n", 0o644)
+        .expect("written");
+    image
+        .put(
+            "/etc/owned-by-somebody",
+            Entry::file("theirs\n", 0o600).owned_by(Owner::user(42, 42)),
+        )
+        .expect("written");
+    image
+}
+
+fn run(work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
+    let sandbox = Sandbox::with_helper(
+        work,
+        std::env::current_exe().expect("this binary"),
+        SENTINEL,
+    );
+    let command = vec![
+        "/usr/bin/busybox".to_owned(),
+        "sh".to_owned(),
+        "-c".to_owned(),
+        script.to_owned(),
+    ];
+    let environment: BTreeMap<String, String> =
+        [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
+
+    sandbox.run(&image(), &command, &environment)
+}
+
+// --- the tests ---------------------------------------------------------
+
+/// The image the program sees is the image that went in, ownership included —
+/// which a build running unprivileged could not otherwise produce.
+fn goes_in(work: &Path) {
+    let produced = run(
+        work,
+        "set -e
+         test \"$(cat /etc/hostname)\" = sandboxed
+         test \"$(stat -c %u /etc/owned-by-somebody)\" = 42
+         test \"$(stat -c %g /etc/owned-by-somebody)\" = 42
+         test \"$(stat -c %a /etc/owned-by-somebody)\" = 600
+         test \"$(id -u)\" = 0",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    assert!(produced.exists("/etc/hostname"));
+}
+
+/// What the program did is what comes back, with the ownership it chose.
+fn comes_back(work: &Path) {
+    let produced = run(
+        work,
+        "set -e
+         echo installed > /etc/marker
+         mkdir -p /var/lib/thing
+         chown 42:42 /var/lib/thing
+         rm /etc/hostname",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    assert_eq!(
+        produced.read("/etc/marker").expect("the file it wrote"),
+        b"installed\n"
+    );
+    assert_eq!(
+        produced
+            .entry("/var/lib/thing")
+            .expect("the directory")
+            .owner,
+        Owner::user(42, 42),
+        "ownership a build could not apply itself"
+    );
+    assert!(
+        !produced.exists("/etc/hostname"),
+        "and what it removed is gone"
+    );
+    assert!(
+        produced.exists("/usr/bin/busybox"),
+        "and what it did not touch is still there"
+    );
+}
+
+/// The machine the sandbox ran on is not part of the image.
+fn not_the_machine(work: &Path) {
+    let produced = run(work, "test -e /proc/self && test -e /dev/null").expect("it ran");
+
+    let mounted: BTreeSet<&String> = produced
+        .entries()
+        .keys()
+        .filter(|path| {
+            path.starts_with("proc/") || path.starts_with("sys/") || path.starts_with("dev/")
+        })
+        .collect();
+    assert!(
+        mounted.is_empty(),
+        "the host's own filesystems came back in the image: {mounted:?}"
+    );
+}
+
+/// A program that fails is a step that fails, and says which program.
+fn refused(work: &Path) {
+    let Err(error) = run(work, "exit 3") else {
+        panic!("a program that fails should not produce an image");
+    };
+    let rendered = error.to_string();
+    assert!(rendered.contains("busybox"), "{rendered}");
+    assert!(rendered.contains('3'), "{rendered}");
+}

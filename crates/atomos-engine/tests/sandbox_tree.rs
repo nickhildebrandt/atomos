@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The two ends of the sandbox's boundary, without a sandbox.
+//!
+//! Writing the image out and reading a tree back are ordinary filesystem work,
+//! and they are where an image can quietly lose something — a mode, a link, an
+//! attribute, the second name of a file. Those are testable as themselves, and
+//! this is where they are tested; what needs a namespace is the ownership, and
+//! that has a test of its own that builds one.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::fs::MetadataExt as _;
+use std::path::PathBuf;
+
+use atomos_engine::sandbox::{Manifest, collect, materialise, take_ownership};
+use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::{Content, Entry, Owner};
+
+/// A directory of its own per test.
+struct Workspace(PathBuf);
+
+impl Workspace {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "atomos-sandbox-tree-{name}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        Self(dir)
+    }
+
+    fn root(&self) -> PathBuf {
+        self.0.join("root")
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Whoever is running this, which is the only owner a test can ask for
+/// without a namespace.
+fn us() -> Owner {
+    Owner::user(rustix_uid(), rustix_gid())
+}
+
+fn rustix_uid() -> u32 {
+    std::fs::metadata("/proc/self")
+        .map(|m| {
+            use std::os::unix::fs::MetadataExt as _;
+            m.uid()
+        })
+        .expect("this process has an owner")
+}
+
+fn rustix_gid() -> u32 {
+    std::fs::metadata("/proc/self")
+        .map(|m| {
+            use std::os::unix::fs::MetadataExt as _;
+            m.gid()
+        })
+        .expect("this process has a group")
+}
+
+/// An image with one of everything a tree can hold.
+///
+/// Everything in it belongs to whoever is running the test, because giving a
+/// file to `root` is the one thing this cannot do without a namespace — and
+/// that is what the sandbox test is for. What is checked here is everything
+/// else: modes, links, second names, attributes.
+fn image() -> Rootfs {
+    let mut image = Rootfs::new();
+    // Made rather than implied, because a directory the image did not describe
+    // belongs to root, and root is the one owner this test cannot ask for.
+    for directory in ["/etc", "/usr", "/usr/bin"] {
+        image.directory(directory, 0o755, us()).expect("made");
+    }
+    image
+        .put("/etc/hostname", Entry::file("gw01\n", 0o644).owned_by(us()))
+        .expect("written");
+    image
+        .put(
+            "/etc/shadow",
+            Entry::file("root:!:::::::\n", 0o640).owned_by(us()),
+        )
+        .expect("written");
+    image
+        .put(
+            "/usr/bin/thing",
+            Entry::file("ELF", 0o755)
+                .with_xattr("user.atomos", [1, 2, 3])
+                .owned_by(us()),
+        )
+        .expect("written");
+    for (path, content) in [
+        ("/bin", Content::Symlink("usr/bin".to_owned())),
+        (
+            "/usr/bin/other",
+            Content::HardLink("usr/bin/thing".to_owned()),
+        ),
+    ] {
+        image
+            .put(
+                path,
+                Entry {
+                    content,
+                    mode: 0o755,
+                    owner: us(),
+                    xattrs: BTreeMap::new(),
+                },
+            )
+            .expect("written");
+    }
+    image
+}
+
+// --- out ---------------------------------------------------------------
+
+#[test]
+fn everything_in_the_image_lands_on_disk_the_way_it_was_described() {
+    let workspace = Workspace::new("out");
+    let manifest = materialise(&image(), &workspace.root()).expect("written out");
+
+    let root = workspace.root();
+    assert_eq!(
+        fs::read(root.join("etc/hostname")).expect("read"),
+        b"gw01\n"
+    );
+    assert_eq!(mode(&root.join("etc/hostname")), 0o644);
+    assert_eq!(mode(&root.join("usr/bin/thing")), 0o755);
+    assert_eq!(
+        fs::read_link(root.join("bin")).expect("the link"),
+        PathBuf::from("usr/bin")
+    );
+
+    assert_eq!(
+        fs::metadata(root.join("usr/bin/other"))
+            .expect("the link")
+            .ino(),
+        fs::metadata(root.join("usr/bin/thing"))
+            .expect("the file")
+            .ino(),
+        "a hard link is the same file under another name"
+    );
+
+    // What a build running unprivileged could not apply is what the manifest
+    // is for, and it carries one line per path.
+    assert_eq!(manifest.entries.len(), image().entries().len());
+    let (_, _, xattrs) = manifest
+        .entries
+        .iter()
+        .find(|(path, _, _)| path == "usr/bin/thing")
+        .expect("the binary is in the manifest");
+    assert_eq!(xattrs["user.atomos"], vec![1, 2, 3]);
+}
+
+#[test]
+fn writing_the_same_image_out_twice_is_writing_it_out() {
+    // A second run over a work directory that is still there is a run, not a
+    // failure -- the links are the part that would refuse.
+    let workspace = Workspace::new("twice");
+    materialise(&image(), &workspace.root()).expect("once");
+    materialise(&image(), &workspace.root()).expect("again");
+    assert_eq!(
+        fs::read_link(workspace.root().join("bin")).expect("the link"),
+        PathBuf::from("usr/bin")
+    );
+}
+
+// --- back --------------------------------------------------------------
+
+#[test]
+fn what_is_on_disk_comes_back_as_the_image_it_was() {
+    let workspace = Workspace::new("back");
+    let manifest = materialise(&image(), &workspace.root()).expect("written out");
+    take_ownership(&workspace.root(), &manifest).expect("applied");
+
+    let read = collect(&workspace.root(), &[]).expect("read back");
+
+    assert_eq!(read.read("/etc/hostname").expect("read"), b"gw01\n");
+    assert_eq!(read.entry("/etc/hostname").expect("there").mode, 0o644);
+    assert_eq!(read.entry("/etc/shadow").expect("there").owner, us());
+    assert_eq!(
+        read.entry("/bin").expect("there").content,
+        Content::Symlink("usr/bin".to_owned())
+    );
+    assert_eq!(
+        read.entry("/usr/bin/other").expect("there").xattrs["user.atomos"],
+        vec![1, 2, 3],
+        "an attribute a binary carries survives the round trip"
+    );
+    // Two names for one file come back as a file and a second name, and which
+    // is which is decided by path order rather than by what the filesystem
+    // happened to hand over first (§13): `other` sorts before `thing`.
+    assert_eq!(
+        read.entry("/usr/bin/other").expect("there").content,
+        Content::File(b"ELF".to_vec())
+    );
+    assert_eq!(
+        read.entry("/usr/bin/thing").expect("there").content,
+        Content::HardLink("usr/bin/other".to_owned())
+    );
+}
+
+#[test]
+fn what_was_mounted_into_the_tree_is_not_part_of_it() {
+    let workspace = Workspace::new("skip");
+    materialise(&image(), &workspace.root()).expect("written out");
+    fs::create_dir_all(workspace.root().join("proc/self")).expect("a mount point");
+    fs::write(workspace.root().join("proc/self/status"), b"x").expect("something in it");
+
+    let read = collect(&workspace.root(), &["proc"]).expect("read back");
+    assert!(!read.exists("/proc"));
+    assert!(!read.exists("/proc/self/status"));
+    assert!(read.exists("/etc/hostname"), "and the rest is still there");
+}
+
+// --- the manifest ------------------------------------------------------
+
+#[test]
+fn a_manifest_survives_being_written_down() {
+    let workspace = Workspace::new("manifest");
+    let manifest = materialise(&image(), &workspace.root()).expect("written out");
+
+    let bytes = manifest.encode();
+    assert_eq!(Manifest::decode(&bytes).expect("read back"), manifest);
+}
+
+#[test]
+fn a_manifest_that_stops_in_the_middle_is_refused() {
+    // Nothing but this program writes one, so a short one means the two halves
+    // of a build disagreeing about their own format -- which is worth saying
+    // rather than reading half an image's ownership.
+    let workspace = Workspace::new("short");
+    let bytes = materialise(&image(), &workspace.root())
+        .expect("written out")
+        .encode();
+
+    // A prefix that happens to end exactly on an entry boundary is a manifest
+    // with fewer entries rather than a failure, so what is checked is the one
+    // that cannot be: a byte short of the end.
+    assert!(Manifest::decode(&bytes[..bytes.len() - 1]).is_err());
+}
+
+fn mode(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::metadata(path)
+        .expect("it is there")
+        .permissions()
+        .mode()
+        & 0o7777
+}

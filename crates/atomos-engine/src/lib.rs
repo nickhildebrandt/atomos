@@ -14,6 +14,7 @@ pub mod keys;
 pub mod layer;
 pub mod plan;
 pub mod run;
+pub mod sandbox;
 pub mod store;
 
 pub use build::Built;

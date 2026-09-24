@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Writing the image out, and reading what came back.
+//!
+//! The two ends of the sandbox's boundary. The builder writes the tree as
+//! **itself** — it has no privilege and cannot do otherwise — and hands over a
+//! manifest saying who each path should belong to. Inside the sandbox that
+//! manifest is applied, because there the builder *is* root; what runs sees a
+//! root filesystem with the ownership the image describes.
+//!
+//! Coming back the other way, the sandbox reads the whole tree and writes it
+//! as a layer. The whole tree, not what changed: after a package installs, the
+//! tree is the new truth, and a diff would be a second opinion about it.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+
+use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::{Content, Entry, Owner};
+
+/// What the builder could not put on the files it wrote.
+///
+/// Ownership and extended attributes, by path. The mode is on disk already —
+/// a file can be created with one without any privilege at all.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Manifest {
+    /// One entry per path, in path order.
+    pub entries: Vec<(String, Owner, BTreeMap<String, Vec<u8>>)>,
+}
+
+impl Manifest {
+    /// The manifest as bytes, for the one file the two sides share.
+    ///
+    /// Length-prefixed throughout, like everything else this project writes
+    /// down: two different manifests must never produce one stream of bytes.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.entries.len() * 64);
+        for (path, owner, xattrs) in &self.entries {
+            field(&mut out, path.as_bytes());
+            out.extend_from_slice(&owner.uid.to_le_bytes());
+            out.extend_from_slice(&owner.gid.to_le_bytes());
+            out.extend_from_slice(&(xattrs.len() as u64).to_le_bytes());
+            for (name, value) in xattrs {
+                field(&mut out, name.as_bytes());
+                field(&mut out, value);
+            }
+        }
+        out
+    }
+
+    /// The manifest back from those bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`] for bytes that are not a manifest. Nothing but this
+    /// program writes one, so that means the two halves of one build
+    /// disagreeing about their own format.
+    pub fn decode(bytes: &[u8]) -> io::Result<Self> {
+        let mut entries = Vec::new();
+        let mut at = 0usize;
+
+        let take = |at: &mut usize, count: usize| -> io::Result<&[u8]> {
+            let end = at.checked_add(count).ok_or_else(truncated)?;
+            let slice = bytes.get(*at..end).ok_or_else(truncated)?;
+            *at = end;
+            Ok(slice)
+        };
+        let length = |at: &mut usize| -> io::Result<usize> {
+            let raw = take(at, 8)?;
+            let value = u64::from_le_bytes(raw.try_into().unwrap_or_default());
+            usize::try_from(value).map_err(|_| truncated())
+        };
+
+        while at < bytes.len() {
+            let count = length(&mut at)?;
+            let path =
+                String::from_utf8(take(&mut at, count)?.to_vec()).map_err(|_| truncated())?;
+            let uid = u32::from_le_bytes(take(&mut at, 4)?.try_into().unwrap_or_default());
+            let gid = u32::from_le_bytes(take(&mut at, 4)?.try_into().unwrap_or_default());
+
+            let pairs = length(&mut at)?;
+            let mut xattrs = BTreeMap::new();
+            for _ in 0..pairs {
+                let count = length(&mut at)?;
+                let name =
+                    String::from_utf8(take(&mut at, count)?.to_vec()).map_err(|_| truncated())?;
+                let count = length(&mut at)?;
+                xattrs.insert(name, take(&mut at, count)?.to_vec());
+            }
+            entries.push((path, Owner::user(uid, gid), xattrs));
+        }
+        Ok(Self { entries })
+    }
+}
+
+/// One length-prefixed field.
+fn field(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+    out.extend_from_slice(bytes);
+}
+
+fn truncated() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        "a manifest that ends in the middle of itself",
+    )
+}
+
+/// Write the image into a directory, as whoever is running.
+///
+/// Answers the manifest of everything it could not apply.
+///
+/// # Errors
+///
+/// [`io::Error`], from the first path that could not be written.
+pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
+    fs::create_dir_all(root)?;
+    let mut manifest = Manifest::default();
+    // A hard link is another name for a file that has to exist already, and
+    // the file is not always earlier in path order -- `usr/bin/other` sorts
+    // before `usr/bin/thing`. So they are made afterwards, when everything
+    // they could name is there.
+    let mut links: Vec<(&String, &String)> = Vec::new();
+
+    // Otherwise in path order, so a directory exists before what goes in it:
+    // the image keeps its entries sorted and a parent sorts before its
+    // children.
+    for (path, entry) in image.entries() {
+        let target = root.join(path);
+        match &entry.content {
+            Content::Directory => {
+                fs::create_dir_all(&target)?;
+                fs::set_permissions(&target, fs::Permissions::from_mode(entry.mode))?;
+            }
+            Content::File(contents) => {
+                fs::write(&target, contents)?;
+                fs::set_permissions(&target, fs::Permissions::from_mode(entry.mode))?;
+            }
+            Content::Symlink(to) => {
+                // Replaced rather than added to: a second run over the same
+                // work directory is a run, not a failure.
+                let _ = fs::remove_file(&target);
+                std::os::unix::fs::symlink(to, &target)?;
+            }
+            Content::HardLink(to) => links.push((path, to)),
+        }
+        manifest
+            .entries
+            .push((path.clone(), entry.owner, entry.xattrs.clone()));
+    }
+
+    for (path, to) in links {
+        let target = root.join(path);
+        let _ = fs::remove_file(&target);
+        fs::hard_link(root.join(to), &target)?;
+    }
+    Ok(manifest)
+}
+
+/// Apply what only the inside of the sandbox can: ownership and attributes.
+///
+/// # Errors
+///
+/// [`io::Error`], naming nothing the caller does not already know — every path
+/// in the manifest was written by [`materialise`] moments earlier, so a
+/// failure here is the sandbox not being what it was supposed to be.
+pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
+    for (path, owner, xattrs) in &manifest.entries {
+        let target = root.join(path);
+        // Never follows a link: the link's own ownership is what a root
+        // filesystem records, and following one would give away the ownership
+        // of whatever it points at.
+        std::os::unix::fs::lchown(&target, Some(owner.uid), Some(owner.gid))?;
+        for (name, value) in xattrs {
+            // A capability on a binary is the case that matters, and setting
+            // one needs CAP_SETFCAP -- which is exactly what being root inside
+            // this namespace is for.
+            rustix::fs::setxattr(&target, name, value, rustix::fs::XattrFlags::empty())?;
+        }
+    }
+    Ok(())
+}
+
+/// Read a whole tree back as an image.
+///
+/// Called inside the sandbox, where the ownership on disk is the ownership the
+/// image means. `skip` names the paths that are mounts rather than contents —
+/// `/proc` and its kind — and they are left out with everything under them.
+///
+/// # Errors
+///
+/// [`io::Error`] from the first path that could not be read.
+pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
+    let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
+    let mut pending = vec![(String::new(), root.to_path_buf())];
+    // Two names for one inode: the first one read is the file and the rest are
+    // hard links to it, which is what the packer wants to be told.
+    let mut inodes: BTreeMap<(u64, u64), String> = BTreeMap::new();
+
+    while let Some((prefix, directory)) = pending.pop() {
+        let mut children: Vec<(String, PathBuf)> = Vec::new();
+        for child in fs::read_dir(&directory)? {
+            let child = child?;
+            let name = child.file_name().to_string_lossy().into_owned();
+            let relative = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
+            if skip.contains(&relative.as_str()) {
+                continue;
+            }
+            children.push((relative, child.path()));
+        }
+        children.sort_by(|(a, _), (b, _)| a.cmp(b));
+
+        for (relative, path) in children {
+            let entry = read_entry(&path, &relative, &mut inodes)?;
+            if matches!(entry.content, Content::Directory) {
+                pending.push((relative.clone(), path));
+            }
+            entries.insert(relative, entry);
+        }
+    }
+    Ok(Rootfs::seeded(entries))
+}
+
+/// One thing on disk, as the image would hold it.
+fn read_entry(
+    path: &Path,
+    relative: &str,
+    inodes: &mut BTreeMap<(u64, u64), String>,
+) -> io::Result<Entry> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let metadata = path.symlink_metadata()?;
+    let owner = Owner::user(metadata.uid(), metadata.gid());
+    let mode = metadata.mode() & 0o7777;
+
+    if metadata.is_symlink() {
+        let to = fs::read_link(path)?;
+        return Ok(Entry {
+            content: Content::Symlink(to.to_string_lossy().into_owned()),
+            mode,
+            owner,
+            xattrs: BTreeMap::new(),
+        });
+    }
+
+    let xattrs = attributes(path)?;
+    if metadata.is_dir() {
+        return Ok(Entry {
+            content: Content::Directory,
+            mode,
+            owner,
+            xattrs,
+        });
+    }
+
+    // A file with more than one name is a hard link, and which name is the
+    // file is decided by which one was read first -- the tree is walked in
+    // path order, so that is stable (§13).
+    if metadata.nlink() > 1 {
+        let key = (metadata.dev(), metadata.ino());
+        if let Some(first) = inodes.get(&key) {
+            return Ok(Entry {
+                content: Content::HardLink(first.clone()),
+                mode,
+                owner,
+                xattrs,
+            });
+        }
+        inodes.insert(key, relative.to_owned());
+    }
+
+    Ok(Entry {
+        content: Content::File(fs::read(path)?),
+        mode,
+        owner,
+        xattrs,
+    })
+}
+
+/// The extended attributes on a path, by name.
+///
+/// Asked how long each answer is before it is read, rather than read into a
+/// buffer that might be too small: nothing else is running against this tree,
+/// so the second call sees what the first one measured, and the alternative is
+/// a guess with a retry behind it.
+fn attributes(path: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
+    let wanted = rustix::fs::listxattr(path, &mut [0u8; 0])?;
+    if wanted == 0 {
+        return Ok(BTreeMap::new());
+    }
+
+    let mut names = vec![0u8; wanted];
+    let length = rustix::fs::listxattr(path, &mut names)?;
+    let mut out = BTreeMap::new();
+
+    for name in names[..length].split(|byte| *byte == 0) {
+        if name.is_empty() {
+            continue;
+        }
+        let name = String::from_utf8_lossy(name).into_owned();
+        let wanted = rustix::fs::getxattr(path, name.as_str(), &mut [0u8; 0])?;
+        let mut value = vec![0u8; wanted];
+        let length = rustix::fs::getxattr(path, name.as_str(), &mut value)?;
+        value.truncate(length);
+        out.insert(name, value);
+    }
+    Ok(out)
+}
