@@ -24,5 +24,24 @@ appears in the code but nowhere in the page (CONTRIBUTING.md §8).
 
 ## Index
 
-No modules yet. The standard library arrives in phase 7; the catalogue it starts
-from is in the [master prompt](../planning/master-prompt.md), section 14.
+The catalogue modules — the prefabricated blocks somebody picks from — arrive in
+phase 7, and the list they start from is in the
+[master prompt](../planning/master-prompt.md), section 14. What exists now is
+the layer underneath them: the **base modules** shared logic lives in
+([§5a](../../CONTRIBUTING.md)), and the small user-facing modules that call
+them.
+
+| Module | What it is | Asked for by |
+| --- | --- | --- |
+| `system-file` | The one place a system configuration file is written: where it goes, who owns it, which mode | Every module that writes into `/etc` |
+| `systemd-unit` | The one place a unit is written, with the §12 hardening baseline built in | `services`, and every module that runs something |
+| `account` | The one place a user or a group comes into existence: no password, a group of its own, a home nobody else can read | `users`, and every module that needs an owner |
+| `hostname` | What the machine calls itself | `system.hostname` |
+| `services` | A unit from four or five lines of configuration | `services` |
+| `users` | An account from a name, its groups and its keys | `users` |
+
+A base module has two faces and they are deliberately different sizes
+([§5b](../../CONTRIBUTING.md)): what the configuration can say is small and what
+the module can do is not. The small face is documented in
+[the schema](../schema/README.md); the large one is the crate documentation,
+which is where a module author reads it — `cargo doc -p atomos-modules`.

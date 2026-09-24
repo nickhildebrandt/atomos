@@ -26,7 +26,7 @@ examples/office-gateway.atomos.yaml: valid
   packages:     2
   users:        1
   expectations: 79
-  steps:        1
+  steps:        2
 ```
 
 The last line is the point. Every declaration in the file is a claim about the
@@ -68,9 +68,10 @@ $ atomos build examples/office-gateway.atomos.yaml --output gw.squashfs
 examples/office-gateway.atomos.yaml: built gw.squashfs
   base:         sha256:
   from base:    3268 paths
-  steps:        1
+  steps:        2
     - call the machine gw01
-  image:        3268 paths, 27119616 bytes
+    - create the account nick
+  image:        3271 paths, 27119616 bytes
 ```
 
 It checks the configuration first, exactly as `validate` does — a build that

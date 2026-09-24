@@ -1,0 +1,504 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `account` — the one place a user or a group comes into existence.
+//!
+//! A base module [§5a]: every module that needs somebody to own something
+//! calls this one, and nothing else writes `/etc/passwd`, `/etc/group`,
+//! `/etc/shadow` or `/etc/gshadow`.
+//!
+//! The obvious way to create an account is `useradd`, and it is not available
+//! here: §3 forbids invoking a command on a build path, and there is no
+//! machine to run it on — the image is being assembled as data, and nothing in
+//! it is executing. So the files are written, which is what `useradd` does
+//! anyway, with the parts it gets right built in.
+//!
+//! ## What this module decides, and no caller can
+//!
+//! - **No account has a password.** The shadow entry is `!`, always, and there
+//!   is no argument that could put anything else there. Authentication is key
+//!   pairs (master prompt section 20), and a password hash that reached an
+//!   image would be a way in that nobody declared and nobody could see.
+//! - **Every account gets a group of its own**, named after it. A shared
+//!   primary group makes every file a person creates readable by people who
+//!   were never mentioned.
+//! - **A home directory is `0700`**, `.ssh` is `0700`, `authorized_keys` is
+//!   `0600`, and all of them belong to the account. Those are the permissions
+//!   OpenSSH refuses to work without, and getting them wrong is a failure at
+//!   the first login rather than at the build.
+//! - **`/etc/skel` is not copied.** The root filesystem is immutable and its
+//!   contents are declared; a home directory filled with files nobody wrote
+//!   down is the opposite of that. What belongs in a home directory can be put
+//!   there by the module that knows about it.
+//! - **An id is never reused and never reassigned.** An account the image
+//!   already has is refused by name rather than merged into, because the two
+//!   would be the same person only by coincidence.
+//!
+//! [§5a]: ../../../CONTRIBUTING.md
+
+use std::collections::BTreeSet;
+
+use atomos_config::Config;
+use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::{Error, Module, Rootfs, Step};
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "account";
+
+/// Where the accounts are.
+const PASSWD: &str = "/etc/passwd";
+/// Where the groups are.
+const GROUP: &str = "/etc/group";
+/// Where the passwords would be, if there were any.
+const SHADOW: &str = "/etc/shadow";
+/// The same for groups.
+const GSHADOW: &str = "/etc/gshadow";
+
+/// What a locked account's password field holds.
+///
+/// Not a hash nobody knows — a single `!`, which no hash can produce, so that
+/// `passwd -S` says `L` and every tool that reads the file agrees.
+const LOCKED: &str = "!";
+
+/// The shell an account that is not for a person gets.
+const NOLOGIN: &str = "/usr/sbin/nologin";
+
+/// The home directory an account that has none gets.
+///
+/// A path that does not exist, which is what Debian's own system accounts
+/// carry: a service whose home is `/` can write there by accident.
+const NO_HOME: &str = "/nonexistent";
+
+/// Where people's home directories go.
+const HOME: &str = "/home";
+
+/// Ids reserved for people, as every Debian-derived system arranges them.
+const PEOPLE: std::ops::Range<u32> = 1000..60_000;
+
+/// Ids reserved for accounts that run something rather than log in.
+const SERVICES: std::ops::Range<u32> = 100..1000;
+
+/// What an account is for.
+///
+/// It decides the id range and nothing else, because the range is the only
+/// thing the system itself treats differently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Realm {
+    /// Somebody who logs in.
+    Person,
+    /// Something that runs.
+    Service,
+}
+
+/// What an account may log in with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shell {
+    /// A shell, by absolute path.
+    Login(String),
+    /// None: `nologin`, which refuses and says so.
+    None,
+}
+
+/// Where an account's home is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Home {
+    /// Under `/home`, named after the account.
+    Own,
+    /// Somewhere specific, for an account whose state lives elsewhere.
+    At(String),
+    /// None at all.
+    None,
+}
+
+/// An account to create.
+///
+/// The rich face (§5b): everything an account can be, minus everything this
+/// module has already decided.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    /// Login name.
+    pub name: String,
+    /// What it is for.
+    pub realm: Realm,
+    /// The comment field, which every tool shows and nothing parses.
+    pub comment: String,
+    /// What it logs in with.
+    pub shell: Shell,
+    /// Where its home is.
+    pub home: Home,
+    /// Groups it joins, beyond its own. Each has to exist already.
+    pub groups: Vec<String>,
+    /// Public keys that may log in as it, in `authorized_keys` form.
+    pub authorized_keys: Vec<String>,
+}
+
+impl Account {
+    /// An account for somebody who logs in: a home of its own and a shell.
+    #[must_use]
+    pub fn person(name: impl Into<String>) -> Self {
+        let name = name.into();
+        Self {
+            comment: name.clone(),
+            name,
+            realm: Realm::Person,
+            shell: Shell::Login("/bin/bash".to_owned()),
+            home: Home::Own,
+            groups: Vec::new(),
+            authorized_keys: Vec::new(),
+        }
+    }
+
+    /// An account for something that runs: no home, no shell, no way in.
+    ///
+    /// The one a module asks for when a service needs an owner that outlives a
+    /// single unit — a systemd unit that can use `DynamicUser` should
+    /// ([`crate::systemd`]), and this is for the ones that cannot.
+    #[must_use]
+    pub fn service(name: impl Into<String>) -> Self {
+        let name = name.into();
+        Self {
+            comment: name.clone(),
+            name,
+            realm: Realm::Service,
+            shell: Shell::None,
+            home: Home::None,
+            groups: Vec::new(),
+            authorized_keys: Vec::new(),
+        }
+    }
+
+    /// The same account, with a shell.
+    #[must_use]
+    pub fn with_shell(mut self, shell: impl Into<String>) -> Self {
+        self.shell = Shell::Login(shell.into());
+        self
+    }
+
+    /// The same account, in these groups as well as its own.
+    #[must_use]
+    pub fn in_groups(mut self, groups: impl IntoIterator<Item = String>) -> Self {
+        self.groups = groups.into_iter().collect();
+        self
+    }
+
+    /// The same account, with keys that may log in as it.
+    #[must_use]
+    pub fn with_keys(mut self, keys: impl IntoIterator<Item = String>) -> Self {
+        self.authorized_keys = keys.into_iter().collect();
+        self
+    }
+
+    /// The same account, with its home somewhere specific.
+    #[must_use]
+    pub fn at_home(mut self, home: impl Into<String>) -> Self {
+        self.home = Home::At(home.into());
+        self
+    }
+
+    /// Where this account's home is, resolved.
+    fn directory(&self) -> String {
+        match &self.home {
+            Home::Own => format!("{HOME}/{}", self.name),
+            Home::At(path) => path.clone(),
+            Home::None => NO_HOME.to_owned(),
+        }
+    }
+
+    /// What its shell is, resolved.
+    fn login_shell(&self) -> &str {
+        match &self.shell {
+            Shell::Login(path) => path,
+            Shell::None => NOLOGIN,
+        }
+    }
+}
+
+/// The ids an account ended up with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ids {
+    /// The account's user id.
+    pub uid: u32,
+    /// Its own group's id.
+    pub gid: u32,
+}
+
+impl From<Ids> for Owner {
+    fn from(ids: Ids) -> Self {
+        Self::user(ids.uid, ids.gid)
+    }
+}
+
+/// Create an account, with its group, its home and its keys.
+///
+/// The interface other modules call (§5a). It answers with the ids, because
+/// the caller that asked for an account usually has something for it to own.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] if the name is taken, a group it joins is not in the
+/// image, or the id range is full; [`Error::Tree`] if a path is refused.
+pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
+    let passwd = read(rootfs, PASSWD);
+    let group = read(rootfs, GROUP);
+
+    if let Some(existing) = field(&passwd, &account.name, 2) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the image already has an account called {:?}, with id {existing}. Two accounts \
+                 of one name are the same account only by coincidence, so this is refused rather \
+                 than merged",
+                account.name
+            ),
+        });
+    }
+
+    let missing: Vec<&String> = account
+        .groups
+        .iter()
+        .filter(|wanted| field(&group, wanted, 2).is_none())
+        .collect();
+    if !missing.is_empty() {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "{} joins {missing:?}, and the image has no such group. A group is created by \
+                 the package that owns it or by the account that is named after it; a group \
+                 nothing created is a spelling mistake that would otherwise be silently ignored",
+                account.name
+            ),
+        });
+    }
+
+    let range = match account.realm {
+        Realm::Person => PEOPLE,
+        Realm::Service => SERVICES,
+    };
+    let uid = free(&ids(&passwd, 2), range.clone()).ok_or_else(|| full(range.clone(), "user"))?;
+    // The same number for the group where it is free, which is what every
+    // tool that creates accounts does and what makes a listing readable.
+    let taken = ids(&group, 2);
+    let gid = if taken.contains(&uid) {
+        free(&taken, range.clone()).ok_or_else(|| full(range, "group"))?
+    } else {
+        uid
+    };
+
+    // The four files in one pass, because they are four halves of one fact:
+    // an account that reached `passwd` and not `shadow` is an account no tool
+    // agrees about.
+    let lines = [
+        (GROUP, 0o644, format!("{}:x:{gid}:", account.name), group),
+        (
+            GSHADOW,
+            0o640,
+            format!("{}:{LOCKED}::", account.name),
+            read(rootfs, GSHADOW),
+        ),
+        (
+            PASSWD,
+            0o644,
+            format!(
+                "{}:x:{uid}:{gid}:{}:{}:{}",
+                account.name,
+                account.comment,
+                account.directory(),
+                account.login_shell()
+            ),
+            passwd,
+        ),
+        (
+            // The password field is `!` and every ageing field is empty: an
+            // account with no password has nothing to age.
+            SHADOW,
+            0o640,
+            format!("{}:{LOCKED}:::::::", account.name),
+            read(rootfs, SHADOW),
+        ),
+    ];
+    for (path, mode, line, existing) in lines {
+        write_line(rootfs, path, mode, &line, &existing)?;
+    }
+
+    join_groups(rootfs, account, &read(rootfs, GROUP))?;
+
+    let ids = Ids { uid, gid };
+    if !matches!(account.home, Home::None) {
+        make_home(rootfs, account, ids)?;
+    }
+    Ok(ids)
+}
+
+/// The home directory, and the keys that may log in to it.
+fn make_home(rootfs: &mut Rootfs, account: &Account, ids: Ids) -> Result<(), Error> {
+    let home = account.directory();
+    let owner = Owner::from(ids);
+
+    // 0700, and not an argument: a home directory nobody else can read is the
+    // one nobody has to think about, and OpenSSH refuses a wider one anyway.
+    rootfs
+        .directory(&home, 0o700, owner)
+        .map_err(|source| Error::tree(ID, format!("making {home}"), source))?;
+
+    if account.authorized_keys.is_empty() {
+        return Ok(());
+    }
+
+    let ssh = format!("{home}/.ssh");
+    rootfs
+        .directory(&ssh, 0o700, owner)
+        .map_err(|source| Error::tree(ID, format!("making {ssh}"), source))?;
+
+    let mut contents = String::new();
+    for key in &account.authorized_keys {
+        contents.push_str(key.trim());
+        contents.push('\n');
+    }
+    let keys = format!("{ssh}/authorized_keys");
+    rootfs
+        .put(&keys, Entry::file(contents, 0o600).owned_by(owner))
+        .map_err(|source| Error::tree(ID, format!("writing {keys}"), source))
+}
+
+/// Add the account to the groups it joins, in place.
+fn join_groups(rootfs: &mut Rootfs, account: &Account, group: &str) -> Result<(), Error> {
+    if account.groups.is_empty() {
+        return Ok(());
+    }
+
+    let joining: BTreeSet<&str> = account.groups.iter().map(String::as_str).collect();
+    let mut out = String::with_capacity(group.len() + account.groups.len() * 16);
+    for line in group.lines() {
+        let mut parts: Vec<&str> = line.split(':').collect();
+        let members = match (parts.first(), parts.len()) {
+            (Some(name), 4) if joining.contains(name) => parts[3],
+            _ => {
+                out.push_str(line);
+                out.push('\n');
+                continue;
+            }
+        };
+        // The members field is comma-separated and may be empty, which is the
+        // difference between joining a group and being its only member.
+        let joined = if members.is_empty() {
+            account.name.clone()
+        } else {
+            format!("{members},{}", account.name)
+        };
+        parts[3] = &joined;
+        out.push_str(&parts.join(":"));
+        out.push('\n');
+    }
+
+    replace(rootfs, GROUP, 0o644, &out)
+}
+
+/// Append one line to one of the four files, leaving what is there alone.
+fn write_line(
+    rootfs: &mut Rootfs,
+    path: &str,
+    mode: u32,
+    line: &str,
+    existing: &str,
+) -> Result<(), Error> {
+    let mut contents = existing.to_owned();
+    if !contents.is_empty() && !contents.ends_with('\n') {
+        contents.push('\n');
+    }
+    contents.push_str(line);
+    contents.push('\n');
+    replace(rootfs, path, mode, &contents)
+}
+
+/// Write one of the four files back, keeping what the base image said about
+/// it.
+///
+/// `/etc/shadow` is `0640` and belongs to `root:shadow` in a Debian image, and
+/// a module that rewrote it with a mode of its own would be handing the
+/// password file to everybody — the one place where "write it the way we think
+/// it should be" is exactly wrong.
+fn replace(rootfs: &mut Rootfs, path: &str, mode: u32, contents: &str) -> Result<(), Error> {
+    let entry = match rootfs.entry(path) {
+        Some(existing) => Entry {
+            content: Content::File(contents.as_bytes().to_vec()),
+            ..existing.clone()
+        },
+        None => Entry::file(contents, mode),
+    };
+    rootfs
+        .put(path, entry)
+        .map_err(|source| Error::tree(ID, format!("writing {path}"), source))
+}
+
+/// One of the four files, or nothing if the image has not got it.
+fn read(rootfs: &Rootfs, path: &str) -> String {
+    rootfs
+        .read(path)
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        .unwrap_or_default()
+}
+
+/// The `index`th field of the line whose first field is `name`.
+fn field<'a>(file: &'a str, name: &str, index: usize) -> Option<&'a str> {
+    file.lines()
+        .find(|line| line.split(':').next() == Some(name))
+        .and_then(|line| line.split(':').nth(index))
+}
+
+/// Every id the file uses, so that none of them is handed out again.
+fn ids(file: &str, index: usize) -> BTreeSet<u32> {
+    file.lines()
+        .filter_map(|line| line.split(':').nth(index))
+        .filter_map(|id| id.parse().ok())
+        .collect()
+}
+
+/// The lowest id in the range that nothing has.
+fn free(taken: &BTreeSet<u32>, range: std::ops::Range<u32>) -> Option<u32> {
+    range.into_iter().find(|id| !taken.contains(id))
+}
+
+/// A range with nothing left in it.
+fn full(range: std::ops::Range<u32>, what: &str) -> Error {
+    Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "every {what} id from {} to {} is taken, so there is none to give",
+            range.start,
+            range.end - 1
+        ),
+    }
+}
+
+/// The module itself, for the registry.
+///
+/// It contributes no steps: nothing in the configuration says "create an
+/// account" in these words — the `users` block does, and that module calls
+/// this one. What being registered gets it is the ordering declarations of the
+/// modules that do (§5a).
+#[derive(Debug)]
+pub struct AccountModule;
+
+impl Module for AccountModule {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u32 {
+        1
+    }
+
+    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+        Ok(Vec::new())
+    }
+
+    fn run(&self, step: &Step, _: &mut Rootfs) -> Result<(), Error> {
+        Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "a step arrived -- {:?} -- and this module contributes none. Accounts are asked \
+                 for through `account::install`, by the module that knows why there is one",
+                step.summary
+            ),
+        })
+    }
+}

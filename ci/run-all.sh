@@ -1364,6 +1364,8 @@ stage_coverage() {
         "crates/atomos-engine/src/keys.rs"
         "crates/atomos-engine/src/run.rs"
         "crates/atomos-modules/src/systemfile.rs"
+        "crates/atomos-modules/src/account.rs"
+        "crates/atomos-modules/src/users.rs"
         "crates/atomos-modules/src/hostname.rs"
         "crates/atomos-modules/src/systemd.rs"
         "crates/atomos-modules/src/services.rs"

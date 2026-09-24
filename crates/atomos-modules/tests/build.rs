@@ -375,3 +375,118 @@ fn a_service_step_without_what_it_needs_is_refused() {
         assert!(error.to_string().contains(missing), "{error}");
     }
 }
+
+// --- users -------------------------------------------------------------
+
+#[test]
+fn a_declared_user_becomes_an_account_with_its_keys_in_place() {
+    // The small face of the account module: four things in the block, and an
+    // account, a group, a home nobody else can read and a key file at the mode
+    // OpenSSH insists on.
+    //
+    // The keys need an `ssh` block to be served by, because the check step
+    // refuses a file that looks like it grants access and does not -- which is
+    // the check doing its job, in a fixture.
+    // Flush left, because it is a file rather than a line: the check step
+    // reads columns and a fixture that is indented is a fixture about
+    // indentation.
+    let source = "\
+schema: 2
+name: gw
+users:
+  - name: ada
+    ssh_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+ssh:
+  reachable_from: [private]
+  users:
+    - name: ada
+      keys: declared
+";
+
+    let mut workspace = Workspace::new();
+    let report = build(&mut workspace, source);
+    assert!(
+        report.ran.contains(&"create the account ada".to_owned()),
+        "{report:?}"
+    );
+
+    let passwd = workspace.read("etc/passwd");
+    let account = passwd
+        .lines()
+        .find(|line| line.starts_with("ada:"))
+        .unwrap_or_else(|| panic!("no account in:\n{passwd}"));
+    let fields: Vec<&str> = account.split(':').collect();
+    assert_eq!(fields[5], "/home/ada");
+    assert_eq!(fields[6], "/bin/bash", "the shell the schema defaults to");
+
+    assert!(
+        workspace
+            .read("etc/shadow")
+            .lines()
+            .any(|line| line == "ada:!:::::::"),
+        "there is no password and nothing to age"
+    );
+    assert_eq!(workspace.mode("home/ada"), 0o700);
+    assert_eq!(workspace.mode("home/ada/.ssh/authorized_keys"), 0o600);
+    assert!(
+        workspace
+            .read("home/ada/.ssh/authorized_keys")
+            .contains("ada@laptop")
+    );
+}
+
+#[test]
+fn a_declared_shell_is_the_shell_the_account_gets() {
+    let mut workspace = Workspace::new();
+    build(
+        &mut workspace,
+        "schema: 2\nname: gw\nusers:\n  - name: ada\n    shell: /usr/sbin/nologin\n",
+    );
+    assert!(
+        workspace
+            .read("etc/passwd")
+            .lines()
+            .any(|line| line.starts_with("ada:") && line.ends_with(":/usr/sbin/nologin")),
+        "the declared shell, not the default"
+    );
+}
+
+#[test]
+fn two_users_are_two_accounts_with_two_ids() {
+    let mut workspace = Workspace::new();
+    build(
+        &mut workspace,
+        "schema: 2\nname: gw\nusers:\n  - name: ada\n  - name: grace\n",
+    );
+
+    let passwd = workspace.read("etc/passwd");
+    let ids: Vec<&str> = passwd
+        .lines()
+        .filter(|line| line.starts_with("ada:") || line.starts_with("grace:"))
+        .filter_map(|line| line.split(':').nth(2))
+        .collect();
+    assert_eq!(ids, ["1000", "1001"], "in the order the file declares them");
+}
+
+#[test]
+fn a_user_step_without_what_it_needs_is_refused() {
+    use atomos_modulekit::{Module as _, Step};
+
+    let mut workspace = Workspace::new();
+    for missing in ["name", "shell"] {
+        let mut step = Step::new("users", "create the account ada")
+            .with("name", "ada")
+            .with("shell", "/bin/bash");
+        step.inputs.remove(missing);
+
+        let Err(error) = atomos_modules::users::Users.run(&step, workspace.rootfs()) else {
+            panic!("a step with no {missing} should be refused");
+        };
+        assert!(error.to_string().contains(missing), "{error}");
+    }
+}
