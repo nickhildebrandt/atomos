@@ -83,7 +83,7 @@ pub fn build<W: Write + Seek>(
     let aux = plan::gather(config, registry, sources)?;
     let plan = plan::derive(config, registry, &aux)?;
 
-    let base = bootstrap::fetch(bootstrap::BASE_IMAGE)?;
+    let base = bootstrap::fetch(bootstrap::BASE_IMAGE, cache)?;
     let digest = base.digest.clone();
     let mut rootfs = base.into_rootfs();
     let from_base = rootfs.len();

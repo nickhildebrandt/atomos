@@ -59,16 +59,30 @@ again. Neither changes what the build produces: a build from a full cache and a
 build from an empty one produce the same image, and that is the property the
 tests are about.
 
+## Two stores, not one
+
+`steps/` holds what steps produced. `blobs/` holds what the registry served,
+under the digest it was served under. They are separate directories because a
+step's key and a blob's digest are both sixty-four hexadecimal characters and
+mean entirely different things; one answering for the other would put a
+compressed tar where an image's changes should be.
+
+A blob cannot go stale — it is addressed by the digest of its contents — so a
+build asks the cache before the registry. What it does **not** cache is the
+answer to "which digest is this tag today": a tag can move, and that is the
+question a build has to ask afresh. So a second build still talks to the
+registry, and still does not download the image.
+
+What comes back out is checked against the digest that asked for it. Hashing a
+few hundred megabytes costs a fraction of fetching them again, and an
+unverified layer is arbitrary code in the image.
+
 ## What is not built yet
 
 **Nothing is ever removed.** A cache that grows without bound is a cache
 somebody eventually deletes by hand, which is the worst of both. What it should
 be bounded by — size, age, or the number of builds since an entry was last
 useful — is [Q-033](../QUESTIONS.md).
-
-**The base image is not cached.** Every build pulls it again, which is a
-network round trip and a second of work for something that is addressed by
-digest and cannot change. The same store would hold it.
 
 ## Related
 

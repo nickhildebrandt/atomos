@@ -171,12 +171,15 @@ fn a_cache_that_cannot_be_written_is_said_rather_than_swallowed() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let workspace = Workspace::new("readonly");
-    fs::create_dir_all(&workspace.0).expect("the directory");
     let cache = workspace.cache();
-    fs::set_permissions(&workspace.0, fs::Permissions::from_mode(0o500)).expect("close it");
+    // The directory the step store is in, rather than the one above it: what
+    // has to fail is writing an entry, and the cache has already made its
+    // directories by the time a build starts.
+    let steps = workspace.0.join("steps");
+    fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("close it");
 
     let (image, report) = build(GATEWAY, &cache);
-    fs::set_permissions(&workspace.0, fs::Permissions::from_mode(0o755)).expect("open it again");
+    fs::set_permissions(&steps, fs::Permissions::from_mode(0o755)).expect("open it again");
 
     assert!(!report.ran.is_empty(), "the build still happened");
     assert!(image.exists("/etc/hostname"), "and produced an image");

@@ -310,6 +310,7 @@ So the store is one backend today: a file per key, written atomically. If the
 two backends are still wanted, the thing to say is what the second one is for
 now that the first is not copying root filesystems around.
 
-**A third thing, smaller and not a question:** the base image is pulled on
-every build, and it is addressed by digest and cannot change. The same store
-would hold it, and that is worth doing whether or not the above is answered.
+**A third thing that was a question and is now done:** the base image's layers
+are kept under their digests, in a second store beside the first, and a build
+asks the cache before the registry. What is still asked every time is which
+digest a *tag* names, because that can move.

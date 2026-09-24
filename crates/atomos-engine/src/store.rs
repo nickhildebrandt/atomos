@@ -31,17 +31,26 @@ use std::collections::BTreeSet;
 
 use atomos_cache::Store;
 use atomos_modulekit::Rootfs;
+use atomos_oci::Digest;
+use atomos_oci::digest;
 
 use crate::keys::Key;
 use crate::layer;
 
 /// Where a build looks first and leaves its results.
+///
+/// Two stores, in two directories, because they hold two kinds of thing and
+/// the keys would otherwise share a space: a step's key and a blob's digest
+/// are both sixty-four hexadecimal characters and mean entirely different
+/// things.
 #[derive(Debug, Default)]
 pub struct Cache {
-    /// Absent means a build that neither reads nor writes — which is what
-    /// every test and `--fresh` want, and is a real answer rather than a
-    /// disabled one.
-    store: Option<Store>,
+    /// What steps produced. Absent means a build that neither reads nor
+    /// writes — which is what every test and `--fresh` want, and is a real
+    /// answer rather than a disabled one.
+    steps: Option<Store>,
+    /// What the registry served, by the digest it was served under.
+    blobs: Option<Store>,
 }
 
 /// What happened to one step's result on the way into the cache.
@@ -57,7 +66,10 @@ impl Cache {
     /// A build that uses no cache.
     #[must_use]
     pub fn none() -> Self {
-        Self { store: None }
+        Self {
+            steps: None,
+            blobs: None,
+        }
     }
 
     /// A build that uses the cache at a directory.
@@ -69,8 +81,10 @@ impl Cache {
     /// silently caches nothing looks exactly like one that is slow for a
     /// reason nobody can see.
     pub fn at(root: impl Into<std::path::PathBuf>) -> Result<Self, atomos_cache::Error> {
+        let root = root.into();
         Ok(Self {
-            store: Some(Store::open(root)?),
+            steps: Some(Store::open(root.join("steps"))?),
+            blobs: Some(Store::open(root.join("blobs"))?),
         })
     }
 
@@ -78,7 +92,7 @@ impl Cache {
     ///
     /// Answers whether the step still has to be run.
     pub fn restore(&self, key: &Key, image: &mut Rootfs) -> bool {
-        let Some(store) = &self.store else {
+        let Some(store) = &self.steps else {
             return false;
         };
         let Ok(Some(bytes)) = store.get(&key.to_string()) else {
@@ -111,7 +125,7 @@ impl Cache {
         image: &Rootfs,
         changed: &BTreeSet<String>,
     ) -> Result<(), String> {
-        let Some(store) = &self.store else {
+        let Some(store) = &self.steps else {
             return Ok(());
         };
         let bytes = layer::encode(image, changed);
@@ -119,4 +133,36 @@ impl Cache {
             .put(&key.to_string(), &bytes)
             .map_err(|error| error.to_string())
     }
+
+    /// What the registry served under a digest, if it is still here.
+    ///
+    /// A blob is addressed by the digest of its contents, so an entry cannot
+    /// go stale — but it can be damaged, so what comes back is checked against
+    /// the digest that asked for it. Hashing a few hundred megabytes costs a
+    /// fraction of fetching them again, and an unverified layer is arbitrary
+    /// code in the image.
+    #[must_use]
+    pub fn blob(&self, digest: &Digest) -> Option<Vec<u8>> {
+        let bytes = self.blobs.as_ref()?.get(&hex(digest)).ok()??;
+        digest::verified(digest, bytes).ok()
+    }
+
+    /// Keep what the registry served, so the next build need not ask for it.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave, for the build report.
+    pub fn keep_blob(&self, digest: &Digest, bytes: &[u8]) -> Result<(), String> {
+        let Some(store) = &self.blobs else {
+            return Ok(());
+        };
+        store
+            .put(&hex(digest), bytes)
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// A digest as the store spells a key: hexadecimal, without the algorithm.
+fn hex(digest: &Digest) -> String {
+    digest.to_string().replace("sha256:", "")
 }

@@ -71,7 +71,7 @@ pub struct Base {
 /// # Errors
 ///
 /// [`Error`], naming which part of the pull failed.
-pub fn fetch(reference: &str) -> Result<Base, Error> {
+pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error> {
     let reference = Reference::parse(reference)?;
     let mut client = Client::new(&reference);
 
@@ -97,10 +97,24 @@ pub fn fetch(reference: &str) -> Result<Base, Error> {
         }
     };
 
+    // A blob is addressed by the digest of its contents, so one that is
+    // already here is the one the registry would serve: there is nothing for a
+    // tag to move under and nothing to go stale. What the manifest says is
+    // asked of the registry every time, because a tag *can* move and that is
+    // the question a build has to ask afresh.
     let mut layers = Vec::with_capacity(manifest.layers.len());
     for descriptor in &manifest.layers {
         let wanted = Digest::parse(&descriptor.digest)?;
-        layers.push(layer::read(&client.blob(&wanted, descriptor.size)?)?);
+        let bytes = if let Some(bytes) = cache.blob(&wanted) {
+            bytes
+        } else {
+            let fetched = client.blob(&wanted, descriptor.size)?;
+            // A cache that cannot be written does not stop a build that has
+            // the bytes in hand.
+            let _ = cache.keep_blob(&wanted, &fetched);
+            fetched
+        };
+        layers.push(layer::read(&bytes)?);
     }
 
     Ok(Base {

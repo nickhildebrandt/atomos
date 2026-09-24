@@ -105,7 +105,8 @@ fn an_entry_that_is_not_a_layer_is_a_miss_rather_than_a_failure() {
     // It is stored, it is readable, and it is not a layer this version wrote.
     // Doing the work is always correct, so that is the answer.
     let workspace = Workspace::new("garbage");
-    let store = Store::open(&workspace.0).expect("a usable cache");
+    let store =
+        Store::open(workspace.0.join("steps")).expect("the step store, where a cache keeps them");
     store
         .put(&key().to_string(), b"not a layer at all")
         .expect("stored");
@@ -152,7 +153,7 @@ fn a_layer_that_cannot_be_applied_leaves_the_step_to_run() {
     // The step runs over whatever the layer managed to put there, which is
     // what the step would have done anyway.
     let workspace = Workspace::new("unapplyable");
-    let store = Store::open(&workspace.0).expect("a usable cache");
+    let store = Store::open(workspace.0.join("steps")).expect("the step store");
 
     let mut forged = Vec::new();
     forged.extend_from_slice(b"atomosL1");
@@ -176,4 +177,77 @@ fn a_layer_read_back_is_the_change_that_was_written() {
     let mut fresh = Rootfs::new();
     layer::apply(&mut fresh, &bytes).expect("a layer");
     assert_eq!(fresh.entries(), image.entries());
+}
+
+// --- what the registry served ------------------------------------------
+
+/// The digest of some bytes, as a registry writes it.
+fn digest_of(bytes: &[u8]) -> atomos_oci::Digest {
+    use std::fmt::Write as _;
+    let mut hex = String::new();
+    for byte in digest(bytes) {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    atomos_oci::Digest::parse(&format!("sha256:{hex}")).expect("a digest")
+}
+
+#[test]
+fn a_blob_that_was_kept_comes_back_without_asking_a_registry() {
+    // A blob is addressed by the digest of its contents, so there is nothing
+    // for a tag to move under and nothing to go stale.
+    let workspace = Workspace::new("blob");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let bytes = b"a layer of a base image".to_vec();
+    let digest = digest_of(&bytes);
+
+    cache.keep_blob(&digest, &bytes).expect("kept");
+    assert_eq!(cache.blob(&digest), Some(bytes));
+}
+
+#[test]
+fn a_blob_that_is_not_what_it_says_it_is_is_not_served() {
+    // The whole reason a digest is the key: an entry that was damaged is
+    // arbitrary code in the image, and re-hashing it costs a fraction of
+    // fetching it again.
+    let workspace = Workspace::new("damaged-blob");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let digest = digest_of(b"what was asked for");
+
+    let store = Store::open(workspace.0.join("blobs")).expect("the same directory");
+    let key = digest.to_string().replace("sha256:", "");
+    store.put(&key, b"something else").expect("stored");
+
+    assert_eq!(cache.blob(&digest), None);
+}
+
+#[test]
+fn a_build_with_no_cache_keeps_no_blobs_and_finds_none() {
+    let cache = Cache::none();
+    let bytes = b"a layer".to_vec();
+    let digest = digest_of(&bytes);
+
+    cache
+        .keep_blob(&digest, &bytes)
+        .expect("nowhere to keep it");
+    assert_eq!(cache.blob(&digest), None);
+}
+
+#[test]
+fn steps_and_blobs_do_not_share_a_key_space() {
+    // Both are sixty-four hexadecimal characters and mean entirely different
+    // things; one answering for the other would put a compressed tar where an
+    // image's changes should be.
+    let workspace = Workspace::new("spaces");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+
+    let (image, changed) = stepped();
+    cache.keep(&key(), &image, &changed).expect("kept");
+
+    let collided = atomos_oci::Digest::parse(&format!("sha256:{}", key()))
+        .expect("a step key is the same shape as a digest");
+    assert_eq!(
+        cache.blob(&collided),
+        None,
+        "a step's key is not a blob's digest, whatever it looks like"
+    );
 }
