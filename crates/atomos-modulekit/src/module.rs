@@ -16,6 +16,7 @@
 use atomos_config::Config;
 
 use crate::rootfs::Rootfs;
+use crate::sources::Sources;
 use crate::step::Step;
 
 /// What went wrong inside a module.
@@ -32,6 +33,21 @@ pub enum Error {
         module: &'static str,
         /// What it cannot do, and what to do instead.
         problem: String,
+    },
+
+    /// Something the configuration referred to could not be read.
+    ///
+    /// The check step resolves every path a configuration names, so this is
+    /// almost always a file that moved between the check and the build (§6).
+    #[error("{module}: {doing}: {source}")]
+    Source {
+        /// Which module.
+        module: &'static str,
+        /// What it was doing, in words.
+        doing: String,
+        /// What the tree said.
+        #[source]
+        source: Box<crate::sources::SourceError>,
     },
 
     /// The tree refused something the module asked of it.
@@ -54,6 +70,19 @@ pub enum Error {
 }
 
 impl Error {
+    /// A source that could not be read, with what the module wanted it for.
+    pub fn source(
+        module: &'static str,
+        doing: impl Into<String>,
+        source: crate::sources::SourceError,
+    ) -> Self {
+        Self::Source {
+            module,
+            doing: doing.into(),
+            source: Box::new(source),
+        }
+    }
+
     /// A refusal from the tree, with what the module was doing at the time.
     pub fn tree(
         module: &'static str,
@@ -110,11 +139,17 @@ pub trait Module: Sync {
 
     /// Do one step.
     ///
-    /// Called only for steps the cache does not already have, and given the
-    /// tree as it stands after every earlier step.
+    /// Called only for steps the cache does not already have, and given three
+    /// things: what to do, the image as it stands after every earlier step,
+    /// and the tree the configuration came with.
+    ///
+    /// The last one is where reading a file is allowed and the planner's is
+    /// not: a plan has to be derivable without a filesystem, and doing the
+    /// work cannot be. What a step reads it declares, so that the contents
+    /// reach the cache key ([`crate::sources::Need`]).
     ///
     /// # Errors
     ///
     /// [`Error`], naming the module and what it was doing.
-    fn run(&self, step: &Step, rootfs: &mut Rootfs) -> Result<(), Error>;
+    fn run(&self, step: &Step, image: &mut Rootfs, sources: &Sources) -> Result<(), Error>;
 }

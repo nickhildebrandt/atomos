@@ -96,6 +96,7 @@ dependencies = [
  "anyhow",
  "atomos-config",
  "atomos-engine",
+ "atomos-modulekit",
  "atomos-modules",
  "clap",
 ]

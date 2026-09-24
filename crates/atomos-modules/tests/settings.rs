@@ -23,7 +23,8 @@ fn build(source: &str) -> Rootfs {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let mut rootfs = base::image();
-    run::run(&plan, &registry, &mut rootfs).unwrap_or_else(|error| panic!("{error}"));
+    run::run(&plan, &registry, &mut rootfs, &base::nothing_to_read())
+        .unwrap_or_else(|error| panic!("{error}"));
     rootfs
 }
 
@@ -90,7 +91,7 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
     let mut rootfs = base::image();
-    let Err(error) = run::run(&plan, &registry, &mut rootfs) else {
+    let Err(error) = run::run(&plan, &registry, &mut rootfs, &base::nothing_to_read()) else {
         panic!("a zone that is not in the image should be refused");
     };
     let rendered = error.to_string();
@@ -174,7 +175,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     ];
 
     for (id, module) in modules {
-        let Err(error) = module.run(&Step::new(id, "do the thing"), &mut rootfs) else {
+        let Err(error) = module.run(
+            &Step::new(id, "do the thing"),
+            &mut rootfs,
+            &base::nothing_to_read(),
+        ) else {
             panic!("{id} took a step with nothing in it");
         };
         assert!(error.to_string().contains(id), "{error}");

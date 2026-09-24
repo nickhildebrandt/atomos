@@ -16,6 +16,7 @@
 #![warn(missing_docs)]
 
 pub mod account;
+pub mod files;
 pub mod hostname;
 pub mod keyboard;
 pub mod locale;
@@ -44,5 +45,6 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(locale::Locale))?;
     registry.add(Box::new(services::Services))?;
     registry.add(Box::new(users::Users))?;
+    registry.add(Box::new(files::Files))?;
     Ok(registry)
 }

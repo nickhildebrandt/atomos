@@ -1104,13 +1104,13 @@ fn file_ownership_names_an_account_that_exists(
             if name.value == "root" {
                 continue;
             }
-            let exists = match kind {
-                "owner" => config.users.iter().any(|u| u.name.value == name.value),
-                _ => config
-                    .users
-                    .iter()
-                    .any(|u| u.groups.iter().any(|g| g.value == name.value)),
-            };
+            // Every account gets a group of its own, named after it -- that
+            // is a standard the account module carries, not a choice -- so a
+            // group named after a declared account is one this image creates.
+            let exists = config.users.iter().any(|user| {
+                user.name.value == name.value
+                    || (kind == "group" && user.groups.iter().any(|g| g.value == name.value))
+            });
             if exists {
                 continue;
             }

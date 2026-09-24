@@ -22,7 +22,7 @@
 
 use atomos_config::Config;
 use atomos_config::schema::System;
-use atomos_modulekit::{Error, Module, Rootfs, Step};
+use atomos_modulekit::{Error, Module, Rootfs, Sources, Step};
 
 use crate::systemfile::{self, SystemFile, SystemLink};
 
@@ -68,7 +68,7 @@ impl Module for Locale {
         ])
     }
 
-    fn run(&self, step: &Step, rootfs: &mut Rootfs) -> Result<(), Error> {
+    fn run(&self, step: &Step, rootfs: &mut Rootfs, _: &Sources) -> Result<(), Error> {
         let Some(locale) = step.inputs.get("locale") else {
             return Err(Error::Unsupported {
                 module: ID,

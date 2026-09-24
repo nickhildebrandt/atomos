@@ -11,6 +11,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::sources::{Kind, Need};
+
 /// One unit of work, and its inputs.
 ///
 /// The inputs are a map rather than a typed value on purpose: this crate knows
@@ -34,6 +36,15 @@ pub struct Step {
     /// the same work must produce the same key, or the cache is a source of
     /// differences rather than a saver of time (§13).
     pub inputs: BTreeMap<String, String>,
+
+    /// What this step reads from the tree the configuration came with.
+    ///
+    /// Declared rather than discovered, because it decides the cache key: a
+    /// step that read a file without saying so would be cached on the file's
+    /// *name*, and editing the file would leave the build serving what the
+    /// last one produced. That is the worst kind of wrong, because it looks
+    /// like it worked.
+    pub needs: Vec<Need>,
 }
 
 impl Step {
@@ -44,6 +55,7 @@ impl Step {
             module,
             summary: summary.into(),
             inputs: BTreeMap::new(),
+            needs: Vec::new(),
         }
     }
 
@@ -51,6 +63,13 @@ impl Step {
     #[must_use]
     pub fn with(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.inputs.insert(key.into(), value.into());
+        self
+    }
+
+    /// Record something this step reads.
+    #[must_use]
+    pub fn reading(mut self, need: Need) -> Self {
+        self.needs.push(need);
         self
     }
 
@@ -67,6 +86,29 @@ impl Step {
         for (key, value) in &self.inputs {
             push_field(&mut out, key.as_bytes());
             push_field(&mut out, value.as_bytes());
+        }
+        // What the step reads is part of what it is: two steps that write the
+        // same path from different sources are not one step. The contents are
+        // not here -- those reach the key as auxiliary inputs, because reading
+        // a file is not something a plan may do.
+        // Sorted, for the same reason the inputs are a map: two steps that
+        // read the same things are one step, whichever order the module
+        // happened to name them in.
+        let mut needs: Vec<&Need> = self.needs.iter().collect();
+        needs.sort();
+        for need in needs {
+            push_field(&mut out, need.name.as_bytes());
+            // Written out rather than derived from the type's own rendering:
+            // a cache key is a format, and a format that changes when somebody
+            // reorders an enum is not one.
+            push_field(
+                &mut out,
+                match need.kind {
+                    Kind::File => &b"file"[..],
+                    Kind::Tree { dot_files: false } => &b"tree"[..],
+                    Kind::Tree { dot_files: true } => &b"tree with dot files"[..],
+                },
+            );
         }
         out
     }
@@ -126,6 +168,44 @@ mod tests {
         // would improve a message.
         let one = Step::new("files", "copy /etc/motd").with("to", "/etc/motd");
         let other = Step::new("files", "place the message of the day").with("to", "/etc/motd");
+        assert_eq!(one.canonical(), other.canonical());
+    }
+
+    #[test]
+    fn what_a_step_reads_is_part_of_what_it_is() {
+        use crate::sources::Need;
+
+        // Two steps that write the same path from different sources are not
+        // one step, and a tree with dot files is not the same input as the
+        // same tree without them.
+        let base = Step::new("files", "copy").with("to", "/srv");
+        let renderings = [
+            base.clone().canonical(),
+            base.clone().reading(Need::file("./motd")).canonical(),
+            base.clone().reading(Need::file("./issue")).canonical(),
+            base.clone()
+                .reading(Need::tree("./site", false))
+                .canonical(),
+            base.clone().reading(Need::tree("./site", true)).canonical(),
+        ];
+
+        for (index, one) in renderings.iter().enumerate() {
+            for other in &renderings[index + 1..] {
+                assert_ne!(one, other, "two different steps render the same");
+            }
+        }
+    }
+
+    #[test]
+    fn the_order_a_step_names_what_it_reads_in_does_not_reach_the_key() {
+        use crate::sources::Need;
+
+        let one = Step::new("files", "copy")
+            .reading(Need::file("./a"))
+            .reading(Need::tree("./b", true));
+        let other = Step::new("files", "copy")
+            .reading(Need::tree("./b", true))
+            .reading(Need::file("./a"));
         assert_eq!(one.canonical(), other.canonical());
     }
 

@@ -11,10 +11,12 @@
 //! The real thing is pulled and packed by the network test in `atomos-engine`.
 //! What this is for is the hundred tests that should not need a registry.
 
+#![allow(dead_code)] // every test binary compiles all of this fixture and none uses all of it
+
 use std::collections::BTreeMap;
 
-use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::{Rootfs, Sources};
 
 /// The accounts a Debian image ships, shortened to the interesting ones: the
 /// first id, an id in the middle of the system range, and the last.
@@ -83,4 +85,13 @@ pub(crate) fn image() -> Rootfs {
     }
 
     Rootfs::seeded(entries)
+}
+
+/// The directory a configuration would have come with.
+///
+/// Most modules read nothing from it, and the ones that do are given a real
+/// one by the tests that are about reading.
+#[must_use]
+pub(crate) fn nothing_to_read() -> Sources {
+    Sources::new("/nonexistent")
 }

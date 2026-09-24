@@ -42,6 +42,7 @@ them.
 | `locale` | One file under two names, because systemd and PAM look in different places | `system.locale` |
 | `services` | A unit from four or five lines of configuration | `services` |
 | `users` | An account from a name, its groups and its keys | `users` |
+| `files` | What the operator shipped beside the configuration, copied byte for byte | `files` |
 
 A base module has two faces and they are deliberately different sizes
 ([§5b](../../CONTRIBUTING.md)): what the configuration can say is small and what

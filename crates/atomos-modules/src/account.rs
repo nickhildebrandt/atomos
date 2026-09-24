@@ -39,7 +39,7 @@ use std::collections::BTreeSet;
 
 use atomos_config::Config;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
-use atomos_modulekit::{Error, Module, Rootfs, Step};
+use atomos_modulekit::{Error, Module, Rootfs, Sources, Step};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "account";
@@ -491,7 +491,7 @@ impl Module for AccountModule {
         Ok(Vec::new())
     }
 
-    fn run(&self, step: &Step, _: &mut Rootfs) -> Result<(), Error> {
+    fn run(&self, step: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), Error> {
         Err(Error::Unsupported {
             module: ID,
             problem: format!(

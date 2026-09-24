@@ -381,9 +381,11 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     use atomos_modulekit::{Module as _, Step};
 
     let mut rootfs = base::image();
-    let Err(error) =
-        account::AccountModule.run(&Step::new("account", "create somebody"), &mut rootfs)
-    else {
+    let Err(error) = account::AccountModule.run(
+        &Step::new("account", "create somebody"),
+        &mut rootfs,
+        &base::nothing_to_read(),
+    ) else {
         panic!("a step for a module with no steps should be refused");
     };
     assert!(error.to_string().contains("contributes none"), "{error}");

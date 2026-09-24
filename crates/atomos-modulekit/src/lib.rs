@@ -11,9 +11,11 @@
 pub mod module;
 pub mod registry;
 pub mod rootfs;
+pub mod sources;
 pub mod step;
 
 pub use module::{Error, Module};
 pub use registry::Registry;
 pub use rootfs::Rootfs;
+pub use sources::{Need, Sources};
 pub use step::Step;

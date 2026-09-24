@@ -8,12 +8,12 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use atomos_config::{expectations, inputs};
-use atomos_engine::plan::Auxiliary;
+use atomos_modulekit::Sources;
 use clap::{Parser, Subcommand};
 
 /// Build a bootable system image from one declarative file.
@@ -76,6 +76,16 @@ fn run(cli: &Cli) -> Result<()> {
     }
 }
 
+/// The directory the configuration lives in, which is where the files it
+/// refers to are.
+///
+/// A configuration and the files it ships travel together, so this is a
+/// property of the path the command was given rather than anything
+/// configurable.
+fn sources_beside(config: &Path) -> Sources {
+    Sources::new(config.parent().unwrap_or(Path::new(".")))
+}
+
 /// Read a configuration and check it, the way `validate` does.
 ///
 /// Both commands do this and neither may do it differently: a build that
@@ -110,7 +120,10 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     // beside the others: a configuration that plans no steps builds nothing,
     // and that is worth seeing without asking for it.
     let registry = atomos_modules::registry().context("building the module registry")?;
-    let plan = atomos_engine::plan::derive(&config, &registry, &Auxiliary::new())
+    let sources = sources_beside(path);
+    let aux = atomos_engine::plan::gather(&config, &registry, &sources)
+        .context("reading what the build would read")?;
+    let plan = atomos_engine::plan::derive(&config, &registry, &aux)
         .context("working out what a build would do")?;
     println!("  steps:        {}", plan.len());
 
@@ -159,7 +172,7 @@ fn build(path: &PathBuf, output: Option<&PathBuf>) -> Result<()> {
     // and a build that held it twice would hold it for no reason.
     let mut file = std::fs::File::create(target)
         .with_context(|| format!("cannot write {}", target.display()))?;
-    let built = atomos_engine::build::build(&config, &registry, &Auxiliary::new(), &mut file)
+    let built = atomos_engine::build::build(&config, &registry, &sources_beside(path), &mut file)
         .context("building the image")?;
 
     println!("{display}: built {}", target.display());

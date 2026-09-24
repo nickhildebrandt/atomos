@@ -67,6 +67,25 @@ module writes — `/lib` pointing at `usr/lib`, which is exactly what a Debian
 root filesystem has — and that is a decision the image would be making about
 the build.
 
+## What a step reads
+
+A module is handed the image and the **tree the configuration came with**, and
+reading a file is allowed there and nowhere else: a plan has to be derivable
+without a filesystem, and doing the work cannot be.
+
+What a step reads, it **declares** — `Need::file("./motd")`, or
+`Need::tree("./site", dot_files)`. That declaration is what puts the file's
+contents into the step's cache key. Without it the step would cache on the
+file's *name*: editing the file would leave the build serving what the last one
+produced, which is the worst kind of wrong because it looks like it worked.
+
+The reading happens once, before the plan is keyed, and a step that says it
+reads something nobody gathered is refused rather than keyed as if it read
+nothing.
+
+Nothing there follows a symbolic link. A link inside a tree is copied as a
+link, because following one would let a tree pull in whatever it points at.
+
 ## The epoch
 
 Every module carries a `CACHE_EPOCH`, raised on every behavioural change. It is

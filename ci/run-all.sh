@@ -1411,6 +1411,7 @@ stage_coverage() {
         "crates/atomos-image/src/squashfs/tables.rs"
         "crates/atomos-image/src/squashfs/write.rs"
         "crates/atomos-modulekit/src/step.rs"
+        "crates/atomos-modulekit/src/sources.rs"
         "crates/atomos-modulekit/src/registry.rs"
         "crates/atomos-modulekit/src/rootfs.rs"
         "crates/atomos-image/src/uki.rs"

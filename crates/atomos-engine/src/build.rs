@@ -16,9 +16,8 @@ use std::io::{Seek, Write};
 
 use atomos_config::Config;
 use atomos_image::squashfs::{self, Zstd};
-use atomos_modulekit::Registry;
+use atomos_modulekit::{Registry, Sources};
 
-use crate::plan::Auxiliary;
 use crate::{bootstrap, plan, run};
 
 /// What a build did.
@@ -72,19 +71,22 @@ pub enum Error {
 pub fn build<W: Write + Seek>(
     config: &Config,
     registry: &Registry,
-    aux: &Auxiliary,
+    sources: &Sources,
     out: &mut W,
 ) -> Result<Built, Error> {
     // The plan first, because it needs nothing from the network and a
-    // configuration no plan can be derived from should not cost a pull.
-    let plan = plan::derive(config, registry, aux)?;
+    // configuration no plan can be derived from should not cost a pull. What
+    // the steps read is gathered before it, because a plan cannot be keyed
+    // without knowing what went into it.
+    let aux = plan::gather(config, registry, sources)?;
+    let plan = plan::derive(config, registry, &aux)?;
 
     let base = bootstrap::fetch(bootstrap::BASE_IMAGE)?;
     let digest = base.digest.clone();
     let mut rootfs = base.into_rootfs();
     let from_base = rootfs.len();
 
-    let report = run::run(&plan, registry, &mut rootfs).map_err(Box::new)?;
+    let report = run::run(&plan, registry, &mut rootfs, sources).map_err(Box::new)?;
 
     let tree = bootstrap::tree(&rootfs)?;
     squashfs::write(&tree, out, &Zstd::default())?;

@@ -12,7 +12,7 @@
 //! measurement shows it pays; a build that is hard to follow is a build nobody
 //! can debug, and that cost comes first.
 
-use atomos_modulekit::{Registry, Rootfs};
+use atomos_modulekit::{Registry, Rootfs, Sources};
 
 use crate::plan::{Plan, Planned};
 
@@ -64,7 +64,12 @@ pub struct Report {
 ///
 /// [`Error`], naming which step of how many failed. A build that says only
 /// "failed" leaves a person counting steps by hand.
-pub fn run(plan: &Plan, registry: &Registry, rootfs: &mut Rootfs) -> Result<Report, Error> {
+pub fn run(
+    plan: &Plan,
+    registry: &Registry,
+    image: &mut Rootfs,
+    sources: &Sources,
+) -> Result<Report, Error> {
     let total = plan.len();
     let mut report = Report::default();
 
@@ -80,7 +85,7 @@ pub fn run(plan: &Plan, registry: &Registry, rootfs: &mut Rootfs) -> Result<Repo
             });
         };
         implementation
-            .run(step, rootfs)
+            .run(step, image, sources)
             .map_err(|source| Error::Step {
                 position,
                 total,

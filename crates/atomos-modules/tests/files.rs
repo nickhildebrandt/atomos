@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Copying what the operator shipped.
+//!
+//! The properties are the ones a person would check by hand after a build: the
+//! bytes are the bytes, the mode is what was asked for or what the source had,
+//! the owner is somebody the image knows about, and a tree arrived whole.
+
+mod base;
+
+use std::fs;
+use std::path::PathBuf;
+
+use atomos_config::parse;
+use atomos_engine::plan::{self};
+use atomos_engine::run;
+use atomos_modulekit::rootfs::{Content, Owner};
+use atomos_modulekit::{Rootfs, Sources};
+
+/// A directory beside a configuration, with the files it ships.
+struct Shipped(PathBuf);
+
+impl Shipped {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "atomos-files-{name}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create the directory");
+        Self(dir)
+    }
+
+    fn file(&self, path: &str, contents: &[u8], mode: u32) -> &Self {
+        use std::os::unix::fs::PermissionsExt as _;
+        let target = self.0.join(path);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).expect("create the directories");
+        }
+        fs::write(&target, contents).expect("write the file");
+        fs::set_permissions(&target, fs::Permissions::from_mode(mode)).expect("set the mode");
+        self
+    }
+
+    fn link(&self, path: &str, target: &str) -> &Self {
+        std::os::unix::fs::symlink(target, self.0.join(path)).expect("make the link");
+        self
+    }
+
+    /// Build a configuration that ships these files.
+    fn build(&self, source: &str) -> Rootfs {
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let sources = Sources::new(&self.0);
+        let aux = plan::gather(&config, &registry, &sources).unwrap_or_else(|e| panic!("{e}"));
+        let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+
+        let mut image = base::image();
+        run::run(&plan, &registry, &mut image, &sources).unwrap_or_else(|e| panic!("{e}"));
+        image
+    }
+}
+
+impl Drop for Shipped {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn copy(what: &str) -> String {
+    format!("schema: 2\nname: gw\nfiles:\n{what}")
+}
+
+// --- one file ----------------------------------------------------------
+
+#[test]
+fn a_copied_file_holds_what_its_source_held() {
+    let shipped = Shipped::new("contents");
+    shipped.file("motd", b"welcome to gw\n", 0o644);
+
+    let image = shipped.build(&copy("  - from: motd\n    to: /etc/motd\n"));
+    assert_eq!(
+        image.read("/etc/motd").expect("the copy"),
+        b"welcome to gw\n",
+        "byte for byte, with no header: these are the operator's bytes"
+    );
+}
+
+#[test]
+fn a_file_that_is_not_text_survives_being_copied() {
+    // A certificate, a key, an image. A module that treated a copy as text
+    // would corrupt every one of them.
+    let shipped = Shipped::new("binary");
+    let bytes: Vec<u8> = (0..=255u8).collect();
+    shipped.file("blob", &bytes, 0o600);
+
+    let image = shipped.build(&copy("  - from: blob\n    to: /usr/share/blob\n"));
+    assert_eq!(image.read("/usr/share/blob").expect("the copy"), bytes);
+}
+
+#[test]
+fn a_copy_keeps_its_sources_mode_when_none_was_declared() {
+    // What a filesystem does. A default here would be atomos deciding
+    // something the operator already decided.
+    let shipped = Shipped::new("mode-kept");
+    shipped.file("hook", b"#!/bin/sh\n", 0o755);
+
+    let image = shipped.build(&copy("  - from: hook\n    to: /usr/local/bin/hook\n"));
+    assert_eq!(
+        image.entry("/usr/local/bin/hook").expect("the copy").mode,
+        0o755
+    );
+}
+
+#[test]
+fn a_declared_mode_is_the_mode_the_copy_has() {
+    let shipped = Shipped::new("mode-declared");
+    shipped.file("secret", b"token\n", 0o644);
+
+    let image = shipped.build(&copy(
+        "  - from: secret\n    to: /etc/secret\n    mode: \"0600\"\n",
+    ));
+    assert_eq!(image.entry("/etc/secret").expect("the copy").mode, 0o600);
+}
+
+#[test]
+fn a_copy_belongs_to_root_unless_it_was_given_to_somebody() {
+    let shipped = Shipped::new("owner-default");
+    shipped.file("motd", b"hello\n", 0o644);
+
+    let image = shipped.build(&copy("  - from: motd\n    to: /etc/motd\n"));
+    assert_eq!(
+        image.entry("/etc/motd").expect("the copy").owner,
+        Owner::ROOT
+    );
+}
+
+#[test]
+fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
+    // `_apt` is 42 in a Debian image and something else entirely on whatever
+    // machine somebody happens to be building from. The configuration cannot
+    // name it -- coherence refuses an owner no `users` block declares -- but
+    // the module's own interface can, and that is the face other modules use
+    // (§5b).
+    use atomos_modulekit::{Module as _, Need, Step};
+
+    let shipped = Shipped::new("owner-image");
+    shipped.file("thing", b"x\n", 0o644);
+
+    let step = Step::new("files", "copy thing to /var/lib/thing")
+        .with("from", "thing")
+        .with("to", "/var/lib/thing")
+        .with("owner", "_apt")
+        .with("group", "nogroup")
+        .with("mode", "from the source")
+        .with("recursive", "false")
+        .reading(Need::file("thing"));
+
+    let mut image = base::image();
+    atomos_modules::files::Files
+        .run(&step, &mut image, &Sources::new(&shipped.0))
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    assert_eq!(
+        image.entry("/var/lib/thing").expect("the copy").owner,
+        Owner::user(42, 65534)
+    );
+}
+
+#[test]
+fn a_numeric_owner_is_taken_as_it_is() {
+    // An id nothing in the image has a name for is still an id: a service
+    // account created later by a package has a number now.
+    let shipped = Shipped::new("owner-numeric");
+    shipped.file("thing", b"x\n", 0o644);
+
+    let image = shipped.build(&copy(
+        "  - from: thing\n    to: /var/lib/thing\n    owner: \"1500\"\n    group: \"1500\"\n",
+    ));
+    assert_eq!(
+        image.entry("/var/lib/thing").expect("the copy").owner,
+        Owner::user(1500, 1500)
+    );
+}
+
+#[test]
+fn a_copy_can_belong_to_an_account_the_configuration_declared() {
+    // Which is why the module runs after the one that creates them: an owner
+    // that does not exist yet is a copy owned by nobody.
+    let shipped = Shipped::new("owner-declared");
+    shipped.file("thing", b"x\n", 0o644);
+
+    let image = shipped.build(
+        "schema: 2\nname: gw\nusers:\n  - name: ada\nfiles:\n  - from: thing\n    \
+         to: /srv/thing\n    owner: ada\n    group: ada\n",
+    );
+    assert_eq!(
+        image.entry("/srv/thing").expect("the copy").owner,
+        Owner::user(1000, 1000)
+    );
+}
+
+// --- a whole tree ------------------------------------------------------
+
+#[test]
+fn a_recursive_copy_brings_the_tree_with_its_shape() {
+    let shipped = Shipped::new("tree");
+    shipped.file("site/index.html", b"<h1>", 0o644);
+    shipped.file("site/assets/style.css", b"body{}", 0o644);
+    shipped.link("site/current.html", "index.html");
+
+    let image = shipped.build(&copy(
+        "  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n",
+    ));
+
+    assert_eq!(image.read("/srv/www/index.html").expect("a file"), b"<h1>");
+    assert_eq!(
+        image.read("/srv/www/assets/style.css").expect("a file"),
+        b"body{}"
+    );
+    assert_eq!(
+        image.entry("/srv/www/assets").expect("a directory").content,
+        Content::Directory
+    );
+    assert_eq!(
+        image
+            .entry("/srv/www/current.html")
+            .expect("a link")
+            .content,
+        Content::Symlink("index.html".to_owned()),
+        "a link is copied as a link: following one would pull in whatever it points at"
+    );
+}
+
+#[test]
+fn the_dot_file_answer_decides_what_comes_along() {
+    let shipped = Shipped::new("dots");
+    shipped.file("site/index.html", b"page", 0o644);
+    shipped.file("site/.htaccess", b"rules", 0o644);
+
+    let without = shipped.build(&copy(
+        "  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n",
+    ));
+    assert!(!without.exists("/srv/www/.htaccess"));
+
+    let with = shipped.build(&copy(
+        "  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: true\n",
+    ));
+    assert_eq!(with.read("/srv/www/.htaccess").expect("a file"), b"rules");
+}
+
+#[test]
+fn a_tree_belongs_to_whoever_it_was_given_to() {
+    let shipped = Shipped::new("tree-owner");
+    shipped.file("site/index.html", b"page", 0o644);
+
+    let image = shipped.build(&copy(
+        "  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n    \
+         owner: \"33\"\n    group: \"33\"\n",
+    ));
+    for path in ["/srv/www", "/srv/www/index.html"] {
+        assert_eq!(
+            image.entry(path).expect("in the image").owner,
+            Owner::user(33, 33),
+            "{path}"
+        );
+    }
+}
+
+// --- what is refused ---------------------------------------------------
+
+#[test]
+fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
+    // The configuration's own route is closed by coherence, which is where
+    // this belongs. What is checked here is the other side of the same rule:
+    // a module calling the interface directly gets the same answer rather than
+    // a copy owned by nobody.
+    use atomos_modulekit::{Module as _, Need, Step};
+
+    let shipped = Shipped::new("owner-missing");
+    shipped.file("thing", b"x\n", 0o644);
+
+    let step = Step::new("files", "copy thing to /srv/thing")
+        .with("from", "thing")
+        .with("to", "/srv/thing")
+        .with("owner", "nobody-here")
+        .with("group", "root")
+        .with("mode", "from the source")
+        .with("recursive", "false")
+        .reading(Need::file("thing"));
+
+    let mut image = base::image();
+    let Err(error) = atomos_modules::files::Files.run(&step, &mut image, &Sources::new(&shipped.0))
+    else {
+        panic!("an owner the image has never heard of is not an owner");
+    };
+    assert!(error.to_string().contains("nobody-here"), "{error}");
+    assert!(error.to_string().contains("belong to nobody"), "{error}");
+}
+
+#[test]
+fn a_source_that_moved_since_the_check_says_which_one() {
+    let shipped = Shipped::new("moved");
+    shipped.file("motd", b"hello\n", 0o644);
+
+    let config =
+        parse("gw.yaml", &copy("  - from: motd\n    to: /etc/motd\n")).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let sources = Sources::new(&shipped.0);
+    let aux = plan::gather(&config, &registry, &sources).expect("it is there when gathered");
+    let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+
+    fs::remove_file(shipped.0.join("motd")).expect("take it away again");
+    let mut image = base::image();
+    let Err(error) = run::run(&plan, &registry, &mut image, &sources) else {
+        panic!("a source that is gone cannot be copied");
+    };
+    assert!(error.to_string().contains("motd"), "{error}");
+}

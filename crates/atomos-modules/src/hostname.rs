@@ -11,7 +11,7 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_modulekit::{Error, Module, Rootfs, Step};
+use atomos_modulekit::{Error, Module, Rootfs, Sources, Step};
 
 use crate::systemfile::{self, SystemFile};
 
@@ -57,7 +57,7 @@ impl Module for Hostname {
         ])
     }
 
-    fn run(&self, step: &Step, rootfs: &mut Rootfs) -> Result<(), Error> {
+    fn run(&self, step: &Step, rootfs: &mut Rootfs, _: &Sources) -> Result<(), Error> {
         let Some(name) = step.inputs.get("hostname") else {
             return Err(Error::Unsupported {
                 module: ID,

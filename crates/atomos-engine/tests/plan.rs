@@ -10,10 +10,10 @@
 use std::collections::BTreeMap;
 
 use atomos_config::{Config, parse};
-use atomos_engine::keys::{AuxInput, Key, digest};
+use atomos_engine::keys::{Key, digest};
 use atomos_engine::plan::{self, Auxiliary, Error};
 use atomos_modulekit::module::Error as ModuleError;
-use atomos_modulekit::{Module, Registry, Rootfs, Step};
+use atomos_modulekit::{Module, Need, Registry, Rootfs, Sources, Step};
 
 /// A module that turns each declared user into a step, so a plan has
 /// something to be derived from without any real module existing.
@@ -39,7 +39,7 @@ impl Module for Users {
             })
             .collect())
     }
-    fn run(&self, _: &Step, _: &mut Rootfs) -> Result<(), ModuleError> {
+    fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
         Ok(())
     }
 }
@@ -65,7 +65,32 @@ impl Module for Always {
             Step::new("always", "do the one thing").with("id", self.id),
         ])
     }
-    fn run(&self, _: &Step, _: &mut Rootfs) -> Result<(), ModuleError> {
+    fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+/// A module whose one step reads two files, so that the auxiliary half of a
+/// key has something to be derived from.
+struct Reads {
+    order: [&'static str; 2],
+}
+
+impl Module for Reads {
+    fn id(&self) -> &'static str {
+        "reads"
+    }
+    fn cache_epoch(&self) -> u32 {
+        1
+    }
+    fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
+        Ok(vec![
+            Step::new("reads", "place what the configuration shipped")
+                .reading(Need::file(self.order[0]))
+                .reading(Need::file(self.order[1])),
+        ])
+    }
+    fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
         Ok(())
     }
 }
@@ -203,15 +228,20 @@ fn a_file_a_step_reads_reaches_its_key() {
     // Without this a step that copies a file would cache on the file's name,
     // and editing the file would leave the build serving the old contents.
     let plan_with = |contents: &[u8]| {
-        let mut aux: Auxiliary = BTreeMap::new();
-        aux.insert(
-            "create nick".to_owned(),
-            vec![AuxInput {
-                name: "./motd".to_owned(),
-                digest: digest(contents),
-            }],
-        );
-        plan::derive(&config(TWO_USERS), &with_users(1), &aux).expect("a plan")
+        let mut aux = Auxiliary::new();
+        aux.insert("./motd".to_owned(), digest(contents));
+        aux.insert("./issue".to_owned(), digest(b"static"));
+
+        let mut registry = Registry::new();
+        registry
+            .add(Box::new(Reads {
+                order: ["./motd", "./issue"],
+            }))
+            .expect("one module");
+        registry
+            .add(Box::new(Users { epoch: 1 }))
+            .expect("and another");
+        plan::derive(&config(TWO_USERS), &registry, &aux).expect("a plan")
     };
 
     let one = plan_with(b"hello");
@@ -224,21 +254,44 @@ fn a_file_a_step_reads_reaches_its_key() {
 }
 
 #[test]
-fn the_order_a_module_collected_its_inputs_in_does_not_reach_the_key() {
-    let plan_with = |inputs: Vec<AuxInput>| {
-        let mut aux: Auxiliary = BTreeMap::new();
-        aux.insert("create nick".to_owned(), inputs);
-        plan::derive(&config(TWO_USERS), &with_users(1), &aux).expect("a plan")
+fn the_order_a_module_names_what_it_reads_in_does_not_reach_the_key() {
+    // Two steps that read the same things are one step, whichever order they
+    // were named in.
+    let plan_with = |order: [&'static str; 2]| {
+        let mut aux = Auxiliary::new();
+        aux.insert("./motd".to_owned(), digest(b"hello"));
+        aux.insert("./issue".to_owned(), digest(b"static"));
+
+        let mut registry = Registry::new();
+        registry.add(Box::new(Reads { order })).expect("one module");
+        plan::derive(&config(TWO_USERS), &registry, &aux).expect("a plan")
     };
-    let a = AuxInput {
-        name: "./a".to_owned(),
-        digest: digest(b"a"),
+    // The keys, rather than the whole plan: the step still remembers the order
+    // its module wrote, and what must not differ is what the cache looks the
+    // result up by.
+    assert_eq!(
+        plan_with(["./motd", "./issue"]).steps[0].key,
+        plan_with(["./issue", "./motd"]).steps[0].key
+    );
+}
+
+#[test]
+fn a_step_that_reads_something_nobody_gathered_is_refused() {
+    // Keying it as if it read nothing is exactly the defect auxiliary inputs
+    // exist to prevent, so the plan says so instead.
+    let mut registry = Registry::new();
+    registry
+        .add(Box::new(Reads {
+            order: ["./motd", "./issue"],
+        }))
+        .expect("one module");
+
+    let Err(error) = plan::derive(&config(TWO_USERS), &registry, &Auxiliary::new()) else {
+        panic!("a step whose sources were never gathered cannot be keyed");
     };
-    let b = AuxInput {
-        name: "./b".to_owned(),
-        digest: digest(b"b"),
-    };
-    assert_eq!(plan_with(vec![a.clone(), b.clone()]), plan_with(vec![b, a]));
+    let rendered = error.to_string();
+    assert!(rendered.contains("./motd"), "{rendered}");
+    assert!(rendered.contains("do not match"), "{rendered}");
 }
 
 #[test]
@@ -279,7 +332,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
                 Step::new("twice", "the one thing again").with("to", "/etc/motd"),
             ])
         }
-        fn run(&self, _: &Step, _: &mut Rootfs) -> Result<(), ModuleError> {
+        fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
             Ok(())
         }
     }
@@ -318,7 +371,7 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
                 problem: "this needs a thing that does not exist".to_owned(),
             })
         }
-        fn run(&self, _: &Step, _: &mut Rootfs) -> Result<(), ModuleError> {
+        fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
             Ok(())
         }
     }

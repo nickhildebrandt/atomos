@@ -69,7 +69,13 @@ fn config(source: &str) -> Config {
 fn build(workspace: &mut Workspace, source: &str) -> atomos_engine::Report {
     let registry = atomos_modules::registry().expect("the standard library registers");
     let plan = plan::derive(&config(source), &registry, &Auxiliary::new()).expect("a plan");
-    run::run(&plan, &registry, workspace.rootfs()).expect("the build runs")
+    run::run(
+        &plan,
+        &registry,
+        workspace.rootfs(),
+        &base::nothing_to_read(),
+    )
+    .expect("the build runs")
 }
 
 #[test]
@@ -198,6 +204,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     let Err(error) = module.run(
         &Step::new("system-file", "write something"),
         workspace.rootfs(),
+        &base::nothing_to_read(),
     ) else {
         panic!("a step for a module with no steps should be refused");
     };
@@ -214,6 +221,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     let Err(error) = module.run(
         &Step::new("hostname", "call the machine something"),
         workspace.rootfs(),
+        &base::nothing_to_read(),
     ) else {
         panic!("a step with no hostname in it should be refused");
     };
@@ -240,7 +248,7 @@ fn a_module_that_fails_says_which_step_of_how_many() {
     // redirected -- and is refused rather than followed.
     let mut blocked = Rootfs::new();
     blocked.link("/etc", "usr/etc").expect("a link");
-    let Err(error) = run::run(&plan, &registry, &mut blocked) else {
+    let Err(error) = run::run(&plan, &registry, &mut blocked, &base::nothing_to_read()) else {
         panic!("writing through a symbolic link cannot work");
     };
     let rendered = error.to_string();
@@ -262,7 +270,12 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
     )
     .expect("a plan");
 
-    let Err(error) = run::run(&plan, &Registry::new(), workspace.rootfs()) else {
+    let Err(error) = run::run(
+        &plan,
+        &Registry::new(),
+        workspace.rootfs(),
+        &base::nothing_to_read(),
+    ) else {
         panic!("an empty registry cannot run a plan");
     };
     let rendered = error.to_string();
@@ -381,7 +394,11 @@ fn a_service_step_without_what_it_needs_is_refused() {
             .with("description", "A thing");
         step.inputs.remove(missing);
 
-        let Err(error) = atomos_modules::services::Services.run(&step, workspace.rootfs()) else {
+        let Err(error) = atomos_modules::services::Services.run(
+            &step,
+            workspace.rootfs(),
+            &base::nothing_to_read(),
+        ) else {
             panic!("a step with no {missing} should be refused");
         };
         assert!(error.to_string().contains(missing), "{error}");
@@ -496,7 +513,9 @@ fn a_user_step_without_what_it_needs_is_refused() {
             .with("shell", "/bin/bash");
         step.inputs.remove(missing);
 
-        let Err(error) = atomos_modules::users::Users.run(&step, workspace.rootfs()) else {
+        let Err(error) =
+            atomos_modules::users::Users.run(&step, workspace.rootfs(), &base::nothing_to_read())
+        else {
             panic!("a step with no {missing} should be refused");
         };
         assert!(error.to_string().contains(missing), "{error}");
