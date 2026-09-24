@@ -13,7 +13,6 @@ use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::Build;
-use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 
 fn build(source: &str) -> Rootfs {
@@ -27,7 +26,7 @@ fn build(source: &str) -> Rootfs {
         &registry,
         &mut image,
         &Sources::new("/nonexistent"),
-        &Refusing,
+        &base::Nothing,
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -225,7 +224,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         &mut Build {
             image: &mut image,
             sources: &base::nothing_to_read(),
-            sandbox: &Refusing,
+            sandbox: &base::Nothing,
         },
     ) else {
         panic!("a step with no forwarding answer should be refused");
@@ -245,7 +244,7 @@ fn a_tree_that_refuses_the_write_says_which_file() {
         &mut Build {
             image: &mut blocked,
             sources: &base::nothing_to_read(),
-            sandbox: &Refusing,
+            sandbox: &base::Nothing,
         },
     ) else {
         panic!("nothing can be written through a link");

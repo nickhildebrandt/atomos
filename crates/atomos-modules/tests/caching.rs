@@ -16,7 +16,6 @@ use atomos_config::parse;
 use atomos_engine::plan::{self};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 
 /// A cache directory of its own per test.
@@ -53,8 +52,15 @@ fn build(source: &str, cache: &Cache) -> (Rootfs, run::Report) {
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
     let mut image = base::image();
-    let report = run::run(&plan, &registry, &mut image, &sources, &Refusing, cache)
-        .unwrap_or_else(|error| panic!("{error}"));
+    let report = run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &sources,
+        &base::Nothing,
+        cache,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
     (image, report)
 }
 

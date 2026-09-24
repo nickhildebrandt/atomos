@@ -18,7 +18,6 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::Build;
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Content;
-use atomos_modulekit::sandbox::Refusing;
 
 /// Build a configuration into a tree, with the standard library.
 fn build(source: &str) -> Rootfs {
@@ -31,7 +30,7 @@ fn build(source: &str) -> Rootfs {
         &registry,
         &mut rootfs,
         &base::nothing_to_read(),
-        &Refusing,
+        &base::Nothing,
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -106,7 +105,7 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
         &registry,
         &mut rootfs,
         &base::nothing_to_read(),
-        &Refusing,
+        &base::Nothing,
         &Cache::none(),
     ) else {
         panic!("a zone that is not in the image should be refused");
@@ -197,7 +196,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
             &mut Build {
                 image: &mut rootfs,
                 sources: &base::nothing_to_read(),
-                sandbox: &Refusing,
+                sandbox: &base::Nothing,
             },
         ) else {
             panic!("{id} took a step with nothing in it");

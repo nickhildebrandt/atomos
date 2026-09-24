@@ -17,7 +17,6 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::Build;
 use atomos_modulekit::rootfs::{Content, Owner};
-use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 
 /// A directory beside a configuration, with the files it ships.
@@ -65,7 +64,7 @@ impl Shipped {
             &registry,
             &mut image,
             &sources,
-            &Refusing,
+            &base::Nothing,
             &Cache::none(),
         )
         .unwrap_or_else(|e| panic!("{e}"));
@@ -175,7 +174,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
             &mut Build {
                 image: &mut image,
                 sources: &Sources::new(&shipped.0),
-                sandbox: &Refusing,
+                sandbox: &base::Nothing,
             },
         )
         .unwrap_or_else(|error| panic!("{error}"));
@@ -314,7 +313,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
         &mut Build {
             image: &mut image,
             sources: &Sources::new(&shipped.0),
-            sandbox: &Refusing,
+            sandbox: &base::Nothing,
         },
     ) else {
         panic!("an owner the image has never heard of is not an owner");
@@ -342,7 +341,7 @@ fn a_source_that_moved_since_the_check_says_which_one() {
         &registry,
         &mut image,
         &sources,
-        &Refusing,
+        &base::Nothing,
         &Cache::none(),
     ) else {
         panic!("a source that is gone cannot be copied");

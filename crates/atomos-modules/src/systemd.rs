@@ -651,6 +651,29 @@ fn what_was_decided(out: &mut String, service: &Service) {
     }
 }
 
+/// Where a package's own units live.
+const PACKAGED: &str = "/usr/lib/systemd/system";
+
+/// Enable a unit the image already has.
+///
+/// For the services that come with a package: the unit is the package's and
+/// nothing here writes it, but whether it starts is this project's business.
+/// Debian leaves that to a preset that runs when the package is installed;
+/// an image built rather than installed decides it here, where it is visible.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the link.
+pub fn enable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error> {
+    // Absolute, unlike the link to a unit we wrote ourselves: this one points
+    // out of `/etc` into what the package installed, and the two halves are
+    // not in the same directory to be relative about.
+    let link = format!("{DIRECTORY}/{target}.wants/{unit}");
+    rootfs
+        .link(&link, &format!("{PACKAGED}/{unit}"))
+        .map_err(|source| Error::tree(ID, format!("enabling {unit} for {target}"), source))
+}
+
 /// Write a service's unit and enable it.
 ///
 /// Enabling is a symbolic link into the target's `.wants` directory, which is

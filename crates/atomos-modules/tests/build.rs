@@ -16,7 +16,6 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::Build;
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Content;
-use atomos_modulekit::sandbox::Refusing;
 
 /// An image of its own per test.
 ///
@@ -77,7 +76,7 @@ fn build(workspace: &mut Workspace, source: &str) -> atomos_engine::Report {
         &registry,
         workspace.rootfs(),
         &base::nothing_to_read(),
-        &Refusing,
+        &base::Nothing,
         &Cache::none(),
     )
     .expect("the build runs")
@@ -195,8 +194,8 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // plus the hardening no configuration asks for and every image gets.
     assert_eq!(
         plan.len(),
-        5,
-        "hostname, keyboard, locale, timezone and hardening"
+        6,
+        "hostname, keyboard, locale, timezone, hardening and the firewall"
     );
 }
 
@@ -216,7 +215,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         &mut Build {
             image: workspace.rootfs(),
             sources: &base::nothing_to_read(),
-            sandbox: &Refusing,
+            sandbox: &base::Nothing,
         },
     ) else {
         panic!("a step for a module with no steps should be refused");
@@ -236,7 +235,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         &mut Build {
             image: workspace.rootfs(),
             sources: &base::nothing_to_read(),
-            sandbox: &Refusing,
+            sandbox: &base::Nothing,
         },
     ) else {
         panic!("a step with no hostname in it should be refused");
@@ -269,7 +268,7 @@ fn a_module_that_fails_says_which_step_of_how_many() {
         &registry,
         &mut blocked,
         &base::nothing_to_read(),
-        &Refusing,
+        &base::Nothing,
         &Cache::none(),
     ) else {
         panic!("writing through a symbolic link cannot work");
@@ -298,7 +297,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
         &Registry::new(),
         workspace.rootfs(),
         &base::nothing_to_read(),
-        &Refusing,
+        &base::Nothing,
         &Cache::none(),
     ) else {
         panic!("an empty registry cannot run a plan");
@@ -424,7 +423,7 @@ fn a_service_step_without_what_it_needs_is_refused() {
             &mut Build {
                 image: workspace.rootfs(),
                 sources: &base::nothing_to_read(),
-                sandbox: &Refusing,
+                sandbox: &base::Nothing,
             },
         ) else {
             panic!("a step with no {missing} should be refused");
@@ -546,7 +545,7 @@ fn a_user_step_without_what_it_needs_is_refused() {
             &mut Build {
                 image: workspace.rootfs(),
                 sources: &base::nothing_to_read(),
-                sandbox: &Refusing,
+                sandbox: &base::Nothing,
             },
         ) else {
             panic!("a step with no {missing} should be refused");

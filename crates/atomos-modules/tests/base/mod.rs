@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::{Rootfs, Sources};
 
 /// The accounts a Debian image ships, shortened to the interesting ones: the
@@ -94,4 +95,23 @@ pub(crate) fn image() -> Rootfs {
 #[must_use]
 pub(crate) fn nothing_to_read() -> Sources {
     Sources::new("/nonexistent")
+}
+
+/// A sandbox that runs nothing and hands the image straight back.
+///
+/// Every image installs at least one package — the firewall is always on and
+/// `nftables` is not in the base image — so every build needs a sandbox, and a
+/// test that is not about installing needs one that does nothing. What a
+/// module asks a sandbox for is checked where that is the point.
+pub(crate) struct Nothing;
+
+impl Sandbox for Nothing {
+    fn run(
+        &self,
+        image: &Rootfs,
+        _: &[Vec<String>],
+        _: &std::collections::BTreeMap<String, String>,
+    ) -> Result<Rootfs, Refusal> {
+        Ok(Rootfs::seeded(image.entries().clone()))
+    }
 }

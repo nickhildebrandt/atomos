@@ -40,10 +40,13 @@ impl Sandbox for Recording {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, Refusal> {
+        // Appended rather than replaced: a build asks more than once, because
+        // the firewall installs what it needs whatever the configuration
+        // says.
         self.asked
             .lock()
             .expect("nothing else holds it")
-            .clone_from(&commands.to_vec());
+            .extend(commands.iter().cloned());
         self.environment
             .lock()
             .expect("nothing else holds it")
@@ -69,6 +72,19 @@ impl Sandbox for Recording {
         }
         Ok(produced)
     }
+}
+
+/// The command that installed something, which is not the only one a build
+/// asks for: the firewall installs `nftables` whatever the configuration says.
+fn the_install_of(sandbox: &Recording, package: &str) -> Vec<String> {
+    sandbox
+        .asked
+        .lock()
+        .expect("nothing else holds it")
+        .iter()
+        .find(|command| command.contains(&package.to_owned()))
+        .unwrap_or_else(|| panic!("nothing installed {package}"))
+        .clone()
 }
 
 /// Build a configuration against a sandbox that records.
@@ -100,10 +116,13 @@ fn the_index_is_updated_and_then_the_packages_are_installed() {
     build(TWO, &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
-    assert_eq!(asked.len(), 2, "two commands, not a shell line: {asked:?}");
+    // Two per call, and the firewall makes one of its own -- what matters is
+    // that each call is an update followed by an install rather than a shell
+    // line doing both.
     assert_eq!(asked[0][0], "/usr/bin/apt-get", "from the image, by path");
     assert_eq!(asked[0][1], "update");
     assert_eq!(asked[1][1], "install");
+    assert!(asked.len() >= 2, "{asked:?}");
 }
 
 #[test]
@@ -113,7 +132,7 @@ fn what_no_caller_can_ask_for_is_on_every_command_line() {
     let sandbox = Recording::default();
     build(TWO, &sandbox);
 
-    let install = sandbox.asked.lock().expect("nothing else holds it")[1].clone();
+    let install = the_install_of(&sandbox, "vim");
     for standard in [
         "--no-install-recommends",
         "--no-install-suggests",
@@ -127,7 +146,7 @@ fn what_no_caller_can_ask_for_is_on_every_command_line() {
 fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
     let sandbox = Recording::default();
     build(TWO, &sandbox);
-    let install = sandbox.asked.lock().expect("nothing else holds it")[1].clone();
+    let install = the_install_of(&sandbox, "vim");
     let names: Vec<&String> = install.iter().rev().take(2).collect();
     assert_eq!(names, [&"vim".to_owned(), &"tcpdump".to_owned()]);
 
@@ -254,16 +273,24 @@ fn a_build_with_no_sandbox_says_so_rather_than_installing_nothing() {
 }
 
 #[test]
-fn a_configuration_with_no_packages_asks_for_nothing() {
+fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
+    // The firewall installs what it needs whatever the configuration says, so
+    // "nothing" is about the block rather than about the build.
     let sandbox = Recording::default();
     build("schema: 2\nname: gw\n", &sandbox);
+
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(
-        sandbox
-            .asked
-            .lock()
-            .expect("nothing else holds it")
-            .is_empty()
+        asked
+            .iter()
+            .all(|command| !command.contains(&"vim".to_owned())),
+        "{asked:?}"
     );
+
+    let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    assert!(plan::steps_of(&plan, "packages").is_empty());
 }
 
 #[test]

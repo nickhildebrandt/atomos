@@ -19,6 +19,7 @@ pub mod account;
 pub mod apt;
 pub mod dnsmasq;
 pub mod files;
+pub mod firewall;
 pub mod hardening;
 pub mod hostname;
 pub mod keyboard;
@@ -55,6 +56,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(users::Users))?;
     registry.add(Box::new(packages::Packages))?;
     registry.add(Box::new(networks::Networks))?;
+    registry.add(Box::new(firewall::Firewall))?;
     registry.add(Box::new(files::Files))?;
     Ok(registry)
 }

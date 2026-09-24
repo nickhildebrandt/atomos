@@ -47,6 +47,7 @@ them.
 | `packages` | What a system needs, written down as a list of names | `packages` |
 | `dnsmasq` | The one place a network this machine runs is served: DHCP, DNS, and the clock | `networks`, and whatever serves a network later |
 | `networks` | What this machine is on each network — the half that needs no device yet | `networks` |
+| `firewall` | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |
 | `hardening` | The kernel settings every image gets, and the one the role decides | Nothing — §12 is not a block |
 
 A base module has two faces and they are deliberately different sizes

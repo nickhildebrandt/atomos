@@ -12,7 +12,6 @@ use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 
 fn build(source: &str) -> Rootfs {
@@ -26,7 +25,7 @@ fn build(source: &str) -> Rootfs {
         &registry,
         &mut image,
         &Sources::new("/nonexistent"),
-        &Refusing,
+        &base::Nothing,
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -174,7 +173,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
-        sandbox: &Refusing,
+        sandbox: &base::Nothing,
     };
 
     let Err(error) = atomos_modules::networks::Networks
@@ -193,7 +192,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
-        sandbox: &Refusing,
+        sandbox: &base::Nothing,
     };
 
     let Err(error) =
