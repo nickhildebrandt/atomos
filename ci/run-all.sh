@@ -1371,6 +1371,7 @@ stage_coverage() {
         "crates/atomos-modules/src/users.rs"
         "crates/atomos-modules/src/hostname.rs"
         "crates/atomos-modules/src/systemd.rs"
+        "crates/atomos-modules/src/hardening.rs"
         "crates/atomos-modules/src/services.rs"
         "crates/atomos-config/src/schema/services.rs"
         "crates/atomos-config/src/expectations/services.rs"

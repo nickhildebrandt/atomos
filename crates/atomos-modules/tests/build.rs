@@ -188,8 +188,13 @@ fn the_base_module_contributes_nothing_on_its_own() {
     assert!(plan::steps_of(&plan, "system-file").is_empty());
     assert!(plan::steps_of(&plan, "account").is_empty());
     // What a configuration with nothing in it still asks for: the four
-    // settings every machine has, each defaulted, each from its own module.
-    assert_eq!(plan.len(), 4, "hostname, keyboard, locale and timezone");
+    // settings every machine has, each defaulted and each from its own module,
+    // plus the hardening no configuration asks for and every image gets.
+    assert_eq!(
+        plan.len(),
+        5,
+        "hostname, keyboard, locale, timezone and hardening"
+    );
 }
 
 // --- what is refused ---------------------------------------------------

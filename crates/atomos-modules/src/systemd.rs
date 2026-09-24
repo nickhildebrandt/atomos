@@ -92,6 +92,9 @@ pub struct Service {
     pub wants: Vec<String>,
     /// Units it cannot run without.
     pub requires: Vec<String>,
+    /// The one case, if any, in which this unit cannot run under the
+    /// baseline. A closed list, decided here rather than by the caller.
+    pub exception: Option<Exception>,
     /// What pulls it in. Empty means nothing starts it, which is right for a
     /// service a timer or a socket activates.
     pub wanted_by: Vec<String>,
@@ -127,6 +130,55 @@ pub enum User {
     /// A named account, for a service that has to own files between boots.
     /// The account is another module's business; this only runs as it.
     Fixed(String),
+}
+
+/// A unit that cannot run under the baseline, named one by one.
+///
+/// [§12] says hardening is not switchable and [§5a] says a shared standard is
+/// not a parameter. Both are kept by this being a **closed list of cases**
+/// rather than a list of directives: a caller cannot ask for
+/// `ProtectKernelTunables` to be lifted, it can only be one of the things this
+/// project has decided cannot work without it. Adding a case is a diff in this
+/// file — one place, reviewed once, visible to everyone — which is exactly
+/// what §5a says an exception looks like.
+///
+/// The unit file says so too: what was lifted and why is written into it, so
+/// somebody reading the image finds the exception rather than wondering why
+/// one unit is shorter than the others.
+///
+/// [§12]: ../../../CONTRIBUTING.md
+/// [§5a]: ../../../CONTRIBUTING.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exception {
+    /// Locking module loading once the machine is up (master prompt 27).
+    ///
+    /// It writes `kernel.modules_disabled`, which is the one thing
+    /// `ProtectKernelTunables` exists to prevent, and it has to be `root`
+    /// because nothing else may write there. Both are lifted, nothing else is,
+    /// and the unit runs once and exits.
+    SealTheKernel,
+}
+
+impl Exception {
+    /// Whether one baseline directive is lifted for this case.
+    fn lifts(self, directive: &str) -> bool {
+        match self {
+            // Writing a kernel tunable is what it is for, and the process has
+            // to be root to do it -- which the renderer answers by writing no
+            // user at all.
+            Self::SealTheKernel => directive == "ProtectKernelTunables",
+        }
+    }
+
+    /// What is lifted, in the unit, for whoever reads it there.
+    fn because(self) -> &'static str {
+        match self {
+            Self::SealTheKernel => {
+                "runs as root with ProtectKernelTunables lifted, because locking module \
+                 loading means writing the kernel tunable that protects the kernel tunables"
+            }
+        }
+    }
 }
 
 /// What happens when a service stops.
@@ -227,6 +279,7 @@ impl Service {
             wants: Vec::new(),
             requires: Vec::new(),
             wanted_by: Vec::new(),
+            exception: None,
         }
     }
 
@@ -248,6 +301,17 @@ impl Service {
     #[must_use]
     pub fn wanted_by(mut self, target: &str) -> Self {
         self.wanted_by.push(target.to_owned());
+        self
+    }
+
+    /// One of the cases this project has decided cannot run under the
+    /// baseline.
+    ///
+    /// Not a way to lift a directive: the argument is the *case*, and what it
+    /// lifts is decided here (§5a).
+    #[must_use]
+    pub fn excepted(mut self, exception: Exception) -> Self {
+        self.exception = Some(exception);
         self
     }
 }
@@ -380,11 +444,14 @@ pub fn render(service: &Service) -> String {
     }
     let _ = writeln!(out, "Restart={}", service.restart.directive());
 
-    match &service.user {
-        User::Dynamic => {
+    match (&service.user, service.exception) {
+        // The excepted cases run as root, which is the whole of what makes
+        // them exceptions; saying nothing is how a unit says root.
+        (_, Some(_)) => {}
+        (User::Dynamic, None) => {
             let _ = writeln!(out, "DynamicUser=yes");
         }
-        User::Fixed(name) => {
+        (User::Fixed(name), None) => {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
         }
@@ -446,7 +513,23 @@ pub fn render(service: &Service) -> String {
     }
 
     for (directive, value) in BASELINE {
+        // An excepted unit is missing exactly the directives its case cannot
+        // live with, and the unit says which and why a few lines down.
+        if service
+            .exception
+            .is_some_and(|exception| exception.lifts(directive))
+        {
+            continue;
+        }
         let _ = writeln!(out, "{directive}={value}");
+    }
+
+    if let Some(exception) = service.exception {
+        let _ = writeln!(
+            out,
+            "\n# Excepted from the baseline (§12, §5a): this unit {}.",
+            exception.because()
+        );
     }
 
     if !service.wanted_by.is_empty() {
