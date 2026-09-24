@@ -178,3 +178,58 @@ is visible — rather than a blanket the caller then has to fight.
 Neither is built, because the first needs an exception only the owner can
 grant and the second needs a caller that wants a device — and there is none
 yet.
+
+---
+
+## Q-031 — Installing packages means running somebody else's shell scripts
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | §3, §15.4; the apt module; `atomos-engine` |
+| **Status** | **open, and it blocks the apt module** — nothing is being built on an assumption here |
+
+**What it is:** §3, as reversed, says linking an established C library is fine
+and **invoking an external command is forbidden on every build path**, with two
+named exceptions: `newuidmap`/`newgidmap` while the sandbox is set up (§15.4),
+and `execv` as atomos-init's handover ([decision 0009](decisions/0009-exec-is-not-an-invocation.md)).
+
+A Debian package is not data that can be unpacked. Every package may carry
+`preinst`, `postinst`, `prerm` and `postrm` **shell scripts**, and dpkg runs
+them; `ldconfig`, `update-alternatives`, `systemctl preset` and the whole
+trigger mechanism run through them as well. A root filesystem assembled by
+unpacking `.deb` archives and skipping the scripts is not a Debian system —
+it is one with no dynamic linker cache, no alternatives, no unit presets, and
+no `ca-certificates` bundle, and it fails at boot rather than at build.
+
+So installing packages means running programs. There is no version of the apt
+module that does not.
+
+**What the options actually are:**
+
+| | What it means | What it costs |
+| --- | --- | --- |
+| **A. A named §3 exception for the sandbox** | Inside the build sandbox (§15.4), atomos may invoke `apt-get` and `dpkg` **from the image's own root filesystem**, never from the host | One more exception, written down like the other two. The host is untouched: the binaries are the ones the base image shipped, under the digest the lockfile pins |
+| **B. Implement dpkg** | We unpack `.deb` ourselves and keep the dpkg database ourselves — and still invoke a shell for every maintainer script | The exception is needed anyway, and now there is a second implementation of a database that dpkg, apt and every Debian tool on the image also writes to |
+| **C. No packages** | The image is the base image plus what atomos writes | Not a system anybody asked for. `packages:` is in the schema |
+
+**What I would propose:** A, phrased narrowly enough to be checkable — *inside
+the build sandbox, from the image being built, with no network beyond the
+configured mirror, and with the environment fixed (`DEBIAN_FRONTEND=noninteractive`,
+no recommends, no interactive prompts).* Those conditions are the apt module's
+§5a standards in any case, so the exception and the module's contract are the
+same sentence.
+
+**The sub-question, which is separate and smaller:** two builds from the same
+YAML a week apart get different package versions, and §13 asks for byte
+identity from identical inputs. The answer I would build unless told otherwise
+is that **the lockfile records every package's name, version and digest**, and
+a build that is given a lockfile fetches exactly those — so "identical inputs"
+includes the lockfile, and a build without one resolves afresh and writes a new
+one. What that does not solve is a version the mirror has since dropped;
+`snapshot.debian.org` is the usual answer and it is a second source to trust.
+
+**Why this is being asked rather than assumed:** it is a §3 exception, and §3
+exceptions are the owner's. The apt module is the one thing on the current list
+that cannot be built without the answer, so it is logged and the work goes
+elsewhere until it comes.
