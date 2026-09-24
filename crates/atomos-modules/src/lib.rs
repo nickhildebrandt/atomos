@@ -22,6 +22,7 @@ pub mod files;
 pub mod firewall;
 pub mod hardening;
 pub mod hostname;
+pub mod identity;
 pub mod keyboard;
 pub mod locale;
 pub mod networks;
@@ -50,6 +51,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(dnsmasq::Dnsmasq))?;
     registry.add(Box::new(systemd::SystemdUnit))?;
     registry.add(Box::new(hostname::Hostname))?;
+    registry.add(Box::new(identity::Identity))?;
     registry.add(Box::new(timezone::Timezone))?;
     registry.add(Box::new(keyboard::Keyboard))?;
     registry.add(Box::new(locale::Locale))?;

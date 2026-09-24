@@ -37,6 +37,7 @@ them.
 | `systemd-unit` | The one place a unit is written, with the §12 hardening baseline built in | `services`, and every module that runs something |
 | `account` | The one place a user or a group comes into existence: no password, a group of its own, a home nobody else can read | `users`, and every module that needs an owner |
 | `hostname` | What the machine calls itself | `system.hostname` |
+| `identity` | What the image says it is, to somebody who has only the image | `name`, `description` |
 | `timezone` | One link, to the zone the C library reads | `system.timezone` |
 | `keyboard` | One layout, written for the console and for everything else | `system.keyboard` |
 | `locale` | One file under two names, because systemd and PAM look in different places | `system.locale` |
