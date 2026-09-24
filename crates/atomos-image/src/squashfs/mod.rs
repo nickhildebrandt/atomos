@@ -48,8 +48,14 @@ mod write;
 /// ([decision 0005]). It is not a configuration point — there is no field
 /// anywhere that selects a compressor.
 ///
+/// `Sync`, because blocks are compressed on every core
+/// ([measurement 0004]). A compressor that could not be shared would be one
+/// that could only be used on one core, which is what that measurement says to
+/// stop doing.
+///
 /// [decision 0005]: ../../../docs/decisions/0005-own-squashfs-writer.md
-pub trait Compressor {
+/// [measurement 0004]: ../../../docs/measurements/0004-squashfs-writer-against-mksquashfs.md
+pub trait Compressor: Sync {
     /// Compress one block.
     ///
     /// # Errors

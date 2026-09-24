@@ -389,6 +389,76 @@ fn the_order_things_were_added_in_does_not_reach_the_image() {
     assert_eq!(forwards, backwards);
 }
 
+#[test]
+fn more_blocks_than_there_are_cores_still_come_back_in_order() {
+    // Blocks are compressed on every core (measurement 0004) and reassembled
+    // afterwards. A tree with far more blocks than any machine has cores is
+    // what makes the reassembly do something: with one file per thread nothing
+    // would be out of order even if the code put it there.
+    //
+    // Both halves of the property are here, because they fail differently. The
+    // contents catch a block written to the wrong file; the repeat catches a
+    // seam that depends on which thread finished first, which no single run
+    // can see.
+    let files: Vec<(String, Vec<u8>)> = (0..64)
+        .map(|index| {
+            let size = BLOCK_SIZE as usize * 3 + index * 37;
+            let mut data = noise(size);
+            // Make every file distinct, so a swap is visible rather than
+            // merely possible.
+            data[0] = u8::try_from(index).unwrap();
+            (format!("usr/share/part-{index:03}"), data)
+        })
+        .collect();
+    let mut tree = Tree::new();
+    for (path, data) in &files {
+        tree.add(path, file(0o644, data)).unwrap();
+    }
+
+    let found = Image::parse(&build(&tree)).walk();
+    for (path, data) in &files {
+        assert_eq!(
+            found[path].kind,
+            Kind::File(data.clone()),
+            "{path} did not come back as it went in"
+        );
+    }
+    assert_eq!(build(&tree), build(&tree), "two runs, two different images");
+}
+
+#[test]
+fn a_compressor_that_panics_ends_the_write_instead_of_the_image() {
+    // Blocks are compressed on other threads, and a thread that panics leaves
+    // no result behind. What must not happen is an image written from the
+    // blocks that did come back. The panic message on stderr is this test
+    // working.
+    struct Panics;
+
+    impl atomos_image::squashfs::Compressor for Panics {
+        fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+            assert!(
+                data.len() < BLOCK_SIZE as usize,
+                "this compressor gives up on a whole block"
+            );
+            Ok(data.to_vec())
+        }
+        fn id(&self) -> u16 {
+            0
+        }
+    }
+
+    let data = noise(BLOCK_SIZE as usize * 2);
+    let mut tree = Tree::new();
+    tree.add("big", file(0o644, &data)).unwrap();
+
+    let mut buffer = Cursor::new(Vec::new());
+    let error = write(&tree, &mut buffer, &Panics).expect_err("a write that cannot compress");
+    let Error::Encoding(why) = error else {
+        panic!("a panicking compressor should read as an encoding failure");
+    };
+    assert!(why.contains("stopped without saying why"), "{why}");
+}
+
 // --- what is refused ---------------------------------------------------
 
 #[test]

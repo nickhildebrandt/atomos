@@ -3,7 +3,10 @@
 **Date:** 2026-09-20
 **Status:** accepted — supersedes [0004](0004-squashfs-writer.md)
 **Paragraphs:** §3, §4, §7, §13; master prompt sections 4.1 and 17
-**Evidence:** [measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md)
+**Evidence:** [measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md),
+and [measurement 0004](../measurements/0004-squashfs-writer-against-mksquashfs.md),
+which tests requirements 1 and 5 below against `mksquashfs` on a real Debian
+root filesystem and finds both met
 
 ## Context
 
@@ -48,7 +51,10 @@ Requirements on the implementation:
    arbitrary bytes and must not panic.
 5. **At least as fast as `mksquashfs`** on our input, measured, with the numbers
    in `docs/measurements/`. The 7.0 s and 1.07 GiB of peak memory from
-   measurement 0001 are the baseline to beat.
+   measurement 0001 are the baseline to beat. **Met**
+   ([measurement 0004](../measurements/0004-squashfs-writer-against-mksquashfs.md)):
+   0.73 s against 0.86 s on the same tree, once blocks are compressed on every
+   core.
 6. **No `unsafe`, and nothing invoked.** The writer runs entirely inside our
    binary (§3). The compressor is linked libzstd
    ([decision 0008](0008-link-libzstd.md)), not a subprocess and not our own.

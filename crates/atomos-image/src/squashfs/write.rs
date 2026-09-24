@@ -238,8 +238,6 @@ struct Writer<'a> {
     ids: Ids,
     xattrs: Xattrs,
     fragments: Vec<Fragment>,
-    /// The fragment block being filled.
-    fragment_buffer: Vec<u8>,
     /// Where each file's data ended up, by path.
     placed: BTreeMap<String, Placed>,
     /// Inode numbers, assigned before anything is written because a directory
@@ -255,6 +253,31 @@ enum Leaf {
     File,
     /// A symbolic link, carrying its target.
     Symlink(Vec<u8>),
+}
+
+/// A block that has been through the compressor: its bytes, and the flag that
+/// says whether compressing it was worth doing.
+type Squeezed = (Vec<u8>, u32);
+
+/// One block of the data area, before it is compressed.
+enum Unit<'a> {
+    /// A whole block of one file.
+    Whole(&'a [u8]),
+    /// The tails of several files, in one block. Held as the pieces rather
+    /// than the joined bytes, so that every tail exists once in memory and the
+    /// thread that compresses the fragment is the one that joins it.
+    Fragment(Vec<&'a [u8]>),
+}
+
+/// Where one file's parts are in the plan, before their sizes are known.
+struct FilePlan {
+    path: String,
+    /// Index of the file's first unit. Its whole blocks follow from there.
+    first_unit: usize,
+    blocks: usize,
+    fragment: u32,
+    fragment_offset: u32,
+    size: u64,
 }
 
 /// Where a file's contents went.
@@ -275,7 +298,6 @@ impl<'a> Writer<'a> {
             ids: Ids::default(),
             xattrs: Xattrs::default(),
             fragments: Vec::new(),
-            fragment_buffer: Vec::new(),
             placed: BTreeMap::new(),
             numbers: BTreeMap::new(),
             written: BTreeMap::new(),
@@ -402,6 +424,11 @@ impl<'a> Writer<'a> {
     }
 
     /// Every file's contents, in path order.
+    ///
+    /// Three passes over one plan: what the data area will contain is worked
+    /// out first, then compressed on every core, then written. The plan is
+    /// what makes the middle one safe — every block's place is decided before
+    /// any of them is compressed, so the threads decide nothing.
     fn write_data<W: Write + Seek>(
         &mut self,
         out: &mut W,
@@ -417,80 +444,149 @@ impl<'a> Writer<'a> {
             })
             .collect();
 
-        for (path, data) in files {
-            let placed = self.write_file(out, position, data)?;
-            self.placed.insert(path, placed);
-        }
-        self.flush_fragment(out, position)?;
-        Ok(())
-    }
+        let (units, plans) = Self::plan_data(&files);
+        let squeezed = self.squeeze_all(&units)?;
 
-    /// One file: whole blocks into the data area, the tail into a fragment.
-    fn write_file<W: Write + Seek>(
-        &mut self,
-        out: &mut W,
-        position: &mut u64,
-        data: &[u8],
-    ) -> Result<Placed, Error> {
-        let block = BLOCK_SIZE as usize;
-        let whole = data.len() / block * block;
-        let blocks_start = *position;
-        let mut block_sizes = Vec::with_capacity(whole / block);
-
-        for chunk in data[..whole].chunks(block) {
-            let (body, flag) = self.squeeze(chunk)?;
-            out.write_all(&body)?;
+        // Where each unit starts, and what size it records. One entry more
+        // than there are units, holding the position after the last one, so
+        // that a file with no whole blocks of its own still has somewhere to
+        // point without asking whether it has any.
+        let mut starts = Vec::with_capacity(units.len() + 1);
+        let mut sizes = Vec::with_capacity(units.len());
+        for (unit, (body, flag)) in units.iter().zip(&squeezed) {
+            let start = *position;
+            let size = u32::try_from(body.len()).unwrap_or(0) | flag;
+            out.write_all(body)?;
             *position += body.len() as u64;
-            block_sizes.push(u32::try_from(body.len()).unwrap_or(0) | flag);
-        }
-
-        let tail = &data[whole..];
-        let (fragment, fragment_offset) = if tail.is_empty() {
-            (NO_FRAGMENT, 0)
-        } else {
-            if self.fragment_buffer.len() + tail.len() > block {
-                self.flush_fragment(out, position)?;
+            starts.push(start);
+            sizes.push(size);
+            if matches!(unit, Unit::Fragment(_)) {
+                self.fragments.push(Fragment { start, size });
             }
-            let offset = u32::try_from(self.fragment_buffer.len()).unwrap_or(0);
-            self.fragment_buffer.extend_from_slice(tail);
-            (u32::try_from(self.fragments.len()).unwrap_or(0), offset)
-        };
+        }
+        starts.push(*position);
 
-        Ok(Placed {
-            blocks_start,
-            block_sizes,
-            fragment,
-            fragment_offset,
-            size: data.len() as u64,
-        })
+        for plan in plans {
+            let blocks = plan.first_unit..plan.first_unit + plan.blocks;
+            self.placed.insert(
+                plan.path,
+                Placed {
+                    blocks_start: starts[plan.first_unit],
+                    block_sizes: sizes[blocks].to_vec(),
+                    fragment: plan.fragment,
+                    fragment_offset: plan.fragment_offset,
+                    size: plan.size,
+                },
+            );
+        }
+        Ok(())
     }
 
-    /// Write the fragment block being filled, if there is one.
-    fn flush_fragment<W: Write + Seek>(
-        &mut self,
-        out: &mut W,
-        position: &mut u64,
-    ) -> Result<(), Error> {
-        if self.fragment_buffer.is_empty() {
-            return Ok(());
+    /// What the data area will contain, and where each file's parts sit in it.
+    ///
+    /// Pure, and the only place that decides layout: a file's whole blocks go
+    /// into the data area one after another, and the tail that is left over
+    /// joins other files' tails in a fragment. A fragment is closed when the
+    /// next tail would not fit, which is why this has to run over the files in
+    /// order and cannot be split up.
+    fn plan_data<'f>(files: &'f [(String, &'f [u8])]) -> (Vec<Unit<'f>>, Vec<FilePlan>) {
+        let block = BLOCK_SIZE as usize;
+        let mut units = Vec::new();
+        let mut plans = Vec::with_capacity(files.len());
+        let mut filling: Vec<&[u8]> = Vec::new();
+        let mut filled = 0usize;
+        let mut closed = 0u32;
+
+        for (path, data) in files {
+            let first_unit = units.len();
+            let whole = data.len() / block * block;
+            units.extend(whole_blocks(data).map(Unit::Whole));
+
+            let tail = &data[whole..];
+            let (fragment, fragment_offset) = if tail.is_empty() {
+                (NO_FRAGMENT, 0)
+            } else {
+                if filled + tail.len() > block {
+                    units.push(Unit::Fragment(std::mem::take(&mut filling)));
+                    filled = 0;
+                    closed = closed.saturating_add(1);
+                }
+                let offset = u32::try_from(filled).unwrap_or(0);
+                filled += tail.len();
+                filling.push(tail);
+                (closed, offset)
+            };
+
+            plans.push(FilePlan {
+                path: path.clone(),
+                first_unit,
+                blocks: whole / block,
+                fragment,
+                fragment_offset,
+                size: data.len() as u64,
+            });
         }
-        let buffer = std::mem::take(&mut self.fragment_buffer);
-        let (body, flag) = self.squeeze(&buffer)?;
-        let start = *position;
-        out.write_all(&body)?;
-        *position += body.len() as u64;
-        self.fragments.push(Fragment {
-            start,
-            size: u32::try_from(body.len()).unwrap_or(0) | flag,
+        if !filling.is_empty() {
+            units.push(Unit::Fragment(filling));
+        }
+        (units, plans)
+    }
+
+    /// Compress every unit, on as many cores as the machine has.
+    ///
+    /// The results come back in the order they went in, so the image is the
+    /// same whatever the threads did — which is what keeps §13 true on a
+    /// machine with a different number of cores.
+    ///
+    /// §14 asks for parallelism only where a measurement shows it pays, and
+    /// then as its own step. This is that step and the whole of it: it is
+    /// worth half the writer's wall clock
+    /// ([measurement 0004](../../../../docs/measurements/0004-squashfs-writer-against-mksquashfs.md)),
+    /// and everything else the writer does stays linear.
+    fn squeeze_all(&self, units: &[Unit<'_>]) -> Result<Vec<Squeezed>, Error> {
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        // One contiguous share per thread rather than a queue: equal shares
+        // are within one unit of each other, and a queue would want a lock in
+        // the one place that exists to go faster.
+        let share = units.len().div_ceil(threads).max(1);
+        let mut parts: Vec<Result<Vec<Squeezed>, Error>> = Vec::new();
+
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = units
+                .chunks(share)
+                .map(|chunk| {
+                    scope.spawn(move || chunk.iter().map(|unit| self.squeeze_unit(unit)).collect())
+                })
+                .collect();
+            for handle in handles {
+                parts.push(handle.join().unwrap_or_else(|_| {
+                    Err(Error::Encoding(
+                        "a compression thread stopped without saying why".to_owned(),
+                    ))
+                }));
+            }
         });
-        Ok(())
+
+        let mut out = Vec::with_capacity(units.len());
+        for part in parts {
+            out.extend(part?);
+        }
+        Ok(out)
+    }
+
+    /// Compress one unit, joining a fragment's pieces as it goes.
+    fn squeeze_unit(&self, unit: &Unit<'_>) -> Result<Squeezed, Error> {
+        match unit {
+            Unit::Whole(block) => self.squeeze(block),
+            Unit::Fragment(tails) => self.squeeze(&tails.concat()),
+        }
     }
 
     /// Compress a block, or keep it as it is when compressing does not help.
     ///
     /// The same rule as metadata blocks, in a different field: the size a
     /// block records carries a bit that says it was stored.
-    fn squeeze(&self, block: &[u8]) -> Result<(Vec<u8>, u32), Error> {
+    fn squeeze(&self, block: &[u8]) -> Result<Squeezed, Error> {
         let compressed = self.compressor.compress(block).map_err(Error::Encoding)?;
         if compressed.len() < block.len() {
             Ok((compressed, 0))
@@ -888,6 +984,15 @@ impl<'a> From<&'a Tree<'a>> for Layout<'a> {
         }
         Self { nodes }
     }
+}
+
+/// The whole blocks of a file, without its tail.
+///
+/// The tail goes into a fragment with other files' tails, which is a different
+/// kind of work and happens while the image is being written.
+fn whole_blocks(data: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let block = BLOCK_SIZE as usize;
+    data[..data.len() / block * block].chunks(block)
 }
 
 /// Every directory above a path, outermost first.

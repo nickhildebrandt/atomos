@@ -6,8 +6,11 @@ and [Q-025](../QUESTIONS.md): is our writer at least as fast as `mksquashfs` on
 our input, and what does it cost in memory? Requirement 1 as well: does
 unpacking our image reproduce the tree exactly?
 **Answer:** **Fidelity: yes**, on a whole Debian root filesystem, with zero
-content differences. **Speed: no** — 5.3× slower in wall-clock, and **1.3×
-slower per core**. The gap is parallelism, not the writer.
+content differences. **Speed: yes, once blocks are compressed on every core** —
+the writer as first built was 5.4× slower in wall clock but only 1.3× slower
+per core, so the whole gap was parallelism. Compressing blocks across cores was
+then done, in this same measurement's sitting, and the writer now packs the
+same tree in 0.73 s against `mksquashfs`'s 0.86 s. Both figures are below.
 
 ---
 
@@ -86,7 +89,7 @@ reproduces the source tree byte for byte and attribute for attribute.*
 
 Three runs each, all values as measured.
 
-### Ours
+### Ours, as first built — one block at a time
 
 | Phase | Wall clock | Peak memory |
 | --- | --- | --- |
@@ -97,6 +100,24 @@ The peak is the same for both phases because the flattened image is held in
 memory throughout ([Q-029](../QUESTIONS.md)); packing adds little to it. That
 is the number Q-029 asked for, and it says the design's ceiling is far away for
 an image this size — 222 MiB for a 75 MiB tree.
+
+### Ours, compressing on every core
+
+The change this measurement called for, taken immediately and measured on the
+same input, on the same machine, in the same sitting.
+
+| Phase | Wall clock | Peak memory |
+| --- | --- | --- |
+| **Pack**, 16 cores | **0.70, 0.72, 0.78 s** | 262.2 MiB |
+| Pack, 1 core (`taskset -c 0`) | 4.53 s | 222.2 MiB |
+
+The one-core figure is the serial writer's, unchanged, which is the point: the
+work is the same work and only its arrangement moved.
+
+Peak memory grew by 40 MiB, which is what holding every compressed block until
+the write pass costs — about the size of the finished image, plus one joining
+buffer per thread. Of the four routes [Q-029](../QUESTIONS.md) weighs, this
+stays on the same one; it does not change where its ceiling is.
 
 ### `mksquashfs`
 
@@ -109,33 +130,46 @@ an image this size — 222 MiB for a 75 MiB tree.
 
 ### What that says
 
-| | Ours | `mksquashfs` | Ratio |
-| --- | --- | --- | --- |
-| Wall clock, as each ships | 4.65 s | 0.86 s | **5.4× slower** |
-| Wall clock, one core each | 4.65 s | 3.58 s | **1.3× slower** |
-| Peak memory | 221.9 MiB | 240.6 MiB (16 proc) | 0.92× |
-| Image size | 27,119,616 B | 27,058,176 B | 1.002× |
+| | Ours, serial | Ours, parallel | `mksquashfs` | Ratio, parallel |
+| --- | --- | --- | --- | --- |
+| Wall clock, as each ships | 4.65 s | **0.73 s** | 0.86 s | **1.2× faster** |
+| Wall clock, one core each | 4.65 s | 4.53 s | 3.58 s | 1.27× slower |
+| Peak memory | 221.9 MiB | 262.2 MiB | 240.6 MiB (16 proc) | 1.09× |
+| Image size | 27,119,616 B | 27,119,616 B | 27,058,176 B | 1.002× |
 
-**The gap is almost entirely parallelism.** `mksquashfs` compresses blocks on
-every core; ours compresses them one after another. Per core it is 1.3× behind,
-which for a first implementation against a twenty-year-old reference is close —
-and it says where the work is.
+**The gap was almost entirely parallelism.** `mksquashfs` compresses blocks on
+every core; ours compressed them one after another. Per core it is 1.27×
+behind, and that has not moved — the parallel writer does the same work, on
+more cores. What moved is the wall clock, by 6.4×, which is more than the eight
+cores would suggest for a job that is only partly compression, because on this
+tree almost all of it is: 3,268 entries of a Debian root filesystem are mostly
+small files, so most blocks are *fragments* — several files' tails packed into
+one block — and those are compressed across cores too.
 
-The image is **0.23 % larger**, which is the block-packing difference and is not
-worth chasing.
+The image is **byte-identical** to the serial writer's, and identical again
+when the process is confined to one core or to four (`taskset`): the plan
+decides where every block goes before any of them is compressed, so the threads
+decide nothing. That is §13 on a machine with a different number of cores, and
+it is checked rather than assumed.
+
+The image is **0.23 % larger** than `mksquashfs`'s, which is the block-packing
+difference and is not worth chasing.
 
 ---
 
 ## Conclusion
 
-**Requirement 5 of decision 0005 is not met, and the reason is not the writer.**
+**Requirement 5 of decision 0005 is met.** The writer packs a real Debian root
+filesystem in 0.73 s where `mksquashfs` needs 0.86 s, with the same contents,
+an image 0.23 % larger, and 21 MiB more peak memory.
 
 §14 says the build runs linearly to begin with and that *parallelism arrives
-only when a measurement shows it pays*. This is that measurement: compressing
-blocks across cores is worth 4× here, and it is the only change of that size
-available. Doing it changes no part of the format — blocks are compressed
-independently by construction — so it is work with a known shape and a known
-payoff.
+only when a measurement shows it pays, and then as its own, evidenced step*.
+This measurement is that evidence and the step is that one change: blocks are
+compressed independently by construction — that is what the format is — so
+nothing about the image moved, which the identical digests above say plainly.
+Everything else the writer does is still linear, and stays that way until some
+other measurement says otherwise.
 
 Two other advantages [Q-025](../QUESTIONS.md) asks for are **not built and not
 measured**, and both are things `mksquashfs` structurally cannot have:
@@ -148,10 +182,11 @@ measured**, and both are things `mksquashfs` structurally cannot have:
   `mksquashfs` needs the tree written out first, which cost 0.08 s here for a
   75 MiB tree and will not stay that cheap.
 
-So the question decision 0005 poses — *keep it, or take the §3 exception* — is
-**not yet decided by evidence**. The honest position today is: the writer is
-correct, it is 1.3× off per core, and the three things that would close the gap
-are all unbuilt rather than impossible.
+So the question decision 0005 poses — *keep it, or take the §3 exception for
+build time* — is answered by this measurement in the direction of keeping it:
+the writer is correct, it is faster than the tool the exception would have been
+for, and the two advantages it was built to have are still ahead of it rather
+than behind.
 
 ## Related
 

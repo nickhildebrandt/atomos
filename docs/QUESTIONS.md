@@ -48,9 +48,11 @@ the number meaningful, because code comments and documents refer to them.
 
 > **Mostly answered.** [Measurement 0004](measurements/0004-squashfs-writer-against-mksquashfs.md)
 > ran on a real Debian root filesystem pulled by v2's own pipeline. Fidelity is
-> proven — 3,269 entries, zero content differences. Speed is not: 5.4× slower
-> as each ships, **1.3× slower per core**, and the gap is parallelism. Peak
-> memory is 221.9 MiB against `mksquashfs`'s 240.6, which is the figure
+> proven — 3,269 entries, zero content differences. Speed is answered too, in
+> two steps: the writer as first built was 5.4× slower as each ships but only
+> 1.3× slower per core, so blocks are now compressed on every core, and it
+> packs the same tree in **0.73 s against `mksquashfs`'s 0.86 s**. Peak memory
+> is 262 MiB against 240.6, which is the figure
 > [Q-029](#q-029--a-base-image-is-read-into-memory-whole) asked for.
 >
 > What is left of this entry is the block size, below, and the two advantages
@@ -71,12 +73,11 @@ OCI pull and no modules.
    compressed once and decompressed countless times. Both 128 and 256 KiB are
    still to be measured on the same tree, for image size and for the cost of a
    cold read.
-2. **Peak memory, ours and theirs.** `mksquashfs` is measured at 1.07 GiB.
-   Ours is unmeasured, and it holds the whole flattened image in memory by
-   design ([Q-029](#q-029--a-base-image-is-read-into-memory-whole)) — so this
-   number is what turns that design's limit from a feeling into a figure. It
-   costs nothing to record while the timings are being taken, and a great deal
-   to go back for later.
+2. ~~**Peak memory, ours and theirs.**~~ Done in measurement 0004: 262 MiB
+   ours against 240.6 MiB `mksquashfs`, for a 75 MiB tree. That is what turns
+   the design's limit in
+   [Q-029](#q-029--a-base-image-is-read-into-memory-whole) from a feeling into
+   a figure.
 3. **The writer against `mksquashfs`.** Baseline 7.0 s and 1.07 GiB of peak
    memory ([measurement 0001](measurements/0001-squashfs-backhand-vs-mksquashfs.md)).
    The writer is to be built so that it can exploit what `mksquashfs` cannot —
@@ -96,7 +97,7 @@ gets the first real root filesystem out of the pipeline knows what to run.
 | --- | --- |
 | **Date** | 2026-09-24 |
 | **Area** | `atomos-oci::layer`; `atomos-image::squashfs` |
-| **Status** | settled: the memory approach stays. What is left is a number to put on its limit |
+| **Status** | settled: the memory approach stays, and the number its limit was waiting for is [measured](measurements/0004-squashfs-writer-against-mksquashfs.md) |
 
 **What it is:** `layer::flatten` holds every file's contents in memory while it
 works out what an image contains. A Debian root filesystem is around six
@@ -130,11 +131,12 @@ alternative trades memory for disk work it then has to do again.
 not a gradual one. Up to the point where the machine starts swapping this is
 the quickest route; past it, it collapses rather than degrades.
 
-**What to do about that:** record **peak memory** alongside the timings when
-[Q-028](#q-028--what-still-has-to-be-measured-once-there-is-something-to-measure-it-on)'s
-measurement runs. `mksquashfs` is already measured at 1.07 GiB, so the number
-has something to sit beside — and then the limit is a figure rather than a
-feeling.
+**What it costs, measured:** **262 MiB peak for a 75 MiB tree**, against
+`mksquashfs`'s 240.6 MiB on the same input
+([measurement 0004](measurements/0004-squashfs-writer-against-mksquashfs.md)).
+Roughly three and a half times the apparent size, and within a tenth of what
+the tool that writes files out needs anyway. So the ceiling is real but distant:
+a tree would have to be some gigabytes before a build machine noticed.
 
 **When to act:** when a base image is large enough that a build machine
 notices, or when the build needs a sandbox for another reason anyway — at which
