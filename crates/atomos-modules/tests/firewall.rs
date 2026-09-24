@@ -239,6 +239,276 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
     assert!(error.to_string().contains("nftables.conf"), "{error}");
 }
 
+// --- what crosses ------------------------------------------------------
+
+/// A machine that routes, with everything a route can say on it: a group, a
+/// client bound to its hardware, ports, and a limit at each of the three
+/// levels.
+const ROUTER: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
+                      role: provider\n    address: 192.168.10.1/24\n  - name: external\n    \
+                      role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
+                      upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
+                      - name: printers\n      network: private\n      rate: 100/minute\n      \
+                      clients:\n        - ip: 192.168.10.50\n        - ip: 192.168.10.51\n          \
+                      mac: \"aa:bb:cc:dd:ee:ff\"\n          rate: 10/second\n  routes:\n    \
+                      - from: private\n      to: external\n      only: [printers]\n      \
+                      ports: [tcp/443, udp/123]\n      rate: 1000/second\n";
+
+#[test]
+fn nothing_crosses_between_networks_that_no_route_named() {
+    // Two networks, no routes: the forward chain has a policy and nothing
+    // else. This is the half that goes wrong quietly, so it is asserted on
+    // its own rather than as the absence of something in a larger test.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
+         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        &sandbox,
+    ));
+
+    assert!(!baseline.contains("oifname"), "{baseline}");
+    assert!(
+        !baseline.contains("masquerade"),
+        "and nothing is translated for a route nobody asked for:\n{baseline}"
+    );
+}
+
+#[test]
+fn a_route_permits_one_direction_between_two_named_networks() {
+    let sandbox = Recording::default();
+    let baseline = rules(&build(ROUTER, &sandbox));
+
+    assert!(
+        baseline.contains("iifname \"private\" oifname \"external\""),
+        "{baseline}"
+    );
+    assert!(
+        !baseline.contains("iifname \"external\" oifname \"private\""),
+        "and not the way back, which nobody asked for:\n{baseline}"
+    );
+    assert!(
+        baseline.contains("# private to external, and only what this says."),
+        "{baseline}"
+    );
+}
+
+#[test]
+fn a_group_is_a_named_set_rather_than_a_list_repeated_in_every_rule() {
+    // What somebody reading the running ruleset sees is the group's name, not
+    // a list of addresses they have to recognise.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(ROUTER, &sandbox));
+
+    assert!(baseline.contains("set printers {"), "{baseline}");
+    assert!(baseline.contains("type ipv4_addr"), "{baseline}");
+    assert!(
+        baseline.contains("elements = { 192.168.10.50 }"),
+        "{baseline}"
+    );
+    assert!(baseline.contains("ip saddr @printers"), "{baseline}");
+}
+
+#[test]
+fn a_client_bound_to_its_hardware_has_to_come_from_it() {
+    // One set of addresses would permit a bound client whatever hardware it
+    // came from, which is the thing the field exists to refuse. So the bound
+    // clients are a set of their own, and the rule matches on both halves.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(ROUTER, &sandbox));
+
+    assert!(baseline.contains("set printers_bound {"), "{baseline}");
+    assert!(
+        baseline.contains("type ether_addr . ipv4_addr"),
+        "{baseline}"
+    );
+    assert!(
+        baseline.contains("elements = { aa:bb:cc:dd:ee:ff . 192.168.10.51 }"),
+        "{baseline}"
+    );
+    assert!(
+        baseline.contains("ether saddr . ip saddr @printers_bound"),
+        "{baseline}"
+    );
+    assert!(
+        !baseline.contains("elements = { 192.168.10.50, 192.168.10.51 }"),
+        "and it is not also in the set that ignores hardware:\n{baseline}"
+    );
+    assert!(
+        baseline.contains("# ...and the ones in printers that also have to come from"),
+        "and the second set says whose it is:\n{baseline}"
+    );
+}
+
+#[test]
+fn a_group_nobody_bound_to_hardware_is_one_set() {
+    // The other two shapes of the same group: all bound, and none. The
+    // comment above the set has to read as a sentence in each of them, since
+    // it is what somebody finds when they go looking on a running machine.
+    let sandbox = Recording::default();
+    let loose = rules(&build(
+        &ROUTER.replace("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
+        &sandbox,
+    ));
+    assert!(!loose.contains("_bound"), "{loose}");
+    assert!(
+        loose.contains("elements = { 192.168.10.50, 192.168.10.51 }"),
+        "{loose}"
+    );
+    assert!(
+        loose.contains("# The printers group: clients on private, which a route may narrow"),
+        "{loose}"
+    );
+
+    let sandbox = Recording::default();
+    let bound = rules(&build(
+        &ROUTER.replace("        - ip: 192.168.10.50\n", ""),
+        &sandbox,
+    ));
+    assert!(
+        !bound.contains("set printers {"),
+        "a set nothing would be in is not declared:\n{bound}"
+    );
+    assert!(
+        bound.contains("# The printers group: clients on private, each of which has to come from"),
+        "{bound}"
+    );
+}
+
+#[test]
+fn a_route_that_names_ports_carries_those_and_nothing_else() {
+    let sandbox = Recording::default();
+    let baseline = rules(&build(ROUTER, &sandbox));
+
+    assert!(baseline.contains("tcp dport { 443 } accept"), "{baseline}");
+    assert!(baseline.contains("udp dport { 123 } accept"), "{baseline}");
+    assert!(
+        !baseline.contains("meta l4proto"),
+        "a route that named ports does not also permit everything:\n{baseline}"
+    );
+}
+
+#[test]
+fn a_route_that_names_no_port_carries_tcp_and_udp_and_nothing_else() {
+    // "Everything else is forbidden in principle" written down rather than
+    // assumed: ICMP does not cross either, and there is no field for it.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
+         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         firewall:\n  routes:\n    - from: private\n      to: external\n",
+        &sandbox,
+    ));
+
+    assert!(
+        baseline
+            .contains("iifname \"private\" oifname \"external\" meta l4proto { tcp, udp } accept"),
+        "{baseline}"
+    );
+    assert!(!baseline.contains("icmp"), "{baseline}");
+}
+
+// --- how much crosses --------------------------------------------------
+
+#[test]
+fn the_three_levels_of_limit_are_three_rules_that_each_count_on_their_own() {
+    let sandbox = Recording::default();
+    let baseline = rules(&build(ROUTER, &sandbox));
+
+    for rule in [
+        "iifname \"private\" ip saddr 192.168.10.51 limit rate over 10/second drop",
+        "iifname \"private\" ip saddr { 192.168.10.50, 192.168.10.51 } \
+         limit rate over 100/minute drop",
+        "iifname \"private\" oifname \"external\" limit rate over 1000/second drop",
+    ] {
+        assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
+    }
+}
+
+#[test]
+fn a_limit_counts_every_packet_rather_than_the_first_of_each_conversation() {
+    // Below the state check almost every packet has already been accepted as
+    // part of an established conversation, and a limit there would be a limit
+    // on new conversations wearing the name of a limit on traffic.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(ROUTER, &sandbox));
+
+    let forward = baseline
+        .split_once("chain forward")
+        .expect("there is one")
+        .1;
+    let limit = forward.find("limit rate").expect("the limits are in it");
+    let state = forward
+        .find("ct state established,related accept")
+        .expect("the state check is in it");
+    assert!(limit < state, "{forward}");
+}
+
+#[test]
+fn a_machine_with_no_limits_has_no_rules_about_them() {
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
+         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         firewall:\n  routes:\n    - from: private\n      to: external\n",
+        &sandbox,
+    ));
+    assert!(!baseline.contains("limit rate"), "{baseline}");
+}
+
+// --- what leaves -------------------------------------------------------
+
+#[test]
+fn what_leaves_through_a_public_network_leaves_as_this_machine() {
+    let sandbox = Recording::default();
+    let baseline = rules(&build(ROUTER, &sandbox));
+
+    assert!(
+        baseline.contains("type nat hook postrouting priority srcnat; policy accept;"),
+        "{baseline}"
+    );
+    assert!(
+        baseline.contains("oifname \"external\" masquerade"),
+        "{baseline}"
+    );
+    assert!(
+        !baseline.contains("oifname \"private\" masquerade"),
+        "and nothing is translated on the network this machine runs:\n{baseline}"
+    );
+}
+
+#[test]
+fn a_route_to_a_network_that_is_not_public_translates_nothing() {
+    // Two networks this machine runs itself: the addresses on both sides are
+    // this operator's, and translating between them would hide which machine
+    // asked from the machine that answered.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\n  - name: guests\n    role: provider\n    \
+         address: 192.168.20.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         firewall:\n  routes:\n    - from: guests\n      to: private\n",
+        &sandbox,
+    ));
+    assert!(!baseline.contains("masquerade"), "{baseline}");
+    assert!(!baseline.contains("chain translation"), "{baseline}");
+}
+
+#[test]
+fn the_step_says_how_many_of_each_it_wrote() {
+    for (source, summary) in [
+        ("schema: 2\nname: gw\n", "close everything"),
+        (ROUTER, "close everything but 4 opening(s) and 1 route(s)"),
+    ] {
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        assert_eq!(plan::steps_of(&plan, "firewall")[0].step.summary, summary);
+    }
+}
+
 // --- what is opened ----------------------------------------------------
 
 #[test]

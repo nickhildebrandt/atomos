@@ -28,6 +28,7 @@ use crate::schema::{Config, Role, networks::parse_cidr, networks::parse_octets};
 /// Every firewall check.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     groups_are_named_once(path, config)?;
+    a_group_names_somebody(path, config)?;
     groups_sit_on_a_declared_network(path, config)?;
     clients_sit_inside_their_network(path, config)?;
     routes_name_declared_networks(path, config)?;
@@ -62,6 +63,33 @@ fn groups_are_named_once(path: &str, config: &Config) -> Result<(), ConfigError>
             ));
         }
         seen.insert(name, location(&group.name));
+    }
+    Ok(())
+}
+
+/// A group with nobody in it narrows a route to nobody.
+///
+/// Which is a permission that permits nothing, written as though it permitted
+/// something — the shape of a file somebody edited halfway. It is refused
+/// rather than built, because the built version works: the route exists, the
+/// set exists, and nothing ever crosses.
+fn a_group_names_somebody(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for group in &config.firewall.groups {
+        if !group.clients.is_empty() {
+            continue;
+        }
+        return Err(pair(
+            path,
+            format!("group {:?} has no clients in it", group.name.value),
+            (
+                location(&group.name),
+                "firewall.groups.clients",
+                "names nobody".to_owned(),
+            ),
+            None,
+            "a route narrowed to this group would permit nothing; name the clients, or \
+             delete the group and the routes that use it",
+        ));
     }
     Ok(())
 }

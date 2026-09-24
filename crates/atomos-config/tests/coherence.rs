@@ -1166,6 +1166,25 @@ fn a_pair_that_is_open_and_also_narrowed_is_refused() {
 }
 
 #[test]
+fn a_group_with_nobody_in_it_is_refused() {
+    // The built version works and does nothing: the route exists, the set
+    // exists, and nothing ever crosses. That is the shape of a file somebody
+    // edited halfway, and it is worth saying rather than building.
+    let c = expect_contradiction(&fw(indoc! {"
+          groups:
+            - name: printers
+              network: private
+              clients: []
+          routes:
+            - from: private
+              to: external
+              only: [printers]
+    "}));
+    assert_eq!(c.primary.field, "firewall.groups.clients");
+    assert!(c.remedy.contains("permit nothing"), "{}", c.remedy);
+}
+
+#[test]
 fn a_route_limited_to_an_unknown_group_is_refused() {
     let c = expect_contradiction(&fw(
         "  routes:\n    - from: private\n      to: external\n      only: [printers]\n",

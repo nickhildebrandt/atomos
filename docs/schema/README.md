@@ -522,7 +522,26 @@ rather than only that it is.
 A rate may sit at three levels — route, group, client — and they do not
 interfere: each counts independently and the strictest bites first. Nothing is
 summed. Three levels of limit do not reintroduce a precedence problem, because
-a limit never widens anything.
+a limit never widens anything. A rate counts **packets**
+([Q-036](../QUESTIONS.md)), and the rules that enforce it sit above the state
+check, so that a limit counts every packet rather than only the first of each
+conversation.
+
+**A route is one direction.** `from: private, to: external` permits what starts
+on `private`; the answers come back because they belong to a conversation this
+machine already saw, and nothing else does. A group narrows it to some clients
+and becomes a named set in the ruleset, so the rule reads `ip saddr @printers`
+rather than a list of addresses somebody has to recognise. A client that also
+gave a `mac` is in a second set, of address-and-hardware pairs, and has to
+match both halves — which is the whole point of writing the hardware address
+down, and would be lost if one set of addresses stood for both kinds of client.
+
+**Routing to a public network translates.** A machine that routes to a network
+somebody else runs masquerades on the way out — the rule names the interface,
+never an address, so it does not go stale when the address changes. Between two
+networks this machine runs itself, nothing is translated: the addresses on both
+sides are the operator's, and hiding one behind the other would only cost them
+the ability to see which machine asked.
 
 The specification asks for a network-to-network matrix as the upper bound, with
 ACLs and groups narrowing inside it and never widening. **That is achieved by
