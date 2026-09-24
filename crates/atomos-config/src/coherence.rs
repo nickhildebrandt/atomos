@@ -60,6 +60,11 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     files_land_somewhere_that_persists(path, config)?;
     file_ownership_names_an_account_that_exists(path, config)?;
 
+    services_are_named_once(path, config)?;
+    an_isolated_service_is_not_also_reachable(path, config)?;
+    a_reachable_service_says_on_which_port(path, config)?;
+    services_reach_declared_networks(path, config)?;
+
     artefacts_are_asked_for_once(path, config)?;
     a_network_booted_system_has_no_installer(path, config)?;
     Ok(())
@@ -197,6 +202,196 @@ fn the_hostname_does_not_argue_with_the_domain(
         ),
     }
     .at())
+}
+
+// --- services ----------------------------------------------------------
+
+/// Two services under one name are two units with one file name.
+fn services_are_named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut seen: Vec<&crate::schema::Service> = Vec::with_capacity(config.services.len());
+    for service in &config.services {
+        if let Some(first) = seen
+            .iter()
+            .find(|candidate| candidate.name.value == service.name.value)
+        {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!("two services are called {:?}", service.name.value),
+                primary: Anchor {
+                    location: location(&service.name),
+                    field: "services.name".to_owned(),
+                    note: "the second".to_owned(),
+                },
+                related: vec![Anchor {
+                    location: location(&first.name),
+                    field: "services.name".to_owned(),
+                    note: "the first".to_owned(),
+                }],
+                remedy: "a name becomes a unit file, so the second would overwrite the first \
+                         and the machine would run one of them"
+                    .to_owned(),
+            }
+            .at());
+        }
+        seen.push(service);
+    }
+    Ok(())
+}
+
+/// `isolated` is one switch over several things, so it contradicts each of
+/// them rather than quietly winning.
+fn an_isolated_service_is_not_also_reachable(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    for service in &config.services {
+        if !service.isolated.value {
+            continue;
+        }
+        let conflict = if let Some(port) = &service.port {
+            Some((location(port), "services.port", "a port to listen on"))
+        } else if let Some(network) = service.reachable_from.first() {
+            Some((
+                location(network),
+                "services.reachable_from",
+                "a network that may reach it",
+            ))
+        } else if service.state {
+            Some((
+                location(&service.name),
+                "services.state",
+                "somewhere to write",
+            ))
+        } else {
+            None
+        };
+
+        let Some((at, field, what)) = conflict else {
+            continue;
+        };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?} is isolated and also asks for {what}",
+                service.name.value
+            ),
+            primary: Anchor {
+                location: at,
+                field: field.to_owned(),
+                note: what.to_owned(),
+            },
+            related: vec![Anchor {
+                location: location(&service.isolated),
+                field: "services.isolated".to_owned(),
+                note: "which says it has none of those".to_owned(),
+            }],
+            remedy: "isolated means cut off from the network and keeping nothing between \
+                     boots. A service that needs one of those is not isolated, and saying \
+                     both leaves the machine to pick"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// Something reachable has to say where.
+fn a_reachable_service_says_on_which_port(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for service in &config.services {
+        let Some(network) = service.reachable_from.first() else {
+            continue;
+        };
+        if service.port.is_some() {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?} may be reached and does not say on which port",
+                service.name.value
+            ),
+            primary: Anchor {
+                location: location(network),
+                field: "services.reachable_from".to_owned(),
+                note: format!("names {:?}", network.value),
+            },
+            related: vec![Anchor {
+                location: location(&service.name),
+                field: "services.port".to_owned(),
+                note: "and there is no port".to_owned(),
+            }],
+            remedy: "the firewall opens a port, not a service. Without one there is nothing \
+                     to open and nothing to check afterwards"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// A service answers on networks the file describes, and never outward.
+fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for service in &config.services {
+        for wanted in &service.reachable_from {
+            let found = config
+                .networks
+                .iter()
+                .find(|network| network.name.value == wanted.value);
+
+            let Some(network) = found else {
+                let known: Vec<&str> = config
+                    .networks
+                    .iter()
+                    .map(|n| n.name.value.as_str())
+                    .collect();
+                return Err(Contradiction {
+                    path: path.to_owned(),
+                    problem: format!(
+                        "{:?} answers on a network called {:?}, which is not declared",
+                        service.name.value, wanted.value
+                    ),
+                    primary: Anchor {
+                        location: location(wanted),
+                        field: "services.reachable_from".to_owned(),
+                        note: format!("names {:?}", wanted.value),
+                    },
+                    related: Vec::new(),
+                    remedy: if known.is_empty() {
+                        "no networks are declared at all; add one under `networks`".to_owned()
+                    } else {
+                        format!("the declared networks are: {}", known.join(", "))
+                    },
+                }
+                .at());
+            };
+
+            if network.public {
+                return Err(Contradiction {
+                    path: path.to_owned(),
+                    problem: format!(
+                        "{:?} answers on {:?}, which is the network the public address comes from",
+                        service.name.value, wanted.value
+                    ),
+                    primary: Anchor {
+                        location: location(wanted),
+                        field: "services.reachable_from".to_owned(),
+                        note: "makes it reachable from outside".to_owned(),
+                    },
+                    related: vec![Anchor {
+                        location: location(&network.name),
+                        field: "networks.public".to_owned(),
+                        note: "this network faces outward".to_owned(),
+                    }],
+                    remedy: "name the inward networks the service answers on. Reaching it \
+                             from outside is a decision about the whole machine, not one a \
+                             service list makes on the side"
+                        .to_owned(),
+                }
+                .at());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// One granted SSH user, paired with the account it refers to.

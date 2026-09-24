@@ -41,3 +41,4 @@ inconvenient. In practice that is three cases:
 | `pools` | A container, as above: the list carries no value of its own. |
 | `subvolumes` | A container, as above. |
 | `system` | A container, not a setting. It carries no value of its own; every claim comes from the four fields inside it, each of which is asserted twice — once against the file and once against the running system. Asserting the block itself would mean asserting that its children exist, which is what they already do. |
+| `services` | A container, not a setting. The list carries no value; every claim comes from the services in it — that the unit exists and carries the command that was written, that the service is running, that it keeps state where it said it would, and that it is reachable from exactly the networks it named and from no others. |

@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Services the operator runs.
+//!
+//! [§5b]'s small face. The unit module underneath can express everything the
+//! unit format can; this block exposes the coarse decisions and no more,
+//! because somebody reading the file should be able to see what the machine
+//! will do without knowing what `ProtectKernelTunables` is.
+//!
+//! What is *not* here is as much of the point as what is. There is no field
+//! for a hardening directive, for a capability, for a resource limit or for a
+//! user — the first three because the answer is the same for every service the
+//! operator writes ([§12]), and the last because a service runs as a user of
+//! its own and there is nothing to choose.
+//!
+//! ## `isolated` is one switch over several things
+//!
+//! It is not "less hardened" — nothing here is, and nothing here could be. It
+//! says what the service *needs*: an isolated service reaches no network and
+//! keeps nothing between boots, which is the right shape for something that
+//! computes and exits. Everything that follows from that is decided
+//! underneath rather than listed here.
+//!
+//! [§5b]: ../../../../CONTRIBUTING.md
+//! [§12]: ../../../../CONTRIBUTING.md
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use super::at;
+use crate::error::ConfigError;
+
+/// One service the operator runs.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Service {
+    /// What it is called, in the unit and in the logs.
+    pub name: Spanned<String>,
+
+    /// One line, shown by `systemctl status`.
+    pub description: Spanned<String>,
+
+    /// The program and its arguments, as it would be typed.
+    pub command: Spanned<String>,
+
+    /// Whether it is cut off from the network and from anywhere to write.
+    ///
+    /// No default, deliberately. A service that reaches the network because
+    /// nobody said otherwise is a service nobody decided about, and the two
+    /// answers have very different consequences.
+    pub isolated: Spanned<bool>,
+
+    /// The port it listens on, for a service something reaches.
+    #[serde(default)]
+    pub port: Option<Spanned<u16>>,
+
+    /// The networks that may reach it.
+    ///
+    /// Internal networks only: whether anything outside reaches this machine
+    /// is one decision for the whole machine, not one a service list makes on
+    /// the side.
+    #[serde(default)]
+    pub reachable_from: Vec<Spanned<String>>,
+
+    /// Whether it keeps anything between boots.
+    ///
+    /// Yes gives it a directory of its own under `/var/lib`, made and owned by
+    /// systemd. There is no field for *where*: a service that wrote somewhere
+    /// else would be a service the next one could read.
+    #[serde(default)]
+    pub state: bool,
+}
+
+impl Service {
+    /// The program and its arguments, split the way a shell would split them
+    /// on spaces — and no further. There is no quoting, because a command line
+    /// that needs quoting is a command line that wants a wrapper script.
+    #[must_use]
+    pub fn argv(&self) -> Vec<&str> {
+        self.command.value.split_ascii_whitespace().collect()
+    }
+}
+
+/// Check every declared service on its own terms.
+///
+/// # Errors
+///
+/// Returns the first [`ConfigError::Invalid`] found.
+pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), ConfigError> {
+    for service in services {
+        validate_name(path, &service.name)?;
+        validate_command(path, &service.command)?;
+        if let Some(port) = &service.port {
+            validate_port(path, port)?;
+        }
+    }
+    Ok(())
+}
+
+/// A unit name: what systemd will call it, and what a person will type.
+fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &name.value;
+    let ok = !value.is_empty()
+        && value.len() <= 64
+        && value.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        && value
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if ok {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(name),
+        field: "services.name".to_owned(),
+        problem: "not a usable service name".to_owned(),
+        expected: "1 to 64 characters of a-z, 0-9 and hyphen, starting with a letter".to_owned(),
+        found: format!("{value:?}"),
+        remedy: "the name becomes a unit file and a journal identifier, and both have \
+                 opinions about what a name is"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A command: an absolute path and its arguments.
+fn validate_command(path: &str, command: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = command.value.trim();
+    let refuse = |problem: &str, remedy: &str| {
+        Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(command),
+            field: "services.command".to_owned(),
+            problem: problem.to_owned(),
+            expected: "an absolute path, optionally followed by arguments".to_owned(),
+            found: format!("{:?}", command.value),
+            remedy: remedy.to_owned(),
+        }
+        .at())
+    };
+
+    let Some(program) = value.split_ascii_whitespace().next() else {
+        return refuse(
+            "an empty command",
+            "a service with nothing to run is not a service",
+        );
+    };
+    if !program.starts_with('/') {
+        return refuse(
+            "a command that is not an absolute path",
+            "systemd has no working directory and no PATH to search; write the path the \
+             image has",
+        );
+    }
+    if value.contains(['|', '>', '<', '&', ';', '$', '`']) {
+        return refuse(
+            "shell punctuation in a command",
+            "there is no shell here: systemd runs the program directly. A command that \
+             needs a pipe or a redirection wants a small script in the image instead",
+        );
+    }
+    Ok(())
+}
+
+/// A port somebody could reach.
+fn validate_port(path: &str, port: &Spanned<u16>) -> Result<(), ConfigError> {
+    if port.value != 0 {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(port),
+        field: "services.port".to_owned(),
+        problem: "port zero".to_owned(),
+        expected: "a port between 1 and 65535".to_owned(),
+        found: "0".to_owned(),
+        remedy: "zero means \"whichever port is free\", which is not something another \
+                 machine can be told to connect to"
+            .to_owned(),
+    }
+    .at())
+}

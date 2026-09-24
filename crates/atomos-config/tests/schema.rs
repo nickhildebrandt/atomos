@@ -969,3 +969,128 @@ fn both_answers_are_accepted_and_carried() {
         );
     }
 }
+
+// --- services ----------------------------------------------------------
+
+#[test]
+fn a_service_is_four_things_and_no_more() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: metrics
+            description: Node exporter for the dashboard
+            command: /usr/bin/node_exporter --web.listen-address=:9100
+            isolated: false
+            port: 9100
+            state: true
+    "};
+    let config = parse("gw.yaml", source).expect("a complete service");
+    let service = &config.services[0];
+    assert_eq!(service.name.value, "metrics");
+    assert!(!service.isolated.value);
+    assert_eq!(service.port.as_ref().expect("a port").value, 9100);
+    assert!(service.state);
+    assert_eq!(
+        service.argv(),
+        ["/usr/bin/node_exporter", "--web.listen-address=:9100"]
+    );
+}
+
+#[test]
+fn whether_a_service_is_isolated_has_no_default() {
+    // A service that reaches the network because nobody said otherwise is a
+    // service nobody decided about, and the two answers have very different
+    // consequences.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: metrics
+            description: A thing
+            command: /usr/bin/thing
+    "};
+    assert!(
+        parse("gw.yaml", source).is_err(),
+        "a service without an answer should be refused"
+    );
+}
+
+#[test]
+fn a_command_has_to_be_something_systemd_can_run() {
+    for (command, expected) in [
+        ("", "empty command"),
+        ("node_exporter", "not an absolute path"),
+        ("/usr/bin/thing | tee /var/log/thing", "shell punctuation"),
+        ("/usr/bin/thing > /var/log/thing", "shell punctuation"),
+        ("/bin/sh -c 'a && b'", "shell punctuation"),
+    ] {
+        let source = format!(
+            "schema: 2\nname: gw\nservices:\n  - name: thing\n    description: A thing\n    \
+             command: \"{command}\"\n    isolated: true\n"
+        );
+        let ConfigError::Invalid(invalid) =
+            parse("gw.yaml", &source).expect_err("not a usable command")
+        else {
+            panic!("expected a validation error for {command:?}");
+        };
+        assert!(
+            invalid.problem.contains(expected),
+            "for {command:?} expected {expected:?}, got: {}",
+            invalid.problem
+        );
+    }
+}
+
+#[test]
+fn a_command_that_needs_a_shell_is_told_where_the_shell_went() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: thing
+            description: A thing
+            command: /usr/bin/thing | logger
+            isolated: true
+    "};
+    let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("no shell") else {
+        panic!("expected a validation error");
+    };
+    assert!(
+        invalid.remedy.contains("small script"),
+        "{}",
+        invalid.remedy
+    );
+}
+
+#[test]
+fn a_service_name_becomes_a_unit_file_so_it_has_to_be_one() {
+    for name in ["Metrics", "my service", "-leading", "a".repeat(65).as_str()] {
+        let source = format!(
+            "schema: 2\nname: gw\nservices:\n  - name: \"{name}\"\n    description: A thing\n    \
+             command: /usr/bin/thing\n    isolated: true\n"
+        );
+        assert!(
+            parse("gw.yaml", &source).is_err(),
+            "{name:?} is not a unit name"
+        );
+    }
+}
+
+#[test]
+fn a_port_of_zero_is_not_a_port_anybody_can_be_told_to_reach() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: thing
+            description: A thing
+            command: /usr/bin/thing
+            isolated: false
+            port: 0
+    "};
+    let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("port zero") else {
+        panic!("expected a validation error");
+    };
+    assert_eq!(invalid.field, "services.port");
+}

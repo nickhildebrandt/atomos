@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `services` — what the operator asked to run.
+//!
+//! [§5b]'s small face, sitting on the large one. The block says four or five
+//! things; this turns them into a unit through
+//! [`crate::systemd`], which is where everything the operator did not
+//! have to think about is decided.
+//!
+//! What the translation actually does is the interesting part, because it is
+//! the whole of §5b in twenty lines: one `isolated: true` becomes a network
+//! namespace of its own *and* no state directory *and* no port, and none of
+//! those three appears in the configuration.
+//!
+//! [§5b]: ../../../CONTRIBUTING.md
+
+use atomos_config::Config;
+use atomos_modulekit::{Error, Module, Rootfs, Step};
+
+use crate::systemd::{self, Directories, Network, Restart, Service};
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "services";
+
+/// The module.
+#[derive(Debug)]
+pub struct Services;
+
+impl Module for Services {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u32 {
+        1
+    }
+
+    fn after(&self) -> &'static [&'static str] {
+        // The unit module has to be registered, or "this service is written
+        // through it" is only a comment. Packages come first because a service
+        // usually runs something a package put there, and a unit pointing at a
+        // path nothing has installed fails at boot rather than at build.
+        &[systemd::ID]
+    }
+
+    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+        Ok(config
+            .services
+            .iter()
+            .map(|service| {
+                // Everything that decides the unit, and nothing else. The
+                // description is in the unit, so it is an input; where a
+                // reachable service may be reached from is not, because the
+                // firewall opens the port and the unit says nothing about it.
+                Step::new(ID, format!("run {}", service.name.value))
+                    .with("name", &service.name.value)
+                    .with("description", &service.description.value)
+                    .with("command", service.command.value.trim())
+                    .with("isolated", service.isolated.value.to_string())
+                    .with("state", service.state.to_string())
+            })
+            .collect())
+    }
+
+    fn run(&self, step: &Step, rootfs: &Rootfs) -> Result<(), Error> {
+        let missing = |what: &str| Error::Unsupported {
+            module: ID,
+            problem: format!("a step with no {what} in it, which the planner does not produce"),
+        };
+        let name = step.inputs.get("name").ok_or_else(|| missing("name"))?;
+        let command = step
+            .inputs
+            .get("command")
+            .ok_or_else(|| missing("command"))?;
+        let description = step
+            .inputs
+            .get("description")
+            .ok_or_else(|| missing("description"))?;
+        let isolated = step
+            .inputs
+            .get("isolated")
+            .is_some_and(|value| value == "true");
+        let state = step
+            .inputs
+            .get("state")
+            .is_some_and(|value| value == "true");
+
+        let argv: Vec<&str> = command.split_ascii_whitespace().collect();
+        let service = Service {
+            // One switch, three consequences, none of them in the
+            // configuration: no network, nothing kept, and — because an
+            // isolated service is not reached — nothing to restart it for
+            // beyond its own failure.
+            network: if isolated {
+                Network::None
+            } else {
+                Network::Internet
+            },
+            directories: Directories {
+                state: if state {
+                    vec![name.clone()]
+                } else {
+                    Vec::new()
+                },
+                ..Directories::default()
+            },
+            restart: Restart::OnFailure,
+            ..Service::new(name.clone(), description.clone()).running(&argv)
+        }
+        .wanted_by("multi-user.target");
+
+        systemd::install(rootfs, &service)
+    }
+}

@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Expectations derived from the `services` block.
+//!
+//! Four kinds of claim, and the last two are the ones that matter. That the
+//! unit file exists proves the builder can write files; that the service is
+//! *running* proves the machine does what the configuration said, and that it
+//! is reachable from exactly the networks named — and from no others — is the
+//! claim nothing else makes.
+
+use super::{Check, Expectation, Level, Origin};
+use crate::schema::{Config, Service};
+
+/// Everything the declared services claim.
+pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    for service in &config.services {
+        out.extend(one(config, service));
+    }
+    out
+}
+
+fn one(config: &Config, service: &Service) -> Vec<Expectation> {
+    let name = &service.name.value;
+    let origin = Origin::declared("services.name", service.name.defined.line());
+    let unit = format!("/etc/systemd/system/{name}.service");
+
+    let mut out = vec![
+        Expectation {
+            id: format!("services:unit/{name}"),
+            level: Level::One,
+            origin: origin.clone(),
+            check: Check::CommandOutputContains {
+                argv: vec!["test".to_owned(), "-f".to_owned(), unit.clone()],
+                needle: String::new(),
+            },
+        },
+        Expectation {
+            id: format!("services:command/{name}"),
+            level: Level::One,
+            origin: Origin::declared("services.command", service.command.defined.line()),
+            check: Check::FileContains {
+                path: unit,
+                needle: format!("ExecStart={}", service.command.value.trim()),
+            },
+        },
+        // The one that says the machine did it rather than that we wrote a
+        // file about it (§7).
+        Expectation {
+            id: format!("services:running/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "is-active".to_owned(),
+                    format!("{name}.service"),
+                ],
+                needle: "active".to_owned(),
+            },
+        },
+    ];
+
+    // An isolated service has no network, which is checkable from inside: a
+    // service with a network namespace of its own cannot see the machine's
+    // interfaces.
+    if service.isolated.value {
+        out.push(Expectation {
+            id: format!("services:isolated/{name}"),
+            level: Level::Three,
+            origin: Origin::declared("services.isolated", service.isolated.defined.line()),
+            check: Check::CommandOutputExcludes {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "show".to_owned(),
+                    "--property=PrivateNetwork".to_owned(),
+                    format!("{name}.service"),
+                ],
+                needle: "PrivateNetwork=no".to_owned(),
+            },
+        });
+    }
+
+    if service.state {
+        out.push(Expectation {
+            id: format!("services:state/{name}"),
+            level: Level::Two,
+            origin: Origin::declared("services.state", service.name.defined.line()),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "test".to_owned(),
+                    "-d".to_owned(),
+                    format!("/var/lib/{name}"),
+                ],
+                needle: String::new(),
+            },
+        });
+    }
+
+    // Reachability, from both sides. The negative half is derived as
+    // systematically as the positive one, which is where most of these come
+    // from: a service is reachable from the networks it named and from no
+    // others, and only the second half catches an opening nobody asked for.
+    if let Some(port) = &service.port {
+        let named: Vec<&str> = service
+            .reachable_from
+            .iter()
+            .map(|network| network.value.as_str())
+            .collect();
+
+        for network in &config.networks {
+            let from = &network.name.value;
+            let permitted = named.contains(&from.as_str());
+            out.push(Expectation {
+                id: format!(
+                    "services:{}/{name}/from/{from}",
+                    if permitted { "reachable" } else { "closed" }
+                ),
+                level: Level::Four,
+                origin: Origin::declared("services.port", port.defined.line()),
+                check: if permitted {
+                    Check::PortReachableFrom {
+                        network: from.clone(),
+                        port: port.value,
+                    }
+                } else {
+                    Check::PortNotReachableFrom {
+                        network: from.clone(),
+                        port: port.value,
+                    }
+                },
+            });
+        }
+    }
+    out
+}

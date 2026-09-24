@@ -1461,3 +1461,121 @@ fn a_system_block_that_sets_no_hostname_says_nothing_about_the_domain() {
           timezone: Europe/Berlin
     "});
 }
+
+// --- services ----------------------------------------------------------
+
+/// A configuration with one service, whose fields the test fills in.
+fn svc(body: &str) -> String {
+    format!(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
+         address: dhcp\n    public: true\nservices:\n  - name: metrics\n    \
+         description: A thing\n    command: /usr/bin/thing\n{body}"
+    )
+}
+
+#[test]
+fn two_services_under_one_name_are_refused_naming_both() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: metrics
+            description: One
+            command: /usr/bin/one
+            isolated: true
+          - name: metrics
+            description: Another
+            command: /usr/bin/another
+            isolated: true
+    "});
+    assert_eq!(c.primary.location.line, 8);
+    assert_eq!(c.related[0].location.line, 4, "the first must be named too");
+    assert!(c.remedy.contains("overwrite"), "{}", c.remedy);
+}
+
+#[test]
+fn an_isolated_service_that_also_asks_for_something_is_refused() {
+    // isolated is one switch over several things, so it contradicts each of
+    // them rather than quietly winning.
+    for (body, field) in [
+        ("    isolated: true\n    port: 9100\n", "services.port"),
+        (
+            "    isolated: true\n    port: 9100\n    reachable_from: [private]\n",
+            "services.port",
+        ),
+        ("    isolated: true\n    state: true\n", "services.state"),
+    ] {
+        let c = expect_contradiction(&svc(body));
+        assert_eq!(c.primary.field, field, "for {body:?}");
+        assert!(
+            c.remedy.contains("not isolated"),
+            "the message has to say which way out: {}",
+            c.remedy
+        );
+    }
+}
+
+#[test]
+fn a_service_that_may_be_reached_has_to_say_on_which_port() {
+    // The firewall opens a port, not a service. Without one there is nothing
+    // to open and nothing to check afterwards.
+    let c = expect_contradiction(&svc("    isolated: false\n    reachable_from: [private]\n"));
+    assert_eq!(c.primary.field, "services.reachable_from");
+    assert_eq!(c.related[0].field, "services.port");
+}
+
+#[test]
+fn a_service_cannot_answer_on_a_network_that_is_not_declared() {
+    let c = expect_contradiction(&svc(
+        "    isolated: false\n    port: 9100\n    reachable_from: [nowhere]\n",
+    ));
+    assert!(c.remedy.contains("private, external"), "{}", c.remedy);
+}
+
+#[test]
+fn a_service_reachable_from_the_public_network_is_refused_naming_both() {
+    // The same rule as ssh: whether anything outside reaches this machine is
+    // one decision for the whole machine, not one a service list makes.
+    let c = expect_contradiction(&svc(
+        "    isolated: false\n    port: 9100\n    reachable_from: [external]\n",
+    ));
+    assert_eq!(c.primary.field, "services.reachable_from");
+    assert_eq!(c.related[0].field, "networks.public");
+}
+
+#[test]
+fn a_service_that_is_consistent_is_accepted() {
+    accepts(&svc(
+        "    isolated: false\n    port: 9100\n    reachable_from: [private]\n    state: true\n",
+    ));
+    accepts(&svc("    isolated: true\n"));
+}
+
+#[test]
+fn an_isolated_service_that_names_a_network_is_refused_even_without_a_port() {
+    // The three consequences of `isolated` are checked in the order a reader
+    // would notice them, so each has to be reachable on its own.
+    let c = expect_contradiction(&svc("    isolated: true\n    reachable_from: [private]\n"));
+    assert_eq!(c.primary.field, "services.reachable_from");
+}
+
+#[test]
+fn a_service_reaching_for_a_network_in_a_file_with_none_says_so() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: metrics
+            description: A thing
+            command: /usr/bin/thing
+            isolated: false
+            port: 9100
+            reachable_from: [private]
+    "});
+    assert!(
+        c.remedy.contains("no networks are declared at all"),
+        "{}",
+        c.remedy
+    );
+}

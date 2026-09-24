@@ -20,6 +20,7 @@ mod firewall;
 mod hardening;
 mod networks;
 mod packages;
+mod services;
 mod ssh;
 mod storage;
 mod system;
@@ -269,6 +270,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(users::derive(&config.users));
     out.extend(networks::derive(config));
     out.extend(firewall::derive(config));
+    out.extend(services::derive(config));
     out.extend(ssh::derive(config));
     out.extend(storage::derive(config.storage.as_ref()));
     out.extend(delivery::derive(config));

@@ -56,6 +56,7 @@ accident — which is how ports get left open.
 | `postgres` | map | `version`, `databases` |
 | `web_apps` | list | `name`, `framework`, `source`, `domain`, `reachable_from` |
 | `containers` | list | `name`, `image`, `pod`, `reachable_from` |
+| `services` | list | `name`, `description`, `command`, `isolated`, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `tests` | list | User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` | Decides first-boot behaviour. Defaults to `installation` |
@@ -189,6 +190,66 @@ only some machines. A network-booted system has nowhere to record that
 first-boot work already happened, so it cannot declare storage pools and cannot
 ship a live installer — and those refusals are only exercised by a
 configuration that would want to.
+
+## Services say what they are, not how they are hardened
+
+```yaml
+services:
+  - name: metrics
+    description: Node exporter for the office dashboard
+    command: /usr/bin/node_exporter --web.listen-address=:9100
+    isolated: false
+    port: 9100
+    reachable_from: [private]
+    state: true
+```
+
+Five fields and no more. There is no field for a hardening directive, for a
+capability, for a resource limit or for a user — the first three because the
+answer is the same for every service ([§12](../../CONTRIBUTING.md)), and the
+last because a service runs as a user of its own and there is nothing to
+choose.
+
+The module underneath can express everything the unit format can
+([§5b](../../CONTRIBUTING.md)). This block exposes the coarse decisions,
+because somebody reading the file should be able to see what the machine will
+do without knowing what `ProtectKernelTunables` is.
+
+### `isolated` is one switch over several things
+
+It does **not** mean "less hardened" — nothing here does, and nothing here
+could. It says what the service needs:
+
+| | `isolated: true` | `isolated: false` |
+| --- | --- | --- |
+| The network | A namespace of its own with nothing in it | It may reach the network |
+| Somewhere to write | Nothing that survives a boot | `state: true` gives it `/var/lib/<name>` |
+| Being reached | Nothing reaches it | `port` and `reachable_from` |
+
+So it has **no default**. A service that reaches the network because nobody
+said otherwise is a service nobody decided about, and asking for both — an
+isolated service with a port, or with state — is refused rather than resolved
+by picking one.
+
+### The command is run, not interpreted
+
+An absolute path and its arguments. There is no shell: systemd runs the program
+directly, so a pipe, a redirection or a `&&` is an error rather than something
+that quietly does nothing. A command that needs one wants a small script in the
+image, and that script is visible where the command is not.
+
+### Reachability
+
+`reachable_from` names **internal** networks only, and a service that may be
+reached has to say on which `port` — the firewall opens a port, not a service.
+Naming the network marked `public: true` is a contradiction for the same reason
+it is for SSH: whether anything outside reaches this machine is one decision
+for the whole machine.
+
+What that derives is a claim per network in **both** directions: reachable from
+the ones named, and closed from every other. The second half is where most of
+the claims come from, and it is the half that catches an opening nobody asked
+for.
 
 ## SSH, because it is the case everything else follows
 

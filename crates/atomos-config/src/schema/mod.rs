@@ -13,6 +13,7 @@ mod files;
 pub mod firewall;
 pub mod networks;
 mod packages;
+mod services;
 mod ssh;
 pub mod storage;
 mod system;
@@ -23,6 +24,7 @@ pub use delivery::{Artefact, DEFAULT_OUTPUT, Target, artefacts};
 pub use files::{FileCopy, parse_mode};
 pub use firewall::{Client, Firewall, Group, Port, Protocol, Route, parse_port, parse_rate};
 pub use networks::{Dhcp, Network, Role, Wlan};
+pub use services::Service;
 pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
@@ -80,6 +82,10 @@ pub struct Config {
     /// Who may reach whom. Everything not written is denied.
     #[serde(default)]
     pub firewall: Firewall,
+
+    /// Services the operator runs.
+    #[serde(default)]
+    pub services: Vec<Service>,
 
     /// Remote access. Absent means SSH is off.
     #[serde(default)]
@@ -147,6 +153,7 @@ impl Config {
         }
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
+        services::validate(path, &self.services)?;
         users::validate(path, &self.users)?;
         networks::validate(path, &self.networks)?;
         firewall::validate(path, &self.firewall)?;

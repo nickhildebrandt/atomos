@@ -272,3 +272,98 @@ fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
         );
     }
 }
+
+// --- services ----------------------------------------------------------
+
+#[test]
+fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
+    // The whole of §5b in one assertion: the configuration says five things,
+    // and the unit says everything a unit has to say.
+    let workspace = Workspace::new("service");
+    let report = build(
+        &workspace,
+        "schema: 2\nname: gw\nservices:\n  - name: metrics\n    description: A thing\n    \
+         command: /usr/bin/thing --flag\n    isolated: false\n    state: true\n",
+    );
+    assert!(report.ran.contains(&"run metrics".to_owned()), "{report:?}");
+
+    let unit = workspace.read("etc/systemd/system/metrics.service");
+    assert!(unit.contains("ExecStart=/usr/bin/thing --flag"), "{unit}");
+    assert!(unit.contains("Description=A thing"), "{unit}");
+    assert!(unit.contains("StateDirectory=metrics"), "{unit}");
+    assert!(unit.contains("NoNewPrivileges=yes"), "{unit}");
+    assert!(unit.contains("DynamicUser=yes"), "{unit}");
+    assert!(
+        unit.contains("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6"),
+        "a service that is not isolated may reach the network: {unit}"
+    );
+
+    assert!(
+        fs::symlink_metadata(
+            workspace
+                .0
+                .join("etc/systemd/system/multi-user.target.wants/metrics.service")
+        )
+        .is_ok(),
+        "the service is enabled"
+    );
+}
+
+#[test]
+fn one_switch_in_the_configuration_decides_three_things_in_the_unit() {
+    // `isolated: true` is a network namespace of its own, no state directory,
+    // and nothing to be reached on -- and none of those three appears in the
+    // configuration.
+    let workspace = Workspace::new("isolated");
+    build(
+        &workspace,
+        "schema: 2\nname: gw\nservices:\n  - name: once\n    description: A thing\n    \
+         command: /usr/bin/thing\n    isolated: true\n",
+    );
+
+    let unit = workspace.read("etc/systemd/system/once.service");
+    assert!(unit.contains("PrivateNetwork=yes"), "{unit}");
+    assert!(unit.contains("RestrictAddressFamilies=none"), "{unit}");
+    assert!(!unit.contains("StateDirectory"), "{unit}");
+}
+
+#[test]
+fn two_services_are_two_units_and_two_steps() {
+    let workspace = Workspace::new("two");
+    let report = build(
+        &workspace,
+        "schema: 2\nname: gw\nservices:\n  - name: one\n    description: One\n    \
+         command: /usr/bin/one\n    isolated: true\n  - name: two\n    description: Two\n    \
+         command: /usr/bin/two\n    isolated: true\n",
+    );
+    assert_eq!(report.ran, ["call the machine gw", "run one", "run two"]);
+    assert!(
+        workspace
+            .read("etc/systemd/system/one.service")
+            .contains("/usr/bin/one")
+    );
+    assert!(
+        workspace
+            .read("etc/systemd/system/two.service")
+            .contains("/usr/bin/two")
+    );
+}
+
+#[test]
+fn a_service_step_without_what_it_needs_is_refused() {
+    use atomos_modulekit::{Module as _, Step};
+
+    let workspace = Workspace::new("bad-service");
+    for missing in ["name", "command", "description"] {
+        let mut step = Step::new("services", "run something")
+            .with("name", "thing")
+            .with("command", "/usr/bin/thing")
+            .with("description", "A thing");
+        step.inputs.remove(missing);
+
+        let Err(error) = atomos_modules::services::Services.run(&step, &workspace.rootfs()) else {
+            panic!("a step with no {missing} should be refused");
+        };
+        assert!(error.to_string().contains(missing), "{error}");
+    }
+}

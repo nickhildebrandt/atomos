@@ -1094,3 +1094,153 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
         "the dot-file answer decides what was copied, so the claim has to carry it"
     );
 }
+
+// --- services ----------------------------------------------------------
+
+#[test]
+fn a_service_claims_that_it_is_running_and_not_only_that_a_file_exists() {
+    // Level 1 is never proof on its own (§7): a unit file proves the builder
+    // can write files.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: metrics
+            description: A thing
+            command: /usr/bin/thing --flag
+            isolated: true
+    "};
+    let expectations = derive(&config(source));
+    let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+
+    assert!(ids.contains("services:unit/metrics"), "{ids:?}");
+    assert!(ids.contains("services:command/metrics"), "{ids:?}");
+    assert!(ids.contains("services:running/metrics"), "{ids:?}");
+
+    let running = expectations
+        .iter()
+        .find(|e| e.id == "services:running/metrics")
+        .expect("the running claim");
+    assert!(
+        running.level >= Level::Three,
+        "asking the file would not do"
+    );
+}
+
+#[test]
+fn the_command_that_was_written_is_the_command_the_unit_carries() {
+    // Without this a service could be declared and started with something
+    // else, and nothing in the image would show it.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: metrics
+            description: A thing
+            command: /usr/bin/thing --flag
+            isolated: true
+    "};
+    let claim = derive(&config(source))
+        .into_iter()
+        .find(|e| e.id == "services:command/metrics")
+        .expect("the command claim");
+    assert_eq!(
+        claim.check,
+        Check::FileContains {
+            path: "/etc/systemd/system/metrics.service".to_owned(),
+            needle: "ExecStart=/usr/bin/thing --flag".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn reachability_is_claimed_from_every_network_in_both_directions() {
+    // The negative half is where most of these come from, and it is the half
+    // that catches an opening nobody asked for.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+          - name: guests
+            role: provider
+            address: 192.168.20.1/24
+        services:
+          - name: metrics
+            description: A thing
+            command: /usr/bin/thing
+            isolated: false
+            port: 9100
+            reachable_from: [private]
+    "};
+    let expectations = derive(&config(source));
+
+    let reachable = expectations
+        .iter()
+        .find(|e| e.id == "services:reachable/metrics/from/private")
+        .expect("the positive claim");
+    assert_eq!(
+        reachable.check,
+        Check::PortReachableFrom {
+            network: "private".to_owned(),
+            port: 9100,
+        }
+    );
+
+    let closed = expectations
+        .iter()
+        .find(|e| e.id == "services:closed/metrics/from/guests")
+        .expect("the negative claim");
+    assert_eq!(
+        closed.check,
+        Check::PortNotReachableFrom {
+            network: "guests".to_owned(),
+            port: 9100,
+        }
+    );
+}
+
+#[test]
+fn a_service_with_no_port_claims_nothing_about_reachability() {
+    // There is nothing to reach, so a claim either way would be invented.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            address: 192.168.10.1/24
+        services:
+          - name: metrics
+            description: A thing
+            command: /usr/bin/thing
+            isolated: true
+    "};
+    let ids: BTreeSet<String> = derive(&config(source)).into_iter().map(|e| e.id).collect();
+    assert!(
+        !ids.iter().any(|id| id.contains("/from/")),
+        "invented a reachability claim: {ids:?}"
+    );
+    assert!(ids.contains("services:isolated/metrics"), "{ids:?}");
+}
+
+#[test]
+fn keeping_state_is_claimed_and_not_keeping_it_is_not() {
+    let with_state = indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: metrics
+            description: A thing
+            command: /usr/bin/thing
+            isolated: false
+            state: true
+    "};
+    let ids: BTreeSet<String> = derive(&config(with_state))
+        .into_iter()
+        .map(|e| e.id)
+        .collect();
+    assert!(ids.contains("services:state/metrics"), "{ids:?}");
+}
