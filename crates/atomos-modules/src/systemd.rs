@@ -76,6 +76,8 @@ pub struct Service {
     /// Capabilities it was granted, which is a positive act and never a
     /// default.
     pub capabilities: Vec<Capability>,
+    /// Devices it may reach, which is the same kind of act (§12).
+    pub devices: Vec<Device>,
     /// Directories systemd creates, owns and hands to it, by kind.
     pub directories: Directories,
     /// Paths it may write that are not its own directories.
@@ -157,6 +159,42 @@ pub enum Exception {
     /// because nothing else may write there. Both are lifted, nothing else is,
     /// and the unit runs once and exits.
     SealTheKernel,
+
+    /// A runtime that compiles while it runs, and therefore cannot live under
+    /// `MemoryDenyWriteExecute` (§15.6).
+    ///
+    /// The argument is the runtime, never the directive: a caller says what it
+    /// is running and this module decides what that costs. The list is the
+    /// exception, and adding to it is a diff in this file.
+    JustInTime(Runtime),
+}
+
+/// The runtimes that compile while they run.
+///
+/// Each of them makes a page writable and then executable, which is what
+/// `MemoryDenyWriteExecute` exists to stop — and stopping it stops the runtime
+/// rather than an attack. They are listed one by one so that a service running
+/// one is visible as such in review and in its own unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Runtime {
+    /// A Java virtual machine: `HotSpot` compiles bytecode to machine code in
+    /// the process it is running in.
+    Java,
+    /// Node, or anything else on V8: the same, for JavaScript.
+    Node,
+    /// .NET: the same again, and also for anything that hosts the CLR.
+    Dotnet,
+}
+
+impl Runtime {
+    /// What it is, for the line the unit carries.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Java => "a Java virtual machine",
+            Self::Node => "a JavaScript engine",
+            Self::Dotnet => "the .NET runtime",
+        }
+    }
 }
 
 impl Exception {
@@ -167,16 +205,25 @@ impl Exception {
             // to be root to do it -- which the renderer answers by writing no
             // user at all.
             Self::SealTheKernel => directive == "ProtectKernelTunables",
+            // One directive, and only that one: a runtime that compiles while
+            // it runs keeps every other thing the baseline decided.
+            Self::JustInTime(_) => directive == "MemoryDenyWriteExecute",
         }
     }
 
     /// What is lifted, in the unit, for whoever reads it there.
-    fn because(self) -> &'static str {
+    fn because(self) -> String {
         match self {
             Self::SealTheKernel => {
                 "runs as root with ProtectKernelTunables lifted, because locking module \
                  loading means writing the kernel tunable that protects the kernel tunables"
+                    .to_owned()
             }
+            Self::JustInTime(runtime) => format!(
+                "runs {} and therefore has MemoryDenyWriteExecute lifted, because a runtime \
+                 that compiles while it runs makes a page writable and then executable",
+                runtime.name()
+            ),
         }
     }
 }
@@ -218,6 +265,42 @@ pub enum Capability {
     RawSocket,
     /// Change the owner of a file.
     ChangeOwner,
+}
+
+/// A device a service may reach.
+///
+/// A **positive grant**, like a capability, and for the same reason (§12): a
+/// service says what it needs, that appears in its unit, and a reviewer can
+/// see at a glance which services touch hardware at all. The alternative —
+/// taking every device away and handing some back — is a blanket the caller
+/// then fights, and the fight ends with somebody turning the blanket off.
+///
+/// A closed list, because a device nobody thought about is a device nobody
+/// reviewed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Device {
+    /// `/dev/net/tun`: what a VPN sends its packets through.
+    Tunnel,
+    /// `/dev/kvm`: what a virtual machine runs on.
+    Virtualisation,
+    /// `/dev/tpmrm0`: the resource manager in front of the TPM, which is what
+    /// a program should talk to rather than the chip itself.
+    Tpm,
+    /// `/dev/dri/renderD128`: a graphics card, for something that computes on
+    /// one rather than draws with it.
+    GraphicsCompute,
+}
+
+impl Device {
+    /// What the unit says, path and access.
+    fn directive(self) -> &'static str {
+        match self {
+            Self::Tunnel => "/dev/net/tun rw",
+            Self::Virtualisation => "/dev/kvm rw",
+            Self::Tpm => "/dev/tpmrm0 rw",
+            Self::GraphicsCompute => "/dev/dri/renderD128 rw",
+        }
+    }
 }
 
 /// Directories systemd creates and gives to the service.
@@ -272,6 +355,7 @@ impl Service {
             environment: BTreeMap::new(),
             network: Network::None,
             capabilities: Vec::new(),
+            devices: Vec::new(),
             directories: Directories::default(),
             writable: Vec::new(),
             limits: Limits::default(),
@@ -324,16 +408,17 @@ impl Service {
 /// is here because turning it off would need an argument, and there is nowhere
 /// to make one.
 ///
-/// Two that are **deliberately absent** are worth saying out loud, because
-/// their absence looks like an oversight:
+/// `MemoryDenyWriteExecute` is in it, and the runtimes that cannot live under it
+/// are a **named exception** ([`Exception::JustInTime`], §15.6) rather than a
+/// field: a caller says what it is running, not which directive to drop.
 ///
-/// - `MemoryDenyWriteExecute` stops anything with a just-in-time compiler,
-///   which is most application runtimes. §12 says hardening never goes so far
-///   that legitimate function breaks, and a directive that has to be switched
-///   off for half the callers is a switch rather than a baseline (Q-030).
-/// - `PrivateDevices` takes away `/dev/net/tun`, which is what a VPN needs.
-///   Device access is a positive grant, like a capability, and belongs in the
-///   caller's description rather than in a blanket the caller then fights.
+/// One that is **deliberately absent** is worth saying out loud, because its
+/// absence looks like an oversight. `PrivateDevices` takes away
+/// `/dev/net/tun`, which is what a VPN needs, and the block devices an
+/// installer needs. Taking every device away and handing some back is a
+/// blanket the caller then fights; device access is a **positive grant**,
+/// like a capability ([`Device`]), and lives in the caller's description
+/// where a reviewer can see it (§12).
 ///
 /// [§12]: ../../../CONTRIBUTING.md
 const BASELINE: &[(&str, &str)] = &[
@@ -364,6 +449,10 @@ const BASELINE: &[(&str, &str)] = &[
     // The set a well-behaved service uses, and nothing beyond it.
     ("SystemCallFilter", "@system-service"),
     ("SystemCallErrorNumber", "EPERM"),
+    // No page is both writable and executable, so nothing this service was
+    // talked into downloading becomes something it runs. The runtimes that
+    // compile while they run are §15.6's named exception.
+    ("MemoryDenyWriteExecute", "yes"),
     // What it creates is readable by nobody else.
     ("UMask", "0077"),
 ];
@@ -421,7 +510,19 @@ impl Network {
 #[must_use]
 pub fn render(service: &Service) -> String {
     let mut out = String::new();
+    what_it_is(&mut out, service);
+    what_it_does(&mut out, service);
+    what_was_decided(&mut out, service);
 
+    if !service.wanted_by.is_empty() {
+        let _ = writeln!(out, "\n[Install]");
+        let _ = writeln!(out, "WantedBy={}", service.wanted_by.join(" "));
+    }
+    out
+}
+
+/// The `[Unit]` half: what it is and what it waits for.
+fn what_it_is(out: &mut String, service: &Service) {
     let _ = writeln!(out, "[Unit]");
     let _ = writeln!(out, "Description={}", service.description);
     for (directive, units) in [
@@ -433,7 +534,10 @@ pub fn render(service: &Service) -> String {
             let _ = writeln!(out, "{directive}={}", units.join(" "));
         }
     }
+}
 
+/// The part of `[Service]` the caller described.
+fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
     for before in &service.start_before {
@@ -445,13 +549,13 @@ pub fn render(service: &Service) -> String {
     let _ = writeln!(out, "Restart={}", service.restart.directive());
 
     match (&service.user, service.exception) {
-        // The excepted cases run as root, which is the whole of what makes
-        // them exceptions; saying nothing is how a unit says root.
-        (_, Some(_)) => {}
-        (User::Dynamic, None) => {
+        // The one case that runs as root, which is the whole of what makes it
+        // an exception; saying nothing is how a unit says root.
+        (_, Some(Exception::SealTheKernel)) => {}
+        (User::Dynamic, _) => {
             let _ = writeln!(out, "DynamicUser=yes");
         }
-        (User::Fixed(name), None) => {
+        (User::Fixed(name), _) => {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
         }
@@ -490,7 +594,10 @@ pub fn render(service: &Service) -> String {
     if let Some(tasks) = service.limits.tasks {
         let _ = writeln!(out, "TasksMax={tasks}");
     }
+}
 
+/// The part of `[Service]` this project decided, and the caller did not.
+fn what_was_decided(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
     if service.network == Network::None {
         let _ = writeln!(out, "PrivateNetwork=yes");
@@ -512,6 +619,17 @@ pub fn render(service: &Service) -> String {
         let _ = writeln!(out, "AmbientCapabilities={}", granted.join(" "));
     }
 
+    // The same, for devices. Nothing at all is the usual answer, and then the
+    // directive is absent -- systemd's device policy closes as soon as
+    // anything is listed, so an empty list would be a service that may reach
+    // nothing, which is not what "asked for none" means.
+    let mut devices: Vec<Device> = service.devices.clone();
+    devices.sort_unstable();
+    devices.dedup();
+    for device in devices {
+        let _ = writeln!(out, "DeviceAllow={}", device.directive());
+    }
+
     for (directive, value) in BASELINE {
         // An excepted unit is missing exactly the directives its case cannot
         // live with, and the unit says which and why a few lines down.
@@ -531,12 +649,6 @@ pub fn render(service: &Service) -> String {
             exception.because()
         );
     }
-
-    if !service.wanted_by.is_empty() {
-        let _ = writeln!(out, "\n[Install]");
-        let _ = writeln!(out, "WantedBy={}", service.wanted_by.join(" "));
-    }
-    out
 }
 
 /// Write a service's unit and enable it.

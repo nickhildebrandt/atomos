@@ -77,12 +77,23 @@ What comes back out is checked against the digest that asked for it. Hashing a
 few hundred megabytes costs a fraction of fetching them again, and an
 unverified layer is arbitrary code in the image.
 
-## What is not built yet
+## It does not grow without bound
 
-**Nothing is ever removed.** A cache that grows without bound is a cache
-somebody eventually deletes by hand, which is the worst of both. What it should
-be bounded by — size, age, or the number of builds since an entry was last
-useful — is [Q-033](../QUESTIONS.md).
+The store keeps **eight gigabytes** and throws away what has gone longest
+unused. A package step's layer is tens of megabytes and every other step's is a
+couple of kilobytes ([measurement 0006](../measurements/0006-the-package-step.md)),
+so that is a few hundred package steps — more than a build machine produces
+between the times somebody looks at it, and less than a disk notices.
+
+The ceiling is a number in the tool rather than a field in a file: it is a
+property of the tool and not of a system somebody is describing, and a cache
+with a setting is a cache somebody sets too high once and never looks at again.
+
+"Used" means **read as well as written**, so the entry every build wants stays
+and the one nothing has asked for since goes. Tidying happens after a write
+rather than before it, so an entry is never refused for being the one that
+would not fit — a build that produced something should be able to use it, even
+if the next build throws it away.
 
 ## Related
 

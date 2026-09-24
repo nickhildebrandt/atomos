@@ -19,6 +19,14 @@
 //! is reported, because a build that silently caches nothing looks exactly like
 //! a build that caches everything and is slow for a reason nobody can see.
 //!
+//! ## It does not grow without bound
+//!
+//! The store keeps what it can and throws away what has gone longest unused
+//! (§13). The ceiling is a number here rather than a field in a file, because
+//! it is a property of the tool rather than of a system somebody is
+//! describing — and because a cache with a setting is a cache somebody sets
+//! too high once and never looks at again.
+//!
 //! ## What is in a key
 //!
 //! Nothing this crate decides. The engine derives it over the parent key, the
@@ -40,6 +48,16 @@ const MAGIC: &[u8; 8] = b"atomosC1";
 
 /// How long the header is: the magic, then the payload's length.
 const HEADER: usize = MAGIC.len() + 8;
+
+/// How much the store may keep.
+///
+/// A package step's layer is tens of megabytes and every other step's is a
+/// couple of kilobytes ([measurement 0006]), so this is a few hundred package
+/// steps — more than a build machine produces between the times somebody looks
+/// at it, and less than a disk notices.
+///
+/// [measurement 0006]: ../../../docs/measurements/0006-the-package-step.md
+pub const CEILING: u64 = 8 << 30;
 
 /// The largest entry this will read back.
 ///
@@ -78,6 +96,8 @@ pub enum Error {
 #[derive(Debug)]
 pub struct Store {
     root: PathBuf,
+    /// How much it may keep. Past it, what has gone longest unused goes first.
+    ceiling: u64,
 }
 
 /// Temporary names only have to be unique, not unpredictable: they live for
@@ -93,8 +113,17 @@ impl Store {
     /// cache that cannot be written is reported rather than ignored: a build
     /// that silently caches nothing looks like one that is slow for no reason.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self, Error> {
+        Self::with_ceiling(root, CEILING)
+    }
+
+    /// The same, told how much it may keep.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::open`].
+    pub fn with_ceiling(root: impl Into<PathBuf>, ceiling: u64) -> Result<Self, Error> {
         let root = root.into();
-        let store = Self { root };
+        let store = Self { root, ceiling };
         std::fs::create_dir_all(store.staging()).map_err(|source| store.unusable(source))?;
         Ok(store)
     }
@@ -116,7 +145,16 @@ impl Store {
         let Ok(bytes) = std::fs::read(&path) else {
             return Ok(None);
         };
-        Ok(payload_of(&bytes))
+        let payload = payload_of(&bytes);
+        if payload.is_some() {
+            // Used now, so it is the last to go: what is thrown away is what
+            // has gone longest unused, and "used" means read as well as
+            // written. A file's own timestamp says so without a second index
+            // to keep in step.
+            let _ = std::fs::File::open(&path)
+                .and_then(|file| file.set_modified(std::time::SystemTime::now()));
+        }
+        Ok(payload)
     }
 
     /// Whether a key is there and readable.
@@ -164,7 +202,62 @@ impl Store {
         write().map_err(|source| {
             let _ = std::fs::remove_file(&temporary);
             self.unusable(source)
-        })
+        })?;
+
+        // After the write rather than before it, so that an entry is never
+        // refused for being the one that would not fit: what is kept is
+        // decided by what has been used, not by what happens to arrive last.
+        self.tidy();
+        Ok(())
+    }
+
+    /// Throw away what has gone longest unused, until what is left fits.
+    ///
+    /// Quiet, and deliberately so: a cache that could not tidy itself is a
+    /// cache that is too large, which is worth nobody's build failing over.
+    fn tidy(&self) {
+        let mut kept: Vec<(std::time::SystemTime, u64, PathBuf)> = Vec::new();
+        let mut total = 0u64;
+
+        let mut pending = vec![self.root.clone()];
+        while let Some(directory) = pending.pop() {
+            // Anything that cannot be looked at is not counted and not thrown
+            // away: this is housekeeping, and housekeeping that fails is not
+            // something a build should hear about.
+            let children = std::fs::read_dir(&directory)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|child| Some((child.path(), child.metadata().ok()?)));
+
+            for (path, metadata) in children {
+                if metadata.is_dir() {
+                    // Half-written entries are not entries, and a directory
+                    // that is not part of the store is not its business.
+                    if path != self.staging() {
+                        pending.push(path);
+                    }
+                    continue;
+                }
+                let used = metadata.modified().unwrap_or(std::time::UNIX_EPOCH);
+                total += metadata.len();
+                kept.push((used, metadata.len(), path));
+            }
+        }
+
+        if total <= self.ceiling {
+            return;
+        }
+        // Oldest first, and only as many as it takes.
+        kept.sort_by_key(|(used, _, _)| *used);
+        for (_, size, path) in kept {
+            if total <= self.ceiling {
+                return;
+            }
+            if std::fs::remove_file(&path).is_ok() {
+                total -= size;
+            }
+        }
     }
 
     /// The directory a key lands in, and the file inside it.

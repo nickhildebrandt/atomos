@@ -12,7 +12,8 @@ use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{
-    self, Capability, Directories, Kind, Limits, Network, Restart, Service, User,
+    self, Capability, Device, Directories, Exception, Kind, Limits, Network, Restart, Runtime,
+    Service, User,
 };
 
 /// The directives of a rendered unit, by name, with the last value winning —
@@ -23,6 +24,10 @@ fn directives(unit: &str) -> std::collections::BTreeMap<String, String> {
         .filter_map(|line| line.split_once('='))
         .map(|(key, value)| (key.trim().to_owned(), value.trim().to_owned()))
         .collect()
+}
+
+fn plain_service() -> Service {
+    plain()
 }
 
 fn plain() -> Service {
@@ -391,4 +396,98 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     };
     assert!(error.to_string().contains("contributes none"), "{error}");
     assert!(error.to_string().contains("systemd::install"), "{error}");
+}
+
+// --- what §12 decided, and what it named an exception for --------------
+
+#[test]
+fn nothing_may_make_a_page_writable_and_then_executable() {
+    // The directive that stops a service running what it was talked into
+    // downloading. It is in the baseline, so every unit has it.
+    let rendered = directives(&systemd::render(&plain()));
+    assert_eq!(rendered["MemoryDenyWriteExecute"], "yes");
+}
+
+#[test]
+fn a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field() {
+    // §15.6: the caller says what it is running, never which directive to
+    // drop, and what that costs is decided here.
+    for runtime in [Runtime::Java, Runtime::Node, Runtime::Dotnet] {
+        let unit = systemd::render(&plain().excepted(Exception::JustInTime(runtime)));
+        assert!(
+            !unit.contains("MemoryDenyWriteExecute=yes"),
+            "the one directive it cannot live under is gone: {unit}"
+        );
+        assert!(
+            unit.contains("Excepted from the baseline"),
+            "and the unit says so: {unit}"
+        );
+
+        // And nothing else moved. A runtime that compiles is still a service
+        // with its own user, no privileges it did not ask for, and every other
+        // line of the baseline.
+        let rendered = directives(&unit);
+        assert_eq!(rendered["DynamicUser"], "yes");
+        assert_eq!(rendered["NoNewPrivileges"], "yes");
+        assert_eq!(rendered["ProtectKernelTunables"], "yes");
+        assert_eq!(rendered["SystemCallFilter"], "@system-service");
+    }
+}
+
+#[test]
+fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
+    // The other half of Q-030's answer: not a blanket the caller fights, but a
+    // positive grant that is visible in the unit.
+    let plain = systemd::render(&plain());
+    assert!(
+        !plain.contains("DeviceAllow"),
+        "a service that asked for no device says nothing about devices: {plain}"
+    );
+
+    let vpn = systemd::render(&Service {
+        devices: vec![Device::Tunnel],
+        ..plain_service()
+    });
+    assert!(vpn.contains("DeviceAllow=/dev/net/tun rw"), "{vpn}");
+    assert!(
+        !vpn.contains("/dev/kvm"),
+        "and nothing it did not ask for: {vpn}"
+    );
+}
+
+#[test]
+fn every_device_in_the_list_names_a_path_the_kernel_has() {
+    // A closed list is only worth having if every entry in it is right; a typo
+    // here is a service that cannot reach the thing it was granted, and
+    // nothing says why.
+    for (device, expected) in [
+        (Device::Tunnel, "/dev/net/tun rw"),
+        (Device::Virtualisation, "/dev/kvm rw"),
+        (Device::Tpm, "/dev/tpmrm0 rw"),
+        (Device::GraphicsCompute, "/dev/dri/renderD128 rw"),
+    ] {
+        let unit = systemd::render(&Service {
+            devices: vec![device],
+            ..plain_service()
+        });
+        assert!(
+            unit.contains(&format!("DeviceAllow={expected}")),
+            "{device:?} should be {expected}:\n{unit}"
+        );
+    }
+}
+
+#[test]
+fn the_same_devices_asked_for_twice_are_one_grant() {
+    // A granted device is reviewed, and one set written two ways would read as
+    // two different grants.
+    let once = systemd::render(&Service {
+        devices: vec![Device::Tunnel, Device::Tpm],
+        ..plain_service()
+    });
+    let twice = systemd::render(&Service {
+        devices: vec![Device::Tpm, Device::Tunnel, Device::Tpm],
+        ..plain_service()
+    });
+    assert_eq!(once, twice);
 }

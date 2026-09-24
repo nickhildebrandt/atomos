@@ -266,3 +266,79 @@ fn where_the_cache_is_is_something_a_message_can_say() {
     let workspace = Workspace::new("path");
     assert_eq!(workspace.store().path(), workspace.0);
 }
+
+// --- what it throws away ------------------------------------------------
+
+#[test]
+fn a_store_that_is_full_throws_away_what_has_gone_longest_unused() {
+    // §13: the store is bounded by size, and what goes first is what nobody
+    // has wanted for the longest time.
+    let workspace = Workspace::new("full");
+    let store = Store::with_ceiling(&workspace.0, 3_000).expect("a small cache");
+
+    // Three entries of a thousand bytes each, in order, with enough of a gap
+    // that their timestamps differ on any filesystem.
+    let keys = [
+        KEY,
+        OTHER,
+        "aa16c6423edf29077462d490c231880887a7fcc5e0bfe62d7575d11d98af744e",
+    ];
+    for key in keys {
+        store.put(key, &vec![b'x'; 1_000]).expect("written");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    // The first one is the one that has gone longest unused.
+    assert_eq!(store.get(keys[0]).expect("readable"), None);
+    assert!(store.contains(keys[1]).expect("readable"));
+    assert!(store.contains(keys[2]).expect("readable"));
+}
+
+#[test]
+fn reading_an_entry_is_using_it() {
+    // "Used" means read as well as written, or a cache would throw away the
+    // thing every build wants and keep the one nothing has asked for since.
+    let workspace = Workspace::new("touched");
+    let store = Store::with_ceiling(&workspace.0, 3_000).expect("a small cache");
+    let keys = [
+        KEY,
+        OTHER,
+        "aa16c6423edf29077462d490c231880887a7fcc5e0bfe62d7575d11d98af744e",
+    ];
+
+    store.put(keys[0], &vec![b'x'; 1_000]).expect("written");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    store.put(keys[1], &vec![b'x'; 1_000]).expect("written");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+
+    // The oldest is read, which makes the other one the oldest.
+    assert!(store.contains(keys[0]).expect("readable"));
+    std::thread::sleep(std::time::Duration::from_millis(20));
+
+    store.put(keys[2], &vec![b'x'; 1_000]).expect("written");
+    assert!(
+        store.contains(keys[0]).expect("readable"),
+        "the one that was read is still here"
+    );
+    assert_eq!(
+        store.get(keys[1]).expect("readable"),
+        None,
+        "and the one nothing asked for is not"
+    );
+}
+
+#[test]
+fn an_entry_larger_than_the_whole_ceiling_is_still_written_once() {
+    // Tidying happens after the write, so an entry is never refused for being
+    // the one that would not fit -- a build that produced it should be able to
+    // use it, even if the next one throws it away.
+    let workspace = Workspace::new("oversized");
+    let store = Store::with_ceiling(&workspace.0, 100).expect("a tiny cache");
+
+    store.put(KEY, &vec![b'x'; 1_000]).expect("written");
+    assert_eq!(
+        store.get(KEY).expect("readable"),
+        None,
+        "and then it is gone, because it does not fit"
+    );
+}
