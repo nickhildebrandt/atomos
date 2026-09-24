@@ -486,3 +486,18 @@ fn a_layer_can_empty_the_image_root_itself() {
     ]);
     assert_eq!(paths, ["etc/hostname"]);
 }
+
+#[test]
+fn the_entry_for_the_image_root_is_not_something_to_create() {
+    // Every builder writes `./` as the first entry of a layer. A filesystem
+    // has a root before anything is put in it, and a consumer handed a path of
+    // "" has nothing useful to do with it.
+    let entries = read(
+        &Layer::new()
+            .directory("./", 0o755)
+            .file("./etc/hostname", 0o644, b"x")
+            .build(),
+    );
+    assert_eq!(entries.len(), 1, "only the file: {entries:?}");
+    assert_eq!(present(&entries, "etc/hostname").mode, 0o644);
+}

@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Layer zero: the Debian root filesystem every build starts from.
+//!
+//! This is the one place the two halves meet. [`atomos_oci`] knows how to get
+//! an image and reads it as data, deliberately deciding nothing about
+//! ownership; [`atomos_image`] knows how to pack a tree and takes ownership as
+//! an argument. Neither knows about the other, and this turns one into the
+//! input of the next.
+//!
+//! The consequence is worth stating because it is the reason for the shape:
+//! **a build can pack a Debian root filesystem without any privilege at all.**
+//! Nothing here gives a file to `root` — it says that the file is root's, and
+//! the packer writes that into the image.
+
+use std::collections::BTreeMap;
+
+use atomos_image::squashfs::{self, Attribute, Content, Node};
+use atomos_oci::layer::{self, Kind, Present};
+use atomos_oci::{Client, Digest, Document, Reference};
+
+/// The image every build starts from.
+///
+/// Not configurable (§11b): which distribution a system is built from is a
+/// decision the project made, and a field for it would be a field for
+/// combinations nobody has tested.
+pub const BASE_IMAGE: &str = "debian:trixie-slim";
+
+/// What can go wrong getting layer zero.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The reference cannot be read.
+    #[error("the base image {0}")]
+    Reference(#[from] atomos_oci::reference::ParseError),
+
+    /// The registry could not be talked to.
+    #[error("fetching the base image: {0}")]
+    Registry(#[from] atomos_oci::client::Error),
+
+    /// What came back does not describe an image.
+    #[error("the base image: {0}")]
+    Manifest(#[from] atomos_oci::manifest::Error),
+
+    /// A digest in the manifest is not one.
+    #[error("the base image: {0}")]
+    Digest(#[from] atomos_oci::digest::Error),
+
+    /// A layer cannot be read.
+    #[error("the base image: {0}")]
+    Layer(#[from] layer::Error),
+
+    /// The image names something a tree cannot hold.
+    #[error("the base image: {0}")]
+    Unpackable(String),
+}
+
+/// A root filesystem, and what it came from.
+#[derive(Debug)]
+pub struct Base {
+    /// The digest the manifest was served under, which is what a lockfile
+    /// pins to: a tag can be moved under a build and a digest cannot (§13).
+    pub digest: String,
+    /// Every path in the image, with what the layers said about it.
+    pub files: BTreeMap<String, Present>,
+}
+
+/// Fetch the base image and fold its layers together.
+///
+/// # Errors
+///
+/// [`Error`], naming which part of the pull failed.
+pub fn fetch(reference: &str) -> Result<Base, Error> {
+    let reference = Reference::parse(reference)?;
+    let mut client = Client::new(&reference);
+
+    let (document, digest) = client.document(&reference.version)?;
+    let (manifest, digest) = match document {
+        Document::Manifest(manifest) => (manifest, digest),
+        Document::Index(index) => {
+            let entry = index.for_this_machine()?;
+            let pinned = reference.pinned(&entry.digest);
+            let (document, digest) = client.document(&pinned.version)?;
+            match document {
+                Document::Manifest(manifest) => (manifest, digest),
+                // An index whose entry names another index. The format allows
+                // writing it; nothing produces it, and following it forever is
+                // not a thing to do on a build path.
+                Document::Index(_) => {
+                    return Err(Error::Unpackable(
+                        "an index that names another index, which atomos does not follow"
+                            .to_owned(),
+                    ));
+                }
+            }
+        }
+    };
+
+    let mut layers = Vec::with_capacity(manifest.layers.len());
+    for descriptor in &manifest.layers {
+        let wanted = Digest::parse(&descriptor.digest)?;
+        layers.push(layer::read(&client.blob(&wanted, descriptor.size)?)?);
+    }
+
+    Ok(Base {
+        digest,
+        files: layer::flatten(&layers),
+    })
+}
+
+impl Base {
+    /// The image as a tree the packer can write.
+    ///
+    /// Borrows: a Debian root filesystem is several hundred megabytes and
+    /// copying it to change its shape would double that for nothing
+    /// ([Q-029](../../../docs/QUESTIONS.md)).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unpackable`] for something the tree cannot hold, naming the
+    /// path.
+    pub fn tree(&self) -> Result<squashfs::Tree<'_>, Error> {
+        let mut tree = squashfs::Tree::new();
+        for (path, present) in &self.files {
+            let node = Node {
+                mode: u16::try_from(present.mode).unwrap_or(0o644),
+                uid: present.uid,
+                gid: present.gid,
+                // Not the time the layer recorded: an image that carried the
+                // times of whatever built it would differ from itself on every
+                // pull (§13).
+                mtime: 0,
+                xattrs: present
+                    .xattrs
+                    .iter()
+                    .map(|(name, value)| Attribute {
+                        name: name.as_bytes().to_vec(),
+                        value: value.clone(),
+                    })
+                    .collect(),
+                content: match &present.kind {
+                    Kind::Directory => Content::Directory,
+                    Kind::File(bytes) => Content::File(bytes),
+                    Kind::Symlink(target) => Content::Symlink(target.as_bytes().to_vec()),
+                    Kind::HardLink(target) => Content::HardLink(target.clone()),
+                },
+            };
+            tree.add(path, node)
+                .map_err(|error| Error::Unpackable(error.to_string()))?;
+        }
+        Ok(tree)
+    }
+}

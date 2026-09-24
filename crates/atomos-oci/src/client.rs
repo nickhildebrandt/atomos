@@ -30,6 +30,13 @@ use crate::digest::{self, Digest};
 use crate::manifest::{self, Document};
 use crate::reference::{Reference, Version};
 
+/// The most a manifest or a token answer may be.
+///
+/// Both are small JSON documents; a registry sending a megabyte of either is
+/// not answering the question that was asked, and reading it would be reading
+/// something nobody wants.
+const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
+
 /// How long to wait before deciding a registry is not going to answer.
 ///
 /// Generous, because a slow mirror is common and a failed build is expensive;
@@ -166,30 +173,49 @@ impl Client {
         );
         let doing = format!("fetching the manifest for {}:{name}", self.repository);
 
-        let (media_type, body) = self.get(&url, &manifest::accepted(), &doing)?;
+        // A manifest is a small JSON document; a registry sending a megabyte
+        // of it is not answering the question that was asked.
+        let (media_type, body) = self.get(&url, &manifest::accepted(), &doing, MANIFEST_LIMIT)?;
         let rendered = render(&<sha2::Sha256 as sha2::Digest>::digest(&body));
         Ok((manifest::read(&media_type, &body)?, rendered))
     }
 
-    /// Fetch one blob, verified against its digest.
+    /// Fetch one blob, verified against its digest and bounded by the size
+    /// the manifest declared.
+    ///
+    /// The bound is not a precaution about memory, it is a check: the manifest
+    /// said how large the blob is, so a registry sending more is a registry
+    /// disagreeing with itself, and the disagreement is caught **before** the
+    /// bytes are held rather than after. The digest catches it afterwards
+    /// either way; this catches it while it can still be cheap.
     ///
     /// # Errors
     ///
     /// [`Error`], including [`Error::Digest`] when the bytes are not the bytes
     /// that were asked for.
-    pub fn blob(&mut self, wanted: &Digest) -> Result<Vec<u8>, Error> {
+    pub fn blob(&mut self, wanted: &Digest, size: u64) -> Result<Vec<u8>, Error> {
         let url = format!(
             "https://{}/v2/{}/blobs/{wanted}",
             self.registry, self.repository
         );
         let doing = format!("fetching the blob {wanted}");
-        let (_, body) = self.get(&url, "*/*", &doing)?;
+        // One byte more than declared: the reader refuses the read *after* the
+        // limit is reached, and reading to the end always tries one more. With
+        // the bare size a blob of exactly the right length is rejected, which
+        // is every blob.
+        let (_, body) = self.get(&url, "*/*", &doing, size.saturating_add(1))?;
         Ok(digest::verified(wanted, body)?)
     }
 
     /// One request, acquiring a token first if the registry asks for one.
-    fn get(&mut self, url: &str, accept: &str, doing: &str) -> Result<(String, Vec<u8>), Error> {
-        let response = self.send(url, accept, doing)?;
+    fn get(
+        &mut self,
+        url: &str,
+        accept: &str,
+        doing: &str,
+        limit: u64,
+    ) -> Result<(String, Vec<u8>), Error> {
+        let response = self.send(url, accept, doing, limit)?;
         if response.0 != 401 {
             return finish(response, doing);
         }
@@ -206,7 +232,7 @@ impl Client {
             });
         };
         self.token = Some(self.token_from(&challenge)?);
-        let retried = self.send(url, accept, doing)?;
+        let retried = self.send(url, accept, doing, limit)?;
         finish(retried, doing)
     }
 
@@ -214,7 +240,7 @@ impl Client {
     fn token_from(&self, challenge: &Challenge) -> Result<String, Error> {
         let url = challenge.token_url();
         let doing = format!("asking {} for a token", challenge.realm);
-        let (status, body, _, _) = self.send(&url, "application/json", &doing)?;
+        let (status, body, _, _) = self.send(&url, "application/json", &doing, MANIFEST_LIMIT)?;
         if status != 200 {
             return Err(Error::Status {
                 doing,
@@ -245,6 +271,7 @@ impl Client {
         url: &str,
         accept: &str,
         doing: &str,
+        limit: u64,
     ) -> Result<(u16, Vec<u8>, String, Option<String>), Error> {
         let mut request = self.agent.get(url).header("Accept", accept);
         if let Some(token) = &self.token {
@@ -266,6 +293,8 @@ impl Client {
 
         let body = response
             .body_mut()
+            .with_config()
+            .limit(limit)
             .read_to_vec()
             .map_err(|source| Error::Request {
                 doing: doing.to_owned(),

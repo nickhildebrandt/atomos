@@ -46,6 +46,17 @@ the number meaningful, because code comments and documents refer to them.
 
 ## Q-028 — What still has to be measured, once there is something to measure it on
 
+> **Mostly answered.** [Measurement 0004](measurements/0004-squashfs-writer-against-mksquashfs.md)
+> ran on a real Debian root filesystem pulled by v2's own pipeline. Fidelity is
+> proven — 3,269 entries, zero content differences. Speed is not: 5.4× slower
+> as each ships, **1.3× slower per core**, and the gap is parallelism. Peak
+> memory is 221.9 MiB against `mksquashfs`'s 240.6, which is the figure
+> [Q-029](#q-029--a-base-image-is-read-into-memory-whole) asked for.
+>
+> What is left of this entry is the block size, below, and the two advantages
+> the writer was told to build and has not: reusing packed output for unchanged
+> layers, and going registry to image without touching the disk.
+
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-09-24 |

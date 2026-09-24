@@ -120,7 +120,9 @@ name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-image",
  "atomos-modulekit",
+ "atomos-oci",
  "sha2",
  "thiserror",
 ]

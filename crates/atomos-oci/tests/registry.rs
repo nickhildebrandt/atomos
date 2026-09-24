@@ -71,7 +71,9 @@ fn the_base_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
     // than against our own bytes. The configuration blob rather than a layer:
     // it is a few hundred bytes and answers the same question.
     let wanted = Digest::parse(&image.config.digest).expect("a digest");
-    let bytes = client.blob(&wanted).expect("the blob verifies");
+    let bytes = client
+        .blob(&wanted, image.config.size)
+        .expect("the blob verifies");
     assert_eq!(bytes.len() as u64, image.config.size);
     assert!(
         serde_json::from_slice::<serde_json::Value>(&bytes).is_ok(),

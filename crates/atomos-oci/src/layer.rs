@@ -127,6 +127,13 @@ pub fn read(compressed: &[u8]) -> Result<Vec<Entry>, Error> {
             out.push(entry);
             continue;
         }
+        // The image root itself, which every builder writes as `./`. It is not
+        // something a layer creates -- a filesystem has a root before anything
+        // is put in it -- and a consumer handed a path of `""` has nothing
+        // useful to do with it.
+        if path.is_empty() {
+            continue;
+        }
 
         let kind = match header.entry_type() {
             tar::EntryType::Directory => Kind::Directory,
