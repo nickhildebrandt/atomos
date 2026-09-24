@@ -62,7 +62,7 @@ impl Module for Services {
             .collect())
     }
 
-    fn run(&self, step: &Step, rootfs: &Rootfs) -> Result<(), Error> {
+    fn run(&self, step: &Step, rootfs: &mut Rootfs) -> Result<(), Error> {
         let missing = |what: &str| Error::Unsupported {
             module: ID,
             problem: format!("a step with no {what} in it, which the planner does not produce"),

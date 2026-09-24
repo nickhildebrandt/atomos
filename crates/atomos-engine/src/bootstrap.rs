@@ -15,7 +15,9 @@
 
 use std::collections::BTreeMap;
 
-use atomos_image::squashfs::{self, Attribute, Content, Node};
+use atomos_image::squashfs::{self, Attribute, Node};
+use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_oci::layer::{self, Kind, Present};
 use atomos_oci::{Client, Digest, Document, Reference};
 
@@ -108,45 +110,72 @@ pub fn fetch(reference: &str) -> Result<Base, Error> {
 }
 
 impl Base {
-    /// The image as a tree the packer can write.
+    /// The image as a tree a module can write into.
     ///
-    /// Borrows: a Debian root filesystem is several hundred megabytes and
+    /// Consumes: a Debian root filesystem is several hundred megabytes, and
     /// copying it to change its shape would double that for nothing
-    /// ([Q-029](../../../docs/QUESTIONS.md)).
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Unpackable`] for something the tree cannot hold, naming the
-    /// path.
-    pub fn tree(&self) -> Result<squashfs::Tree<'_>, Error> {
-        let mut tree = squashfs::Tree::new();
-        for (path, present) in &self.files {
-            let node = Node {
-                mode: u16::try_from(present.mode).unwrap_or(0o644),
-                uid: present.uid,
-                gid: present.gid,
-                // Not the time the layer recorded: an image that carried the
-                // times of whatever built it would differ from itself on every
-                // pull (§13).
-                mtime: 0,
-                xattrs: present
-                    .xattrs
-                    .iter()
-                    .map(|(name, value)| Attribute {
-                        name: name.as_bytes().to_vec(),
-                        value: value.clone(),
-                    })
-                    .collect(),
-                content: match &present.kind {
-                    Kind::Directory => Content::Directory,
-                    Kind::File(bytes) => Content::File(bytes),
-                    Kind::Symlink(target) => Content::Symlink(target.as_bytes().to_vec()),
-                    Kind::HardLink(target) => Content::HardLink(target.clone()),
-                },
-            };
-            tree.add(path, node)
-                .map_err(|error| Error::Unpackable(error.to_string()))?;
-        }
-        Ok(tree)
+    /// ([Q-029](../../../docs/QUESTIONS.md)). What comes back carries the
+    /// layers' ownership as data — which is the whole reason a build that is
+    /// not privileged can still produce a root filesystem that is root's.
+    #[must_use]
+    pub fn into_rootfs(self) -> Rootfs {
+        let entries = self
+            .files
+            .into_iter()
+            .map(|(path, present)| {
+                let entry = Entry {
+                    content: match present.kind {
+                        Kind::Directory => Content::Directory,
+                        Kind::File(bytes) => Content::File(bytes),
+                        Kind::Symlink(target) => Content::Symlink(target),
+                        Kind::HardLink(target) => Content::HardLink(target),
+                    },
+                    mode: present.mode,
+                    owner: Owner::user(present.uid, present.gid),
+                    xattrs: present.xattrs,
+                };
+                (path, entry)
+            })
+            .collect();
+        Rootfs::seeded(entries)
     }
+}
+
+/// The image as a tree the packer can write.
+///
+/// Borrows the contents rather than copying them, for the same reason
+/// [`Base::into_rootfs`] moves them.
+///
+/// # Errors
+///
+/// [`Error::Unpackable`] for something the tree cannot hold, naming the path.
+pub fn tree(rootfs: &Rootfs) -> Result<squashfs::Tree<'_>, Error> {
+    let mut tree = squashfs::Tree::new();
+    for (path, entry) in rootfs.entries() {
+        let node = Node {
+            mode: u16::try_from(entry.mode).unwrap_or(0o644),
+            uid: entry.owner.uid,
+            gid: entry.owner.gid,
+            // Not a time anything recorded: an image that carried the times of
+            // whatever built it would differ from itself on every build (§13).
+            mtime: 0,
+            xattrs: entry
+                .xattrs
+                .iter()
+                .map(|(name, value)| Attribute {
+                    name: name.as_bytes().to_vec(),
+                    value: value.clone(),
+                })
+                .collect(),
+            content: match &entry.content {
+                Content::Directory => squashfs::Content::Directory,
+                Content::File(bytes) => squashfs::Content::File(bytes),
+                Content::Symlink(target) => squashfs::Content::Symlink(target.as_bytes().to_vec()),
+                Content::HardLink(target) => squashfs::Content::HardLink(target.clone()),
+            },
+        };
+        tree.add(path, node)
+            .map_err(|error| Error::Unpackable(error.to_string()))?;
+    }
+    Ok(tree)
 }

@@ -7,36 +7,11 @@
 //! services — and the **baseline is not reachable from it**: whatever a caller
 //! asks for, the §12 directives are there and say what they say.
 
-use std::fs;
-use std::path::PathBuf;
-
 use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Content;
 use atomos_modules::systemd::{
     self, Capability, Directories, Kind, Limits, Network, Restart, Service, User,
 };
-
-/// A tree of its own per test.
-struct Workspace(PathBuf);
-
-impl Workspace {
-    fn new(name: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("atomos-systemd-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create workspace");
-        Self(dir)
-    }
-
-    fn rootfs(&self) -> Rootfs {
-        Rootfs::new(&self.0)
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 /// The directives of a rendered unit, by name, with the last value winning —
 /// which is how systemd reads a file where one appears twice.
@@ -303,24 +278,24 @@ fn a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link() {
     // Enabling is the link `systemctl enable` makes. Running systemctl would
     // be running a program on a build path, and there is no machine to run it
     // on anyway.
-    let ws = Workspace::new("install");
-    systemd::install(&ws.rootfs(), &plain().wanted_by("multi-user.target"))
+    let mut rootfs = Rootfs::new();
+    systemd::install(&mut rootfs, &plain().wanted_by("multi-user.target"))
         .expect("a writable tree");
 
-    let unit = ws.0.join("etc/systemd/system/thing.service");
-    assert!(unit.is_file());
+    let unit = rootfs
+        .read("/etc/systemd/system/thing.service")
+        .expect("the unit is there");
     assert!(
-        fs::read_to_string(&unit)
-            .expect("read")
-            .contains("# Written by atomos"),
+        String::from_utf8_lossy(unit).contains("# Written by atomos"),
         "a unit is a system file and says where it came from"
     );
 
-    let link =
-        ws.0.join("etc/systemd/system/multi-user.target.wants/thing.service");
+    let link = rootfs
+        .entry("/etc/systemd/system/multi-user.target.wants/thing.service")
+        .expect("the enabling link");
     assert_eq!(
-        fs::read_link(&link).expect("the link"),
-        std::path::Path::new("../thing.service"),
+        link.content,
+        Content::Symlink("../thing.service".to_owned()),
         "relative, so it still points at the unit while the tree is mounted elsewhere"
     );
 }
@@ -330,15 +305,17 @@ fn installing_twice_ends_in_the_same_state() {
     // A build that re-runs must not be refused by what the first run wrote --
     // and the enabling link is a symlink, which is exactly what a strict
     // resolve would refuse.
-    let ws = Workspace::new("twice");
+    let mut rootfs = Rootfs::new();
     let service = plain().wanted_by("multi-user.target");
-    systemd::install(&ws.rootfs(), &service).expect("first");
-    systemd::install(&ws.rootfs(), &service).expect("second");
+    systemd::install(&mut rootfs, &service).expect("first");
+    systemd::install(&mut rootfs, &service).expect("second");
 
-    assert!(
-        ws.0.join("etc/systemd/system/multi-user.target.wants/thing.service")
-            .is_symlink()
-    );
+    assert!(matches!(
+        rootfs
+            .entry("/etc/systemd/system/multi-user.target.wants/thing.service")
+            .map(|entry| &entry.content),
+        Some(Content::Symlink(_))
+    ));
 }
 
 #[test]
@@ -380,13 +357,15 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
 
 #[test]
 fn a_unit_that_cannot_be_written_says_which_unit() {
-    // A tree that cannot be written into: a root underneath an ordinary file,
-    // where making a directory is ENOTDIR.
-    let ws = Workspace::new("unwritable");
-    fs::write(ws.0.join("not-a-directory"), b"x").expect("the blocker");
-    let blocked = Rootfs::new(ws.0.join("not-a-directory/root"));
+    // A tree the unit cannot be written into: `/etc/systemd` as a symbolic
+    // link, which is what a base image would have to ship for a unit to be
+    // written somewhere else -- and is refused rather than followed.
+    let mut blocked = Rootfs::new();
+    blocked
+        .link("/etc/systemd", "../run/systemd")
+        .expect("a link");
 
-    let error = systemd::install(&blocked, &plain()).expect_err("nothing can be written");
+    let error = systemd::install(&mut blocked, &plain()).expect_err("nothing can be written");
     assert!(error.to_string().contains("thing.service"), "{error}");
 }
 
@@ -397,9 +376,9 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     // leave that undiscovered (§6a).
     use atomos_modulekit::{Module as _, Step};
 
-    let ws = Workspace::new("step");
+    let mut rootfs = Rootfs::new();
     let Err(error) =
-        systemd::SystemdUnit.run(&Step::new("systemd-unit", "write a unit"), &ws.rootfs())
+        systemd::SystemdUnit.run(&Step::new("systemd-unit", "write a unit"), &mut rootfs)
     else {
         panic!("a step for a module with no steps should be refused");
     };

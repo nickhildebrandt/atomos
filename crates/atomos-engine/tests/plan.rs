@@ -39,7 +39,7 @@ impl Module for Users {
             })
             .collect())
     }
-    fn run(&self, _: &Step, _: &Rootfs) -> Result<(), ModuleError> {
+    fn run(&self, _: &Step, _: &mut Rootfs) -> Result<(), ModuleError> {
         Ok(())
     }
 }
@@ -65,7 +65,7 @@ impl Module for Always {
             Step::new("always", "do the one thing").with("id", self.id),
         ])
     }
-    fn run(&self, _: &Step, _: &Rootfs) -> Result<(), ModuleError> {
+    fn run(&self, _: &Step, _: &mut Rootfs) -> Result<(), ModuleError> {
         Ok(())
     }
 }
@@ -279,7 +279,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
                 Step::new("twice", "the one thing again").with("to", "/etc/motd"),
             ])
         }
-        fn run(&self, _: &Step, _: &Rootfs) -> Result<(), ModuleError> {
+        fn run(&self, _: &Step, _: &mut Rootfs) -> Result<(), ModuleError> {
             Ok(())
         }
     }
@@ -318,7 +318,7 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
                 problem: "this needs a thing that does not exist".to_owned(),
             })
         }
-        fn run(&self, _: &Step, _: &Rootfs) -> Result<(), ModuleError> {
+        fn run(&self, _: &Step, _: &mut Rootfs) -> Result<(), ModuleError> {
             Ok(())
         }
     }

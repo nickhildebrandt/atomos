@@ -64,7 +64,7 @@ pub struct Report {
 ///
 /// [`Error`], naming which step of how many failed. A build that says only
 /// "failed" leaves a person counting steps by hand.
-pub fn run(plan: &Plan, registry: &Registry, rootfs: &Rootfs) -> Result<Report, Error> {
+pub fn run(plan: &Plan, registry: &Registry, rootfs: &mut Rootfs) -> Result<Report, Error> {
     let total = plan.len();
     let mut report = Report::default();
 

@@ -1,51 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The handle a module writes the image through.
+//! The image a module writes through.
 //!
 //! The claim is not that a module would not write outside the image. It is
 //! that the type it is handed has no way to express it, which is the same
 //! argument §11b makes about the configuration, one level down.
+//!
+//! The tree is data rather than a directory, so what these tests read back is
+//! what the packer would be handed — including the ownership a build running
+//! unprivileged could not put on a real file.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
 
 use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::PathError;
+use atomos_modulekit::rootfs::{Content, Entry, Owner, PathError};
 
-/// A tree of its own per test, so they can run in parallel.
-struct Workspace(PathBuf);
-
-impl Workspace {
-    fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("atomos-rootfs-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create workspace");
-        Self(dir)
-    }
-
-    fn rootfs(&self) -> Rootfs {
-        Rootfs::new(&self.0)
-    }
+/// The entry at a path, or a panic naming it.
+fn at<'a>(rootfs: &'a Rootfs, path: &str) -> &'a Entry {
+    rootfs
+        .entry(path)
+        .unwrap_or_else(|| panic!("{path} is not in the image"))
 }
 
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+// --- what a module writes ----------------------------------------------
 
 #[test]
 fn a_file_lands_inside_the_image_with_its_directories_made() {
-    let ws = Workspace::new("write");
-    let rootfs = ws.rootfs();
+    let mut rootfs = Rootfs::new();
     rootfs
         .write("/etc/systemd/system/thing.service", b"[Unit]\n", 0o644)
         .expect("a writable tree");
 
-    assert_eq!(
-        fs::read(ws.0.join("etc/systemd/system/thing.service")).expect("read back"),
-        b"[Unit]\n"
-    );
     assert_eq!(
         rootfs
             .read("/etc/systemd/system/thing.service")
@@ -54,21 +39,196 @@ fn a_file_lands_inside_the_image_with_its_directories_made() {
     );
     assert!(rootfs.exists("/etc/systemd/system/thing.service"));
     assert!(!rootfs.exists("/etc/nothing"));
+
+    // The directories above it are there as well, and are directories: a
+    // packer handed a file whose parent is missing cannot write it.
+    for implied in ["/etc", "/etc/systemd", "/etc/systemd/system"] {
+        assert_eq!(
+            at(&rootfs, implied).content,
+            Content::Directory,
+            "{implied}"
+        );
+        assert_eq!(at(&rootfs, implied).mode, 0o755, "{implied}");
+    }
 }
 
 #[test]
+fn a_file_carries_the_mode_it_was_written_with() {
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .write("/etc/shadow-ish", b"secret\n", 0o600)
+        .expect("a writable tree");
+    assert_eq!(at(&rootfs, "/etc/shadow-ish").mode, 0o600);
+}
+
+#[test]
+fn ownership_is_something_the_tree_carries_rather_than_something_it_applies() {
+    // The whole reason the tree is data: a build runs unprivileged and could
+    // not give a file to root on a real filesystem. It can say that the file
+    // is root's, and the packer writes that into the image.
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .write("/etc/hostname", b"gw\n", 0o644)
+        .expect("write");
+    rootfs
+        .put(
+            "/home/ada/.ssh/authorized_keys",
+            Entry::file("ssh-ed25519 AAAA\n", 0o600).owned_by(Owner::user(1000, 1000)),
+        )
+        .expect("write");
+
+    assert_eq!(at(&rootfs, "/etc/hostname").owner, Owner::ROOT);
+    assert_eq!(
+        at(&rootfs, "/home/ada/.ssh/authorized_keys").owner,
+        Owner::user(1000, 1000)
+    );
+}
+
+#[test]
+fn an_extended_attribute_survives_into_the_tree() {
+    // A base image ships capabilities on binaries. An image that dropped them
+    // would fail at runtime in a way nothing in the build could explain.
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .put(
+            "/usr/bin/ping",
+            Entry::file("ELF", 0o755).with_xattr("security.capability", [1, 2, 3]),
+        )
+        .expect("write");
+
+    assert_eq!(
+        at(&rootfs, "/usr/bin/ping").xattrs["security.capability"],
+        vec![1, 2, 3]
+    );
+}
+
+#[test]
+fn writing_again_replaces_rather_than_grows() {
+    // A second build over the same tree writes the file. Appending would make
+    // a build depend on how many times it had run.
+    let mut rootfs = Rootfs::new();
+    rootfs.write("/etc/motd", b"first\n", 0o644).expect("write");
+    rootfs
+        .write("/etc/motd", b"second\n", 0o600)
+        .expect("write");
+
+    assert_eq!(rootfs.read("/etc/motd").expect("read"), b"second\n");
+    assert_eq!(at(&rootfs, "/etc/motd").mode, 0o600, "and the mode with it");
+    assert_eq!(rootfs.len(), 2, "one file and the directory above it");
+}
+
+#[test]
+fn a_directory_that_is_already_there_keeps_what_it_is() {
+    // The base image's /etc has a mode and an owner, and a module writing into
+    // it is not a module redecorating it.
+    let mut rootfs = Rootfs::seeded(
+        [(
+            "etc".to_owned(),
+            Entry::directory(0o700).owned_by(Owner::user(1, 1)),
+        )]
+        .into(),
+    );
+    rootfs.directory("/etc", 0o755, Owner::ROOT).expect("again");
+
+    assert_eq!(at(&rootfs, "/etc").mode, 0o700);
+    assert_eq!(at(&rootfs, "/etc").owner, Owner::user(1, 1));
+}
+
+#[test]
+fn a_link_keeps_its_target_exactly_as_written() {
+    // The target is not resolved: a link is resolved inside the finished
+    // image, where paths mean something different from here.
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .link(
+            "/etc/systemd/system/multi-user.target.wants/thing.service",
+            "../thing.service",
+        )
+        .expect("a writable tree");
+
+    assert_eq!(
+        at(
+            &rootfs,
+            "/etc/systemd/system/multi-user.target.wants/thing.service"
+        )
+        .content,
+        Content::Symlink("../thing.service".to_owned())
+    );
+}
+
+#[test]
+fn linking_again_replaces_the_link_rather_than_refusing_it() {
+    // A second build over the same tree would otherwise be refused for its own
+    // output: the link is a symbolic link, and a strict check of the last
+    // component would say so.
+    let mut rootfs = Rootfs::new();
+    rootfs.link("/etc/thing", "../first").expect("first");
+    rootfs.link("/etc/thing", "../second").expect("second");
+
+    assert_eq!(
+        at(&rootfs, "/etc/thing").content,
+        Content::Symlink("../second".to_owned())
+    );
+}
+
+#[test]
+fn a_link_at_the_top_of_the_image_has_the_root_as_its_parent() {
+    let mut rootfs = Rootfs::new();
+    rootfs.link("/bin", "usr/bin").expect("a writable tree");
+    assert_eq!(
+        at(&rootfs, "/bin").content,
+        Content::Symlink("usr/bin".to_owned())
+    );
+}
+
+#[test]
+fn what_was_taken_out_is_gone_with_everything_under_it() {
+    // A directory removed halfway is a tree nothing can reach -- the same rule
+    // the layer reader applies to a whiteout.
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .write("/var/lib/apt/lists/x", b"a", 0o644)
+        .expect("a");
+    rootfs
+        .write("/var/lib/apt/lists/y", b"b", 0o644)
+        .expect("b");
+    rootfs
+        .write("/var/lib/dpkg/status", b"c", 0o644)
+        .expect("c");
+
+    assert_eq!(
+        rootfs.remove("/var/lib/apt").expect("removable"),
+        4,
+        "the directory, the one below it, and the two files"
+    );
+    assert!(!rootfs.exists("/var/lib/apt/lists/x"));
+    assert!(!rootfs.exists("/var/lib/apt/lists"));
+    assert!(
+        rootfs.exists("/var/lib/dpkg/status"),
+        "a prefix match on the name would have taken this too"
+    );
+    assert_eq!(
+        rootfs.remove("/var/lib/apt").expect("removable"),
+        0,
+        "removing what is not there is nothing removed, not a failure"
+    );
+}
+
+// --- what is refused ---------------------------------------------------
+
+#[test]
 fn a_path_that_tries_to_leave_the_image_is_refused() {
-    let ws = Workspace::new("escape");
-    let rootfs = ws.rootfs();
+    let mut rootfs = Rootfs::new();
 
     for (path, expected) in [
         ("../outside", "absolute"),
         ("etc/relative", "absolute"),
         ("/etc/../../outside", "`..`"),
         ("/../outside", "`..`"),
+        ("/etc//thing", "empty component"),
     ] {
-        let Err(error) = rootfs.resolve(path) else {
-            panic!("{path} should not resolve");
+        let Err(error) = rootfs.write(path, b"x", 0o644) else {
+            panic!("{path} should be refused");
         };
         assert!(
             error.to_string().contains(expected),
@@ -79,9 +239,10 @@ fn a_path_that_tries_to_leave_the_image_is_refused() {
 
 #[test]
 fn a_refusal_names_the_path_the_module_wrote() {
-    // Not the resolved form. The module can go and fix the one it wrote.
-    let ws = Workspace::new("naming");
-    let Err(PathError::Unusable { path, .. }) = ws.rootfs().resolve("/etc/../../outside") else {
+    // Not a normalised form. The module can go and fix the one it wrote.
+    let mut rootfs = Rootfs::new();
+    let Err(PathError::Unusable { path, .. }) = rootfs.write("/etc/../../outside", b"x", 0o644)
+    else {
         panic!("should be refused");
     };
     assert_eq!(path, "/etc/../../outside");
@@ -90,179 +251,218 @@ fn a_refusal_names_the_path_the_module_wrote() {
 #[test]
 fn a_path_through_a_symbolic_link_is_refused_and_the_link_is_named() {
     // Following it would let a link the base image shipped decide where a
-    // module writes -- /etc/mtab pointing at /proc/self/mounts, say.
-    let ws = Workspace::new("link");
-    fs::create_dir_all(ws.0.join("etc")).expect("create etc");
-    std::os::unix::fs::symlink("/proc/self", ws.0.join("etc/elsewhere")).expect("symlink");
+    // module writes -- /lib pointing at usr/lib, say, which is exactly what a
+    // Debian root filesystem has.
+    let mut rootfs = Rootfs::seeded(
+        [(
+            "lib".to_owned(),
+            Entry {
+                content: Content::Symlink("usr/lib".to_owned()),
+                mode: 0o777,
+                owner: Owner::ROOT,
+                xattrs: BTreeMap::new(),
+            },
+        )]
+        .into(),
+    );
 
-    let Err(PathError::ThroughLink { path, link }) = ws.rootfs().resolve("/etc/elsewhere/mounts")
+    let Err(PathError::ThroughLink { path, link, target }) =
+        rootfs.write("/lib/systemd/system/thing.service", b"x", 0o644)
     else {
         panic!("a path through a link should be refused");
     };
-    assert_eq!(path, "/etc/elsewhere/mounts");
-    assert_eq!(link, "elsewhere");
+    assert_eq!(path, "/lib/systemd/system/thing.service");
+    assert_eq!(link, "lib");
+    assert_eq!(target, "usr/lib", "and says where it would have gone");
 }
 
 #[test]
 fn writing_onto_a_symbolic_link_is_refused_too() {
     // The last component counts as much as the ones before it: a link at the
     // destination is the classic way to have a write land somewhere else.
-    let ws = Workspace::new("link-last");
-    fs::create_dir_all(ws.0.join("etc")).expect("create etc");
-    std::os::unix::fs::symlink("/etc/shadow", ws.0.join("etc/passwd")).expect("symlink");
+    let mut rootfs = Rootfs::new();
+    rootfs.link("/etc/passwd", "/etc/shadow").expect("the link");
 
-    let error = ws
-        .rootfs()
+    let error = rootfs
         .write("/etc/passwd", b"root:x:0:0\n", 0o644)
         .expect_err("a link at the destination");
     assert!(error.to_string().contains("symbolic link"), "{error}");
 }
 
 #[test]
-fn the_whole_tree_is_reachable_for_the_packer_and_nobody_else() {
-    let ws = Workspace::new("path");
-    assert_eq!(ws.rootfs().path(), ws.0);
-}
-
-#[test]
-fn a_path_that_cannot_be_used_is_not_there_rather_than_answering_twice() {
-    // `exists` returning true for a path `write` would refuse would invite a
-    // caller to act on a path it may not use.
-    let ws = Workspace::new("exists");
-    assert!(!ws.rootfs().exists("../outside"));
-}
-
-#[test]
-fn a_dot_component_names_the_directory_it_is_in_and_is_accepted() {
-    // `components` folds it away before the handle sees it, and it means the
-    // same path either way. Refusing it would be refusing a spelling.
-    let ws = Workspace::new("dot");
-    assert_eq!(
-        ws.rootfs().resolve("/etc/./thing").expect("a spelling"),
-        ws.0.join("etc/thing")
-    );
-}
-
-#[test]
-fn a_file_is_created_with_its_mode_rather_than_given_one_afterwards() {
-    // A file that exists for a moment with the wrong permissions is a file
-    // something could read in that moment.
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let ws = Workspace::new("mode");
-    ws.rootfs()
-        .write("/etc/shadow-ish", b"secret\n", 0o600)
-        .expect("a writable tree");
-    let mode = fs::metadata(ws.0.join("etc/shadow-ish"))
-        .expect("the file")
-        .permissions()
-        .mode()
-        & 0o7777;
-    assert_eq!(mode, 0o600);
-}
-
-#[test]
-fn writing_again_replaces_rather_than_grows() {
-    // A second build over the same tree writes the file. Appending would make
-    // a build depend on how many times it had run.
-    let ws = Workspace::new("again");
-    let rootfs = ws.rootfs();
-    rootfs.write("/etc/motd", b"first\n", 0o644).expect("write");
+fn a_path_through_a_file_is_refused_and_says_what_is_in_the_way() {
+    let mut rootfs = Rootfs::new();
     rootfs
-        .write("/etc/motd", b"second\n", 0o644)
+        .write("/etc/hostname", b"gw\n", 0o644)
         .expect("write");
-    assert_eq!(rootfs.read("/etc/motd").expect("read"), b"second\n");
+
+    let Err(PathError::ThroughFile { part, what, .. }) =
+        rootfs.write("/etc/hostname/thing", b"x", 0o644)
+    else {
+        panic!("a path through a file should be refused");
+    };
+    assert_eq!((part.as_str(), what), ("hostname", "a file"));
 }
 
 #[test]
-fn a_file_that_is_there_already_gets_the_mode_it_is_asked_for() {
-    // Creating with a mode only applies to a file that did not exist; a build
-    // that re-runs must still end with the mode it asked for.
-    use std::os::unix::fs::PermissionsExt as _;
+fn a_directory_is_not_replaced_by_a_file_without_saying_so() {
+    // A module that turns a directory into a file has almost certainly
+    // misunderstood what is there.
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .write("/etc/ssh/sshd_config.d/x", b"a", 0o644)
+        .expect("write");
 
-    let ws = Workspace::new("remode");
-    let rootfs = ws.rootfs();
-    rootfs.write("/etc/thing", b"a\n", 0o666).expect("write");
-    rootfs.write("/etc/thing", b"b\n", 0o600).expect("write");
-    let mode = fs::metadata(ws.0.join("etc/thing"))
-        .expect("the file")
-        .permissions()
-        .mode()
-        & 0o7777;
-    assert_eq!(mode, 0o600);
+    let error = rootfs
+        .write("/etc/ssh/sshd_config.d", b"not a directory", 0o644)
+        .expect_err("a directory is there");
+    assert!(error.to_string().contains("already a directory"), "{error}");
+
+    let error = rootfs
+        .link("/etc/ssh/sshd_config.d", "elsewhere")
+        .expect_err("a directory is there");
+    assert!(error.to_string().contains("already a directory"), "{error}");
 }
 
 #[test]
-fn a_link_lands_where_it_was_asked_for_with_its_target_as_written() {
-    // The target is not resolved: a link is resolved inside the finished
-    // image, where paths mean something different from here.
-    let ws = Workspace::new("link-make");
-    ws.rootfs()
-        .link(
-            "/etc/systemd/system/multi-user.target.wants/thing.service",
-            "../thing.service",
-        )
-        .expect("a writable tree");
-
-    let target =
-        fs::read_link(ws.0.join("etc/systemd/system/multi-user.target.wants/thing.service"))
-            .expect("the link is there");
-    assert_eq!(target, Path::new("../thing.service"));
-}
-
-#[test]
-fn linking_again_replaces_the_link_rather_than_refusing_it() {
-    // A second build over the same tree would otherwise be refused for its own
-    // output: the link is a symlink, and resolving the last component
-    // strictly would say so.
-    let ws = Workspace::new("link-twice");
-    let rootfs = ws.rootfs();
-    rootfs.link("/etc/thing", "../first").expect("first");
-    rootfs.link("/etc/thing", "../second").expect("second");
-    assert_eq!(
-        fs::read_link(ws.0.join("etc/thing")).expect("the link"),
-        Path::new("../second")
+fn a_directory_cannot_be_made_where_something_else_already_is() {
+    // Every kind gets its own answer, because "something is in the way" is not
+    // something a module can act on and "a symbolic link is" is.
+    let mut rootfs = Rootfs::seeded(
+        [
+            ("etc/hostname".to_owned(), Entry::file("gw\n", 0o644)),
+            (
+                "bin".to_owned(),
+                Entry {
+                    content: Content::Symlink("usr/bin".to_owned()),
+                    mode: 0o777,
+                    owner: Owner::ROOT,
+                    xattrs: BTreeMap::new(),
+                },
+            ),
+            (
+                "usr/bin/sh".to_owned(),
+                Entry {
+                    content: Content::HardLink("usr/bin/dash".to_owned()),
+                    mode: 0o755,
+                    owner: Owner::ROOT,
+                    xattrs: BTreeMap::new(),
+                },
+            ),
+        ]
+        .into(),
     );
+
+    for (path, what) in [
+        ("/etc/hostname", "a file"),
+        ("/bin", "a symbolic link"),
+        ("/usr/bin/sh", "a hard link"),
+    ] {
+        let error = rootfs
+            .directory(path, 0o755, Owner::ROOT)
+            .expect_err("something is already there");
+        assert!(error.to_string().contains(what), "for {path}: {error}");
+    }
+}
+
+#[test]
+fn a_link_cannot_replace_something_that_is_not_a_link() {
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .write("/etc/hostname", b"gw\n", 0o644)
+        .expect("write");
+    rootfs
+        .put(
+            "/usr/bin/sh",
+            Entry {
+                content: Content::HardLink("usr/bin/dash".to_owned()),
+                mode: 0o755,
+                owner: Owner::ROOT,
+                xattrs: BTreeMap::new(),
+            },
+        )
+        .expect("a hard link");
+
+    for (path, what) in [
+        ("/etc/hostname", "a file"),
+        ("/etc", "a directory"),
+        ("/usr/bin/sh", "a hard link"),
+    ] {
+        let error = rootfs.link(path, "elsewhere").expect_err("occupied");
+        assert!(error.to_string().contains(what), "for {path}: {error}");
+    }
+}
+
+#[test]
+fn a_path_through_a_hard_link_is_refused_like_a_path_through_a_file() {
+    // A hard link is another name for a file, so a path through one is a path
+    // through a file -- and the message says which, because the two are fixed
+    // differently.
+    let mut rootfs = Rootfs::seeded(
+        [(
+            "usr/bin/sh".to_owned(),
+            Entry {
+                content: Content::HardLink("usr/bin/dash".to_owned()),
+                mode: 0o755,
+                owner: Owner::ROOT,
+                xattrs: BTreeMap::new(),
+            },
+        )]
+        .into(),
+    );
+
+    let Err(PathError::ThroughFile { part, what, .. }) =
+        rootfs.write("/usr/bin/sh/thing", b"x", 0o644)
+    else {
+        panic!("a path through a hard link should be refused");
+    };
+    assert_eq!((part.as_str(), what), ("sh", "a hard link"));
+}
+
+#[test]
+fn a_file_may_replace_a_file_but_not_a_directory() {
+    // The one replacement that is refused is the one that almost certainly
+    // means the module misunderstood what is there.
+    let mut rootfs = Rootfs::new();
+    rootfs.write("/etc/thing", b"a", 0o644).expect("write");
+    rootfs.write("/etc/thing", b"b", 0o644).expect("again");
+
+    let error = rootfs
+        .write("/etc", b"not a directory", 0o644)
+        .expect_err("a directory is there");
+    assert!(error.to_string().contains("already a directory"), "{error}");
 }
 
 #[test]
 fn a_link_still_cannot_be_made_through_a_link() {
-    // Only the last component is unresolved. A directory on the way that is a
+    // Only the last component is unchecked. A directory on the way that is a
     // link would still let the base image decide where this lands.
-    let ws = Workspace::new("link-through");
-    fs::create_dir_all(ws.0.join("etc")).expect("create etc");
-    std::os::unix::fs::symlink("/proc/self", ws.0.join("etc/elsewhere")).expect("symlink");
+    let mut rootfs = Rootfs::new();
+    rootfs.link("/etc/elsewhere", "/proc/self").expect("a link");
 
-    let error = ws
-        .rootfs()
+    let error = rootfs
         .link("/etc/elsewhere/thing", "../x")
         .expect_err("through a link");
     assert!(error.to_string().contains("symbolic link"), "{error}");
 }
 
 #[test]
-fn a_path_that_names_nothing_at_the_end_cannot_be_linked() {
-    let ws = Workspace::new("link-noname");
-    for path in ["/", "/etc/"] {
-        assert!(ws.rootfs().link(path, "x").is_err(), "{path}");
-    }
-}
-
-#[test]
 fn the_image_root_and_a_trailing_slash_are_refused_everywhere() {
     // Both name a directory rather than a thing to put in one, and neither a
     // file nor a link is what the caller meant by them.
-    let ws = Workspace::new("shapes");
-    let rootfs = ws.rootfs();
+    let mut rootfs = Rootfs::new();
 
     for path in ["/", "/etc/"] {
-        assert!(rootfs.resolve(path).is_err(), "resolve {path}");
         assert!(rootfs.write(path, b"x", 0o644).is_err(), "write {path}");
         assert!(rootfs.link(path, "x").is_err(), "link {path}");
+        assert!(
+            rootfs.directory(path, 0o755, Owner::ROOT).is_err(),
+            "directory {path}"
+        );
     }
     assert!(
         rootfs
-            .resolve("/")
+            .write("/", b"x", 0o644)
             .unwrap_err()
             .to_string()
             .contains("image root"),
@@ -271,20 +471,64 @@ fn the_image_root_and_a_trailing_slash_are_refused_everywhere() {
 }
 
 #[test]
-fn a_relative_path_is_refused_for_a_link_as_well_as_for_a_file() {
-    let ws = Workspace::new("relative-link");
-    let error = ws.rootfs().link("etc/thing", "x").expect_err("relative");
-    assert!(error.to_string().contains("absolute"), "{error}");
+fn a_path_that_cannot_be_used_is_not_there_rather_than_answering_twice() {
+    // `exists` returning true for a path `write` would refuse would invite a
+    // caller to act on a path it may not use.
+    let mut rootfs = Rootfs::new();
+    assert!(!rootfs.exists("../outside"));
+    assert!(rootfs.read("../outside").is_none());
+    assert!(rootfs.remove("../outside").is_err());
 }
 
 #[test]
-fn a_link_at_the_top_of_the_image_has_the_root_as_its_parent() {
-    let ws = Workspace::new("top-link");
-    ws.rootfs()
-        .link("/bin", "usr/bin")
-        .expect("a writable tree");
-    assert_eq!(
-        fs::read_link(ws.0.join("bin")).expect("the link"),
-        Path::new("usr/bin")
+fn reading_something_that_is_not_a_file_is_nothing_to_read() {
+    // One answer for every way of having nothing to read, because they all
+    // mean the same thing to the caller.
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .directory("/etc", 0o755, Owner::ROOT)
+        .expect("a directory");
+    rootfs.link("/bin", "usr/bin").expect("a link");
+
+    assert!(rootfs.read("/etc").is_none());
+    assert!(rootfs.read("/bin").is_none());
+    assert!(rootfs.read("/nothing").is_none());
+    assert!(rootfs.exists("/bin"), "it is there; it is just not a file");
+}
+
+// --- what the packer is handed -----------------------------------------
+
+#[test]
+fn an_image_that_was_seeded_carries_what_it_was_seeded_with() {
+    // The base image's layers, folded together, are handed over rather than
+    // copied: a Debian root filesystem is several hundred megabytes.
+    let rootfs = Rootfs::seeded(
+        [
+            ("etc".to_owned(), Entry::directory(0o755)),
+            (
+                "etc/os-release".to_owned(),
+                Entry::file("ID=debian\n", 0o644),
+            ),
+        ]
+        .into(),
     );
+
+    assert_eq!(rootfs.len(), 2);
+    assert!(!rootfs.is_empty());
+    assert_eq!(
+        rootfs.read("/etc/os-release").expect("read"),
+        b"ID=debian\n"
+    );
+    assert_eq!(
+        rootfs.entries().keys().collect::<Vec<_>>(),
+        ["etc", "etc/os-release"],
+        "in path order, without a leading slash, which is what the packer wants"
+    );
+}
+
+#[test]
+fn an_empty_image_is_empty() {
+    let rootfs = Rootfs::new();
+    assert!(rootfs.is_empty());
+    assert_eq!(rootfs.len(), 0);
 }

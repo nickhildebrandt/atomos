@@ -233,3 +233,37 @@ one. What that does not solve is a version the mirror has since dropped;
 exceptions are the owner's. The apt module is the one thing on the current list
 that cannot be built without the answer, so it is logged and the work goes
 elsewhere until it comes.
+
+
+---
+
+## Q-032 — The tree a module writes into became data
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | §3, §13, §15.4; `atomos-modulekit::rootfs`, `atomos-engine::bootstrap` |
+| **Status** | decided while the document was silent — [decision 0010](decisions/0010-the-tree-is-data.md) — and logged here to be confirmed or overturned |
+
+**What was decided:** `Rootfs`, the handle a module writes through, holds the
+image as data — path, contents, mode, **owner**, extended attributes — rather
+than being a directory on disk. The base image is folded into it, modules write
+into it, and the packer is handed it.
+
+**Why it could not wait:** the next base module is the account module, and a
+home directory belongs to the account. A build runs unprivileged and cannot
+give a file to anybody, so a tree on disk would have needed an ownership table
+beside it — two things that can disagree about one fact, which is exactly what
+[Q-029](#q-029--a-base-image-is-read-into-memory-whole) rejected one level up,
+for the layer reader.
+
+**What it changes that is visible:** a build never touches the disk between the
+registry and the image; a module gets `&mut Rootfs`; and a symbolic link the
+base image shipped can no longer redirect a write, because the tree knows what
+`/lib` is.
+
+**What it leaves for later, deliberately:** the build sandbox now has an
+explicit boundary — it materialises the tree it is given, runs, and reads the
+result back as entries, the way a layer is read. That is more work than a
+shared directory would have been, and it is the one place where something
+outside our code touches the image, so it is worth seeing.

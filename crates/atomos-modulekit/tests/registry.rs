@@ -29,7 +29,7 @@ impl Module for Fixture {
     fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
         Ok(Vec::new())
     }
-    fn run(&self, _: &Step, _: &Rootfs) -> Result<(), ModuleError> {
+    fn run(&self, _: &Step, _: &mut Rootfs) -> Result<(), ModuleError> {
         Ok(())
     }
 }

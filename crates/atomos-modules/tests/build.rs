@@ -7,37 +7,56 @@
 //! Level 2 — the file is there and says the right thing — with level 3 waiting
 //! on a machine to run the live `hostname` against.
 
-use std::fs;
-use std::path::PathBuf;
-
 use atomos_config::{Config, parse};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Content;
 
-/// A tree of its own per test.
-struct Workspace(PathBuf);
+/// An image of its own per test.
+///
+/// Nothing is written to disk: the tree a module writes into is data, so a
+/// test reads what the build produced out of the same structure the packer
+/// would be handed.
+struct Workspace(Rootfs);
 
 impl Workspace {
-    fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("atomos-build-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create workspace");
-        Self(dir)
+    fn new() -> Self {
+        Self(Rootfs::new())
     }
 
-    fn rootfs(&self) -> Rootfs {
-        Rootfs::new(&self.0)
+    fn rootfs(&mut self) -> &mut Rootfs {
+        &mut self.0
     }
 
     fn read(&self, path: &str) -> String {
-        fs::read_to_string(self.0.join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
+        let path = format!("/{}", path.trim_start_matches('/'));
+        let bytes = self
+            .0
+            .read(&path)
+            .unwrap_or_else(|| panic!("{path} is not a file in the image"));
+        String::from_utf8(bytes.to_vec()).expect("a text file")
     }
-}
 
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+    fn mode(&self, path: &str) -> u32 {
+        let path = format!("/{}", path.trim_start_matches('/'));
+        self.0
+            .entry(&path)
+            .unwrap_or_else(|| panic!("{path} is not in the image"))
+            .mode
+    }
+
+    fn links_to(&self, path: &str) -> String {
+        let path = format!("/{}", path.trim_start_matches('/'));
+        match &self
+            .0
+            .entry(&path)
+            .unwrap_or_else(|| panic!("{path} is not in the image"))
+            .content
+        {
+            Content::Symlink(target) => target.clone(),
+            other => panic!("{path} is {other:?}, not a symbolic link"),
+        }
     }
 }
 
@@ -45,17 +64,17 @@ fn config(source: &str) -> Config {
     parse("gw.yaml", source).expect("the fixture must parse")
 }
 
-fn build(workspace: &Workspace, source: &str) -> atomos_engine::Report {
+fn build(workspace: &mut Workspace, source: &str) -> atomos_engine::Report {
     let registry = atomos_modules::registry().expect("the standard library registers");
     let plan = plan::derive(&config(source), &registry, &Auxiliary::new()).expect("a plan");
-    run::run(&plan, &registry, &workspace.rootfs()).expect("the build runs")
+    run::run(&plan, &registry, workspace.rootfs()).expect("the build runs")
 }
 
 #[test]
 fn a_configuration_becomes_a_tree() {
-    let workspace = Workspace::new("hostname");
+    let mut workspace = Workspace::new();
     let report = build(
-        &workspace,
+        &mut workspace,
         "schema: 2\nname: gw\nsystem:\n  hostname: gw01\n",
     );
 
@@ -70,8 +89,8 @@ fn a_configuration_becomes_a_tree() {
 fn the_hostname_defaults_to_the_build_name() {
     // And has to default to the same thing the derived expectation claims, or
     // the image is checked against something it was never asked to be.
-    let workspace = Workspace::new("default");
-    build(&workspace, "schema: 2\nname: gateway\n");
+    let mut workspace = Workspace::new();
+    build(&mut workspace, "schema: 2\nname: gateway\n");
     assert!(workspace.read("etc/hostname").ends_with("gateway\n"));
 }
 
@@ -79,8 +98,8 @@ fn the_hostname_defaults_to_the_build_name() {
 fn a_system_file_says_where_it_came_from() {
     // Somebody finding this file on a running machine has to be able to tell
     // that editing it is pointless, and what to edit instead.
-    let workspace = Workspace::new("provenance");
-    build(&workspace, "schema: 2\nname: gw\n");
+    let mut workspace = Workspace::new();
+    build(&mut workspace, "schema: 2\nname: gw\n");
 
     let written = workspace.read("etc/hostname");
     assert!(written.starts_with("# Written by atomos:"), "{written}");
@@ -94,26 +113,19 @@ fn a_system_file_says_where_it_came_from() {
 #[test]
 fn a_system_file_has_the_one_mode_a_system_file_has() {
     // Not a default. Group-writable would mean somebody else can change it.
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let workspace = Workspace::new("mode");
-    build(&workspace, "schema: 2\nname: gw\n");
-    let mode = fs::metadata(workspace.0.join("etc/hostname"))
-        .expect("the file is there")
-        .permissions()
-        .mode()
-        & 0o7777;
-    assert_eq!(mode, 0o644);
+    let mut workspace = Workspace::new();
+    build(&mut workspace, "schema: 2\nname: gw\n");
+    assert_eq!(workspace.mode("etc/hostname"), 0o644);
 }
 
 #[test]
 fn building_twice_gives_the_same_tree() {
     // Nothing accumulates: a second run over the same tree writes the same
     // bytes rather than appending to what is there.
-    let workspace = Workspace::new("twice");
-    build(&workspace, "schema: 2\nname: gw\n");
+    let mut workspace = Workspace::new();
+    build(&mut workspace, "schema: 2\nname: gw\n");
     let once = workspace.read("etc/hostname");
-    build(&workspace, "schema: 2\nname: gw\n");
+    build(&mut workspace, "schema: 2\nname: gw\n");
     assert_eq!(workspace.read("etc/hostname"), once);
 }
 
@@ -173,11 +185,11 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     // would leave that undiscovered (§6a).
     use atomos_modulekit::{Module as _, Step};
 
-    let workspace = Workspace::new("base-step");
+    let mut workspace = Workspace::new();
     let module = atomos_modules::systemfile::SystemFileModule;
     let Err(error) = module.run(
         &Step::new("system-file", "write something"),
-        &workspace.rootfs(),
+        workspace.rootfs(),
     ) else {
         panic!("a step for a module with no steps should be refused");
     };
@@ -189,11 +201,11 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Module as _, Step};
 
-    let workspace = Workspace::new("bad-step");
+    let mut workspace = Workspace::new();
     let module = atomos_modules::hostname::Hostname;
     let Err(error) = module.run(
         &Step::new("hostname", "call the machine something"),
-        &workspace.rootfs(),
+        workspace.rootfs(),
     ) else {
         panic!("a step with no hostname in it should be refused");
     };
@@ -206,7 +218,6 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 #[test]
 fn a_module_that_fails_says_which_step_of_how_many() {
     // A build that says only "failed" leaves a person counting steps by hand.
-    let workspace = Workspace::new("failing");
     let registry = atomos_modules::registry().expect("registers");
     let plan = plan::derive(
         &config("schema: 2\nname: gw\n"),
@@ -215,13 +226,14 @@ fn a_module_that_fails_says_which_step_of_how_many() {
     )
     .expect("a plan");
 
-    // A tree that cannot be written into, so the one step fails for a reason
-    // the module reports rather than one the test invents: a root underneath
-    // an ordinary file, where making a directory is ENOTDIR.
-    fs::write(workspace.0.join("not-a-directory"), b"x").expect("write the blocker");
-    let blocked = Rootfs::new(workspace.0.join("not-a-directory/root"));
-    let Err(error) = run::run(&plan, &registry, &blocked) else {
-        panic!("writing into a file's child path cannot work");
+    // A tree the step cannot write into, so it fails for a reason the module
+    // reports rather than one the test invents: `/etc` as a symbolic link,
+    // which is what a base image would have to ship for a module to be
+    // redirected -- and is refused rather than followed.
+    let mut blocked = Rootfs::new();
+    blocked.link("/etc", "usr/etc").expect("a link");
+    let Err(error) = run::run(&plan, &registry, &mut blocked) else {
+        panic!("writing through a symbolic link cannot work");
     };
     let rendered = error.to_string();
     assert!(rendered.contains("step 1 of 1"), "{rendered}");
@@ -234,7 +246,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
     // rather than treating as impossible.
     use atomos_modulekit::Registry;
 
-    let workspace = Workspace::new("mismatch");
+    let mut workspace = Workspace::new();
     let plan = plan::derive(
         &config("schema: 2\nname: gw\n"),
         &atomos_modules::registry().expect("registers"),
@@ -242,7 +254,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
     )
     .expect("a plan");
 
-    let Err(error) = run::run(&plan, &Registry::new(), &workspace.rootfs()) else {
+    let Err(error) = run::run(&plan, &Registry::new(), workspace.rootfs()) else {
         panic!("an empty registry cannot run a plan");
     };
     let rendered = error.to_string();
@@ -279,9 +291,9 @@ fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
 fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
     // The whole of §5b in one assertion: the configuration says five things,
     // and the unit says everything a unit has to say.
-    let workspace = Workspace::new("service");
+    let mut workspace = Workspace::new();
     let report = build(
-        &workspace,
+        &mut workspace,
         "schema: 2\nname: gw\nservices:\n  - name: metrics\n    description: A thing\n    \
          command: /usr/bin/thing --flag\n    isolated: false\n    state: true\n",
     );
@@ -298,14 +310,10 @@ fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
         "a service that is not isolated may reach the network: {unit}"
     );
 
-    assert!(
-        fs::symlink_metadata(
-            workspace
-                .0
-                .join("etc/systemd/system/multi-user.target.wants/metrics.service")
-        )
-        .is_ok(),
-        "the service is enabled"
+    assert_eq!(
+        workspace.links_to("etc/systemd/system/multi-user.target.wants/metrics.service"),
+        "../metrics.service",
+        "the service is enabled, by the link that enables it"
     );
 }
 
@@ -314,9 +322,9 @@ fn one_switch_in_the_configuration_decides_three_things_in_the_unit() {
     // `isolated: true` is a network namespace of its own, no state directory,
     // and nothing to be reached on -- and none of those three appears in the
     // configuration.
-    let workspace = Workspace::new("isolated");
+    let mut workspace = Workspace::new();
     build(
-        &workspace,
+        &mut workspace,
         "schema: 2\nname: gw\nservices:\n  - name: once\n    description: A thing\n    \
          command: /usr/bin/thing\n    isolated: true\n",
     );
@@ -329,9 +337,9 @@ fn one_switch_in_the_configuration_decides_three_things_in_the_unit() {
 
 #[test]
 fn two_services_are_two_units_and_two_steps() {
-    let workspace = Workspace::new("two");
+    let mut workspace = Workspace::new();
     let report = build(
-        &workspace,
+        &mut workspace,
         "schema: 2\nname: gw\nservices:\n  - name: one\n    description: One\n    \
          command: /usr/bin/one\n    isolated: true\n  - name: two\n    description: Two\n    \
          command: /usr/bin/two\n    isolated: true\n",
@@ -353,7 +361,7 @@ fn two_services_are_two_units_and_two_steps() {
 fn a_service_step_without_what_it_needs_is_refused() {
     use atomos_modulekit::{Module as _, Step};
 
-    let workspace = Workspace::new("bad-service");
+    let mut workspace = Workspace::new();
     for missing in ["name", "command", "description"] {
         let mut step = Step::new("services", "run something")
             .with("name", "thing")
@@ -361,7 +369,7 @@ fn a_service_step_without_what_it_needs_is_refused() {
             .with("description", "A thing");
         step.inputs.remove(missing);
 
-        let Err(error) = atomos_modules::services::Services.run(&step, &workspace.rootfs()) else {
+        let Err(error) = atomos_modules::services::Services.run(&step, workspace.rootfs()) else {
             panic!("a step with no {missing} should be refused");
         };
         assert!(error.to_string().contains(missing), "{error}");

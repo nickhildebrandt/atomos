@@ -1,38 +1,152 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The handle a module is given to the tree it is building.
+//! The image a module writes into.
 //!
-//! Every path a module writes goes through here, and every one of them is
-//! resolved against the root **before** anything touches the filesystem. A
-//! module cannot write outside the image, not because it would not, but
-//! because the type it is handed has no way to express it.
+//! Not a directory on disk. The tree being built is held as data — path,
+//! contents, mode, owner, extended attributes — and the packer takes it as an
+//! argument.
 //!
-//! That is the same argument §11b makes about the configuration, one level
-//! down: a check that a path stays inside the root can be forgotten on the
-//! next call site, and a handle that cannot leave cannot be forgotten.
+//! ## Why it is data
 //!
-//! ## Symbolic links
+//! A build runs **unprivileged**. No process here can give a file to `root`,
+//! so a build that kept the image on disk could not express the one thing
+//! almost every file in a root filesystem has: an owner that is not the person
+//! building it. The two ways out are a sandbox that must exist before anything
+//! can be written, or ownership carried as data — and the second is the one
+//! this project took, at the layer reader (`atomos-oci`, which decides
+//! nothing about ownership) and at the packer (which takes it as an argument).
+//! This is the piece in the middle, and it is the same answer.
 //!
-//! A path is refused if any part of it, as it exists today, is a symbolic
-//! link. Following one would let a link the base image shipped decide where a
-//! module writes — `/etc/mtab`, say, pointing at `/proc/self/mounts` — and
-//! that is a decision the image gets to make about the build rather than the
-//! other way round.
+//! Two further things fall out of it rather than being designed in:
+//!
+//! - **A build never touches the disk** between the registry and the image.
+//! - **A symbolic link the base image shipped cannot redirect a write.** The
+//!   tree knows what `/lib` is, so a module writing to `/lib/systemd/system`
+//!   is refused rather than quietly writing through to `/usr/lib`.
+//!
+//! ## Every path goes through here
+//!
+//! A module cannot write outside the image, not because it would not, but
+//! because the type it is handed has no way to express it. That is the same
+//! argument §11b makes about the configuration, one level down: a check that a
+//! path stays inside the root can be forgotten at the next call site, and a
+//! handle that cannot leave cannot be forgotten.
 
-use std::io;
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Component, Path, PathBuf};
+use std::collections::BTreeMap;
 
-/// A tree being built, and the only way into it.
-#[derive(Debug)]
+/// Who owns something in the image.
+///
+/// A pair rather than two arguments, because a call that takes two adjacent
+/// integers is a call somebody eventually passes the wrong way round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Owner {
+    /// The owning user.
+    pub uid: u32,
+    /// The owning group.
+    pub gid: u32,
+}
+
+impl Owner {
+    /// `root:root`, which is what a system file is (§5a).
+    pub const ROOT: Self = Self { uid: 0, gid: 0 };
+
+    /// One account's own user and group.
+    #[must_use]
+    pub const fn user(uid: u32, gid: u32) -> Self {
+        Self { uid, gid }
+    }
+}
+
+/// What lives at a path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Content {
+    /// A directory.
+    Directory,
+    /// A regular file, with its contents.
+    File(Vec<u8>),
+    /// A symbolic link, stored verbatim and never resolved. What it points at
+    /// means something in the finished image, not here.
+    Symlink(String),
+    /// Another name for a file, given by its path without a leading slash.
+    ///
+    /// Expressed rather than detected: two files with identical contents are
+    /// not the same file, and a tree that decided otherwise would silently
+    /// change what the image means.
+    HardLink(String),
+}
+
+/// One thing in the image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// What lives here.
+    pub content: Content,
+    /// Permission bits only.
+    pub mode: u32,
+    /// Who owns it.
+    pub owner: Owner,
+    /// Extended attributes, by full name — `security.capability` and the like.
+    ///
+    /// A base image ships capabilities on binaries, and an image that dropped
+    /// them would fail at runtime in a way nothing in the build could explain.
+    pub xattrs: BTreeMap<String, Vec<u8>>,
+}
+
+impl Entry {
+    /// A file owned by root, which is what a system file is.
+    #[must_use]
+    pub fn file(contents: impl Into<Vec<u8>>, mode: u32) -> Self {
+        Self {
+            content: Content::File(contents.into()),
+            mode,
+            owner: Owner::ROOT,
+            xattrs: BTreeMap::new(),
+        }
+    }
+
+    /// A directory owned by root.
+    #[must_use]
+    pub fn directory(mode: u32) -> Self {
+        Self {
+            content: Content::Directory,
+            mode,
+            owner: Owner::ROOT,
+            xattrs: BTreeMap::new(),
+        }
+    }
+
+    /// The same entry, owned by somebody else.
+    #[must_use]
+    pub fn owned_by(mut self, owner: Owner) -> Self {
+        self.owner = owner;
+        self
+    }
+
+    /// The same entry, carrying one extended attribute.
+    #[must_use]
+    pub fn with_xattr(mut self, name: impl Into<String>, value: impl Into<Vec<u8>>) -> Self {
+        self.xattrs.insert(name.into(), value.into());
+        self
+    }
+}
+
+/// The mode a directory gets when nothing declared it and a write needed it.
+///
+/// The same as the packer's implied directory, and for the same reason: a
+/// directory nobody described should be the least surprising thing it can be.
+pub const IMPLIED_DIRECTORY_MODE: u32 = 0o755;
+
+/// The image being built, and the only way into it.
+#[derive(Debug, Default)]
 pub struct Rootfs {
-    root: PathBuf,
+    /// Every path, without a leading slash, which is how a layer names them
+    /// and how the packer wants them.
+    entries: BTreeMap<String, Entry>,
 }
 
 /// Why a path was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum PathError {
-    /// A path that is not absolute inside the image.
+    /// A path that is not usable inside an image.
     #[error("rootfs: {path:?} is not a usable path: {why}")]
     Unusable {
         /// The path as the module gave it.
@@ -41,188 +155,336 @@ pub enum PathError {
         why: &'static str,
     },
 
-    /// A path whose parent is a symbolic link.
+    /// A path that goes through a symbolic link.
     #[error(
-        "rootfs: {path:?} passes through {link:?}, which is a symbolic link. Following it \
-         would let the base image decide where this is written"
+        "rootfs: {path:?} passes through {link:?}, which is a symbolic link to {target:?}. \
+         Following it would let the base image decide where this is written"
     )]
     ThroughLink {
         /// The path as the module gave it.
         path: String,
         /// The component that is a link.
         link: String,
+        /// What it points at.
+        target: String,
+    },
+
+    /// A path that goes through something that is not a directory.
+    #[error("rootfs: {path:?} passes through {part:?}, which is {what}")]
+    ThroughFile {
+        /// The path as the module gave it.
+        path: String,
+        /// The component in the way.
+        part: String,
+        /// What it is instead of a directory.
+        what: &'static str,
+    },
+
+    /// Something else is already there.
+    #[error("rootfs: {path:?} is already {what}, and this would replace it silently")]
+    Occupied {
+        /// The path as the module gave it.
+        path: String,
+        /// What is there.
+        what: &'static str,
     },
 }
 
 impl Rootfs {
-    /// A handle on a directory.
+    /// An empty image.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// An image that already contains something — the base image's layers,
+    /// folded together, which is the only caller.
     ///
-    /// The directory is the image's root; nothing above it is reachable
-    /// through the handle.
+    /// Takes the entries rather than copying them: a Debian root filesystem is
+    /// several hundred megabytes.
     #[must_use]
-    pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+    pub fn seeded(entries: BTreeMap<String, Entry>) -> Self {
+        Self { entries }
     }
 
-    /// Where the tree is, for the few callers that need the whole of it — the
-    /// packer, and nothing inside a module.
+    /// Everything in the image, in path order, for the packer.
     #[must_use]
-    pub fn path(&self) -> &Path {
-        &self.root
+    pub fn entries(&self) -> &BTreeMap<String, Entry> {
+        &self.entries
     }
 
-    /// Resolve a path inside the image.
+    /// How many things are in it.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether there is nothing in it.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Write a file with its mode, owned by root.
+    ///
+    /// The directories above it are created if they are not there, the way a
+    /// packager would expect. The mode is an argument rather than something
+    /// set afterwards, because two calls are two places for one of them to be
+    /// forgotten.
     ///
     /// # Errors
     ///
-    /// [`PathError`], naming the path as the module wrote it rather than the
+    /// [`PathError`], naming the path as the module wrote it rather than a
     /// resolved form, because that is the one the module can go and fix.
-    pub fn resolve(&self, path: &str) -> Result<PathBuf, PathError> {
-        let refuse = |why| {
-            Err(PathError::Unusable {
-                path: path.to_owned(),
-                why,
-            })
-        };
-        if !path.starts_with('/') {
-            return refuse("a path inside the image is absolute; there is no working directory");
-        }
-        if path == "/" {
-            return refuse("the image root, which is not something to write");
-        }
-        if path.ends_with('/') {
-            return refuse("a trailing slash: this names a thing, not a directory to put it in");
-        }
-
-        let mut resolved = self.root.clone();
-        for component in Path::new(path).components() {
-            match component {
-                Component::ParentDir => {
-                    return refuse("a `..` component; the handle has no way out of the image");
-                }
-                Component::Normal(part) => {
-                    resolved.push(part);
-                    // Checked as we descend, so the link is named rather than
-                    // the whole path being refused for a reason further in.
-                    if resolved.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
-                        return Err(PathError::ThroughLink {
-                            path: path.to_owned(),
-                            link: part.to_string_lossy().into_owned(),
-                        });
-                    }
-                }
-                // `RootDir` is the leading slash. `CurDir` never arrives:
-                // `components` folds `/etc/./thing` into `/etc/thing` before
-                // this sees it, and a `.` means the directory it is in anyway.
-                // `Prefix` is a Windows drive letter and cannot occur here.
-                Component::RootDir | Component::CurDir | Component::Prefix(_) => {}
-            }
-        }
-        Ok(resolved)
+    pub fn write(&mut self, path: &str, contents: &[u8], mode: u32) -> Result<(), PathError> {
+        self.put(path, Entry::file(contents, mode))
     }
 
-    /// Write a file with its mode, creating the directories above it.
+    /// Put an entry at a path, whatever kind it is.
     ///
-    /// The mode is an argument rather than something set afterwards, because a
-    /// file that exists for a moment with the wrong permissions is a file
-    /// something could read in that moment — and because two calls are two
-    /// places for one of them to be forgotten.
+    /// The rich form (§5b): the caller says everything about the thing —
+    /// owner, mode, extended attributes — and nothing about where it may go.
     ///
     /// # Errors
     ///
-    /// [`io::Error`], or a resolution failure rendered into one so that a
-    /// module has a single error type to handle.
-    pub fn write(&self, path: &str, contents: &[u8], mode: u32) -> io::Result<()> {
-        use std::os::unix::fs::OpenOptionsExt as _;
-
-        let resolved = self.resolve(path).map_err(io::Error::other)?;
-        // A resolved path is the root joined with at least one component, so
-        // it always has a parent. Written without a branch, because an arm
-        // nothing can reach is an arm nothing can test.
-        std::fs::create_dir_all(resolved.parent().unwrap_or(&self.root))?;
-
-        // Created with the mode rather than chmodded after, and truncated so a
-        // second build over the same tree writes the file rather than growing
-        // it. An existing file keeps its own mode, so it is set either way.
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(mode)
-            .open(&resolved)?;
-        std::io::Write::write_all(&mut file, contents)?;
-        std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(mode))
+    /// As [`Self::write`]. A directory already at the path is refused rather
+    /// than replaced: a module that turns a directory into a file has almost
+    /// certainly misunderstood what is there.
+    pub fn put(&mut self, path: &str, entry: Entry) -> Result<(), PathError> {
+        let key = self.reachable(path)?;
+        match self.entries.get(&key).map(|existing| &existing.content) {
+            // A module that turns a directory into a file has almost certainly
+            // misunderstood what is there. A directory asked for again is the
+            // directory that is there.
+            Some(Content::Directory) if !matches!(entry.content, Content::Directory) => {
+                return Err(PathError::Occupied {
+                    path: path.to_owned(),
+                    what: "a directory",
+                });
+            }
+            // A link at the destination is the classic way to have a write
+            // land somewhere else, and the base image is what shipped it.
+            Some(Content::Symlink(target)) => {
+                return Err(PathError::ThroughLink {
+                    path: path.to_owned(),
+                    link: last(&key).to_owned(),
+                    target: target.clone(),
+                });
+            }
+            // A file, a hard link, a directory over a directory, or nothing:
+            // all of them are replaced, which is what a second build does.
+            _ => {}
+        }
+        self.parents(&key);
+        self.entries.insert(key, entry);
+        Ok(())
     }
 
-    /// Make a symbolic link, creating the directories above it.
+    /// Make a directory, with the directories above it.
     ///
-    /// The target is stored exactly as given and is not resolved: a link is
-    /// resolved inside the finished image, where paths mean something
-    /// different from here. An existing link is replaced, so a second build
-    /// over the same tree ends in the same state rather than failing on what
-    /// the first one did.
+    /// A directory that is already there keeps what it is: the base image's
+    /// `/etc` is not replaced by a module that happens to write into it.
     ///
     /// # Errors
     ///
     /// As [`Self::write`].
-    pub fn link(&self, path: &str, target: &str) -> io::Result<()> {
-        // The path above the link is resolved strictly; the last component is
-        // not, because on a second build it is the link this call is about to
-        // replace. Resolving it would refuse the build for its own output.
-        let (directory, name) = self.resolve_parent(path).map_err(io::Error::other)?;
-        std::fs::create_dir_all(&directory)?;
-
-        let resolved = directory.join(name);
-        if resolved.symlink_metadata().is_ok() {
-            std::fs::remove_file(&resolved)?;
-        }
-        std::os::unix::fs::symlink(target, resolved)
-    }
-
-    /// Resolve everything above the last component, and hand back the last one
-    /// unresolved.
-    fn resolve_parent(&self, path: &str) -> Result<(PathBuf, String), PathError> {
-        // Everything `resolve` refuses is refused here too; what is different
-        // is only that the last component is not looked at on disk.
-        let refuse = |why| {
-            Err(PathError::Unusable {
+    pub fn directory(&mut self, path: &str, mode: u32, owner: Owner) -> Result<(), PathError> {
+        let key = self.reachable(path)?;
+        let occupied = |what| {
+            Err(PathError::Occupied {
                 path: path.to_owned(),
-                why,
+                what,
             })
         };
-        if !path.starts_with('/') {
-            return refuse("a path inside the image is absolute; there is no working directory");
+        match self.entries.get(&key).map(|existing| &existing.content) {
+            Some(Content::Directory) => return Ok(()),
+            Some(Content::File(_)) => return occupied("a file"),
+            Some(Content::Symlink(_)) => return occupied("a symbolic link"),
+            Some(Content::HardLink(_)) => return occupied("a hard link"),
+            None => {}
         }
-        let Some((parent, name)) = path.rsplit_once('/').filter(|(_, name)| !name.is_empty())
-        else {
-            return refuse("a path with no name at the end of it");
+        self.parents(&key);
+        self.entries
+            .insert(key, Entry::directory(mode).owned_by(owner));
+        Ok(())
+    }
+
+    /// Make a symbolic link, replacing one that is already there.
+    ///
+    /// The target is stored exactly as given: a link is resolved inside the
+    /// finished image, where paths mean something different from here. A link
+    /// that is already there is replaced, so a second build over the same tree
+    /// ends where the first one did rather than failing on its own output.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::write`].
+    pub fn link(&mut self, path: &str, target: &str) -> Result<(), PathError> {
+        // The path above the link is checked; the last component is not, for
+        // the same reason it is replaced -- on a second build it is this
+        // link.
+        let key = self.reachable(path)?;
+        let occupied = |what| {
+            Err(PathError::Occupied {
+                path: path.to_owned(),
+                what,
+            })
         };
-        let name = name.to_owned();
-        // The parent of a top-level name is the root itself.
-        let directory = if parent.is_empty() {
-            self.root.clone()
-        } else {
-            self.resolve(parent)?
-        };
-        Ok((directory, name))
+        match self.entries.get(&key).map(|existing| &existing.content) {
+            // The link this call is about to replace, which is what a second
+            // build over the same tree finds.
+            Some(Content::Symlink(_)) | None => {}
+            Some(Content::Directory) => return occupied("a directory"),
+            Some(Content::File(_)) => return occupied("a file"),
+            Some(Content::HardLink(_)) => return occupied("a hard link"),
+        }
+        self.parents(&key);
+        self.entries.insert(
+            key,
+            Entry {
+                content: Content::Symlink(target.to_owned()),
+                // The mode of a symbolic link is not consulted by anything;
+                // 0777 is what every tool writes and what the base image's own
+                // links carry.
+                mode: 0o777,
+                owner: Owner::ROOT,
+                xattrs: BTreeMap::new(),
+            },
+        );
+        Ok(())
     }
 
     /// Read a file the image already has.
     ///
-    /// # Errors
-    ///
-    /// As [`Self::write`].
-    pub fn read(&self, path: &str) -> io::Result<Vec<u8>> {
-        let resolved = self.resolve(path).map_err(io::Error::other)?;
-        std::fs::read(resolved)
+    /// `None` for a path that is not there, is not a file, or could not be
+    /// reached — one answer, because every one of them means the same thing to
+    /// a caller: there is nothing here to read.
+    #[must_use]
+    pub fn read(&self, path: &str) -> Option<&[u8]> {
+        match &self.entry(path)?.content {
+            Content::File(contents) => Some(contents),
+            _ => None,
+        }
+    }
+
+    /// The entry at a path, if there is one and it can be reached.
+    #[must_use]
+    pub fn entry(&self, path: &str) -> Option<&Entry> {
+        let key = self.reachable(path).ok()?;
+        self.entries.get(&key)
     }
 
     /// Whether something is there.
-    ///
-    /// A path that cannot be resolved is not there, which is the only answer
-    /// that does not invite a caller to act on a path it may not use.
     #[must_use]
     pub fn exists(&self, path: &str) -> bool {
-        self.resolve(path).is_ok_and(|resolved| resolved.exists())
+        self.entry(path).is_some()
     }
+
+    /// Take a path out of the image, with everything under it.
+    ///
+    /// Answers how many entries went, so that a module that expected to remove
+    /// something can say it found nothing. A directory takes its contents with
+    /// it, because a directory removed halfway is a tree nothing can reach —
+    /// the same rule the layer reader applies to a whiteout.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::write`].
+    pub fn remove(&mut self, path: &str) -> Result<usize, PathError> {
+        let key = self.reachable(path)?;
+        let under = format!("{key}/");
+        let doomed: Vec<String> = self
+            .entries
+            .range(key.clone()..)
+            .take_while(|(path, _)| **path == key || path.starts_with(&under))
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in &doomed {
+            self.entries.remove(path);
+        }
+        Ok(doomed.len())
+    }
+
+    /// Check that every directory above a path is one, and turn the path into
+    /// the key the map uses.
+    ///
+    /// What is *at* the path is the caller's business: every caller here does
+    /// something different with what it finds, and saying so at each call site
+    /// is what keeps the messages specific.
+    fn reachable(&self, path: &str) -> Result<String, PathError> {
+        let key = key_of(path)?;
+        let mut prefix = String::new();
+        for part in key.split('/').take(key.matches('/').count()) {
+            if !prefix.is_empty() {
+                prefix.push('/');
+            }
+            prefix.push_str(part);
+            let through = |what| {
+                Err(PathError::ThroughFile {
+                    path: path.to_owned(),
+                    part: part.to_owned(),
+                    what,
+                })
+            };
+            match self.entries.get(&prefix).map(|entry| &entry.content) {
+                Some(Content::Directory) | None => {}
+                Some(Content::Symlink(target)) => {
+                    return Err(PathError::ThroughLink {
+                        path: path.to_owned(),
+                        link: part.to_owned(),
+                        target: target.clone(),
+                    });
+                }
+                Some(Content::File(_)) => return through("a file"),
+                Some(Content::HardLink(_)) => return through("a hard link"),
+            }
+        }
+        Ok(key)
+    }
+
+    /// Make sure every directory above a key is in the image.
+    fn parents(&mut self, key: &str) {
+        let mut prefix = String::new();
+        for part in key.split('/').take(key.matches('/').count()) {
+            if !prefix.is_empty() {
+                prefix.push('/');
+            }
+            prefix.push_str(part);
+            self.entries
+                .entry(prefix.clone())
+                .or_insert_with(|| Entry::directory(IMPLIED_DIRECTORY_MODE));
+        }
+    }
+}
+
+/// The map key for a path a module wrote: absolute in, no leading slash out.
+fn key_of(path: &str) -> Result<String, PathError> {
+    let refuse = |why| {
+        Err(PathError::Unusable {
+            path: path.to_owned(),
+            why,
+        })
+    };
+    if !path.starts_with('/') {
+        return refuse("a path inside the image is absolute; there is no working directory");
+    }
+    if path == "/" {
+        return refuse("the image root, which is not something to write");
+    }
+    if path.ends_with('/') {
+        return refuse("a trailing slash: this names a thing, not a directory to put it in");
+    }
+    let key = path.trim_start_matches('/');
+    if key.split('/').any(str::is_empty) {
+        return refuse("an empty component, which names nothing");
+    }
+    if key.split('/').any(|part| part == "." || part == "..") {
+        return refuse("a `.` or `..` component; the image is not walked, it is named");
+    }
+    Ok(key.to_owned())
+}
+
+/// The last component of a key, for a message about the thing itself.
+fn last(key: &str) -> &str {
+    key.rsplit('/').next().unwrap_or(key)
 }

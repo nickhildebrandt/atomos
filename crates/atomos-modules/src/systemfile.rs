@@ -54,8 +54,8 @@ pub struct SystemFile {
 ///
 /// # Errors
 ///
-/// [`Error::Io`] naming the path.
-pub fn install(rootfs: &Rootfs, file: &SystemFile) -> Result<(), Error> {
+/// [`Error::Tree`] naming the path.
+pub fn install(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
     let mut contents = format!(
         "# Written by atomos: {}.\n\
          # Changes here are replaced on the next build; change the configuration instead.\n",
@@ -68,7 +68,7 @@ pub fn install(rootfs: &Rootfs, file: &SystemFile) -> Result<(), Error> {
 
     rootfs
         .write(&file.path, contents.as_bytes(), MODE)
-        .map_err(|source| Error::io(ID, format!("writing {}", file.path), source))
+        .map_err(|source| Error::tree(ID, format!("writing {}", file.path), source))
 }
 
 /// The name the configuration and the build log use.
@@ -97,7 +97,7 @@ impl Module for SystemFileModule {
         Ok(Vec::new())
     }
 
-    fn run(&self, step: &Step, _: &Rootfs) -> Result<(), Error> {
+    fn run(&self, step: &Step, _: &mut Rootfs) -> Result<(), Error> {
         // Nothing produces a step for this module, so nothing should arrive
         // here. Saying so is better than doing nothing quietly (§6a): a step
         // that reached this point would mean the plan and the module disagree

@@ -57,7 +57,7 @@ impl Module for Hostname {
         ])
     }
 
-    fn run(&self, step: &Step, rootfs: &Rootfs) -> Result<(), Error> {
+    fn run(&self, step: &Step, rootfs: &mut Rootfs) -> Result<(), Error> {
         let Some(name) = step.inputs.get("hostname") else {
             return Err(Error::Unsupported {
                 module: ID,

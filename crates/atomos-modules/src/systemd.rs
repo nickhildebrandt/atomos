@@ -464,8 +464,8 @@ pub fn render(service: &Service) -> String {
 ///
 /// # Errors
 ///
-/// [`Error::Io`], naming the unit.
-pub fn install(rootfs: &Rootfs, service: &Service) -> Result<(), Error> {
+/// [`Error::Tree`], naming the unit.
+pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
     let file = format!("{}.service", service.name);
 
     systemfile::install(
@@ -483,7 +483,7 @@ pub fn install(rootfs: &Rootfs, service: &Service) -> Result<(), Error> {
         let link = format!("{DIRECTORY}/{target}.wants/{file}");
         rootfs
             .link(&link, &format!("../{file}"))
-            .map_err(|source| Error::io(ID, format!("enabling {file} for {target}"), source))?;
+            .map_err(|source| Error::tree(ID, format!("enabling {file} for {target}"), source))?;
     }
     Ok(())
 }
@@ -513,7 +513,7 @@ impl Module for SystemdUnit {
         Ok(Vec::new())
     }
 
-    fn run(&self, step: &Step, _: &Rootfs) -> Result<(), Error> {
+    fn run(&self, step: &Step, _: &mut Rootfs) -> Result<(), Error> {
         Err(Error::Unsupported {
             module: ID,
             problem: format!(

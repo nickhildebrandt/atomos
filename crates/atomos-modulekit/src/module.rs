@@ -34,26 +34,36 @@ pub enum Error {
         problem: String,
     },
 
-    /// Something the module did to the tree failed.
+    /// The tree refused something the module asked of it.
+    ///
+    /// Always a mistake in the module rather than in the configuration: the
+    /// paths a module writes are the module's own, so a refusal names the
+    /// module that has to change.
     #[error("{module}: {doing}: {source}")]
-    Io {
+    Tree {
         /// Which module.
         module: &'static str,
         /// What it was doing, in words.
         doing: String,
-        /// What the system said.
+        /// What the tree said. Boxed because a refusal carries the path, the
+        /// component and what was in the way, and a `Result` is not the place
+        /// to pay for that on the side that succeeds.
         #[source]
-        source: std::io::Error,
+        source: Box<crate::rootfs::PathError>,
     },
 }
 
 impl Error {
-    /// A failure while doing something to the tree.
-    pub fn io(module: &'static str, doing: impl Into<String>, source: std::io::Error) -> Self {
-        Self::Io {
+    /// A refusal from the tree, with what the module was doing at the time.
+    pub fn tree(
+        module: &'static str,
+        doing: impl Into<String>,
+        source: crate::rootfs::PathError,
+    ) -> Self {
+        Self::Tree {
             module,
             doing: doing.into(),
-            source,
+            source: Box::new(source),
         }
     }
 }
@@ -106,5 +116,5 @@ pub trait Module: Sync {
     /// # Errors
     ///
     /// [`Error`], naming the module and what it was doing.
-    fn run(&self, step: &Step, rootfs: &Rootfs) -> Result<(), Error>;
+    fn run(&self, step: &Step, rootfs: &mut Rootfs) -> Result<(), Error>;
 }

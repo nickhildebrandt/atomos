@@ -46,10 +46,26 @@ it is given has no way to express it. That is the same argument
 check can be forgotten at the next call site, and a handle that cannot leave
 cannot be forgotten.
 
+**It is data, not a directory** ([decision 0010](../decisions/0010-the-tree-is-data.md)):
+path, contents, mode, owner, extended attributes. A build runs unprivileged and
+cannot give a file to `root`, so a tree on disk could not express the one thing
+almost every file in a root filesystem has. The tree says who owns what and the
+[packer](../output/squashfs.md) takes ownership as an argument, which is the
+same answer the [layer reader](base-image.md) gives one step earlier. Between
+the registry and the finished image, nothing touches the disk.
+
+| The module says | The image gets |
+| --- | --- |
+| `write(path, contents, mode)` | A file owned by `root`, with the directories above it |
+| `put(path, entry)` | Anything a tree can hold, with its owner and its extended attributes |
+| `directory`, `link`, `remove` | A directory that keeps what it already was; a link replaced rather than refused; a path gone with everything under it |
+| `read`, `entry`, `exists` | What is there now, the base image included |
+
 A path is refused if any component of it is a **symbolic link**, including the
 last. Following one would let a link the base image shipped decide where a
-module writes — `/etc/mtab` pointing at `/proc/self/mounts`, say — and that is
-a decision the image would be making about the build.
+module writes — `/lib` pointing at `usr/lib`, which is exactly what a Debian
+root filesystem has — and that is a decision the image would be making about
+the build.
 
 ## The epoch
 
