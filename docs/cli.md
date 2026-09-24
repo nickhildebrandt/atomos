@@ -58,6 +58,44 @@ A claim marked `(default)` instead of a line number was derived from a default
 the file does not contain. That distinction is deliberate: pointing at a line
 the user never wrote is worse than saying there is no line.
 
+## `atomos build <config>`
+
+Builds the root filesystem the configuration describes, and writes it as a
+squashfs image.
+
+```
+$ atomos build examples/office-gateway.atomos.yaml --output gw.squashfs
+examples/office-gateway.atomos.yaml: built gw.squashfs
+  base:         sha256:
+  from base:    3268 paths
+  steps:        1
+    - call the machine gw01
+  image:        3268 paths, 27119616 bytes
+```
+
+It checks the configuration first, exactly as `validate` does — a build that
+checked less than the check step would be a build that succeeds on a
+configuration the check refuses.
+
+| Option | |
+| --- | --- |
+| `--output`, `-o` | Where to write the image. Defaults to `<name>.squashfs` in the current directory |
+
+**What it needs:** a network, once, for the base image. The base image is
+`debian:trixie-slim` and is not configurable
+([§11b](../CONTRIBUTING.md)). The digest it was served under is printed,
+because that is what a lockfile pins to: a tag can be moved under a build and a
+digest cannot.
+
+**What it does not need:** privilege, or a sandbox. Nothing between the
+registry and the image touches the disk, and ownership is carried as data
+rather than applied to files
+([decision 0010](decisions/0010-the-tree-is-data.md)) — so a build running as
+an ordinary user still produces a root filesystem that belongs to `root`.
+
+**What it does not do yet:** packages, and the UKI. The image is the root
+filesystem; making it bootable is the next piece.
+
 ### When it fails
 
 ```

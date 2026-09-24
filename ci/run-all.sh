@@ -1083,6 +1083,7 @@ stage_docs() {
 # result, and running it would fail for the wrong reason.
 check_documented_transcripts() {
     local binary="$REPO_ROOT/target/debug/atomos"
+    transcripts_shown=0
     if [ ! -x "$binary" ]; then
         if ! cargo_step "building the cli for the transcripts" cargo \
              cargo build --quiet -p atomos-cli; then
@@ -1110,12 +1111,25 @@ check_documented_transcripts() {
         done <"$doc"
     done < <(tracked_files '*.md')
     note "$checked documented transcript(s) still say what the tool says"
+    if [ "$transcripts_shown" -gt 0 ]; then
+        note "$transcripts_shown more show a command that builds, which this does not run"
+    fi
 }
 
 # Run one transcript's command and check every line it claims.
 verify_transcript() {
     local doc="$1" command="$2" block="$3"
     local arguments=(); read -r -a arguments <<<"${command#atomos }"
+
+    # Only commands that produce nothing are run. `atomos build` pulls a base
+    # image and writes a filesystem, and a documentation check that did that
+    # would reach the network and leave an image in the working tree every
+    # time somebody checked the prose. The numbers such a transcript shows are
+    # kept to ones a person can check by running it.
+    case "${arguments[0]}" in
+        validate) ;;
+        *) transcripts_shown=$((transcripts_shown + 1)); return 1 ;;
+    esac
 
     # Every argument that looks like a path has to be there, or this is a
     # transcript about a shape rather than about a result.
@@ -1299,23 +1313,41 @@ stage_mechanism() {
 # the commit for somebody else's quota; reporting it as a skip says what
 # happened and what to do about it. Every other failure is still a failure.
 registry_tests() {
+    # Two suites: the conversation with a registry, and one whole build from a
+    # configuration to an image, which is the only place all four pieces of a
+    # build are asked whether they fit together.
+    local suite
+    for suite in "atomos-oci registry" "atomos-engine build"; do
+        network_test_suite ${suite}
+    done
+}
+
+# One network test target, with a rate-limited registry treated as what it is
+# rather than as ours.
+#
+# A registry rate-limits anonymous callers, and a verification run that checks
+# nine commits in a row will meet that limit. Reporting it as a failure blames
+# the commit for somebody else's quota; reporting it as a skip says what
+# happened and what to do about it. Every other failure is still a failure.
+network_test_suite() {
+    local crate="$1" target="$2"
     local log; log="$(mktemp)"
-    if cargo test -p atomos-oci --features network --test registry >"$log" 2>&1; then
+    if cargo test -p "$crate" --features network --test "$target" >"$log" 2>&1; then
         local total
         total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
-        note "registry tests passed ($total tests)"
+        note "$crate/$target over the network passed ($total tests)"
         rm -f "$log"
         return
     fi
 
     if grep -qiE 'answered 429|toomanyrequests|rate.?limit' "$log"; then
-        skip "registry tests: the registry is rate-limiting anonymous callers right now"
+        skip "$crate/$target: the registry is rate-limiting anonymous callers right now"
         rm -f "$log"
         return
     fi
     cat "$log" >&2
     rm -f "$log"
-    fail "registry tests failed"
+    fail "$crate/$target over the network failed"
 }
 
 stage_coverage() {

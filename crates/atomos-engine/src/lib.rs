@@ -9,9 +9,11 @@
 #![warn(missing_docs)]
 
 pub mod bootstrap;
+pub mod build;
 pub mod keys;
 pub mod plan;
 pub mod run;
 
+pub use build::Built;
 pub use plan::{Plan, Planned};
 pub use run::Report;

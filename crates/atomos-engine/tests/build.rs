@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A configuration, all the way to an image.
+//!
+//! The four pieces are tested where they live. What only this can answer is
+//! whether they fit: a real base image, folded into a tree, written into, and
+//! packed by the real packer, with the result being a filesystem rather than a
+//! plausible pile of bytes.
+//!
+//! The module here is the test's own, not the standard library's — the engine
+//! does not know a concrete module and this test does not teach it one (§5).
+//! What is being tested is the order the four pieces go in.
+//!
+//! Behind the `network` feature, because the base image comes from a registry.
+//! An ordinary test run needs no network.
+
+#![cfg(feature = "network")]
+
+use std::io::Cursor;
+
+use atomos_config::Config;
+use atomos_engine::build;
+use atomos_engine::plan::Auxiliary;
+use atomos_modulekit::{Error as ModuleError, Module, Registry, Rootfs, Step};
+
+/// The magic at the front of every squashfs image: `hsqs`, little-endian.
+const MAGIC: [u8; 4] = [0x68, 0x73, 0x71, 0x73];
+
+/// A module that writes one file the base image does not have.
+#[derive(Debug)]
+struct Sentinel;
+
+impl Module for Sentinel {
+    fn id(&self) -> &'static str {
+        "sentinel"
+    }
+
+    fn cache_epoch(&self) -> u32 {
+        1
+    }
+
+    fn steps(&self, config: &Config) -> Result<Vec<Step>, ModuleError> {
+        Ok(vec![
+            Step::new("sentinel", format!("mark the image {}", config.name.value))
+                .with("name", &config.name.value),
+        ])
+    }
+
+    fn run(&self, step: &Step, rootfs: &mut Rootfs) -> Result<(), ModuleError> {
+        let name = step.inputs.get("name").map_or("", String::as_str);
+        rootfs
+            .write("/etc/atomos-built-by", name.as_bytes(), 0o644)
+            .map_err(|source| ModuleError::tree("sentinel", "writing the mark", source))
+    }
+}
+
+#[test]
+fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
+    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let mut registry = Registry::new();
+    registry.add(Box::new(Sentinel)).expect("one module");
+
+    let mut image = Cursor::new(Vec::new());
+    let built = build::build(&config, &registry, &Auxiliary::new(), &mut image)
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    assert!(
+        built.base.starts_with("sha256:") && built.base.len() == 71,
+        "the digest a lockfile would pin to: {}",
+        built.base
+    );
+    assert!(
+        built.from_base > 1000,
+        "a Debian root filesystem is thousands of paths, not {}",
+        built.from_base
+    );
+    assert_eq!(built.ran, ["mark the image gw"]);
+    assert_eq!(
+        built.entries,
+        built.from_base + 1,
+        "the base image, plus the one file the step wrote"
+    );
+
+    let bytes = image.into_inner();
+    assert_eq!(bytes[..4], MAGIC, "what came out is a squashfs image");
+    assert_eq!(
+        built.bytes,
+        bytes.len() as u64,
+        "the size a person is told is the file they get"
+    );
+}

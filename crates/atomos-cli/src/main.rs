@@ -39,6 +39,16 @@ enum Command {
         #[arg(long)]
         plan: bool,
     },
+
+    /// Build the root filesystem a configuration describes.
+    Build {
+        /// The configuration file to read.
+        config: PathBuf,
+
+        /// Where to write the image. Defaults to `<name>.squashfs` here.
+        #[arg(long, short)]
+        output: Option<PathBuf>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -62,19 +72,29 @@ fn run(cli: &Cli) -> Result<()> {
             expectations: show,
             plan,
         } => validate(config, *show, *plan),
+        Command::Build { config, output } => build(config, output.as_ref()),
     }
 }
 
-fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<()> {
+/// Read a configuration and check it, the way `validate` does.
+///
+/// Both commands do this and neither may do it differently: a build that
+/// checked less than `validate` would be a build that succeeds on a
+/// configuration the check refuses (master prompt section 24).
+fn checked(path: &PathBuf) -> Result<(String, atomos_config::Config)> {
     let display = path.display().to_string();
     let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
+    let config = atomos_config::parse(&display, &source)?;
+    inputs::check(&config, path)?;
+    Ok((display, config))
+}
 
+fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<()> {
     // Three parts, in order: syntax, coherence, then inputs. The third is the
     // only one that looks at the machine, and it is why `validate` answers
     // "would this build run through here and now" rather than "is this text
     // well formed".
-    let config = atomos_config::parse(&display, &source)?;
-    inputs::check(&config, path)?;
+    let (display, config) = checked(path)?;
     let claims = expectations::derive(&config);
 
     println!("{display}: valid");
@@ -125,5 +145,33 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
         }
     }
 
+    Ok(())
+}
+
+fn build(path: &PathBuf, output: Option<&PathBuf>) -> Result<()> {
+    let (display, config) = checked(path)?;
+
+    let default = PathBuf::from(format!("{}.squashfs", config.name.value));
+    let target = output.unwrap_or(&default);
+    let registry = atomos_modules::registry().context("building the module registry")?;
+
+    // Written to a file rather than through memory: the image is the output,
+    // and a build that held it twice would hold it for no reason.
+    let mut file = std::fs::File::create(target)
+        .with_context(|| format!("cannot write {}", target.display()))?;
+    let built = atomos_engine::build::build(&config, &registry, &Auxiliary::new(), &mut file)
+        .context("building the image")?;
+
+    println!("{display}: built {}", target.display());
+    println!("  base:         {}", built.base);
+    println!("  from base:    {} paths", built.from_base);
+    println!("  steps:        {}", built.ran.len());
+    for summary in &built.ran {
+        println!("    - {summary}");
+    }
+    println!(
+        "  image:        {} paths, {} bytes",
+        built.entries, built.bytes
+    );
     Ok(())
 }
