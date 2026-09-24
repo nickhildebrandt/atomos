@@ -223,6 +223,11 @@ something at boot that asks the vault for it and hands it to NetworkManager —
 which is the first time a module needs the vault at runtime, and worth doing
 deliberately rather than as a side effect of this.
 
+**Now observed rather than predicted.** The acceptance test boots an image
+this tool built, and `dnsmasq` is the one service that fails on it:
+`dnsmasq: unknown interface private`. The test asserts that shape, so the day
+this is built the assertion fails and somebody deletes it.
+
 **What is blocked by what:** hole 1 blocks the flagship example (`vlan: 10`),
 hole 2 blocks it as well (`address: pppoe`). So the simple ethernet case could
 be built today and would not be exercised by the example that matters. Given
@@ -291,3 +296,98 @@ or the first boot writes them there and the image links to it. Both need the
 storage block, which is not built. **It is recorded here so that the first
 storage work knows it has a customer**, and so that nobody reads "host keys are
 generated on first boot" as "host keys are stable".
+
+---
+
+## Q-040 — A base module changes and nothing notices
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | `atomos-engine::keys`; §13; the `contract` stage's `check_cache_epoch` |
+| **Status** | open — worked around by hand today, which is exactly the shape of a rule that needs a mechanism |
+
+A step's cache key is `SHA256(parent‖epoch‖module‖inputs‖aux)`, and `epoch` is
+the **calling** module's. That is right for a module that changed its own
+behaviour and wrong for everything underneath it: when `apt` gained
+`INITRD=No`, every module that installs a package produced a different image —
+and every one of their cache keys was unchanged, so a build with a warm cache
+quietly served the old result. It was found by booting an image that still had
+the defect the change had just fixed, and worked around by raising eight
+epochs by hand.
+
+Three ways out, and they are not equally good:
+
+- **By hand, as now.** A change to a base module means raising the epoch of
+  every module that calls it. It is one line each and it is exactly the kind of
+  thing somebody forgets at eleven at night — and the failure is silent and
+  looks like the code not working.
+- **A build epoch.** One number folded into every key, raised when the tool is
+  released. Simple, and it throws away the whole cache on every release, which
+  is the honest price of "a different tool may produce a different image".
+- **From the source.** A module's epoch is the hash of the module sources it
+  can reach. Nothing to forget, and it invalidates exactly what changed — at
+  the cost of coupling the cache to the build layout, and of a rebuild every
+  time a comment moves.
+
+**Recommendation: the build epoch**, plus the by-hand epoch for a change within
+one release. It is the smallest thing that cannot be forgotten.
+
+### And the check that should have caught it does not run
+
+`check_cache_epoch` in `ci/run-all.sh` looks for changed files under
+`crates/atomos-modules/src/modules`, which has never existed — the modules are
+directly under `src/` — and it compares `origin/main...HEAD`, falling back to
+`main...HEAD`. This repository has one branch and no remote, so that range is
+always empty and the check reports "no module sources changed" whatever
+happened. It has therefore never once fired.
+
+Fixing the path is a line. What the fix needs a decision about is **what to
+compare against** in a repository that has one branch and commits directly to
+it: the working tree against `HEAD` (which fires while somebody is still
+editing, before there is a commit message to justify anything in), or
+`HEAD~1..HEAD` after the fact (which cannot stop the commit it is about). The
+escape hatch the check already implements — `CACHE_EPOCH-UNCHANGED: <module>`
+in the commit message — only exists in the second world.
+
+---
+
+## Q-041 — Two thirds of the image is kernel modules nobody will load
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-24 |
+| **Area** | `atomos-modules::kernel`; the size of everything |
+| **Status** | open — a measurement away from being a decision, and not urgent until the first machine with little memory |
+
+Installing a kernel took the office-gateway image from 55 MB to 166 MB. About
+100 MB of that is `/usr/lib/modules/<version>`, which is every driver Debian
+builds for every piece of hardware there is.
+
+That is not only disk. **The whole root filesystem is in the initramfs, and the
+initramfs is unpacked into memory at boot**, so every megabyte of the image is
+a megabyte of RAM for the life of the machine. A hundred megabytes of drivers
+for hardware this machine does not have is a hundred megabytes an application
+does not get.
+
+The obvious answer — ship only the modules the machine needs — is the one that
+has to be argued carefully, because the failure mode is a machine that does not
+see its own disk:
+
+- **What a running machine loads** is knowable (`lsmod`), and is not what a
+  *different* machine of the same fleet would load.
+- **What an installer could tell us** is the honest version: the hardware is
+  assigned there anyway (Q-034), so the list of drivers for *this* machine is
+  something the installer is in a position to know.
+- **What a configuration could say** is the wrong place: nobody writes their
+  network card into a file about networks.
+
+There is also a cheaper half-measure: `/boot/vmlinuz` is in the image *and* in
+the UKI's `.linux` section — twelve megabytes of the same bytes twice, and the
+copy inside the root filesystem is read by nothing on a machine that boots from
+a UKI.
+
+**Recommendation:** measure first — how much of the 100 MB a booted gateway
+actually loads — and then decide between "the installer says" and "leave it".
+Nothing here is urgent while the machines are the size they are, and getting it
+wrong produces a machine that boots without its disk.
