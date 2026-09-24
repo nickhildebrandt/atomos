@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Serving a network we run, and not serving one we joined.
+//!
+//! The second is the half that matters and the half nobody would notice: a
+//! DHCP server answering on somebody else's uplink breaks *their* network, and
+//! nothing on ours would say so.
+
+mod base;
+
+use atomos_config::parse;
+use atomos_engine::plan::{self, Auxiliary};
+use atomos_engine::run;
+use atomos_engine::store::Cache;
+use atomos_modulekit::sandbox::Refusing;
+use atomos_modulekit::{Rootfs, Sources};
+
+fn build(source: &str) -> Rootfs {
+    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &Refusing,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    image
+}
+
+fn text(image: &Rootfs, path: &str) -> String {
+    String::from_utf8(
+        image
+            .read(path)
+            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
+            .to_vec(),
+    )
+    .expect("a text file")
+}
+
+const GATEWAY: &str = "\
+schema: 2
+name: gw
+domain: office.example.com
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    subdomain: lan
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+  - name: external
+    role: consumer
+    address: dhcp
+    public: true
+";
+
+// --- a network we run --------------------------------------------------
+
+#[test]
+fn a_network_we_run_is_served_on_that_network_and_no_other() {
+    // `bind-interfaces` with one interface: what a server is not on, it cannot
+    // answer on.
+    let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
+    assert!(served.contains("interface=private"), "{served}");
+    assert!(served.contains("bind-interfaces"), "{served}");
+    assert!(!served.contains("external"), "{served}");
+}
+
+#[test]
+fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
+    let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
+    assert!(
+        served.contains("dhcp-range=192.168.10.100,192.168.10.200,12h"),
+        "{served}"
+    );
+    assert!(served.contains("dhcp-authoritative"), "{served}");
+}
+
+#[test]
+fn a_client_is_told_where_its_router_its_names_and_its_time_come_from() {
+    // The time is the one nobody asked for: a network of machines with
+    // different ideas of the clock is one where every certificate and every
+    // log is arguable.
+    let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
+    for option in [
+        "dhcp-option=option:router,192.168.10.1",
+        "dhcp-option=option:dns-server,192.168.10.1",
+        "dhcp-option=option:ntp-server,192.168.10.1",
+    ] {
+        assert!(served.contains(option), "{option} is missing:\n{served}");
+    }
+    assert!(
+        !served.contains("192.168.10.1/24"),
+        "a client is told where to send packets, not how large the network is:\n{served}"
+    );
+}
+
+#[test]
+fn the_names_on_a_network_we_run_are_answered_here() {
+    // A query that leaves for a name under our own domain is a name somebody
+    // else gets to see.
+    let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
+    assert!(served.contains("domain=lan.office.example.com"), "{served}");
+    assert!(
+        served.contains("local=/lan.office.example.com/"),
+        "{served}"
+    );
+}
+
+// --- a network we joined -----------------------------------------------
+
+#[test]
+fn a_network_we_only_joined_is_not_served() {
+    let image = build(GATEWAY);
+    assert!(
+        !image.exists("/etc/dnsmasq.d/10-external.conf"),
+        "a DHCP server on somebody else's uplink breaks their network"
+    );
+    assert_eq!(
+        image
+            .entries()
+            .keys()
+            .filter(|path| path.starts_with("etc/dnsmasq.d/"))
+            .count(),
+        1,
+        "one file, for the one network this machine runs"
+    );
+}
+
+#[test]
+fn a_machine_that_runs_no_network_serves_nothing() {
+    let image = build(
+        "schema: 2\nname: laptop\nnetworks:\n  - name: office\n    role: consumer\n    address: dhcp\n",
+    );
+    assert!(!image.exists("/etc/dnsmasq.d"));
+}
+
+// --- what a step is ----------------------------------------------------
+
+#[test]
+fn every_served_network_is_a_step_of_its_own() {
+    // Adding a second network does not redo the first.
+    let config = parse(
+        "gw.yaml",
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\n  - name: guest\n    role: provider\n    \
+         address: 192.168.20.1/24\n",
+    )
+    .expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+
+    let summaries: Vec<&str> = plan::steps_of(&plan, "networks")
+        .iter()
+        .map(|planned| planned.step.summary.as_str())
+        .collect();
+    assert_eq!(
+        summaries,
+        ["serve the private network", "serve the guest network"]
+    );
+}
+
+#[test]
+fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let mut image = base::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &Refusing,
+    };
+
+    let Err(error) = atomos_modules::networks::Networks
+        .run(&Step::new("networks", "serve something"), &mut build)
+    else {
+        panic!("a step with no network in it should be refused");
+    };
+    assert!(error.to_string().contains("no network"), "{error}");
+}
+
+#[test]
+fn the_base_module_says_so_if_a_step_ever_reaches_it() {
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let mut image = base::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &Refusing,
+    };
+
+    let Err(error) =
+        atomos_modules::dnsmasq::Dnsmasq.run(&Step::new("dnsmasq", "serve something"), &mut build)
+    else {
+        panic!("a step for a module with no steps should be refused");
+    };
+    assert!(error.to_string().contains("contributes none"), "{error}");
+    assert!(error.to_string().contains("dnsmasq::serve"), "{error}");
+}
