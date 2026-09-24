@@ -104,7 +104,8 @@ configuration the check refuses.
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to the user cache |
 | `--fresh` | Do every step again, and keep what they produce |
-| `--test` | The same image with a serial console and the journal on it, for a harness that has to read what it says |
+| `--test` | The same image with a serial console, the journal on it, and the [daemon](boot/testd.md) that answers this image's own claims |
+| `--testd` | Where that daemon is. Defaults to `atomos-testd` beside this program |
 
 **What it needs:** a network, once, for the base image and for the packages the
 configuration asks for. The base image is `debian:trixie-slim` and is not
@@ -116,15 +117,16 @@ build and a digest cannot.
 range in `/etc/subuid`, which is what the [sandbox](build/sandbox.md) runs in.
 A machine without one is told so by name.
 
-**Where `atomos-init` comes from.** It is this project's own program, so it
-cannot come out of a Debian archive the way the kernel and the EFI stub do. A
-release puts it beside the `atomos` binary and that is where this looks; a
-working copy builds it the way it ships —
+**Where `atomos-init` comes from**, and `atomos-testd` with it. They are this
+project's own programs, so they cannot come out of a Debian archive the way the
+kernel and the EFI stub do. A release puts them beside the `atomos` binary and
+that is where this looks; a working copy builds them the way they ship —
 `cargo build -p atomos-init --release --target x86_64-unknown-linux-musl` — and
-passes `--init`. It is checked before it is used: an initramfs has no loader
-and no library in it, so a dynamically linked init would fail at boot, on
-somebody else's machine, with no shell and a kernel message that says only that
-`/init` could not be run.
+passes `--init` or `--testd`. Each is checked before it is used: there is no
+loader and no library where they run, so a dynamically linked one would fail at
+boot, on somebody else's machine, with no shell and a kernel message that says
+only that `/init` could not be run. (§5 asks for them to be embedded in the
+`atomos` binary instead, which is [Q-042](QUESTIONS.md).)
 
 **What it does not need:** privilege. Nothing between the registry and the
 image touches the disk, and ownership is carried as data rather than applied to
