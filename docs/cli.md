@@ -26,7 +26,7 @@ examples/office-gateway.atomos.yaml: valid
   packages:     2
   users:        1
   expectations: 80
-  steps:        7
+  steps:        8
 ```
 
 The last line is the point. Every declaration in the file is a claim about the
@@ -68,15 +68,16 @@ $ atomos build examples/office-gateway.atomos.yaml --output gw.squashfs
 examples/office-gateway.atomos.yaml: built gw.squashfs
   base:         sha256:
   from base:    3268 paths
-  steps:        7 ran, 0 from the cache
+  steps:        8 ran, 0 from the cache
     - call the machine gw01
     - lay the keyboard out as de
     - speak de_DE.UTF-8
+    - install tcpdump, vim
     - keep time in Europe/Berlin
-    - harden the kernel, and route
     - create the account nick
     - copy ./motd to /etc/motd
-  image:        3281 paths, 27119616 bytes
+    - harden the kernel, and route
+  image:        5828 paths, 41275392 bytes
 ```
 
 It checks the configuration first, exactly as `validate` does — a build that
@@ -106,8 +107,12 @@ the [cache](build/cache.md) and the module is never called. Such a step is
 printed with `=` rather than `-`. A build from a full cache and a build from an
 empty one produce the same image.
 
-**What it does not do yet:** packages, and the UKI. The image is the root
-filesystem; making it bootable is the next piece.
+**What it needs, the first time it installs packages:** a user namespace and a
+range in `/etc/subuid`, which is what the [sandbox](build/sandbox.md) runs in.
+A machine without one is told so by name.
+
+**What it does not do yet:** the UKI. The image is the root filesystem; making
+it bootable is the next piece.
 
 ### When it fails
 

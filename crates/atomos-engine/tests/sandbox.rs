@@ -50,6 +50,7 @@ fn main() -> ExitCode {
         ("what the program did comes back", comes_back),
         ("the machine it ran on does not", not_the_machine),
         ("a program that fails is a step that fails", refused),
+        ("several programs run in order", in_order),
     ] {
         let work = workspace(name);
         let outcome = std::panic::catch_unwind(|| test(&work));
@@ -124,16 +125,16 @@ fn run(work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     );
-    let command = vec![
+    let commands = vec![vec![
         "/usr/bin/busybox".to_owned(),
         "sh".to_owned(),
         "-c".to_owned(),
         script.to_owned(),
-    ];
+    ]];
     let environment: BTreeMap<String, String> =
         [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
 
-    sandbox.run(&image(), &command, &environment)
+    sandbox.run(&image(), &commands, &environment)
 }
 
 // --- the tests ---------------------------------------------------------
@@ -204,6 +205,10 @@ fn not_the_machine(work: &Path) {
         mounted.is_empty(),
         "the host's own filesystems came back in the image: {mounted:?}"
     );
+    assert!(
+        produced.exists("/proc") && produced.exists("/dev"),
+        "but the mount points stay: a root filesystem needs somewhere to mount them"
+    );
 }
 
 /// A program that fails is a step that fails, and says which program.
@@ -214,4 +219,46 @@ fn refused(work: &Path) {
     let rendered = error.to_string();
     assert!(rendered.contains("busybox"), "{rendered}");
     assert!(rendered.contains('3'), "{rendered}");
+}
+
+/// Several programs in order, with the tree carried in and out once.
+fn in_order(work: &Path) {
+    let sandbox = Sandbox::with_helper(
+        work,
+        std::env::current_exe().expect("this binary"),
+        SENTINEL,
+    );
+    let step = |script: &str| {
+        vec![
+            "/usr/bin/busybox".to_owned(),
+            "sh".to_owned(),
+            "-c".to_owned(),
+            script.to_owned(),
+        ]
+    };
+    let environment: BTreeMap<String, String> =
+        [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
+
+    let produced = sandbox
+        .run(
+            &image(),
+            &[step("echo one > /first"), step("cat /first > /second")],
+            &environment,
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        produced.read("/second").expect("what the second one wrote"),
+        b"one\n",
+        "the second program saw what the first one did"
+    );
+
+    // And the first failure is the answer: the rest do not run.
+    let Err(error) = sandbox.run(
+        &image(),
+        &[step("exit 4"), step("echo later > /should-not-be-here")],
+        &environment,
+    ) else {
+        panic!("a program that fails should stop the sequence");
+    };
+    assert!(error.to_string().contains('4'), "{error}");
 }

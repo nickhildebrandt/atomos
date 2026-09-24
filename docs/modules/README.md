@@ -43,6 +43,8 @@ them.
 | `services` | A unit from four or five lines of configuration | `services` |
 | `users` | An account from a name, its groups and its keys | `users` |
 | `files` | What the operator shipped beside the configuration, copied byte for byte | `files` |
+| `apt` | The one place a Debian package is installed, and the only module that runs somebody else's program | Every module that needs software in the image |
+| `packages` | What a system needs, written down as a list of names | `packages` |
 | `hardening` | The kernel settings every image gets, and the one the role decides | Nothing — §12 is not a block |
 
 A base module has two faces and they are deliberately different sizes

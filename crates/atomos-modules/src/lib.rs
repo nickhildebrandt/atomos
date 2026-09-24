@@ -16,11 +16,13 @@
 #![warn(missing_docs)]
 
 pub mod account;
+pub mod apt;
 pub mod files;
 pub mod hardening;
 pub mod hostname;
 pub mod keyboard;
 pub mod locale;
+pub mod packages;
 pub mod services;
 pub mod systemd;
 pub mod systemfile;
@@ -39,6 +41,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     let mut registry = Registry::new();
     registry.add(Box::new(systemfile::SystemFileModule))?;
     registry.add(Box::new(account::AccountModule))?;
+    registry.add(Box::new(apt::Apt))?;
     registry.add(Box::new(systemd::SystemdUnit))?;
     registry.add(Box::new(hostname::Hostname))?;
     registry.add(Box::new(timezone::Timezone))?;
@@ -47,6 +50,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(hardening::Hardening))?;
     registry.add(Box::new(services::Services))?;
     registry.add(Box::new(users::Users))?;
+    registry.add(Box::new(packages::Packages))?;
     registry.add(Box::new(files::Files))?;
     Ok(registry)
 }

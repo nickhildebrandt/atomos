@@ -17,6 +17,7 @@
 use atomos_config::Config;
 use atomos_modulekit::{Build, Error, Module, Step};
 
+use crate::packages;
 use crate::systemd::{self, Directories, Network, Restart, Service};
 
 /// The name the configuration and the build log use.
@@ -40,7 +41,7 @@ impl Module for Services {
         // through it" is only a comment. Packages come first because a service
         // usually runs something a package put there, and a unit pointing at a
         // path nothing has installed fails at boot rather than at build.
-        &[systemd::ID]
+        &[systemd::ID, packages::ID]
     }
 
     fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {

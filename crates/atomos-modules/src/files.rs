@@ -34,7 +34,7 @@ use atomos_modulekit::rootfs::{Entry, Owner};
 use atomos_modulekit::sources::{Kind, Source};
 use atomos_modulekit::{Build, Error, Module, Need, Rootfs, Step};
 
-use crate::{account, users};
+use crate::{account, packages, users};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "files";
@@ -55,8 +55,9 @@ impl Module for Files {
     fn after(&self) -> &'static [&'static str] {
         // Accounts first, because a copy may be owned by one the configuration
         // declared, and an owner that does not exist yet is a copy owned by
-        // nobody.
-        &[account::ID, users::ID]
+        // nobody. Packages first too, because a file placed here may be inside
+        // a path a package owns, and a package installed afterwards would win.
+        &[account::ID, users::ID, packages::ID]
     }
 
     fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {

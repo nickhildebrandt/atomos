@@ -189,7 +189,9 @@ pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
 ///
 /// Called inside the sandbox, where the ownership on disk is the ownership the
 /// image means. `skip` names the paths that are mounts rather than contents —
-/// `/proc` and its kind — and they are left out with everything under them.
+/// `/proc` and its kind. **The directory stays and its contents do not**: a
+/// root filesystem needs somewhere to mount them, and what was in it belonged
+/// to the machine the build ran on.
 ///
 /// # Errors
 ///
@@ -211,16 +213,14 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
             } else {
                 format!("{prefix}/{name}")
             };
-            if skip.contains(&relative.as_str()) {
-                continue;
-            }
             children.push((relative, child.path()));
         }
         children.sort_by(|(a, _), (b, _)| a.cmp(b));
 
         for (relative, path) in children {
             let entry = read_entry(&path, &relative, &mut inodes)?;
-            if matches!(entry.content, Content::Directory) {
+            // A mount point is kept and not descended into.
+            if matches!(entry.content, Content::Directory) && !skip.contains(&relative.as_str()) {
                 pending.push((relative.clone(), path));
             }
             entries.insert(relative, entry);

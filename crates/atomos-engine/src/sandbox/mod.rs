@@ -64,6 +64,7 @@ const ROOT: &str = "root";
 const MANIFEST: &str = "manifest";
 const RESULT: &str = "result";
 const STATUS: &str = "status";
+const READY: &str = "ready";
 
 /// What is mounted into the tree, and therefore what is not part of it.
 ///
@@ -123,6 +124,12 @@ pub struct Sandbox {
 /// The argument the shipped binary answers to.
 pub const SENTINEL: &str = "__sandbox";
 
+/// What separates one command from the next on the way in.
+///
+/// A program name cannot be this, because a program name is a path and a path
+/// cannot be empty or hold a newline in the middle of two semicolons.
+pub const SEPARATOR: &str = ";;";
+
 impl Sandbox {
     /// A sandbox in a directory, run by this binary.
     ///
@@ -166,7 +173,7 @@ impl Sandbox {
     pub fn run(
         &self,
         image: &Rootfs,
-        command: &[String],
+        commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, Error> {
         let at = |source| Error::Io {
@@ -178,23 +185,30 @@ impl Sandbox {
         let _ = std::fs::remove_dir_all(&root);
         let manifest = materialise(image, &root).map_err(at)?;
         std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
-        let _ = std::fs::remove_file(self.work.join(RESULT));
-        let _ = std::fs::remove_file(self.work.join(STATUS));
+        for leftover in [RESULT, STATUS, READY] {
+            let _ = std::fs::remove_file(self.work.join(leftover));
+        }
 
         let mut child = Command::new(&self.helper)
             .arg(&self.sentinel)
             .arg(&self.work)
-            .args(command)
+            // The commands, one argument each, separated by a marker: a
+            // sequence has to survive being written on a command line, and the
+            // separator is one a program name cannot be.
+            .args(commands.join(&SEPARATOR.to_owned()))
             .env_clear()
             .envs(environment)
             .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
+            // Its output is the build's: what apt says is what a person
+            // building wants to see, and a pipe nobody drains is a program
+            // that stops when it has written sixty-four kilobytes -- which is
+            // exactly what happened the first time this ran.
             .spawn()
             .map_err(|error| Error::Unavailable {
                 why: format!("{} could not be started: {error}", self.helper.display()),
             })?;
 
-        let mapped = map_the_ids(&mut child);
+        let mapped = map_the_ids(&self.work, &mut child);
         // Whatever happened, the inside is waiting for a byte: a sandbox that
         // is never told to go on is a process that never ends.
         let told = child
@@ -210,10 +224,14 @@ impl Sandbox {
             });
         }
         if !status.success() {
-            let program = command.first().cloned().unwrap_or_default();
             // The inside writes the program's own status down, because an exit
             // code cannot carry both "the program failed" and "the sandbox
             // never got that far" without one of them being guessed at.
+            let program = commands
+                .first()
+                .and_then(|command| command.first())
+                .cloned()
+                .unwrap_or_default();
             let inner = std::fs::read_to_string(self.work.join(STATUS)).unwrap_or_default();
             return Err(match inner.trim() {
                 // Empty means the inside never got as far as running anything:
@@ -246,23 +264,29 @@ impl Sandbox {
 ///
 /// The half of the setup only a process outside the namespace can do, which is
 /// the whole reason there are two of them.
-fn map_the_ids(child: &mut std::process::Child) -> Result<(), Error> {
-    let mut ready = [0u8; 1];
-    let read = child
-        .stdout
-        .as_mut()
-        .map(|pipe| pipe.read_exact(&mut ready))
-        .transpose()
-        .map_err(|error| Error::Unavailable {
-            why: format!(
-                "the sandbox stopped before it had a namespace of its own: {error}. A \
-                 kernel with unprivileged user namespaces turned off is the usual reason"
-            ),
-        })?;
-    if read.is_none() || ready[0] != b'u' {
-        return Err(Error::Unavailable {
-            why: "the sandbox did not say it had a namespace of its own".to_owned(),
-        });
+fn map_the_ids(work: &Path, child: &mut std::process::Child) -> Result<(), Error> {
+    // A file rather than a pipe, because the pipes are the sandbox's own: its
+    // output is the build's output, and a channel that shares a pipe with a
+    // program that prints is a channel that deadlocks when the program prints
+    // enough.
+    let ready = work.join(READY);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !ready.exists() {
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(Error::Unavailable {
+                why: format!(
+                    "the sandbox stopped before it had a namespace of its own ({status}); what \
+                     it was doing is on its standard error. A kernel with unprivileged user \
+                     namespaces turned off is the usual reason"
+                ),
+            });
+        }
+        if std::time::Instant::now() > deadline {
+            return Err(Error::Unavailable {
+                why: "the sandbox never said it had a namespace of its own".to_owned(),
+            });
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 
     let ranges = Ranges::of_this_user()?;
@@ -389,7 +413,13 @@ fn range(path: &str, own: u32, name: Option<&str>) -> Result<Range, Error> {
 /// # Errors
 ///
 /// [`Error`], which the helper turns into an exit status and a message.
-pub fn inside(work: &Path, command: &[String]) -> Result<(), Error> {
+pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
+    let commands: Vec<Vec<String>> = arguments
+        .split(|argument| argument == SEPARATOR)
+        .filter(|command| !command.is_empty())
+        .map(<[String]>::to_vec)
+        .collect();
+
     let at = |source| Error::Io {
         path: work.display().to_string(),
         source,
@@ -413,9 +443,10 @@ pub fn inside(work: &Path, command: &[String]) -> Result<(), Error> {
         ),
     })?;
 
-    // Now the build can give this process its ids, and says so with one byte.
-    std::io::stdout().write_all(b"u").map_err(at)?;
-    std::io::stdout().flush().map_err(at)?;
+    // Now the build can give this process its ids, and the file says so. It
+    // is a file rather than a byte on the pipe because the pipe belongs to
+    // whatever runs in here, and that prints.
+    std::fs::write(work.join(READY), b"u").map_err(at)?;
     let mut go = [0u8; 1];
     std::io::stdin().read_exact(&mut go).map_err(at)?;
     if go[0] != b'g' {
@@ -440,22 +471,34 @@ pub fn inside(work: &Path, command: &[String]) -> Result<(), Error> {
     })?;
     std::env::set_current_dir("/").map_err(at)?;
 
-    let status = Command::new(&command[0])
-        .args(&command[1..])
-        .status()
-        .map_err(|error| Error::Refused {
-            program: command[0].clone(),
-            status: format!("could not be started: {error}"),
-        })?;
-    if !status.success() {
-        // Through a handle opened before the chroot: the build's own directory
-        // is not reachable from in here, and this is the one thing the build
-        // cannot work out for itself.
-        let _ = status_file.write_all(status.to_string().as_bytes());
-        return Err(Error::Refused {
-            program: command[0].clone(),
-            status: status.to_string(),
-        });
+    // In order, and the first one that fails is the answer: an index that
+    // could not be updated is not a reason to try to install from it.
+    for command in &commands {
+        let status = Command::new(&command[0])
+            .args(&command[1..])
+            // Nothing in here has anything to read: a maintainer script that
+            // asks a question gets an answer immediately rather than waiting
+            // for one that is never coming.
+            .stdin(Stdio::null())
+            .status()
+            .map_err(|error| Error::Refused {
+                program: command[0].clone(),
+                status: format!("could not be started: {error}"),
+            })?;
+        if !status.success() {
+            // Through a handle opened before the chroot: the build's own
+            // directory is not reachable from in here, and this is the one
+            // thing the build cannot work out for itself.
+            let _ = status_file.write_all(
+                format!("{} {}", command.join(" "), status)
+                    .trim()
+                    .as_bytes(),
+            );
+            return Err(Error::Refused {
+                program: command[0].clone(),
+                status: status.to_string(),
+            });
+        }
     }
 
     // Taken away before the tree is read, so that what comes back is the image
@@ -500,10 +543,10 @@ impl atomos_modulekit::Sandbox for Sandbox {
     fn run(
         &self,
         image: &Rootfs,
-        command: &[String],
+        commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
-        Self::run(self, image, command, environment)
+        Self::run(self, image, commands, environment)
             .map_err(|error| atomos_modulekit::sandbox::Refusal(error.to_string()))
     }
 }

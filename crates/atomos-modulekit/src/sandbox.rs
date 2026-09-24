@@ -29,20 +29,25 @@ pub struct Refusal(pub String);
 
 /// A place to run a program against the image.
 pub trait Sandbox: Sync {
-    /// Run a program, and answer with the image it left behind.
+    /// Run some programs in order, and answer with the image they left behind.
     ///
-    /// The whole image, not what changed: what the program did to the tree is
-    /// the tree afterwards, and anything else would be the sandbox having an
-    /// opinion about somebody else's work.
+    /// A list rather than one, because the work is usually a sequence — update
+    /// the index, then install — and carrying the tree in and out once for
+    /// each of them would cost more than the work does. The first one that
+    /// fails is the answer; the rest do not run.
+    ///
+    /// The whole image comes back, not what changed: what the programs did to
+    /// the tree is the tree afterwards, and anything else would be the sandbox
+    /// having an opinion about somebody else's work.
     ///
     /// # Errors
     ///
-    /// [`Refusal`], which says whether the sandbox could not be made, the
+    /// [`Refusal`], which says whether the sandbox could not be made, a
     /// program refused, or the tree could not be carried across.
     fn run(
         &self,
         image: &Rootfs,
-        command: &[String],
+        commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, Refusal>;
 }
@@ -59,13 +64,16 @@ impl Sandbox for Refusing {
     fn run(
         &self,
         _: &Rootfs,
-        command: &[String],
+        commands: &[Vec<String>],
         _: &BTreeMap<String, String>,
     ) -> Result<Rootfs, Refusal> {
         Err(Refusal(format!(
             "this build has no sandbox, so {} cannot be run. A build that installs packages \
              needs one; one that does not, does not",
-            command.first().map_or("a program", String::as_str)
+            commands
+                .first()
+                .and_then(|command| command.first())
+                .map_or("a program", String::as_str)
         )))
     }
 }

@@ -214,8 +214,14 @@ fn what_was_mounted_into_the_tree_is_not_part_of_it() {
     fs::write(workspace.root().join("proc/self/status"), b"x").expect("something in it");
 
     let read = collect(&workspace.root(), &["proc"]).expect("read back");
-    assert!(!read.exists("/proc"));
-    assert!(!read.exists("/proc/self/status"));
+    assert!(
+        read.exists("/proc"),
+        "the mount point stays: a root filesystem needs somewhere to mount it"
+    );
+    assert!(
+        !read.exists("/proc/self/status"),
+        "and what was in it belonged to the machine the build ran on"
+    );
     assert!(read.exists("/etc/hostname"), "and the rest is still there");
 }
 

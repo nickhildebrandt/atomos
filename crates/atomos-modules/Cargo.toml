@@ -14,5 +14,16 @@ atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
 [dev-dependencies]
 atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
 
+[[test]]
+name = "apt"
+# Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
+# which the usual test harness has no way to express.
+harness = false
+
+[features]
+# Installing a package for real, which needs a Debian mirror. Off by default so
+# that an ordinary test run needs no network.
+network = []
+
 [lints]
 workspace = true

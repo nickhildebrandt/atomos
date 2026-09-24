@@ -1325,7 +1325,7 @@ registry_tests() {
     # configuration to an image, which is the only place all four pieces of a
     # build are asked whether they fit together.
     local suite
-    for suite in "atomos-oci registry" "atomos-engine build"; do
+    for suite in "atomos-oci registry" "atomos-engine build" "atomos-modules apt"; do
         network_test_suite ${suite}
     done
 }
@@ -1376,6 +1376,8 @@ stage_coverage() {
         "crates/atomos-engine/src/sandbox/tree.rs"
         "crates/atomos-cache/src/lib.rs"
         "crates/atomos-modules/src/systemfile.rs"
+        "crates/atomos-modules/src/apt.rs"
+        "crates/atomos-modules/src/packages.rs"
         "crates/atomos-modules/src/account.rs"
         "crates/atomos-modules/src/users.rs"
         "crates/atomos-modules/src/hostname.rs"

@@ -214,6 +214,42 @@ fn what_was_taken_out_is_gone_with_everything_under_it() {
     );
 }
 
+#[test]
+fn an_image_that_becomes_another_one_knows_what_that_changed() {
+    // For a step whose work happened somewhere else -- in the sandbox, where a
+    // program nobody here controls rewrote the tree. What comes back is the
+    // whole tree, and what changed is worked out rather than guessed, so that
+    // the step's cached layer holds what the step did.
+    let mut image = Rootfs::seeded(
+        [
+            ("etc".to_owned(), Entry::directory(0o755)),
+            ("etc/hostname".to_owned(), Entry::file("gw\n", 0o644)),
+            ("etc/motd".to_owned(), Entry::file("old\n", 0o644)),
+        ]
+        .into(),
+    );
+    image.take_changes();
+
+    image.becomes(Rootfs::seeded(
+        [
+            ("etc".to_owned(), Entry::directory(0o755)),
+            // Changed.
+            ("etc/hostname".to_owned(), Entry::file("gw01\n", 0o644)),
+            // Added. And etc/motd is gone.
+            ("usr/bin/vim".to_owned(), Entry::file("ELF", 0o755)),
+        ]
+        .into(),
+    ));
+
+    assert_eq!(
+        image.take_changes().into_iter().collect::<Vec<_>>(),
+        ["etc/hostname", "etc/motd", "usr/bin/vim"],
+        "what was written, what was added and what is gone -- and not what stayed"
+    );
+    assert_eq!(image.read("/etc/hostname").expect("read"), b"gw01\n");
+    assert!(!image.exists("/etc/motd"));
+}
+
 // --- what is refused ---------------------------------------------------
 
 #[test]

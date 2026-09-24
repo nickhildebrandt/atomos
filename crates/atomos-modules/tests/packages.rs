@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Installing packages, without installing packages.
+//!
+//! What the module decides is what it asks the sandbox for: which binary, with
+//! which arguments, in which environment, and what the image says about where
+//! packages come from. All of that is checkable without a network and without
+//! a namespace, by handing the module a sandbox that writes down what it was
+//! asked and hands back a tree.
+//!
+//! What only a real one can answer — that apt is content with the tree it is
+//! given — is the network test next door.
+
+mod base;
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use atomos_config::parse;
+use atomos_engine::plan::{self, Auxiliary};
+use atomos_engine::run;
+use atomos_engine::store::Cache;
+use atomos_modulekit::rootfs::Entry;
+use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::{Rootfs, Sources};
+
+/// A sandbox that runs nothing and remembers everything.
+#[derive(Default)]
+struct Recording {
+    asked: Mutex<Vec<Vec<String>>>,
+    environment: Mutex<BTreeMap<String, String>>,
+    /// What it hands back, on top of the image it was given.
+    installs: Vec<(String, String)>,
+}
+
+impl Sandbox for Recording {
+    fn run(
+        &self,
+        image: &Rootfs,
+        commands: &[Vec<String>],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, Refusal> {
+        self.asked
+            .lock()
+            .expect("nothing else holds it")
+            .clone_from(&commands.to_vec());
+        self.environment
+            .lock()
+            .expect("nothing else holds it")
+            .clone_from(environment);
+
+        // What a real one hands back: the whole tree as the program left it.
+        let mut produced = Rootfs::seeded(image.entries().clone());
+        for (path, contents) in &self.installs {
+            produced
+                .restore(path, Entry::file(contents.clone(), 0o755))
+                .expect("written");
+        }
+        // And the things apt leaves behind, which the module has to take out.
+        for leftover in [
+            "/var/lib/apt/lists/deb.debian.org_dists_trixie_Release",
+            "/var/cache/apt/archives/vim_2%3a9.1.deb",
+            "/var/log/apt/history.log",
+            "/var/log/dpkg.log",
+        ] {
+            produced
+                .restore(leftover, Entry::file("noise", 0o644))
+                .expect("written");
+        }
+        Ok(produced)
+    }
+}
+
+/// Build a configuration against a sandbox that records.
+fn build(source: &str, sandbox: &Recording) -> Rootfs {
+    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        sandbox,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    image
+}
+
+const TWO: &str = "schema: 2\nname: gw\npackages:\n  - vim\n  - tcpdump\n";
+
+// --- what it asks for --------------------------------------------------
+
+#[test]
+fn the_index_is_updated_and_then_the_packages_are_installed() {
+    let sandbox = Recording::default();
+    build(TWO, &sandbox);
+
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    assert_eq!(asked.len(), 2, "two commands, not a shell line: {asked:?}");
+    assert_eq!(asked[0][0], "/usr/bin/apt-get", "from the image, by path");
+    assert_eq!(asked[0][1], "update");
+    assert_eq!(asked[1][1], "install");
+}
+
+#[test]
+fn what_no_caller_can_ask_for_is_on_every_command_line() {
+    // §5a: the standards live in the module, so there is no argument for them
+    // and no way to leave one out.
+    let sandbox = Recording::default();
+    build(TWO, &sandbox);
+
+    let install = sandbox.asked.lock().expect("nothing else holds it")[1].clone();
+    for standard in [
+        "--no-install-recommends",
+        "--no-install-suggests",
+        "--assume-yes",
+    ] {
+        assert!(install.contains(&standard.to_owned()), "{install:?}");
+    }
+}
+
+#[test]
+fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
+    let sandbox = Recording::default();
+    build(TWO, &sandbox);
+    let install = sandbox.asked.lock().expect("nothing else holds it")[1].clone();
+    let names: Vec<&String> = install.iter().rev().take(2).collect();
+    assert_eq!(names, [&"vim".to_owned(), &"tcpdump".to_owned()]);
+
+    // The same set written the other way round is the same step, and therefore
+    // the same cache key (§13).
+    let config = |source| parse("gw.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let key = |source| {
+        plan::derive(&config(source), &registry, &Auxiliary::new())
+            .expect("a plan")
+            .steps
+            .iter()
+            .find(|planned| planned.module == "packages")
+            .expect("the step")
+            .key
+    };
+    assert_eq!(
+        key("schema: 2\nname: gw\npackages:\n  - vim\n  - tcpdump\n"),
+        key("schema: 2\nname: gw\npackages:\n  - tcpdump\n  - vim\n")
+    );
+}
+
+#[test]
+fn nothing_may_ask_a_question() {
+    // A build that stops on one hangs in somebody's pipeline at three in the
+    // morning.
+    let sandbox = Recording::default();
+    build(TWO, &sandbox);
+
+    let environment = sandbox
+        .environment
+        .lock()
+        .expect("nothing else holds it")
+        .clone();
+    assert_eq!(environment["DEBIAN_FRONTEND"], "noninteractive");
+    assert_eq!(environment["APT_LISTCHANGES_FRONTEND"], "none");
+    assert_eq!(
+        environment["LC_ALL"], "C.UTF-8",
+        "one locale, not the machine's"
+    );
+    assert!(environment.contains_key("PATH"), "{environment:?}");
+}
+
+// --- what it writes ----------------------------------------------------
+
+#[test]
+fn the_image_says_where_its_packages_came_from() {
+    // "No network beyond the configured mirror" is a fact about the image
+    // rather than a hope about the machine (§15.5).
+    let sandbox = Recording::default();
+    let image = build(TWO, &sandbox);
+
+    let sources = String::from_utf8(
+        image
+            .read("/etc/apt/sources.list.d/debian.sources")
+            .expect("the sources file")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(
+        sources.contains("URIs: http://deb.debian.org/debian"),
+        "{sources}"
+    );
+    assert!(
+        sources.contains("Suites: trixie trixie-updates"),
+        "{sources}"
+    );
+    assert!(sources.contains("trixie-security"), "{sources}");
+    assert!(
+        sources.contains("Signed-By:"),
+        "unsigned sources: {sources}"
+    );
+}
+
+#[test]
+fn what_a_system_with_no_package_manager_will_never_read_does_not_ship() {
+    let sandbox = Recording::default();
+    let image = build(TWO, &sandbox);
+
+    for gone in [
+        "/var/lib/apt/lists",
+        "/var/cache/apt/archives",
+        "/var/log/apt",
+        "/var/log/dpkg.log",
+    ] {
+        assert!(!image.exists(gone), "{gone} is still in the image");
+    }
+}
+
+#[test]
+fn what_the_sandbox_produced_is_what_the_image_became() {
+    let sandbox = Recording {
+        installs: vec![("/usr/bin/vim".to_owned(), "ELF".to_owned())],
+        ..Recording::default()
+    };
+    let image = build(TWO, &sandbox);
+    assert_eq!(image.read("/usr/bin/vim").expect("installed"), b"ELF");
+}
+
+// --- what is refused ---------------------------------------------------
+
+#[test]
+fn a_build_with_no_sandbox_says_so_rather_than_installing_nothing() {
+    use atomos_modulekit::sandbox::Refusing;
+
+    let config = parse("gw.yaml", TWO).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+
+    let mut image = base::image();
+    let Err(error) = run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &Refusing,
+        &Cache::none(),
+    ) else {
+        panic!("a build with no sandbox cannot install packages");
+    };
+    let rendered = error.to_string();
+    assert!(rendered.contains("no sandbox"), "{rendered}");
+    assert!(rendered.contains("tcpdump"), "{rendered}");
+}
+
+#[test]
+fn a_configuration_with_no_packages_asks_for_nothing() {
+    let sandbox = Recording::default();
+    build("schema: 2\nname: gw\n", &sandbox);
+    assert!(
+        sandbox
+            .asked
+            .lock()
+            .expect("nothing else holds it")
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+    use atomos_modulekit::sandbox::Refusing;
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let mut image = base::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &Refusing,
+    };
+
+    let Err(error) = atomos_modules::packages::Packages
+        .run(&Step::new("packages", "install things"), &mut build)
+    else {
+        panic!("a step with no packages should be refused");
+    };
+    assert!(error.to_string().contains("no packages"), "{error}");
+}
+
+#[test]
+fn the_base_module_says_so_if_a_step_ever_reaches_it() {
+    // Nothing produces one: the packages block asks for software, and that
+    // module calls this one (§5a).
+    use atomos_modulekit::sandbox::Refusing;
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let mut image = base::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &Refusing,
+    };
+
+    let Err(error) =
+        atomos_modules::apt::Apt.run(&Step::new("apt", "install something"), &mut build)
+    else {
+        panic!("a step for a module with no steps should be refused");
+    };
+    assert!(error.to_string().contains("contributes none"), "{error}");
+    assert!(error.to_string().contains("apt::install"), "{error}");
+}
+
+#[test]
+fn asking_for_nothing_installs_nothing_and_writes_nothing() {
+    // The interface's own answer to an empty request, which the block cannot
+    // produce but a module calling it can.
+    use atomos_modulekit::Build;
+
+    let sandbox = Recording::default();
+    let mut image = base::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+    };
+
+    atomos_modules::apt::install(&mut build, &atomos_modules::apt::Request::default())
+        .expect("nothing to do is not a failure");
+    assert!(
+        sandbox
+            .asked
+            .lock()
+            .expect("nothing else holds it")
+            .is_empty()
+    );
+    assert!(!image.exists("/etc/apt/sources.list.d/debian.sources"));
+}
+
+#[test]
+fn a_tree_that_refuses_the_sources_file_says_which_file() {
+    use atomos_modulekit::sandbox::Refusing;
+    use atomos_modulekit::{Build, Rootfs as Tree};
+
+    let mut image = Tree::new();
+    image.link("/etc", "usr/etc").expect("a link");
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &Refusing,
+    };
+
+    let Err(error) = atomos_modules::apt::install(
+        &mut build,
+        &atomos_modules::apt::Request {
+            packages: vec!["vim".to_owned()],
+        },
+    ) else {
+        panic!("nothing can be written through a link");
+    };
+    assert!(error.to_string().contains("sources"), "{error}");
+}

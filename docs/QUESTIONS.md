@@ -51,30 +51,38 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
-## Q-028 — What the package step costs, once there is a package step
+## Q-028 — Repacking an image that did not change
 
-> Everything else in this entry is measured.
-> [Measurement 0004](measurements/0004-squashfs-writer-against-mksquashfs.md)
-> settled the writer against `mksquashfs` — fidelity proven, and faster since
-> blocks are compressed on every core — and
-> [measurement 0005](measurements/0005-block-size.md) settled the block size.
-> What is left is the one number that needs a module that does not exist yet.
+> The rest of this entry is measured.
+> [0004](measurements/0004-squashfs-writer-against-mksquashfs.md) settled the
+> writer against `mksquashfs`, [0005](measurements/0005-block-size.md) the
+> block size, and [0006](measurements/0006-the-package-step.md) the package
+> step and the sandbox boundary it runs behind.
 
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-09-24 |
-| **Area** | `atomos-engine::sandbox`; the apt module; §13, §14 |
-| **Status** | open — a task with a prerequisite, and the prerequisite is being built |
+| **Area** | `atomos-image::squashfs`; the cache; decision 0005's second advantage |
+| **Status** | open — a measurement with a prerequisite, and the prerequisite is a writer that can be told what did not change |
 
-**What to measure, when the apt module runs:** how long installing a realistic
-set of packages takes, how much the sandbox costs on top of it — materialising
-a tree, running, reading it back — and what the cached layer for that step
-weighs. Those three decide whether the cache is worth what it stores and
-whether the sandbox boundary is worth its copy
-([decision 0010](decisions/0010-the-tree-is-data.md) said it was, without a
-number).
+Decision 0005 said the writer should be able to exploit what `mksquashfs`
+cannot: **the cache and the layer structure**. One of the two is how a build
+works now — registry to image without touching the disk
+([decision 0010](decisions/0010-the-tree-is-data.md)). The other is not built:
+the image is packed from scratch on every build, even when every step was a
+cache hit and the tree is byte for byte what it was last time.
 
-**The one advantage the writer was told to build and has not:** reusing packed
-output for unchanged layers. The image is repacked from scratch on every build,
-even when the step cache made every step a hit, and that is 0.7 s of the 1.9 s a
-warm build now takes.
+[Measurement 0006](measurements/0006-the-package-step.md) puts a number on what
+that is worth: a warm build takes 2.3 seconds, of which about a second is
+packing an image nothing changed.
+
+**What it would take:** blocks are compressed independently, so a block whose
+bytes did not change compresses to the same bytes — the compressed output could
+be kept beside the step layer it came from and written straight through. What
+makes it more than an afternoon is knowing *which* blocks did not change, which
+means knowing where each file's blocks were, which is a second index over the
+image.
+
+**Why it is not next:** a second of a warm build, against a boot path that does
+not exist yet. It is written down so that the advantage decision 0005 asked for
+is not quietly forgotten.

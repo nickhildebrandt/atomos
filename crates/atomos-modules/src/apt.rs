@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `apt` — the one place a Debian package is installed.
+//!
+//! The base module [§5a] names, and the only one that runs somebody else's
+//! program. §3's ban is about atomos's own build process needing a program on
+//! the operator's machine; installing packages means running `apt`, `dpkg` and
+//! the maintainer scripts the packages carry, and there is no version of that
+//! which does not. [§15.5] grants it under four conditions, and this module is
+//! where all four are kept:
+//!
+//! | | |
+//! | --- | --- |
+//! | **Where** | In the [build sandbox](../../../docs/build/sandbox.md), never in the builder's own process |
+//! | **Which binary** | `/usr/bin/apt-get` from the image being built, by absolute path, never from a `PATH` |
+//! | **Network** | One mirror, written by this module into the sources file |
+//! | **Environment** | Fixed here: non-interactive, no recommends, no prompts, one locale |
+//!
+//! ## What this module decides, and no caller can
+//!
+//! - **No recommends and no suggests.** Every package is attack surface and,
+//!   under the RAM overlay model, memory spent immediately (§12). What a
+//!   system needs is written down; what a package thinks it might like is not.
+//! - **Nothing is interactive.** `DEBIAN_FRONTEND=noninteractive` and a
+//!   frontend that cannot ask, because a build that stops on a question is a
+//!   build that hangs in somebody's pipeline at three in the morning.
+//! - **One mirror.** The sources file is written by this module, so "no
+//!   network beyond the configured mirror" is a fact about the image rather
+//!   than a hope about the machine.
+//! - **The index does not ship.** `/var/lib/apt/lists` is fifty megabytes of
+//!   something a system with no package manager will never read, and it is
+//!   taken out afterwards along with the downloaded archives and the logs.
+//!
+//! ## There is no lockfile
+//!
+//! Builds run against the mirror as it is today, and the same configuration a
+//! week later is a different image. That is [§13]'s one permanent exception,
+//! and it is named rather than discovered: packages come from outside on
+//! somebody else's schedule. Security updates flow in without anyone
+//! maintaining a pin file, and a pinned snapshot is a pinned vulnerability.
+//!
+//! [§5a]: ../../../CONTRIBUTING.md
+//! [§15.5]: ../../../CONTRIBUTING.md
+//! [§13]: ../../../CONTRIBUTING.md
+
+use std::collections::BTreeMap;
+
+use atomos_config::Config;
+use atomos_modulekit::{Build, Error, Module, Step};
+
+use crate::systemfile::{self, SystemFile};
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "apt";
+
+/// The Debian release the base image is, and therefore the one the mirror is
+/// asked for.
+///
+/// Tied to `debian:trixie-slim`, which is not configurable (§11b): which
+/// distribution a system is built from is a decision the project made.
+const SUITE: &str = "trixie";
+
+/// Where the packages come from.
+const MIRROR: &str = "http://deb.debian.org/debian";
+
+/// And where the security updates do, which is a different archive rather than
+/// a suite of the first one.
+const SECURITY: &str = "http://deb.debian.org/debian-security";
+
+/// The one file that says where packages come from.
+const SOURCES: &str = "/etc/apt/sources.list.d/debian.sources";
+
+/// What apt is, in the image.
+const APT_GET: &str = "/usr/bin/apt-get";
+
+/// What is taken out again afterwards.
+///
+/// None of it is part of a system with no package manager: the index is read
+/// by nothing, the archives were already unpacked, and the logs are a record
+/// of the build rather than of the machine.
+const NOT_SHIPPED: &[&str] = &[
+    "/var/lib/apt/lists",
+    "/var/cache/apt/archives",
+    "/var/log/apt",
+    "/var/log/dpkg.log",
+    "/var/log/alternatives.log",
+];
+
+/// What a caller asks for.
+///
+/// The rich face (§5b): the packages, and room for what a package module will
+/// need next — holding a version back, taking something out — without a caller
+/// ever being able to ask for the standards above to be dropped.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Request {
+    /// What to install, by name. Sorted and deduplicated before anything runs,
+    /// so that two configurations asking for the same set do the same work.
+    pub packages: Vec<String>,
+}
+
+/// Install packages into the image.
+///
+/// The interface other modules call (§5a). It writes the sources file, runs
+/// `apt-get` in the sandbox, and takes the index back out.
+///
+/// # Errors
+///
+/// [`Error::Sandboxed`] if `apt-get` refused or there was nowhere to run it,
+/// [`Error::Tree`] if the image would not take the sources file.
+pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
+    let mut packages = request.packages.clone();
+    packages.sort_unstable();
+    packages.dedup();
+    if packages.is_empty() {
+        return Ok(());
+    }
+
+    // Written before anything runs, because it is what "no network beyond the
+    // configured mirror" means: the image says where its packages come from.
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: SOURCES.to_owned(),
+            contents: sources(),
+            because: "the one mirror packages come from (§15.5)".to_owned(),
+        },
+    )?;
+
+    let produced = build
+        .sandbox
+        .run(build.image, &commands(&packages), &environment())
+        .map_err(|refusal| {
+            Error::sandboxed(ID, format!("installing {}", packages.join(", ")), refusal)
+        })?;
+
+    // What the sandbox hands back is the tree as apt left it, so the image
+    // becomes that -- and what changed is worked out rather than guessed, so
+    // that the step's cached layer holds what this step did and not a copy of
+    // a root filesystem.
+    build.image.becomes(produced);
+
+    for path in NOT_SHIPPED {
+        build
+            .image
+            .remove(path)
+            .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;
+    }
+    Ok(())
+}
+
+/// The sources file, in the format apt reads today.
+fn sources() -> String {
+    format!(
+        "Types: deb\n\
+         URIs: {MIRROR}\n\
+         Suites: {SUITE} {SUITE}-updates\n\
+         Components: main\n\
+         Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\
+         \n\
+         Types: deb\n\
+         URIs: {SECURITY}\n\
+         Suites: {SUITE}-security\n\
+         Components: main\n\
+         Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n"
+    )
+}
+
+/// What runs, in order.
+///
+/// Two commands rather than a shell line: the sandbox runs a sequence, so
+/// there is nothing here for a shell to do, and a failure names which of the
+/// two it was.
+fn commands(packages: &[String]) -> Vec<Vec<String>> {
+    let fixed = |arguments: &[&str]| {
+        let mut command = vec![APT_GET.to_owned()];
+        command.extend(arguments.iter().map(|argument| (*argument).to_owned()));
+        command
+    };
+
+    let mut install = fixed(&[
+        "install",
+        // The three that are standards rather than arguments (§5a): no
+        // recommends, no suggests, and no question anybody has to answer.
+        "--no-install-recommends",
+        "--no-install-suggests",
+        "--assume-yes",
+        // apt writes progress a person would read and a log nobody can; this
+        // is the log nobody has to scroll.
+        "--quiet",
+    ]);
+    install.extend(packages.iter().cloned());
+
+    vec![fixed(&["update", "--quiet"]), install]
+}
+
+/// The environment the module fixes (§15.5).
+fn environment() -> BTreeMap<String, String> {
+    [
+        // Absolute paths everywhere else, but dpkg runs maintainer scripts and
+        // those look things up.
+        ("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"),
+        // Nothing may ask a question. A build that stops on one hangs in
+        // somebody's pipeline at three in the morning.
+        ("DEBIAN_FRONTEND", "noninteractive"),
+        ("DEBCONF_NONINTERACTIVE_SEEN", "true"),
+        ("APT_LISTCHANGES_FRONTEND", "none"),
+        // One locale, so that what a script prints does not depend on the
+        // machine the build ran on.
+        ("LC_ALL", "C.UTF-8"),
+        ("LANG", "C.UTF-8"),
+    ]
+    .into_iter()
+    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+    .collect()
+}
+
+/// The module itself, for the registry.
+///
+/// It contributes no steps: nothing in the configuration says "run apt" — the
+/// `packages` block says what a system needs, and that module calls this one
+/// (§5a).
+#[derive(Debug)]
+pub struct Apt;
+
+impl Module for Apt {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u32 {
+        1
+    }
+
+    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+        Ok(Vec::new())
+    }
+
+    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
+        Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "a step arrived -- {:?} -- and this module contributes none. Packages are asked \
+                 for through `apt::install`, by the module that knows why there are any",
+                step.summary
+            ),
+        })
+    }
+}

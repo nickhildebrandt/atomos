@@ -306,6 +306,28 @@ impl Rootfs {
         Ok(())
     }
 
+    /// Become another image, recording what that changed.
+    ///
+    /// For a step whose work happened somewhere else — in the
+    /// [sandbox](crate::sandbox), where a program the module does not control
+    /// rewrote the tree. What comes back is the whole tree, because after a
+    /// package installs *the tree is the new truth*; what changed is worked
+    /// out here rather than guessed at, so that the step's cached layer holds
+    /// what the step did and not a copy of a root filesystem.
+    pub fn becomes(&mut self, other: Self) {
+        for (path, entry) in &other.entries {
+            if self.entries.get(path) != Some(entry) {
+                self.changed.insert(path.clone());
+            }
+        }
+        for path in self.entries.keys() {
+            if !other.entries.contains_key(path) {
+                self.changed.insert(path.clone());
+            }
+        }
+        self.entries = other.entries;
+    }
+
     /// Put an entry back exactly as a step left it.
     ///
     /// For restoring a step's result — what the cache stored — rather than for
