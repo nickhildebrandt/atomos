@@ -10,8 +10,10 @@
 
 mod base;
 
+use atomos_modulekit::Build;
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::sandbox::Refusing;
 use atomos_modules::account::{self, Account, Ids};
 
 /// One line of a colon-separated file, by the name in its first field.
@@ -383,8 +385,11 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     let mut rootfs = base::image();
     let Err(error) = account::AccountModule.run(
         &Step::new("account", "create somebody"),
-        &mut rootfs,
-        &base::nothing_to_read(),
+        &mut Build {
+            image: &mut rootfs,
+            sources: &base::nothing_to_read(),
+            sandbox: &Refusing,
+        },
     ) else {
         panic!("a step for a module with no steps should be refused");
     };

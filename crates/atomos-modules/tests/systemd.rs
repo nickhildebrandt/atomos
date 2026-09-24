@@ -7,7 +7,9 @@
 //! services — and the **baseline is not reachable from it**: whatever a caller
 //! asks for, the §12 directives are there and say what they say.
 
+use atomos_modulekit::Build;
 use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{
     self, Capability, Directories, Kind, Limits, Network, Restart, Service, User,
@@ -379,8 +381,11 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     let mut rootfs = Rootfs::new();
     let Err(error) = systemd::SystemdUnit.run(
         &Step::new("systemd-unit", "write a unit"),
-        &mut rootfs,
-        &Sources::new("/nonexistent"),
+        &mut Build {
+            image: &mut rootfs,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Refusing,
+        },
     ) else {
         panic!("a step for a module with no steps should be refused");
     };

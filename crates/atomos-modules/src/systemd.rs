@@ -37,7 +37,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_modulekit::{Error, Module, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Error, Module, Rootfs, Step};
 
 use crate::systemfile::{self, SystemFile};
 
@@ -596,7 +596,7 @@ impl Module for SystemdUnit {
         Ok(Vec::new())
     }
 
-    fn run(&self, step: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), Error> {
+    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
         Err(Error::Unsupported {
             module: ID,
             problem: format!(

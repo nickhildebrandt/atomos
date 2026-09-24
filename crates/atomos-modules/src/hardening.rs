@@ -33,7 +33,7 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::Role;
-use atomos_modulekit::{Error, Module, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Error, Module, Rootfs, Step};
 
 use crate::systemd::{self, Exception, Kind, Restart, Service};
 use crate::systemfile::{self, SystemFile};
@@ -133,7 +133,9 @@ impl Module for Hardening {
         ])
     }
 
-    fn run(&self, step: &Step, image: &mut Rootfs, _: &Sources) -> Result<(), Error> {
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let image = &mut *build.image;
+
         let Some(forwards) = step.inputs.get("forwards") else {
             return Err(Error::Unsupported {
                 module: ID,

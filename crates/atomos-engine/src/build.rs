@@ -16,7 +16,7 @@ use std::io::{Seek, Write};
 
 use atomos_config::Config;
 use atomos_image::squashfs::{self, Zstd};
-use atomos_modulekit::{Registry, Sources};
+use atomos_modulekit::{Registry, Sandbox, Sources};
 
 use crate::store::Cache;
 use crate::{bootstrap, plan, run};
@@ -73,6 +73,7 @@ pub fn build<W: Write + Seek>(
     config: &Config,
     registry: &Registry,
     sources: &Sources,
+    sandbox: &dyn Sandbox,
     cache: &Cache,
     out: &mut W,
 ) -> Result<Built, Error> {
@@ -88,7 +89,8 @@ pub fn build<W: Write + Seek>(
     let mut rootfs = base.into_rootfs();
     let from_base = rootfs.len();
 
-    let report = run::run(&plan, registry, &mut rootfs, sources, cache).map_err(Box::new)?;
+    let report =
+        run::run(&plan, registry, &mut rootfs, sources, sandbox, cache).map_err(Box::new)?;
 
     let tree = bootstrap::tree(&rootfs)?;
     squashfs::write(&tree, out, &Zstd::default())?;

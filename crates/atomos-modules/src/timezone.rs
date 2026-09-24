@@ -21,7 +21,7 @@
 
 use atomos_config::Config;
 use atomos_config::schema::System;
-use atomos_modulekit::{Error, Module, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Error, Module, Step};
 
 use crate::systemfile::{self, SystemLink};
 
@@ -67,7 +67,9 @@ impl Module for Timezone {
         ])
     }
 
-    fn run(&self, step: &Step, rootfs: &mut Rootfs, _: &Sources) -> Result<(), Error> {
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let rootfs = &mut *build.image;
+
         let Some(zone) = step.inputs.get("timezone") else {
             return Err(Error::Unsupported {
                 module: ID,

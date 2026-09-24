@@ -13,7 +13,7 @@ use atomos_config::{Config, parse};
 use atomos_engine::keys::{Key, digest};
 use atomos_engine::plan::{self, Auxiliary, Error};
 use atomos_modulekit::module::Error as ModuleError;
-use atomos_modulekit::{Module, Need, Registry, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Module, Need, Registry, Step};
 
 /// A module that turns each declared user into a step, so a plan has
 /// something to be derived from without any real module existing.
@@ -39,7 +39,7 @@ impl Module for Users {
             })
             .collect())
     }
-    fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
         Ok(())
     }
 }
@@ -65,7 +65,7 @@ impl Module for Always {
             Step::new("always", "do the one thing").with("id", self.id),
         ])
     }
-    fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
         Ok(())
     }
 }
@@ -90,7 +90,7 @@ impl Module for Reads {
                 .reading(Need::file(self.order[1])),
         ])
     }
-    fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
         Ok(())
     }
 }
@@ -332,7 +332,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
                 Step::new("twice", "the one thing again").with("to", "/etc/motd"),
             ])
         }
-        fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
+        fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
             Ok(())
         }
     }
@@ -371,7 +371,7 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
                 problem: "this needs a thing that does not exist".to_owned(),
             })
         }
-        fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
+        fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
             Ok(())
         }
     }

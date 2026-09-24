@@ -12,7 +12,7 @@
 //! measurement shows it pays; a build that is hard to follow is a build nobody
 //! can debug, and that cost comes first.
 
-use atomos_modulekit::{Registry, Rootfs, Sources};
+use atomos_modulekit::{Build, Registry, Rootfs, Sandbox, Sources};
 
 use crate::plan::{Plan, Planned};
 use crate::store::{Cache, Unstored};
@@ -81,6 +81,7 @@ pub fn run(
     registry: &Registry,
     image: &mut Rootfs,
     sources: &Sources,
+    sandbox: &dyn Sandbox,
     cache: &Cache,
 ) -> Result<Report, Error> {
     let total = plan.len();
@@ -105,8 +106,13 @@ pub fn run(
             continue;
         }
 
+        let mut build = Build {
+            image,
+            sources,
+            sandbox,
+        };
         implementation
-            .run(step, image, sources)
+            .run(step, &mut build)
             .map_err(|source| Error::Step {
                 position,
                 total,

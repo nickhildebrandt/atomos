@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use atomos_config::{Config, parse};
 use atomos_engine::plan;
 use atomos_modulekit::module::Error as ModuleError;
-use atomos_modulekit::{Module, Need, Registry, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Module, Need, Registry, Sources, Step};
 
 /// A module whose step reads whatever the test told it to.
 struct Reads(Need);
@@ -31,7 +31,7 @@ impl Module for Reads {
             Step::new("reads", "place what the configuration shipped").reading(self.0.clone()),
         ])
     }
-    fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
         Ok(())
     }
 }

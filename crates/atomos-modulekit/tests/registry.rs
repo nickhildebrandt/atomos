@@ -8,7 +8,7 @@
 use atomos_config::Config;
 use atomos_modulekit::module::Error as ModuleError;
 use atomos_modulekit::registry::Error;
-use atomos_modulekit::{Module, Registry, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Module, Registry, Step};
 
 /// A module that does nothing, so the order is the only thing under test.
 struct Fixture {
@@ -29,7 +29,7 @@ impl Module for Fixture {
     fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
         Ok(Vec::new())
     }
-    fn run(&self, _: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
         Ok(())
     }
 }

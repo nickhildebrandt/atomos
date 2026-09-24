@@ -32,7 +32,7 @@
 use atomos_config::Config;
 use atomos_modulekit::rootfs::{Entry, Owner};
 use atomos_modulekit::sources::{Kind, Source};
-use atomos_modulekit::{Error, Module, Need, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Error, Module, Need, Rootfs, Step};
 
 use crate::{account, users};
 
@@ -100,7 +100,10 @@ impl Module for Files {
             .collect())
     }
 
-    fn run(&self, step: &Step, image: &mut Rootfs, sources: &Sources) -> Result<(), Error> {
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let image = &mut *build.image;
+        let sources = build.sources;
+
         let missing = |what: &str| Error::Unsupported {
             module: ID,
             problem: format!("a step with no {what} in it, which the planner does not produce"),

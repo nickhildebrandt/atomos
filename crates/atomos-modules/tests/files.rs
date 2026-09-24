@@ -15,7 +15,9 @@ use atomos_config::parse;
 use atomos_engine::plan::{self};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
+use atomos_modulekit::Build;
 use atomos_modulekit::rootfs::{Content, Owner};
+use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 
 /// A directory beside a configuration, with the files it ships.
@@ -58,8 +60,15 @@ impl Shipped {
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
         let mut image = base::image();
-        run::run(&plan, &registry, &mut image, &sources, &Cache::none())
-            .unwrap_or_else(|e| panic!("{e}"));
+        run::run(
+            &plan,
+            &registry,
+            &mut image,
+            &sources,
+            &Refusing,
+            &Cache::none(),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
         image
     }
 }
@@ -161,7 +170,14 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
 
     let mut image = base::image();
     atomos_modules::files::Files
-        .run(&step, &mut image, &Sources::new(&shipped.0))
+        .run(
+            &step,
+            &mut Build {
+                image: &mut image,
+                sources: &Sources::new(&shipped.0),
+                sandbox: &Refusing,
+            },
+        )
         .unwrap_or_else(|error| panic!("{error}"));
 
     assert_eq!(
@@ -293,8 +309,14 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
         .reading(Need::file("thing"));
 
     let mut image = base::image();
-    let Err(error) = atomos_modules::files::Files.run(&step, &mut image, &Sources::new(&shipped.0))
-    else {
+    let Err(error) = atomos_modules::files::Files.run(
+        &step,
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new(&shipped.0),
+            sandbox: &Refusing,
+        },
+    ) else {
         panic!("an owner the image has never heard of is not an owner");
     };
     assert!(error.to_string().contains("nobody-here"), "{error}");
@@ -315,7 +337,14 @@ fn a_source_that_moved_since_the_check_says_which_one() {
 
     fs::remove_file(shipped.0.join("motd")).expect("take it away again");
     let mut image = base::image();
-    let Err(error) = run::run(&plan, &registry, &mut image, &sources, &Cache::none()) else {
+    let Err(error) = run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &sources,
+        &Refusing,
+        &Cache::none(),
+    ) else {
         panic!("a source that is gone cannot be copied");
     };
     assert!(error.to_string().contains("motd"), "{error}");

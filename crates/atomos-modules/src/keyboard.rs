@@ -24,7 +24,7 @@
 
 use atomos_config::Config;
 use atomos_config::schema::System;
-use atomos_modulekit::{Error, Module, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Error, Module, Step};
 
 use crate::systemfile::{self, SystemFile};
 
@@ -67,7 +67,9 @@ impl Module for Keyboard {
         ])
     }
 
-    fn run(&self, step: &Step, rootfs: &mut Rootfs, _: &Sources) -> Result<(), Error> {
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let rootfs = &mut *build.image;
+
         let Some(layout) = step.inputs.get("keyboard") else {
             return Err(Error::Unsupported {
                 module: ID,

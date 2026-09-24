@@ -15,7 +15,7 @@
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_modulekit::{Error, Module, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Error, Module, Step};
 
 use crate::systemd::{self, Directories, Network, Restart, Service};
 
@@ -62,7 +62,9 @@ impl Module for Services {
             .collect())
     }
 
-    fn run(&self, step: &Step, rootfs: &mut Rootfs, _: &Sources) -> Result<(), Error> {
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let rootfs = &mut *build.image;
+
         let missing = |what: &str| Error::Unsupported {
             module: ID,
             problem: format!("a step with no {what} in it, which the planner does not produce"),

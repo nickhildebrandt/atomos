@@ -26,7 +26,7 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_modulekit::{Error, Module, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Error, Module, Rootfs, Step};
 
 /// The mode every system file has.
 ///
@@ -128,7 +128,7 @@ impl Module for SystemFileModule {
         Ok(Vec::new())
     }
 
-    fn run(&self, step: &Step, _: &mut Rootfs, _: &Sources) -> Result<(), Error> {
+    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
         // Nothing produces a step for this module, so nothing should arrive
         // here. Saying so is better than doing nothing quietly (§6a): a step
         // that reached this point would mean the plan and the module disagree

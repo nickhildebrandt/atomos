@@ -495,3 +495,15 @@ fn mount_the_system(root: &Path) -> Result<(), Error> {
     }
     Ok(())
 }
+
+impl atomos_modulekit::Sandbox for Sandbox {
+    fn run(
+        &self,
+        image: &Rootfs,
+        command: &[String],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
+        Self::run(self, image, command, environment)
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(error.to_string()))
+    }
+}

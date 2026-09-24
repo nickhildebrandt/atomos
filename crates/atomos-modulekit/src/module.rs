@@ -15,8 +15,7 @@
 
 use atomos_config::Config;
 
-use crate::rootfs::Rootfs;
-use crate::sources::Sources;
+use crate::build::Build;
 use crate::step::Step;
 
 /// What went wrong inside a module.
@@ -50,6 +49,18 @@ pub enum Error {
         source: Box<crate::sources::SourceError>,
     },
 
+    /// A program the module ran in the sandbox refused (§15.5).
+    #[error("{module}: {doing}: {source}")]
+    Sandboxed {
+        /// Which module.
+        module: &'static str,
+        /// What it was doing, in words.
+        doing: String,
+        /// What the sandbox said.
+        #[source]
+        source: Box<crate::sandbox::Refusal>,
+    },
+
     /// The tree refused something the module asked of it.
     ///
     /// Always a mistake in the module rather than in the configuration: the
@@ -77,6 +88,19 @@ impl Error {
         source: crate::sources::SourceError,
     ) -> Self {
         Self::Source {
+            module,
+            doing: doing.into(),
+            source: Box::new(source),
+        }
+    }
+
+    /// A refusal from the sandbox, with what the module wanted it for.
+    pub fn sandboxed(
+        module: &'static str,
+        doing: impl Into<String>,
+        source: crate::sandbox::Refusal,
+    ) -> Self {
+        Self::Sandboxed {
             module,
             doing: doing.into(),
             source: Box::new(source),
@@ -139,17 +163,17 @@ pub trait Module: Sync {
 
     /// Do one step.
     ///
-    /// Called only for steps the cache does not already have, and given three
-    /// things: what to do, the image as it stands after every earlier step,
-    /// and the tree the configuration came with.
+    /// Called only for steps the cache does not already have, and given what to
+    /// do and [the build](Build) to do it to: the image as every earlier step
+    /// left it, the tree the configuration came with, and a sandbox.
     ///
-    /// The last one is where reading a file is allowed and the planner's is
-    /// not: a plan has to be derivable without a filesystem, and doing the
-    /// work cannot be. What a step reads it declares, so that the contents
-    /// reach the cache key ([`crate::sources::Need`]).
+    /// Reading a file is allowed here and not in the planner: a plan has to be
+    /// derivable without a filesystem, and doing the work cannot be. What a
+    /// step reads it declares, so that the contents reach the cache key
+    /// ([`crate::sources::Need`]).
     ///
     /// # Errors
     ///
     /// [`Error`], naming the module and what it was doing.
-    fn run(&self, step: &Step, image: &mut Rootfs, sources: &Sources) -> Result<(), Error>;
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error>;
 }

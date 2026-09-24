@@ -229,9 +229,23 @@ fn build(
     // and a build that held it twice would hold it for no reason.
     let mut file = std::fs::File::create(target)
         .with_context(|| format!("cannot write {}", target.display()))?;
-    let built =
-        atomos_engine::build::build(&config, &registry, &sources_beside(path), &store, &mut file)
-            .context("building the image")?;
+    // A sandbox of its own per build, beside the cache: what it materialises is
+    // a whole root filesystem, and that belongs where the operating system may
+    // clear it rather than in whatever directory somebody ran the build from.
+    let sandbox = atomos_engine::sandbox::Sandbox::new(
+        cache.cloned().unwrap_or_else(default_cache).join("sandbox"),
+    )
+    .context("preparing the build sandbox")?;
+
+    let built = atomos_engine::build::build(
+        &config,
+        &registry,
+        &sources_beside(path),
+        &sandbox,
+        &store,
+        &mut file,
+    )
+    .context("building the image")?;
 
     println!("{display}: built {}", target.display());
     println!("  base:         {}", built.base);

@@ -13,8 +13,10 @@ use atomos_config::{Config, parse};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
+use atomos_modulekit::Build;
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::sandbox::Refusing;
 
 /// An image of its own per test.
 ///
@@ -75,6 +77,7 @@ fn build(workspace: &mut Workspace, source: &str) -> atomos_engine::Report {
         &registry,
         workspace.rootfs(),
         &base::nothing_to_read(),
+        &Refusing,
         &Cache::none(),
     )
     .expect("the build runs")
@@ -210,8 +213,11 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     let module = atomos_modules::systemfile::SystemFileModule;
     let Err(error) = module.run(
         &Step::new("system-file", "write something"),
-        workspace.rootfs(),
-        &base::nothing_to_read(),
+        &mut Build {
+            image: workspace.rootfs(),
+            sources: &base::nothing_to_read(),
+            sandbox: &Refusing,
+        },
     ) else {
         panic!("a step for a module with no steps should be refused");
     };
@@ -227,8 +233,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     let module = atomos_modules::hostname::Hostname;
     let Err(error) = module.run(
         &Step::new("hostname", "call the machine something"),
-        workspace.rootfs(),
-        &base::nothing_to_read(),
+        &mut Build {
+            image: workspace.rootfs(),
+            sources: &base::nothing_to_read(),
+            sandbox: &Refusing,
+        },
     ) else {
         panic!("a step with no hostname in it should be refused");
     };
@@ -260,6 +269,7 @@ fn a_module_that_fails_says_which_step_of_how_many() {
         &registry,
         &mut blocked,
         &base::nothing_to_read(),
+        &Refusing,
         &Cache::none(),
     ) else {
         panic!("writing through a symbolic link cannot work");
@@ -288,6 +298,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
         &Registry::new(),
         workspace.rootfs(),
         &base::nothing_to_read(),
+        &Refusing,
         &Cache::none(),
     ) else {
         panic!("an empty registry cannot run a plan");
@@ -410,8 +421,11 @@ fn a_service_step_without_what_it_needs_is_refused() {
 
         let Err(error) = atomos_modules::services::Services.run(
             &step,
-            workspace.rootfs(),
-            &base::nothing_to_read(),
+            &mut Build {
+                image: workspace.rootfs(),
+                sources: &base::nothing_to_read(),
+                sandbox: &Refusing,
+            },
         ) else {
             panic!("a step with no {missing} should be refused");
         };
@@ -527,9 +541,14 @@ fn a_user_step_without_what_it_needs_is_refused() {
             .with("shell", "/bin/bash");
         step.inputs.remove(missing);
 
-        let Err(error) =
-            atomos_modules::users::Users.run(&step, workspace.rootfs(), &base::nothing_to_read())
-        else {
+        let Err(error) = atomos_modules::users::Users.run(
+            &step,
+            &mut Build {
+                image: workspace.rootfs(),
+                sources: &base::nothing_to_read(),
+                sandbox: &Refusing,
+            },
+        ) else {
             panic!("a step with no {missing} should be refused");
         };
         assert!(error.to_string().contains(missing), "{error}");

@@ -21,7 +21,8 @@ use std::io::Cursor;
 use atomos_config::Config;
 use atomos_engine::build;
 use atomos_engine::store::Cache;
-use atomos_modulekit::{Error as ModuleError, Module, Registry, Rootfs, Sources, Step};
+use atomos_modulekit::sandbox::Refusing;
+use atomos_modulekit::{Build, Error as ModuleError, Module, Registry, Sources, Step};
 
 /// The magic at the front of every squashfs image: `hsqs`, little-endian.
 const MAGIC: [u8; 4] = [0x68, 0x73, 0x71, 0x73];
@@ -46,9 +47,10 @@ impl Module for Sentinel {
         ])
     }
 
-    fn run(&self, step: &Step, rootfs: &mut Rootfs, _: &Sources) -> Result<(), ModuleError> {
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
         let name = step.inputs.get("name").map_or("", String::as_str);
-        rootfs
+        build
+            .image
             .write("/etc/atomos-built-by", name.as_bytes(), 0o644)
             .map_err(|source| ModuleError::tree("sentinel", "writing the mark", source))
     }
@@ -65,6 +67,7 @@ fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
         &config,
         &registry,
         &Sources::new("."),
+        &Refusing,
         &Cache::none(),
         &mut image,
     )
