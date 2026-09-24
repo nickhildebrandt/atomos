@@ -160,31 +160,21 @@ impl Sandbox {
         }
     }
 
-    /// Run a program against the image, and answer with the image it left.
+    /// Start the inside, give it its ids, and wait for it.
     ///
-    /// The whole tree comes back, not what changed: after a package installs,
-    /// the tree is the new truth, and a diff would be a second opinion about
-    /// it.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`], saying which of the three it was — setting the sandbox up,
-    /// the program inside, or the tree on the way in or out.
-    pub fn run(
+    /// With no commands it is a sandbox that does nothing, which is what
+    /// [`Self::clear`] wants: a namespace where the files a previous run left
+    /// behind belong to somebody this process can be.
+    fn enter(
         &self,
-        image: &Rootfs,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Error> {
+    ) -> Result<(), Error> {
         let at = |source| Error::Io {
             path: self.work.display().to_string(),
             source,
         };
-
-        let root = self.work.join(ROOT);
-        let _ = std::fs::remove_dir_all(&root);
-        let manifest = materialise(image, &root).map_err(at)?;
-        std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
+        let _ = std::fs::create_dir_all(&self.work);
         for leftover in [RESULT, STATUS, READY] {
             let _ = std::fs::remove_file(self.work.join(leftover));
         }
@@ -223,33 +213,100 @@ impl Sandbox {
                 why: "the sandbox could not be spoken to".to_owned(),
             });
         }
-        if !status.success() {
-            // The inside writes the program's own status down, because an exit
-            // code cannot carry both "the program failed" and "the sandbox
-            // never got that far" without one of them being guessed at.
-            let program = commands
-                .first()
-                .and_then(|command| command.first())
-                .cloned()
-                .unwrap_or_default();
-            let inner = std::fs::read_to_string(self.work.join(STATUS)).unwrap_or_default();
-            return Err(match inner.trim() {
-                // Empty means the inside never got as far as running anything:
-                // the file is made before the chroot and written after the
-                // program ends.
-                written if !written.is_empty() => Error::Refused {
-                    program,
-                    status: written.to_owned(),
-                },
-                _ => Error::Unavailable {
-                    why: format!(
-                        "the sandbox stopped before it ran {program} ({status}); what it was                          doing is on its standard error"
-                    ),
-                },
-            });
+        if status.success() {
+            return Ok(());
         }
 
+        // The inside writes the program's own status down, because an exit
+        // code cannot carry both "the program failed" and "the sandbox never
+        // got that far" without one of them being guessed at.
+        let program = commands
+            .first()
+            .and_then(|command| command.first())
+            .cloned()
+            .unwrap_or_default();
+        let inner = std::fs::read_to_string(self.work.join(STATUS)).unwrap_or_default();
+        Err(match inner.trim() {
+            // Empty means the inside never got as far as running anything: the
+            // file is made before the chroot and written after the program
+            // ends.
+            written if !written.is_empty() => Error::Refused {
+                program,
+                status: written.to_owned(),
+            },
+            _ => Error::Unavailable {
+                why: format!(
+                    "the sandbox stopped before it ran {program} ({status}); what it was doing \
+                     is on its standard error"
+                ),
+            },
+        })
+    }
+
+    /// Take away what a previous run left, whoever it belongs to.
+    ///
+    /// The ordinary case is nothing at all: a sandbox removes its own tree
+    /// when it is finished, from inside, where it is root and can. What is
+    /// left after a build that was killed halfway is a tree full of files
+    /// owned by ids that only exist inside a namespace — and the only thing
+    /// that can remove those is another namespace, so that is what this does.
+    fn clear(&self, root: &Path) -> Result<(), Error> {
+        match std::fs::remove_dir_all(root) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => {
+                // Nothing to run and nothing to run it with: what this needs
+                // is the namespace, not a program.
+                self.enter(&[], &BTreeMap::new())?;
+                std::fs::remove_dir_all(root).or_else(|error| {
+                    if error.kind() == std::io::ErrorKind::NotFound {
+                        return Ok(());
+                    }
+                    Err(Error::Io {
+                        path: root.display().to_string(),
+                        source: error,
+                    })
+                })
+            }
+        }
+    }
+
+    /// Run a program against the image, and answer with the image it left.
+    ///
+    /// The whole tree comes back, not what changed: after a package installs,
+    /// the tree is the new truth, and a diff would be a second opinion about
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], saying which of the three it was — setting the sandbox up,
+    /// the program inside, or the tree on the way in or out.
+    pub fn run(
+        &self,
+        image: &Rootfs,
+        commands: &[Vec<String>],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, Error> {
+        let at = |source| Error::Io {
+            path: self.work.display().to_string(),
+            source,
+        };
+
+        let root = self.work.join(ROOT);
+        self.clear(&root)?;
+        let manifest = materialise(image, &root).map_err(at)?;
+        std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
+        for leftover in [RESULT, STATUS, READY] {
+            let _ = std::fs::remove_file(self.work.join(leftover));
+        }
+
+        self.enter(commands, environment)?;
+
         let result = std::fs::read(self.work.join(RESULT)).map_err(at)?;
+        // It is the whole tree written down, which for a root filesystem is a
+        // hundred and fifty megabytes. Keeping it would mean a build leaving
+        // one behind every time it ran.
+        let _ = std::fs::remove_file(self.work.join(RESULT));
         let mut image = Rootfs::new();
         crate::layer::apply(&mut image, &result).map_err(|error| Error::Io {
             path: self.work.join(RESULT).display().to_string(),
@@ -456,6 +513,17 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     }
 
     let root = work.join(ROOT);
+
+    // With nothing to run, this is a sandbox that exists to take away what a
+    // previous one left: files owned by ids that only exist in here, which
+    // nothing outside can remove. It is the whole of the job.
+    if commands.is_empty() {
+        return match std::fs::remove_dir_all(&root) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(at(error)),
+            _ => Ok(()),
+        };
+    }
+
     let manifest =
         Manifest::decode(&std::fs::read(work.join(MANIFEST)).map_err(at)?).map_err(at)?;
     take_ownership(&root, &manifest).map_err(at)?;
@@ -511,13 +579,38 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     }
 
     let produced = collect(Path::new("/"), MOUNTS).map_err(at)?;
+
     let everything: std::collections::BTreeSet<String> =
         produced.entries().keys().cloned().collect();
     let mut result = result;
     result
         .write_all(&crate::layer::encode(&produced, &everything))
         .map_err(at)?;
-    result.flush().map_err(at)
+    result.flush().map_err(at)?;
+
+    // And then the tree goes, from in here where it can: what it holds belongs
+    // to ids that exist only inside this namespace, and a build that left it
+    // behind would leave something only another sandbox could remove -- as
+    // well as a root filesystem per build on somebody's disk.
+    //
+    // Its contents rather than itself: this process is standing in it.
+    empty(Path::new("/")).map_err(at)
+}
+
+/// Take everything out of a directory, leaving the directory.
+///
+/// `remove_dir_all` on the directory a process is standing in is refused, and
+/// after a `chroot` that is the only directory there is.
+fn empty(directory: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        } else {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// What the program inside needs that is not part of the image.

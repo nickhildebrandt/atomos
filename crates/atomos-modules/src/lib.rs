@@ -29,6 +29,7 @@ pub mod packages;
 pub mod services;
 pub mod systemd;
 pub mod systemfile;
+pub mod time;
 pub mod timezone;
 pub mod users;
 
@@ -57,6 +58,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(packages::Packages))?;
     registry.add(Box::new(networks::Networks))?;
     registry.add(Box::new(firewall::Firewall))?;
+    registry.add(Box::new(time::Time))?;
     registry.add(Box::new(files::Files))?;
     Ok(registry)
 }

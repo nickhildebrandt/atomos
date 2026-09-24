@@ -44,6 +44,8 @@ use std::fmt::Write as _;
 use atomos_config::Config;
 use atomos_modulekit::{Build, Error, Module, Step};
 
+use crate::apt::{self, Request};
+use crate::systemd;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -71,7 +73,29 @@ pub struct Served {
     pub pool: Option<(String, String)>,
     /// The domain names on this network live under, if it has one.
     pub domain: Option<String>,
+    /// Clients whose address was written down, by hardware address.
+    ///
+    /// A configuration that names a client's address in a firewall rule and
+    /// lets DHCP hand that address to somebody else has written a rule that
+    /// protects a machine it did not mean. So an address that was written down
+    /// is an address that is kept for the machine it was written for.
+    pub reserved: Vec<Reservation>,
 }
+
+/// One client that always gets the same address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reservation {
+    /// The hardware address, which is how the client is recognised.
+    pub mac: String,
+    /// The address it is given.
+    pub address: String,
+}
+
+/// What the package is called, and what reads these files.
+const PACKAGE: &str = "dnsmasq";
+
+/// The unit that comes with it.
+const UNIT: &str = "dnsmasq.service";
 
 /// Where this machine asks about names it does not serve.
 ///
@@ -90,6 +114,18 @@ pub struct Upstream {
 ///
 /// [`Error::Tree`] naming the file.
 pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
+    // The resolver itself, which is in nobody's packages list: a machine that
+    // serves a network needs one whether or not anybody wrote it down, and a
+    // configuration file for a program that is not there is a file nothing
+    // reads (§5a).
+    apt::install(
+        build,
+        &Request {
+            packages: vec![PACKAGE.to_owned()],
+        },
+    )?;
+    systemd::enable(build.image, UNIT, "multi-user.target")?;
+
     let mut contents = String::new();
 
     // First, and the reason the rest is worth writing: without it dnsmasq adds
@@ -144,6 +180,14 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
         let _ = writeln!(contents, "dhcp-authoritative");
     }
 
+    for reservation in &served.reserved {
+        let _ = writeln!(
+            contents,
+            "dhcp-host={},{}",
+            reservation.mac, reservation.address
+        );
+    }
+
     if let Some(domain) = &served.domain {
         let _ = writeln!(contents, "domain={domain}");
         // Authoritative: a name under our own domain is ours to answer, and a
@@ -179,7 +223,7 @@ impl Module for Dnsmasq {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {

@@ -71,6 +71,18 @@ cannot create them — and they are unmounted before the tree is read, so the
 machine the build ran on is not part of what was built. A test asserts exactly
 that, because it is the kind of thing that would go unnoticed for a long time.
 
+## It takes its tree away again
+
+When the program is done and the tree has been read, the sandbox **removes it**
+— from inside, where it is `root` and can. Everything in it belongs to ids that
+exist only in that namespace, so a build that left it behind would leave
+something only another sandbox could remove, as well as a root filesystem per
+build on somebody's disk.
+
+A build that was killed halfway leaves exactly that, and the answer is the same
+thing again: before materialising, the build tries to take the old tree away,
+and if it cannot, it starts a sandbox with nothing to run and lets that do it.
+
 ## What is not built yet
 
 **The network is the host's.** §15.5 says "no network beyond the configured

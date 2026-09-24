@@ -260,3 +260,74 @@ fn a_machine_that_serves_nothing_asks_nothing() {
     );
     assert!(!image.exists("/etc/dnsmasq.d/00-upstream.conf"));
 }
+
+// --- an address that was written down ----------------------------------
+
+#[test]
+fn a_client_whose_address_was_written_down_keeps_it() {
+    // A firewall rule naming an address that DHCP might hand to somebody else
+    // protects a machine nobody meant. The address is written once, in the
+    // firewall group, and the reservation follows from it (§11c).
+    let image = build(
+        "\
+schema: 2
+name: gw
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+firewall:
+  groups:
+    - name: printers
+      network: private
+      clients:
+        - ip: 192.168.10.50
+          mac: \"aa:bb:cc:dd:ee:ff\"
+        - ip: 192.168.10.51
+",
+    );
+
+    let served = text(&image, "/etc/dnsmasq.d/10-private.conf");
+    assert!(
+        served.contains("dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50"),
+        "{served}"
+    );
+    assert!(
+        !served.contains("192.168.10.51"),
+        "a client with no hardware address is not something DHCP can recognise:\n{served}"
+    );
+}
+
+#[test]
+fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
+    // A configuration file for a program that is not there is a file nothing
+    // reads, and a served network whose resolver was never installed is a
+    // network whose clients are told to ask a machine that answers nothing.
+    use atomos_modulekit::Build;
+    use atomos_modulekit::sandbox::Refusing;
+
+    let mut image = base::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &Refusing,
+    };
+
+    let Err(error) = atomos_modules::dnsmasq::ask(
+        &mut build,
+        &atomos_modules::dnsmasq::Upstream {
+            resolvers: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
+        },
+    ) else {
+        panic!("a resolver that could not be installed is not a resolver");
+    };
+    assert!(error.to_string().contains("no sandbox"), "{error}");
+    assert!(
+        !image.exists("/etc/dnsmasq.d/00-upstream.conf"),
+        "and nothing was written for it"
+    );
+}

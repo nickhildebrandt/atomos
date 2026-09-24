@@ -1381,6 +1381,7 @@ stage_coverage() {
         "crates/atomos-modules/src/dnsmasq.rs"
         "crates/atomos-modules/src/networks.rs"
         "crates/atomos-modules/src/firewall.rs"
+        "crates/atomos-modules/src/time.rs"
         "crates/atomos-modules/src/account.rs"
         "crates/atomos-modules/src/users.rs"
         "crates/atomos-modules/src/hostname.rs"

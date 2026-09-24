@@ -194,8 +194,8 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // plus the hardening no configuration asks for and every image gets.
     assert_eq!(
         plan.len(),
-        6,
-        "hostname, keyboard, locale, timezone, hardening and the firewall"
+        7,
+        "hostname, keyboard, locale, timezone, hardening, the firewall and the clock"
     );
 }
 
@@ -389,10 +389,15 @@ fn two_services_are_two_units_and_two_steps() {
          command: /usr/bin/one\n    isolated: true\n  - name: two\n    description: Two\n    \
          command: /usr/bin/two\n    isolated: true\n",
     );
+    let services: Vec<&String> = report
+        .ran
+        .iter()
+        .filter(|summary| summary.starts_with("run "))
+        .collect();
     assert_eq!(
-        report.ran[report.ran.len() - 2..],
-        ["run one", "run two"],
-        "the services come last, and in the order the file lists them: {report:?}"
+        services,
+        [&"run one".to_owned(), &"run two".to_owned()],
+        "in the order the file lists them: {report:?}"
     );
     assert!(
         workspace

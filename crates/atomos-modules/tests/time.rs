@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The clock, which nobody configures.
+//!
+//! A network of machines that disagree about the time is a network where every
+//! certificate is arguable and every log is unorderable, and it produces a
+//! dozen symptoms with no obvious cause. So every machine keeps time, and a
+//! machine that tells a network "the clock is here" has one.
+
+mod base;
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use atomos_config::parse;
+use atomos_engine::plan::{self, Auxiliary};
+use atomos_engine::run;
+use atomos_engine::store::Cache;
+use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::{Rootfs, Sources};
+
+/// A sandbox that installs nothing and remembers what it was asked for.
+#[derive(Default)]
+struct Recording {
+    asked: Mutex<Vec<String>>,
+}
+
+impl Sandbox for Recording {
+    fn run(
+        &self,
+        image: &Rootfs,
+        commands: &[Vec<String>],
+        _: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, Refusal> {
+        let mut asked = self.asked.lock().expect("nothing else holds it");
+        for command in commands {
+            asked.extend(command.iter().cloned());
+        }
+        Ok(Rootfs::seeded(image.entries().clone()))
+    }
+}
+
+fn build(source: &str, sandbox: &Recording) -> Rootfs {
+    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        sandbox,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    image
+}
+
+fn text(image: &Rootfs, path: &str) -> String {
+    String::from_utf8(
+        image
+            .read(path)
+            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
+            .to_vec(),
+    )
+    .expect("a text file")
+}
+
+const GATEWAY: &str = "\
+schema: 2
+name: gw
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+  - name: guest
+    role: provider
+    address: 10.20.30.1/20
+  - name: external
+    role: consumer
+    address: dhcp
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+";
+
+const LAPTOP: &str = "schema: 2\nname: laptop\nnetworks:\n  - name: office\n    \
+                      role: consumer\n    address: dhcp\n";
+
+// --- every machine -----------------------------------------------------
+
+#[test]
+fn every_machine_keeps_time_without_being_asked() {
+    // There is no field for this, and the master prompt says there will not be
+    // one: time is configured without the user having to do anything for it.
+    let sandbox = Recording::default();
+    build(LAPTOP, &sandbox);
+
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    assert!(asked.contains(&"chrony".to_owned()), "{asked:?}");
+}
+
+#[test]
+fn what_keeps_the_clock_is_started() {
+    let sandbox = Recording::default();
+    let image = build(LAPTOP, &sandbox);
+
+    assert_eq!(
+        image
+            .entry("/etc/systemd/system/multi-user.target.wants/chrony.service")
+            .expect("enabled")
+            .content,
+        Content::Symlink("/usr/lib/systemd/system/chrony.service".to_owned())
+    );
+}
+
+#[test]
+fn nothing_is_said_about_where_the_time_comes_from() {
+    // chrony ships with the distribution's pool, and picking somebody else's
+    // servers for every atomos machine is not this project's decision to make.
+    let sandbox = Recording::default();
+    let written = text(&build(LAPTOP, &sandbox), "/etc/chrony/conf.d/atomos.conf");
+
+    assert!(!written.contains("server "), "{written}");
+    assert!(!written.contains("pool "), "{written}");
+}
+
+// --- a machine that serves ---------------------------------------------
+
+#[test]
+fn a_machine_serves_time_exactly_where_it_serves_addresses() {
+    // The DHCP option says "the clock is here", so here is where it has to be.
+    let sandbox = Recording::default();
+    let written = text(&build(GATEWAY, &sandbox), "/etc/chrony/conf.d/atomos.conf");
+
+    assert!(written.contains("allow 192.168.10.0/24"), "{written}");
+    assert!(
+        written.contains("allow 10.20.16.0/20"),
+        "the network around the address, not the address: {written}"
+    );
+    assert!(
+        !written.contains("192.168.10.1/24"),
+        "the host part is cleared rather than trusted to be zero: {written}"
+    );
+}
+
+#[test]
+fn a_machine_that_serves_nothing_answers_nobody() {
+    let sandbox = Recording::default();
+    let written = text(&build(LAPTOP, &sandbox), "/etc/chrony/conf.d/atomos.conf");
+
+    assert!(!written.contains("allow"), "{written}");
+    assert!(
+        written.contains("answers nobody"),
+        "and says so, rather than being an empty file somebody has to interpret: {written}"
+    );
+}
+
+#[test]
+fn the_step_says_which_of_the_two_it_is() {
+    for (source, expected) in [
+        (LAPTOP, "keep the clock"),
+        (
+            GATEWAY,
+            "keep the clock, and serve it on 192.168.10.0/24 and 10.20.16.0/20",
+        ),
+    ] {
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+
+        let steps = plan::steps_of(&plan, "time");
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0].step.summary, expected);
+    }
+}
+
+// --- what is refused ---------------------------------------------------
+
+#[test]
+fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let sandbox = Recording::default();
+    let mut image = base::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+    };
+
+    let Err(error) =
+        atomos_modules::time::Time.run(&Step::new("time", "keep the clock"), &mut build)
+    else {
+        panic!("a step that does not even say \"no networks\" should be refused");
+    };
+    assert!(error.to_string().contains("not even none"), "{error}");
+}
+
+#[test]
+fn a_clock_that_cannot_be_installed_is_not_a_clock() {
+    use atomos_modulekit::sandbox::Refusing;
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let mut image = base::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &Refusing,
+    };
+
+    let Err(error) = atomos_modules::time::Time.run(
+        &Step::new("time", "keep the clock").with("served", ""),
+        &mut build,
+    ) else {
+        panic!("a machine whose clock could not be installed is not a machine");
+    };
+    assert!(error.to_string().contains("no sandbox"), "{error}");
+}

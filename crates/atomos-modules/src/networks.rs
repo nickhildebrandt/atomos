@@ -20,7 +20,8 @@ use atomos_config::Config;
 use atomos_config::schema::Role;
 use atomos_modulekit::{Build, Error, Module, Step};
 
-use crate::dnsmasq::{self, Served, Upstream};
+use crate::dnsmasq::{self, Reservation, Served, Upstream};
+use crate::{apt, packages};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "networks";
@@ -39,7 +40,9 @@ impl Module for Networks {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[dnsmasq::ID]
+        // After the packages the configuration asked for, because serving a
+        // network means installing the thing that serves it.
+        &[dnsmasq::ID, apt::ID, packages::ID]
     }
 
     fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
@@ -79,6 +82,14 @@ impl Module for Networks {
 
                     if let Some(dhcp) = &network.dhcp {
                         step = step.with("pool", &dhcp.range.value);
+                    }
+                    // A client whose address was written down in a firewall
+                    // rule keeps that address: a rule naming an address DHCP
+                    // might hand to somebody else protects a machine nobody
+                    // meant.
+                    let reserved = reservations(config, &network.name.value);
+                    if !reserved.is_empty() {
+                        step = step.with("reserved", reserved.join(" "));
                     }
                     // The subdomain is a name under the instance's domain, and it
                     // is one name: neither half means anything alone.
@@ -132,7 +143,42 @@ impl Module for Networks {
                     Some((first.to_owned(), last.to_owned()))
                 }),
                 domain: step.inputs.get("domain").cloned(),
+                reserved: step
+                    .inputs
+                    .get("reserved")
+                    .map(|written| {
+                        written
+                            .split(' ')
+                            .filter_map(|pair| {
+                                let (mac, address) = pair.split_once('=')?;
+                                Some(Reservation {
+                                    mac: mac.to_owned(),
+                                    address: address.to_owned(),
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             },
         )
     }
+}
+
+/// The clients on one network whose address was written down, as
+/// `<mac>=<address>` pairs.
+///
+/// From the firewall's groups, because that is where a client's address is
+/// written: this module does not invent a second place to say it (§11c).
+fn reservations(config: &Config, network: &str) -> Vec<String> {
+    config
+        .firewall
+        .groups
+        .iter()
+        .filter(|group| group.network.value == network)
+        .flat_map(|group| &group.clients)
+        .filter_map(|client| {
+            let mac = client.mac.as_ref()?;
+            Some(format!("{}={}", mac.value, client.ip.value))
+        })
+        .collect()
 }
