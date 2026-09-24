@@ -114,6 +114,36 @@ about is the one we link.
 > deliberately, and the old form should not be reintroduced on the strength of
 > having once been written down.
 
+### What the ban is about, and the one module it does not reach
+
+The rule above is about **atomos's own build process**: the tool must not need a
+program on the operator's machine to do its own work. That is what makes a
+build predictable, and it is why `mksquashfs` is not invoked even though it
+exists on most machines.
+
+A module whose **declared purpose is the controlled execution of foreign
+software** is a different thing. Installing Debian packages means running `apt`
+and `dpkg`, and running them means running the maintainer scripts the packages
+carry — `preinst`, `postinst`, `ldconfig`, `update-alternatives`, unit presets,
+the whole trigger mechanism. There is no version of that which does not run
+somebody else's program, short of reimplementing all of Debian. Wrapping those
+commands is the module's *work*, not a way around this paragraph.
+
+So the package module may invoke them, under conditions that are the narrow
+part of the grant and are checkable:
+
+| | |
+| --- | --- |
+| **Where** | Inside the build sandbox (§15.4), never in the builder's own process |
+| **Which binary** | The one in the image being built. Never the host's, and never from a `PATH` |
+| **Network** | Nothing beyond the configured mirror |
+| **Environment** | Fixed by the module: non-interactive, no recommends, no prompts |
+
+Those four are also the module's §5a standards, which is the point: the
+exception and the module's contract are the same sentence. The grant is
+[§15.5](#15-exceptions) and it does not widen — a second module that wanted to
+run something would be a second exception, argued on its own.
+
 Two things are unaffected. This governs our own code, not the software in the
 image: dnsmasq, Caddy, PostgreSQL, systemd and the kernel are C and that is
 fine. And it governs build paths, not the test environment — a test may invoke
@@ -187,7 +217,7 @@ process that answers a local socket and never makes an outbound request.
 | `atomos-engine` | Planner, composer, execution, sandbox |
 | `atomos-modulekit` | Traits and helpers that modules use |
 | `atomos-modules` | The module standard library |
-| `atomos-cache` | Cache keys, backends (btrfs and tar) |
+| `atomos-cache` | The store a build keeps its results in |
 | `atomos-oci` | Fetching and unpacking container images |
 | `atomos-image` | squashfs, initramfs, UKI |
 | `atomos-testkit` | Test harness, QEMU, level hierarchy |
@@ -922,6 +952,36 @@ It follows that:
 - Every deliberate relaxation is a **named exception under §15**, never a quiet
   omission.
 
+### Everything is closed, and single things are opened
+
+The default state of an atomos system is the maximally secure one: the firewall
+blocks everything, and every system service runs with the whole hardening
+baseline. Security is then taken away **in single, named points** — this port,
+from this network; this directive, for this service; this device, for this
+daemon — and never wholesale. There is no "relaxed mode", no profile that
+loosens a set of things at once, and no switch whose effect a person has to
+look up.
+
+The difference matters because of how the two fail. A single opening is
+visible, reviewable and attributable to the line that asked for it. A mode is a
+decision somebody made once, for reasons nobody wrote down, about things they
+did not enumerate.
+
+### Not every service needs the same hardening
+
+The baseline is what every service gets. Above it, **what a service is allowed
+is what that service demonstrably needs** — and finding that is the work, not a
+formality: the target is the most restrictive configuration under which the
+application runs *without* being impaired. A service that is granted more than
+it needs has been given the difference for nothing, and one that is granted
+less is one somebody will "fix" with a flag.
+
+So the internal interface of the unit module carries positive grants —
+capabilities, devices, writable paths, address families — each of which is
+nothing until a caller asks for it and each of which is visible in the unit.
+The long-term direction is to narrow these *dynamically*: what a service turned
+out to need, observed rather than guessed.
+
 The background: cybersecurity is now hard law, not advice. The orientation is
 **ISO 27001** — as a management standard it is not a product standard, but its
 technical derivation is binding here:
@@ -930,6 +990,22 @@ technical derivation is binding here:
 - **SBOM mandatory** for every artefact,
 - **signed artefacts**,
 - **Secure Boot, dm-verity and TPM in the first release**, not a later one.
+
+### Two directives, decided
+
+`MemoryDenyWriteExecute=yes` **is in the baseline.** It stops a process making a
+page both writable and executable, which is also what every just-in-time
+compiler does — so the runtimes that cannot live without one (a JVM, Node, .NET,
+anything with a modern JavaScript engine) are a **named exception under
+[§15.6](#15-exceptions)**, listed one by one. The exception is the list, not a
+field: a caller cannot ask for the directive to be dropped, it can only be one
+of the runtimes this project has looked at.
+
+`PrivateDevices=yes` **is not in the baseline.** Taking every device away and
+handing some back is the shape this paragraph argues against: a blanket the
+caller then fights. Device access is a **positive grant** in the internal
+interface, like a capability — a service says it needs `/dev/net/tun`, that
+appears in its unit, and a reviewer sees which services reach hardware at all.
 
 **Enforcement:** the external security scan of §22 of the master prompt runs as
 part of `atomos build --test`, and a failed scan fails the build. Schema
@@ -943,6 +1019,13 @@ the hardening baseline.
 the packages that exist today. This is deliberate: security updates should flow
 in without anyone maintaining a pin file, and a pinned snapshot is a pinned
 vulnerability.
+
+**Packages are the one permanent exception to byte identity**, and it is named
+rather than discovered: what a mirror serves comes from outside and changes on
+somebody else's schedule, so two builds a week apart are not the same image and
+no amount of care here would make them one. Everything atomos itself produces —
+the plan, the units, the files, the squashfs, the UKI — stays byte-identical
+from identical inputs, and that is what the rest of this paragraph is about.
 
 The price is that the same YAML can produce a different result on a different
 day. That is not hidden — it is documented and made manageable by **recording
@@ -966,8 +1049,14 @@ changed. Every behavioural change to a module must raise that module's epoch.
 This is review-mandatory: whoever changes a module without touching its epoch
 must justify why the behaviour is identical.
 
-Both cache backends exist (btrfs snapshots and tar); the engine picks based on
-the filesystem it finds.
+There is **one store**, a file per key. A btrfs backend was foreseen when the
+tree being built lived on disk and a subvolume snapshot would have made "the
+image after this step" free; since the tree is data
+([decision 0010](docs/decisions/0010-the-tree-is-data.md)) an entry is a layer
+of a few kilobytes and there is nothing for a snapshot to be cheap about.
+
+The store is bounded **by size**: a ceiling that is a number in the tool rather
+than a field in a file, and what goes first is what has gone longest unused.
 
 **Enforcement:** the `contract` stage fails when a change to a module's source
 does not raise its `CACHE_EPOCH` and the commit message carries no explicit
@@ -1004,7 +1093,7 @@ runtime dependency outside `atomos-oci`, and on a public `async fn` inside it.
 
 ## §15 Exceptions
 
-There are exactly **three** granted exceptions, and all three are named here:
+There are exactly **six** granted exceptions, and all six are named here:
 
 1. **The syscall module in `atomos-init` may use `unsafe`** (§3).
 2. **The live installer system logs in automatically without a password** and
@@ -1031,6 +1120,23 @@ There are exactly **three** granted exceptions, and all three are named here:
 
    It does not widen. Two binaries, sandbox setup only, and a build that cannot
    find them fails with an error naming both.
+
+5. **The package module may invoke `apt` and `dpkg`** — and what they run,
+   which is the maintainer scripts the packages carry — under the four
+   conditions in [§3](#3-unsafe-and-the-no-c-policy): inside the build sandbox,
+   from the image being built, with no network beyond the configured mirror,
+   and in an environment the module fixes.
+
+   The justification is that this module's declared work *is* the controlled
+   execution of foreign software, and the only alternative is reimplementing
+   Debian. It does not widen: one module, two binaries, and the conditions are
+   the module's own contract rather than a promise made elsewhere.
+
+6. **`MemoryDenyWriteExecute` may be lifted for a named runtime.** A
+   just-in-time compiler cannot run under it, and the runtimes that have one are
+   listed in the unit module, one by one, each with the reason. A caller asks
+   for the runtime, never for the directive — which is what keeps this an
+   exception rather than a switch (§12).
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner
