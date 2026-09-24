@@ -7,6 +7,8 @@
 //! Level 2 — the file is there and says the right thing — with level 3 waiting
 //! on a machine to run the live `hostname` against.
 
+mod base;
+
 use atomos_config::{Config, parse};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
@@ -22,7 +24,7 @@ struct Workspace(Rootfs);
 
 impl Workspace {
     fn new() -> Self {
-        Self(Rootfs::new())
+        Self(base::image())
     }
 
     fn rootfs(&mut self) -> &mut Rootfs {
@@ -78,7 +80,10 @@ fn a_configuration_becomes_a_tree() {
         "schema: 2\nname: gw\nsystem:\n  hostname: gw01\n",
     );
 
-    assert_eq!(report.ran, ["call the machine gw01"]);
+    assert!(
+        report.ran.contains(&"call the machine gw01".to_owned()),
+        "{report:?}"
+    );
     assert!(
         workspace.read("etc/hostname").ends_with("gw01\n"),
         "the name has to be the last line, because that is what reads it"
@@ -173,7 +178,10 @@ fn the_base_module_contributes_nothing_on_its_own() {
     )
     .expect("a plan");
     assert!(plan::steps_of(&plan, "system-file").is_empty());
-    assert_eq!(plan.len(), 1, "one step, from hostname");
+    assert!(plan::steps_of(&plan, "account").is_empty());
+    // What a configuration with nothing in it still asks for: the four
+    // settings every machine has, each defaulted, each from its own module.
+    assert_eq!(plan.len(), 4, "hostname, keyboard, locale and timezone");
 }
 
 // --- what is refused ---------------------------------------------------
@@ -236,7 +244,7 @@ fn a_module_that_fails_says_which_step_of_how_many() {
         panic!("writing through a symbolic link cannot work");
     };
     let rendered = error.to_string();
-    assert!(rendered.contains("step 1 of 1"), "{rendered}");
+    assert!(rendered.contains("step 1 of "), "{rendered}");
     assert!(rendered.contains("call the machine gw"), "{rendered}");
 }
 
@@ -344,7 +352,11 @@ fn two_services_are_two_units_and_two_steps() {
          command: /usr/bin/one\n    isolated: true\n  - name: two\n    description: Two\n    \
          command: /usr/bin/two\n    isolated: true\n",
     );
-    assert_eq!(report.ran, ["call the machine gw", "run one", "run two"]);
+    assert_eq!(
+        report.ran[report.ran.len() - 2..],
+        ["run one", "run two"],
+        "the services come last, and in the order the file lists them: {report:?}"
+    );
     assert!(
         workspace
             .read("etc/systemd/system/one.service")

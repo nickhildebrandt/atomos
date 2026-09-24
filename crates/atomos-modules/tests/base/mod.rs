@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A small stand-in for the base image.
+//!
+//! Modules read what is already there — the accounts a distribution ships, the
+//! zones it compiled, the mode it gave `/etc/shadow` — so a test against an
+//! empty tree tests a situation that never happens. This is the smallest tree
+//! that is still recognisably a Debian root filesystem: the parts modules
+//! actually look at, with the values the real one has.
+//!
+//! The real thing is pulled and packed by the network test in `atomos-engine`.
+//! What this is for is the hundred tests that should not need a registry.
+
+use std::collections::BTreeMap;
+
+use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::{Content, Entry, Owner};
+
+/// The accounts a Debian image ships, shortened to the interesting ones: the
+/// first id, an id in the middle of the system range, and the last.
+const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
+                      daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n\
+                      _apt:x:42:65534::/nonexistent:/usr/sbin/nologin\n\
+                      nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\n";
+
+/// The groups an account is likely to be asked to join.
+const GROUP: &str = "root:x:0:\nadm:x:4:\nsudo:x:27:\nshadow:x:42:\nnogroup:x:65534:\n";
+
+/// `*` rather than `!`: a distribution's own accounts are not locked, they
+/// have no password at all, and the two are written differently.
+const SHADOW: &str = "root:*:20714:0:99999:7:::\ndaemon:*:20714:0:99999:7:::\n";
+
+/// The group half of the same.
+const GSHADOW: &str = "root:*::\nadm:*::\n";
+
+/// The zones a test is likely to ask for. The real image has a few hundred.
+const ZONES: &[&str] = &["UTC", "Etc/UTC", "Europe/Berlin", "America/Sao_Paulo"];
+
+/// A tree with the parts of a base image that modules read.
+#[must_use]
+pub(crate) fn image() -> Rootfs {
+    let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
+
+    // The password files, with the modes and owners a Debian image gives
+    // them. /etc/shadow being 0640 root:shadow is the one a module must not
+    // change, so a test tree that got it wrong would prove nothing.
+    for (path, contents, mode, owner) in [
+        ("etc/passwd", PASSWD, 0o644, Owner::ROOT),
+        ("etc/group", GROUP, 0o644, Owner::ROOT),
+        ("etc/shadow", SHADOW, 0o640, Owner::user(0, 42)),
+        ("etc/gshadow", GSHADOW, 0o640, Owner::user(0, 42)),
+    ] {
+        entries.insert(path.to_owned(), Entry::file(contents, mode).owned_by(owner));
+    }
+
+    for zone in ZONES {
+        entries.insert(
+            format!("usr/share/zoneinfo/{zone}"),
+            Entry::file("TZif2", 0o644),
+        );
+    }
+    // The link the image ships, which a module has to be able to replace.
+    entries.insert(
+        "etc/localtime".to_owned(),
+        Entry {
+            content: Content::Symlink("/usr/share/zoneinfo/Etc/UTC".to_owned()),
+            mode: 0o777,
+            owner: Owner::ROOT,
+            xattrs: BTreeMap::new(),
+        },
+    );
+
+    for directory in [
+        "etc",
+        "etc/default",
+        "usr",
+        "usr/share",
+        "usr/share/zoneinfo",
+    ] {
+        entries
+            .entry(directory.to_owned())
+            .or_insert_with(|| Entry::directory(0o755));
+    }
+
+    Rootfs::seeded(entries)
+}

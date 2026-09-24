@@ -17,9 +17,12 @@
 
 pub mod account;
 pub mod hostname;
+pub mod keyboard;
+pub mod locale;
 pub mod services;
 pub mod systemd;
 pub mod systemfile;
+pub mod timezone;
 pub mod users;
 
 use atomos_modulekit::Registry;
@@ -36,6 +39,9 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(account::AccountModule))?;
     registry.add(Box::new(systemd::SystemdUnit))?;
     registry.add(Box::new(hostname::Hostname))?;
+    registry.add(Box::new(timezone::Timezone))?;
+    registry.add(Box::new(keyboard::Keyboard))?;
+    registry.add(Box::new(locale::Locale))?;
     registry.add(Box::new(services::Services))?;
     registry.add(Box::new(users::Users))?;
     Ok(registry)

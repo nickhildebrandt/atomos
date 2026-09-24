@@ -22,7 +22,27 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(timezone(system));
     out.extend(keyboard(system));
     out.extend(locale(system));
+    out.push(root_cannot_be_logged_into());
     out
+}
+
+/// Nobody logs in as `root` with a password, on any image, ever.
+///
+/// Derived from no declaration at all, which is the point: it is true of every
+/// image this project builds (master prompt section 20), and a claim that is
+/// only made when somebody remembers to ask for it is the one that is missing
+/// on the machine where it mattered. `passwd -S` prints `P` for an account
+/// with a usable password, `L` for a locked one and `NP` for none.
+fn root_cannot_be_logged_into() -> Expectation {
+    Expectation {
+        id: "system:root/no_password".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("(always)"),
+        check: Check::CommandOutputExcludes {
+            argv: argv(&["passwd", "-S", "root"]),
+            needle: "root P ".to_owned(),
+        },
+    }
 }
 
 /// The hostname defaults to the build name, so there is always one to check.
@@ -156,16 +176,18 @@ fn locale(system: &System) -> Vec<Expectation> {
                 needle: value,
             },
         },
-        // The negative half: a system that also carries a LANG in localectl's
-        // own state has been configured twice, and the second one wins
-        // somewhere nobody looked.
+        // The other half: there is one file, under two names. systemd reads
+        // /etc/locale.conf and PAM reads /etc/default/locale, and a system
+        // with both as files has a locale for its services and another for its
+        // people -- one to change and one to forget (§11c). The claim is that
+        // the second is a link to the first.
         Expectation {
             id: "system:locale/single".to_owned(),
-            level: Level::Three,
+            level: Level::One,
             origin,
-            check: Check::CommandOutputExcludes {
-                argv: argv(&["localectl", "status"]),
-                needle: "LANG=".to_owned(),
+            check: Check::SymlinkTargetEndsWith {
+                path: "/etc/default/locale".to_owned(),
+                suffix: "locale.conf".to_owned(),
             },
         },
     ]

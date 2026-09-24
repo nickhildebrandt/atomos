@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The three settings every machine has: its time, its keys and its language.
+//!
+//! Each is checked the way the thing that reads it would: the timezone by
+//! following `/etc/localtime`, the keyboard by the two files the console and
+//! the graphical stack read, the locale by what systemd reads and what PAM
+//! reads. Reading back the file the module just wrote would only prove the
+//! module can write files (§7); what is asserted here is the *format* each
+//! consumer needs.
+
+mod base;
+
+use atomos_config::parse;
+use atomos_engine::plan::{self, Auxiliary};
+use atomos_engine::run;
+use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Content;
+
+/// Build a configuration into a tree, with the standard library.
+fn build(source: &str) -> Rootfs {
+    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let mut rootfs = base::image();
+    run::run(&plan, &registry, &mut rootfs).unwrap_or_else(|error| panic!("{error}"));
+    rootfs
+}
+
+fn text(rootfs: &Rootfs, path: &str) -> String {
+    String::from_utf8(
+        rootfs
+            .read(path)
+            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
+            .to_vec(),
+    )
+    .expect("a text file")
+}
+
+fn target(rootfs: &Rootfs, path: &str) -> String {
+    match &rootfs
+        .entry(path)
+        .unwrap_or_else(|| panic!("{path} is not in the image"))
+        .content
+    {
+        Content::Symlink(target) => target.clone(),
+        other => panic!("{path} is {other:?}, not a link"),
+    }
+}
+
+// --- the timezone ------------------------------------------------------
+
+#[test]
+fn the_timezone_is_the_link_the_c_library_follows() {
+    let rootfs = build("schema: 2\nname: gw\nsystem:\n  timezone: Europe/Berlin\n");
+    assert_eq!(
+        target(&rootfs, "/etc/localtime"),
+        "/usr/share/zoneinfo/Europe/Berlin"
+    );
+}
+
+#[test]
+fn the_timezone_defaults_to_utc_and_replaces_what_the_image_had() {
+    // The base image ships /etc/localtime pointing at Etc/UTC. A module that
+    // could not replace a link would leave the image's answer in place and
+    // report success.
+    let rootfs = build("schema: 2\nname: gw\n");
+    assert_eq!(target(&rootfs, "/etc/localtime"), "/usr/share/zoneinfo/UTC");
+}
+
+#[test]
+fn there_is_no_second_place_holding_the_timezone() {
+    // /etc/timezone is Debian's, holds the same fact in another notation, and
+    // is deliberately not written (§11c): two places are one to change and one
+    // to forget.
+    let rootfs = build("schema: 2\nname: gw\nsystem:\n  timezone: Europe/Berlin\n");
+    assert!(!rootfs.exists("/etc/timezone"));
+}
+
+#[test]
+fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
+    // A dangling /etc/localtime is a machine that quietly runs on UTC, and
+    // nothing about it looks wrong afterwards.
+    let config = parse(
+        "gw.yaml",
+        "schema: 2\nname: gw\nsystem:\n  timezone: Europe/Atlantis\n",
+    )
+    .expect("the schema accepts the shape; the image is what has no such zone");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+
+    let mut rootfs = base::image();
+    let Err(error) = run::run(&plan, &registry, &mut rootfs) else {
+        panic!("a zone that is not in the image should be refused");
+    };
+    let rendered = error.to_string();
+    assert!(rendered.contains("Europe/Atlantis"), "{rendered}");
+    assert!(rendered.contains("quietly run on UTC"), "{rendered}");
+}
+
+// --- the keyboard ------------------------------------------------------
+
+#[test]
+fn the_keyboard_is_written_for_the_console_and_for_everything_else() {
+    // One fact, two formats, one module. A machine whose console and desktop
+    // disagree about the keyboard is what §11c exists to prevent.
+    let rootfs = build("schema: 2\nname: gw\nsystem:\n  keyboard: de\n");
+
+    assert!(text(&rootfs, "/etc/vconsole.conf").contains("KEYMAP=de"));
+
+    let keyboard = text(&rootfs, "/etc/default/keyboard");
+    assert!(
+        keyboard.contains("XKBLAYOUT=\"de\""),
+        "the quotes are part of the format -- the file is sourced as a shell fragment: {keyboard}"
+    );
+    assert!(keyboard.contains("BACKSPACE=\"guess\""), "{keyboard}");
+}
+
+#[test]
+fn the_keyboard_defaults_to_us_and_says_where_it_came_from() {
+    let rootfs = build("schema: 2\nname: gw\n");
+    assert!(text(&rootfs, "/etc/vconsole.conf").contains("KEYMAP=us"));
+
+    let keyboard = text(&rootfs, "/etc/default/keyboard");
+    assert!(keyboard.starts_with("# Written by atomos:"), "{keyboard}");
+    assert!(keyboard.contains("system.keyboard"), "{keyboard}");
+}
+
+// --- the locale --------------------------------------------------------
+
+#[test]
+fn the_locale_is_one_file_under_two_names() {
+    // systemd reads /etc/locale.conf and PAM reads /etc/default/locale. A
+    // machine with both as files has a locale for its services and another for
+    // its people; a link is one place with two names.
+    let rootfs = build("schema: 2\nname: gw\nsystem:\n  locale: de_DE.UTF-8\n");
+
+    assert!(text(&rootfs, "/etc/locale.conf").contains("LANG=de_DE.UTF-8"));
+    assert_eq!(target(&rootfs, "/etc/default/locale"), "../locale.conf");
+}
+
+#[test]
+fn a_locale_that_has_to_be_compiled_is_declared_as_one() {
+    // locale.gen is not where the setting is -- it is the declaration that
+    // this locale should be built. Compiling it is a program's work, which is
+    // Q-031's question.
+    let rootfs = build("schema: 2\nname: gw\nsystem:\n  locale: de_DE.UTF-8\n");
+    assert!(
+        text(&rootfs, "/etc/locale.gen").contains("de_DE.UTF-8 UTF-8"),
+        "the file wants the locale and its charset separately"
+    );
+}
+
+#[test]
+fn the_locale_that_is_built_into_the_c_library_is_not_asked_for() {
+    // C.UTF-8 has nothing to generate, and asking for it in locale.gen is
+    // asking for a locale that is not in the list of ones that can be built.
+    let rootfs = build("schema: 2\nname: gw\n");
+    assert!(text(&rootfs, "/etc/locale.conf").contains("LANG=C.UTF-8"));
+    assert!(!rootfs.exists("/etc/locale.gen"));
+}
+
+// --- what is refused ---------------------------------------------------
+
+#[test]
+fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+    use atomos_modulekit::Step;
+
+    let mut rootfs = base::image();
+    let modules: Vec<(&str, Box<dyn atomos_modulekit::Module>)> = vec![
+        ("timezone", Box::new(atomos_modules::timezone::Timezone)),
+        ("keyboard", Box::new(atomos_modules::keyboard::Keyboard)),
+        ("locale", Box::new(atomos_modules::locale::Locale)),
+    ];
+
+    for (id, module) in modules {
+        let Err(error) = module.run(&Step::new(id, "do the thing"), &mut rootfs) else {
+            panic!("{id} took a step with nothing in it");
+        };
+        assert!(error.to_string().contains(id), "{error}");
+        assert!(
+            error.to_string().contains("the planner does not produce"),
+            "{error}"
+        );
+    }
+}

@@ -71,6 +71,37 @@ pub fn install(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
         .map_err(|source| Error::tree(ID, format!("writing {}", file.path), source))
 }
 
+/// A system fact expressed as a symbolic link.
+///
+/// Some configuration is not a file with contents — the timezone is a link to
+/// a compiled zone, and the place a second tool looks for a setting is a link
+/// to the place the first one keeps it. They go through this module for the
+/// same reason files do: one place decides what a system path may be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemLink {
+    /// Where the link goes, absolute inside the image.
+    pub path: String,
+    /// What it points at, stored exactly as written.
+    pub target: String,
+    /// Why, in one line, for the build log.
+    ///
+    /// It cannot be written into the link — a link has no contents — so unlike
+    /// a file's header this reaches the build log and nothing else. That is
+    /// the whole difference between the two.
+    pub because: String,
+}
+
+/// Make a link that expresses a system setting.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the path.
+pub fn link(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
+    rootfs
+        .link(&link.path, &link.target)
+        .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
+}
+
 /// The name the configuration and the build log use.
 pub const ID: &str = "system-file";
 
