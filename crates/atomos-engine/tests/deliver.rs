@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Turning an image into something a machine can be started from.
+//!
+//! Everything here is about what happens **before** the bytes are assembled.
+//! A UKI that is wrong boots into a message somebody has to interpret at four
+//! in the morning, with no shell and no journal — so what this file is mostly
+//! about is the questions asked while there is still somebody at a terminal.
+
+use atomos_engine::deliver::{self, Fitting};
+use atomos_modulekit::Rootfs;
+
+/// A kernel configuration with everything this system needs in it.
+const CAPABLE: &str = "CONFIG_BLK_DEV_LOOP=m\n\
+                       CONFIG_SQUASHFS=m\n\
+                       CONFIG_OVERLAY_FS=m\n\
+                       CONFIG_SQUASHFS_ZSTD=y\n\
+                       # CONFIG_SOMETHING_ELSE is not set\n";
+
+const VERSION: &str = "6.12.0-atomos-amd64";
+
+/// An image with a kernel in it, its configuration beside it, the stub, the
+/// three drivers and an os-release.
+fn bootable(settings: &str) -> Rootfs {
+    let mut image = Rootfs::new();
+    image
+        .write(&format!("/boot/vmlinuz-{VERSION}"), b"a kernel", 0o644)
+        .expect("a kernel");
+    image
+        .write(
+            &format!("/boot/config-{VERSION}"),
+            settings.as_bytes(),
+            0o644,
+        )
+        .expect("its configuration");
+    image
+        .write(
+            "/usr/lib/systemd/boot/efi/linuxx64.efi.stub",
+            &stub(),
+            0o644,
+        )
+        .expect("the stub");
+    image
+        .write("/usr/lib/os-release", b"IMAGE_ID=gw\n", 0o644)
+        .expect("what it says it is");
+
+    for (driver, where_it_lives) in [
+        ("loop", "kernel/drivers/block"),
+        ("squashfs", "kernel/fs/squashfs"),
+        ("overlay", "kernel/fs/overlayfs"),
+    ] {
+        image
+            .write(
+                &format!("/usr/lib/modules/{VERSION}/{where_it_lives}/{driver}.ko.xz"),
+                driver.as_bytes(),
+                0o644,
+            )
+            .expect("a driver");
+    }
+    image
+}
+
+/// A PE32+ file with room for section headers: enough of one for the
+/// assembler, which is tested on its own in `atomos-image`.
+fn stub() -> Vec<u8> {
+    // The assembler is exercised in full by atomos-image's own tests; what
+    // this needs is a file it accepts, so the smallest real one is built by
+    // borrowing the shape from there.
+    let mut pe = vec![0u8; 0x400];
+    pe[..2].copy_from_slice(b"MZ");
+    pe[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+    pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+    // Machine x86-64, no sections yet, optional header size, characteristics.
+    pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+    pe[0x86..0x88].copy_from_slice(&0u16.to_le_bytes());
+    pe[0x94..0x96].copy_from_slice(&240u16.to_le_bytes());
+    pe[0x96..0x98].copy_from_slice(&0x0002u16.to_le_bytes());
+    // Optional header: PE32+ magic, then the alignments and sizes the
+    // assembler reads.
+    pe[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
+    pe[0x98 + 32..0x98 + 36].copy_from_slice(&0x1000u32.to_le_bytes()); // section alignment
+    pe[0x98 + 36..0x98 + 40].copy_from_slice(&0x200u32.to_le_bytes()); // file alignment
+    pe[0x98 + 56..0x98 + 60].copy_from_slice(&0x1000u32.to_le_bytes()); // size of image
+    pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x400u32.to_le_bytes()); // size of headers
+    pe
+}
+
+#[test]
+fn an_image_with_everything_in_it_becomes_one_file() {
+    let image = bootable(CAPABLE);
+    let efi = deliver::uki(&image, b"a squashfs".to_vec(), b"an init", Fitting::Shipped)
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    assert_eq!(&efi[..2], b"MZ", "what came out is a PE image");
+    assert!(
+        efi.len() > 0x400,
+        "with the payloads after the stub: {} bytes",
+        efi.len()
+    );
+    // The squashfs, the init and the drivers all travel inside it.
+    let haystack = String::from_utf8_lossy(&efi);
+    for carried in ["a squashfs", "an init", "rootfs.squashfs", "loop.ko.xz"] {
+        assert!(haystack.contains(carried), "{carried} did not travel");
+    }
+}
+
+#[test]
+fn the_test_fitting_is_the_shipped_image_with_a_serial_line() {
+    let image = bootable(CAPABLE);
+    let shipped = deliver::uki(&image, b"x".to_vec(), b"i", Fitting::Shipped).expect("an image");
+    let tested = deliver::uki(&image, b"x".to_vec(), b"i", Fitting::Test).expect("an image");
+
+    let (shipped, tested) = (
+        String::from_utf8_lossy(&shipped).into_owned(),
+        String::from_utf8_lossy(&tested).into_owned(),
+    );
+    assert!(shipped.contains("atomos.upper_size=80%"));
+    assert!(!shipped.contains("console="), "not on a machine in a rack");
+    assert!(tested.contains("atomos.upper_size=80% console=ttyS0"));
+    assert!(
+        tested.contains("forward_to_console"),
+        "a service that failed says why in the journal, which a harness cannot log in to read"
+    );
+}
+
+#[test]
+fn an_image_with_no_kernel_says_so_rather_than_producing_something_unbootable() {
+    let mut image = bootable(CAPABLE);
+    image
+        .remove(&format!("/boot/vmlinuz-{VERSION}"))
+        .expect("taking it out");
+
+    let Err(error) = deliver::uki(&image, Vec::new(), b"i", Fitting::Shipped) else {
+        panic!("an image with no kernel is not something to assemble");
+    };
+    assert!(error.to_string().contains("0 kernel(s)"), "{error}");
+    assert!(error.to_string().contains("`kernel` module"), "{error}");
+}
+
+#[test]
+fn an_image_with_two_kernels_says_so_rather_than_picking_one() {
+    let mut image = bootable(CAPABLE);
+    image
+        .write("/boot/vmlinuz-6.12.0-other-amd64", b"another", 0o644)
+        .expect("a second kernel");
+
+    let Err(error) = deliver::uki(&image, Vec::new(), b"i", Fitting::Shipped) else {
+        panic!("picking one of two kernels is a decision nobody made");
+    };
+    assert!(error.to_string().contains("2 kernel(s)"), "{error}");
+}
+
+#[test]
+fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
+    // The image is zstd-compressed. A squashfs driver that cannot read zstd
+    // produces a machine that stops before it can say why.
+    let image = bootable(&CAPABLE.replace("CONFIG_SQUASHFS_ZSTD=y", ""));
+    let Err(error) = deliver::uki(&image, Vec::new(), b"i", Fitting::Shipped) else {
+        panic!("a kernel that cannot read the image is not one to ship with it");
+    };
+    let said = error.to_string();
+    assert!(said.contains("CONFIG_SQUASHFS_ZSTD"), "{said}");
+    assert!(said.contains("read this image's compression"), "{said}");
+    assert!(said.contains(VERSION), "and which kernel it is: {said}");
+}
+
+#[test]
+fn a_kernel_without_the_drivers_at_all_is_refused() {
+    let image = bootable(&CAPABLE.replace("CONFIG_OVERLAY_FS=m", ""));
+    let Err(error) = deliver::uki(&image, Vec::new(), b"i", Fitting::Shipped) else {
+        panic!("a kernel that cannot stack an overlay cannot boot this");
+    };
+    let said = error.to_string();
+    assert!(said.contains("CONFIG_OVERLAY_FS"), "{said}");
+    assert!(said.contains("mount its own root filesystem"), "{said}");
+}
+
+#[test]
+fn a_driver_the_kernel_says_is_a_module_has_to_be_in_the_image() {
+    let mut image = bootable(CAPABLE);
+    image
+        .remove(&format!(
+            "/usr/lib/modules/{VERSION}/kernel/fs/squashfs/squashfs.ko.xz"
+        ))
+        .expect("taking it out");
+
+    let Err(error) = deliver::uki(&image, Vec::new(), b"i", Fitting::Shipped) else {
+        panic!("a driver that is neither built in nor present is not a boot");
+    };
+    assert!(error.to_string().contains("squashfs.ko"), "{error}");
+}
+
+#[test]
+fn a_driver_built_into_the_kernel_needs_no_file() {
+    // "Not there" and "not needed" are different answers, and the kernel's own
+    // configuration is what tells them apart.
+    let mut image = bootable(&CAPABLE.replace("CONFIG_SQUASHFS=m", "CONFIG_SQUASHFS=y"));
+    image
+        .remove(&format!(
+            "/usr/lib/modules/{VERSION}/kernel/fs/squashfs/squashfs.ko.xz"
+        ))
+        .expect("taking it out");
+
+    deliver::uki(&image, Vec::new(), b"i", Fitting::Shipped).expect("nothing to carry, and fine");
+}
+
+#[test]
+fn an_image_missing_the_stub_says_which_file_and_what_installs_it() {
+    let mut image = bootable(CAPABLE);
+    image
+        .remove("/usr/lib/systemd/boot/efi/linuxx64.efi.stub")
+        .expect("taking it out");
+
+    let Err(error) = deliver::uki(&image, Vec::new(), b"i", Fitting::Shipped) else {
+        panic!("there is nothing to append the payloads to");
+    };
+    let said = error.to_string();
+    assert!(said.contains("linuxx64.efi.stub"), "{said}");
+    assert!(said.contains("systemd-boot-efi"), "{said}");
+}
+
+#[test]
+fn an_image_that_does_not_say_what_it_is_says_which_module_writes_that() {
+    let mut image = bootable(CAPABLE);
+    image.remove("/usr/lib/os-release").expect("taking it out");
+
+    let Err(error) = deliver::uki(&image, Vec::new(), b"i", Fitting::Shipped) else {
+        panic!("the boot menu reads it out of the image");
+    };
+    assert!(error.to_string().contains("identity"), "{error}");
+}
+
+#[test]
+fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
+    let mut image = bootable(CAPABLE);
+    image
+        .remove(&format!("/boot/config-{VERSION}"))
+        .expect("taking it out");
+
+    let Err(error) = deliver::uki(&image, Vec::new(), b"i", Fitting::Shipped) else {
+        panic!("without it nothing here can be checked");
+    };
+    assert!(
+        error.to_string().contains("kernel configuration"),
+        "{error}"
+    );
+}

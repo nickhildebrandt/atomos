@@ -22,10 +22,16 @@
 //!   sandbox, so they would be the same on every machine built from this
 //!   configuration — one stolen disk and every other machine's traffic is
 //!   readable. They are removed from the image, and the package's own
-//!   `sshd-keygen.service` is enabled instead: it generates a set on first
-//!   boot, which is where machine-own keys belong (master prompt section 25).
-//!   How long they survive is the storage question and not settled — see
-//!   [Q-039](../../../docs/QUESTIONS.md).
+//!   `sshd-keygen.service` is enabled instead, so this machine makes its own
+//!   (master prompt section 25). How long they survive is the storage
+//!   question and not settled — see [Q-039](../../../docs/QUESTIONS.md).
+//!
+//!   That unit asks `ConditionFirstBoot`, which is a question about the
+//!   *machine*, and the question here is about the *keys*: this image ships
+//!   none, whatever systemd thinks about how often this machine has started.
+//!   A drop-in replaces the one condition with the one that is true exactly
+//!   when there is nothing to answer with. Found by booting an image whose
+//!   `sshd` said `no hostkeys available -- exiting` five times.
 //! - **The SFTP subsystem.** The master prompt says SFTP only on explicit
 //!   request, and there is nothing to request it with, so it is off. It cannot
 //!   be switched off in a drop-in: `Subsystem` may be defined once, and a
@@ -66,10 +72,14 @@ const PACKAGE: &str = "openssh-server";
 /// The unit that comes with the package.
 const UNIT: &str = "ssh.service";
 
-/// The package's own unit that makes this machine's host keys, on the first
-/// boot and never at build time. It is `WantedBy=ssh.service`, so that is
-/// where it is enabled: the keys exist before anything answers with them.
+/// The package's own unit that makes this machine's host keys, and never at
+/// build time. It is `WantedBy=ssh.service`, so that is where it is enabled:
+/// the keys exist before anything answers with them.
 const KEYGEN: &str = "sshd-keygen.service";
+
+/// Where this project corrects the one thing that unit asks the wrong
+/// question about.
+const KEYGEN_DROP_IN: &str = "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf";
 
 /// Where this project's settings go.
 const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
@@ -152,7 +162,7 @@ impl Module for Ssh {
     }
 
     fn cache_epoch(&self) -> u32 {
-        1
+        2
     }
 
     fn after(&self) -> &'static [&'static str] {
@@ -244,6 +254,22 @@ impl Module for Ssh {
         )?;
 
         take_away_what_the_package_brought(build.image)?;
+
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: KEYGEN_DROP_IN.to_owned(),
+                contents: "[Unit]\n\
+                           # The packaged unit runs only on a first boot, which is a question\n\
+                           # about the machine. The question here is about the keys: this image\n\
+                           # ships none, because a host key made while building would be the\n\
+                           # same on every machine built from one configuration.\n\
+                           ConditionFirstBoot=\n\
+                           ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key\n"
+                    .to_owned(),
+                because: "the host keys this image does not ship".to_owned(),
+            },
+        )?;
         systemd::enable(build.image, KEYGEN, UNIT)?;
         systemd::enable(build.image, UNIT, "multi-user.target")
     }

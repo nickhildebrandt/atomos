@@ -157,6 +157,11 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     // a root filesystem.
     build.image.becomes(produced);
 
+    // A maintainer script that ran `systemd-machine-id-setup` made an
+    // identity for the sandbox, which is not a machine. See
+    // `crate::identity::forget_the_machine`.
+    crate::identity::forget_the_machine(build.image)?;
+
     for path in NOT_SHIPPED.iter().chain(CREATED_ON_THE_TARGET) {
         build
             .image
@@ -205,6 +210,11 @@ fn commands(packages: &[String]) -> Vec<Vec<String>> {
         // apt writes progress a person would read and a log nobody can; this
         // is the log nobody has to scroll.
         "--quiet",
+        // A configuration file this project wrote before the package arrived
+        // is this image's answer, and the package's default does not replace
+        // it. dpkg does this anyway when nobody can be asked; saying it is the
+        // difference between a decision and a default nobody wrote down.
+        "--option=Dpkg::Options::=--force-confold",
     ]);
     install.extend(packages.iter().cloned());
 
@@ -222,6 +232,11 @@ fn environment() -> BTreeMap<String, String> {
         ("DEBIAN_FRONTEND", "noninteractive"),
         ("DEBCONF_NONINTERACTIVE_SEEN", "true"),
         ("APT_LISTCHANGES_FRONTEND", "none"),
+        // No package builds an initramfs in this image. The kernel's own hook
+        // reads this and stops; what this system boots is built here and lives
+        // inside the UKI, so the distribution's would be thirty-six megabytes
+        // nothing ever reads. See `crate::kernel`.
+        ("INITRD", "No"),
         // One locale, so that what a script prints does not depend on the
         // machine the build ran on.
         ("LC_ALL", "C.UTF-8"),
@@ -246,7 +261,7 @@ impl Module for Apt {
     }
 
     fn cache_epoch(&self) -> u32 {
-        1
+        3
     }
 
     fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {

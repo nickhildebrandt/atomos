@@ -204,7 +204,14 @@ impl Exception {
             // Writing a kernel tunable is what it is for, and the process has
             // to be root to do it -- which the renderer answers by writing no
             // user at all.
-            Self::SealTheKernel => directive == "ProtectKernelTunables",
+            // Two directives, not one: `ProtectKernelTunables` makes /proc/sys
+            // read-only, and `ProcSubset=pid` removes it from the process's
+            // view of /proc altogether. Lifting only the first produces a unit
+            // that fails with "no such file", which is how this was found --
+            // by booting it.
+            Self::SealTheKernel => {
+                directive == "ProtectKernelTunables" || directive == "ProcSubset"
+            }
             // One directive, and only that one: a runtime that compiles while
             // it runs keeps every other thing the baseline decided.
             Self::JustInTime(_) => directive == "MemoryDenyWriteExecute",
@@ -215,8 +222,9 @@ impl Exception {
     fn because(self) -> String {
         match self {
             Self::SealTheKernel => {
-                "runs as root with ProtectKernelTunables lifted, because locking module \
-                 loading means writing the kernel tunable that protects the kernel tunables"
+                "runs as root with ProtectKernelTunables and ProcSubset lifted, because \
+                 locking module loading means writing the kernel tunable that protects the \
+                 kernel tunables, in the part of /proc the baseline hides"
                     .to_owned()
             }
             Self::JustInTime(runtime) => format!(

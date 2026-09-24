@@ -201,7 +201,16 @@ fn the_unit_that_cannot_be_hardened_says_which_part_it_lifted_and_why() {
     );
     assert!(!unit.contains("DynamicUser"), "it runs as root: {unit}");
     assert!(unit.contains("Excepted from the baseline"), "{unit}");
-    assert!(unit.contains("ProtectKernelTunables lifted"), "{unit}");
+    assert!(
+        unit.contains("ProtectKernelTunables and ProcSubset lifted"),
+        "{unit}"
+    );
+    assert!(
+        !unit.contains("ProcSubset=pid"),
+        "both are gone, not only the one that is easy to think of: with ProcSubset=pid there \
+         is no /proc/sys to write. This unit failed to start on a booted machine until the \
+         second one went with it:\n{unit}"
+    );
 
     // And nothing else went with it.
     for kept in [

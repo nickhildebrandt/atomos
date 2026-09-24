@@ -219,7 +219,7 @@ impl Module for Dnsmasq {
     }
 
     fn cache_epoch(&self) -> u32 {
-        1
+        2
     }
 
     fn after(&self) -> &'static [&'static str] {

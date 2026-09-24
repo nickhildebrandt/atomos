@@ -62,14 +62,12 @@ fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
     let mut registry = Registry::new();
     registry.add(Box::new(Sentinel)).expect("one module");
 
-    let mut image = Cursor::new(Vec::new());
-    let built = build::build(
+    let built = build::assemble(
         &config,
         &registry,
         &Sources::new("."),
         &Refusing,
         &Cache::none(),
-        &mut image,
     )
     .unwrap_or_else(|error| panic!("{error}"));
 
@@ -85,16 +83,22 @@ fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
     );
     assert_eq!(built.report.ran, ["mark the image gw"]);
     assert_eq!(
-        built.entries,
+        built.rootfs.len(),
         built.from_base + 1,
         "the base image, plus the one file the step wrote"
     );
 
-    let bytes = image.into_inner();
-    assert_eq!(bytes[..4], MAGIC, "what came out is a squashfs image");
+    // And it packs into something a kernel would recognise. The delivery step
+    // that wraps this in a bootable file needs a kernel in the image, which
+    // needs the module standard library -- and the engine does not know one
+    // (§5). So this stops where the engine's own knowledge stops.
+    let mut image = Cursor::new(Vec::new());
+    let tree = atomos_engine::bootstrap::tree(&built.rootfs).expect("a packable tree");
+    atomos_image::squashfs::write(&tree, &mut image, &atomos_image::squashfs::Zstd::default())
+        .expect("a written image");
     assert_eq!(
-        built.bytes,
-        bytes.len() as u64,
-        "the size a person is told is the file they get"
+        image.into_inner()[..4],
+        MAGIC,
+        "what came out is a squashfs image"
     );
 }

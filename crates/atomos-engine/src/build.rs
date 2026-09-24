@@ -2,24 +2,44 @@
 
 //! One configuration, one image.
 //!
-//! The four pieces in order, and nothing else: the base image is fetched and
-//! folded into a tree, the plan is derived, the steps run, and the tree is
-//! packed. Each of those is somewhere else and testable on its own; what lives
-//! here is only the order they go in.
+//! The five pieces in order, and nothing else: the base image is fetched and
+//! folded into a tree, the plan is derived, the steps run, the tree is packed,
+//! and the packed tree becomes something a machine can be started from. Each
+//! of those is somewhere else and testable on its own; what lives here is only
+//! the order they go in.
 //!
 //! **Nothing touches the disk** between the registry and the image
 //! ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)). The
 //! caller hands in something to write the image to, and that is the only
 //! output.
 
-use std::io::{Seek, Write};
+use std::io::{Cursor, Write};
 
 use atomos_config::Config;
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::{Registry, Sandbox, Sources};
 
 use crate::store::Cache;
-use crate::{bootstrap, plan, run};
+use crate::{bootstrap, deliver, plan, run};
+
+/// What the steps produced, before anything is made of it.
+///
+/// The tree, and what a person is told about how it came about. It is a
+/// separate answer from [`Built`] because it is a separate question: whether
+/// the steps produced the system the configuration describes is one thing, and
+/// whether that system can be started is another — and something has to be
+/// able to ask the first without the second (§7).
+#[derive(Debug)]
+pub struct Assembled {
+    /// The digest the base image's manifest was served under.
+    pub base: String,
+    /// What the base image brought, before any step ran.
+    pub from_base: usize,
+    /// What the build did and did not have to do.
+    pub report: run::Report,
+    /// The system itself.
+    pub rootfs: atomos_modulekit::Rootfs,
+}
 
 /// What a build did.
 ///
@@ -35,9 +55,11 @@ pub struct Built {
     pub from_base: usize,
     /// What the build did and did not have to do.
     pub report: run::Report,
-    /// How many paths the finished image holds.
+    /// How many paths the finished root filesystem holds.
     pub entries: usize,
-    /// How large the image is.
+    /// How large the packed root filesystem is.
+    pub root: u64,
+    /// How large the file a machine boots is.
     pub bytes: u64,
 }
 
@@ -62,6 +84,24 @@ pub enum Error {
     /// The tree could not be packed.
     #[error("packing the image: {0}")]
     Pack(#[from] squashfs::Error),
+
+    /// The packed tree could not be made bootable.
+    #[error("making it bootable: {0}")]
+    Deliver(#[from] deliver::Error),
+}
+
+/// What a build needs that no configuration can say.
+///
+/// Two things, and they are together because they are the same kind of thing:
+/// what goes *around* the system the configuration describes. Neither can be a
+/// field — one is a program this project ships, the other is a property of the
+/// run rather than of the system.
+#[derive(Debug, Clone, Copy)]
+pub struct Delivery<'a> {
+    /// The program that becomes PID 1 inside the image.
+    pub init: &'a [u8],
+    /// Which of the two images this run produces (Q-021).
+    pub fitting: deliver::Fitting,
 }
 
 /// Build an image from a configuration, and write it out.
@@ -69,14 +109,53 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error`], naming which of the four pieces failed and what it said.
-pub fn build<W: Write + Seek>(
+pub fn build<W: Write>(
     config: &Config,
     registry: &Registry,
     sources: &Sources,
     sandbox: &dyn Sandbox,
     cache: &Cache,
+    delivery: Delivery<'_>,
     out: &mut W,
 ) -> Result<Built, Error> {
+    let assembled = assemble(config, registry, sources, sandbox, cache)?;
+
+    // Through memory rather than to a file: the packed image is not the
+    // output, it is what goes inside the output, and the kernel that boots it
+    // is in the tree it was packed from.
+    let tree = bootstrap::tree(&assembled.rootfs)?;
+    let mut packed = Cursor::new(Vec::new());
+    squashfs::write(&tree, &mut packed, &Zstd::default())?;
+    let packed = packed.into_inner();
+    let root = packed.len() as u64;
+
+    let bootable = deliver::uki(&assembled.rootfs, packed, delivery.init, delivery.fitting)?;
+    out.write_all(&bootable).map_err(squashfs::Error::from)?;
+
+    Ok(Built {
+        base: assembled.base,
+        from_base: assembled.from_base,
+        report: assembled.report,
+        entries: assembled.rootfs.len(),
+        root,
+        bytes: bootable.len() as u64,
+    })
+}
+
+/// Fetch the base image, derive the plan, and run the steps.
+///
+/// Everything [`build`] does except making something of the result.
+///
+/// # Errors
+///
+/// [`Error`], naming which piece failed and what it said.
+pub fn assemble(
+    config: &Config,
+    registry: &Registry,
+    sources: &Sources,
+    sandbox: &dyn Sandbox,
+    cache: &Cache,
+) -> Result<Assembled, Error> {
     // The plan first, because it needs nothing from the network and a
     // configuration no plan can be derived from should not cost a pull. What
     // the steps read is gathered before it, because a plan cannot be keyed
@@ -92,17 +171,10 @@ pub fn build<W: Write + Seek>(
     let report =
         run::run(&plan, registry, &mut rootfs, sources, sandbox, cache).map_err(Box::new)?;
 
-    let tree = bootstrap::tree(&rootfs)?;
-    squashfs::write(&tree, out, &Zstd::default())?;
-    // From the writer rather than by counting: the image is padded out to a
-    // block, and the number a person is told should be the file they get.
-    let bytes = out.stream_position().map_err(squashfs::Error::from)?;
-
-    Ok(Built {
+    Ok(Assembled {
         base: digest,
         from_base,
         report,
-        entries: rootfs.len(),
-        bytes,
+        rootfs,
     })
 }

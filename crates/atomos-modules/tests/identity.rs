@@ -141,6 +141,83 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
 }
 
 #[test]
+fn the_image_carries_no_machine_identity_of_its_own() {
+    // The base image ships one, and it is the same one in every copy: every
+    // machine built from one configuration would answer to the same name on a
+    // DHCP lease and in a journal. Empty is systemd's own way of saying "make
+    // one on the first boot".
+    let mut image = base::image();
+    image
+        .write(
+            "/etc/machine-id",
+            b"490263ea89ff4cd4abeeb912c01cd79d\n",
+            0o444,
+        )
+        .expect("the one the base image ships");
+
+    let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &base::Nothing,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    let entry = image.entry("/etc/machine-id").expect("still there");
+    assert_eq!(
+        image.read("/etc/machine-id"),
+        Some(&b""[..]),
+        "empty, not absent: an absent one is a machine that may decide the identity is transient"
+    );
+    assert_eq!(entry.mode, 0o444, "the mode systemd ships");
+}
+
+#[test]
+fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
+    // A maintainer script that runs systemd-machine-id-setup makes an identity
+    // for the sandbox, which is not a machine. This is why emptying it is also
+    // apt's business and not only this module's.
+    use atomos_modulekit::Build;
+    use std::collections::BTreeMap;
+
+    struct Generating;
+    impl atomos_modulekit::sandbox::Sandbox for Generating {
+        fn run(
+            &self,
+            image: &Rootfs,
+            _: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
+            let mut entries = image.entries().clone();
+            entries.insert(
+                "etc/machine-id".to_owned(),
+                atomos_modulekit::rootfs::Entry::file("0123456789abcdef0123456789abcdef", 0o444),
+            );
+            Ok(Rootfs::seeded(entries))
+        }
+    }
+
+    let mut image = base::image();
+    atomos_modules::apt::install(
+        &mut Build {
+            image: &mut image,
+            sources: &base::nothing_to_read(),
+            sandbox: &Generating,
+        },
+        &atomos_modules::apt::Request {
+            packages: vec!["anything".to_owned()],
+        },
+    )
+    .expect("an install");
+    assert_eq!(image.read("/etc/machine-id"), Some(&b""[..]));
+}
+
+#[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Build, Module as _, Step};
 

@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `kernel` — what the machine boots, in the image it boots.
+//!
+//! Every atomos machine boots a Unified Kernel Image, so every image needs a
+//! kernel and the stub that starts it. Neither is a field: there is nothing to
+//! choose between here, and a configuration that could ask for no kernel would
+//! be a configuration that describes a system nobody can start.
+//!
+//! ## Why they are installed rather than taken from the build machine
+//!
+//! The kernel, its modules and the EFI stub all come **from the image being
+//! built**, through [`crate::apt`], and not from the machine running the
+//! build. The alternative — reading `/boot/vmlinuz` and
+//! `/usr/lib/systemd/boot/efi` off the builder — would make the image depend
+//! on which distribution the operator happens to run, which is the thing this
+//! project is for. It also means the kernel version, the modules beside it and
+//! the stub are one set that was installed together.
+//!
+//! ## No initramfs from the distribution
+//!
+//! Installing a kernel on Debian pulls `initramfs-tools`, whose hook builds an
+//! initramfs for that kernel. This system's initramfs is
+//! [built by atomos](../../../docs/output/initramfs.md) and lives inside the
+//! UKI, so the distribution's would be thirty-six megabytes nothing ever
+//! reads.
+//!
+//! Two things stop it, and they are two because the first is somebody else's
+//! script: `INITRD=No` in the environment every package is installed under
+//! ([`crate::apt`]), which is what that hook reads and exits on — and, after
+//! the install, the file itself if one appeared anyway. The second costs
+//! nothing when the first worked and is the difference between a hook that
+//! changed under us and thirty-six silent megabytes.
+
+use atomos_config::Config;
+use atomos_modulekit::{Build, Error, Module, Step};
+
+use crate::apt::{self, Request};
+use crate::systemfile;
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "kernel";
+
+/// The kernel, and the program the firmware starts.
+///
+/// `linux-image-amd64` is the metapackage that tracks the current ABI, which
+/// is what an image built today should have. `systemd-boot-efi` carries the
+/// stub the UKI is assembled around; nothing about it is a boot loader, and
+/// nothing installs one.
+const PACKAGES: &[&str] = &["linux-image-amd64", "systemd-boot-efi"];
+
+/// What the distribution's initramfs is called, as the key of an entry in the
+/// image.
+const DISTRIBUTION_INITRAMFS: &str = "boot/initrd.img-";
+
+/// The module.
+#[derive(Debug)]
+pub struct Kernel;
+
+impl Module for Kernel {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u32 {
+        1
+    }
+
+    fn after(&self) -> &'static [&'static str] {
+        &[systemfile::ID, apt::ID, crate::packages::ID]
+    }
+
+    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+        // One step, always, whatever the configuration says -- like the
+        // firewall, and for the same kind of reason: a machine that cannot
+        // start is not a machine this project builds.
+        Ok(vec![Step::new(ID, "install a kernel to boot")])
+    }
+
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        apt::install(
+            build,
+            &Request {
+                packages: PACKAGES.iter().map(|name| (*name).to_owned()).collect(),
+            },
+        )?;
+
+        // If one appeared anyway. The hook that makes it is a script in
+        // somebody else's package, and thirty-six megabytes nothing reads is
+        // not something to find out about later.
+        let unwanted: Vec<String> = build
+            .image
+            .entries()
+            .keys()
+            .filter(|path| path.starts_with(DISTRIBUTION_INITRAMFS))
+            .map(|path| format!("/{path}"))
+            .collect();
+        for path in unwanted {
+            build.image.remove(&path).map_err(|source| {
+                Error::tree(ID, "taking the distribution's initramfs back out", source)
+            })?;
+        }
+        Ok(())
+    }
+}

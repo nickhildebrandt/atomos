@@ -37,7 +37,7 @@ impl Module for Packages {
     }
 
     fn cache_epoch(&self) -> u32 {
-        1
+        2
     }
 
     fn after(&self) -> &'static [&'static str] {

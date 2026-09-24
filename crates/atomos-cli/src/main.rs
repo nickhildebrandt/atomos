@@ -60,9 +60,14 @@ enum Command {
         /// The configuration file to read.
         config: PathBuf,
 
-        /// Where to write the image. Defaults to `<name>.squashfs` here.
+        /// Where to write the image. Defaults to `<name>.efi` here.
         #[arg(long, short)]
         output: Option<PathBuf>,
+
+        /// The init that becomes PID 1 inside the image. Defaults to
+        /// `atomos-init` beside this program.
+        #[arg(long)]
+        init: Option<PathBuf>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
@@ -71,6 +76,11 @@ enum Command {
         /// Do every step again, and keep what they produce.
         #[arg(long)]
         fresh: bool,
+
+        /// The same image with a serial console, for a harness that has to
+        /// read what it says.
+        #[arg(long = "test")]
+        for_a_test: bool,
     },
 }
 
@@ -98,9 +108,18 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Build {
             config,
             output,
+            init,
             cache,
             fresh,
-        } => build(config, output.as_ref(), cache.as_ref(), *fresh),
+            for_a_test,
+        } => build(
+            config,
+            output.as_ref(),
+            init.as_ref(),
+            cache.as_ref(),
+            *fresh,
+            *for_a_test,
+        ),
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
@@ -222,12 +241,15 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
 fn build(
     path: &PathBuf,
     output: Option<&PathBuf>,
+    init: Option<&PathBuf>,
     cache: Option<&PathBuf>,
     fresh: bool,
+    for_a_test: bool,
 ) -> Result<()> {
     let (display, config) = checked(path)?;
+    let init = init_binary(init)?;
 
-    let default = PathBuf::from(format!("{}.squashfs", config.name.value));
+    let default = PathBuf::from(format!("{}.efi", config.name.value));
     let target = output.unwrap_or(&default);
     let registry = atomos_modules::registry().context("building the module registry")?;
 
@@ -239,8 +261,6 @@ fn build(
         Cache::at(cache.cloned().unwrap_or_else(default_cache)).context("opening the cache")?
     };
 
-    // Written to a file rather than through memory: the image is the output,
-    // and a build that held it twice would hold it for no reason.
     let mut file = std::fs::File::create(target)
         .with_context(|| format!("cannot write {}", target.display()))?;
     // A sandbox of its own per build, beside the cache: what it materialises is
@@ -257,6 +277,14 @@ fn build(
         &sources_beside(path),
         &sandbox,
         &store,
+        atomos_engine::build::Delivery {
+            init: &init,
+            fitting: if for_a_test {
+                atomos_engine::deliver::Fitting::Test
+            } else {
+                atomos_engine::deliver::Fitting::Shipped
+            },
+        },
         &mut file,
     )
     .context("building the image")?;
@@ -285,8 +313,180 @@ fn build(
         );
     }
     println!(
-        "  image:        {} paths, {} bytes",
-        built.entries, built.bytes
+        "  root:         {} paths, {} bytes",
+        built.entries, built.root
     );
+    println!("  bootable:     {} bytes", built.bytes);
     Ok(())
+}
+
+/// What becomes PID 1 inside the image.
+///
+/// `atomos-init` is this project's own program, so it cannot come out of the
+/// image the way the kernel and the stub do. It is looked for **beside this
+/// program**, which is where a release puts it, and `--init` says otherwise.
+///
+/// It is checked before it is used, because the failure it would otherwise
+/// cause happens on somebody else's machine, at boot, with no shell: a
+/// dynamically linked init cannot start at all — there is no loader and no
+/// library in an initramfs — and the kernel says only that it could not run
+/// `/init`.
+fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>> {
+    let path = match named {
+        Some(named) => named.clone(),
+        None => std::env::current_exe()
+            .context("finding this program, to look for atomos-init beside it")?
+            .parent()
+            .map(|beside| beside.join(INIT))
+            .ok_or_else(|| anyhow::anyhow!("this program is not in a directory"))?,
+    };
+
+    let binary = std::fs::read(&path).with_context(|| {
+        format!(
+            "cannot read the init at {}: a release puts it beside this program; a working copy              builds it with `cargo build -p atomos-init --release --target {MUSL}`, or --init              says where it is",
+            path.display()
+        )
+    })?;
+
+    if let Some(why) = not_an_init(&binary) {
+        anyhow::bail!(
+            "{} is not usable as an init: {why}. An initramfs has no loader and no library in              it, so this has to be a static binary -- build it with `cargo build -p atomos-init              --release --target {MUSL}`",
+            path.display()
+        );
+    }
+    Ok(binary)
+}
+
+/// What a release calls the program that becomes PID 1.
+const INIT: &str = "atomos-init";
+
+/// The target `atomos-init` ships for: static, and against musl (§5).
+const MUSL: &str = "x86_64-unknown-linux-musl";
+
+/// Why a file cannot be the init, or `None` if nothing is wrong with it.
+///
+/// Two questions only, and both are about the file rather than about what it
+/// does: is it an ELF executable for this architecture, and does it ask for an
+/// interpreter. A program that asks for one asks for a file the initramfs does
+/// not have.
+fn not_an_init(binary: &[u8]) -> Option<&'static str> {
+    // Nothing here may read past the end of a file somebody handed us, and
+    // nothing may read a file it could not understand as usable: every way of
+    // running out of bytes is a refusal rather than a shrug.
+    let Some(magic) = binary.get(..4) else {
+        return Some("it is too short to be a binary");
+    };
+    if magic != b"\x7fELF" {
+        return Some("it is not an ELF binary");
+    }
+    if binary.get(4) != Some(&2) {
+        return Some("it is not a 64-bit binary");
+    }
+
+    let at = |offset: usize, width: usize| -> Option<u64> {
+        let bytes = binary.get(offset..offset.checked_add(width)?)?;
+        let mut value = 0u64;
+        for (index, byte) in bytes.iter().enumerate() {
+            value |= u64::from(*byte) << (index * 8);
+        }
+        Some(value)
+    };
+
+    // Where the program headers are, how large each one is, and how many.
+    let Some(((offset, size), count)) = at(0x20, 8).zip(at(0x36, 2)).zip(at(0x38, 2)) else {
+        return Some("its header stops in the middle");
+    };
+
+    let outside = "its program headers are outside the file";
+    for index in 0..count {
+        let Some(header) = index
+            .checked_mul(size)
+            .and_then(|from_start| offset.checked_add(from_start))
+            .and_then(|at| usize::try_from(at).ok())
+        else {
+            return Some(outside);
+        };
+        // PT_INTERP: the program is asking for a loader by name.
+        match at(header, 4) {
+            Some(3) => {
+                return Some("it asks for a dynamic loader, which an initramfs has none of");
+            }
+            Some(_) => {}
+            None => return Some(outside),
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    //! The one thing this program reads that is neither a configuration nor
+    //! part of the image: the init it puts inside one.
+
+    use super::not_an_init;
+
+    /// The first bytes of a 64-bit ELF, with room for one program header.
+    fn elf(program_headers: &[u32]) -> Vec<u8> {
+        let mut binary = vec![0u8; 0x40 + program_headers.len() * 56];
+        binary[..4].copy_from_slice(b"\x7fELF");
+        binary[4] = 2;
+        binary[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
+        binary[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+        let count = u16::try_from(program_headers.len()).expect("a few");
+        binary[0x38..0x3a].copy_from_slice(&count.to_le_bytes());
+        for (index, kind) in program_headers.iter().enumerate() {
+            let at = 0x40 + index * 56;
+            binary[at..at + 4].copy_from_slice(&kind.to_le_bytes());
+        }
+        binary
+    }
+
+    #[test]
+    fn a_static_binary_is_usable() {
+        // PT_LOAD, PT_LOAD, PT_GNU_STACK: what a musl static binary looks like.
+        assert_eq!(not_an_init(&elf(&[1, 1, 0x6474_e551])), None);
+    }
+
+    #[test]
+    fn a_binary_that_asks_for_a_loader_is_not() {
+        // PT_INTERP. An initramfs has no loader and no library in it, so this
+        // fails at boot, on somebody else's machine, with no shell.
+        let why = not_an_init(&elf(&[1, 3, 1])).expect("refused");
+        assert!(why.contains("dynamic loader"), "{why}");
+    }
+
+    #[test]
+    fn something_that_is_not_a_binary_at_all_says_so_first() {
+        assert!(
+            not_an_init(b"#!/bin/sh\n")
+                .expect("refused")
+                .contains("ELF")
+        );
+        assert!(
+            not_an_init(b"").expect("refused").contains("too short"),
+            "running out of bytes is a refusal rather than a shrug"
+        );
+
+        let mut thirty_two = elf(&[1]);
+        thirty_two[4] = 1;
+        assert!(
+            not_an_init(&thirty_two)
+                .expect("refused")
+                .contains("64-bit"),
+            "the stub this goes with is linuxx64"
+        );
+    }
+
+    #[test]
+    fn a_truncated_binary_is_refused_rather_than_read_past() {
+        // A file that claims more program headers than it has. Nothing here
+        // may panic on a file somebody handed it.
+        let mut lying = elf(&[1]);
+        lying[0x38..0x3a].copy_from_slice(&40u16.to_le_bytes());
+        assert!(
+            not_an_init(&lying)
+                .expect("refused")
+                .contains("outside the file")
+        );
+    }
 }

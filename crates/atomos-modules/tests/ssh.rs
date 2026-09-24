@@ -264,6 +264,30 @@ fn this_machine_makes_its_own_host_keys_on_its_first_boot() {
 }
 
 #[test]
+fn the_unit_that_makes_the_keys_asks_about_the_keys() {
+    // The packaged unit asks ConditionFirstBoot, which is a question about the
+    // machine. The question here is about the keys: this image ships none,
+    // whatever systemd thinks about how often this machine has started. An
+    // image without this drop-in boots with sshd saying "no hostkeys
+    // available -- exiting", five times, and that is how it was found.
+    let sandbox = Packaging::default();
+    let written = text(
+        &build(GRANTED, &sandbox),
+        "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
+    );
+
+    assert!(written.contains("[Unit]"), "{written}");
+    assert!(
+        written.contains("\nConditionFirstBoot=\n"),
+        "the condition is reset, not answered: {written}"
+    );
+    assert!(
+        written.contains("ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key"),
+        "{written}"
+    );
+}
+
+#[test]
 fn sftp_is_off_because_the_program_behind_it_is_not_there() {
     // It cannot be switched off in a drop-in: a second `Subsystem` line makes
     // sshd refuse to start at all. So what goes is the program, which an image

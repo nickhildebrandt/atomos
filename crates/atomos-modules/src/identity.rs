@@ -28,11 +28,27 @@
 //! up "which distribution's packages am I holding" should still find the
 //! answer. `IMAGE_ID` and `IMAGE_VERSION` exist in the specification for
 //! exactly this layering, and `PRETTY_NAME` is what a person sees.
+//!
+//! ## The identity this image must *not* have
+//!
+//! The base image ships a machine ID, and it is the same one in every copy of
+//! it — so every machine built from one configuration would answer to the same
+//! name on a DHCP lease, in a journal and to anything else that asks systemd
+//! who this machine is. A machine ID belongs to the machine (master prompt
+//! section 25), so the image carries an **empty** `/etc/machine-id`, which is
+//! systemd's own way of saying "make one on the first boot".
+//!
+//! It is also what makes that first boot *be* one: `ConditionFirstBoot=yes` is
+//! how a unit says "only on a machine that has never run", and the answer
+//! comes from this file. The unit that makes this machine's SSH host keys is
+//! one of those ([`crate::ssh`]), so an image that inherited a machine ID
+//! would also be an image whose `sshd` could not start — which is how this was
+//! found.
 
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_modulekit::{Build, Error, Module, Rootfs, Step};
 
 use crate::apt;
 use crate::systemfile::{self, SystemFile};
@@ -43,6 +59,31 @@ pub const ID: &str = "identity";
 /// The file every tool on the system reads. `/etc/os-release` is a symbolic
 /// link to it, so writing this writes both.
 const OS_RELEASE: &str = "/usr/lib/os-release";
+
+/// Who systemd thinks this machine is. Empty here, on purpose.
+const MACHINE_ID: &str = "/etc/machine-id";
+
+/// Empty this image's machine id, wherever it came from.
+///
+/// Called here, and again by [`crate::apt`] after anything is installed: the
+/// base image ships one, and a maintainer script that runs
+/// `systemd-machine-id-setup` makes another — inside the build sandbox, which
+/// is not a machine. Both are the same mistake and this is the one answer to
+/// it.
+///
+/// Empty rather than absent, because empty is what systemd reads as "make one
+/// on the first boot"; an absent file is a machine that may decide the
+/// identity is transient instead.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the path.
+pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
+    // The mode systemd ships, so that nothing but the first boot writes it.
+    image
+        .write(MACHINE_ID, b"", 0o444)
+        .map_err(|source| Error::tree(ID, "emptying the machine id", source))
+}
 
 /// The key this module always owns. A line starting with it is replaced.
 ///
@@ -62,7 +103,7 @@ impl Module for Identity {
     }
 
     fn cache_epoch(&self) -> u32 {
-        1
+        3
     }
 
     fn after(&self) -> &'static [&'static str] {
@@ -126,6 +167,8 @@ impl Module for Identity {
                           configuration for still says what it is"
                     .to_owned(),
             },
-        )
+        )?;
+
+        forget_the_machine(build.image)
     }
 }

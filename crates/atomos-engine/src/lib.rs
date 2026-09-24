@@ -10,6 +10,7 @@
 
 pub mod bootstrap;
 pub mod build;
+pub mod deliver;
 pub mod keys;
 pub mod layer;
 pub mod plan;

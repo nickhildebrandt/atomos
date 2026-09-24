@@ -26,7 +26,7 @@ examples/office-gateway.atomos.yaml: valid
   packages:     2
   users:        1
   expectations: 86
-  steps:        14
+  steps:        15
 ```
 
 The last line is the point. Every declaration in the file is a claim about the
@@ -60,15 +60,15 @@ the user never wrote is worse than saying there is no line.
 
 ## `atomos build <config>`
 
-Builds the root filesystem the configuration describes, and writes it as a
-squashfs image.
+Builds the system the configuration describes and writes it as one file a
+machine can be started from: a Unified Kernel Image.
 
 ```
-$ atomos build examples/office-gateway.atomos.yaml --output gw.squashfs
-examples/office-gateway.atomos.yaml: built gw.squashfs
+$ atomos build examples/office-gateway.atomos.yaml --output gw.efi
+examples/office-gateway.atomos.yaml: built gw.efi
   base:         sha256:
   from base:    3268 paths
-  steps:        14 ran, 0 from the cache
+  steps:        15 ran, 0 from the cache
     - call the machine gw01
     - lay the keyboard out as de
     - speak de_DE.UTF-8
@@ -79,12 +79,20 @@ examples/office-gateway.atomos.yaml: built gw.squashfs
     - close everything but 5 opening(s) and 1 route(s)
     - harden the kernel, and route
     - say this image is office_gateway
+    - install a kernel to boot
     - let nick in over ssh
     - ask 9.9.9.9 and 149.112.112.112 about the rest
     - serve the private network
     - keep the clock, and serve it on 192.168.10.0/24
-  image:        7247 paths, 55144448 bytes
+  root:         12809 paths, 166301696 bytes
+  bootable:     179141632 bytes
 ```
+
+Two sizes, because there are two things: the **root filesystem**, packed as a
+squashfs, and the **bootable file** that carries it — kernel, initramfs,
+command line and the root filesystem inside it, in one `.efi` the firmware
+loads directly ([the UKI](output/uki.md)). Copy it to an EFI System Partition
+as `EFI/BOOT/BOOTX64.EFI` and the machine boots it.
 
 It checks the configuration first, exactly as `validate` does — a build that
 checked less than the check step would be a build that succeeds on a
@@ -92,35 +100,44 @@ configuration the check refuses.
 
 | Option | |
 | --- | --- |
-| `--output`, `-o` | Where to write the image. Defaults to `<name>.squashfs` in the current directory |
-| `--cache` | Where results are kept between builds. Defaults to `~/.cache/atomos/steps` |
+| `--output`, `-o` | Where to write it. Defaults to `<name>.efi` in the current directory |
+| `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
+| `--cache` | Where results are kept between builds. Defaults to the user cache |
 | `--fresh` | Do every step again, and keep what they produce |
+| `--test` | The same image with a serial console and the journal on it, for a harness that has to read what it says |
 
-**What it needs:** a network, once, for the base image. The base image is
-`debian:trixie-slim` and is not configurable
-([§11b](../CONTRIBUTING.md)). The digest it was served under is printed,
-because that is what a lockfile pins to: a tag can be moved under a build and a
-digest cannot.
+**What it needs:** a network, once, for the base image and for the packages the
+configuration asks for. The base image is `debian:trixie-slim` and is not
+configurable ([§11b](../CONTRIBUTING.md)). The digest it was served under is
+printed, because that is what a lockfile pins to: a tag can be moved under a
+build and a digest cannot.
 
-**What it does not need:** privilege, or a sandbox. Nothing between the
-registry and the image touches the disk, and ownership is carried as data
-rather than applied to files
-([decision 0010](decisions/0010-the-tree-is-data.md)) — so a build running as
-an ordinary user still produces a root filesystem that belongs to `root`.
+**What it needs, the first time it installs packages:** a user namespace and a
+range in `/etc/subuid`, which is what the [sandbox](build/sandbox.md) runs in.
+A machine without one is told so by name.
+
+**Where `atomos-init` comes from.** It is this project's own program, so it
+cannot come out of a Debian archive the way the kernel and the EFI stub do. A
+release puts it beside the `atomos` binary and that is where this looks; a
+working copy builds it the way it ships —
+`cargo build -p atomos-init --release --target x86_64-unknown-linux-musl` — and
+passes `--init`. It is checked before it is used: an initramfs has no loader
+and no library in it, so a dynamically linked init would fail at boot, on
+somebody else's machine, with no shell and a kernel message that says only that
+`/init` could not be run.
+
+**What it does not need:** privilege. Nothing between the registry and the
+image touches the disk, and ownership is carried as data rather than applied to
+files ([decision 0010](decisions/0010-the-tree-is-data.md)) — so a build
+running as an ordinary user still produces a root filesystem that belongs to
+`root`.
 
 A step that has been done before is not done again: its result is put back from
 the [cache](build/cache.md) and the module is never called. Such a step is
 printed with `=` rather than `-`. A build from a full cache and a build from an
 empty one produce the same image.
 
-**What it needs, the first time it installs packages:** a user namespace and a
-range in `/etc/subuid`, which is what the [sandbox](build/sandbox.md) runs in.
-A machine without one is told so by name.
-
-**What it does not do yet:** the UKI. The image is the root filesystem; making
-it bootable is the next piece.
-
-### What it notices but does not refuse
+## What it notices but does not refuse
 
 Some questions cannot be answered from the machine that builds. Whether a
 resolver answers depends on the network the *target* will be on, and the build

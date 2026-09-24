@@ -25,6 +25,47 @@ fail: it produces an image that builds, signs, boots, and quietly ignores its
 command line. Naming the sections in an enumeration means the compiler refuses
 what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.md)).
 
+## What a build puts in it, and where each piece comes from
+
+| Section | Where it comes from |
+| --- | --- |
+| `.linux` | `/boot/vmlinuz-<version>` **in the image being built** |
+| `.initrd` | Built here: `atomos-init`, the three drivers that mount the root, and the squashfs |
+| `.cmdline` | `atomos.upper_size=80%`, and a serial console when the build was told this one is for a test |
+| `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/README.md) wrote |
+| `.uname` | The kernel version, taken from the name of the kernel that was installed |
+
+**Everything but the init comes out of the image.** The kernel, the modules
+beside it and the EFI stub are installed into the image by the `kernel` module
+and read back out of it — not taken from the machine running the build. So an
+image does not depend on which distribution the operator happens to run, and
+the kernel, its modules and the stub are one set that was installed together.
+
+`atomos-init` is the exception, because it is this project's own program and
+cannot come out of a Debian archive. It is handed in by whoever runs the build
+([the CLI](../cli.md) looks for it beside itself) and checked before it is
+used: an initramfs has no loader in it, so a dynamically linked init is refused
+where somebody can still read the message.
+
+## What is asked before anything is assembled
+
+A kernel that cannot mount the root filesystem produces a machine that stops
+with a message somebody has to interpret at four in the morning, with no shell
+and no journal. The kernel says what it can do — its own configuration is in
+the image, beside it — so it is asked:
+
+| Asked | Because |
+| --- | --- |
+| `CONFIG_SQUASHFS_ZSTD=y` | The root filesystem is compressed with zstd. A driver that cannot read it fails before it can say why |
+| `CONFIG_BLK_DEV_LOOP`, `CONFIG_SQUASHFS`, `CONFIG_OVERLAY_FS` | Each is either built in — nothing to carry — or a module, and then the module has to be in the image. Neither is the third case, and the third case is the one that produces a machine nobody can start |
+
+## Two fittings, one build
+
+The image a harness boots is the image that ships, with a serial console and
+the journal on it ([Q-021](../QUESTIONS.md)). It is one flag on the build and
+one enumeration in the delivery step rather than a second path through it —
+what a test proves is what an operator gets.
+
 ## Why we write the PE ourselves
 
 [§3](../../CONTRIBUTING.md) forbids invoking an external command on any build

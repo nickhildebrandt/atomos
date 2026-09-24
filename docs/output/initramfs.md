@@ -100,6 +100,16 @@ tree twice gives the same bytes.
 Verified by hand against GNU `cpio` as well: it lists and extracts the archive
 with the right modes, sizes, owners and symlink targets.
 
+## It is not compressed, and that is measured
+
+The writer ships zstd at level 19 and the archive atomos builds does not use
+it. Almost all of an initramfs here is the squashfs, which was already
+compressed at level 15; compressing it again buys **0.67 % for twenty-eight
+seconds of every build**
+([measurement 0007](../measurements/0007-the-initramfs-compressor.md)) and
+costs the machine the same work again at every boot. This is the case the
+`Stored` compressor was written for, and the first one to turn up.
+
 ## Related
 
 - [The squashfs image](squashfs.md) — what it carries

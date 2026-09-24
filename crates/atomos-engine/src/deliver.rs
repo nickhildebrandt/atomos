@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The last step: one file a machine can be started from.
+//!
+//! The root filesystem is packed as a squashfs, the squashfs goes into an
+//! initramfs beside the driver modules that mount it and the init that does
+//! the mounting, and the initramfs goes into a Unified Kernel Image beside the
+//! kernel. What comes out is one `.efi` — no boot loader, no partition layout
+//! to get right, one file to copy and one file to replace.
+//!
+//! ## Everything but one file comes out of the image
+//!
+//! The kernel, its modules and the EFI stub are read **out of the image being
+//! built**, where the `kernel` module installed them. Nothing is taken
+//! from the machine running the build, so an image does not depend on which
+//! distribution the operator happens to run and the kernel, the modules beside
+//! it and the stub are one set that was installed together.
+//!
+//! The exception is `atomos-init`, which is this project's own program and
+//! cannot come from a Debian archive. The caller hands it in.
+//!
+//! ## The archive is not compressed, and that is the measured answer
+//!
+//! Almost all of an initramfs here is the squashfs, which is already
+//! compressed at zstd level 15. Compressing it again at level 19 takes
+//! **twenty-eight seconds and saves 0.67 %**
+//! ([measurement 0007](../../../docs/measurements/0007-the-initramfs-compressor.md)),
+//! on every build, warm cache and all. It also costs the machine the same work
+//! again at every boot. This is the case [`atomos_image::initramfs::Stored`]
+//! was written for.
+//!
+//! ## What is checked before anything is assembled
+//!
+//! A kernel that cannot mount the root filesystem produces a machine that
+//! stops with a message somebody has to interpret at four in the morning. The
+//! kernel says what it can do — its configuration is in the image, beside it —
+//! so it is asked, and a build that would produce such a machine fails here
+//! instead, naming the setting.
+
+use std::collections::BTreeMap;
+
+use atomos_image::initramfs::{self, Content, Initramfs};
+use atomos_image::uki::{self, Payload, Section};
+use atomos_modulekit::Rootfs;
+
+/// Where the kernel and its configuration live in the image.
+const BOOT: &str = "boot/";
+
+/// What a kernel image is called, before its version.
+const KERNEL: &str = "vmlinuz-";
+
+/// What the kernel's own configuration is called, before its version.
+const CONFIGURATION: &str = "config-";
+
+/// The program the firmware starts, which the UKI is built around.
+const STUB: &str = "/usr/lib/systemd/boot/efi/linuxx64.efi.stub";
+
+/// Where a kernel keeps the modules that go with it.
+const MODULES: &str = "usr/lib/modules/";
+
+/// What the image says it is, which the boot menu reads out of the UKI.
+const OS_RELEASE: &str = "/usr/lib/os-release";
+
+/// Where `atomos-init` looks for the image it mounts.
+const IMAGE_IN_THE_ARCHIVE: &str = "rootfs.squashfs";
+
+/// Where `atomos-init` looks for drivers.
+const DRIVERS_IN_THE_ARCHIVE: &str = "modules";
+
+/// The kernel command line every image carries.
+///
+/// The share is written out although it is also the default: a value somebody
+/// can read in the image they are holding is worth more than one they have to
+/// look up in a document about a program.
+const CMDLINE: &str = "atomos.upper_size=80%";
+
+/// What a harness needs and a machine in a rack does not.
+///
+/// A serial console, and the journal on it. The kernel writes to the screen by
+/// default, which is right for a machine somebody is standing in front of and
+/// useless to a test that has only a pipe — and a service that failed says why
+/// in the journal, which a harness cannot log in to read.
+const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1";
+
+/// Which of the two images this is (Q-021).
+///
+/// **One build, one cache, two fittings.** The test image is the shipped image
+/// with one thing added, and the difference is this enumeration rather than a
+/// second path through the build — so what a harness proves is what an
+/// operator gets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Fitting {
+    /// What ships.
+    #[default]
+    Shipped,
+    /// What a test harness boots: the same image, talking on a serial line.
+    Test,
+}
+
+impl Fitting {
+    /// The command line this fitting boots with.
+    fn cmdline(self) -> String {
+        match self {
+            Self::Shipped => CMDLINE.to_owned(),
+            Self::Test => format!("{CMDLINE}{TEST_FITTING}"),
+        }
+    }
+}
+
+/// The drivers this system cannot start without, and what the kernel calls
+/// each of them in its own configuration.
+///
+/// A driver may be built into the kernel rather than beside it, and then there
+/// is no file and nothing to carry. What must never happen is the third case —
+/// neither built in nor available — and that is what asking the configuration
+/// is for.
+const REQUIRED: &[(&str, &str)] = &[
+    ("loop", "CONFIG_BLK_DEV_LOOP"),
+    ("squashfs", "CONFIG_SQUASHFS"),
+    ("overlay", "CONFIG_OVERLAY_FS"),
+];
+
+/// Settings that must be built in, because there is no module for them and
+/// nothing works without them.
+///
+/// One, so far: the image is compressed with zstd and a squashfs driver that
+/// cannot read zstd produces a machine that stops before it can say why. The
+/// initramfs around it is **not** compressed, so nothing is required for that
+/// — see [`uki`].
+const BUILT_IN: &[(&str, &str)] = &[("CONFIG_SQUASHFS_ZSTD", "read this image's compression")];
+
+/// What can go wrong turning an image into something bootable.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The image holds no kernel, or more than one.
+    #[error(
+        "the image holds {found} kernel(s) under /boot and a Unified Kernel Image needs exactly \
+         one: the `kernel` module installs it, so an image without one is a build that did not \
+         run that step"
+    )]
+    Kernel {
+        /// How many were found.
+        found: usize,
+    },
+
+    /// Something the image was expected to carry is not in it.
+    #[error("the image has no {what} at {path}: {remedy}")]
+    Missing {
+        /// What was being looked for, in words.
+        what: &'static str,
+        /// Where it was looked for.
+        path: String,
+        /// What to do about it.
+        remedy: &'static str,
+    },
+
+    /// The kernel cannot do something this system needs.
+    #[error(
+        "this kernel cannot {need}: its own configuration says {setting} is {found}, and \
+         {version} is the kernel the image installed"
+    )]
+    Kernelless {
+        /// What it cannot do, in words.
+        need: &'static str,
+        /// The setting that says so.
+        setting: String,
+        /// What the setting is, as the kernel's configuration writes it.
+        found: String,
+        /// Which kernel.
+        version: String,
+    },
+
+    /// The archive could not be built.
+    #[error("the initramfs: {0}")]
+    Initramfs(#[from] initramfs::Error),
+
+    /// The image could not be assembled.
+    #[error("the unified kernel image: {0}")]
+    Uki(#[from] uki::Error),
+}
+
+/// Everything the UKI is made of, out of the image and out of the caller.
+#[derive(Debug)]
+struct Ingredients<'a> {
+    /// The kernel version, as `uname -r` prints it.
+    version: String,
+    /// The kernel itself.
+    kernel: &'a [u8],
+    /// The stub the firmware starts.
+    stub: &'a [u8],
+    /// The driver modules, as they will be named in the archive.
+    drivers: Vec<(String, &'a [u8])>,
+    /// What the image says it is.
+    os_release: &'a [u8],
+}
+
+/// Turn a packed image into one file a machine can be started from.
+///
+/// # Errors
+///
+/// [`Error`], naming what the image was missing or what the kernel cannot do.
+pub fn uki(
+    rootfs: &Rootfs,
+    squashfs: Vec<u8>,
+    init: &[u8],
+    fitting: Fitting,
+) -> Result<Vec<u8>, Error> {
+    let cmdline = fitting.cmdline();
+    let parts = gather(rootfs)?;
+
+    let mut archive = Initramfs::new();
+    archive.add("init", 0o755, Content::File(init.to_vec()))?;
+    for (name, bytes) in &parts.drivers {
+        archive.add(
+            &format!("{DRIVERS_IN_THE_ARCHIVE}/{name}"),
+            0o644,
+            Content::File((*bytes).to_vec()),
+        )?;
+    }
+    archive.add(IMAGE_IN_THE_ARCHIVE, 0o444, Content::File(squashfs))?;
+    let initrd = archive.write(&initramfs::Stored)?;
+
+    Ok(uki::assemble(
+        parts.stub,
+        &[
+            Payload {
+                section: Section::OsRelease,
+                data: parts.os_release,
+            },
+            Payload {
+                section: Section::Cmdline,
+                data: cmdline.as_bytes(),
+            },
+            Payload {
+                section: Section::Uname,
+                data: parts.version.as_bytes(),
+            },
+            Payload {
+                section: Section::Linux,
+                data: parts.kernel,
+            },
+            Payload {
+                section: Section::Initrd,
+                data: &initrd,
+            },
+        ],
+    )?)
+}
+
+/// Find everything in the image, and check what the kernel can do before
+/// anything is built out of it.
+fn gather(rootfs: &Rootfs) -> Result<Ingredients<'_>, Error> {
+    let kernels: Vec<&String> = rootfs
+        .entries()
+        .keys()
+        .filter(|path| path.starts_with(BOOT) && path[BOOT.len()..].starts_with(KERNEL))
+        .collect();
+    let [kernel] = kernels[..] else {
+        return Err(Error::Kernel {
+            found: kernels.len(),
+        });
+    };
+    let version = kernel[BOOT.len() + KERNEL.len()..].to_owned();
+
+    let settings = read(
+        rootfs,
+        &format!("/{BOOT}{CONFIGURATION}{version}"),
+        "kernel configuration",
+        "it is installed beside the kernel; an image with one and not the other is an image \
+         something took files out of",
+    )?;
+    let settings = configuration(settings);
+
+    for (setting, need) in BUILT_IN {
+        if settings.get(*setting).map(String::as_str) != Some("y") {
+            return Err(Error::Kernelless {
+                need,
+                setting: (*setting).to_owned(),
+                found: settings
+                    .get(*setting)
+                    .cloned()
+                    .unwrap_or_else(|| "not set".to_owned()),
+                version,
+            });
+        }
+    }
+
+    let mut drivers = Vec::new();
+    for (driver, setting) in REQUIRED {
+        match settings.get(*setting).map(String::as_str) {
+            // Built into the kernel: there is no file, and nothing to carry.
+            Some("y") => {}
+            Some("m") => drivers.push(module(rootfs, &version, driver)?),
+            other => {
+                return Err(Error::Kernelless {
+                    need: "mount its own root filesystem",
+                    setting: (*setting).to_owned(),
+                    found: other.unwrap_or("not set").to_owned(),
+                    version,
+                });
+            }
+        }
+    }
+
+    Ok(Ingredients {
+        kernel: read(
+            rootfs,
+            &format!("/{kernel}"),
+            "kernel",
+            "this is the file the firmware is handed; an image cannot be started without one",
+        )?,
+        stub: read(
+            rootfs,
+            STUB,
+            "EFI stub",
+            "the `kernel` module installs systemd-boot-efi for it",
+        )?,
+        os_release: read(
+            rootfs,
+            OS_RELEASE,
+            "os-release",
+            "the `identity` module writes it, and the boot menu reads it out of the image",
+        )?,
+        drivers,
+        version,
+    })
+}
+
+/// One driver module, by name, wherever in the kernel's tree it lives.
+///
+/// Searched rather than looked up at a fixed path: which directory a driver
+/// sits in is the kernel's business and has changed between versions, and the
+/// name is what both this and `atomos-init` know it by.
+fn module<'a>(
+    rootfs: &'a Rootfs,
+    version: &str,
+    driver: &str,
+) -> Result<(String, &'a [u8]), Error> {
+    let under = format!("{MODULES}{version}/");
+    let wanted = format!("{driver}.ko");
+
+    let found = rootfs.entries().keys().find(|path| {
+        path.starts_with(&under)
+            && path
+                .rsplit('/')
+                .next()
+                .is_some_and(|name| name == wanted || name.starts_with(&format!("{wanted}.")))
+    });
+
+    let Some(path) = found else {
+        return Err(Error::Missing {
+            what: "driver",
+            path: format!("{under}**/{wanted}*"),
+            remedy: "the kernel says this driver is a module, and the module is not in the image",
+        });
+    };
+    let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+    let bytes = rootfs.read(&format!("/{path}")).unwrap_or_default();
+    Ok((name, bytes))
+}
+
+/// A file out of the image, or a message saying which one was missing.
+fn read<'a>(
+    rootfs: &'a Rootfs,
+    path: &str,
+    what: &'static str,
+    remedy: &'static str,
+) -> Result<&'a [u8], Error> {
+    rootfs.read(path).ok_or_else(|| Error::Missing {
+        what,
+        path: path.to_owned(),
+        remedy,
+    })
+}
+
+/// The kernel's own configuration, as the settings it sets.
+///
+/// `# CONFIG_X is not set` is left out rather than recorded as a value: a
+/// setting that is not there and one that is written as absent mean the same
+/// thing, and having one shape for it means the caller has one case.
+fn configuration(bytes: &[u8]) -> BTreeMap<String, String> {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .filter_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            (!key.starts_with('#')).then(|| (key.trim().to_owned(), value.trim().to_owned()))
+        })
+        .collect()
+}
