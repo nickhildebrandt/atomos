@@ -277,6 +277,7 @@ fn checked(path: &PathBuf) -> Result<(String, atomos_config::Config)> {
     let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
     let config = atomos_config::parse(&display, &source)?;
     inputs::check(&config, path)?;
+    secrets(&display, &config, path)?;
     Ok((display, config))
 }
 
@@ -328,8 +329,6 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     // the network the target will be on, and the build machine is somewhere
     // else. The same question is asked again on the machine itself, where the
     // answer means something.
-    secrets(&display, &config, path)?;
-
     for advisory in advisories::gather(&config) {
         let where_it_is = advisory.line.map_or_else(
             || advisory.field.clone(),
