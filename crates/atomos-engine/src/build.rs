@@ -127,6 +127,11 @@ pub fn build<W: Write>(
     let assembled = assemble(config, registry, sources, sandbox, cache)?;
 
     let mut assembled = assembled;
+    // Before anything is packed: the kernel travels in the UKI's own section,
+    // and a second copy inside the root filesystem is twelve megabytes of RAM
+    // for the life of the machine.
+    let kernel = deliver::take_the_kernel(&mut assembled.rootfs)?;
+
     if let deliver::Fitting::Test { testd } = delivery.fitting {
         fit_for_a_test(config, &mut assembled.rootfs, testd)?;
     }
@@ -140,7 +145,13 @@ pub fn build<W: Write>(
     let packed = packed.into_inner();
     let root = packed.len() as u64;
 
-    let bootable = deliver::uki(&assembled.rootfs, packed, delivery.init, delivery.fitting)?;
+    let bootable = deliver::uki(
+        &assembled.rootfs,
+        &kernel,
+        packed,
+        delivery.init,
+        delivery.fitting,
+    )?;
     out.write_all(&bootable).map_err(squashfs::Error::from)?;
 
     Ok(Built {

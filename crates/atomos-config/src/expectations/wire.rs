@@ -66,6 +66,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::FileOwner { path, owner } => two("file-owner", path, owner),
         Check::FileGroup { path, group } => two("file-group", path, group),
         Check::NoPrivateKeyMaterial { root } => vec!["no-private-keys".to_owned(), root.clone()],
+        Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::CommandOutputContains { argv, needle } => {
             let mut fields = two("command-contains", needle, "");
             fields.pop();

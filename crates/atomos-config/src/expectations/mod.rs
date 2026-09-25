@@ -228,6 +228,20 @@ pub enum Check {
         /// The artefact name, as the configuration spells it.
         kind: String,
     },
+    /// The machine's own idea of local time is this zone's.
+    ///
+    /// Asked of the C library rather than of a daemon: `timedatectl` answers
+    /// over D-Bus, which this project does not install, and the answer would be
+    /// what `systemd-timedated` was told rather than what every program on the
+    /// machine actually reads. The daemon answers this by asking for the time
+    /// twice — once as the machine sees it, once with the zone named — and
+    /// comparing, which is correct in every season and needs no table of zone
+    /// abbreviations.
+    TimeZoneIs {
+        /// The zone, as `tzdata` names it: `Europe/Berlin`.
+        zone: String,
+    },
+
     /// No file under this directory matches the shape of private key material.
     NoPrivateKeyMaterial {
         /// Absolute path inside the image to search.

@@ -29,7 +29,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 
 | Section | Where it comes from |
 | --- | --- |
-| `.linux` | `/boot/vmlinuz-<version>` **in the image being built** |
+| `.linux` | `/boot/vmlinuz-<version>`, **taken out of** the image being built |
 | `.initrd` | Built here: `atomos-init`, the three drivers that mount the root, and the squashfs |
 | `.cmdline` | `atomos.upper_size=80%`, and a serial console when the build was told this one is for a test |
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/README.md) wrote |
@@ -40,6 +40,13 @@ beside it and the EFI stub are installed into the image by the `kernel` module
 and read back out of it — not taken from the machine running the build. So an
 image does not depend on which distribution the operator happens to run, and
 the kernel, its modules and the stub are one set that was installed together.
+
+The kernel is **taken out** rather than copied: on a machine that boots a UKI
+nothing reads `/boot/vmlinuz`, and the whole root filesystem is unpacked into
+memory at boot, so a second copy is twelve megabytes of RAM for the life of the
+machine. Its configuration stays beside where it was, because that is small and
+tools do read it. The modules stay too, and deliberately: hardware changes and
+a disk can move to another machine ([Q-041](../QUESTIONS.md)).
 
 `atomos-init` is the exception, because it is this project's own program and
 cannot come out of a Debian archive. It is handed in by whoever runs the build

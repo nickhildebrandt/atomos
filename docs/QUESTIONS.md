@@ -48,6 +48,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-032 | Confirmed: the tree a module writes into is data — [decision 0010](decisions/0010-the-tree-is-data.md) |
 | Q-033 | The store is bounded by size, least-recently-used first, with the ceiling a number in the tool; the btrfs backend is dropped — §5, §13 |
 | Q-035 | Neither a guess nor a default: the operator names the upstream resolvers, two of them, in a `dns` block — it is their network and their contract. The check step refuses one, and whether a resolver answers is a note from the build machine and a claim on the target |
+| Q-043 | No D-Bus. The timezone is asked of the C library — the time twice, once with the zone named — and the keyboard's live claim waits for something that applies a keymap (Q-045) |
 | Q-036 | Both spellings: unit-less counts packets, a byte unit counts bytes. And the general rule — every service is rate limited, per client, high, and on without anybody switching it on — §12 |
 | Q-037 | nftables may be installed as a test oracle. `nft --check -f` runs from the `mechanism` stage in a network namespace of its own, and the general rule that generated configuration is validated by the tool that reads it is §7 |
 | Q-034 | Hardware assignment always comes from outside the YAML: with PXE the MAC is known at build time and the profile is complete; with the installer the build writes everything but the binding and the installer fills that line. The same shape for storage and for firewall rules |
@@ -367,43 +368,106 @@ this project requires.
 
 ---
 
-## Q-043 — Two claims that need a package this project does not install
+## Q-044 — A package trigger can replace a file a module wrote
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-24 |
-| **Area** | `atomos-config::expectations::system`; package discipline |
-| **Status** | open — found by the daemon, and the daemon is right either way |
+| **Date** | 2026-09-25 |
+| **Area** | `atomos-modules::apt`; §11c; the build's own per-step knowledge |
+| **Status** | open — two instances found by looking at one image, one of them a real defect |
 
-`atomos-testd` answered 51 claims on the first machine it ran on. Two of the
-failures are not defects in the image:
+Debian's `/usr/lib/tmpfiles.d/debian.conf` contains three `L+` lines, and `L+`
+means *replace whatever is there*:
 
 ```
-system:timezone/live	nothing in the output of timedatectl show -p Timezone --value matched "Europe/Berlin"
-system:keyboard/live	nothing in the output of localectl status matched "X11 Layout: de"
+L+ /etc/mtab            - - - -  ../proc/self/mounts
+L+ /etc/default/locale  - - - -  ../locale.conf
+L+ /etc/vconsole.conf   - - - -  default/keyboard
 ```
 
-`timedatectl` and `localectl` are front ends for `systemd-timedated` and
-`systemd-localed`, and both talk over **D-Bus**, which this image does not
-install. The machine's timezone and keyboard are in fact right; the instrument
-cannot reach them.
+`systemd-tmpfiles --create` runs on **every package install**, through a dpkg
+trigger. So a module that wrote a file at one of those paths had it quietly
+turned into a symbolic link by the next unrelated `apt-get install`.
 
-Three ways out:
+Both of ours were hit, and the two outcomes are the interesting part:
 
-- **Install `dbus`.** It is what makes systemd's own tools work, and plenty of
-  services expect it. It is also a package nothing in the configuration asked
-  for, and the master prompt's package discipline is explicit that every one
-  needs a justification.
-- **Ask something else.** `date +%Z` answers the timezone from the C library,
-  which is what every program on the machine actually reads — arguably a
-  *better* level-three check than asking a daemon what it was told. The
-  keyboard has no equivalent without a graphical stack; the honest live check
-  there may be reading what the console was configured with.
-- **Leave them.** They then report as failed on every machine for ever, which
-  is the one answer that is certainly wrong: a permanently red claim is a
-  claim people learn to ignore.
+- **The locale module was right by accident.** It writes
+  `/etc/default/locale` as a link to `../locale.conf` — byte for byte what the
+  rule writes — so the trigger changes nothing and the content survives under
+  both names.
+- **The keyboard module was wrong.** It wrote a *file* at
+  `/etc/vconsole.conf` holding `KEYMAP=de`. The first package install replaced
+  it with a link, and the keymap was gone. Nothing failed, nothing was logged,
+  and every test in this repository agreed with the module, because they all
+  look at the tree before the next `apt` run.
 
-**Recommendation:** the second for the timezone, and for the keyboard a claim
-about what the console actually loaded rather than about what `localectl` says.
-Changing what a claim asks is a decision about the meaning of a level-three
-check, which is why it is here rather than done.
+Both are fixed. What is not fixed is the **class**: nothing notices when
+foreign software replaces something this project wrote.
+
+**What a mechanism would look like.** The build already knows which paths each
+step changed — that is what a cache layer is. After the sandbox hands the tree
+back, the package module could compare the paths it received against the paths
+earlier steps wrote, and refuse a build where a package replaced one of ours,
+naming the file, the module that wrote it and the package run that took it.
+Cheap, and it turns a silent class of defect into an error at build time.
+
+**The design question in it:** some replacements are *fine* — the locale link
+is identical, a package legitimately owns `/etc/mtab`, and an image may want a
+package's version of a file a module only seeded. So the check needs a way to
+say "this one is expected", which means a list somewhere, which means deciding
+whether that list lives in the module that wrote the file or beside the package
+module. Recommendation: **in the module that wrote the file**, because that is
+where somebody reading the code asks "why is this path special".
+
+Recorded rather than built, because it is a new mechanism in the middle of the
+build and the owner's rule is that mechanisms which exclude a whole class of
+defect are worth designing once rather than twice.
+
+---
+
+## Q-045 — Nothing applies the console keyboard layout
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-25 |
+| **Area** | `atomos-modules::keyboard`; package discipline; §12's positive grants |
+| **Status** | open — the layout is written correctly and nothing reads it |
+
+Following Q-043,
+the keyboard's live claim was replaced — and then the machine gave a more
+interesting answer than expected: **nothing in the image can load a console
+keymap at all.**
+
+- `systemd-vconsole-setup.service` is **not in Debian's systemd package**.
+  Debian leaves the console keymap to `console-setup`.
+- There is no `loadkeys`, and no `/usr/share/keymaps`: `kbd` is not installed.
+- So the console keeps the kernel's built-in US layout, whatever
+  `/etc/default/keyboard` says. A person standing at the machine types with the
+  wrong keyboard, which is the one situation this setting exists for.
+
+The layout *is* written correctly now (`XKBLAYOUT` and `KEYMAP` in one file, and
+`/etc/vconsole.conf` as the link Debian's own tmpfiles rule writes), so anything
+that reads it will find it. What is missing is the thing that reads it.
+
+**Three ways, and the second is the one I would take:**
+
+1. **`console-setup`** — the Debian way. Its `setupcon` applies both the console
+   keymap and the font, and `keyboard-setup.service` runs it at boot. It pulls
+   `keyboard-configuration`, `xkb-data` and debconf: roughly ten megabytes, and
+   debconf in an image that has no interactive anything.
+2. **`kbd` and a unit of our own.** `kbd` is about two megabytes including every
+   keymap, and one unit running `/usr/bin/loadkeys <layout>` does the whole job.
+   Smaller, no debconf, and the unit is ours — which means it can be asserted
+   about (`SubState=exited`), so the live claim comes back with it.
+3. **Leave the console at US** and say so in the documentation: a machine that
+   is only ever reached over SSH does not care.
+
+**The hardening question attached to (2).** `loadkeys` needs
+`CAP_SYS_TTY_CONFIG` and needs to open `/dev/tty0`, which is `0620 root:tty`. So
+the unit needs either a capability grant plus a supplementary group, or root —
+and the unit module's positive-grant list has neither `CAP_SYS_TTY_CONFIG` nor a
+way to ask for a group. Adding both is a small, reviewable diff in one file
+(§12's shape), but it is a hardening decision and therefore yours.
+
+Until then the keyboard is the one setting that deliberately stops at level one,
+named as such in the test that enforces §7's rule.

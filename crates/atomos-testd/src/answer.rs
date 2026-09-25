@@ -134,6 +134,8 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
             None => Answer::Ok,
         },
 
+        ("timezone", [zone]) => in_this_zone(zone),
+
         _ => return None,
     })
 }
@@ -242,6 +244,45 @@ fn named(id: u32, database: &str, wanted: &str, path: &str, relation: &str) -> A
             "{path} is {relation} {id}, which {database} does not name"
         )),
     }
+}
+
+/// Whether this machine's own idea of local time is that zone's.
+///
+/// Asked of the C library rather than of a daemon: `timedatectl` answers over
+/// D-Bus, which is not installed here, and its answer is what it was *told*
+/// rather than what every program on the machine reads.
+///
+/// The time is asked for twice — once as the machine sees it, once with the
+/// zone named in the environment — and the two are compared. That is correct in
+/// every season, needs no table of zone abbreviations, and fails exactly when
+/// the machine is in a different zone from the one the configuration named.
+fn in_this_zone(zone: &str) -> Answer {
+    // The offset and the abbreviation, which together identify the zone's
+    // answer for this instant. Seconds are deliberately absent: the two runs
+    // are not simultaneous.
+    let format = "+%z %Z";
+    let (here, there) = (
+        Command::new("date").arg(format).output(),
+        Command::new("date").arg(format).env("TZ", zone).output(),
+    );
+
+    let (Ok(here), Ok(there)) = (here, there) else {
+        return Answer::Failed("date could not be run, so the zone is a guess".to_owned());
+    };
+    let said = |produced: &std::process::Output| {
+        String::from_utf8_lossy(&produced.stdout).trim().to_owned()
+    };
+    let (here, there) = (said(&here), said(&there));
+
+    if here.is_empty() {
+        return Answer::Failed("date said nothing about the time".to_owned());
+    }
+    if here == there {
+        return Answer::Ok;
+    }
+    Answer::Failed(format!(
+        "this machine says {here:?} and {zone} is {there:?}"
+    ))
 }
 
 /// What a command printed, out and err together.
@@ -512,6 +553,33 @@ mod tests {
 
         std::fs::remove_file(&key).expect("it goes again");
         assert_eq!(about(&claim("no-private-keys", &[&root])), Answer::Ok);
+    }
+
+    #[test]
+    fn the_zone_this_machine_is_in_is_asked_of_the_c_library() {
+        // Whatever zone the machine running this test is in, it is in *that*
+        // one and not in another: the answer is a comparison rather than a
+        // table, so the test needs no fixture and is right in every season.
+        let here = std::fs::read_link("/etc/localtime")
+            .map(|target| target.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mine = here.split("zoneinfo/").nth(1).unwrap_or("UTC").to_owned();
+
+        assert_eq!(about(&claim("timezone", &[&mine])), Answer::Ok, "{mine}");
+
+        // And somewhere else is somewhere else. Kiritimati is fourteen hours
+        // ahead of UTC, so no machine anywhere agrees with it and with its own
+        // zone at once -- unless it is there, which is why the machine's own
+        // zone is excluded rather than assumed.
+        let elsewhere = if mine == "Pacific/Kiritimati" {
+            "Pacific/Niue"
+        } else {
+            "Pacific/Kiritimati"
+        };
+        let Answer::Failed(why) = about(&claim("timezone", &[elsewhere])) else {
+            panic!("this machine is not in {elsewhere}");
+        };
+        assert!(why.contains(elsewhere), "{why}");
     }
 
     #[test]

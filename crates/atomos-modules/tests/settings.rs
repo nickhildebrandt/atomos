@@ -119,11 +119,9 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
 
 #[test]
 fn the_keyboard_is_written_for_the_console_and_for_everything_else() {
-    // One fact, two formats, one module. A machine whose console and desktop
-    // disagree about the keyboard is what §11c exists to prevent.
+    // One fact, two spellings, one file -- and the second name for it is the
+    // link Debian's own tmpfiles rule writes, so nothing has to win.
     let rootfs = build("schema: 2\nname: gw\nsystem:\n  keyboard: de\n");
-
-    assert!(text(&rootfs, "/etc/vconsole.conf").contains("KEYMAP=de"));
 
     let keyboard = text(&rootfs, "/etc/default/keyboard");
     assert!(
@@ -131,14 +129,36 @@ fn the_keyboard_is_written_for_the_console_and_for_everything_else() {
         "the quotes are part of the format -- the file is sourced as a shell fragment: {keyboard}"
     );
     assert!(keyboard.contains("BACKSPACE=\"guess\""), "{keyboard}");
+    assert!(
+        keyboard.contains("KEYMAP=de"),
+        "systemd's spelling of the same fact, in the file systemd is pointed at: {keyboard}"
+    );
+}
+
+#[test]
+fn the_name_systemd_reads_it_under_is_the_link_debian_writes() {
+    // A *file* there survives until the next package install and then quietly
+    // becomes this link, taking the keymap with it: an `L+` tmpfiles rule
+    // removes what is in the way, and a dpkg trigger runs those on every
+    // install. Found by looking at a built image.
+    use atomos_modulekit::rootfs::Content;
+
+    let rootfs = build("schema: 2\nname: gw\nsystem:\n  keyboard: de\n");
+    assert_eq!(
+        rootfs
+            .entry("/etc/vconsole.conf")
+            .expect("it is there")
+            .content,
+        Content::Symlink("default/keyboard".to_owned()),
+        "byte for byte what /usr/lib/tmpfiles.d/debian.conf writes"
+    );
 }
 
 #[test]
 fn the_keyboard_defaults_to_us_and_says_where_it_came_from() {
     let rootfs = build("schema: 2\nname: gw\n");
-    assert!(text(&rootfs, "/etc/vconsole.conf").contains("KEYMAP=us"));
-
     let keyboard = text(&rootfs, "/etc/default/keyboard");
+    assert!(keyboard.contains("KEYMAP=us"), "{keyboard}");
     assert!(keyboard.starts_with("# Written by atomos:"), "{keyboard}");
     assert!(keyboard.contains("system.keyboard"), "{keyboard}");
 }

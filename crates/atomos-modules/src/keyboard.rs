@@ -2,23 +2,35 @@
 
 //! `keyboard` — what the keys mean.
 //!
-//! Two files, because a Linux system has two keyboards: the text console has a
-//! keymap and everything else uses an X11 layout, and they are configured in
-//! different places by different things.
+//! One file under two names, because a Linux system has two keyboards: the
+//! text console has a keymap and everything else uses an X11 layout. Debian
+//! settles that by making `/etc/vconsole.conf`, which systemd reads, a link to
+//! `/etc/default/keyboard`, which console-setup reads — so both spellings live
+//! in one file and there is one thing to change.
 //!
-//! | File | Read by | For |
-//! | --- | --- | --- |
-//! | `/etc/vconsole.conf` | systemd, at boot | The text console |
-//! | `/etc/default/keyboard` | Debian's console-setup, and `localectl` | Everything with a graphical stack |
+//! **That link is not ours to disagree with.** This module used to write a
+//! *file* at `/etc/vconsole.conf`, and Debian's
+//! `/usr/lib/tmpfiles.d/debian.conf` carries
+//! `L+ /etc/vconsole.conf - - - - default/keyboard` — an `L+` removes whatever
+//! is there first, and `systemd-tmpfiles --create` runs on every package
+//! install through a dpkg trigger. So the file survived until the next package
+//! and then quietly became a link, and the keymap written in it was gone.
+//! Found by looking at a built image, and the same shape as
+//! [Q-044](../../../docs/QUESTIONS.md).
 //!
-//! This is not [§11c] being broken: it is one fact written into two formats by
-//! **one module**, which is what the rule is for. Nothing else writes either
-//! file, and a machine whose console and desktop disagree about the keyboard
-//! is the thing the rule exists to prevent.
+//! Now the module writes what Debian points *at*, and writes the link itself
+//! so that our tree and the trigger agree byte for byte: the same arrangement
+//! [`crate::locale`] already had for `/etc/default/locale`.
 //!
-//! A machine reached only over SSH needs neither, and gets them anyway — the
-//! one time somebody stands in front of it with a screen is the one time
-//! getting this wrong is expensive.
+//! ## Nothing loads it yet
+//!
+//! Writing the layout down and applying it are two things, and the second is
+//! not built: `systemd-vconsole-setup.service` is not in Debian's systemd
+//! package, and nothing else in the image can read a keymap. So the console
+//! keeps the kernel's built-in layout, the claims about this stay at level one
+//! and say so, and who should apply it is
+//! [Q-045](../../../docs/QUESTIONS.md) — it is a choice between a package and
+//! a unit of our own, with a hardening question attached to the second.
 //!
 //! [§11c]: ../../../CONTRIBUTING.md
 
@@ -26,16 +38,16 @@ use atomos_config::Config;
 use atomos_config::schema::System;
 use atomos_modulekit::{Build, Error, Module, Step};
 
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile::{self, SystemFile, SystemLink};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "keyboard";
 
-/// What systemd reads for the text console.
-const VCONSOLE: &str = "/etc/vconsole.conf";
-
-/// What console-setup and `localectl` read for everything else.
+/// The one file, which console-setup and `localectl` read.
 const KEYBOARD: &str = "/etc/default/keyboard";
+
+/// And the name systemd reads it under.
+const VCONSOLE: &str = "/etc/vconsole.conf";
 
 /// The module.
 #[derive(Debug)]
@@ -47,7 +59,7 @@ impl Module for Keyboard {
     }
 
     fn cache_epoch(&self) -> u32 {
-        1
+        2
     }
 
     fn after(&self) -> &'static [&'static str] {
@@ -78,27 +90,31 @@ impl Module for Keyboard {
             });
         };
 
-        systemfile::install(
-            rootfs,
-            &SystemFile {
-                path: VCONSOLE.to_owned(),
-                contents: format!("KEYMAP={layout}"),
-                because: "system.keyboard".to_owned(),
-            },
-        )?;
-
         // The quotes are part of the format: console-setup sources this file
         // as a shell fragment. BACKSPACE=guess is what Debian's own installer
-        // writes and what makes the key do what the terminal expects.
+        // writes and what makes the key do what the terminal expects. KEYMAP
+        // is systemd's spelling of the same fact, and it is in this file
+        // because this is the file systemd is pointed at.
         systemfile::install(
             rootfs,
             &SystemFile {
                 path: KEYBOARD.to_owned(),
                 contents: format!(
                     "XKBMODEL=\"pc105\"\nXKBLAYOUT=\"{layout}\"\nXKBVARIANT=\"\"\n\
-                     XKBOPTIONS=\"\"\nBACKSPACE=\"guess\""
+                     XKBOPTIONS=\"\"\nBACKSPACE=\"guess\"\nKEYMAP={layout}"
                 ),
                 because: "system.keyboard".to_owned(),
+            },
+        )?;
+
+        // Relative and in the same directory, which is exactly what Debian's
+        // own tmpfiles rule writes: agreeing with it means nothing has to win.
+        systemfile::link(
+            rootfs,
+            &SystemLink {
+                path: VCONSOLE.to_owned(),
+                target: "default/keyboard".to_owned(),
+                because: "system.keyboard, under the name systemd reads it".to_owned(),
             },
         )
     }

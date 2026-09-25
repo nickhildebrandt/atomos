@@ -183,13 +183,55 @@ pub enum Error {
     Uki(#[from] uki::Error),
 }
 
-/// Everything the UKI is made of, out of the image and out of the caller.
+/// The kernel, taken out of the image it was installed into.
+#[derive(Debug)]
+pub struct Kernel {
+    /// Its version, as `uname -r` prints it.
+    pub version: String,
+    /// The image the firmware is handed.
+    pub image: Vec<u8>,
+}
+
+/// Take the kernel out of the image and hand it over.
+///
+/// **Out**, not a copy: on a machine that boots a UKI the kernel is in the
+/// `.linux` section, and the copy under `/boot` is twelve megabytes nothing
+/// reads — and twelve megabytes of memory for the life of the machine, since
+/// the whole root filesystem is unpacked into RAM
+/// ([Q-041](../../../docs/QUESTIONS.md)). What stays is the kernel's own
+/// configuration beside it, which is small and which tools do read.
+///
+/// # Errors
+///
+/// [`Error::Kernel`] when the image holds no kernel, or more than one.
+pub fn take_the_kernel(rootfs: &mut Rootfs) -> Result<Kernel, Error> {
+    let kernels: Vec<String> = rootfs
+        .entries()
+        .keys()
+        .filter(|path| path.starts_with(BOOT) && path[BOOT.len()..].starts_with(KERNEL))
+        .cloned()
+        .collect();
+    let [kernel] = &kernels[..] else {
+        return Err(Error::Kernel {
+            found: kernels.len(),
+        });
+    };
+
+    let version = kernel[BOOT.len() + KERNEL.len()..].to_owned();
+    let image = rootfs
+        .read(&format!("/{kernel}"))
+        .unwrap_or_default()
+        .to_vec();
+    // A tree that refuses this is not a tree that holds a kernel, which the
+    // `[kernel]` above has already established.
+    let _ = rootfs.remove(&format!("/{kernel}"));
+
+    Ok(Kernel { version, image })
+}
+
+/// Everything else the UKI is made of, out of the image and out of the caller.
 #[derive(Debug)]
 struct Ingredients<'a> {
-    /// The kernel version, as `uname -r` prints it.
-    version: String,
-    /// The kernel itself.
-    kernel: &'a [u8],
     /// The stub the firmware starts.
     stub: &'a [u8],
     /// The driver modules, as they will be named in the archive.
@@ -205,12 +247,13 @@ struct Ingredients<'a> {
 /// [`Error`], naming what the image was missing or what the kernel cannot do.
 pub fn uki(
     rootfs: &Rootfs,
+    kernel: &Kernel,
     squashfs: Vec<u8>,
     init: &[u8],
     fitting: Fitting<'_>,
 ) -> Result<Vec<u8>, Error> {
     let cmdline = fitting.cmdline();
-    let parts = gather(rootfs)?;
+    let parts = gather(rootfs, &kernel.version)?;
 
     let mut archive = Initramfs::new();
     archive.add("init", 0o755, Content::File(init.to_vec()))?;
@@ -237,11 +280,11 @@ pub fn uki(
             },
             Payload {
                 section: Section::Uname,
-                data: parts.version.as_bytes(),
+                data: kernel.version.as_bytes(),
             },
             Payload {
                 section: Section::Linux,
-                data: parts.kernel,
+                data: &kernel.image,
             },
             Payload {
                 section: Section::Initrd,
@@ -251,21 +294,9 @@ pub fn uki(
     )?)
 }
 
-/// Find everything in the image, and check what the kernel can do before
+/// Find everything else in the image, and check what the kernel can do before
 /// anything is built out of it.
-fn gather(rootfs: &Rootfs) -> Result<Ingredients<'_>, Error> {
-    let kernels: Vec<&String> = rootfs
-        .entries()
-        .keys()
-        .filter(|path| path.starts_with(BOOT) && path[BOOT.len()..].starts_with(KERNEL))
-        .collect();
-    let [kernel] = kernels[..] else {
-        return Err(Error::Kernel {
-            found: kernels.len(),
-        });
-    };
-    let version = kernel[BOOT.len() + KERNEL.len()..].to_owned();
-
+fn gather<'a>(rootfs: &'a Rootfs, version: &str) -> Result<Ingredients<'a>, Error> {
     let settings = read(
         rootfs,
         &format!("/{BOOT}{CONFIGURATION}{version}"),
@@ -284,7 +315,7 @@ fn gather(rootfs: &Rootfs) -> Result<Ingredients<'_>, Error> {
                     .get(*setting)
                     .cloned()
                     .unwrap_or_else(|| "not set".to_owned()),
-                version,
+                version: version.to_owned(),
             });
         }
     }
@@ -294,25 +325,19 @@ fn gather(rootfs: &Rootfs) -> Result<Ingredients<'_>, Error> {
         match settings.get(*setting).map(String::as_str) {
             // Built into the kernel: there is no file, and nothing to carry.
             Some("y") => {}
-            Some("m") => drivers.push(module(rootfs, &version, driver)?),
+            Some("m") => drivers.push(module(rootfs, version, driver)?),
             other => {
                 return Err(Error::Kernelless {
                     need: "mount its own root filesystem",
                     setting: (*setting).to_owned(),
                     found: other.unwrap_or("not set").to_owned(),
-                    version,
+                    version: version.to_owned(),
                 });
             }
         }
     }
 
     Ok(Ingredients {
-        kernel: read(
-            rootfs,
-            &format!("/{kernel}"),
-            "kernel",
-            "this is the file the firmware is handed; an image cannot be started without one",
-        )?,
         stub: read(
             rootfs,
             STUB,
@@ -326,7 +351,6 @@ fn gather(rootfs: &Rootfs) -> Result<Ingredients<'_>, Error> {
             "the `identity` module writes it, and the boot menu reads it out of the image",
         )?,
         drivers,
-        version,
     })
 }
 

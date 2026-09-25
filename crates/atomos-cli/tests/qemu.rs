@@ -193,15 +193,6 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
         "target:",
         "nothing records the target or runs the first boot yet; both belong with storage",
     ),
-    (
-        "system:timezone/live",
-        "timedatectl talks over D-Bus, which this image does not install. The timezone is \
-         right; the instrument cannot reach it (Q-043)",
-    ),
-    (
-        "system:keyboard/live",
-        "localectl, and the same reason (Q-043)",
-    ),
 ];
 
 /// Every claim the configuration produced, answered on the machine itself.

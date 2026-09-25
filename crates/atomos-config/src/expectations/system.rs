@@ -121,10 +121,7 @@ fn timezone(system: &System) -> Vec<Expectation> {
             id: "system:timezone/live".to_owned(),
             level: Level::Three,
             origin,
-            check: Check::CommandOutputContains {
-                argv: argv(&["timedatectl", "show", "-p", "Timezone", "--value"]),
-                needle: value,
-            },
+            check: Check::TimeZoneIs { zone: value },
         },
     ]
 }
@@ -142,15 +139,25 @@ fn keyboard(system: &System) -> Vec<Expectation> {
                 needle: format!("XKBLAYOUT=\"{value}\""),
             },
         },
+        // systemd's spelling of the same fact, in the same file: Debian points
+        // /etc/vconsole.conf at it, and systemd reads KEYMAP from there.
         Expectation {
-            id: "system:keyboard/live".to_owned(),
-            level: Level::Three,
+            id: "system:keyboard/console".to_owned(),
+            level: Level::One,
             origin,
-            check: Check::CommandOutputContains {
-                argv: argv(&["localectl", "status"]),
-                needle: format!("X11 Layout: {value}"),
+            check: Check::FileContains {
+                path: "/etc/default/keyboard".to_owned(),
+                needle: format!("KEYMAP={value}"),
             },
         },
+        // And no live claim, deliberately (§7): nothing in the image applies a
+        // console keymap. `systemd-vconsole-setup.service` is not in Debian's
+        // systemd package and there is no `loadkeys` here, so the console keeps
+        // the kernel's built-in layout whatever this file says. A claim about
+        // it would be red on every machine for ever, which is how a check
+        // teaches people to ignore checks. Who should apply it is
+        // [Q-045](../../../../docs/QUESTIONS.md), and the claim arrives with
+        // the answer.
     ]
 }
 

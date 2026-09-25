@@ -75,6 +75,22 @@ fn a_declared_value_carries_the_line_it_was_written_on() {
     assert_eq!(hostname.origin.field, "system.hostname");
 }
 
+/// The one setting that deliberately stops at level one, and why.
+///
+/// §7 allows a module to stop below the level it could reach where the decision
+/// is documented with its reason. This is that documentation, in the place a
+/// reader of the rule will look.
+///
+/// **The keyboard.** Nothing in the image applies a console keymap:
+/// `systemd-vconsole-setup.service` is not in Debian's systemd package and
+/// there is no `loadkeys` here, so the console keeps the kernel's built-in
+/// layout whatever the configuration says. A level-three claim about it would
+/// be red on every machine for ever, which is how a check teaches people to
+/// ignore checks. Who should apply it is Q-045, and the claim arrives with the
+/// answer — at which point this list is empty and the loop below fails, which
+/// is the reminder to delete it.
+const STOPS_AT_LEVEL_ONE: &[&str] = &["keyboard"];
+
 #[test]
 fn every_setting_is_proven_against_the_running_system_not_only_the_file() {
     // Level 1 is never proof on its own (§7). Each setting must have a claim
@@ -84,6 +100,13 @@ fn every_setting_is_proven_against_the_running_system_not_only_the_file() {
         let has_live = expectations
             .iter()
             .any(|e| e.id.starts_with(&format!("system:{area}")) && e.level >= Level::Three);
+        if STOPS_AT_LEVEL_ONE.contains(&area) {
+            assert!(
+                !has_live,
+                "{area} has a live claim now, so it no longer belongs in STOPS_AT_LEVEL_ONE"
+            );
+            continue;
+        }
         assert!(has_live, "{area} is only checked at level 1");
     }
 }
