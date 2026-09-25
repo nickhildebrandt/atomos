@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The vault from the outside, as somebody actually uses it.
+//!
+//! Through the binary rather than through the library, because what is being
+//! tested is the part with a person in front of it: what it asks for, what it
+//! refuses, and what it leaves on the disk.
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// A directory of this test's own, with a configuration in it.
+fn workspace(name: &str) -> PathBuf {
+    let at = std::env::temp_dir().join(format!("atomos-vault-{name}"));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a writable temporary directory");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "schema: 2\nname: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
+         address: pppoe\n    pppoe:\n      username: ISP-user\n      \
+         password: vault:pppoe_isp\n",
+    )
+    .expect("a configuration");
+    at
+}
+
+/// Run `atomos <arguments>` with these lines on standard input.
+fn run(at: &Path, arguments: &[&str], typed: &[&str]) -> (bool, String) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(arguments)
+        .current_dir(at)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the binary this test was built beside");
+
+    let mut input = child.stdin.take().expect("a pipe");
+    for line in typed {
+        writeln!(input, "{line}").expect("it is still listening");
+    }
+    drop(input);
+
+    let produced = child.wait_with_output().expect("it finishes");
+    let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
+    said.push_str(&String::from_utf8_lossy(&produced.stderr));
+    (produced.status.success(), said)
+}
+
+const PHRASE: &str = "a passphrase for a test";
+
+#[test]
+fn a_vault_is_made_filled_and_listed() {
+    let at = workspace("round-trip");
+
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    assert!(said.contains("nothing in it"), "{said}");
+
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &[PHRASE, "hunter2"],
+    );
+    assert!(ok, "{said}");
+
+    // No passphrase: the names are in the clear on purpose.
+    let (ok, said) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
+    assert!(ok, "{said}");
+    assert!(said.contains("pppoe_isp"), "{said}");
+
+    let written = std::fs::read_to_string(at.join("gw.atomos.vault")).expect("it is there");
+    assert!(written.starts_with("atomos vault 1\n"), "{written}");
+    assert!(
+        !written.contains("hunter2"),
+        "and the secret is not in it:\n{written}"
+    );
+}
+
+#[test]
+fn a_vault_file_is_readable_by_nobody_else() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let at = workspace("permissions");
+    run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+
+    let mode = std::fs::metadata(at.join("gw.atomos.vault"))
+        .expect("it is there")
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o600, "a file full of secrets");
+}
+
+#[test]
+fn two_passphrases_that_differ_make_no_vault() {
+    let at = workspace("mistyped");
+    let (ok, said) = run(
+        &at,
+        &["vault", "init", "gw.atomos.yaml"],
+        &[PHRASE, "something else"],
+    );
+    assert!(!ok, "{said}");
+    assert!(said.contains("not the same"), "{said}");
+    assert!(
+        !at.join("gw.atomos.vault").exists(),
+        "and nothing was left behind"
+    );
+}
+
+#[test]
+fn a_second_vault_where_one_exists_is_refused() {
+    // It would take every secret in the old one with no way back.
+    let at = workspace("twice");
+    run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    let before = std::fs::read_to_string(at.join("gw.atomos.vault")).expect("it is there");
+
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    assert!(!ok, "{said}");
+    assert!(said.contains("already a vault"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(at.join("gw.atomos.vault")).expect("still there"),
+        before,
+        "and the one that was there is untouched"
+    );
+}
+
+#[test]
+fn another_passphrase_does_not_open_it() {
+    let at = workspace("wrong-passphrase");
+    run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &["not the passphrase", "hunter2"],
+    );
+    assert!(!ok, "{said}");
+    assert!(said.contains("does not open the vault"), "{said}");
+}
+
+#[test]
+fn the_check_step_resolves_a_reference_against_the_vault() {
+    let at = workspace("resolution");
+
+    // With no vault at all: a note, because a configuration is often read on a
+    // machine that is not the one holding its secrets.
+    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    assert!(ok, "{said}");
+    assert!(said.contains("there is no vault at"), "{said}");
+
+    // With a vault that does not hold it: an error, with the line.
+    run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    assert!(!ok, "{said}");
+    assert!(said.contains("no entry called \"pppoe_isp\""), "{said}");
+    assert!(said.contains(":9:"), "and where it is written: {said}");
+
+    // And with it: nothing to say beyond the count.
+    run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &[PHRASE, "hunter2"],
+    );
+    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    assert!(ok, "{said}");
+    assert!(said.contains("all in the vault"), "{said}");
+}

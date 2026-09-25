@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The vault, from the outside: making one, putting a secret in, seeing what
+//! is in it.
+//!
+//! The configuration never holds a secret — it holds `vault:<entry>` — so this
+//! is where the secrets themselves are typed, once, into a file the build then
+//! carries into the image. The file and the cryptography are
+//! [`atomos_vault`]; what is here is the part with a person in front of it.
+//!
+//! ## What it will not do
+//!
+//! **Print a secret.** There is no `get`, and that is a decision rather than
+//! an omission: a command that prints secrets is one that ends up in a shell
+//! history, a terminal scrollback and somebody's screen recording. What needs
+//! a secret is the machine, and the machine gets it from the vault directly.
+//!
+//! **Take a passphrase on the command line.** An argument is visible in the
+//! process list to every account on the machine. It is read from the terminal
+//! with the echo off, or — when there is no terminal — from standard input,
+//! which is what a script should be using anyway.
+
+use std::io::{IsTerminal as _, Write as _};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result};
+use atomos_vault::{Cost, Vault};
+use secrecy::SecretBox;
+
+/// What a vault file is called when nobody says.
+///
+/// Beside the configuration and named after it: a `vault:` reference means
+/// "the vault this configuration's secrets are in", and one file per
+/// configuration is what makes that sentence true without anybody choosing a
+/// path.
+#[must_use]
+pub(crate) fn beside(configuration: &Path) -> PathBuf {
+    let mut path = configuration.to_path_buf();
+    // office-gateway.atomos.yaml -> office-gateway.atomos.vault
+    path.set_extension("vault");
+    path
+}
+
+/// Make a vault that does not exist yet.
+///
+/// # Errors
+///
+/// If one is already there — a new vault where one exists is every secret in
+/// the old one gone — or if it cannot be written.
+pub(crate) fn create(path: &Path) -> Result<()> {
+    if path.exists() {
+        anyhow::bail!(
+            "{} is already a vault. Making a new one here would take every secret in it with \
+             no way back",
+            path.display()
+        );
+    }
+
+    let passphrase = asked_for("a passphrase for the new vault")?;
+    let again = asked_for("the same passphrase again")?;
+    if !same(&passphrase, &again) {
+        anyhow::bail!("the two passphrases are not the same");
+    }
+
+    let vault = Vault::create(&passphrase, Cost::DEFAULT).context("making the vault")?;
+    write(path, &vault, &passphrase)?;
+    println!("{}: a vault with nothing in it", path.display());
+    Ok(())
+}
+
+/// Put a secret in, or replace the one that is there.
+///
+/// # Errors
+///
+/// If the vault cannot be opened, the name is not usable, or the file cannot
+/// be written.
+pub(crate) fn set(path: &Path, entry: &str) -> Result<()> {
+    let passphrase = asked_for("the vault's passphrase")?;
+    let mut vault = open(path, &passphrase)?;
+
+    let secret = asked_for(&format!("the secret for {entry:?}"))?;
+    let bytes = SecretBox::new(Box::new(
+        secrecy::ExposeSecret::expose_secret(&secret)
+            .as_bytes()
+            .to_vec(),
+    ));
+    vault.put(entry, &bytes).context("putting it in")?;
+
+    write(path, &vault, &passphrase)?;
+    println!("{}: {entry} is in the vault", path.display());
+    Ok(())
+}
+
+/// Take an entry out.
+///
+/// # Errors
+///
+/// If the vault cannot be opened or written, or there is no such entry.
+pub(crate) fn remove(path: &Path, entry: &str) -> Result<()> {
+    let passphrase = asked_for("the vault's passphrase")?;
+    let mut vault = open(path, &passphrase)?;
+
+    if !vault.remove(entry) {
+        anyhow::bail!("the vault holds no entry called {entry:?}");
+    }
+    write(path, &vault, &passphrase)?;
+    println!("{}: {entry} is gone", path.display());
+    Ok(())
+}
+
+/// Every name in a vault, without opening it.
+///
+/// No passphrase: the names are stored in the clear on purpose, so that this
+/// and the check step can both answer "is that entry there" without anybody
+/// typing anything.
+///
+/// # Errors
+///
+/// If the file cannot be read or is not a vault.
+pub(crate) fn list(path: &Path) -> Result<()> {
+    let names = names(path)?;
+    if names.is_empty() {
+        println!("{}: a vault with nothing in it", path.display());
+        return Ok(());
+    }
+    println!("{}: {} entr(ies)", path.display(), names.len());
+    for name in names {
+        println!("  {name}");
+    }
+    Ok(())
+}
+
+/// Every name in a vault, for a caller that wants them rather than a report.
+///
+/// # Errors
+///
+/// If the file cannot be read or is not a vault.
+pub(crate) fn names(path: &Path) -> Result<Vec<String>> {
+    let written = std::fs::read_to_string(path)
+        .with_context(|| format!("cannot read the vault at {}", path.display()))?;
+    Vault::names(&written).with_context(|| format!("{} is not a vault", path.display()))
+}
+
+/// Open a vault, with the passphrase already asked for.
+fn open(path: &Path, passphrase: &SecretBox<str>) -> Result<Vault> {
+    let written = std::fs::read_to_string(path)
+        .with_context(|| format!("cannot read the vault at {}", path.display()))?;
+    Vault::open(&written, passphrase).with_context(|| format!("opening {}", path.display()))
+}
+
+/// Write a vault out, with the mode a file full of secrets has.
+fn write(path: &Path, vault: &Vault, passphrase: &SecretBox<str>) -> Result<()> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    let written = vault.written(passphrase).context("sealing the vault")?;
+    // Written to a new file and moved into place, so that a vault is never
+    // half-written: a crash between two writes would otherwise leave a file
+    // that opens and is missing entries.
+    let beside = path.with_extension("vault.new");
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&beside)
+        .with_context(|| format!("cannot write {}", beside.display()))?;
+    file.write_all(written.as_bytes())
+        .and_then(|()| file.sync_all())
+        .with_context(|| format!("cannot write {}", beside.display()))?;
+    std::fs::rename(&beside, path)
+        .with_context(|| format!("cannot move {} into place", beside.display()))
+}
+
+/// Ask for something nobody should see being typed.
+///
+/// From the terminal with the echo off where there is one, and from standard
+/// input where there is not — which is what a script should be using, and what
+/// makes this usable without a person.
+fn asked_for(what: &str) -> Result<SecretBox<str>> {
+    let input = std::io::stdin();
+    if !input.is_terminal() {
+        let mut line = String::new();
+        input
+            .read_line(&mut line)
+            .context("reading from standard input")?;
+        return Ok(SecretBox::new(
+            line.trim_end_matches('\n').to_owned().into_boxed_str(),
+        ));
+    }
+
+    print!("{what}: ");
+    std::io::stdout().flush().context("writing the prompt")?;
+
+    let quiet = silence(&input)?;
+    let mut line = String::new();
+    let read = input.read_line(&mut line);
+    restore(&input, &quiet);
+    println!();
+    read.context("reading the passphrase")?;
+
+    Ok(SecretBox::new(
+        line.trim_end_matches('\n').to_owned().into_boxed_str(),
+    ))
+}
+
+/// Turn the terminal's echo off, and answer what it was.
+fn silence(terminal: &std::io::Stdin) -> Result<rustix::termios::Termios> {
+    let was = rustix::termios::tcgetattr(terminal).context("asking the terminal how it is set")?;
+    let mut quiet = was.clone();
+    quiet.local_modes -= rustix::termios::LocalModes::ECHO;
+    rustix::termios::tcsetattr(terminal, rustix::termios::OptionalActions::Flush, &quiet)
+        .context("turning the echo off")?;
+    Ok(was)
+}
+
+/// Put the terminal back, whatever happened.
+fn restore(terminal: &std::io::Stdin, was: &rustix::termios::Termios) {
+    let _ = rustix::termios::tcsetattr(terminal, rustix::termios::OptionalActions::Flush, was);
+}
+
+/// Whether two secrets are the same, without saying how they differ.
+fn same(one: &SecretBox<str>, other: &SecretBox<str>) -> bool {
+    use secrecy::ExposeSecret as _;
+    one.expose_secret() == other.expose_secret()
+}

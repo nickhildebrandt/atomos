@@ -348,7 +348,13 @@ check_dependency_direction() {
     # place; adding an edge is a deliberate, reviewable diff.
     local crates_seen=0 edges_seen=0
     local allowed_table=(
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit"
+        # atomos-vault is on this line because the vault is *edited* through
+        # the command-line tool (master prompt section 20) and because the
+        # check step resolves every `vault:` reference against it. The rule §5
+        # states is about what the target-side crates may depend on -- nothing
+        # from the build side -- and that is unchanged: the edge points the
+        # other way.
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit atomos-vault"
         "atomos-config:"
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image"
         "atomos-modulekit: atomos-config atomos-testkit"

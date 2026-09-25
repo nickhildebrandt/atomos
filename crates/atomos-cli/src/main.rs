@@ -87,7 +87,49 @@ enum Command {
         #[arg(long)]
         testd: Option<PathBuf>,
     },
+
+    /// Keep the secrets a configuration refers to.
+    ///
+    /// The configuration never holds one: it holds `vault:<entry>`, and this
+    /// is where the entry itself is typed. There is no way to print a secret
+    /// back out, which is deliberate -- what needs one is the machine.
+    Vault {
+        /// What to do.
+        #[command(subcommand)]
+        what: Secrets,
+    },
 }
+
+/// The things that can be done to a vault.
+#[derive(Debug, Subcommand)]
+enum Secrets {
+    /// Make a vault that does not exist yet.
+    Init {
+        /// The configuration whose secrets these are.
+        config: PathBuf,
+    },
+    /// Put a secret in, or replace the one that is there.
+    Set {
+        /// The configuration whose secrets these are.
+        config: PathBuf,
+        /// The entry name, as `vault:<entry>` writes it.
+        entry: String,
+    },
+    /// Take an entry out.
+    Remove {
+        /// The configuration whose secrets these are.
+        config: PathBuf,
+        /// The entry name.
+        entry: String,
+    },
+    /// Show what is in a vault. No passphrase: the names are in the clear.
+    List {
+        /// The configuration whose secrets these are.
+        config: PathBuf,
+    },
+}
+
+mod vault;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -130,6 +172,12 @@ fn run(cli: &Cli) -> Result<()> {
                 Wanted::WhatShips
             },
         ),
+        Command::Vault { what } => match what {
+            Secrets::Init { config } => vault::create(&vault::beside(config)),
+            Secrets::Set { config, entry } => vault::set(&vault::beside(config), entry),
+            Secrets::Remove { config, entry } => vault::remove(&vault::beside(config), entry),
+            Secrets::List { config } => vault::list(&vault::beside(config)),
+        },
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
@@ -157,6 +205,66 @@ fn default_cache() -> PathBuf {
 /// configurable.
 fn sources_beside(config: &Path) -> Sources {
     Sources::new(config.parent().unwrap_or(Path::new(".")))
+}
+
+/// Resolve every `vault:` reference against the vault beside the
+/// configuration.
+///
+/// The names in a vault are stored in the clear precisely so that this can be
+/// done without anybody typing a passphrase (master prompt section 20).
+///
+/// A vault that is **not there** is a note rather than an error: a
+/// configuration is often read on a machine that is not the one holding its
+/// secrets, and refusing would make `validate` useless there. What needs the
+/// secret is the build, and it is the build that cannot proceed without one.
+///
+/// A vault that **is** there and does not hold a name is an error: that is a
+/// reference to something that does not exist, which is the same kind of
+/// mistake as a network nobody declared.
+fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result<()> {
+    let references = config.references();
+    if references.is_empty() {
+        return Ok(());
+    }
+
+    let beside = vault::beside(path);
+    if !beside.exists() {
+        println!(
+            "  note: {} name(s) a secret and there is no vault at {}",
+            references.len(),
+            beside.display()
+        );
+        println!(
+            "        the names would be checked against it without a passphrase; \
+             `atomos vault init` makes one"
+        );
+        return Ok(());
+    }
+
+    let held = vault::names(&beside)?;
+    for reference in &references {
+        if held.iter().any(|name| name == reference.entry) {
+            continue;
+        }
+        anyhow::bail!(
+            "{display}:{}: {}: the vault holds no entry called {:?}\n  \
+             expected: one of the {} entr(ies) in {}\n  \
+             found:    nothing of that name\n  \
+             put it in with `atomos vault set {} {}`, or refer to one that is there",
+            reference.line,
+            reference.field,
+            reference.entry,
+            held.len(),
+            beside.display(),
+            display,
+            reference.entry
+        );
+    }
+    println!(
+        "  secrets:      {} name(s), all in the vault",
+        references.len()
+    );
+    Ok(())
 }
 
 /// Read a configuration and check it, the way `validate` does.
@@ -220,6 +328,8 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     // the network the target will be on, and the build machine is somewhere
     // else. The same question is asked again on the machine itself, where the
     // answer means something.
+    secrets(&display, &config, path)?;
+
     for advisory in advisories::gather(&config) {
         let where_it_is = advisory.line.map_or_else(
             || advisory.field.clone(),

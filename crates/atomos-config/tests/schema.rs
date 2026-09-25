@@ -1261,3 +1261,42 @@ fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
     let err = parse("t.yaml", &source).expect_err("rejected");
     assert!(err.to_string().contains("vault:"), "{err}");
 }
+
+#[test]
+fn every_secret_a_configuration_names_is_collected_in_one_place() {
+    // A field added without being collected is a secret nothing checks, which
+    // is the same failure as a field added without an expectation.
+    let source = with_preamble(
+        "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
+         pppoe:\n      username: ISP-user\n      password: vault:pppoe_isp\n  \
+         - name: office\n    role: consumer\n    address: dhcp\n    \
+         wlan:\n      ssid: Office 5GHz\n      passphrase: vault:office_wifi\n",
+    );
+    let config = parse("t.yaml", &source).expect("it parses");
+
+    let named: Vec<(&str, &str)> = config
+        .references()
+        .iter()
+        .map(|reference| (reference.field, reference.entry))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("networks.pppoe.password", "pppoe_isp"),
+            ("networks.wlan.passphrase", "office_wifi"),
+        ]
+    );
+    assert!(
+        config
+            .references()
+            .iter()
+            .all(|reference| reference.line > 0),
+        "and each one can be pointed at"
+    );
+}
+
+#[test]
+fn a_configuration_that_names_no_secret_names_none() {
+    let config = parse("t.yaml", &with_preamble("")).expect("it parses");
+    assert!(config.references().is_empty());
+}

@@ -21,9 +21,14 @@ opening key exactly once, at `m` = 1 GiB, `t` = 3, `p` = 4.
 | Open | **1.101 s** | 22.93 s |
 
 The debug column is not a footnote. A derivation in an unoptimised build is
-**twenty-one times** slower, which is why the test suite uses the floor (64 MiB)
-rather than the shipped cost: at 1 GiB in debug, twelve tests would take five
-minutes instead of six seconds.
+**twenty-one times** slower — which turned twelve tests of the vault into six
+seconds and six tests of the command-line tool into a hundred.
+
+That is fixed rather than worked around: `argon2` and `blake2` are compiled with
+optimisation even in a debug build (`[profile.dev.package.*]` in the workspace
+manifest). What is meant to be expensive is the *algorithm*, which is the
+security parameter; our not having optimised it is not. The same twelve tests
+now take half a second, and the tool's six take seven.
 
 ## Single-threaded, on purpose
 

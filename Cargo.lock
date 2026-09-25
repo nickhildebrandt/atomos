@@ -124,7 +124,10 @@ dependencies = [
  "atomos-modulekit",
  "atomos-modules",
  "atomos-testkit",
+ "atomos-vault",
  "clap",
+ "rustix",
+ "secrecy",
 ]
 
 [[package]]

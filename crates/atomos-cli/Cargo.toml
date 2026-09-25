@@ -17,7 +17,10 @@ atomos-config = { version = "0.1.0", path = "../atomos-config" }
 atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
 atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
 atomos-modules = { version = "0.1.0", path = "../atomos-modules" }
+atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
 clap = { version = "4.6.7", features = ["derive"] }
+rustix = { version = "1.1.5", features = ["termios", "stdio"] }
+secrecy = "0.10.3"
 
 [dev-dependencies]
 # §5 permits this edge: the acceptance test boots what this program builds, and

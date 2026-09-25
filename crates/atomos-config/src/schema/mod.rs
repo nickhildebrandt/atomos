@@ -293,3 +293,48 @@ pub(crate) fn at<T>(spanned: &Spanned<T>) -> Location {
         column: spanned.defined.column(),
     }
 }
+
+/// One place a configuration names a secret.
+///
+/// What the check step resolves against the vault, and what the build hands to
+/// whatever needs the secret. The configuration never holds one (§11c), so
+/// every secret in a system is one of these.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reference<'a> {
+    /// The field path, as the file writes it: `networks.wlan.passphrase`.
+    pub field: &'static str,
+    /// The line it is written on.
+    pub line: u64,
+    /// The entry it names.
+    pub entry: &'a str,
+}
+
+impl Config {
+    /// Every secret this configuration names, in the order it names them.
+    ///
+    /// Collected here rather than by each caller walking the schema, because
+    /// a field added without being collected is a secret nothing checks —
+    /// which is the same failure as a field added without an expectation, and
+    /// is caught the same way: by there being one place to add it to.
+    #[must_use]
+    pub fn references(&self) -> Vec<Reference<'_>> {
+        let mut out = Vec::new();
+        for network in &self.networks {
+            if let Some(wlan) = &network.wlan {
+                out.push(Reference {
+                    field: "networks.wlan.passphrase",
+                    line: wlan.passphrase.defined.line(),
+                    entry: wlan.passphrase.value.entry(),
+                });
+            }
+            if let Some(pppoe) = &network.pppoe {
+                out.push(Reference {
+                    field: "networks.pppoe.password",
+                    line: pppoe.password.defined.line(),
+                    entry: pppoe.password.value.entry(),
+                });
+            }
+        }
+        out
+    }
+}

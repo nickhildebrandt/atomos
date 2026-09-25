@@ -27,9 +27,11 @@ examples/office-gateway.atomos.yaml: valid
   users:        1
   expectations: 90
   steps:        15
+  note: 1 name(s) a secret and there is no vault at examples/office-gateway.atomos.vault
+        the names would be checked against it without a passphrase; `atomos vault init` makes one
 ```
 
-The last line is the point. Every declaration in the file is a claim about the
+The step count is the point. Every declaration in the file is a claim about the
 finished system, and validating tells you how many claims you just made — before
 anything is built, and without a VM.
 
@@ -57,6 +59,55 @@ $ atomos validate examples/office-gateway.atomos.yaml --expectations
 A claim marked `(default)` instead of a line number was derived from a default
 the file does not contain. That distinction is deliberate: pointing at a line
 the user never wrote is worse than saying there is no line.
+
+## `atomos vault <verb> <config>`
+
+The configuration never holds a secret — it holds `vault:<entry>` — so this is
+where the secrets themselves are typed, into a file beside the configuration
+and named after it. One vault per configuration, because that is what a
+`vault:` reference means.
+
+```
+$ atomos vault init examples/office-gateway.atomos.yaml
+a passphrase for the new vault:
+the same passphrase again:
+examples/office-gateway.atomos.vault: a vault with nothing in it
+
+$ atomos vault set examples/office-gateway.atomos.yaml pppoe_isp
+the vault's passphrase:
+the secret for "pppoe_isp":
+examples/office-gateway.atomos.vault: pppoe_isp is in the vault
+
+$ atomos vault list examples/office-gateway.atomos.yaml
+examples/office-gateway.atomos.vault: 1 entr(ies)
+  pppoe_isp
+```
+
+| Verb | |
+| --- | --- |
+| `init` | Make a vault that does not exist yet. A second one where one exists is refused: it would take every secret in the old one with no way back |
+| `set` | Put a secret in, or replace the one that is there |
+| `remove` | Take an entry out |
+| `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose |
+
+**There is no `get`**, and that is a decision rather than an omission: a command
+that prints secrets is one that ends up in a shell history, a terminal
+scrollback and somebody's screen recording. What needs a secret is the machine,
+and the machine takes it from the vault directly.
+
+**Nothing is typed on the command line.** An argument is visible in the process
+list to every account on the machine, so a passphrase and a secret are read
+from the terminal with the echo off — or, where there is no terminal, from
+standard input, which is what a script should be using anyway.
+
+### What the check step does with it
+
+`validate` resolves every `vault:` reference against the vault, and needs no
+passphrase to do it. A reference the vault does not hold is an **error**, with
+the line it is written on. A vault that is not there at all is a **note**: a
+configuration is often read on a machine that is not the one holding its
+secrets, and refusing there would make `validate` useless — what needs the
+secret is the build.
 
 ## `atomos build <config>`
 

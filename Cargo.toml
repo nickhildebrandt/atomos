@@ -49,6 +49,19 @@ unreachable_pub = "warn"
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
 
+# The key derivation is deliberately expensive, and an unoptimised build of it
+# is twenty-one times slower again
+# ([measurement 0008](docs/measurements/0008-the-vault-derivation-cost.md)) --
+# which turned six tests that open a vault into a hundred seconds. These two
+# are compiled with optimisation even in a debug build: it is the cost of the
+# *algorithm* that is the security parameter, not the cost of our not having
+# optimised it.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
 [profile.release]
 opt-level = 3
 lto = "thin"
