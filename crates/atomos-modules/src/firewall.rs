@@ -48,6 +48,28 @@
 //! And, for a route that leaves through a network somebody else runs, a NAT
 //! chain that names the interface rather than an address.
 //!
+//! ## Everything is limited, and nobody asked for it
+//!
+//! [§12] says every service is rate limited and that nobody has to switch it
+//! on, so every opening this module writes has a ceiling above it — the
+//! resolver, the address service, the clock, SSH and every service the operator
+//! declared. Three properties make it a limit rather than a nuisance:
+//!
+//! - **Per client.** A single ceiling that one machine can exhaust is a denial
+//!   of service with extra steps, so each guard counts into a set keyed by the
+//!   client. Where a client has no address yet — a DHCP discover comes from
+//!   `0.0.0.0` — it is counted by its hardware address instead.
+//! - **High.** Each number is several times the worst honest burst, and each is
+//!   written down here with the reasoning, because a number nobody can argue
+//!   with is a number nobody will dare to change.
+//! - **Above the state check**, for the reason the forward chain's limits are:
+//!   below it, conntrack calls the second query of a client that reused its
+//!   source port "established", and the limit would be counting the first
+//!   packet of each conversation while calling itself a limit on requests.
+//!
+//! A user's own three levels — route, group, client — are separate and stay
+//! exactly as declared; nothing invents one for a group that did not ask.
+//!
 //! ## It installs what it needs
 //!
 //! `nftables` is not in anybody's `packages` list and the firewall does not
@@ -58,7 +80,9 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_config::schema::{Client, Group, Protocol as SchemaProtocol, Role, Route, parse_port};
+use atomos_config::schema::{
+    Client, Counted, Group, Protocol as SchemaProtocol, Role, Route, Window, parse_port, parse_rate,
+};
 use atomos_modulekit::{Build, Error, Module, Step};
 
 use crate::apt::{self, Request};
@@ -95,6 +119,56 @@ pub struct Opening {
     /// Why it is open, in a few words, for whoever reads the ruleset on a
     /// running machine.
     pub because: String,
+    /// How much of it one client may have. There is no `None` here: §12 says
+    /// every service is rate limited and that nobody has to switch it on.
+    pub flood: Flood,
+}
+
+/// How much one client may have of one opening.
+///
+/// **Per client**, always, where the mechanism allows it. A single ceiling that
+/// one machine can exhaust is a denial of service with extra steps: the client
+/// that shouts would take the service away from everybody else, which is the
+/// thing a rate limit exists to prevent (§12).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Flood {
+    /// The set that remembers who has been asking, as it is named in the
+    /// ruleset.
+    pub set: String,
+    /// What counts as one client.
+    pub by: Who,
+    /// The ceiling, as nftables writes it.
+    pub rate: &'static str,
+    /// What is counted.
+    pub counting: Counting,
+    /// Why this number and not another, for whoever reads the ruleset.
+    pub because: &'static str,
+}
+
+/// What identifies one client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Who {
+    /// Its address. What almost everything is counted by.
+    Address,
+    /// Its hardware address.
+    ///
+    /// For a service a client reaches **before it has an address**: a DHCP
+    /// discover comes from `0.0.0.0`, so counting by address would put every
+    /// client in the world into one bucket — and the first machine to misbehave
+    /// would take the address service away from the whole network.
+    Hardware,
+}
+
+/// Whether a limit counts packets or conversations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Counting {
+    /// Every packet. Right for a service with no connections, where a packet
+    /// *is* a request.
+    EveryPacket,
+    /// Only the first packet of a new conversation. Right for anything over
+    /// TCP: it is what a flood looks like, and it does not put a ceiling on a
+    /// transfer somebody wanted.
+    NewConnection,
 }
 
 /// TCP or UDP, and nothing else.
@@ -128,7 +202,7 @@ flush ruleset
 table inet atomos {
 {sets}\tchain input {
 \t\ttype filter hook input priority filter; policy drop;
-
+{guards}
 \t\t# A reply to something this machine asked for. nftables has to be
 \t\t# told this; systems that do it invisibly are systems where nobody
 \t\t# knows it is happening.
@@ -172,7 +246,7 @@ impl Module for Firewall {
     }
 
     fn cache_epoch(&self) -> u32 {
-        2
+        3
     }
 
     fn after(&self) -> &'static [&'static str] {
@@ -199,7 +273,8 @@ impl Module for Firewall {
         Ok(vec![
             Step::new(ID, summary)
                 .with("openings", written(&openings))
-                .with("sets", sets(config))
+                .with("guards", guards(&openings))
+                .with("sets", sets(config, &openings))
                 .with("limits", limits(config))
                 .with("forwarding", forwarding(config))
                 .with("translation", translation(config)),
@@ -224,7 +299,7 @@ impl Module for Firewall {
         )?;
 
         let mut rendered = BASELINE.replace("{openings}", openings);
-        for slot in ["sets", "limits", "forwarding", "translation"] {
+        for slot in ["sets", "guards", "limits", "forwarding", "translation"] {
             rendered = rendered.replace(
                 &format!("{{{slot}}}"),
                 step.inputs.get(slot).map_or("", String::as_str),
@@ -245,41 +320,84 @@ impl Module for Firewall {
     }
 }
 
-/// Everything the configuration asks to be reachable, and nothing else.
+/// What this machine serves on a network it runs.
 ///
-/// Derived here rather than declared by each module, because a ruleset is one
-/// file and one file has one writer (§11c). What each opening is *for* travels
-/// with it, so the rule in the image says why it exists.
-fn openings(config: &Config) -> Vec<Opening> {
+/// Nothing in the configuration asked for these: they are what "this machine
+/// serves that network" means, and a served network whose clients cannot reach
+/// the server is a network that was configured and does not work.
+fn served(config: &Config) -> Vec<Opening> {
     let mut out = Vec::new();
-
-    // What this machine serves on a network it runs. Nothing in the
-    // configuration asked for these: they are what "this machine serves that
-    // network" means, and a served network whose clients cannot reach the
-    // server is a network that was configured and does not work.
     for network in &config.networks {
         if network.role.value != Role::Provider {
             continue;
         }
         let name = &network.name.value;
-        for (protocol, port, because) in [
-            (Protocol::Udp, 53, "the resolver this machine runs"),
+        for (protocol, port, because, service, flood) in [
+            (
+                Protocol::Udp,
+                53,
+                "the resolver this machine runs",
+                "dns",
+                (Who::Address, DNS_RATE, "queries from one client"),
+            ),
             (
                 Protocol::Tcp,
                 53,
                 "the same, for an answer too long for one packet",
+                "dns_tcp",
+                (Who::Address, DNS_RATE, "the same, over TCP"),
             ),
-            (Protocol::Udp, 67, "the addresses this machine hands out"),
-            (Protocol::Udp, 123, "the clock this machine keeps"),
+            (
+                Protocol::Udp,
+                67,
+                "the addresses this machine hands out",
+                "dhcp",
+                (
+                    Who::Hardware,
+                    DHCP_RATE,
+                    "requests from one piece of hardware, which is what a client has \
+                     before it has an address",
+                ),
+            ),
+            (
+                Protocol::Udp,
+                123,
+                "the clock this machine keeps",
+                "ntp",
+                (
+                    Who::Address,
+                    NTP_RATE,
+                    "questions about the time from one client",
+                ),
+            ),
         ] {
+            let (by, rate, why) = flood;
             out.push(Opening {
                 from: name.clone(),
                 protocol,
                 port,
                 because: because.to_owned(),
+                flood: Flood {
+                    set: format!("{service}_{name}"),
+                    by,
+                    rate,
+                    counting: Counting::EveryPacket,
+                    because: why,
+                },
             });
         }
     }
+    out
+}
+
+/// Everything the configuration asks to be reachable, and nothing else.
+///
+/// Derived here rather than declared by each module, because a ruleset is one
+/// file and one file has one writer (§11c). What each opening is *for* travels
+/// with it, and so does how much of it one client may have, so the rule in the
+/// image says why it exists and the one above it says how much.
+fn openings(config: &Config) -> Vec<Opening> {
+    let mut out = served(config);
 
     // What the operator asked to be reachable. A service says from where, and
     // a service that says nowhere is reachable from nowhere -- which is the
@@ -294,6 +412,13 @@ fn openings(config: &Config) -> Vec<Opening> {
                 protocol: Protocol::Tcp,
                 port: port.value,
                 because: format!("the {} service", service.name.value),
+                flood: Flood {
+                    set: format!("{}_{}", service.name.value, network.value),
+                    by: Who::Address,
+                    rate: SERVICE_RATE,
+                    counting: Counting::NewConnection,
+                    because: "connections from one client",
+                },
             });
         }
     }
@@ -305,6 +430,13 @@ fn openings(config: &Config) -> Vec<Opening> {
                 protocol: Protocol::Tcp,
                 port: SSH_PORT,
                 because: "ssh, which this file asked for".to_owned(),
+                flood: Flood {
+                    set: format!("ssh_{}", network.value),
+                    by: Who::Address,
+                    rate: SSH_RATE,
+                    counting: Counting::NewConnection,
+                    because: "attempts from one client",
+                },
             });
         }
     }
@@ -319,6 +451,45 @@ fn openings(config: &Config) -> Vec<Opening> {
 /// The port SSH answers on. Not configurable: a non-standard port is
 /// obscurity, and the firewall already decides who may reach it.
 const SSH_PORT: u16 = 22;
+
+/// How many queries one client may make of the resolver.
+///
+/// A machine at work makes a handful a second; a browser opening a page with
+/// fifty hosts on it makes a burst of perhaps fifty. Two hundred a second is
+/// several times the worst honest burst and still two orders of magnitude below
+/// what a reflection attack needs to be useful.
+const DNS_RATE: &str = "200/second";
+
+/// How often one piece of hardware may ask for an address.
+///
+/// A client asks when it arrives and then twice per lease. Sixty a minute is a
+/// machine rebooting in a loop and still being served; it is nowhere near what
+/// it takes to exhaust a pool.
+const DHCP_RATE: &str = "60/minute";
+
+/// How often one client may ask what time it is.
+///
+/// A client polls every sixty-four seconds at its most eager. Sixty a minute is
+/// sixty times that.
+const NTP_RATE: &str = "60/minute";
+
+/// How often one client may start an SSH connection.
+///
+/// A person makes one, or a few if they are careless with a terminal. Thirty a
+/// minute leaves that untouched and makes a password-guessing run — which
+/// cannot succeed here anyway, since there are no passwords — pointless as well
+/// as slow.
+const SSH_RATE: &str = "30/minute";
+
+/// How often one client may open a connection to a service the operator
+/// declared.
+///
+/// This project does not know what the service is, so the number is the one
+/// that cannot plausibly be reached by using it: three hundred new connections
+/// a second from one address is not a client, it is a test. It counts
+/// connections rather than packets precisely because the traffic *inside* a
+/// connection is the operator's business and not something to cap by guess.
+const SERVICE_RATE: &str = "300/second";
 
 /// The openings as they appear in the ruleset.
 fn written(openings: &[Opening]) -> String {
@@ -359,7 +530,7 @@ fn written(openings: &[Opening]) -> String {
 /// and the rest are the plain `<name>`. Splitting them is what makes the
 /// binding real: one set of addresses would permit a bound client whatever
 /// hardware it came from, which is the thing the `mac` field exists to refuse.
-fn sets(config: &Config) -> String {
+fn sets(config: &Config, openings: &[Opening]) -> String {
     let mut out = String::new();
 
     for group in &config.firewall.groups {
@@ -418,6 +589,89 @@ fn sets(config: &Config) -> String {
         }
         out.push('\n');
     }
+
+    // And one per opening, which is where a rate limit keeps its count. These
+    // are written rather than declared by anybody: §12 says every service is
+    // rate limited and that nobody has to switch it on.
+    for opening in openings {
+        let _ = writeln!(
+            out,
+            "\t# On {}: {}, counted per {} at {}.",
+            opening.from,
+            opening.flood.because,
+            match opening.flood.counting {
+                Counting::EveryPacket => "packet",
+                Counting::NewConnection => "new connection",
+            },
+            opening.flood.rate
+        );
+        let _ = writeln!(out, "\tset {} {{", opening.flood.set);
+        let _ = writeln!(
+            out,
+            "\t\ttype {}",
+            match opening.flood.by {
+                Who::Address => "ipv4_addr",
+                Who::Hardware => "ether_addr",
+            }
+        );
+        // As many clients as a network can hold, and no memory until one of
+        // them turns up: a smaller ceiling would be a set that fills up under
+        // exactly the attack it is there for, and a full set matches nothing.
+        let _ = writeln!(out, "\t\tsize 65535");
+        let _ = writeln!(out, "\t\tflags dynamic,timeout");
+        // Longer than the longest window a limit uses, because the entry *is*
+        // the count: one that expired mid-window would hand the client a fresh
+        // allowance.
+        let _ = writeln!(out, "\t\ttimeout {IDLE}");
+        let _ = writeln!(out, "\t}}\n");
+    }
+    out
+}
+
+/// How long a client is remembered after it stops asking.
+const IDLE: &str = "10m";
+
+/// The rules that count what arrives, above the state check.
+///
+/// **Above**, for the reason the forward chain's limits are: below it almost
+/// every packet has already been accepted as part of an established
+/// conversation — and for a service without connections, conntrack calls the
+/// second query of a client that reused its source port "established". A limit
+/// there would count the first packet of each conversation and call itself a
+/// limit on requests.
+fn guards(openings: &[Opening]) -> String {
+    let mut out = String::new();
+    if openings.is_empty() {
+        return out;
+    }
+
+    let _ = writeln!(
+        out,
+        "\n\t\t# How much one client may have of each of these, before what may be\n\
+         \t\t# reached at all is decided below. A ceiling one machine can exhaust\n\
+         \t\t# would take the service away from everybody else, so each is counted\n\
+         \t\t# per client (§12)."
+    );
+    for opening in openings {
+        let new = match opening.flood.counting {
+            Counting::EveryPacket => "",
+            Counting::NewConnection => " ct state new",
+        };
+        let key = match opening.flood.by {
+            Who::Address => "ip saddr",
+            Who::Hardware => "ether saddr",
+        };
+        let _ = writeln!(
+            out,
+            "\t\tiifname \"{}\" {} dport {}{new} add @{} {{ {key} limit rate over {} }} drop\t# {}",
+            opening.from,
+            opening.protocol.directive(),
+            opening.port,
+            opening.flood.set,
+            opening.flood.rate,
+            opening.flood.because
+        );
+    }
     out
 }
 
@@ -452,31 +706,34 @@ fn limits(config: &Config) -> String {
         let from = &route.from.value;
         for group in groups_of(config, route) {
             for client in &group.clients {
-                let Some(rate) = &client.rate else { continue };
+                let Some(rate) = client.rate.as_ref().and_then(|rate| ceiling(&rate.value)) else {
+                    continue;
+                };
                 let _ = writeln!(
                     out,
-                    "\t\tiifname \"{from}\" ip saddr {} limit rate over {} drop\t\
+                    "\t\tiifname \"{from}\" ip saddr {} limit rate over {rate} drop\t\
                      # one client in {}",
-                    client.ip.value, rate.value, group.name.value
+                    client.ip.value, group.name.value
                 );
             }
-            let Some(rate) = &group.rate else { continue };
+            let Some(rate) = group.rate.as_ref().and_then(|rate| ceiling(&rate.value)) else {
+                continue;
+            };
             let _ = writeln!(
                 out,
-                "\t\tiifname \"{from}\" ip saddr {{ {} }} limit rate over {} drop\t\
+                "\t\tiifname \"{from}\" ip saddr {{ {} }} limit rate over {rate} drop\t\
                  # {} together",
                 addresses(group),
-                rate.value,
                 group.name.value
             );
         }
 
-        if let Some(rate) = &route.rate {
+        if let Some(rate) = route.rate.as_ref().and_then(|rate| ceiling(&rate.value)) {
             let _ = writeln!(
                 out,
-                "\t\tiifname \"{from}\" oifname \"{}\" limit rate over {} drop\t\
+                "\t\tiifname \"{from}\" oifname \"{}\" limit rate over {rate} drop\t\
                  # {from} to {} as a whole",
-                route.to.value, rate.value, route.to.value
+                route.to.value, route.to.value
             );
         }
     }
@@ -489,6 +746,29 @@ fn limits(config: &Config) -> String {
          \t\t# that a limit counts every packet rather than the first of each\n\
          \t\t# conversation. Each counts on its own; the strictest bites first.\n{out}"
     )
+}
+
+/// A rate as nftables writes it.
+///
+/// The two spellings differ by one word in the configuration and by a unit in
+/// the ruleset: `100/minute` is packets and stays as it is, `10mbyte/second`
+/// becomes `10 mbytes/second`. Level one accepted every rate, so each one
+/// parses; a caller skips what does not rather than inventing a ceiling.
+fn ceiling(written: &str) -> Option<String> {
+    let rate = parse_rate(written)?;
+    let window = match rate.window {
+        Window::Second => "second",
+        Window::Minute => "minute",
+        Window::Hour => "hour",
+    };
+    // nftables spells the unit in the plural and wants a space in front of it;
+    // a packet rate has no unit at all.
+    Some(match rate.counted {
+        Counted::Packets => format!("{}/{window}", rate.count),
+        Counted::Bytes => format!("{} bytes/{window}", rate.count),
+        Counted::Kilobytes => format!("{} kbytes/{window}", rate.count),
+        Counted::Megabytes => format!("{} mbytes/{window}", rate.count),
+    })
 }
 
 /// What may cross between networks, as the forward chain says it.

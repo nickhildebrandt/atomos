@@ -1305,7 +1305,12 @@ stage_mechanism() {
     # that failed where the tool is absent would make it a dependency of the
     # suite, which is what §3 moved it out of. So they are #[ignore]d and run
     # from here, and their absence is a reported skip rather than silence.
-    local oracles=(unsquashfs mksquashfs)
+    #
+    # §7: where this project writes a file in somebody else's grammar and that
+    # tool can be asked whether the file is valid, it is asked. `nft --check`
+    # wants CAP_NET_ADMIN, so it runs in a network namespace of its own --
+    # `unshare` is the util-linux binary that arranges that unprivileged.
+    local oracles=(unsquashfs mksquashfs nft unshare)
     local missing=()
     local tool
     for tool in "${oracles[@]}"; do

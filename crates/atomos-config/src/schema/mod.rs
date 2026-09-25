@@ -24,7 +24,9 @@ mod vault_ref;
 pub use delivery::{Artefact, DEFAULT_OUTPUT, Target, artefacts};
 pub use dns::{Dns, RESILIENT};
 pub use files::{FileCopy, parse_mode};
-pub use firewall::{Client, Firewall, Group, Port, Protocol, Route, parse_port, parse_rate};
+pub use firewall::{
+    Client, Counted, Firewall, Group, Port, Protocol, Rate, Route, Window, parse_port, parse_rate,
+};
 pub use networks::{Dhcp, Network, Role, Wlan};
 pub use services::Service;
 pub use ssh::{KeySource, Ssh, SshUser};

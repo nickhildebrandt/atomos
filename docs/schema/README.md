@@ -540,10 +540,26 @@ rather than only that it is.
 A rate may sit at three levels — route, group, client — and they do not
 interfere: each counts independently and the strictest bites first. Nothing is
 summed. Three levels of limit do not reintroduce a precedence problem, because
-a limit never widens anything. A rate counts **packets**
-([Q-036](../QUESTIONS.md)), and the rules that enforce it sit above the state
+a limit never widens anything. The rules that enforce one sit above the state
 check, so that a limit counts every packet rather than only the first of each
 conversation.
+
+**A rate is packets, or bytes if you say so.** `100/minute` is a hundred
+packets a minute; `10mbyte/second` is ten megabytes a second, which is what
+somebody means by "slow this guest network down". The byte units are `byte`,
+`kbyte` and `mbyte`, and a byte rate is per second or per minute — the target
+counts no further than that, and the check step says so rather than quietly
+turning your number into a different one.
+
+**Everything is already limited, and you never switch it on.** The resolver,
+the address service, the clock, SSH and every service you declare have a
+ceiling whether or not this block exists, because a service without one is a
+service one shouting client takes away from everybody else. Each is counted
+**per client** — by hardware address where a client does not have an address
+yet — and each sits deliberately high: several times the worst honest burst, so
+nothing in ordinary use ever meets it. The numbers, and the reasoning for each,
+are in the firewall module's own documentation. What this block does is *change*
+them and add limits of your own; there is nothing here to turn them on with.
 
 **A route is one direction.** `from: private, to: external` permits what starts
 on `private`; the answers come back because they belong to a conversation this

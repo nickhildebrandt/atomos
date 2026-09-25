@@ -155,18 +155,85 @@ pub fn parse_port(value: &str) -> Option<Port> {
     (number != 0).then_some(Port { protocol, number })
 }
 
-/// `<count>/<second|minute|hour>`, as the count and the window in seconds.
+/// How much may pass, and of what.
+///
+/// Two shapes, and the difference is one word: `100/minute` is a hundred
+/// **packets** a minute, and `10mbyte/second` is ten megabytes a second. A
+/// packet rate is what a firewall is good at and what stops something
+/// shouting; a byte rate is what somebody means by "slow this guest network
+/// down".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rate {
+    /// The number in front of the unit.
+    pub count: u32,
+    /// What is being counted.
+    pub counted: Counted,
+    /// The window it is counted over.
+    pub window: Window,
+}
+
+/// What a rate counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counted {
+    /// Packets, which is what a unit-less rate means.
+    Packets,
+    /// Bytes.
+    Bytes,
+    /// Thousands of bytes.
+    Kilobytes,
+    /// Millions of bytes.
+    Megabytes,
+}
+
+/// The window a rate is counted over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Window {
+    /// Per second.
+    Second,
+    /// Per minute.
+    Minute,
+    /// Per hour. Packets only — see [`parse_rate`].
+    Hour,
+}
+
+/// `<count>[<byte unit>]/<window>`: `100/minute`, `10mbyte/second`.
+///
+/// Two limits are the target's rather than this project's, and they are
+/// refused here so that they are refused where somebody can read the reason:
+/// nftables has no unit above `mbyte`, and it counts bytes per second or
+/// minute but not per hour.
 #[must_use]
-pub fn parse_rate(value: &str) -> Option<(u32, u32)> {
-    let (count, window) = value.split_once('/')?;
+pub fn parse_rate(value: &str) -> Option<Rate> {
+    let (amount, window) = value.split_once('/')?;
+
+    let digits = amount
+        .find(|character: char| !character.is_ascii_digit())
+        .unwrap_or(amount.len());
+    let (count, unit) = amount.split_at(digits);
     let count: u32 = count.parse().ok()?;
-    let seconds = match window {
-        "second" => 1,
-        "minute" => 60,
-        "hour" => 3600,
+
+    let counted = match unit {
+        "" => Counted::Packets,
+        "byte" => Counted::Bytes,
+        "kbyte" => Counted::Kilobytes,
+        "mbyte" => Counted::Megabytes,
         _ => return None,
     };
-    (count > 0).then_some((count, seconds))
+    let window = match window {
+        "second" => Window::Second,
+        "minute" => Window::Minute,
+        // A byte rate per hour is not something the target can express, and a
+        // rate this project quietly rewrote into something else would be a
+        // number nobody could reason about.
+        "hour" if counted == Counted::Packets => Window::Hour,
+        _ => return None,
+    };
+
+    (count > 0).then_some(Rate {
+        count,
+        counted,
+        window,
+    })
 }
 
 /// Six colon-separated hex octets, lowercase.
@@ -303,7 +370,10 @@ fn validate_rate(path: &str, rate: &Spanned<String>, field: &str) -> Result<(), 
         location: at(rate),
         field: field.to_owned(),
         problem: "not a rate".to_owned(),
-        expected: "<count>/second, <count>/minute or <count>/hour, such as 100/minute".to_owned(),
+        expected: "a count and a window: 100/minute for packets, 10mbyte/second for bytes. \
+                   The byte units are byte, kbyte and mbyte, and a byte rate is per second or \
+                   per minute -- the target counts no further than that"
+            .to_owned(),
         found: format!("{:?}", rate.value),
         remedy: "where several rates apply they count independently and the strictest bites \
                  first; they are not added together"

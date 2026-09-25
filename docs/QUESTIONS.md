@@ -48,6 +48,8 @@ the number meaningful, because code comments and documents refer to them.
 | Q-032 | Confirmed: the tree a module writes into is data — [decision 0010](decisions/0010-the-tree-is-data.md) |
 | Q-033 | The store is bounded by size, least-recently-used first, with the ceiling a number in the tool; the btrfs backend is dropped — §5, §13 |
 | Q-035 | Neither a guess nor a default: the operator names the upstream resolvers, two of them, in a `dns` block — it is their network and their contract. The check step refuses one, and whether a resolver answers is a note from the build machine and a claim on the target |
+| Q-036 | Both spellings: unit-less counts packets, a byte unit counts bytes. And the general rule — every service is rate limited, per client, high, and on without anybody switching it on — §12 |
+| Q-037 | nftables may be installed as a test oracle. `nft --check -f` runs from the `mechanism` stage in a network namespace of its own, and the general rule that generated configuration is validated by the tool that reads it is §7 |
 | Q-034 | Hardware assignment always comes from outside the YAML: with PXE the MAC is known at build time and the profile is complete; with the installer the build writes everything but the binding and the installer fills that line. The same shape for storage and for firewall rules |
 
 ---
@@ -91,77 +93,6 @@ it stays on the list until it does. It is not a "perhaps one day"; it is the
 advantage decision 0005 asked for, deferred with a date-less but definite
 commitment.
 
-
----
-
-## Q-036 — What a rate counts
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-24 |
-| **Area** | `firewall.routes.rate`, `firewall.groups.rate`, `firewall.groups.clients.rate` |
-| **Status** | open — built one way, and the other way is a spelling that could be added without breaking the first |
-
-The schema writes a rate as `<count>/<second|minute|hour>` and says nothing
-about what is counted. nftables counts either: `limit rate over 100/minute` is
-**packets**, and `limit rate over 10 mbytes/second` is bytes.
-
-It is built as packets, because that is what the unit-less spelling means to
-nftables and because a rate with no unit reading as bytes would be a surprise
-in the other direction. The rendered rule is
-`iifname "private" ip saddr { … } limit rate over 100/minute drop`.
-
-**What is not settled** is what an operator means when they write it. A limit
-on a guest network is usually about bandwidth, and 100 packets a minute is not
-a bandwidth — it is a very small number of them. Two readings:
-
-- **Packets, as built.** Precise, cheap, and the thing a packet filter is
-  actually good at. It does what an operator wants against a machine that has
-  started shouting, and very little against one that is downloading.
-- **Bytes, if a unit is written.** `rate: 10mbyte/second` alongside
-  `rate: 100/second`, the first rendering `limit rate over 10 mbytes/second`
-  and the second what it renders now. Purely additive: every configuration
-  that parses today keeps its meaning.
-
-**Recommendation:** leave it as packets and add the unit spelling when
-somebody wants it. It costs nothing to wait and the addition breaks nothing.
-What would be wrong is to keep the unit-less spelling and quietly make it
-bytes.
-
----
-
-## Q-037 — Nothing parses the ruleset before it ships
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-24 |
-| **Area** | `atomos-modules::firewall`; `ci/run-all.sh`, the `mechanism` stage's oracles |
-| **Status** | open — needs a decision about this machine, not about the code |
-
-`/etc/nftables.conf` is now the largest generated file in the image with a
-grammar of its own: sets with concatenated types, three kinds of limit, a NAT
-chain. Every test asserts that the text this project renders is the text this
-project meant to render. **Nothing checks that nftables agrees it is a
-ruleset.** A misplaced brace ships, and the first thing that finds out is
-`nftables.service` failing on a machine that then has no firewall at all —
-which the unit's own failure makes safe, but late.
-
-There is already a shape for this: the `mechanism` stage's *oracles*
-(`unsquashfs`, `mksquashfs`), tests marked `#[ignore]` that consult a reference
-implementation, run from the pipeline, and reported as a skip where the tool is
-absent. `nft --check -f <file>` is exactly that oracle.
-
-**The catch:** `nft --check` still talks to the kernel, so it wants
-`CAP_NET_ADMIN`. Unprivileged, it would need its own network namespace —
-`unshare --map-root-user --net nft --check -f …`, which this project can
-already do for other reasons.
-
-**What is needed from the owner:** whether `nftables` may be installed on the
-development machine as a test-only oracle. It is not a §3 question — §3 is
-about what an operator's *build* reaches for, and a build reaches for none of
-this — it is a question about your machine and about one more line in the
-oracle list. Until then this is written down rather than built, because a
-check that cannot be run here is a check written blind.
 
 ---
 

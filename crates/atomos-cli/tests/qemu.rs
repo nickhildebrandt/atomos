@@ -158,6 +158,9 @@ fn the_system_came_up(said: &str) {
         "Started ssh.service",
         // The clock, which no configuration asked for.
         "Started chrony.service",
+        // And the ruleset loading, which is nftables saying the file this
+        // project generated is a ruleset -- the oracle that decides (§7).
+        "Finished nftables.service",
     ] {
         assert!(said.contains(what), "{what:?} is missing:\n{}", tail(said));
     }

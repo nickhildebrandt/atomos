@@ -485,6 +485,30 @@ mandatory**.
 Where a module deliberately stops below the level it could reach, that decision
 is documented in the module's own `Tests()` source with the reason.
 
+### Generated configuration is validated by the tool that reads it
+
+Wherever this project writes a configuration file in **somebody else's
+grammar** — nftables' ruleset, dnsmasq's fragments, a systemd unit, a
+NetworkManager keyfile — it is not enough to assert that we rendered the text we
+meant to render. That tests our own intention against itself. **The tool that
+reads the file has to say the file is valid**, and where it offers a way to ask,
+asking is mandatory:
+
+| The file | The oracle |
+| --- | --- |
+| The squashfs image | `unsquashfs`, and a differential run against `mksquashfs` |
+| `/etc/nftables.conf` | `nft --check -f`, and the ruleset actually loading on a booted machine |
+| A systemd unit | `systemd-analyze verify`, and the unit actually starting |
+
+The same rule applies to whatever comes next: if the target tool can be asked,
+it is asked. A misplaced brace ships otherwise, and the first thing that finds
+out is a service failing on somebody else's machine — late, and with the
+firewall not loaded.
+
+These are **test-environment oracles** (§3): they run on our machines, never on
+a build path, and a machine without one reports a named skip rather than a
+silent pass.
+
 ### Further obligations
 
 - **Pairwise testing** of configuration combinations instead of true
@@ -966,6 +990,32 @@ The difference matters because of how the two fail. A single opening is
 visible, reviewable and attributable to the line that asked for it. A mode is a
 decision somebody made once, for reasons nobody wrote down, about things they
 did not enumerate.
+
+### Everything has a rate limit, and nobody has to switch it on
+
+**Every service is rate limited** — the resolver, the DHCP server, the clock,
+every internal service, every service a user declares, and every catalogue
+template. The purpose is to absorb a million requests and a distributed flood,
+and the property that matters is this one: **a single client must never be able
+to trigger a limit for everybody else.** A global ceiling that one machine can
+exhaust is a denial of service with extra steps, so a limit is counted per
+source wherever the mechanism allows it.
+
+The thresholds sit deliberately **high**. Nothing in normal operation should
+feel slow, and a limit that interferes with ordinary use is a limit somebody
+will turn off — which is the one outcome worse than not having it. But there is
+always a ceiling: "no limit" is not a state this project ships.
+
+**They are on by default, everywhere.** A limit is built into each internal
+service and into each template, not offered as a field somebody remembers to
+set. It can be raised, lowered or deliberately switched off for a service that
+needs to be, and it never has to be switched *on*. That is also why there is
+nothing to enforce in the check stage: you cannot obtain a template without a
+rate limit, so there is no configuration for a rule to catch.
+
+What a good value is belongs in the documentation of the service it protects,
+with the reasoning: a number in a source file that nobody can argue with is a
+number nobody will dare to change.
 
 ### Not every service needs the same hardening
 

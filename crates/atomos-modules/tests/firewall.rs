@@ -446,7 +446,10 @@ fn a_limit_counts_every_packet_rather_than_the_first_of_each_conversation() {
 }
 
 #[test]
-fn a_machine_with_no_limits_has_no_rules_about_them() {
+fn a_route_nobody_limited_carries_no_limit_of_its_own() {
+    // What crosses between networks is limited where somebody said so. What is
+    // *served* is limited whether or not anybody said so (§12), so the absence
+    // is asserted in the chain it belongs to rather than in the whole file.
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
@@ -455,7 +458,11 @@ fn a_machine_with_no_limits_has_no_rules_about_them() {
          firewall:\n  routes:\n    - from: private\n      to: external\n",
         &sandbox,
     ));
-    assert!(!baseline.contains("limit rate"), "{baseline}");
+    let forward = baseline
+        .split_once("chain forward")
+        .expect("there is one")
+        .1;
+    assert!(!forward.contains("limit rate"), "{forward}");
 }
 
 // --- what leaves -------------------------------------------------------
@@ -630,4 +637,235 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         panic!("a step that does not even say \"nothing\" should be refused");
     };
     assert!(error.to_string().contains("not even none"), "{error}");
+}
+
+// --- what is always limited --------------------------------------------
+
+#[test]
+fn every_service_this_machine_offers_has_a_ceiling() {
+    // §12: every service is rate limited and nobody has to switch it on. The
+    // configuration below says nothing about rates at all.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        &sandbox,
+    ));
+
+    for rule in [
+        "iifname \"private\" udp dport 53 add @dns_private { ip saddr limit rate over 200/second } drop",
+        "iifname \"private\" tcp dport 53 add @dns_tcp_private { ip saddr limit rate over 200/second } drop",
+        "iifname \"private\" udp dport 123 add @ntp_private { ip saddr limit rate over 60/minute } drop",
+    ] {
+        assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
+    }
+}
+
+#[test]
+fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
+    // A DHCP discover comes from 0.0.0.0, so counting by address would put
+    // every client in the world into one bucket -- and the first machine to
+    // misbehave would take the address service away from the whole network.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        &sandbox,
+    ));
+
+    assert!(
+        baseline.contains(
+            "udp dport 67 add @dhcp_private { ether saddr limit rate over 60/minute } drop"
+        ),
+        "{baseline}"
+    );
+    assert!(
+        baseline.contains("set dhcp_private {\n\t\ttype ether_addr\n"),
+        "and the set that remembers them holds hardware addresses:\n{baseline}"
+    );
+}
+
+#[test]
+fn a_limit_counts_per_client_rather_than_for_everybody_together() {
+    let sandbox = Recording::default();
+    let baseline = rules(&build(ROUTER, &sandbox));
+
+    // Every guard adds to a set keyed by the client, and none of them is a
+    // bare `limit rate` that one machine could exhaust for the others.
+    let guards: Vec<&str> = baseline
+        .lines()
+        .filter(|line| line.contains("dport") && line.contains("limit rate"))
+        .collect();
+    assert!(!guards.is_empty(), "{baseline}");
+    for guard in guards {
+        assert!(
+            guard.contains("add @")
+                && (guard.contains("ip saddr") || guard.contains("ether saddr")),
+            "a ceiling one machine can exhaust: {guard}"
+        );
+    }
+}
+
+#[test]
+fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
+    // Below it, conntrack calls the second query of a client that reused its
+    // source port "established", and the limit would count the first packet of
+    // each conversation while calling itself a limit on requests.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(ROUTER, &sandbox));
+
+    let input = baseline
+        .split_once("chain input")
+        .expect("there is one")
+        .1
+        .split_once("chain forward")
+        .expect("and then the next")
+        .0;
+    let guard = input.find("limit rate").expect("the guards are in it");
+    let state = input
+        .find("ct state established,related accept")
+        .expect("the state check is in it");
+    assert!(guard < state, "{input}");
+}
+
+#[test]
+fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         users:\n  - name: nick\n    ssh_keys:\n      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n\
+         ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys: declared\n",
+        &sandbox,
+    ));
+
+    // TCP: what a flood looks like is connections, and counting packets would
+    // put a ceiling on a transfer somebody wanted.
+    assert!(
+        baseline.contains("tcp dport 22 ct state new add @ssh_private"),
+        "{baseline}"
+    );
+    // UDP: a packet is a request, and there is no connection to count.
+    assert!(
+        baseline.contains("udp dport 123 add @ntp_private"),
+        "{baseline}"
+    );
+    assert!(
+        !baseline.contains("udp dport 123 ct state new"),
+        "{baseline}"
+    );
+}
+
+#[test]
+fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
+    // One word in the configuration, a unit in the ruleset: this is what
+    // somebody means by "slow this guest network down".
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        &ROUTER
+            .replace("rate: 100/minute", "rate: 10mbyte/second")
+            .replace("rate: 10/second", "rate: 500kbyte/minute")
+            .replace("rate: 1000/second", "rate: 4096byte/second"),
+        &sandbox,
+    ));
+
+    for rule in [
+        "limit rate over 10 mbytes/second drop",
+        "limit rate over 500 kbytes/minute drop",
+        "limit rate over 4096 bytes/second drop",
+    ] {
+        assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
+    }
+}
+
+// --- what nftables itself says ------------------------------------------
+
+/// Ask the tool that reads the file whether the file is a ruleset.
+///
+/// Every other test here asserts that this module rendered the text it meant
+/// to render, which tests our intention against itself. This one asks
+/// nftables, which is the only party whose opinion decides whether the machine
+/// comes up with a firewall ([§7](../../../CONTRIBUTING.md)).
+///
+/// `#[ignore]`d because it needs a tool installed: an oracle that failed where
+/// the tool is absent would make it a dependency of the suite, which is what §3
+/// moved it out of. The `mechanism` stage runs it and reports a named skip.
+///
+/// `nft --check` still talks to the kernel, so it wants `CAP_NET_ADMIN`;
+/// `unshare --map-root-user --net` gives it a network namespace of its own and
+/// nothing else, which is the unprivileged way to let it look.
+#[test]
+#[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
+fn nftables_accepts_every_ruleset_this_module_writes() {
+    let serving = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+                   address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+
+    for (what, source) in [
+        (
+            "a machine that serves nothing and opens nothing",
+            "schema: 2\nname: gw\n",
+        ),
+        ("a machine that serves a network", serving),
+        ("a router, with groups, limits and translation", ROUTER),
+        (
+            "a router whose limits are in bytes",
+            &ROUTER
+                .replace("rate: 100/minute", "rate: 10mbyte/second")
+                .replace("rate: 10/second", "rate: 500kbyte/minute"),
+        ),
+        (
+            "a group nobody bound to hardware",
+            &ROUTER.replace("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
+        ),
+    ] {
+        let sandbox = Recording::default();
+        let written = rules(&build(source, &sandbox));
+
+        let path = std::env::temp_dir().join("atomos-nftables-oracle.conf");
+        std::fs::write(&path, &written).expect("a writable temporary directory");
+
+        let asked = std::process::Command::new("unshare")
+            .args(["--map-root-user", "--net", "nft", "--check", "--file"])
+            .arg(&path)
+            .output()
+            .expect("unshare and nft are installed; the mechanism stage checks for them");
+
+        assert!(
+            asked.status.success(),
+            "nftables refused the ruleset for {what}:\n{}\n--- the ruleset ---\n{written}",
+            String::from_utf8_lossy(&asked.stderr)
+        );
+    }
+}
+
+#[test]
+fn a_group_nobody_limited_gets_no_limit_invented_for_it() {
+    // The three levels are three separate statements: a group with a rate and
+    // a group without one differ in one rule, and nothing here fills the gap
+    // in with a number somebody would then have to discover.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        &ROUTER.replace("      rate: 100/minute\n", ""),
+        &sandbox,
+    ));
+
+    assert!(!baseline.contains("printers together"), "{baseline}");
+    assert!(
+        baseline.contains("one client in printers"),
+        "and the client's own limit is untouched:\n{baseline}"
+    );
+}
+
+#[test]
+fn an_hour_is_a_window_like_the_other_two() {
+    // For something that should happen a handful of times a day at most.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        &ROUTER.replace("rate: 1000/second", "rate: 500/hour"),
+        &sandbox,
+    ));
+    assert!(
+        baseline.contains("limit rate over 500/hour drop"),
+        "{baseline}"
+    );
 }

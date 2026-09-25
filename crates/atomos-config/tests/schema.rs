@@ -896,7 +896,19 @@ fn only_tcp_and_udp_ports_exist() {
 
 #[test]
 fn rates_have_a_count_and_a_window() {
-    for bad in ["100", "100/", "0/second", "100/fortnight", "abc/second"] {
+    for bad in [
+        "100",
+        "100/",
+        "0/second",
+        "100/fortnight",
+        "abc/second",
+        // The two the target cannot express, refused where the reason is
+        // readable rather than rewritten into something else.
+        "10gbyte/second",
+        "10mbyte/hour",
+        // And a unit nobody writes.
+        "10bits/second",
+    ] {
         let source = with_preamble(&format!(
             "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      rate: {bad:?}\n"
         ));
@@ -907,7 +919,16 @@ fn rates_have_a_count_and_a_window() {
 
 #[test]
 fn the_three_windows_are_accepted() {
-    for good in ["1/second", "100/minute", "5000/hour"] {
+    for good in [
+        "1/second",
+        "100/minute",
+        "5000/hour",
+        // And the byte spelling, which is what somebody means by "slow this
+        // guest network down".
+        "10mbyte/second",
+        "500kbyte/minute",
+        "4096byte/second",
+    ] {
         let source = with_preamble(&format!(
             "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n  \
              - name: wan\n    role: consumer\n    address: dhcp\ndns:\n  \
