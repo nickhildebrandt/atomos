@@ -48,6 +48,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-032 | Confirmed: the tree a module writes into is data — [decision 0010](decisions/0010-the-tree-is-data.md) |
 | Q-033 | The store is bounded by size, least-recently-used first, with the ceiling a number in the tool; the btrfs backend is dropped — §5, §13 |
 | Q-035 | Neither a guess nor a default: the operator names the upstream resolvers, two of them, in a `dns` block — it is their network and their contract. The check step refuses one, and whether a resolver answers is a note from the build machine and a claim on the target |
+| Q-040 | The epoch is computed, never maintained, and §13 now says so. Three pipeline checks that had never run were repaired at the same time |
 | Q-044 | Built: the package module compares what came back out of the sandbox against what earlier steps wrote, and a package replacing one of our files fails the build naming the file, the module and the package run. The expected replacements are declared in the module that wrote the file — §12 |
 | Q-045 | `console-setup`, because it is the path the distribution takes and a great deal of other software is built on it — which is also the package discipline's justification. The live claim asks the console what keymap it is holding and compares it with what the layout compiles to |
 | Q-046 | Required: an internal network always declares a VLAN id, because the id belongs to the network rather than to one machine's wiring. External networks may, and with PPPoE usually must. One native untagged network per port, any number tagged on top — §11c |
@@ -235,71 +236,57 @@ storage block, which is not built. **It is recorded here so that the first
 storage work knows it has a customer**, and so that nobody reads "host keys are
 generated on first boot" as "host keys are stable".
 
+
 ---
 
-## Q-040 — A base module changes and nothing notices
+## Q-048 — A generated key cannot be made by a module
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-24, built 2026-09-25 |
-| **Area** | `atomos-modules/build.rs`; §13; the `contract` stage |
-| **Status** | **built** — and §13 still describes the number that fell away. One paragraph needs your word |
+| **Date** | 2026-09-25 |
+| **Area** | `ssh.users.keys: generate`; decision 0010; §13 |
+| **Status** | open — the substance is decided and the *placement* turns out to be impossible where it was assumed |
 
-Built as decided: the hand-raised epoch is gone, and each module's number is
-computed at compile time from
+Your answer to Q-039 settles everything about the key itself: `ssh-key` as the
+dependency, one command-line option naming an output directory for every
+cryptographic output, 0600, never overwritten, and the private half of a
+person's key goes there and neither into the image nor into the vault.
 
-- its own source,
-- every module in this crate it calls, transitively (`use crate::x` and
-  `crate::x::` in **code** — a doc comment that links to another module is not
-  a call, which took one attempt to learn: doc links made six modules one
-  cycle and collapsed them onto one number),
-- the sources of the crates underneath, and
-- the package version, which is the release epoch the operator's case needs.
+Building it ran into the architecture. **A module cannot do this.** Decision
+0010 is that nothing between the registry and the image touches the disk: a
+module receives the image and writes into it, and that is all it can do. The
+private half of a generated key must reach the operator's filesystem and must
+*not* reach the image — which is exactly the one thing a module has no way to
+express.
 
-Measured on the office gateway: a comment added to `time.rs` re-runs one step;
-a comment added to `apt.rs` re-runs twelve and leaves the three that never
-touch it cached.
+Three places it could live instead:
 
-The pipeline check is repaired and pointed at the mechanism: no module may
-answer `cache_epoch` with a literal, which is what makes the old mistake
-impossible to reintroduce. It fires — checked by putting a literal back.
+- **The CLI, before the build.** It generates the pair, writes the private half
+  to the output directory, and hands the public half in as an ordinary input.
+  The module then does what it already does for `keys: declared`. Simple, and
+  it puts a cryptographic decision in the layer that parses arguments.
+- **`plan::gather`, as an auxiliary input.** The build already has a mechanism
+  for "something a step reads that the configuration does not contain", and it
+  is already part of the cache key. The awkwardness is that gathering is
+  supposed to *read*, and this would write.
+- **A third kind of build output.** The build returns the image *and* whatever
+  cryptographic material the operator has to keep; the CLI writes both. This is
+  the one that scales — a WireGuard server key, a self-signed certificate and
+  its CA, the reverse proxy's client certificate all have the same shape, and
+  your own answer to Q-039 names them as one category with one output
+  directory.
 
-### Two more checks that had never run
+**Recommendation: the third.** The first two treat a generated key as a special
+case of something else; the third says what it is — a build produces an image
+*and* the secrets its operator must keep — and the certificate options you
+asked for in the same breath need precisely that shape.
 
-Looking for others of the same kind, as you asked, found two more keyed on
-`crates/atomos-modules/src/modules` — a directory layout that has never
-existed, so both reported "no modules yet" while twenty modules sat in the
-directory above:
+### And one consequence, whichever way it goes
 
-- **§7's "no module without tests"** now checks that every module is named by
-  at least one test. Where an assertion has to *reach* is enforced where the
-  levels live: the derived expectations, the daemon that answers them on a
-  booted machine, and the test that refuses a setting with no live claim.
-- **§8's module documentation** now checks that every module has a row on
-  `docs/modules/README.md`, which is the shape of documentation this project
-  actually keeps — one index plus the crate documentation a module author
-  reads. The old check wanted a page per module under a layout that never
-  arrived.
-
-Both pass, and both were verified by breaking them on purpose.
-
-### What needs your word
-
-[§13](../CONTRIBUTING.md)'s "Cache key" paragraph still says:
-
-> Every behavioural change to a module must raise that module's epoch. This is
-> review-mandatory: whoever changes a module without touching its epoch must
-> justify why the behaviour is identical.
-
-That is the rule you removed. The proposed replacement, for the same place:
-
-> The epoch is **computed, never maintained**: at compile time, from the
-> module's own source, the modules it calls, the crates underneath and the
-> package version. A change to a base module therefore invalidates every module
-> that calls it, and a release never serves a cache from another release. A
-> module that answers with a literal is refused by the `contract` stage —
-> because a number somebody has to remember to raise is a number somebody
-> eventually does not.
-
-Nothing else in §13 changes.
-
+A generated key is random, so **two builds of one configuration produce two
+different images**. §13's byte-identity promise does not survive `keys:
+generate`, and the packages exception you named does not cover it. Either it
+becomes the second named exception, or the build reuses the key it finds in the
+output directory — which would make it reproducible and would give "never
+overwrite" a second meaning. The second is tempting and is a decision about
+what an operator expects, so it is here rather than done.
