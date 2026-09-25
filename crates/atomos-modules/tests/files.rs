@@ -175,6 +175,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
                 image: &mut image,
                 sources: &Sources::new(&shipped.0),
                 sandbox: &base::Nothing,
+                written: &atomos_modulekit::Written::default(),
             },
         )
         .unwrap_or_else(|error| panic!("{error}"));
@@ -314,6 +315,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
             image: &mut image,
             sources: &Sources::new(&shipped.0),
             sandbox: &base::Nothing,
+            written: &atomos_modulekit::Written::default(),
         },
     ) else {
         panic!("an owner the image has never heard of is not an owner");

@@ -303,6 +303,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
+        written: &atomos_modulekit::Written::default(),
     };
 
     let Err(error) = atomos_modules::packages::Packages
@@ -325,6 +326,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
+        written: &atomos_modulekit::Written::default(),
     };
 
     let Err(error) =
@@ -348,6 +350,7 @@ fn asking_for_nothing_installs_nothing_and_writes_nothing() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
+        written: &atomos_modulekit::Written::default(),
     };
 
     atomos_modules::apt::install(&mut build, &atomos_modules::apt::Request::default())
@@ -373,6 +376,7 @@ fn a_tree_that_refuses_the_sources_file_says_which_file() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
+        written: &atomos_modulekit::Written::default(),
     };
 
     let Err(error) = atomos_modules::apt::install(

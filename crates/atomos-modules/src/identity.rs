@@ -61,7 +61,7 @@ pub const ID: &str = "identity";
 const OS_RELEASE: &str = "/usr/lib/os-release";
 
 /// Who systemd thinks this machine is. Empty here, on purpose.
-const MACHINE_ID: &str = "/etc/machine-id";
+pub(crate) const MACHINE_ID: &str = "/etc/machine-id";
 
 /// Empty this image's machine id, wherever it came from.
 ///

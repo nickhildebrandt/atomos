@@ -15,6 +15,7 @@ pub mod rootfs;
 pub mod sandbox;
 pub mod sources;
 pub mod step;
+pub mod written;
 
 pub use build::Build;
 pub use module::{Error, Module};
@@ -23,3 +24,4 @@ pub use rootfs::Rootfs;
 pub use sandbox::Sandbox;
 pub use sources::{Need, Sources};
 pub use step::Step;
+pub use written::Written;

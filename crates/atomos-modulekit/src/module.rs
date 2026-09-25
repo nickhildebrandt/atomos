@@ -141,6 +141,20 @@ pub trait Module: Sync {
     /// must not do is return a constant it then has to remember to change.
     fn cache_epoch(&self) -> u64;
 
+    /// Paths this module writes and expects somebody else to replace.
+    ///
+    /// Empty for almost every module, and that is the point: a file this
+    /// project writes is this project's, and a package that takes one is a
+    /// build that stops (§12). Where a replacement is genuinely expected — a
+    /// path a distribution's own `tmpfiles` rule owns, say — it is declared
+    /// **here**, in the module that wrote the file, because this is where
+    /// somebody reading the code asks why that path is special.
+    ///
+    /// Each entry is a path as the image keys it, without a leading slash.
+    fn replaceable(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Modules whose steps must all be finished before any of this one's.
     ///
     /// Declared here rather than as a global ordering, because the reason for

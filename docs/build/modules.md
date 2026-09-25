@@ -96,3 +96,31 @@ a version of the result rather than of the code; the reasoning is in
 
 - [The plan](plan.md) — what a module's steps become
 - [§5a](../../CONTRIBUTING.md) — shared logic is a module, not a copy
+
+## What a package may not take
+
+A module writes a file; a package installed afterwards replaces it; nothing
+says so. That is how a keymap disappeared: Debian's `tmpfiles` rules replace
+`/etc/vconsole.conf` on every package install, and every test in this
+repository agreed with the module, because they all look at the tree before the
+next `apt` run.
+
+So the build keeps a record of which module wrote which path, and the package
+module compares what came back out of the sandbox against it. A build in which
+a package replaced one of our files **fails**, naming the file, the module that
+wrote it and the package run that took it.
+
+Two things are deliberately not guarded:
+
+- **What a package produced.** A step that hands the tree to the sandbox
+  changes hundreds of paths that are the packages' rather than ours, so once
+  the sandbox has been in a step, that step records nothing.
+- **What a cached step put back.** A layer is a set of paths with no memory of
+  which of them a module decided to write, so a restored step records nothing
+  either. The guard is therefore complete on a build that does the work —
+  every release, every acceptance run — and narrower on one that does not.
+
+An expected replacement is declared by the module that wrote the file, in
+`Module::replaceable`, because that is where somebody reading the code asks why
+that path is special. There is exactly one today: the four account files, which
+are a registry rather than a configuration file.

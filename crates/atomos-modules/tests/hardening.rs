@@ -235,6 +235,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
             image: &mut image,
             sources: &base::nothing_to_read(),
             sandbox: &base::Nothing,
+            written: &atomos_modulekit::Written::default(),
         },
     ) else {
         panic!("a step with no forwarding answer should be refused");
@@ -255,6 +256,7 @@ fn a_tree_that_refuses_the_write_says_which_file() {
             image: &mut blocked,
             sources: &base::nothing_to_read(),
             sandbox: &base::Nothing,
+            written: &atomos_modulekit::Written::default(),
         },
     ) else {
         panic!("nothing can be written through a link");

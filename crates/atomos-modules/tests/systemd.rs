@@ -390,6 +390,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
             image: &mut rootfs,
             sources: &Sources::new("/nonexistent"),
             sandbox: &Refusing,
+            written: &atomos_modulekit::Written::default(),
         },
     ) else {
         panic!("a step for a module with no steps should be refused");

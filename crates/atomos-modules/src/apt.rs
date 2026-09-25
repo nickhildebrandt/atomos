@@ -46,6 +46,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::Config;
+use atomos_modulekit::rootfs::Entry;
 use atomos_modulekit::{Build, Error, Module, Step};
 
 use crate::systemfile::{self, SystemFile};
@@ -144,6 +145,10 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
         },
     )?;
 
+    // What the image holds at every path anybody is guarding, before somebody
+    // else's software is let near it. See `taken`.
+    let ours = guarded(build);
+
     let produced = build
         .sandbox
         .run(build.image, &commands(&packages), &environment())
@@ -168,7 +173,98 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
             .remove(path)
             .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;
     }
+
+    // Last, so that what this module takes back out is not reported as
+    // something a package put there: the question nobody was asking until a
+    // keymap disappeared.
+    taken(build, &ours, &packages)
+}
+
+/// What the image holds at every path this build is guarding.
+///
+/// Both halves of "ours": what earlier steps wrote, which the build records
+/// (§12), and what *this* step has written so far — a module that writes a
+/// file and then installs a package is the case that started this, and its
+/// own file is not in the record yet.
+/// Only paths that are **there**: a path an earlier step took away is not one
+/// this project is holding, and a package putting something back where we
+/// removed something is not a configuration being overwritten.
+fn guarded(build: &Build<'_>) -> BTreeMap<String, Entry> {
+    build
+        .written
+        .guarded()
+        .into_iter()
+        .map(str::to_owned)
+        .chain(
+            // What this step has written so far, unless the sandbox has
+            // already been here -- from then on the changed set is the
+            // packages' work rather than a module's decision.
+            build
+                .image
+                .changes()
+                .iter()
+                .filter(|_| !build.image.came_from_outside())
+                .cloned(),
+        )
+        .filter_map(|path| {
+            let held = build.image.entries().get(&path)?.clone();
+            Some((path, held))
+        })
+        .collect()
+}
+
+/// Refuse a build in which a package replaced one of our files.
+///
+/// Not a warning: an image whose configuration was quietly overwritten is an
+/// image that does something other than what its file says, and the whole
+/// point of a build that stops is that somebody finds out while they are still
+/// looking at it (§12).
+fn taken(
+    build: &Build<'_>,
+    ours: &BTreeMap<String, Entry>,
+    packages: &[String],
+) -> Result<(), Error> {
+    for (path, before) in ours {
+        // What this module corrects after every run is this module's own doing
+        // and not a package's: the machine identity a maintainer script made,
+        // and the things a system with no package manager never reads.
+        if corrected(path) {
+            continue;
+        }
+        if build.image.entries().get(path) == Some(before) {
+            continue;
+        }
+        // A path this step wrote itself is not in the record; one that is
+        // names the module that will be surprised.
+        let whose = build.written.guards(path).map_or_else(
+            || "this step".to_owned(),
+            |module| format!("the {module} module"),
+        );
+
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "installing {} replaced /{path}, which {whose} wrote. A package that takes one \
+                 of this project's files leaves an image that does something other than what \
+                 its configuration says, and nothing else would have noticed. Either write what \
+                 the package expects to find there, or -- if losing it is genuinely expected -- \
+                 say so in that module's `replaceable`, where the next reader will ask why",
+                packages.join(", ")
+            ),
+        });
+    }
     Ok(())
+}
+
+/// Whether this module rewrites or removes a path after every run.
+fn corrected(path: &str) -> bool {
+    let under = |root: &str| {
+        let root = root.trim_start_matches('/');
+        path == root || path.starts_with(&format!("{root}/"))
+    };
+    path == crate::identity::MACHINE_ID.trim_start_matches('/')
+        || NOT_SHIPPED.iter().any(|root| under(root))
+        || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
 }
 
 /// The sources file, in the format apt reads today.

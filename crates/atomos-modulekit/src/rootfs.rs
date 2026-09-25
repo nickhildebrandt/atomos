@@ -150,6 +150,13 @@ pub struct Rootfs {
     /// after is the difference between a set of a dozen names and a copy of a
     /// root filesystem.
     changed: BTreeSet<String>,
+
+    /// Whether what is in `changed` came from somebody else's software.
+    ///
+    /// Set when the tree is replaced by what the sandbox handed back, and
+    /// cleared with the changes. What it is for is in
+    /// [`Self::came_from_outside`].
+    from_outside: bool,
 }
 
 /// Why a path was refused.
@@ -219,7 +226,18 @@ impl Rootfs {
             // is not a change: the first step's layer holds what that step
             // wrote and nothing else.
             changed: BTreeSet::new(),
+            from_outside: false,
         }
+    }
+
+    /// What has changed since the last [`Self::take_changes`], without taking
+    /// it.
+    ///
+    /// For a module that has written something and now wants to know what it
+    /// is about to hand to somebody else's software.
+    #[must_use]
+    pub fn changes(&self) -> &BTreeSet<String> {
+        &self.changed
     }
 
     /// Every path that has been written, made or taken away since the last
@@ -229,7 +247,19 @@ impl Rootfs {
     /// whether it is still in the image or not — what is at it now is what the
     /// step left there, and nothing there is what the step removed.
     pub fn take_changes(&mut self) -> BTreeSet<String> {
+        self.from_outside = false;
         std::mem::take(&mut self.changed)
+    }
+
+    /// Whether what changed since the last [`Self::take_changes`] came from
+    /// outside this build.
+    ///
+    /// True once a step has handed the tree to the sandbox and taken it back:
+    /// from then on, what is in the changed set is the packages' work and not
+    /// a module's decision, and the build treats it accordingly.
+    #[must_use]
+    pub fn came_from_outside(&self) -> bool {
+        self.from_outside
     }
 
     /// Everything in the image, in path order, for the packer.
@@ -315,6 +345,11 @@ impl Rootfs {
     /// out here rather than guessed at, so that the step's cached layer holds
     /// what the step did and not a copy of a root filesystem.
     pub fn becomes(&mut self, other: Self) {
+        // Remembered so that the build does not mistake what somebody else's
+        // software produced for something a module decided to write: a step
+        // that hands the tree to the sandbox changes hundreds of paths that
+        // are the packages' rather than ours (§12).
+        self.from_outside = true;
         for (path, entry) in &other.entries {
             if self.entries.get(path) != Some(entry) {
                 self.changed.insert(path.clone());

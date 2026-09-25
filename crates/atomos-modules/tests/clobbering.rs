@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What happens when a package takes a file this project wrote.
+//!
+//! The defect this exists for was silent: Debian's `tmpfiles` rules replace
+//! `/etc/vconsole.conf` with a symbolic link on every package install, and a
+//! keymap written into it disappeared without a word. Every test here agreed
+//! with the module, because they all look at the tree before the next `apt`
+//! run (§12).
+
+mod base;
+
+use std::collections::BTreeMap;
+
+use atomos_modulekit::rootfs::Entry;
+use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::{Build, Rootfs, Written};
+use atomos_modules::apt::{self, Request};
+
+/// A sandbox that writes over one path, the way a maintainer script would.
+struct Overwriting {
+    path: &'static str,
+    with: Entry,
+}
+
+impl Sandbox for Overwriting {
+    fn run(
+        &self,
+        image: &Rootfs,
+        _: &[Vec<String>],
+        _: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, Refusal> {
+        let mut entries = image.entries().clone();
+        entries.insert(self.path.to_owned(), self.with.clone());
+        Ok(Rootfs::seeded(entries))
+    }
+}
+
+/// Install one package into an image where `path` holds `ours`, with a
+/// sandbox that replaces it, and `written` saying who is guarding what.
+fn install_over(
+    written: &Written,
+    path: &'static str,
+    ours: &str,
+    theirs: Entry,
+) -> Result<(), String> {
+    let mut image = base::image();
+    image
+        .write(&format!("/{path}"), ours.as_bytes(), 0o644)
+        .expect("a file of ours");
+    image.take_changes();
+
+    let sandbox = Overwriting { path, with: theirs };
+    apt::install(
+        &mut Build {
+            image: &mut image,
+            sources: &base::nothing_to_read(),
+            sandbox: &sandbox,
+            written,
+        },
+        &Request {
+            packages: vec!["something".to_owned()],
+        },
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// A record in which one module wrote one path.
+fn guarding(module: &'static str, path: &str) -> Written {
+    let mut written = Written::default();
+    written.wrote(module, &[path.to_owned()].into_iter().collect());
+    written
+}
+
+#[test]
+fn a_package_that_replaces_one_of_our_files_stops_the_build() {
+    let Err(why) = install_over(
+        &guarding("keyboard", "etc/vconsole.conf"),
+        "etc/vconsole.conf",
+        "KEYMAP=de\n",
+        Entry::file("KEYMAP=us\n", 0o644),
+    ) else {
+        panic!("a file this project wrote was replaced and the build carried on");
+    };
+
+    assert!(why.contains("/etc/vconsole.conf"), "{why}");
+    assert!(
+        why.contains("the keyboard module"),
+        "and who wrote it: {why}"
+    );
+    assert!(why.contains("something"), "and what took it: {why}");
+    assert!(
+        why.contains("replaceable"),
+        "and what to do about it: {why}"
+    );
+}
+
+#[test]
+fn a_symbolic_link_where_a_file_was_is_the_case_this_is_for() {
+    // Exactly what happened: not different contents, a different kind of
+    // thing, which is the shape a `tmpfiles` rule leaves behind.
+    use atomos_modulekit::rootfs::{Content, Owner};
+
+    let Err(why) = install_over(
+        &guarding("keyboard", "etc/vconsole.conf"),
+        "etc/vconsole.conf",
+        "KEYMAP=de\n",
+        Entry {
+            content: Content::Symlink("default/keyboard".to_owned()),
+            mode: 0o777,
+            owner: Owner::ROOT,
+            xattrs: BTreeMap::new(),
+        },
+    ) else {
+        panic!("a file became a link and the build carried on");
+    };
+    assert!(why.contains("/etc/vconsole.conf"), "{why}");
+}
+
+#[test]
+fn a_path_the_module_that_wrote_it_expects_to_lose_is_left_alone() {
+    // The account files are a registry rather than a configuration file: a
+    // package's maintainer script adds the system account its service runs as.
+    let mut written = Written::expecting([("etc/group".to_owned(), "account")]);
+    written.wrote("users", &["etc/group".to_owned()].into_iter().collect());
+
+    install_over(
+        &written,
+        "etc/group",
+        "root:x:0:\n",
+        Entry::file("root:x:0:\nsystemd-journal:x:101:\n", 0o644),
+    )
+    .expect("a package adding a system group is not a package taking ours");
+}
+
+#[test]
+fn a_file_nobody_wrote_is_nobody_s_business() {
+    // Most of an image is the distribution's, and a package changing its own
+    // files is a package doing its job.
+    install_over(
+        &Written::default(),
+        "etc/ld.so.cache",
+        "an old cache",
+        Entry::file("a new cache", 0o644),
+    )
+    .expect("nothing here was ours");
+}
+
+#[test]
+fn a_file_this_very_step_wrote_is_guarded_too() {
+    // The case that started it: a module writes its file and then installs the
+    // package that applies it. Nothing has recorded that file yet, because the
+    // step has not finished.
+    let mut image = base::image();
+    image
+        .write("/etc/default/keyboard", b"XKBLAYOUT=\"de\"\n", 0o644)
+        .expect("our file");
+
+    let sandbox = Overwriting {
+        path: "etc/default/keyboard",
+        with: Entry::file("XKBLAYOUT=\"us\"\n", 0o644),
+    };
+    let taken = apt::install(
+        &mut Build {
+            image: &mut image,
+            sources: &base::nothing_to_read(),
+            sandbox: &sandbox,
+            written: &Written::default(),
+        },
+        &Request {
+            packages: vec!["console-setup".to_owned()],
+        },
+    );
+
+    let Err(error) = taken else {
+        panic!("the file this step had just written was replaced");
+    };
+    let why = error.to_string();
+    assert!(why.contains("/etc/default/keyboard"), "{why}");
+    assert!(
+        why.contains("this step"),
+        "and it says so rather than naming a module that has not finished: {why}"
+    );
+}

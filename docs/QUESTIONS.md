@@ -48,6 +48,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-032 | Confirmed: the tree a module writes into is data — [decision 0010](decisions/0010-the-tree-is-data.md) |
 | Q-033 | The store is bounded by size, least-recently-used first, with the ceiling a number in the tool; the btrfs backend is dropped — §5, §13 |
 | Q-035 | Neither a guess nor a default: the operator names the upstream resolvers, two of them, in a `dns` block — it is their network and their contract. The check step refuses one, and whether a resolver answers is a note from the build machine and a claim on the target |
+| Q-044 | Built: the package module compares what came back out of the sandbox against what earlier steps wrote, and a package replacing one of our files fails the build naming the file, the module and the package run. The expected replacements are declared in the module that wrote the file — §12 |
 | Q-045 | `console-setup`, because it is the path the distribution takes and a great deal of other software is built on it — which is also the package discipline's justification. The live claim asks the console what keymap it is holding and compares it with what the layout compiles to |
 | Q-046 | Required: an internal network always declares a VLAN id, because the id belongs to the network rather than to one machine's wiring. External networks may, and with PPPoE usually must. One native untagged network per port, any number tagged on top — §11c |
 | Q-047 | A `pppoe:` block beside the address, with `username`, a `vault:` `password` and an optional `authentication`; absent means negotiate. The check step refuses either half without the other |
@@ -302,60 +303,3 @@ That is the rule you removed. The proposed replacement, for the same place:
 
 Nothing else in §13 changes.
 
-
----
-
-## Q-044 — A package trigger can replace a file a module wrote
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-25 |
-| **Area** | `atomos-modules::apt`; §11c; the build's own per-step knowledge |
-| **Status** | open — two instances found by looking at one image, one of them a real defect |
-
-Debian's `/usr/lib/tmpfiles.d/debian.conf` contains three `L+` lines, and `L+`
-means *replace whatever is there*:
-
-```
-L+ /etc/mtab            - - - -  ../proc/self/mounts
-L+ /etc/default/locale  - - - -  ../locale.conf
-L+ /etc/vconsole.conf   - - - -  default/keyboard
-```
-
-`systemd-tmpfiles --create` runs on **every package install**, through a dpkg
-trigger. So a module that wrote a file at one of those paths had it quietly
-turned into a symbolic link by the next unrelated `apt-get install`.
-
-Both of ours were hit, and the two outcomes are the interesting part:
-
-- **The locale module was right by accident.** It writes
-  `/etc/default/locale` as a link to `../locale.conf` — byte for byte what the
-  rule writes — so the trigger changes nothing and the content survives under
-  both names.
-- **The keyboard module was wrong.** It wrote a *file* at
-  `/etc/vconsole.conf` holding `KEYMAP=de`. The first package install replaced
-  it with a link, and the keymap was gone. Nothing failed, nothing was logged,
-  and every test in this repository agreed with the module, because they all
-  look at the tree before the next `apt` run.
-
-Both are fixed. What is not fixed is the **class**: nothing notices when
-foreign software replaces something this project wrote.
-
-**What a mechanism would look like.** The build already knows which paths each
-step changed — that is what a cache layer is. After the sandbox hands the tree
-back, the package module could compare the paths it received against the paths
-earlier steps wrote, and refuse a build where a package replaced one of ours,
-naming the file, the module that wrote it and the package run that took it.
-Cheap, and it turns a silent class of defect into an error at build time.
-
-**The design question in it:** some replacements are *fine* — the locale link
-is identical, a package legitimately owns `/etc/mtab`, and an image may want a
-package's version of a file a module only seeded. So the check needs a way to
-say "this one is expected", which means a list somewhere, which means deciding
-whether that list lives in the module that wrote the file or beside the package
-module. Recommendation: **in the module that wrote the file**, because that is
-where somebody reading the code asks "why is this path special".
-
-Recorded rather than built, because it is a new mechanism in the middle of the
-build and the owner's rule is that mechanisms which exclude a whole class of
-defect are worth designing once rather than twice.

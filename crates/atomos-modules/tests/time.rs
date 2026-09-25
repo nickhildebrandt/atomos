@@ -191,6 +191,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
+        written: &atomos_modulekit::Written::default(),
     };
 
     let Err(error) =
@@ -211,6 +212,7 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
+        written: &atomos_modulekit::Written::default(),
     };
 
     let Err(error) = atomos_modules::time::Time.run(

@@ -483,6 +483,20 @@ impl Module for AccountModule {
         ID
     }
 
+    fn replaceable(&self) -> &'static [&'static str] {
+        // The four account files are a **registry**, not a configuration file:
+        // a package's maintainer script adds the system account its service
+        // runs as, and every distribution's tooling appends to them. They are
+        // shared by construction, so a package touching one is not a package
+        // taking ours (§12).
+        //
+        // What that costs: a package *removing* an account this project
+        // created would not be noticed here. It would be noticed by the
+        // account's own derived claims, which are what say the account exists
+        // on the running machine.
+        &["etc/passwd", "etc/group", "etc/shadow", "etc/gshadow"]
+    }
+
     fn cache_epoch(&self) -> u64 {
         crate::epochs::of(ID)
     }

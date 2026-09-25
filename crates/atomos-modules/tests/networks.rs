@@ -183,6 +183,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &base::Nothing,
+        written: &atomos_modulekit::Written::default(),
     };
 
     let Err(error) = atomos_modules::networks::Networks
@@ -202,6 +203,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &base::Nothing,
+        written: &atomos_modulekit::Written::default(),
     };
 
     let Err(error) =
@@ -317,6 +319,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
+        written: &atomos_modulekit::Written::default(),
     };
 
     let Err(error) = atomos_modules::dnsmasq::ask(

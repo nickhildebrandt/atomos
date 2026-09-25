@@ -361,6 +361,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
             image: &mut image,
             sources: &base::nothing_to_read(),
             sandbox: &sandbox,
+            written: &atomos_modulekit::Written::default(),
         },
     ) else {
         panic!("a step naming no account should be refused");

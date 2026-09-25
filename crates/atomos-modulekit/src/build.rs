@@ -27,6 +27,12 @@ pub struct Build<'a> {
     /// no sandbox has one that refuses, which is an answer rather than a
     /// silence.
     pub sandbox: &'a dyn Sandbox,
+    /// Which module wrote which path, up to the step before this one.
+    ///
+    /// What a module that runs somebody else's software compares against, so
+    /// that a package replacing one of our files is a build that stops rather
+    /// than an image nobody looks at (§12).
+    pub written: &'a crate::Written,
 }
 
 impl std::fmt::Debug for Build<'_> {

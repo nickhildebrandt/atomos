@@ -75,6 +75,7 @@ fn run() -> ExitCode {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
+        written: &atomos_modulekit::Written::default(),
     };
     // One small package with one dependency, so the test is about the
     // mechanism rather than about how long a big package takes.

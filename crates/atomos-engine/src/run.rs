@@ -12,7 +12,7 @@
 //! measurement shows it pays; a build that is hard to follow is a build nobody
 //! can debug, and that cost comes first.
 
-use atomos_modulekit::{Build, Registry, Rootfs, Sandbox, Sources};
+use atomos_modulekit::{Build, Registry, Rootfs, Sandbox, Sources, Written};
 
 use crate::plan::{Plan, Planned};
 use crate::store::{Cache, Unstored};
@@ -87,6 +87,18 @@ pub fn run(
     let total = plan.len();
     let mut report = Report::default();
 
+    // Who wrote what, so that the module which runs somebody else's software
+    // can tell when a package took one of our files (§12). The paths a module
+    // says it expects to lose are collected from the modules themselves,
+    // because that is where the reason for each one is written.
+    let mut written =
+        Written::expecting(registry.ordered().into_iter().flatten().flat_map(|module| {
+            module
+                .replaceable()
+                .iter()
+                .map(|path| ((*path).to_owned(), module.id()))
+        }));
+
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
         let Planned { step, module, key } = planned;
@@ -102,6 +114,13 @@ pub fn run(
         // Asked before the module is, because a step whose result is known is
         // a step whose module is never called at all.
         if cache.restore(key, image) {
+            // Nothing recorded: a layer is a set of paths with no memory of
+            // which of them a module decided to write and which a package
+            // produced, so guarding them would guard `/etc/ld.so.cache`. The
+            // guard is therefore complete on a build that does the work --
+            // every release, every acceptance run -- and narrower on one that
+            // does not, which is the trade §12's rule is worth.
+            image.take_changes();
             report.reused.push(step.summary.clone());
             continue;
         }
@@ -110,6 +129,7 @@ pub fn run(
             image,
             sources,
             sandbox,
+            written: &written,
         };
         implementation
             .run(step, &mut build)
@@ -120,7 +140,12 @@ pub fn run(
                 source,
             })?;
 
+        // Asked before the changes are taken, because taking them clears it.
+        let by_a_module = !image.came_from_outside();
         let changed = image.take_changes();
+        if by_a_module {
+            written.wrote(module, &changed);
+        }
         if let Err(why) = cache.keep(key, image, &changed) {
             report.unstored.push(Unstored {
                 summary: step.summary.clone(),
