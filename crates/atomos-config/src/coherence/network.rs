@@ -15,6 +15,10 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     at_most_one_public(path, config)?;
     the_public_network_is_one_we_join(path, config)?;
     providers_have_a_fixed_address(path, config)?;
+    // After the role rules: a network this machine *runs* cannot dial PPPoE at
+    // all, and "a provider that asks somebody else for its address" is the
+    // contradiction to report there rather than a missing account name.
+    pppoe_says_who_is_logging_in(path, config)?;
     provider_addresses_are_host_addresses(path, config)?;
     networks_do_not_overlap(path, config)?;
     subdomains_belong_to_networks_we_serve(path, config)?;
@@ -51,6 +55,63 @@ fn named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
 }
 
 /// Two networks on one VLAN id are one broadcast domain wearing two names.
+/// A `PPPoE` connection has credentials, and credentials belong to one.
+///
+/// Both directions, because both are somebody having written half a thought:
+/// an address of `pppoe` with no block is a session that cannot log in, and a
+/// block on a network that is not `PPPoE` is two fields that nothing will ever
+/// read.
+fn pppoe_says_who_is_logging_in(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for network in &config.networks {
+        let dials = network.address.value == "pppoe";
+        let (problem, primary, related, remedy) = match (&network.pppoe, dials) {
+            (Some(_), true) | (None, false) => continue,
+            (None, true) => (
+                format!(
+                    "network {:?} dials PPPoE and does not say who is logging in",
+                    network.name.value
+                ),
+                Anchor {
+                    location: location(&network.address),
+                    field: "networks.address".to_owned(),
+                    note: "pppoe: a session that has to log in".to_owned(),
+                },
+                Vec::new(),
+                "add a pppoe block with the account name the provider issued and a `vault:` \
+                 reference for the password -- the password itself never goes in this file",
+            ),
+            (Some(pppoe), false) => (
+                format!(
+                    "network {:?} says who is logging in and does not dial PPPoE",
+                    network.name.value
+                ),
+                Anchor {
+                    location: location(&pppoe.username),
+                    field: "networks.pppoe.username".to_owned(),
+                    note: "an account name for a session nothing starts".to_owned(),
+                },
+                vec![Anchor {
+                    location: location(&network.address),
+                    field: "networks.address".to_owned(),
+                    note: format!("the address is {:?}", network.address.value),
+                }],
+                "either the address is `pppoe` or the block goes; two fields nothing reads are \
+                 two fields somebody will later believe",
+            ),
+        };
+
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem,
+            primary,
+            related,
+            remedy: remedy.to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
 fn vlan_ids_are_unique(path: &str, config: &Config) -> Result<(), ConfigError> {
     let mut seen: BTreeMap<u16, (Location, &str)> = BTreeMap::new();
     for network in &config.networks {

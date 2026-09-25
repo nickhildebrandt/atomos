@@ -65,6 +65,49 @@ pub struct Network {
     /// A wireless network to join. Only for a network somebody else runs.
     #[serde(default)]
     pub wlan: Option<Wlan>,
+
+    /// What a `PPPoE` session needs to log in. Only, and always, for
+    /// `address: pppoe`.
+    #[serde(default)]
+    pub pppoe: Option<Pppoe>,
+}
+
+/// What a `PPPoE` session logs in with.
+///
+/// A block rather than two fields on the network, like `dhcp` and `wlan`: the
+/// two only mean anything together, and one of them is a secret — which is the
+/// same shape `wlan` already has for its passphrase.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pppoe {
+    /// The account name the provider issued. Often an address-shaped thing.
+    pub username: Spanned<String>,
+
+    /// The password, as a vault reference. Never the password itself.
+    pub password: Spanned<VaultRef>,
+
+    /// How the two ends agree on how to prove it.
+    ///
+    /// Left out means **negotiate**: try the stronger method first and fall
+    /// back the way the other end asks. A method is written down only where a
+    /// provider insists on one, and writing one down is therefore a statement
+    /// that somebody found out rather than a default nobody chose.
+    #[serde(default)]
+    pub authentication: Option<Spanned<Authentication>>,
+}
+
+/// How a `PPPoE` session proves who it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Authentication {
+    /// The password in the clear, on a link somebody else owns. Only where a
+    /// provider allows nothing else.
+    Pap,
+    /// A challenge and a hash of it.
+    Chap,
+    /// Microsoft's second version of the same idea, which is what most
+    /// providers that ask for anything ask for.
+    MsChapV2,
 }
 
 /// What this machine is on a network.
@@ -117,6 +160,9 @@ pub(super) fn validate(path: &str, networks: &[Network]) -> Result<(), ConfigErr
         }
         if let Some(wlan) = &network.wlan {
             validate_ssid(path, &wlan.ssid)?;
+        }
+        if let Some(pppoe) = &network.pppoe {
+            validate_pppoe_username(path, &pppoe.username)?;
         }
     }
     Ok(())
@@ -199,6 +245,38 @@ fn validate_vlan_is_declared(path: &str, network: &Network) -> Result<(), Config
                  on the other side is configured with it, and a second machine joining this \
                  network has to agree. Whether this machine's port carries it tagged or \
                  untagged is the installer's business and not this file's"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A `PPPoE` account name.
+///
+/// Whatever the provider issued, which is often shaped like an address and
+/// sometimes like nothing at all — so what is checked is that it can be put on
+/// a line in a configuration file: something, not too much of it, and no
+/// whitespace or control characters to be lost at either end.
+fn validate_pppoe_username(path: &str, username: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &username.value;
+    let ok = !value.is_empty()
+        && value.len() <= 255
+        && value
+            .chars()
+            .all(|c| c.is_ascii_graphic() && c != '"' && c != '\\' && c != '\'');
+    if ok {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(username),
+        field: "networks.pppoe.username".to_owned(),
+        problem: "not a usable PPPoE account name".to_owned(),
+        expected: "1 to 255 printable characters, without spaces, quotation marks of either \
+                   kind or backslashes"
+            .to_owned(),
+        found: format!("{value:?}"),
+        remedy: "it goes on a line of its own in a connection profile; a name with a space in \
+                 it is a name that arrives as two"
             .to_owned(),
     }
     .at())

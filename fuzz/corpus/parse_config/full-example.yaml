@@ -45,6 +45,9 @@ networks:
   - name: external
     role: consumer
     address: pppoe
+    pppoe:
+      username: ISP-user-12345
+      password: vault:pppoe_isp
     public: true
 
 # Who may reach whom. Everything not written is denied, and `allow: all` only

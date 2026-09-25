@@ -45,6 +45,9 @@ networks:
   - name: external
     role: consumer
     address: pppoe
+    pppoe:
+      username: ISP-user-12345
+      password: vault:pppoe_isp
     public: true
 
 # We answer for the names on the networks we run, and ask these about the rest.

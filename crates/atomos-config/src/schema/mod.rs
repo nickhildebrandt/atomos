@@ -27,7 +27,7 @@ pub use files::{FileCopy, parse_mode};
 pub use firewall::{
     Client, Counted, Firewall, Group, Port, Protocol, Rate, Route, Window, parse_port, parse_rate,
 };
-pub use networks::{Dhcp, Network, Role, Wlan};
+pub use networks::{Authentication, Dhcp, Network, Pppoe, Role, Wlan};
 pub use services::Service;
 pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Pool, Storage, Subvolume};

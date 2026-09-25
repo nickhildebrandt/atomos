@@ -478,9 +478,18 @@ fn addresses_that_are_not_addresses_are_rejected() {
 
 #[test]
 fn the_three_ways_of_having_an_address_are_accepted() {
-    for good in ["dhcp", "pppoe", "10.0.0.2/8"] {
+    for (good, credentials) in [
+        ("dhcp", ""),
+        // PPPoE is a session that logs in, so it comes with the account name
+        // and a reference to the password -- one without the other is refused.
+        (
+            "pppoe",
+            "    pppoe:\n      username: ISP-user\n      password: vault:pppoe_isp\n",
+        ),
+        ("10.0.0.2/8", ""),
+    ] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: lan\n    role: consumer\n    address: {good}\n"
+            "networks:\n  - name: lan\n    role: consumer\n    address: {good}\n{credentials}"
         ));
         parse("test.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
     }
@@ -1216,4 +1225,39 @@ fn two_ordinary_resolvers_are_accepted() {
     let dns = config.dns.expect("the block is there");
     assert_eq!(dns.upstream.len(), 2);
     assert_eq!(dns.upstream[0].value, "9.9.9.9");
+}
+
+#[test]
+fn a_pppoe_account_name_is_one_that_survives_a_line_of_a_file() {
+    // Whatever the provider issued -- often shaped like an address -- as long
+    // as it can be put on a line without arriving as two.
+    for good in ["ISP-user-12345", "name@provider.example", "0123456789"] {
+        let source = with_preamble(&format!(
+            "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
+             pppoe:\n      username: {good:?}\n      password: vault:isp\n"
+        ));
+        parse("t.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+    }
+
+    for bad in ["", "with space", "with\"quote", "back\\slash"] {
+        let source = with_preamble(&format!(
+            "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
+             pppoe:\n      username: {bad:?}\n      password: vault:isp\n"
+        ));
+        let err = parse("t.yaml", &source).expect_err("rejected");
+        assert!(
+            err.to_string().contains("PPPoE account name"),
+            "for {bad:?}: {err}"
+        );
+    }
+}
+
+#[test]
+fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
+    let source = with_preamble(
+        "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
+         pppoe:\n      username: ISP-user\n      password: hunter2\n",
+    );
+    let err = parse("t.yaml", &source).expect_err("rejected");
+    assert!(err.to_string().contains("vault:"), "{err}");
 }

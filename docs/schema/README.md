@@ -131,6 +131,9 @@ networks:
   - name: external
     role: consumer
     address: pppoe
+    pppoe:
+      username: ISP-user
+      password: vault:pppoe_isp
     public: true
 
 dns:
@@ -449,6 +452,36 @@ two names for it would mean a firewall between them that does not exist.
 There is **one domain** for the whole instance, the same inside and out.
 Networks take subdomains below it, written out rather than derived from the
 network name.
+
+### Dialling a PPPoE connection
+
+`address: pppoe` is a session that logs in, so it comes with the two things a
+login needs — and one of them is a secret, which means a `vault:` reference and
+never a literal:
+
+```yaml
+networks:
+  - name: external
+    role: consumer
+    address: pppoe
+    vlan: 7
+    public: true
+    pppoe:
+      username: ISP-user-12345
+      password: vault:pppoe_isp
+```
+
+The check step refuses `address: pppoe` without the block and the block without
+`address: pppoe`: one without the other is half a thought, and both halves fail
+late — a session that cannot log in, or two fields nothing will ever read.
+
+`vlan: 7` is there because German providers ask for it. The id is optional on a
+network this machine only joins, and this is the case where it usually is not.
+
+**How the password is proved** is negotiated unless a provider insists
+otherwise. `authentication: ms_chap_v2` — or `chap`, or `pap` — writes one
+method down and refuses the others, and writing one down is therefore a
+statement that somebody found out rather than a default nobody chose.
 
 ### Joining a wireless network
 

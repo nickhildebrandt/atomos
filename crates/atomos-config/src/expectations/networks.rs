@@ -12,7 +12,7 @@
 //! the check that the vault reference stayed a reference all the way through.
 
 use super::{Check, Expectation, Level, Origin};
-use crate::schema::{Config, Network, Role};
+use crate::schema::{Authentication, Config, Network, Role};
 
 /// Everything the network block claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -36,6 +36,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(vlan(network));
         out.extend(public(network));
         out.extend(wlan(network));
+        out.extend(pppoe(network));
     }
     out
 }
@@ -134,6 +135,80 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     }
 
     out
+}
+
+/// What a `PPPoE` session logs in with, and what the machine must not be
+/// holding while it does.
+fn pppoe(network: &Network) -> Vec<Expectation> {
+    let Some(pppoe) = &network.pppoe else {
+        return Vec::new();
+    };
+    let name = &network.name.value;
+
+    vec![
+        Expectation {
+            id: format!("networks:pppoe_user/{name}"),
+            level: Level::Two,
+            origin: Origin::declared("networks.pppoe.username", pppoe.username.defined.line()),
+            check: Check::CommandOutputContains {
+                argv: nmcli(&["-g", "pppoe.username", "connection", "show", name]),
+                needle: pppoe.username.value.clone(),
+            },
+        },
+        // The negative that matters, and the one the vault exists for: the
+        // password is asked for when it is needed rather than kept in the
+        // profile. `1` is NetworkManager's flag for a secret an agent owns --
+        // anything else means the image is carrying it.
+        Expectation {
+            id: format!("networks:pppoe_secret_not_in_image/{name}"),
+            level: Level::Two,
+            origin: Origin::declared("networks.pppoe.password", pppoe.password.defined.line()),
+            check: Check::CommandOutputContains {
+                argv: nmcli(&["-g", "pppoe.password-flags", "connection", "show", name]),
+                needle: "1".to_owned(),
+            },
+        },
+        // What was agreed about how to prove it. Absent means negotiate, which
+        // is three noes: nothing is refused and the stronger method wins
+        // because the other end offers it.
+        Expectation {
+            id: format!("networks:pppoe_authentication/{name}"),
+            level: Level::Two,
+            origin: match &pppoe.authentication {
+                Some(method) => {
+                    Origin::declared("networks.pppoe.authentication", method.defined.line())
+                }
+                None => Origin::defaulted("networks.pppoe.authentication"),
+            },
+            check: Check::CommandOutputContains {
+                argv: nmcli(&[
+                    "-g",
+                    "ppp.refuse-pap,ppp.refuse-chap,ppp.refuse-mschapv2",
+                    "connection",
+                    "show",
+                    name,
+                ]),
+                needle: refusals(pppoe.authentication.as_ref().map(|m| m.value)),
+            },
+        },
+    ]
+}
+
+/// What a chosen method means in the negative: everything else is refused.
+///
+/// Nothing chosen refuses nothing, which is what negotiating is.
+fn refusals(method: Option<Authentication>) -> String {
+    let refused = |this: Authentication| match method {
+        None => "no",
+        Some(chosen) if chosen == this => "no",
+        Some(_) => "yes",
+    };
+    format!(
+        "{}:{}:{}",
+        refused(Authentication::Pap),
+        refused(Authentication::Chap),
+        refused(Authentication::MsChapV2)
+    )
 }
 
 fn vlan(network: &Network) -> Vec<Expectation> {

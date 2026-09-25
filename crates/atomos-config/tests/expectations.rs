@@ -317,6 +317,9 @@ const COHERENT: &str = indoc! {"
       - name: external
         role: consumer
         address: pppoe
+        pppoe:
+          username: ISP-user
+          password: vault:pppoe_isp
     ssh:
       reachable_from: [private]
       users:
@@ -376,6 +379,9 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
@@ -598,6 +604,9 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
         firewall:
           routes:
             - from: private
@@ -637,6 +646,9 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
@@ -749,6 +761,9 @@ fn the_public_network_is_claimed_to_carry_the_default_route() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
             public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
@@ -822,6 +837,9 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
         firewall:
           groups:
             - name: printers
@@ -868,6 +886,9 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
         firewall:
           groups:
             - name: printers
@@ -906,6 +927,9 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
         firewall:
           routes:
             - from: guest
@@ -944,6 +968,9 @@ fn dhcp_is_only_claimed_where_it_serves() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
@@ -967,6 +994,9 @@ fn a_client_may_carry_its_own_limit() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
         firewall:
           groups:
             - name: printers
@@ -1310,4 +1340,82 @@ fn keeping_state_is_claimed_and_not_keeping_it_is_not() {
         .map(|e| e.id)
         .collect();
     assert!(ids.contains("services:state/metrics"), "{ids:?}");
+}
+
+#[test]
+fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
+    // The negative is the one the vault exists for: `1` is NetworkManager's
+    // flag for a secret an agent owns, and anything else means the image is
+    // carrying the password.
+    let claims = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: wan
+            role: consumer
+            address: pppoe
+            vlan: 7
+            pppoe:
+              username: ISP-user-12345
+              password: vault:pppoe_isp
+    "}));
+
+    let by_id = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} is not derived"))
+            .clone()
+    };
+
+    let user = by_id("networks:pppoe_user/wan");
+    assert_eq!(user.origin.field, "networks.pppoe.username");
+    assert!(matches!(
+        &user.check,
+        Check::CommandOutputContains { needle, .. } if needle == "ISP-user-12345"
+    ));
+
+    assert!(matches!(
+        &by_id("networks:pppoe_secret_not_in_image/wan").check,
+        Check::CommandOutputContains { needle, .. } if needle == "1"
+    ));
+
+    // Nothing chosen refuses nothing, which is what negotiating is.
+    let negotiated = by_id("networks:pppoe_authentication/wan");
+    assert_eq!(negotiated.origin.line, None, "it came from a default");
+    assert!(matches!(
+        &negotiated.check,
+        Check::CommandOutputContains { needle, .. } if needle == "no:no:no"
+    ));
+}
+
+#[test]
+fn a_chosen_authentication_method_refuses_the_others() {
+    // Writing one down is a statement that somebody found out what the
+    // provider insists on -- so what is claimed is that the rest are refused.
+    for (chosen, expected) in [
+        ("pap", "no:yes:yes"),
+        ("chap", "yes:no:yes"),
+        ("ms_chap_v2", "yes:yes:no"),
+    ] {
+        let claims = derive(&config(&format!(
+            "schema: 2\nname: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
+             address: pppoe\n    pppoe:\n      username: ISP-user\n      \
+             password: vault:isp\n      authentication: {chosen}\n"
+        )));
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == "networks:pppoe_authentication/wan")
+            .expect("derived");
+        assert_eq!(
+            claim.origin.line,
+            Some(10),
+            "a declared method points at the line it was written on"
+        );
+        assert!(
+            matches!(&claim.check, Check::CommandOutputContains { needle, .. } if needle == expected),
+            "for {chosen}: {:?}",
+            claim.check
+        );
+    }
 }

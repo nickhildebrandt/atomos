@@ -143,6 +143,9 @@ fn networks_that_do_not_overlap_are_accepted() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -343,6 +346,9 @@ fn a_coherent_file_is_accepted() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
         ssh:
           reachable_from: [private]
           users:
@@ -926,6 +932,9 @@ const LAN_AND_UPLINK: &str = indoc! {"
       - name: external
         role: consumer
         address: pppoe
+        pppoe:
+          username: ISP-user
+          password: vault:pppoe_isp
     dns:
       upstream: [9.9.9.9, 149.112.112.112]
 "};
@@ -1337,6 +1346,9 @@ fn a_full_router_configuration_is_accepted() {
           - name: external
             role: consumer
             address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
             public: true
         firewall:
           groups:
@@ -1745,5 +1757,64 @@ fn two_different_resolvers_on_a_machine_that_serves_are_accepted() {
             address: 192.168.10.1/24
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+    "});
+}
+
+// --- pppoe --------------------------------------------------------------
+
+#[test]
+fn dialling_pppoe_without_saying_who_is_logging_in_is_refused() {
+    // A session that cannot log in, and nothing finds out until the machine is
+    // on somebody's desk.
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: wan
+            role: consumer
+            address: pppoe
+    "});
+    assert_eq!(c.primary.field, "networks.address");
+    assert!(
+        c.problem.contains("does not say who is logging in"),
+        "{}",
+        c.problem
+    );
+    assert!(c.remedy.contains("vault:"), "{}", c.remedy);
+}
+
+#[test]
+fn saying_who_is_logging_in_without_dialling_is_refused_too() {
+    // Two fields nothing reads are two fields somebody will later believe.
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: wan
+            role: consumer
+            address: dhcp
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
+    "});
+    assert_eq!(c.primary.field, "networks.pppoe.username");
+    assert_eq!(c.related[0].field, "networks.address");
+    assert!(c.related[0].note.contains("dhcp"), "{}", c.related[0].note);
+}
+
+#[test]
+fn a_pppoe_connection_with_its_credentials_is_accepted() {
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: wan
+            role: consumer
+            address: pppoe
+            vlan: 7
+            pppoe:
+              username: ISP-user-12345
+              password: vault:pppoe_isp
+              authentication: ms_chap_v2
     "});
 }

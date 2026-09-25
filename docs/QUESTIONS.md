@@ -48,6 +48,8 @@ the number meaningful, because code comments and documents refer to them.
 | Q-032 | Confirmed: the tree a module writes into is data — [decision 0010](decisions/0010-the-tree-is-data.md) |
 | Q-033 | The store is bounded by size, least-recently-used first, with the ceiling a number in the tool; the btrfs backend is dropped — §5, §13 |
 | Q-035 | Neither a guess nor a default: the operator names the upstream resolvers, two of them, in a `dns` block — it is their network and their contract. The check step refuses one, and whether a resolver answers is a note from the build machine and a claim on the target |
+| Q-046 | Required: an internal network always declares a VLAN id, because the id belongs to the network rather than to one machine's wiring. External networks may, and with PPPoE usually must. One native untagged network per port, any number tagged on top — §11c |
+| Q-047 | A `pppoe:` block beside the address, with `username`, a `vault:` `password` and an optional `authentication`; absent means negotiate. The check step refuses either half without the other |
 | Q-041 | The kernel comes out of the root filesystem — nothing on a UKI machine reads `/boot/vmlinuz` and the image is unpacked into RAM. The modules all stay: hardware changes and a disk can move to another machine |
 | Q-042 | Separate files beside the binary, found by `atomos build` and never through a shell. `include_bytes!` is a comfort for later, not a must, and nobody is forced to install a musl target to compile this |
 | Q-043 | No D-Bus. The timezone is asked of the C library — the time twice, once with the zone named — and the keyboard's live claim waits for something that applies a keymap (Q-045) |
@@ -405,94 +407,3 @@ way to ask for a group. Adding both is a small, reviewable diff in one file
 
 Until then the keyboard is the one setting that deliberately stops at level one,
 named as such in the test that enforces §7's rule.
-
----
-
-## Q-046 — Is a VLAN id required of every internal network, or offered to it?
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-25 |
-| **Area** | `networks.vlan`; the installer's port assignment |
-| **Status** | open — two readings of one sentence, and they differ by about fifty fixtures |
-
-Your answer to Q-038 says:
-
-> Interne Netze sind in der YAML reine Netzwerke, und jedes bekommt eine
-> explizite VLAN-ID im Schema: nicht geraten, nicht abgeleitet, nicht vom
-> Installer erfunden. Sie muss explizit sein, damit sie in Switches passend
-> eingestellt werden kann.
-
-and, two sentences later:
-
-> Der Installer weist jedes Netz einem physischen Port zu, getaggt mit seiner
-> VLAN-ID oder untagged.
-
-The two readings are both consistent with the first sentence, and the second
-sentence is what makes them differ:
-
-**(a) Required.** Every internal network must carry `vlan:`. The check step
-refuses one without it. "Untagged" then means the installer chose not to use
-the id on this machine's port — the id still exists, because the switch on the
-other side needs it.
-
-**(b) Offered.** `vlan:` stays optional and is never invented: a network with
-one is tagged, a network without one is untagged and says so by its absence.
-
-I have not built either, because the difference is not small. Under (a) every
-provider network in this repository — about fifty fixtures, four corpus files
-and both examples — gains a line, and a machine with one internal network on
-one untagged port has to write down a number it does not use. Under (b) a
-network that *should* be tagged can be written without an id and nobody notices
-until somebody looks at a switch.
-
-**What I would take: (a).** The id is a property of the *network*, not of this
-machine's wiring — two machines on the same network must agree about it, and
-the file is where they agree. "Untagged on this port" is then a hardware
-decision the installer records, which is exactly where Q-034 puts hardware
-decisions. The cost is a mechanical change to the fixtures, which is a morning
-and not a risk.
-
-If (a), one follow-up: does an **external** network need one too? The same
-sentence says external networks must be *able* to set one — "especially with
-PPPoE, VLAN 7 at German providers" — which reads as optional there, and that
-asymmetry is worth confirming rather than assuming.
-
----
-
-## Q-047 — PPPoE needs two fields, and one of them is a secret
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-25 |
-| **Area** | `networks`; the vault |
-| **Status** | open — the shape is decided, the placement is not |
-
-Your answer settles the substance: PPPoE needs a username and a password, the
-password comes from the vault and never as a literal. What is not settled is
-where the two fields sit, and there are two shapes with different consequences:
-
-**(a) A block beside the address.**
-
-```yaml
-networks:
-  - name: external
-    role: consumer
-    address: pppoe
-    vlan: 7
-    pppoe:
-      username: ISP-user-12345
-      password: vault:pppoe_isp
-```
-
-**(b) Fields on the network itself**, `pppoe_username` and `pppoe_password`.
-
-(a) is what the rest of the schema does — `dhcp:` is a block, `wlan:` is a
-block — and it puts the two fields that only mean something together in one
-place. The check step then refuses `address: pppoe` without the block, and the
-block without `address: pppoe`.
-
-I would take (a) and it is a small piece of work, but it adds a schema block
-and [§11c](../CONTRIBUTING.md) says a home zone is decided once — so it is
-worth your word rather than my assumption, particularly as `wlan:` already
-holds a `vault:` reference and the two should look the same.
