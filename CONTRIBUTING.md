@@ -915,6 +915,34 @@ no home zone declares is refused, naming what was declared. A block outside a
 home zone carrying a field that belongs to creation is a schema error, because
 the field is not there to write.
 
+### A VLAN id is a property of the network, not of the wiring
+
+**Every internal network declares one.** Not guessed, not derived, not invented
+by the installer: the check step refuses an internal network without a VLAN id.
+Two machines on the same network have to agree about that number — it is what
+the switch between them is configured with — and the configuration file is
+where they agree.
+
+Whether *this* machine's port carries that network tagged or untagged is a
+different question, and it is a hardware question: the installer records it
+against the machine in front of it (§14, and the Q-034 shape). So "untagged
+here" is not the absence of an id; it is a port that was assigned without the
+tag.
+
+**An external network may declare one and often must.** It can be the native
+VLAN, one this project chose, or — with PPPoE — a specific id the provider
+insists on, which is VLAN 7 at most German ones. The asymmetry with internal
+networks is deliberate: an internal network's id is *ours* to decide and
+therefore always written down; an external one's is somebody else's, and
+sometimes there is nothing to write.
+
+**One native network per port, and any number of tagged ones on top.** Every
+physical port carries exactly one untagged network — that is required, not
+optional — and further networks may be tagged onto the same port. That is what
+lets a multi-port machine put the uplink on one socket and trunk the internal
+networks onto another, and it is a rule the installer enforces when it assigns
+ports rather than one the configuration can express.
+
 ## §11d atomos's own services always work
 
 The services atomos runs to do its job — the resolver, the DHCP server, the time
@@ -990,6 +1018,27 @@ The difference matters because of how the two fail. A single opening is
 visible, reviewable and attributable to the line that asked for it. A mode is a
 decision somebody made once, for reasons nobody wrote down, about things they
 did not enumerate.
+
+### The build notices when foreign software takes one of our files
+
+A module writes a file; a package installed afterwards replaces it; nothing
+says so. That happened — Debian's `tmpfiles` rules replace `/etc/vconsole.conf`
+with a symbolic link on every package install, and a keymap written into it
+disappeared without a word. Every test in this repository agreed with the
+module, because they all look at the tree before the next `apt` run.
+
+So the build watches for it. When the package module reads the tree back out of
+the sandbox, it compares what it received against what earlier steps wrote, and
+a build in which a package replaced one of our files **fails** — naming the
+file, the module that wrote it, and the package run that took it.
+
+Some replacements are expected, and they are declared **in the module that
+wrote the file**, because that is where somebody reading the code asks why this
+path is special. A list beside the package module would be a list nobody
+maintains.
+
+The rule this enforces is §11c's: one writer per thing. What is new is that the
+other writer no longer has to be one of ours to be noticed.
 
 ### Everything has a rate limit, and nobody has to switch it on
 
@@ -1095,9 +1144,15 @@ with one change. Instead of a global atomos version, a **per-module
 
 A global version invalidates every cached layer on every release, which makes
 the cache nearly worthless; a per-module epoch invalidates only what actually
-changed. Every behavioural change to a module must raise that module's epoch.
-This is review-mandatory: whoever changes a module without touching its epoch
-must justify why the behaviour is identical.
+changed.
+
+The epoch is **computed, never maintained**: at compile time, from the module's
+own source, the modules it calls, the crates underneath and the package
+version. A change to a base module therefore invalidates every module that
+calls it, and a release never serves a cache from another release. A module
+that answers with a literal is refused by the `contract` stage — because a
+number somebody has to remember to raise is a number somebody eventually does
+not.
 
 There is **one store**, a file per key. A btrfs backend was foreseen when the
 tree being built lived on disk and a subvolume snapshot would have made "the
