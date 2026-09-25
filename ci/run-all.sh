@@ -1334,18 +1334,26 @@ stage_mechanism() {
     # tool can be asked whether the file is valid, it is asked. `nft --check`
     # wants CAP_NET_ADMIN, so it runs in a network namespace of its own --
     # `unshare` is the util-linux binary that arranges that unprivileged.
-    local oracles=(unsquashfs mksquashfs nft unshare)
-    local missing=()
-    local tool
-    for tool in "${oracles[@]}"; do
-        command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+    #
+    # One group per tool set, rather than one skip for all of them: a machine
+    # without nftables would otherwise stop asking unsquashfs as well, and a
+    # check that goes away because an unrelated tool is missing is a check
+    # nobody notices losing.
+    local oracle_crates=("atomos-image:unsquashfs mksquashfs" "atomos-modules:nft unshare")
+    local group
+    for group in "${oracle_crates[@]}"; do
+        local crate="${group%%:*}" needs="${group#*:}"
+        local missing=() tool
+        for tool in $needs; do
+            command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+        done
+        if [ ${#missing[@]} -gt 0 ]; then
+            skip "$crate oracle tests: ${missing[*]} not installed"
+            continue
+        fi
+        cargo_test_step "$crate oracle tests" "none are marked #[ignore] yet" \
+            cargo test -p "$crate" --tests -- --ignored
     done
-    if [ ${#missing[@]} -gt 0 ]; then
-        skip "oracle tests: ${missing[*]} not installed"
-        return
-    fi
-    cargo_test_step "oracle tests" "none are marked #[ignore] yet" \
-        cargo test --workspace --tests -- --ignored
 
     # Talking to a real registry. The protocol is pure and tested without one;
     # what these add is the part only a registry can answer -- the challenge it
