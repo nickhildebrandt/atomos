@@ -1,0 +1,149 @@
+# The installer, in the order it can be built
+
+25 September 2026 · decomposition, not a decision
+
+The owner's answer to [Q-038](../QUESTIONS.md) asks for an installer that can
+do three things nothing here can do yet: **assign hardware**, **reconfigure a
+machine that already exists**, and **take over a data pool that is already
+there**. It also says the last two are a large feature, to be cut into steps
+and interlocked with the storage block.
+
+This page is that cut. It decides nothing that is the owner's to decide; where
+a step needs an answer first, the answer it needs is named.
+
+## What the installer is for
+
+An image describes a *system*. It does not describe **which socket**, **which
+disk** and **which machine** — those are hardware, and hardware is assigned
+against the machine in front of you (Q-034). The installer is the one place
+that assignment happens, and the settings file it writes is the one place it is
+recorded.
+
+Three jobs, and they are not the same job:
+
+| | What it decides | When |
+| --- | --- | --- |
+| **Install** | Every binding, from nothing | A machine that has never run this |
+| **Update** | Nothing. The UKI is replaced and every binding stays | The ordinary case, and it must stay ordinary |
+| **Reconfigure** | Some bindings again, deliberately | A new network card, a changed MAC, a disk swapped, a pool to adopt |
+
+The second is what happens by default when an image arrives. The third is
+**never automatic** — it is asked for, out loud, by somebody who meant it.
+
+## What it writes, and what reads it
+
+One settings file on the machine, outside the image, holding exactly the things
+the image cannot know:
+
+- **Network**: for each logical network, the physical port it is on and whether
+  it is tagged with that network's VLAN id or untagged. The port is named by
+  its MAC address, and the mechanism is systemd's own: a `.link` file with
+  `[Match] MACAddress=` and `[Link] Name=`, applied by `systemd-udevd` at every
+  boot. No daemon of ours, no runtime logic, no naming scheme to defend —
+  `enp3s0` becomes `private` before anything else looks.
+- **Storage**: which disks make up which pool, by serial number, and which pool
+  is the one being adopted rather than created.
+- **The vault's own unlocking**: a passphrase, or the TPM sealed to the boot
+  PCRs — chosen when the image was built, bound to the machine here.
+
+NetworkManager's keyfiles then hang off the **logical** name, which is why the
+profiles in the image are complete apart from one line each.
+
+## The steps
+
+Each step is a thing that can be built, tested and shipped without the next one
+existing. The order is the order the dependencies fall in, not a priority.
+
+### 1. The settings file — the format, and nothing that uses it
+
+A file on the machine that holds the bindings, with a parser, a writer and a
+version. Testable in process, needs no hardware and no installer: everything
+below reads or writes it, so it is first and it is small.
+
+**Needs first:** nothing.
+
+### 2. The storage block — pools, subvolumes, what mounts where
+
+The schema half exists and is checked. What is missing is the module that turns
+it into something on a machine, which is also the first thing that needs the
+settings file: a pool is *n* disks and the settings file says which.
+
+Interlocks with step 1 by construction: the pool's shape comes from the image,
+its disks from the settings.
+
+**Needs first:** step 1. **Answers the seven `storage:` claims** that the
+daemon reports as failed today.
+
+### 3. First boot — the two things that are left
+
+Master prompt section 25 leaves exactly two: empty data areas, and machine-own
+keys. Both need somewhere to put them, which is step 2. This is where the
+machine id stops being regenerated on every boot, and where
+[Q-039](../QUESTIONS.md)'s SSH host keys land in the runtime vault rather than
+in a file.
+
+**Needs first:** step 2, and the vault's runtime half.
+
+### 4. The network profiles — complete but for one line
+
+NetworkManager keyfiles for every declared network, written into the image,
+each missing only its binding: an ethernet network its `interface-name`, a VLAN
+network its `parent`. Plus the `.link` file *shape* the installer will write.
+
+Buildable before the installer exists, and testable against a booted machine
+with the binding filled in by hand — which is exactly what the acceptance test
+can do.
+
+**Needs first:** the VLAN question in [Q-046](../QUESTIONS.md), and PPPoE's
+credentials. **Answers the six `networks:` claims** the daemon reports as
+failed today.
+
+### 5. The installer itself — install
+
+A program that runs on the machine, shows what it found, asks the operator to
+assign each network to a port and each pool to disks, writes the settings file
+and the `.link` files, and hands over to the first boot. The **install** case
+only: a machine with nothing on it.
+
+**Needs first:** steps 1, 2 and 4.
+
+### 6. Update — and the rule that it changes nothing
+
+An image arrives, the UKI is replaced, every binding stays. This step is mostly
+a *refusal*: the update path must not touch the settings file, and the test
+that matters is a machine that comes back with the same ports, the same pool and
+the same vault after its image was replaced.
+
+**Needs first:** step 5.
+
+### 7. Reconfigure — asked for, never assumed
+
+The same interface as step 5, entered deliberately on a machine that already
+has settings: re-assign a port because a card was replaced or a MAC changed,
+swap a disk, or **adopt** a pool that is already there rather than creating
+one.
+
+Three things make this its own step rather than a flag on step 5:
+
+- **Adoption is not creation.** The installer has to recognise a pool it did
+  not make, satisfy itself that it is the right one, and leave every byte in it
+  alone. That is a different set of refusals from "make a pool here".
+- **A changed binding has to be complete.** Half a re-assignment — a network
+  moved to a port that another network still claims — is a machine that boots
+  without a network, and the check belongs in the installer where it can be
+  answered rather than at the next boot where it cannot.
+- **It must be impossible to enter by accident.** An update that silently
+  offered to reconfigure would be an update people stop applying.
+
+**Needs first:** step 6, and a decision about what "the right pool" means —
+a label, a UUID recorded in the settings file, or the operator looking at it and
+saying yes.
+
+## What this cut deliberately does not do
+
+- It does not design the installer's interface. That is a piece of work with a
+  person in front of it and belongs with somebody who has one.
+- It does not decide where the settings file lives, which is a storage question
+  and therefore step 2's.
+- It does not touch the live installer image (master prompt section 17), which
+  is how the installer *arrives* rather than what it does.
