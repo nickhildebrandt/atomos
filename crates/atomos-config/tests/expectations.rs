@@ -312,6 +312,7 @@ const COHERENT: &str = indoc! {"
     networks:
       - name: private
         role: provider
+        vlan: 10
         address: 192.168.10.1/24
       - name: external
         role: consumer
@@ -370,6 +371,7 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
         networks:
           - name: private
             role: provider
+            vlan: 20
             address: 192.168.10.1/24
           - name: external
             role: consumer
@@ -407,6 +409,7 @@ fn generating_a_key_claims_none_of_it_reached_the_image() {
         networks:
           - name: private
             role: provider
+            vlan: 30
             address: 192.168.10.1/24
         ssh:
           reachable_from: [private]
@@ -586,9 +589,11 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
         networks:
           - name: private
             role: provider
+            vlan: 40
             address: 192.168.10.1/24
           - name: guest
             role: provider
+            vlan: 50
             address: 192.168.20.1/24
           - name: external
             role: consumer
@@ -627,6 +632,7 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
         networks:
           - name: private
             role: provider
+            vlan: 60
             address: 192.168.10.1/24
           - name: external
             role: consumer
@@ -738,6 +744,7 @@ fn the_public_network_is_claimed_to_carry_the_default_route() {
         networks:
           - name: private
             role: provider
+            vlan: 70
             address: 192.168.10.1/24
           - name: external
             role: consumer
@@ -810,6 +817,7 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
         networks:
           - name: private
             role: provider
+            vlan: 80
             address: 192.168.10.1/24
           - name: external
             role: consumer
@@ -855,6 +863,7 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
         networks:
           - name: private
             role: provider
+            vlan: 90
             address: 192.168.10.1/24
           - name: external
             role: consumer
@@ -889,6 +898,7 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
         networks:
           - name: private
             role: provider
+            vlan: 100
             address: 192.168.10.1/24
           - name: guest
             role: consumer
@@ -929,6 +939,7 @@ fn dhcp_is_only_claimed_where_it_serves() {
         networks:
           - name: private
             role: provider
+            vlan: 110
             address: 192.168.10.1/24
           - name: external
             role: consumer
@@ -951,6 +962,7 @@ fn a_client_may_carry_its_own_limit() {
         networks:
           - name: private
             role: provider
+            vlan: 120
             address: 192.168.10.1/24
           - name: external
             role: consumer
@@ -1034,6 +1046,7 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
         networks:
           - name: private
             role: provider
+            vlan: 130
             address: 192.168.10.1/24
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
@@ -1210,9 +1223,11 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
         networks:
           - name: private
             role: provider
+            vlan: 140
             address: 192.168.10.1/24
           - name: guests
             role: provider
+            vlan: 150
             address: 192.168.20.1/24
         services:
           - name: metrics
@@ -1260,6 +1275,7 @@ fn a_service_with_no_port_claims_nothing_about_reachability() {
         networks:
           - name: private
             role: provider
+            vlan: 160
             address: 192.168.10.1/24
         services:
           - name: metrics

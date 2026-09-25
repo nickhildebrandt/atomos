@@ -247,7 +247,7 @@ mod tests {
         // answers there and nothing ever will.
         let config = crate::parse(
             "t.yaml",
-            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    \
+            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\ndns:\n  upstream: [192.0.2.1, 192.0.2.2]\n",
         )
         .expect("it parses");

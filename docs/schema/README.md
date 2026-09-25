@@ -426,13 +426,25 @@ A network has one **role**, and the role decides everything else.
 
 | Role | Means | Then it may have |
 | --- | --- | --- |
-| `consumer` | somebody else runs this network and we are on it | `wlan` to join it, `public` if our address comes from here |
-| `provider` | we run it: we address it, serve DHCP, answer DNS | `subdomain`, `dhcp` |
+| `consumer` | somebody else runs this network and we are on it | `wlan` to join it, `public` if our address comes from here, `vlan` if the provider asks for one |
+| `provider` | we run it: we address it, serve DHCP, answer DNS | `subdomain`, `dhcp`, and a `vlan` it must have |
 
-Either may be a **VLAN**, and ideally is — then a switch plugs in and several
-networks share one physical interface without the file changing shape. Two
-networks on one VLAN id are refused: one id is one broadcast domain, and two
-names for it would mean a firewall between them that does not exist.
+**A network this machine runs says which VLAN it is.** Not optionally: the
+check step refuses a `provider` network without a `vlan`. The id belongs to the
+*network* rather than to this machine's wiring — two machines on it have to
+agree about the number, because that is what the switch between them is
+configured with, and this file is where they agree.
+
+Whether this machine's port carries it tagged or untagged is a different
+question and a hardware one, recorded by the installer against the machine in
+front of it. "Untagged here" is not the absence of an id.
+
+A network this machine only **joins** may leave it out, and often should: that
+id is somebody else's to decide. It may also set one — with PPPoE a provider
+frequently insists on a particular id, which is VLAN 7 at most German ones.
+
+Two networks on one VLAN id are refused: one id is one broadcast domain, and
+two names for it would mean a firewall between them that does not exist.
 
 There is **one domain** for the whole instance, the same inside and out.
 Networks take subdomains below it, written out rather than derived from the

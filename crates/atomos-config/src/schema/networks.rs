@@ -32,7 +32,20 @@ pub struct Network {
     /// `dhcp`, `pppoe`, or an address with a prefix length.
     pub address: Spanned<String>,
 
-    /// VLAN id. Absent means the interface is used untagged.
+    /// The VLAN id this network is carried under.
+    ///
+    /// **Required for a network this machine runs**, and optional for one it
+    /// joins ([§11c]). The id belongs to the *network*, not to this machine's
+    /// wiring: two machines on it have to agree about the number, because that
+    /// is what the switch between them is configured with, and this file is
+    /// where they agree.
+    ///
+    /// Whether this machine's port carries it tagged or untagged is a
+    /// different question and a hardware one — the installer records it
+    /// against the machine in front of it. "Untagged here" is not the absence
+    /// of an id.
+    ///
+    /// [§11c]: ../../../../CONTRIBUTING.md
     #[serde(default)]
     pub vlan: Option<Spanned<u16>>,
 
@@ -92,8 +105,9 @@ pub(super) fn validate(path: &str, networks: &[Network]) -> Result<(), ConfigErr
     for network in networks {
         validate_name(path, &network.name)?;
         validate_address(path, network)?;
-        if let Some(vlan) = &network.vlan {
-            validate_vlan(path, vlan)?;
+        match &network.vlan {
+            Some(vlan) => validate_vlan(path, vlan)?,
+            None => validate_vlan_is_declared(path, network)?,
         }
         if let Some(subdomain) = &network.subdomain {
             validate_label(path, subdomain, "networks.subdomain")?;
@@ -158,6 +172,38 @@ fn validate_address(path: &str, network: &Network) -> Result<(), ConfigError> {
 }
 
 /// 802.1Q: 1 to 4094. Zero and 4095 are reserved.
+/// A network this machine runs says which VLAN it is.
+///
+/// Not guessed, not derived, not left for the installer to invent: the number
+/// is what a switch is configured with, and a network whose id lives only in
+/// somebody's head is a network that stops working when a second machine joins
+/// it (§11c).
+///
+/// A network this machine merely *joins* may leave it out. That id is somebody
+/// else's to decide, and sometimes there is nothing to write down.
+fn validate_vlan_is_declared(path: &str, network: &Network) -> Result<(), ConfigError> {
+    if network.role.value != Role::Provider {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(&network.name),
+        field: "networks.vlan".to_owned(),
+        problem: format!(
+            "the {:?} network is one this machine runs and does not say which VLAN it is",
+            network.name.value
+        ),
+        expected: "a vlan id, 1 to 4094".to_owned(),
+        found: "nothing".to_owned(),
+        remedy: "the id belongs to the network rather than to this machine's wiring: the switch \
+                 on the other side is configured with it, and a second machine joining this \
+                 network has to agree. Whether this machine's port carries it tagged or \
+                 untagged is the installer's business and not this file's"
+            .to_owned(),
+    }
+    .at())
+}
+
 fn validate_vlan(path: &str, vlan: &Spanned<u16>) -> Result<(), ConfigError> {
     if (1..=4094).contains(&vlan.value) {
         return Ok(());
@@ -169,8 +215,8 @@ fn validate_vlan(path: &str, vlan: &Spanned<u16>) -> Result<(), ConfigError> {
         problem: "not a usable VLAN id".to_owned(),
         expected: "1 to 4094".to_owned(),
         found: vlan.value.to_string(),
-        remedy: "0 and 4095 are reserved by 802.1Q; leave the field out for an untagged \
-                 interface"
+        remedy: "0 and 4095 are reserved by 802.1Q. A network this machine only joins may \
+                 leave the field out; one it runs may not"
             .to_owned(),
     }
     .at())

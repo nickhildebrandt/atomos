@@ -51,6 +51,7 @@ dns:
 networks:
   - name: private
     role: provider
+    vlan: 10
     address: 192.168.10.1/24
     subdomain: lan
     dhcp:
@@ -150,8 +151,8 @@ fn every_served_network_is_a_step_of_its_own() {
     let config = parse(
         "gw.yaml",
         "schema: 2\nname: gw\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nnetworks:\n  \
-         - name: private\n    role: provider\n    address: 192.168.10.1/24\n  - name: guest\n    \
-         role: provider\n    address: 192.168.20.1/24\n",
+         - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: guest\n    \
+         role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n",
     )
     .expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
@@ -275,6 +276,7 @@ name: gw
 networks:
   - name: private
     role: provider
+    vlan: 20
     address: 192.168.10.1/24
     dhcp:
       range: 192.168.10.100-192.168.10.200

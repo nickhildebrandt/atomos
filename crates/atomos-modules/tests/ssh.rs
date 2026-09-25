@@ -109,7 +109,7 @@ fn text(image: &Rootfs, path: &str) -> String {
 /// declaring keys for an account nothing lets in is itself a contradiction the
 /// check step refuses -- which is the same rule seen from the other side.
 const GRANTED: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
-                       role: provider\n    address: 192.168.10.1/24\ndns:\n  \
+                       role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
                        upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    \
                        ssh_keys:\n      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@x\n  \
                        - name: backup\n\
@@ -118,7 +118,7 @@ const GRANTED: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
 
 /// The same machine, without the block -- and so without the keys either.
 const WITHOUT: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
-                       role: provider\n    address: 192.168.10.1/24\ndns:\n  \
+                       role: provider\n    vlan: 20\n    address: 192.168.10.1/24\ndns:\n  \
                        upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n";
 
 const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
@@ -334,7 +334,7 @@ fn a_generated_key_pair_is_refused_rather_than_half_done() {
     // somewhere convenient would be the wrong answer made permanent.
     let config = parse(
         "gw.yaml",
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 30\n    \
          address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
          - name: nick\n      keys: generate\n",

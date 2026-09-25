@@ -75,9 +75,11 @@ name: gw
 networks:
   - name: private
     role: provider
+    vlan: 10
     address: 192.168.10.1/24
   - name: guest
     role: provider
+    vlan: 20
     address: 10.20.30.1/20
   - name: external
     role: consumer

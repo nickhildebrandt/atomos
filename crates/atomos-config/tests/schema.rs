@@ -319,7 +319,7 @@ fn a_user_with_a_key_and_a_group_is_accepted() {
     // coherence tests. This one is a level-one fixture, so it is made whole.
     let source = with_preamble(&format!(
         "users:\n  - name: nick\n    groups: [sudo]\n    ssh_keys:\n      - {EXAMPLE_KEY}\n\
-         networks:\n  - name: private\n    role: provider\n    address: 192.168.10.1/24\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys: declared\n"
     ));
@@ -505,6 +505,7 @@ fn granting_the_same_account_access_twice_is_rejected() {
         networks:
           - name: private
             role: provider
+            vlan: 10
             address: 192.168.10.1/24
         ssh:
           reachable_from: [private]
@@ -725,16 +726,42 @@ fn a_local_or_public_fqdn_is_accepted() {
 
 fn one_network(extra: &str) -> String {
     with_preamble(&format!(
-        "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n{extra}"
+        "networks:\n  - name: lan\n    role: provider\n    vlan: 20\n    address: 192.168.10.1/24\n{extra}"
     ))
 }
 
 #[test]
 fn vlan_ids_outside_the_standard_are_rejected() {
     for bad in [0, 4095, 9999] {
-        let source = one_network(&format!("    vlan: {bad}\n"));
+        // Written over the id the helper already carries: a network may say
+        // it once, and saying it twice is a different error.
+        let source = one_network("").replace("vlan: 20", &format!("vlan: {bad}"));
         let err = parse("t.yaml", &source).expect_err("rejected");
         assert!(err.to_string().contains("VLAN"), "for {bad}: {err}");
+    }
+}
+
+#[test]
+fn a_network_this_machine_runs_says_which_vlan_it_is() {
+    // The id belongs to the network rather than to this machine's wiring: two
+    // machines on it have to agree, and the switch between them is configured
+    // with it (§11c).
+    let source = one_network("").replace("    vlan: 20\n", "");
+    let err = parse("t.yaml", &source).expect_err("rejected");
+    assert!(err.to_string().contains("does not say which VLAN"), "{err}");
+    assert!(err.to_string().contains("1 to 4094"), "{err}");
+}
+
+#[test]
+fn a_network_this_machine_only_joins_may_leave_it_out() {
+    // That id is somebody else's to decide, and sometimes there is nothing to
+    // write down. It may still be set -- with PPPoE a provider often insists.
+    for network in [
+        "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n",
+        "networks:\n  - name: wan\n    role: consumer\n    vlan: 7\n    address: dhcp\n",
+    ] {
+        let source = with_preamble(network);
+        parse("t.yaml", &source).unwrap_or_else(|error| panic!("{network}: {error}"));
     }
 }
 
@@ -830,7 +857,7 @@ fn one_group(clients: &str) -> String {
     // say where it asks about the rest, which is coherence rather than what
     // these fixtures are about.
     with_preamble(&format!(
-        "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n\
+        "networks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: 192.168.10.1/24\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
          - name: printers\n      network: lan\n      clients:\n{clients}"
     ))
@@ -887,7 +914,7 @@ fn a_lowercase_mac_is_accepted() {
 fn only_tcp_and_udp_ports_exist() {
     for bad in ["443", "icmp/0", "tcp/0", "tcp/abc", "sctp/443"] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      ports: [{bad:?}]\n"
+            "networks:\n  - name: lan\n    role: provider\n    vlan: 40\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      ports: [{bad:?}]\n"
         ));
         let err = parse("t.yaml", &source).expect_err("rejected");
         assert!(err.to_string().contains("port"), "for {bad:?}: {err}");
@@ -910,7 +937,7 @@ fn rates_have_a_count_and_a_window() {
         "10bits/second",
     ] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      rate: {bad:?}\n"
+            "networks:\n  - name: lan\n    role: provider\n    vlan: 50\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      rate: {bad:?}\n"
         ));
         let err = parse("t.yaml", &source).expect_err("rejected");
         assert!(err.to_string().contains("rate"), "for {bad:?}: {err}");
@@ -930,7 +957,7 @@ fn the_three_windows_are_accepted() {
         "4096byte/second",
     ] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n  \
+            "networks:\n  - name: lan\n    role: provider\n    vlan: 60\n    address: 192.168.10.1/24\n  \
              - name: wan\n    role: consumer\n    address: dhcp\ndns:\n  \
              upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      \
              to: wan\n      rate: {good:?}\n"
@@ -1132,7 +1159,7 @@ fn a_port_of_zero_is_not_a_port_anybody_can_be_told_to_reach() {
 /// A configuration with a served network, so that a `dns` block is in place.
 fn with_dns(upstream: &str) -> String {
     with_preamble(&format!(
-        "networks:\n  - name: lan\n    role: provider\n    address: 192.168.10.1/24\n\
+        "networks:\n  - name: lan\n    role: provider\n    vlan: 70\n    address: 192.168.10.1/24\n\
          dns:\n  upstream: {upstream}\n"
     ))
 }

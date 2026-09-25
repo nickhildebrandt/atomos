@@ -32,14 +32,16 @@ fn two_networks_under_one_name_are_rejected_naming_both() {
         networks:
           - name: private
             role: provider
+            vlan: 10
             address: 192.168.10.1/24
           - name: private
             role: provider
+            vlan: 20
             address: 192.168.20.1/24
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
-    assert_eq!(c.primary.location.line, 7);
+    assert_eq!(c.primary.location.line, 8);
     assert_eq!(
         c.related[0].location.line, 4,
         "the first one must be named too"
@@ -50,7 +52,7 @@ fn two_networks_under_one_name_are_rejected_naming_both() {
 fn a_provider_that_asks_for_an_address_is_rejected() {
     for address in ["dhcp", "pppoe"] {
         let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    address: {address}\n"
+            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: {address}\n"
         ));
         assert_eq!(c.primary.field, "networks.role");
         assert_eq!(c.related[0].field, "networks.address");
@@ -76,7 +78,7 @@ fn a_provider_cannot_sit_on_the_network_or_broadcast_address() {
         ("192.168.10.255/24", "broadcast address"),
     ] {
         let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    address: {address}\n"
+            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    address: {address}\n"
         ));
         assert!(
             c.primary.note.contains(expected),
@@ -90,7 +92,7 @@ fn a_provider_cannot_sit_on_the_network_or_broadcast_address() {
 fn a_provider_needs_room_to_hand_out_addresses() {
     for address in ["192.168.10.1/31", "192.168.10.1/32"] {
         let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    address: {address}\n"
+            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: {address}\n"
         ));
         assert!(
             c.primary.note.contains("no room"),
@@ -110,16 +112,18 @@ fn a_subnet_inside_another_network_is_an_overlap() {
         networks:
           - name: private
             role: provider
+            vlan: 30
             address: 192.168.10.1/24
           - name: guest
             role: provider
+            vlan: 40
             address: 192.168.10.129/25
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert!(c.problem.contains("same addresses"), "{}", c.problem);
-    assert_eq!(c.primary.location.line, 9);
-    assert_eq!(c.related[0].location.line, 6);
+    assert_eq!(c.primary.location.line, 11);
+    assert_eq!(c.related[0].location.line, 7);
 }
 
 #[test]
@@ -130,9 +134,11 @@ fn networks_that_do_not_overlap_are_accepted() {
         networks:
           - name: private
             role: provider
+            vlan: 50
             address: 192.168.10.1/24
           - name: guest
             role: provider
+            vlan: 60
             address: 192.168.20.1/24
           - name: external
             role: consumer
@@ -154,6 +160,7 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
         networks:
           - name: private
             role: provider
+            vlan: 70
             address: 192.168.10.1/24
         ssh:
           reachable_from: [guest]
@@ -181,6 +188,7 @@ fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
         networks:
           - name: private
             role: provider
+            vlan: 80
             address: 192.168.10.1/24
         ssh:
           reachable_from: [private]
@@ -208,6 +216,7 @@ fn declared_keys_that_do_not_exist_are_a_contradiction() {
         networks:
           - name: private
             role: provider
+            vlan: 90
             address: 192.168.10.1/24
         ssh:
           reachable_from: [private]
@@ -234,6 +243,7 @@ fn generating_a_key_for_an_account_that_declares_one_is_a_contradiction() {
         networks:
           - name: private
             role: provider
+            vlan: 100
             address: 192.168.10.1/24
         ssh:
           reachable_from: [private]
@@ -281,6 +291,7 @@ fn keys_for_an_account_the_ssh_block_omits_are_a_contradiction() {
         networks:
           - name: private
             role: provider
+            vlan: 110
             address: 192.168.10.1/24
         ssh:
           reachable_from: [private]
@@ -327,6 +338,7 @@ fn a_coherent_file_is_accepted() {
         networks:
           - name: private
             role: provider
+            vlan: 120
             address: 192.168.10.1/24
           - name: external
             role: consumer
@@ -349,6 +361,7 @@ fn a_contradiction_renders_every_line_it_involves() {
         networks:
           - name: lan
             role: provider
+            vlan: 130
             address: dhcp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
@@ -357,7 +370,7 @@ fn a_contradiction_renders_every_line_it_involves() {
     assert!(rendered.starts_with("gw.yaml:5:11:"), "{rendered}");
     assert!(rendered.contains("line 5:"), "{rendered}");
     assert!(
-        rendered.contains("line 6:"),
+        rendered.contains("line 7:"),
         "the second line must appear: {rendered}"
     );
 }
@@ -387,6 +400,7 @@ fn granting_access_with_no_accounts_at_all_says_so() {
         networks:
           - name: private
             role: provider
+            vlan: 140
             address: 192.168.10.1/24
         ssh:
           reachable_from: [private]
@@ -416,6 +430,7 @@ fn the_missing_account_is_reported_once_not_twice() {
         networks:
           - name: private
             role: provider
+            vlan: 150
             address: 192.168.10.1/24
         ssh:
           reachable_from: [private]
@@ -739,6 +754,7 @@ fn a_copy_over_the_generated_ssh_configuration_is_rejected() {
         networks:
           - name: private
             role: provider
+            vlan: 160
             address: 192.168.10.1/24
         ssh:
           reachable_from: [private]
@@ -905,6 +921,7 @@ const LAN_AND_UPLINK: &str = indoc! {"
     networks:
       - name: private
         role: provider
+        vlan: 170
         address: 192.168.10.1/24
       - name: external
         role: consumer
@@ -958,6 +975,7 @@ fn a_network_we_run_cannot_be_where_the_public_address_comes_from() {
         networks:
           - name: private
             role: provider
+            vlan: 180
             address: 192.168.10.1/24
             public: true
         dns:
@@ -985,6 +1003,7 @@ fn a_subdomain_needs_a_network_we_run_and_a_domain() {
         networks:
           - name: private
             role: provider
+            vlan: 190
             address: 192.168.10.1/24
             subdomain: lan
         dns:
@@ -1002,10 +1021,12 @@ fn two_networks_cannot_answer_under_one_subdomain() {
         networks:
           - name: private
             role: provider
+            vlan: 200
             address: 192.168.10.1/24
             subdomain: lan
           - name: guest
             role: provider
+            vlan: 210
             address: 192.168.20.1/24
             subdomain: lan
         dns:
@@ -1033,6 +1054,7 @@ fn a_dhcp_range_outside_its_own_network_is_refused() {
         networks:
           - name: private
             role: provider
+            vlan: 220
             address: 192.168.10.1/24
             dhcp:
               range: 192.168.99.100-192.168.99.200
@@ -1055,6 +1077,7 @@ fn a_dhcp_range_containing_the_gateway_is_refused() {
         networks:
           - name: private
             role: provider
+            vlan: 230
             address: 192.168.10.1/24
             dhcp:
               range: 192.168.10.1-192.168.10.200
@@ -1070,6 +1093,7 @@ fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
         networks:
           - name: private
             role: provider
+            vlan: 240
             address: 192.168.10.1/24
             wlan:
               ssid: OfficeNet
@@ -1422,6 +1446,7 @@ fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
         networks:
           - name: private
             role: provider
+            vlan: 250
             address: 192.168.10.1/24
           - name: external
             role: consumer
@@ -1444,7 +1469,7 @@ fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
         c.related[0].field, "networks.public",
         "the line that makes it outward-facing must be named too"
     );
-    assert_eq!(c.related[0].location.line, 7);
+    assert_eq!(c.related[0].location.line, 8);
 }
 
 #[test]
@@ -1455,6 +1480,7 @@ fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
         networks:
           - name: private
             role: provider
+            vlan: 260
             address: 192.168.10.1/24
           - name: external
             role: consumer
@@ -1534,7 +1560,7 @@ fn a_system_block_that_sets_no_hostname_says_nothing_about_the_domain() {
 /// A configuration with one service, whose fields the test fills in.
 fn svc(body: &str) -> String {
     format!(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 40\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          services:\n  - name: metrics\n    description: A thing\n    \
@@ -1659,6 +1685,7 @@ fn a_machine_that_serves_a_network_has_to_say_where_it_asks() {
         networks:
           - name: private
             role: provider
+            vlan: 270
             address: 192.168.10.1/24
     "});
     assert_eq!(c.primary.field, "networks.role");
@@ -1697,6 +1724,7 @@ fn the_same_resolver_twice_is_not_two_resolvers() {
         networks:
           - name: private
             role: provider
+            vlan: 280
             address: 192.168.10.1/24
         dns:
           upstream: [9.9.9.9, 9.9.9.9]
@@ -1713,6 +1741,7 @@ fn two_different_resolvers_on_a_machine_that_serves_are_accepted() {
         networks:
           - name: private
             role: provider
+            vlan: 290
             address: 192.168.10.1/24
         dns:
           upstream: [9.9.9.9, 149.112.112.112]

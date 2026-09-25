@@ -488,6 +488,7 @@ users:
 networks:
   - name: private
     role: provider
+    vlan: 10
     address: 192.168.10.1/24
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
