@@ -48,6 +48,8 @@ the number meaningful, because code comments and documents refer to them.
 | Q-032 | Confirmed: the tree a module writes into is data — [decision 0010](decisions/0010-the-tree-is-data.md) |
 | Q-033 | The store is bounded by size, least-recently-used first, with the ceiling a number in the tool; the btrfs backend is dropped — §5, §13 |
 | Q-035 | Neither a guess nor a default: the operator names the upstream resolvers, two of them, in a `dns` block — it is their network and their contract. The check step refuses one, and whether a resolver answers is a note from the build machine and a claim on the target |
+| Q-041 | The kernel comes out of the root filesystem — nothing on a UKI machine reads `/boot/vmlinuz` and the image is unpacked into RAM. The modules all stay: hardware changes and a disk can move to another machine |
+| Q-042 | Separate files beside the binary, found by `atomos build` and never through a shell. `include_bytes!` is a comfort for later, not a must, and nobody is forced to install a musl target to compile this |
 | Q-043 | No D-Bus. The timezone is asked of the C library — the time twice, once with the zone named — and the keyboard's live claim waits for something that applies a keymap (Q-045) |
 | Q-036 | Both spellings: unit-less counts packets, a byte unit counts bytes. And the general rule — every service is rate limited, per client, high, and on without anybody switching it on — §12 |
 | Q-037 | nftables may be installed as a test oracle. `nft --check -f` runs from the `mechanism` stage in a network namespace of its own, and the general rule that generated configuration is validated by the tool that reads it is §7 |
@@ -297,90 +299,6 @@ That is the rule you removed. The proposed replacement, for the same place:
 
 Nothing else in §13 changes.
 
-
----
-
-## Q-041 — Two thirds of the image is kernel modules nobody will load
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-24 |
-| **Area** | `atomos-modules::kernel`; the size of everything |
-| **Status** | open — a measurement away from being a decision, and not urgent until the first machine with little memory |
-
-Installing a kernel took the office-gateway image from 55 MB to 166 MB. About
-100 MB of that is `/usr/lib/modules/<version>`, which is every driver Debian
-builds for every piece of hardware there is.
-
-That is not only disk. **The whole root filesystem is in the initramfs, and the
-initramfs is unpacked into memory at boot**, so every megabyte of the image is
-a megabyte of RAM for the life of the machine. A hundred megabytes of drivers
-for hardware this machine does not have is a hundred megabytes an application
-does not get.
-
-The obvious answer — ship only the modules the machine needs — is the one that
-has to be argued carefully, because the failure mode is a machine that does not
-see its own disk:
-
-- **What a running machine loads** is knowable (`lsmod`), and is not what a
-  *different* machine of the same fleet would load.
-- **What an installer could tell us** is the honest version: the hardware is
-  assigned there anyway (Q-034), so the list of drivers for *this* machine is
-  something the installer is in a position to know.
-- **What a configuration could say** is the wrong place: nobody writes their
-  network card into a file about networks.
-
-There is also a cheaper half-measure: `/boot/vmlinuz` is in the image *and* in
-the UKI's `.linux` section — twelve megabytes of the same bytes twice, and the
-copy inside the root filesystem is read by nothing on a machine that boots from
-a UKI.
-
-**Recommendation:** measure first — how much of the 100 MB a booted gateway
-actually loads — and then decide between "the installer says" and "leave it".
-Nothing here is urgent while the machines are the size they are, and getting it
-wrong produces a machine that boots without its disk.
-
----
-
-## Q-042 — How the programs that run on the target reach the image
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-24 |
-| **Area** | `atomos-cli`; §5's "Shipping" paragraph |
-| **Status** | open — built one way, and §5 already names another |
-
-§5 says: *"A single binary, statically linked against musl. `atomos-init`,
-`atomos-testd` and `atomos-vault` are embedded with `include_bytes!`."*
-
-What is built is the other thing: `atomos build` looks for `atomos-init` and
-`atomos-testd` **beside itself**, and `--init` and `--testd` say otherwise. It
-works, it fails loudly when the file is not there or is not static, and it made
-the boot path possible without deciding this — but it is not what §5 says.
-
-**What embedding costs.** `include_bytes!` needs those binaries to exist when
-`atomos-cli` is compiled, and they are a different target
-(`x86_64-unknown-linux-musl`). Cargo cannot build a second target of the same
-workspace as part of building the first, so it means a `build.rs` that invokes
-cargo — which in turn means:
-
-- the musl target and a musl linker become prerequisites for compiling
-  **atomos itself**, including for somebody doing `cargo install atomos`;
-- `ci/run-all.sh` grows a §3 allowlist entry for the `build.rs`, since it
-  invokes a program;
-- a nested cargo has to use a target directory of its own, or it waits on the
-  outer build's lock — the same trap the `effect` stage already documents.
-
-**What the current way costs.** A release has to ship three files rather than
-one, and somebody who copies only `atomos` gets a clear error rather than a
-working tool.
-
-**Recommendation:** keep the flags as the mechanism and add embedding as a
-*fallback* when it is built — that is, look beside the binary, and fall back to
-what was compiled in. Then `cargo install` can work without the musl target
-(with a message saying what is missing), and a release build produces the
-single binary §5 promises. It needs the owner because it changes what building
-this project requires.
 
 ---
 
