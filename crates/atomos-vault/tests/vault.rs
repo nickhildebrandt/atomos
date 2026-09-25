@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A vault, from a passphrase to a file and back.
+//!
+//! Everything here derives a key at the real floor — m = 64 MiB, t = 3, p = 4
+//! — because there are no fast parameters to use: [`Cost::is_sound`] refuses
+//! anything below it, for a test as much as for a release
+//! ([decision 0001](../../../docs/decisions/0001-argon2-parameters.md)). That
+//! costs a fraction of a second per derivation and is the point rather than
+//! the price.
+
+use atomos_vault::{Cost, Error, Vault};
+use secrecy::SecretBox;
+
+/// A passphrase, as the type that will not print itself.
+fn phrase(text: &str) -> SecretBox<str> {
+    SecretBox::new(text.to_owned().into_boxed_str())
+}
+
+/// A secret, as one goes in.
+fn secret(bytes: &[u8]) -> SecretBox<Vec<u8>> {
+    SecretBox::new(Box::new(bytes.to_vec()))
+}
+
+/// What comes out, as bytes a test can look at.
+fn seen(vault: &Vault, name: &str) -> Vec<u8> {
+    use secrecy::ExposeSecret as _;
+    vault
+        .get(name)
+        .unwrap_or_else(|error| panic!("{name}: {error}"))
+        .expose_secret()
+        .clone()
+}
+
+/// A vault with two entries in it, and what it is written as.
+fn two_entries() -> (Vault, String) {
+    let mut vault = Vault::create(&phrase("a long passphrase"), Cost::FLOOR).expect("a vault");
+    vault
+        .put("wlan_office", &secret(b"the wireless passphrase"))
+        .expect("a name and a secret");
+    vault
+        .put("pppoe-isp", &secret(b"hunter2"))
+        .expect("a name and a secret");
+
+    let written = vault
+        .written(&phrase("a long passphrase"))
+        .expect("written");
+    (vault, written)
+}
+
+#[test]
+fn what_went_in_comes_out_again() {
+    let (_, written) = two_entries();
+    let opened = Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
+
+    assert_eq!(seen(&opened, "wlan_office"), b"the wireless passphrase");
+    assert_eq!(seen(&opened, "pppoe-isp"), b"hunter2");
+    assert_eq!(opened.entries(), ["pppoe-isp", "wlan_office"]);
+}
+
+#[test]
+fn the_names_are_readable_without_the_passphrase() {
+    // The whole reason the file is shaped the way it is: `atomos validate`
+    // resolves a `vault:` reference against a vault it cannot open.
+    let (_, written) = two_entries();
+    assert_eq!(
+        Vault::names(&written).expect("names"),
+        ["pppoe-isp", "wlan_office"]
+    );
+    assert!(
+        !written.contains("hunter2"),
+        "and nothing else is readable:\n{written}"
+    );
+}
+
+#[test]
+fn another_passphrase_does_not_open_it() {
+    let (_, written) = two_entries();
+    let Err(error) = Vault::open(&written, &phrase("a different passphrase")) else {
+        panic!("that is not the passphrase");
+    };
+    assert!(matches!(error, Error::Passphrase), "{error}");
+    assert!(
+        error.to_string().contains("cannot tell the difference"),
+        "and it does not pretend to know which half is wrong: {error}"
+    );
+}
+
+#[test]
+fn a_cheaper_derivation_in_the_header_is_refused_rather_than_used() {
+    // An attacker who can rewrite the file could otherwise ask for a key
+    // derived from nothing. Two things refuse it: the floor, and the fact that
+    // the header is what the master key was sealed against.
+    let (_, written) = two_entries();
+    let weakened = written.replace("m=65536", "m=8");
+
+    let Err(error) = Vault::open(&weakened, &phrase("a long passphrase")) else {
+        panic!("a vault that cheap is not one to open");
+    };
+    assert!(matches!(error, Error::Weak { .. }), "{error}");
+    assert!(error.to_string().contains("decision 0001"), "{error}");
+}
+
+#[test]
+fn a_header_that_was_edited_at_all_stops_the_vault_opening() {
+    // Even an edit that raises the cost: the header is associated data, so a
+    // different header is a different key.
+    let (_, written) = two_entries();
+    let raised = written.replace("t=3", "t=4");
+
+    assert!(Vault::open(&raised, &phrase("a long passphrase")).is_err());
+}
+
+#[test]
+fn an_entry_moved_to_another_name_does_not_open() {
+    // Each entry is sealed against its own name, so renaming one in an editor
+    // produces a line that is there and does not work -- rather than a secret
+    // answering to a name nobody gave it.
+    let (_, written) = two_entries();
+    let swapped = written.replace("wlan_office\t", "wlan_elsewhere\t");
+
+    let opened = Vault::open(&swapped, &phrase("a long passphrase")).expect("it still opens");
+    let Err(error) = opened.get("wlan_elsewhere") else {
+        panic!("that is not where it was sealed");
+    };
+    assert!(error.to_string().contains("does not open"), "{error}");
+}
+
+#[test]
+fn a_secret_that_was_edited_stops_being_a_secret() {
+    let (_, written) = two_entries();
+    // One character of the sealed value, which is base64, so this is a byte.
+    let at = written.find("pppoe-isp\t").expect("it is in there") + 12;
+    let mut damaged = written.clone();
+    let letter = if &damaged[at..=at] == "A" { "B" } else { "A" };
+    damaged.replace_range(at..=at, letter);
+
+    let opened = Vault::open(&damaged, &phrase("a long passphrase")).expect("it still opens");
+    assert!(opened.get("pppoe-isp").is_err());
+    assert_eq!(
+        seen(&opened, "wlan_office"),
+        b"the wireless passphrase",
+        "and the entry beside it is untouched"
+    );
+}
+
+#[test]
+fn the_same_vault_written_twice_holds_the_same_secrets() {
+    // Not the same bytes: the master key is wrapped with a fresh nonce each
+    // time, so two files that look different hold the same thing. What is
+    // deterministic is the *order*, which is what a diff needs.
+    let (vault, written) = two_entries();
+    let again = vault
+        .written(&phrase("a long passphrase"))
+        .expect("written");
+
+    assert_ne!(written, again, "the wrapping is fresh");
+    assert_eq!(
+        Vault::names(&written).expect("names"),
+        Vault::names(&again).expect("names")
+    );
+
+    let opened = Vault::open(&again, &phrase("a long passphrase")).expect("it opens");
+    assert_eq!(seen(&opened, "pppoe-isp"), b"hunter2");
+}
+
+#[test]
+fn an_entry_can_be_replaced_and_taken_out() {
+    let (mut vault, _) = two_entries();
+    vault
+        .put("pppoe-isp", &secret(b"a new password"))
+        .expect("replaced");
+    assert_eq!(seen(&vault, "pppoe-isp"), b"a new password");
+
+    assert!(vault.holds("wlan_office"));
+    assert!(vault.remove("wlan_office"));
+    assert!(!vault.remove("wlan_office"), "it was already gone");
+    assert!(!vault.holds("wlan_office"));
+
+    let Err(error) = vault.get("wlan_office") else {
+        panic!("it is gone");
+    };
+    assert!(matches!(error, Error::Missing { .. }), "{error}");
+}
+
+#[test]
+fn a_name_a_vault_cannot_hold_is_refused_when_it_is_put_in() {
+    let mut vault = Vault::create(&phrase("a long passphrase"), Cost::FLOOR).expect("a vault");
+    let Err(error) = vault.put("Not A Name", &secret(b"x")) else {
+        panic!("that is not a name");
+    };
+    assert!(matches!(error, Error::Name { .. }), "{error}");
+    assert!(error.to_string().contains("vault:<name>"), "{error}");
+}
+
+#[test]
+fn a_vault_cannot_be_made_below_the_floor_either() {
+    // The floor is not a rule about files somebody else wrote: it is a rule
+    // about vaults, so there are no fast parameters for a test to use.
+    let cheap = Cost {
+        m_cost: 8,
+        t_cost: 1,
+        p_cost: 1,
+    };
+    let Err(error) = Vault::create(&phrase("a long passphrase"), cheap) else {
+        panic!("that is not a vault anybody should have");
+    };
+    assert!(matches!(error, Error::Weak { .. }), "{error}");
+}
+
+#[test]
+fn a_vault_says_how_many_entries_it_has_and_nothing_else() {
+    // A Debug that printed the key or the ciphertexts would put them in a log
+    // the first time somebody added a `dbg!` to something holding one.
+    let (vault, _) = two_entries();
+    let printed = format!("{vault:?}");
+    assert!(printed.contains("entries: 2"), "{printed}");
+    assert!(!printed.contains("master"), "{printed}");
+}
+
+/// What the shipped cost actually costs, on this machine.
+///
+/// Decision 0001 sets the budget at about a second of wall clock and makes
+/// `m` the knob. `#[ignore]`d because it is a measurement rather than an
+/// assertion: it runs when somebody asks, and what it prints goes into
+/// `docs/measurements/`.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the default cost is in question"]
+fn what_the_default_cost_costs() {
+    let started = std::time::Instant::now();
+    let vault = Vault::create(&phrase("a long passphrase"), Cost::DEFAULT).expect("a vault");
+    let made = started.elapsed();
+
+    let started = std::time::Instant::now();
+    let written = vault
+        .written(&phrase("a long passphrase"))
+        .expect("written");
+    let saved = started.elapsed();
+
+    let started = std::time::Instant::now();
+    Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
+    let opened = started.elapsed();
+
+    println!(
+        "m={} KiB, t={}, p={}: create {made:?}, write {saved:?}, open {opened:?}",
+        Cost::DEFAULT.m_cost,
+        Cost::DEFAULT.t_cost,
+        Cost::DEFAULT.p_cost
+    );
+}

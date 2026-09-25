@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The vault: where every secret this project handles lives.
+//!
+//! The YAML never holds a secret — it holds `vault:<entry>` — and this is what
+//! makes that rule possible rather than an aspiration. One text file, two keys,
+//! and the entry names readable without the passphrase so that `atomos
+//! validate` can resolve a reference against a vault it cannot open.
+//!
+//! The format and the reasoning are
+//! [decision 0012](../../../docs/decisions/0012-the-vault-format.md); the key
+//! derivation is [decision 0001](../../../docs/decisions/0001-argon2-parameters.md).
+//!
+//! ```text
+//! atomos vault 1
+//! $argon2id$v=19$m=1048576,t=3,p=4$c29tZSBzYWx0
+//! IhVn…                       <- the master key, wrapped
+//! wlan_office\t3sT…           <- one line per entry: name, tab, sealed value
+//! ```
+//!
+//! ## What this crate does not do
+//!
+//! It does not touch a disk, unlock anything with a TPM, or listen on a
+//! socket. It turns a passphrase and some secrets into bytes, and bytes and a
+//! passphrase back into secrets — which is the part every one of those needs
+//! and none of them can be designed around.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod format;
+mod seal;
+
+pub use format::{Error, MAGIC};
+
+use std::collections::BTreeMap;
+
+use secrecy::{ExposeSecret as _, SecretBox};
+
+/// What a key derivation costs, as the vault header records it.
+///
+/// Read from the file, never assumed: that is what lets the cost be raised
+/// later without invalidating vaults written before the change
+/// ([decision 0001](../../../docs/decisions/0001-argon2-parameters.md)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cost {
+    /// Memory, in kibibytes.
+    pub m_cost: u32,
+    /// Passes.
+    pub t_cost: u32,
+    /// Lanes.
+    pub p_cost: u32,
+}
+
+impl Cost {
+    /// RFC 9106's second recommended option, and the floor this project
+    /// refuses to go below — including for values read from a header, because
+    /// a header is an input like any other and an attacker who can rewrite one
+    /// could otherwise derive a key from nothing.
+    pub const FLOOR: Self = Self {
+        m_cost: 65_536,
+        t_cost: 3,
+        p_cost: 4,
+    };
+
+    /// What a vault made today is made with.
+    ///
+    /// A gibibyte, which lands the derivation at about a second on the class
+    /// of machine this project builds for — the budget decision 0001 sets, with
+    /// `m` as the knob and `t` left alone.
+    pub const DEFAULT: Self = Self {
+        m_cost: 1_048_576,
+        t_cost: 3,
+        p_cost: 4,
+    };
+
+    /// Whether this is at or above [`Self::FLOOR`] in every parameter.
+    #[must_use]
+    pub fn is_sound(self) -> bool {
+        self.m_cost >= Self::FLOOR.m_cost
+            && self.t_cost >= Self::FLOOR.t_cost
+            && self.p_cost >= Self::FLOOR.p_cost
+    }
+}
+
+/// An open vault.
+///
+/// Holds the master key in memory for as long as it lives, and nothing else in
+/// the clear: an entry is decrypted when it is asked for.
+pub struct Vault {
+    /// The header as it will be written, which is also what the master key was
+    /// sealed against.
+    header: String,
+    /// The key the entries are sealed with.
+    master: SecretBox<[u8; seal::KEY]>,
+    /// The entries, sealed, by name.
+    entries: BTreeMap<String, Vec<u8>>,
+}
+
+impl std::fmt::Debug for Vault {
+    /// Without the key, and without the ciphertexts.
+    ///
+    /// A `Debug` that printed either would put them in a log the first time
+    /// somebody added a `dbg!` to something holding a vault.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Vault")
+            .field("entries", &self.entries.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Vault {
+    /// A new vault, with a master key nobody has seen.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Weak`] if the cost is below the floor, or [`Error::Unusable`]
+    /// if the machine cannot produce randomness or derive a key.
+    pub fn create(passphrase: &SecretBox<str>, cost: Cost) -> Result<Self, Error> {
+        if !cost.is_sound() {
+            return Err(Error::Weak { asked: cost });
+        }
+        let header = format::header(cost, &seal::random::<16>()?);
+        // Derived here although nothing is written yet: a passphrase that
+        // cannot derive a key is a vault that cannot be saved, and finding
+        // that out after somebody has typed their secrets in would be finding
+        // it out too late.
+        let _ = seal::derive(passphrase, &header)?;
+
+        let master = SecretBox::new(Box::new(seal::random::<{ seal::KEY }>()?));
+        Ok(Self {
+            header,
+            master,
+            entries: BTreeMap::new(),
+        })
+    }
+
+    /// Open a vault that was written before.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], and the one a caller acts on differently is
+    /// [`Error::Passphrase`]: everything else is a file that is wrong rather
+    /// than a person who typed the wrong thing.
+    pub fn open(written: &str, passphrase: &SecretBox<str>) -> Result<Self, Error> {
+        let file = format::read(written)?;
+        let opener = seal::derive(passphrase, &file.header)?;
+
+        let master = seal::unseal(&opener, &file.wrapped, file.header.as_bytes())
+            .map_err(|()| Error::Passphrase)?;
+        // The same care as in the derivation: the array is copied into the
+        // box, and the one it was copied from is wiped rather than left on the
+        // stack.
+        let Ok(master) = <[u8; seal::KEY]>::try_from(master.expose_secret().as_slice()) else {
+            return Err(Error::Damaged {
+                what: "the master key is not the size a key is".to_owned(),
+            });
+        };
+        let master = zeroize::Zeroizing::new(master);
+
+        Ok(Self {
+            header: file.header,
+            master: SecretBox::new(Box::new(*master)),
+            entries: file.entries,
+        })
+    }
+
+    /// The names in a vault, without opening it.
+    ///
+    /// What the check step uses: a `vault:` reference is resolved against a
+    /// vault nobody has the passphrase for, which is the whole reason the names
+    /// are in the clear.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Damaged`] if this is not a vault at all.
+    pub fn names(written: &str) -> Result<Vec<String>, Error> {
+        Ok(format::read(written)?.entries.into_keys().collect())
+    }
+
+    /// Put a secret in, or replace the one that is there.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Name`] for a name a vault cannot hold, [`Error::Unusable`] if
+    /// the machine cannot produce a nonce.
+    pub fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
+        format::usable_name(name)?;
+        let sealed = seal::seal(&self.master, secret.expose_secret(), name.as_bytes())?;
+        self.entries.insert(name.to_owned(), sealed);
+        Ok(())
+    }
+
+    /// One secret, by name.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Missing`] when there is no such entry, [`Error::Damaged`] when
+    /// there is one and it does not open — which means the file was edited,
+    /// since the name it was sealed against is part of the seal.
+    pub fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, Error> {
+        let sealed = self.entries.get(name).ok_or_else(|| Error::Missing {
+            name: name.to_owned(),
+        })?;
+        seal::unseal(&self.master, sealed, name.as_bytes()).map_err(|()| Error::Damaged {
+            what: format!("the entry {name:?} does not open with this vault's key"),
+        })
+    }
+
+    /// Whether an entry is there, without opening it.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> bool {
+        self.entries.contains_key(name)
+    }
+
+    /// Take an entry out. Answers whether there was one.
+    pub fn remove(&mut self, name: &str) -> bool {
+        self.entries.remove(name).is_some()
+    }
+
+    /// Every name in this vault, in order.
+    #[must_use]
+    pub fn entries(&self) -> Vec<&str> {
+        self.entries.keys().map(String::as_str).collect()
+    }
+
+    /// The vault as it is written down.
+    ///
+    /// Deterministic: the same content is the same bytes, whatever order the
+    /// entries were put in (§13).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the machine cannot produce a nonce for the master
+    /// key's wrapping, which is rewritten on every write so that two files with
+    /// the same content are not two files with the same wrapping.
+    pub fn written(&self, passphrase: &SecretBox<str>) -> Result<String, Error> {
+        let opener = seal::derive(passphrase, &self.header)?;
+        let wrapped = seal::seal(
+            &opener,
+            self.master.expose_secret().as_slice(),
+            self.header.as_bytes(),
+        )?;
+        Ok(format::write(&self.header, &wrapped, &self.entries))
+    }
+}

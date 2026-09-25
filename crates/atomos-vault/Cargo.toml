@@ -8,6 +8,23 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# Argon2id, with the parameters read from the vault header rather than
+# compiled in (decision 0001). Default features off: the ones left out pull a
+# random-number crate this workspace already has another version of, and the
+# salt is made with the syscall rustix already gives us.
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash"] }
+base64ct = "1.8.3"
+# XChaCha20-Poly1305 for the entries themselves.
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
+# The four syscalls the sandbox uses, plus one: getrandom(2) for salts and
+# nonces. Already in this workspace (decision 0011), so no second version of
+# anything comes with it.
+rustix = { version = "1.1.5", features = ["rand"] }
+# Keys leave no copy behind when they go out of scope, and cannot be printed
+# by accident (master prompt section 20).
+secrecy = "0.10.3"
+thiserror = "2.0.21"
+zeroize = "1.9.0"
 
 [lints]
 workspace = true

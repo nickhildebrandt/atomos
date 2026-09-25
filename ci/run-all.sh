@@ -519,6 +519,13 @@ for path in sys.argv[1:]:
     except (OSError, UnicodeDecodeError):
         continue
 
+    # An integration test is test code too, and #[cfg(test)] does not appear
+    # in one: everything under tests/ and benches/ is a separate crate that no
+    # release build links. The rule is that insecure parameters must be
+    # unreachable from a release, and they are.
+    if "/tests/" in path or "/benches/" in path:
+        continue
+
     # Mark the line span of every #[cfg(test)] item by brace counting, so a
     # value inside a test module is not reported.
     in_test = [False] * len(lines)
