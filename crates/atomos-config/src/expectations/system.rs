@@ -144,20 +144,23 @@ fn keyboard(system: &System) -> Vec<Expectation> {
         Expectation {
             id: "system:keyboard/console".to_owned(),
             level: Level::One,
-            origin,
+            origin: origin.clone(),
             check: Check::FileContains {
                 path: "/etc/default/keyboard".to_owned(),
                 needle: format!("KEYMAP={value}"),
             },
         },
-        // And no live claim, deliberately (§7): nothing in the image applies a
-        // console keymap. `systemd-vconsole-setup.service` is not in Debian's
-        // systemd package and there is no `loadkeys` here, so the console keeps
-        // the kernel's built-in layout whatever this file says. A claim about
-        // it would be red on every machine for ever, which is how a check
-        // teaches people to ignore checks. Who should apply it is
-        // [Q-045](../../../../docs/QUESTIONS.md), and the claim arrives with
-        // the answer.
+        // The live half, asked of the console rather than of whatever set it:
+        // what the kernel is holding, against what the named layout compiles
+        // to. True whichever service applied it, and false when nothing did.
+        Expectation {
+            id: "system:keyboard/live".to_owned(),
+            level: Level::Three,
+            origin: origin_of(system.keyboard.as_ref(), "system.keyboard"),
+            check: Check::ConsoleKeymapIs {
+                layout: value.clone(),
+            },
+        },
     ]
 }
 

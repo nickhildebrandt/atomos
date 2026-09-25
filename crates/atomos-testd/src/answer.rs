@@ -136,6 +136,8 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
 
         ("timezone", [zone]) => in_this_zone(zone),
 
+        ("keymap", [layout]) => console_holds(layout),
+
         _ => return None,
     })
 }
@@ -283,6 +285,91 @@ fn in_this_zone(zone: &str) -> Answer {
     Answer::Failed(format!(
         "this machine says {here:?} and {zone} is {there:?}"
     ))
+}
+
+/// Whether the console's loaded keymap is the one that layout compiles to.
+///
+/// Two questions, and neither of them is "what was this machine told":
+/// `dumpkeys` prints the map the **kernel is holding**, and `ckbcomp` compiles
+/// the **named layout** to the same kind of map. Comparing them is true
+/// whichever service applied it and false when nothing did — which is the
+/// state this image was in until somebody looked.
+///
+/// Compared on the plain keysym of each keycode both of them define, and only
+/// where that keysym is a **character**. The two tools do not agree about
+/// whitespace, about how many columns to print, or about how to spell a key:
+/// `dumpkeys` says `one` where `ckbcomp` says `U+0031`, and `Escape` where it
+/// says `Escape`. Asking both for numbers and comparing only the ones that
+/// produce a character removes every difference that is about spelling — and
+/// the keys that produce characters are exactly the ones a layout is about.
+fn console_holds(layout: &str) -> Answer {
+    let loaded = match output_of(&["dumpkeys", "--keys-only", "--numeric"]) {
+        Ok(said) => said,
+        Err(why) => return Answer::Failed(format!("the console could not be read: {why}")),
+    };
+    let compiled = match output_of(&["ckbcomp", layout]) {
+        Ok(said) => said,
+        Err(why) => return Answer::Failed(format!("{layout} could not be compiled: {why}")),
+    };
+
+    let (loaded, compiled) = (characters(&loaded), characters(&compiled));
+    if loaded.is_empty() {
+        return Answer::Failed("the console has no keymap loaded at all".to_owned());
+    }
+
+    let mut differ = Vec::new();
+    for (keycode, symbol) in &compiled {
+        let Some(there) = loaded.get(keycode) else {
+            continue;
+        };
+        if there != symbol {
+            differ.push(format!(
+                "keycode {keycode} is {there} and {layout} says {symbol}"
+            ));
+        }
+    }
+    if differ.is_empty() {
+        return Answer::Ok;
+    }
+    differ.truncate(3);
+    Answer::Failed(format!(
+        "the console is holding another layout: {}",
+        differ.join(", ")
+    ))
+}
+
+/// The character every keycode plainly makes, for the keycodes that make one.
+///
+/// Both dialects are read: `0x0031` as `dumpkeys --numeric` writes it, and
+/// `U+0031` as `ckbcomp` does. Anything else — a name like `Escape`, a
+/// modifier, a keycode that is not a number, a line that binds nothing — is
+/// not something a layout disagrees about and is left out.
+fn characters(keymap: &str) -> std::collections::BTreeMap<u16, u32> {
+    let mut found = std::collections::BTreeMap::new();
+    for line in keymap.lines() {
+        let Some(rest) = line.trim().strip_prefix("keycode ") else {
+            continue;
+        };
+        let Some((number, bindings)) = rest.split_once('=') else {
+            continue;
+        };
+        let Ok(keycode) = number.trim().parse::<u16>() else {
+            continue;
+        };
+        let Some(plain) = bindings.split_whitespace().next() else {
+            continue;
+        };
+        let value = plain
+            .strip_prefix("U+")
+            .or_else(|| plain.strip_prefix("0x"))
+            .and_then(|hexadecimal| u32::from_str_radix(hexadecimal, 16).ok());
+        // Above the character range the numbers are function keys and actions,
+        // which every layout spells differently and none of them is about.
+        if let Some(value) = value.filter(|value| *value < 0xf000) {
+            found.insert(keycode, value);
+        }
+    }
+    found
 }
 
 /// What a command printed, out and err together.
@@ -580,6 +667,31 @@ mod tests {
             panic!("this machine is not in {elsewhere}");
         };
         assert!(why.contains(elsewhere), "{why}");
+    }
+
+    #[test]
+    fn a_keymap_is_read_as_the_character_each_key_plainly_makes() {
+        use super::characters;
+
+        // Both dialects, and everything that is not a character.
+        let printed = "keymaps 0-127\n\
+                       keycode   1 = 0xf01b\n\
+                       keycode  21 = 0x007a          0x005a\n\
+                       \tkeycode  12 = U+00DF          U+003F\n\
+                       keycode  44 = y\n\
+                       keycode  nonsense = 0x0078\n\
+                       keycode 200 =\n\
+                       something else entirely\n";
+        let read = characters(printed);
+
+        assert_eq!(read[&21], 0x7a, "the plain column, not the shifted one");
+        assert_eq!(read[&12], 0xdf, "and the other dialect, however indented");
+        assert_eq!(
+            read.len(),
+            2,
+            "a function key, a name, a keycode that is not a number and an empty \
+             binding are none of them a layout's business: {read:?}"
+        );
     }
 
     #[test]

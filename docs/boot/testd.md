@@ -26,6 +26,7 @@ the thing that asks.
 | A file's contents, mode, owner, group | It is on the machine, looking at the machine |
 | Where a symbolic link points | The same |
 | What a command prints, and what it does not print | It can run it, on the machine, as it is now |
+| Which keyboard layout the console has loaded | It reads the map the kernel is holding with `dumpkeys` and compares it with what `ckbcomp` makes of the named layout. True whichever service applied it, false when nothing did |
 | Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep |
 | That no private key material is under a directory | It can walk it |
 
@@ -69,6 +70,7 @@ Nothing else is escaped and nothing is quoted, so a parser needs no state beyond
 | `file-group` | path, group name |
 | `no-private-keys` | directory |
 | `timezone` | the zone, as `tzdata` names it |
+| `keymap` | the layout, as the configuration writes it |
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector |
 | `port-open` | network, port |

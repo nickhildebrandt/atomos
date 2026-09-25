@@ -242,6 +242,18 @@ pub enum Check {
         zone: String,
     },
 
+    /// The keymap the console has actually loaded is this layout's.
+    ///
+    /// Asked of the console rather than of whatever set it: the answer is the
+    /// map the kernel is holding, and the question is whether it matches what
+    /// the named layout compiles to. So it stays true whichever service
+    /// applied it, and false when nothing did — which is the state this image
+    /// was in until somebody looked.
+    ConsoleKeymapIs {
+        /// The layout, as the configuration writes it: `de`.
+        layout: String,
+    },
+
     /// No file under this directory matches the shape of private key material.
     NoPrivateKeyMaterial {
         /// Absolute path inside the image to search.

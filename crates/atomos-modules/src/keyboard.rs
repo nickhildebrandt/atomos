@@ -22,15 +22,29 @@
 //! so that our tree and the trigger agree byte for byte: the same arrangement
 //! [`crate::locale`] already had for `/etc/default/locale`.
 //!
-//! ## Nothing loads it yet
+//! ## What applies it, and why that is a package
 //!
-//! Writing the layout down and applying it are two things, and the second is
-//! not built: `systemd-vconsole-setup.service` is not in Debian's systemd
-//! package, and nothing else in the image can read a keymap. So the console
-//! keeps the kernel's built-in layout, the claims about this stay at level one
-//! and say so, and who should apply it is
-//! [Q-045](../../../docs/QUESTIONS.md) — it is a choice between a package and
-//! a unit of our own, with a hardening question attached to the second.
+//! Writing the layout down and applying it are two things.
+//! `systemd-vconsole-setup.service` is **not** in Debian's systemd package —
+//! Debian leaves the console keymap to `console-setup` — and without it the
+//! console keeps the kernel's built-in layout whatever this file says. A
+//! person standing at the machine then types with the wrong keyboard, which is
+//! the one situation this setting exists for.
+//!
+//! So this module installs `console-setup`, and that is the justification the
+//! package discipline asks for: **it is the path the distribution takes.** A
+//! unit of our own running `loadkeys` would be two megabytes instead of ten
+//! and would need a capability grant and a supplementary group to reach
+//! `/dev/tty0` — but a great deal of other software is built on top of
+//! console-setup, and following the standard path buys fewer surprises later
+//! than a smaller thing that is ours to keep working.
+//!
+//! It brings debconf into an image that has nothing else interactive. Nothing
+//! asks a question: the environment every package is installed under is
+//! non-interactive and marks every question as seen ([`crate::apt`]), and this
+//! file is written **before** the package arrives, so `keyboard-configuration`
+//! preseeds itself from the layout that is already there rather than from a
+//! default.
 //!
 //! [§11c]: ../../../CONTRIBUTING.md
 
@@ -38,6 +52,7 @@ use atomos_config::Config;
 use atomos_config::schema::System;
 use atomos_modulekit::{Build, Error, Module, Step};
 
+use crate::apt::{self, Request};
 use crate::systemfile::{self, SystemFile, SystemLink};
 
 /// The name the configuration and the build log use.
@@ -48,6 +63,10 @@ const KEYBOARD: &str = "/etc/default/keyboard";
 
 /// And the name systemd reads it under.
 const VCONSOLE: &str = "/etc/vconsole.conf";
+
+/// What actually loads the keymap on the console, which on Debian is this and
+/// nothing else.
+const APPLIES_IT: &str = "console-setup";
 
 /// The module.
 #[derive(Debug)]
@@ -63,7 +82,7 @@ impl Module for Keyboard {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID]
+        &[systemfile::ID, apt::ID, crate::packages::ID]
     }
 
     fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
@@ -80,8 +99,6 @@ impl Module for Keyboard {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let rootfs = &mut *build.image;
-
         let Some(layout) = step.inputs.get("keyboard") else {
             return Err(Error::Unsupported {
                 module: ID,
@@ -96,7 +113,7 @@ impl Module for Keyboard {
         // is systemd's spelling of the same fact, and it is in this file
         // because this is the file systemd is pointed at.
         systemfile::install(
-            rootfs,
+            build.image,
             &SystemFile {
                 path: KEYBOARD.to_owned(),
                 contents: format!(
@@ -110,11 +127,21 @@ impl Module for Keyboard {
         // Relative and in the same directory, which is exactly what Debian's
         // own tmpfiles rule writes: agreeing with it means nothing has to win.
         systemfile::link(
-            rootfs,
+            build.image,
             &SystemLink {
                 path: VCONSOLE.to_owned(),
                 target: "default/keyboard".to_owned(),
                 because: "system.keyboard, under the name systemd reads it".to_owned(),
+            },
+        )?;
+
+        // Last, and after the file: `keyboard-configuration` preseeds itself
+        // from a layout that is already there, so installing it second is what
+        // makes the answer ours rather than a default.
+        apt::install(
+            build,
+            &Request {
+                packages: vec![APPLIES_IT.to_owned()],
             },
         )
     }

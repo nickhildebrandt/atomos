@@ -48,6 +48,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-032 | Confirmed: the tree a module writes into is data — [decision 0010](decisions/0010-the-tree-is-data.md) |
 | Q-033 | The store is bounded by size, least-recently-used first, with the ceiling a number in the tool; the btrfs backend is dropped — §5, §13 |
 | Q-035 | Neither a guess nor a default: the operator names the upstream resolvers, two of them, in a `dns` block — it is their network and their contract. The check step refuses one, and whether a resolver answers is a note from the build machine and a claim on the target |
+| Q-045 | `console-setup`, because it is the path the distribution takes and a great deal of other software is built on it — which is also the package discipline's justification. The live claim asks the console what keymap it is holding and compares it with what the layout compiles to |
 | Q-046 | Required: an internal network always declares a VLAN id, because the id belongs to the network rather than to one machine's wiring. External networks may, and with PPPoE usually must. One native untagged network per port, any number tagged on top — §11c |
 | Q-047 | A `pppoe:` block beside the address, with `username`, a `vault:` `password` and an optional `authentication`; absent means negotiate. The check step refuses either half without the other |
 | Q-041 | The kernel comes out of the root filesystem — nothing on a UKI machine reads `/boot/vmlinuz` and the image is unpacked into RAM. The modules all stay: hardware changes and a disk can move to another machine |
@@ -358,52 +359,3 @@ where somebody reading the code asks "why is this path special".
 Recorded rather than built, because it is a new mechanism in the middle of the
 build and the owner's rule is that mechanisms which exclude a whole class of
 defect are worth designing once rather than twice.
-
----
-
-## Q-045 — Nothing applies the console keyboard layout
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-25 |
-| **Area** | `atomos-modules::keyboard`; package discipline; §12's positive grants |
-| **Status** | open — the layout is written correctly and nothing reads it |
-
-Following Q-043,
-the keyboard's live claim was replaced — and then the machine gave a more
-interesting answer than expected: **nothing in the image can load a console
-keymap at all.**
-
-- `systemd-vconsole-setup.service` is **not in Debian's systemd package**.
-  Debian leaves the console keymap to `console-setup`.
-- There is no `loadkeys`, and no `/usr/share/keymaps`: `kbd` is not installed.
-- So the console keeps the kernel's built-in US layout, whatever
-  `/etc/default/keyboard` says. A person standing at the machine types with the
-  wrong keyboard, which is the one situation this setting exists for.
-
-The layout *is* written correctly now (`XKBLAYOUT` and `KEYMAP` in one file, and
-`/etc/vconsole.conf` as the link Debian's own tmpfiles rule writes), so anything
-that reads it will find it. What is missing is the thing that reads it.
-
-**Three ways, and the second is the one I would take:**
-
-1. **`console-setup`** — the Debian way. Its `setupcon` applies both the console
-   keymap and the font, and `keyboard-setup.service` runs it at boot. It pulls
-   `keyboard-configuration`, `xkb-data` and debconf: roughly ten megabytes, and
-   debconf in an image that has no interactive anything.
-2. **`kbd` and a unit of our own.** `kbd` is about two megabytes including every
-   keymap, and one unit running `/usr/bin/loadkeys <layout>` does the whole job.
-   Smaller, no debconf, and the unit is ours — which means it can be asserted
-   about (`SubState=exited`), so the live claim comes back with it.
-3. **Leave the console at US** and say so in the documentation: a machine that
-   is only ever reached over SSH does not care.
-
-**The hardening question attached to (2).** `loadkeys` needs
-`CAP_SYS_TTY_CONFIG` and needs to open `/dev/tty0`, which is `0620 root:tty`. So
-the unit needs either a capability grant plus a supplementary group, or root —
-and the unit module's positive-grant list has neither `CAP_SYS_TTY_CONFIG` nor a
-way to ask for a group. Adding both is a small, reviewable diff in one file
-(§12's shape), but it is a hardening decision and therefore yours.
-
-Until then the keyboard is the one setting that deliberately stops at level one,
-named as such in the test that enforces §7's rule.

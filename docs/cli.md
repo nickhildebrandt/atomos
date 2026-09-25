@@ -25,7 +25,7 @@ examples/office-gateway.atomos.yaml: valid
   description:  Gateway and app host for the Berlin office
   packages:     2
   users:        1
-  expectations: 89
+  expectations: 90
   steps:        15
 ```
 
