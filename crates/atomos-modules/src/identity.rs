@@ -102,8 +102,8 @@ impl Module for Identity {
         ID
     }
 
-    fn cache_epoch(&self) -> u32 {
-        3
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
     }
 
     fn after(&self) -> &'static [&'static str] {

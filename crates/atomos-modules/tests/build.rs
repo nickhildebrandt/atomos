@@ -322,13 +322,16 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
 
 #[test]
 fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
-    // Not a specific number -- that is §13's business and the contract stage
-    // checks it changes. What is checked here is that there is one at all, and
-    // that the name is the kebab-case a YAML key would be.
+    // Not a specific number: it is computed from the module's source at compile
+    // time (§13), so writing one down here would be writing down a hash. What
+    // is checked is that there is one, that no two modules share it -- a shared
+    // number is two modules whose results cannot be told apart -- and that the
+    // name is the kebab-case a YAML key would be.
     let registry = atomos_modules::registry().expect("registers");
     let modules = registry.ordered().unwrap_or_else(|error| panic!("{error}"));
     assert!(!modules.is_empty());
 
+    let mut epochs: Vec<(u64, &str)> = Vec::new();
     for module in modules {
         let id = module.id();
         assert!(
@@ -340,7 +343,18 @@ fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
             "{id} is not a name a YAML key could be"
         );
+        epochs.push((module.cache_epoch(), id));
     }
+
+    let mut seen = epochs.clone();
+    seen.sort_unstable();
+    seen.dedup_by_key(|(epoch, _)| *epoch);
+    assert_eq!(
+        seen.len(),
+        epochs.len(),
+        "two modules share an epoch, so a change to one would be served from the other's \
+         cache: {epochs:?}"
+    );
 }
 
 // --- services ----------------------------------------------------------

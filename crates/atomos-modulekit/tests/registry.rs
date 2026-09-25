@@ -20,7 +20,7 @@ impl Module for Fixture {
     fn id(&self) -> &'static str {
         self.id
     }
-    fn cache_epoch(&self) -> u32 {
+    fn cache_epoch(&self) -> u64 {
         1
     }
     fn after(&self) -> &'static [&'static str] {

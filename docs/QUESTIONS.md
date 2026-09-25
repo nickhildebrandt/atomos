@@ -235,52 +235,68 @@ generated on first boot" as "host keys are stable".
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-24 |
-| **Area** | `atomos-engine::keys`; §13; the `contract` stage's `check_cache_epoch` |
-| **Status** | open — worked around by hand today, which is exactly the shape of a rule that needs a mechanism |
+| **Date** | 2026-09-24, built 2026-09-25 |
+| **Area** | `atomos-modules/build.rs`; §13; the `contract` stage |
+| **Status** | **built** — and §13 still describes the number that fell away. One paragraph needs your word |
 
-A step's cache key is `SHA256(parent‖epoch‖module‖inputs‖aux)`, and `epoch` is
-the **calling** module's. That is right for a module that changed its own
-behaviour and wrong for everything underneath it: when `apt` gained
-`INITRD=No`, every module that installs a package produced a different image —
-and every one of their cache keys was unchanged, so a build with a warm cache
-quietly served the old result. It was found by booting an image that still had
-the defect the change had just fixed, and worked around by raising eight
-epochs by hand.
+Built as decided: the hand-raised epoch is gone, and each module's number is
+computed at compile time from
 
-Three ways out, and they are not equally good:
+- its own source,
+- every module in this crate it calls, transitively (`use crate::x` and
+  `crate::x::` in **code** — a doc comment that links to another module is not
+  a call, which took one attempt to learn: doc links made six modules one
+  cycle and collapsed them onto one number),
+- the sources of the crates underneath, and
+- the package version, which is the release epoch the operator's case needs.
 
-- **By hand, as now.** A change to a base module means raising the epoch of
-  every module that calls it. It is one line each and it is exactly the kind of
-  thing somebody forgets at eleven at night — and the failure is silent and
-  looks like the code not working.
-- **A build epoch.** One number folded into every key, raised when the tool is
-  released. Simple, and it throws away the whole cache on every release, which
-  is the honest price of "a different tool may produce a different image".
-- **From the source.** A module's epoch is the hash of the module sources it
-  can reach. Nothing to forget, and it invalidates exactly what changed — at
-  the cost of coupling the cache to the build layout, and of a rebuild every
-  time a comment moves.
+Measured on the office gateway: a comment added to `time.rs` re-runs one step;
+a comment added to `apt.rs` re-runs twelve and leaves the three that never
+touch it cached.
 
-**Recommendation: the build epoch**, plus the by-hand epoch for a change within
-one release. It is the smallest thing that cannot be forgotten.
+The pipeline check is repaired and pointed at the mechanism: no module may
+answer `cache_epoch` with a literal, which is what makes the old mistake
+impossible to reintroduce. It fires — checked by putting a literal back.
 
-### And the check that should have caught it does not run
+### Two more checks that had never run
 
-`check_cache_epoch` in `ci/run-all.sh` looks for changed files under
-`crates/atomos-modules/src/modules`, which has never existed — the modules are
-directly under `src/` — and it compares `origin/main...HEAD`, falling back to
-`main...HEAD`. This repository has one branch and no remote, so that range is
-always empty and the check reports "no module sources changed" whatever
-happened. It has therefore never once fired.
+Looking for others of the same kind, as you asked, found two more keyed on
+`crates/atomos-modules/src/modules` — a directory layout that has never
+existed, so both reported "no modules yet" while twenty modules sat in the
+directory above:
 
-Fixing the path is a line. What the fix needs a decision about is **what to
-compare against** in a repository that has one branch and commits directly to
-it: the working tree against `HEAD` (which fires while somebody is still
-editing, before there is a commit message to justify anything in), or
-`HEAD~1..HEAD` after the fact (which cannot stop the commit it is about). The
-escape hatch the check already implements — `CACHE_EPOCH-UNCHANGED: <module>`
-in the commit message — only exists in the second world.
+- **§7's "no module without tests"** now checks that every module is named by
+  at least one test. Where an assertion has to *reach* is enforced where the
+  levels live: the derived expectations, the daemon that answers them on a
+  booted machine, and the test that refuses a setting with no live claim.
+- **§8's module documentation** now checks that every module has a row on
+  `docs/modules/README.md`, which is the shape of documentation this project
+  actually keeps — one index plus the crate documentation a module author
+  reads. The old check wanted a page per module under a layout that never
+  arrived.
+
+Both pass, and both were verified by breaking them on purpose.
+
+### What needs your word
+
+[§13](../CONTRIBUTING.md)'s "Cache key" paragraph still says:
+
+> Every behavioural change to a module must raise that module's epoch. This is
+> review-mandatory: whoever changes a module without touching its epoch must
+> justify why the behaviour is identical.
+
+That is the rule you removed. The proposed replacement, for the same place:
+
+> The epoch is **computed, never maintained**: at compile time, from the
+> module's own source, the modules it calls, the crates underneath and the
+> package version. A change to a base module therefore invalidates every module
+> that calls it, and a release never serves a cache from another release. A
+> module that answers with a literal is refused by the `contract` stage —
+> because a number somebody has to remember to raise is a number somebody
+> eventually does not.
+
+Nothing else in §13 changes.
+
 
 ---
 

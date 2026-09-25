@@ -18,14 +18,14 @@ use atomos_modulekit::{Build, Module, Need, Registry, Step};
 /// A module that turns each declared user into a step, so a plan has
 /// something to be derived from without any real module existing.
 struct Users {
-    epoch: u32,
+    epoch: u64,
 }
 
 impl Module for Users {
     fn id(&self) -> &'static str {
         "users"
     }
-    fn cache_epoch(&self) -> u32 {
+    fn cache_epoch(&self) -> u64 {
         self.epoch
     }
     fn steps(&self, config: &Config) -> Result<Vec<Step>, ModuleError> {
@@ -54,7 +54,7 @@ impl Module for Always {
     fn id(&self) -> &'static str {
         self.id
     }
-    fn cache_epoch(&self) -> u32 {
+    fn cache_epoch(&self) -> u64 {
         1
     }
     fn after(&self) -> &'static [&'static str] {
@@ -80,7 +80,7 @@ impl Module for Reads {
     fn id(&self) -> &'static str {
         "reads"
     }
-    fn cache_epoch(&self) -> u32 {
+    fn cache_epoch(&self) -> u64 {
         1
     }
     fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
@@ -101,7 +101,7 @@ fn config(source: &str) -> Config {
     parse("gw.yaml", source).expect("the fixture must parse")
 }
 
-fn with_users(epoch: u32) -> Registry {
+fn with_users(epoch: u64) -> Registry {
     let mut registry = Registry::new();
     registry.add(Box::new(Users { epoch })).expect("registers");
     registry
@@ -323,7 +323,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
         fn id(&self) -> &'static str {
             "twice"
         }
-        fn cache_epoch(&self) -> u32 {
+        fn cache_epoch(&self) -> u64 {
             1
         }
         fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
@@ -362,7 +362,7 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
         fn id(&self) -> &'static str {
             "refuses"
         }
-        fn cache_epoch(&self) -> u32 {
+        fn cache_epoch(&self) -> u64 {
             1
         }
         fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {

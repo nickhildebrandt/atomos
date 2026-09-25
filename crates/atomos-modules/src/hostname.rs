@@ -41,8 +41,8 @@ impl Module for Hostname {
         ID
     }
 
-    fn cache_epoch(&self) -> u32 {
-        2
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
     }
 
     fn after(&self) -> &'static [&'static str] {

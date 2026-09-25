@@ -47,8 +47,8 @@ impl Module for Locale {
         ID
     }
 
-    fn cache_epoch(&self) -> u32 {
-        1
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
     }
 
     fn after(&self) -> &'static [&'static str] {

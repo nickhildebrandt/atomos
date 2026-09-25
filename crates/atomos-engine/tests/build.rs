@@ -36,7 +36,7 @@ impl Module for Sentinel {
         "sentinel"
     }
 
-    fn cache_epoch(&self) -> u32 {
+    fn cache_epoch(&self) -> u64 {
         1
     }
 

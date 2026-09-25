@@ -25,6 +25,15 @@ The step's [key](plan.md#the-cache-key), which covers the key before it, the
 module's epoch, the step's inputs and what the step read. So an entry is only
 ever served to a step that would have produced it.
 
+The **epoch is computed, not maintained**: at compile time, from the module's
+own source, every module in the standard library it calls, the crates
+underneath and the package version. So a change to a base module invalidates
+every module that calls it — `apt` gaining one line of environment re-runs
+twelve of the office gateway's fifteen steps and leaves the three that never
+touch it alone — and a release never serves a cache from another release. The
+number used to be raised by hand, and the one time it was forgotten the build
+served an image with the defect the change had just fixed.
+
 That chain is what makes a hit safe in the middle of a build: whether the image
 reached this state by being restored or by doing the work, it is the same
 state. Hits and misses interleave without ceremony.

@@ -128,13 +128,18 @@ pub trait Module: Sync {
     /// Kebab-case, because it is written in YAML.
     fn id(&self) -> &'static str;
 
-    /// Raised on every behavioural change (§13).
+    /// What invalidates this module's cached results (§13).
     ///
-    /// Not a version of the code — a version of the *result*. Rewording an
-    /// error message leaves it alone; writing a different file does not. It
-    /// exists so that a release does not invalidate every cached layer in the
-    /// world, which is what a global version number does.
-    fn cache_epoch(&self) -> u32;
+    /// **Not written by hand.** It used to be, and a number raised by hand is a
+    /// number somebody forgets at eleven at night — with a failure that is
+    /// silent and looks like the code not working. The standard library
+    /// computes it at compile time from the module's own source, the modules it
+    /// calls, the crates underneath and the package version, which makes the
+    /// whole class of mistake impossible rather than caught.
+    ///
+    /// A module outside this project can return whatever it likes; what it
+    /// must not do is return a constant it then has to remember to change.
+    fn cache_epoch(&self) -> u64;
 
     /// Modules whose steps must all be finished before any of this one's.
     ///

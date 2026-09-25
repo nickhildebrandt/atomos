@@ -395,51 +395,70 @@ check_dependency_direction() {
 }
 
 check_cache_epoch() {
-    # §13: a behavioural change to a module raises that module's CACHE_EPOCH.
-    local module_src="crates/atomos-modules/src/modules" base=""
-    if git rev-parse --verify -q origin/main >/dev/null; then base="origin/main"
-    elif git rev-parse --verify -q main >/dev/null; then base="main"; fi
-    if [ -z "$base" ] || ! git rev-parse HEAD >/dev/null 2>&1; then
-        note "no base revision to compare against"
+    # §13: a behavioural change to a module must not be served from the cache.
+    #
+    # This used to look for a hand-raised number and never once fired: it
+    # compared against a path that has never existed
+    # (crates/atomos-modules/src/modules) and a range that is always empty on a
+    # repository with one branch and no remote. The number is now computed at
+    # compile time from each module's source, the modules it calls, the crates
+    # underneath and the package version -- see crates/atomos-modules/build.rs
+    # -- so the mistake it was watching for cannot be made.
+    #
+    # What is left to enforce is that the mechanism stays the mechanism: no
+    # module may answer with a literal, because a literal is a number somebody
+    # then has to remember. That is a property of the source and is checked
+    # here, on every run, rather than against a base revision.
+    local generator="crates/atomos-modules/build.rs"
+    if [ ! -f "$REPO_ROOT/$generator" ]; then
+        fail "$generator is gone, so nothing computes the cache epochs (§13)"
+        action "a module's epoch is derived from its sources; without this it is a number again"
         return
     fi
-    local changed; changed="$(git diff --name-only "$base"...HEAD -- "$module_src" 2>/dev/null || true)"
-    [ -z "$changed" ] && { note "no module sources changed against $base"; return; }
 
+    local checked=0
     while IFS= read -r module; do
         [ -z "$module" ] && continue
-        local diff; diff="$(git diff "$base"...HEAD -- "$module_src/$module" || true)"
-        grep -qE '^\+.*CACHE_EPOCH' <<<"$diff" && continue
-        local messages; messages="$(git log "$base"...HEAD --format='%B')"
-        if grep -q "CACHE_EPOCH-UNCHANGED: $module" <<<"$messages"; then
-            note "module \"$module\" changed without an epoch bump, justified in the commit message"
-            continue
+        local relpath; relpath="$(rel "$module")"
+        grep -q 'fn cache_epoch' "$module" || continue
+        checked=$((checked + 1))
+        # The one accepted body, on the line after the signature.
+        if ! grep -A 1 'fn cache_epoch' "$module" | grep -q 'crate::epochs::of(ID)'; then
+            fail "$relpath answers cache_epoch with something other than its generated number (§13)"
+            action "return crate::epochs::of(ID); a literal is a number somebody has to remember to change"
         fi
-        fail "module \"$module\" changed without raising CACHE_EPOCH (§13)"
-        action "raise its epoch, or state \"CACHE_EPOCH-UNCHANGED: $module\" in the commit message and say why the behaviour is identical"
-    done < <(printf '%s\n' "$changed" | awk -F/ '{print $5}' | sort -u)
+    done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
+
+    note "$checked module(s) take their cache epoch from their own sources"
 }
 
 check_test_levels() {
-    # §7: anything exposing ports, users or files needs an L3 or L4 assertion.
-    local module_src="$REPO_ROOT/crates/atomos-modules/src/modules"
+    # §7's headline: no module without tests. This used to look for a directory
+    # per module under crates/atomos-modules/src/modules, which has never
+    # existed -- so it reported "no modules yet" while twenty of them sat in the
+    # directory above, and it never once fired.
+    #
+    # What it checks now is the thing that is true of this layout: every module
+    # is named by at least one test. Where the assertion has to reach -- L3, L4,
+    # the running machine -- is enforced where the levels live: the derived
+    # expectations, the daemon that answers them on a booted machine, and the
+    # test in atomos-config that refuses a setting with no live claim.
+    local module_src="$REPO_ROOT/crates/atomos-modules/src"
+    local tests="$REPO_ROOT/crates/atomos-modules/tests"
     [ -d "$module_src" ] || { note "no modules yet"; return; }
+
     local inspected=0
-    while IFS= read -r dir; do
-        local id sources exposes=""
-        id="$(basename "$dir")"
-        sources="$(find "$dir" -name '*.rs' -type f)"
-        [ -z "$sources" ] && continue
-        grep -qE 'fn[[:space:]]+host_ports|impl[[:space:]]+PortDeclarer' $sources 2>/dev/null && exposes="ports"
-        grep -qE 'useradd|create_user|fn[[:space:]]+users' $sources 2>/dev/null && exposes="${exposes:+$exposes, }users"
-        grep -qE 'write_if_changed|fn[[:space:]]+write_file|rootfs\.write' $sources 2>/dev/null && exposes="${exposes:+$exposes, }files"
-        [ -z "$exposes" ] && continue
+    while IFS= read -r module; do
+        [ -z "$module" ] && continue
+        local id; id="$(sed -nE 's/^pub const ID: &str = "([^"]+)".*/\1/p' "$module" | head -1)"
+        [ -z "$id" ] && continue
         inspected=$((inspected + 1))
-        grep -qE 'Level::(Three|Four)|level:[[:space:]]*[34]' $sources 2>/dev/null && continue
-        fail "module \"$id\" exposes $exposes but has no L3/L4 assertion (§7)"
-        action "assert the system reflects the intent, not that the file was written; if it deliberately stops lower, document the reason in its tests source"
-    done < <(find "$module_src" -mindepth 1 -maxdepth 1 -type d)
-    note "$inspected module(s) that expose ports, users or files assert at L3 or L4"
+        grep -rq "\"$id\"\|$id" "$tests" 2>/dev/null && continue
+        fail "module \"$id\" is named by no test (§7)"
+        action "no module without tests; a module nothing names is one nothing exercises"
+    done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
+
+    note "$inspected module(s), each named by at least one test"
 }
 
 check_hardening() {
@@ -1059,28 +1078,26 @@ for path in sys.argv[1:]:
 }
 
 stage_docs() {
-    local module_src="$REPO_ROOT/crates/atomos-modules/src/modules"
-    local module_docs="$REPO_ROOT/docs/modules"
+    # Every module is named on the index page. This used to look for a page per
+    # module under docs/modules/<id>.md, keyed on a directory layout that has
+    # never existed -- so it never fired. The documentation this project
+    # actually keeps is one index with a row per module, and the detail in the
+    # crate documentation that a module author reads; that is what is enforced.
+    local module_src="$REPO_ROOT/crates/atomos-modules/src"
+    local index="$REPO_ROOT/docs/modules/README.md"
 
-    if [ -d "$module_src" ]; then
-        while IFS= read -r dir; do
-            local id; id="$(basename "$dir")"
-            [ -f "$module_docs/$id.md" ] && continue
-            fail "module \"$id\" has no page at docs/modules/$id.md (§8)"
-            action "write it for someone who wants to use the module, not from the code"
-        done < <(find "$module_src" -mindepth 1 -maxdepth 1 -type d)
-
-        while IFS= read -r dir; do
-            local id page; id="$(basename "$dir")"; page="$module_docs/$id.md"
-            [ -f "$page" ] || continue
-            while IFS= read -r field; do
-                [ -z "$field" ] && continue
-                grep -q -- "$field" "$page" && continue
-                fail "schema field \"$field\" of module \"$id\" is undocumented (§8)"
-                action "add it to the parameter table in docs/modules/$id.md"
-            done < <(grep -hoE '#\[serde\(rename[[:space:]]*=[[:space:]]*"[^"]+"' "$dir"/*.rs 2>/dev/null \
-                     | sed -E 's/.*"([^"]+)"/\1/' | sort -u)
-        done < <(find "$module_src" -mindepth 1 -maxdepth 1 -type d)
+    if [ -d "$module_src" ] && [ -f "$index" ]; then
+        local listed=0
+        while IFS= read -r module; do
+            [ -z "$module" ] && continue
+            local id; id="$(sed -nE 's/^pub const ID: &str = "([^"]+)".*/\1/p' "$module" | head -1)"
+            [ -z "$id" ] && continue
+            listed=$((listed + 1))
+            grep -q "\`$id\`" "$index" && continue
+            fail "module \"$id\" has no row in docs/modules/README.md (§8)"
+            action "one line: what it is, and what asks for it"
+        done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
+        note "$listed module(s), each with a row on the index page"
     fi
 
     check_links

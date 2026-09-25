@@ -142,8 +142,8 @@ impl Module for SystemFileModule {
         ID
     }
 
-    fn cache_epoch(&self) -> u32 {
-        1
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
     }
 
     fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {

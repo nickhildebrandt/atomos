@@ -84,7 +84,7 @@ pub fn digest(bytes: &[u8]) -> [u8; 32] {
 
 /// The key for one step, given what came before it.
 #[must_use]
-pub fn derive(parent: Key, epoch: u32, step: &Step, aux: &[AuxInput]) -> Key {
+pub fn derive(parent: Key, epoch: u64, step: &Step, aux: &[AuxInput]) -> Key {
     let mut hasher = Sha256::new();
 
     // Every part is length-prefixed, for the same reason the step's own
