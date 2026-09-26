@@ -178,3 +178,51 @@ fn a_link_carries_no_identity() {
         .expect("a link");
     assert!(audit::nothing_secret(&image).is_ok());
 }
+
+// --- what anybody may write to -----------------------------------------
+
+#[test]
+fn a_file_anybody_may_write_to_is_refused() {
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert(
+        "etc/somebodys.conf".to_owned(),
+        Entry::file("anything at all\n", 0o666),
+    );
+    let Err(audit::Carries::Writable { path, mode }) =
+        audit::nothing_secret(&Rootfs::seeded(entries))
+    else {
+        panic!("0666 is a file any account can replace");
+    };
+    assert_eq!(path, "/etc/somebodys.conf");
+    assert_eq!(mode, 0o666);
+}
+
+#[test]
+fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
+    // 1777 is the one case where world-write is right: anybody may create and
+    // only the owner may remove. `/tmp` has been that since before any of this.
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert("tmp".to_owned(), Entry::directory(0o1777));
+    entries.insert("var/tmp".to_owned(), Entry::directory(0o1777));
+    entries.insert("dev/shm".to_owned(), Entry::directory(0o1777));
+    assert!(audit::nothing_secret(&Rootfs::seeded(entries)).is_ok());
+
+    // And without it, the same directory is one anybody can empty.
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert("tmp".to_owned(), Entry::directory(0o777));
+    assert!(audit::nothing_secret(&Rootfs::seeded(entries)).is_err());
+}
+
+#[test]
+fn a_symbolic_link_is_not_a_thing_with_a_mode() {
+    // Every symbolic link is 0777 on Linux and the kernel reads the permissions
+    // of what it points at. A check that took the link's own mode seriously
+    // would refuse `/bin`, `/etc/localtime` and two hundred others in any
+    // Debian image -- which is how a rule like this gets switched off.
+    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+    image.link("/bin", "usr/bin").expect("the link Debian has");
+    image
+        .link("/etc/localtime", "/usr/share/zoneinfo/UTC")
+        .expect("and another");
+    assert!(audit::nothing_secret(&image).is_ok());
+}

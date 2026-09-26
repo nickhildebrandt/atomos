@@ -162,7 +162,7 @@ is-enabled` reads exactly the link a module removed.
 
 Every step has run, the tree is what will ship, and nothing has been packed
 yet: that is the one moment at which "this is the image" is a true statement,
-and it is where the build looks through the whole tree. Two rules today.
+and it is where the build looks through the whole tree. Three rules today.
 
 **No private key material.**
 
@@ -185,6 +185,16 @@ The running machine is asked the same question, by the
 [assertion daemon](../boot/testd.md), with exactly one exemption: the host keys
 `sshd` made for itself on first boot, which the image does not ship and the
 machine is supposed to have.
+
+**Nothing anybody may write to.** A file or directory with the world-write bit
+is one any account on the machine can replace: a configuration somebody else
+decides, or a binary somebody else provides. The three places where it is
+correct are the shared temporary directories, and they say so with the sticky
+bit — `1777`, where anybody may create and only the owner may remove. A
+symbolic link is not asked: every link on Linux is `0777` and the kernel reads
+the permissions of what it points at, so a rule that took a link's own mode
+seriously would refuse `/bin` in any Debian image, which is how a rule like this
+gets switched off.
 
 **No identity the build decided.** `/etc/machine-id` is emptied after every
 package run — a maintainer script that ran `systemd-machine-id-setup` made one

@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Two rules
+//! ## Three rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the `ssh`
@@ -28,6 +28,14 @@
 //! package owns, which is how a fleet of machines came to agree about something
 //! each of them is supposed to decide for itself. Both are handled in the
 //! `identity` module; this is what notices when a third file turns up.
+//!
+//! **Anything anybody may write to.** A file or directory with the world-write
+//! bit is a file any account on the machine can replace — a configuration
+//! somebody else decides, or a binary somebody else provides. The three places
+//! where it is correct are the shared temporary directories, and they say so
+//! with the sticky bit: `/tmp`, `/var/tmp` and `/dev/shm` are `1777`, which
+//! means anybody may create and only the owner may remove. Without the sticky
+//! bit there is no such argument.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -75,6 +83,20 @@ pub enum Carries {
         path: String,
     },
 
+    /// A path anybody on the machine may write to.
+    #[error(
+        "{path:?} in the finished image is writable by anybody ({mode:o}), so any account on \
+         the machine can replace it. A shared temporary directory says so with the sticky bit \
+         -- 1777, where anybody may create and only the owner may remove -- and everything \
+         else with this bit is a file somebody other than this configuration decides"
+    )]
+    Writable {
+        /// The path, as the image keys it.
+        path: String,
+        /// The mode it has.
+        mode: u32,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -98,6 +120,20 @@ pub enum Carries {
 /// what to do about one thing.
 pub fn nothing_secret(image: &Rootfs) -> Result<(), Carries> {
     for (path, entry) in image.entries() {
+        // A link's mode is meaningless -- every symbolic link is 0777 and the
+        // kernel reads the permissions of what it points at -- so the question
+        // is asked of the things that have one.
+        let has_a_mode = matches!(
+            entry.content,
+            Content::Directory | Content::File(_) | Content::HardLink(_)
+        );
+        if has_a_mode && entry.mode & 0o002 != 0 && entry.mode & 0o1000 == 0 {
+            return Err(Carries::Writable {
+                path: format!("/{path}"),
+                mode: entry.mode,
+            });
+        }
+
         let Content::File(contents) = &entry.content else {
             continue;
         };
