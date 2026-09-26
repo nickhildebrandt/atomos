@@ -114,6 +114,35 @@ const NOT_SHIPPED: &[&str] = &[
 /// and one in a RAM overlay is a log that dies with the machine.
 const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 
+/// What the packages arrange to happen periodically, and this machine cannot.
+///
+/// Debian's presets enable three timers that make sense on a machine somebody
+/// administers and none at all on this one:
+///
+/// - `apt-daily` and `apt-daily-upgrade` fetch indexes and install upgrades. An
+///   image updates by **being replaced** — a new UKI, built from the same
+///   configuration against today's mirror (§13) — so these are a daily
+///   network call that can achieve nothing, writing into a RAM overlay.
+/// - `dpkg-db-backup` tars `/var/lib/dpkg` into `/var/backups` every day. The
+///   database is inside a read-only image and the copy would land in RAM,
+///   growing for as long as the machine is up.
+///
+/// The cron scripts beside them are the same two jobs again, for a machine with
+/// `cron` installed. Nothing installs cron here, and a file that would run
+/// `apt-get update` the day somebody does is residue worth removing rather than
+/// a fallback worth keeping.
+///
+/// `fstrim.timer` is deliberately **left alone**: there is nothing to trim in a
+/// squashfs, and there will be something to trim on the data partition.
+const NOT_ON_THIS_MACHINE: &[(&str, &str)] = &[
+    ("apt-daily.timer", "timers.target"),
+    ("apt-daily-upgrade.timer", "timers.target"),
+    ("dpkg-db-backup.timer", "timers.target"),
+];
+
+/// And the cron half of the same two jobs.
+const NO_CRON_JOB: &[&str] = &["/etc/cron.daily/apt-compat", "/etc/cron.daily/dpkg"];
+
 /// What a caller asks for.
 ///
 /// The rich face (§5b): the packages, and room for what a package module will
@@ -176,11 +205,21 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     // `crate::identity::forget_the_machine`.
     crate::identity::forget_the_machine(build.image)?;
 
-    for path in NOT_SHIPPED.iter().chain(CREATED_ON_THE_TARGET) {
+    for path in NOT_SHIPPED
+        .iter()
+        .chain(CREATED_ON_THE_TARGET)
+        .chain(NO_CRON_JOB)
+    {
         build
             .image
             .remove(path)
             .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;
+    }
+
+    // After every install rather than once, because installing anything may
+    // upgrade `apt` itself, and its maintainer script enables its timers again.
+    for (unit, target) in NOT_ON_THIS_MACHINE {
+        crate::systemd::disable(build.image, unit, target)?;
     }
 
     // Last, so that what this module takes back out is not reported as
@@ -275,6 +314,10 @@ fn corrected(path: &str) -> bool {
         || path == crate::identity::DBUS_MACHINE_ID.trim_start_matches('/')
         || NOT_SHIPPED.iter().any(|root| under(root))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
+        || NO_CRON_JOB.iter().any(|root| under(root))
+        || NOT_ON_THIS_MACHINE
+            .iter()
+            .any(|(unit, target)| path == format!("etc/systemd/system/{target}.wants/{unit}"))
 }
 
 /// The sources file, in the format apt reads today.

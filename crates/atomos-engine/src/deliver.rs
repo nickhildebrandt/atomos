@@ -183,6 +183,13 @@ pub enum Error {
     Uki(#[from] uki::Error),
 }
 
+/// The links a Debian kernel package leaves at the top of the filesystem.
+///
+/// They point into `/boot`, which is where the kernel was until it moved into
+/// the UKI. Taken out with it rather than left dangling.
+const POINTED_AT_THE_KERNEL: &[&str] =
+    &["/vmlinuz", "/vmlinuz.old", "/initrd.img", "/initrd.img.old"];
+
 /// The kernel, taken out of the image it was installed into.
 #[derive(Debug)]
 pub struct Kernel {
@@ -225,6 +232,17 @@ pub fn take_the_kernel(rootfs: &mut Rootfs) -> Result<Kernel, Error> {
     // A tree that refuses this is not a tree that holds a kernel, which the
     // `[kernel]` above has already established.
     let _ = rootfs.remove(&format!("/{kernel}"));
+
+    // And the links the package made to it. `/vmlinuz` and `/vmlinuz.old` are
+    // what a Debian machine's bootloader was pointed at; with the kernel in the
+    // UKI's own section they point at nothing, and a root filesystem whose top
+    // level has two dangling links in it is one that invites somebody to look
+    // for the file.
+    for link in POINTED_AT_THE_KERNEL {
+        if rootfs.exists(link) {
+            let _ = rootfs.remove(link);
+        }
+    }
 
     Ok(Kernel { version, image })
 }

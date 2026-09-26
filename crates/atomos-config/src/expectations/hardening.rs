@@ -12,7 +12,12 @@
 //! forwards is a router nobody asked for, and the negative half of that claim
 //! is the one that catches it.
 //!
-//! And one is not a setting at all: **no image carries private key material.**
+//! Two are not settings at all. **Nothing periodic tries to administer this
+//! machine**: Debian's presets enable a daily `apt` upgrade and a daily backup
+//! of the package database, and an image that updates by being replaced can do
+//! neither — so they are off, and the machine is asked whether they are.
+//!
+//! And **no image carries private key material.**
 //! It used to be asked only of an image with a generated key, which is the one
 //! case somebody would have thought of — but a key in an image is the same
 //! fault whoever put it there, and a machine that has to look for it is worth
@@ -78,6 +83,29 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .networks
         .iter()
         .any(|n| n.role.value == Role::Provider);
+
+    // Not settings either: the periodic jobs a machine built rather than
+    // administered cannot use. Asked of the machine, because a link removed
+    // from a `.wants` directory is exactly what `systemctl is-enabled` reads.
+    for unit in [
+        "apt-daily.timer",
+        "apt-daily-upgrade.timer",
+        "dpkg-db-backup.timer",
+    ] {
+        out.push(Expectation {
+            id: format!("hardening:not_periodic/{unit}"),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "is-enabled".to_owned(),
+                    unit.to_owned(),
+                ],
+                needle: "disabled".to_owned(),
+            },
+        });
+    }
 
     // Not a setting: a promise. A private key in the image is the same key on
     // every machine built from one configuration, whether a module left it

@@ -138,6 +138,26 @@ An expected replacement is declared by the module that wrote the file, in
 that path is special. There is exactly one today: the four account files, which
 are a registry rather than a configuration file.
 
+## What a package arranges that this machine cannot do
+
+Installing `apt` on a Debian machine enables a daily job that fetches indexes
+and installs upgrades; installing `dpkg` enables a daily backup of the package
+database. Both are right on a machine somebody administers. On this one they
+are a network call that can achieve nothing — an image updates by **being
+replaced** — and a backup that grows in a RAM overlay for as long as the machine
+is up.
+
+So the package module turns them off after every install, together with the
+cron scripts that are the same two jobs again for a machine with `cron` on it.
+After *every* install rather than once, because installing anything may upgrade
+`apt` itself, and its maintainer script enables the timer again.
+
+`fstrim.timer` is deliberately left alone: there is nothing to trim in a
+squashfs, and there will be something to trim on the data partition.
+
+The machine is asked, by name, whether each of them is disabled — `systemctl
+is-enabled` reads exactly the link a module removed.
+
 ## What the finished image may not carry
 
 Every step has run, the tree is what will ship, and nothing has been packed

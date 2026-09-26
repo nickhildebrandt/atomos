@@ -682,6 +682,31 @@ pub fn enable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error
         .map_err(|source| Error::tree(ID, format!("enabling {unit} for {target}"), source))
 }
 
+/// Stop a unit the image already has from starting.
+///
+/// The other half of [`enable`], and for the same reason: Debian's own presets
+/// enable a great deal that a machine built rather than installed has no use
+/// for, and an image should start what its configuration asks for and nothing
+/// else. What `systemctl disable` does is remove the link, and so does this.
+///
+/// Answers whether there was one, because a caller that undoes somebody else's
+/// decision is usually worth a word in the build log — and because a unit that
+/// was never enabled is not an error.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the link.
+pub fn disable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<bool, Error> {
+    let link = format!("{DIRECTORY}/{target}.wants/{unit}");
+    if !rootfs.exists(&link) {
+        return Ok(false);
+    }
+    rootfs
+        .remove(&link)
+        .map(|_| true)
+        .map_err(|source| Error::tree(ID, format!("disabling {unit} for {target}"), source))
+}
+
 /// Write a service's unit and enable it.
 ///
 /// Enabling is a symbolic link into the target's `.wants` directory, which is

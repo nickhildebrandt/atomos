@@ -92,6 +92,22 @@ fn what_the_package_left(
             !image.exists("/proc/self") && !image.exists("/sys/kernel"),
         ),
         (
+            // Debian's presets enable a daily apt upgrade on any machine that
+            // installs apt. This one updates by being replaced, so a timer that
+            // fetches indexes every day is a network call that can achieve
+            // nothing -- and a database backup into a RAM overlay is worse.
+            "nothing periodic tries to administer the machine",
+            [
+                "apt-daily.timer",
+                "apt-daily-upgrade.timer",
+                "dpkg-db-backup.timer",
+            ]
+            .iter()
+            .all(|unit| !image.exists(&format!("/etc/systemd/system/timers.target.wants/{unit}")))
+                && !image.exists("/etc/cron.daily/apt-compat")
+                && !image.exists("/etc/cron.daily/dpkg"),
+        ),
+        (
             // And the sharpest case of it. apt had to resolve the mirror, which
             // it did through the builder's own resolver, bound over the image's
             // for the duration -- so what the image carries is the empty file
@@ -291,7 +307,7 @@ fn run() -> ExitCode {
         }
     }
 
-    let passed = 10 - failed;
+    let passed = 11 - failed;
     println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS

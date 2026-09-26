@@ -492,3 +492,28 @@ fn the_same_devices_asked_for_twice_are_one_grant() {
     });
     assert_eq!(once, twice);
 }
+
+#[test]
+fn a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_error() {
+    // The other half of enabling, and it exists because Debian's presets enable
+    // a great deal that a machine built rather than administered has no use for
+    // — a daily `apt` upgrade above all.
+    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+
+    assert!(
+        !systemd::disable(&mut image, "apt-daily.timer", "timers.target").expect("nothing to do"),
+        "a unit nothing enabled is not an error to disable"
+    );
+
+    systemd::enable(&mut image, "apt-daily.timer", "timers.target").expect("enabled");
+    assert!(image.exists("/etc/systemd/system/timers.target.wants/apt-daily.timer"));
+
+    assert!(
+        systemd::disable(&mut image, "apt-daily.timer", "timers.target").expect("disabled"),
+        "it says it undid something, which is worth a word in a build log"
+    );
+    assert!(
+        !image.exists("/etc/systemd/system/timers.target.wants/apt-daily.timer"),
+        "what `systemctl disable` does is remove the link, and so does this"
+    );
+}
