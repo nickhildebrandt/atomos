@@ -99,6 +99,19 @@ crates.
 (decision 0012): the private half is `Zeroizing<String>` from the moment it
 exists.
 
+## What checks it
+
+`ssh-keygen`, in the `mechanism` stage, on a key this build just made: it derives
+the public half from our private one and the two lines have to match, and it says
+what kind of key it is. And the other direction — a key `ssh-keygen` made is
+handed to `Material::produced` as material the operator already had, and has to
+come back byte for byte with its own comment.
+
+That is §7's rule rather than an extra: the tool that will read the file decides
+whether the file is right. Nothing else here would notice padding, a check word
+or a length prefix that is subtly wrong, and `sshd` would — at three in the
+morning, on somebody else's machine.
+
 ## Alternatives
 
 | | Why not |

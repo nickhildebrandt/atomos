@@ -394,3 +394,31 @@ Docker's exclusions is the small image; dropping them is a machine where `man
 nft` works. I would keep them, and I am not the one who answers to somebody
 holding a console at three in the morning.
 
+---
+
+## Q-056 — Two rows for §7's table of oracles
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-26 |
+| **Area** | CONTRIBUTING §7 |
+| **Status** | open — a table in CONTRIBUTING, so it is proposed rather than added |
+
+§7 lists which tool validates which generated thing: `unsquashfs` for the image,
+`nft --check` for the ruleset, `systemd-analyze verify` for a unit. Two more now
+exist, both already written and running:
+
+| Generated | Oracle | Where |
+| --- | --- | --- |
+| An SSH key pair | `ssh-keygen -y` derives the public half from ours and the lines must match; `ssh-keygen -l` says what it is | `mechanism`, `atomos-engine/keys_oracle` |
+| A `NetworkManager` keyfile | `nmcli --offline connection modify` round-trips it; a value it drops is a value we got wrong | not built — waits for Q-052 |
+
+The first is in the pipeline today and is what makes "OpenSSH can read this key"
+a fact rather than a hope. The second is waiting for the answer to Q-052 and is
+listed so that the table and the code arrive together rather than a release
+apart.
+
+Nothing depends on the table being updated; the checks run either way. It is
+here because the table is the place a reader looks for what is checked, and a
+check that is not in it is one the next person writes again.
+

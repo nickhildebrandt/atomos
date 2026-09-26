@@ -1345,7 +1345,11 @@ stage_mechanism() {
     # without nftables would otherwise stop asking unsquashfs as well, and a
     # check that goes away because an unrelated tool is missing is a check
     # nobody notices losing.
-    local oracle_crates=("atomos-image:unsquashfs mksquashfs" "atomos-modules:nft unshare")
+    local oracle_crates=(
+        "atomos-image:unsquashfs mksquashfs"
+        "atomos-modules:nft unshare"
+        "atomos-engine:ssh-keygen"
+    )
     local group
     for group in "${oracle_crates[@]}"; do
         local crate="${group%%:*}" needs="${group#*:}"
