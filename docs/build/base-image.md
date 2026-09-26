@@ -106,6 +106,24 @@ This happens in memory, whole, which is deliberate and is the first thing to
 revisit if a base image ever grows enough to notice
 ([Q-029](../QUESTIONS.md)).
 
+## What the base image brings that is not a description of a system
+
+`debian:trixie-slim` ships an `/etc/resolv.conf` naming Cloudflare's resolvers.
+For somebody running a container that is a convenience; for an image this
+project builds it is a third party's resolver on every machine, asked for every
+name, with nothing in the configuration saying so — and Q-035 is explicit that
+where a machine asks is the operator's decision and never a default.
+
+So the file is **emptied** as the layers become a tree. Emptied rather than
+removed, because emptied is what the [sandbox](sandbox.md) binds the builder's
+own resolver over while a package is installed, and what glibc reads as "ask the
+local machine". What finally belongs in it is the network phase's
+([Q-053](../QUESTIONS.md)).
+
+This is the only such file today. The list is in the code beside the folding,
+because the next one will be found the same way this one was: by asking what an
+image carries that nobody put there.
+
 ## Related
 
 - [The plan](plan.md) — what runs against the tree this produces

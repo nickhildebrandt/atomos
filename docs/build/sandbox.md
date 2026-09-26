@@ -71,6 +71,20 @@ cannot create them — and they are unmounted before the tree is read, so the
 machine the build ran on is not part of what was built. A test asserts exactly
 that, because it is the kind of thing that would go unnoticed for a long time.
 
+**And `/etc/resolv.conf`**, for the same reason in both directions. The program
+inside has to resolve the mirror, and it should do that through the resolver the
+build machine uses: that may be the only one that can see an internal mirror,
+and where a machine asks is the operator's contract rather than ours (Q-035).
+The builder's file is bound over the image's for as long as the sandbox lasts
+and unmounted before the tree is read, so what the image carries is not what the
+build used.
+
+Until that existed, both halves were wrong at once: `debian:trixie-slim` ships a
+`resolv.conf` naming Cloudflare, so every build resolved through a third party
+nobody had asked, and every image shipped that third party as its resolver. The
+file is emptied when the base image [becomes a tree](base-image.md), and a test
+asserts that what comes back out of a real package install is still empty.
+
 ## It takes its tree away again
 
 When the program is done and the tree has been read, the sandbox **removes it**

@@ -91,6 +91,17 @@ fn what_the_package_left(
             "the machine it was built on is not in the image",
             !image.exists("/proc/self") && !image.exists("/sys/kernel"),
         ),
+        (
+            // And the sharpest case of it. apt had to resolve the mirror, which
+            // it did through the builder's own resolver, bound over the image's
+            // for the duration -- so what the image carries is the empty file
+            // the base image's Cloudflare one was replaced with, and not a
+            // resolver anybody inherited.
+            "the resolver the build used is not the image's resolver",
+            image
+                .read("/etc/resolv.conf")
+                .is_some_and(|holds| holds.trim_ascii().is_empty()),
+        ),
     ]
 }
 
@@ -280,7 +291,7 @@ fn run() -> ExitCode {
         }
     }
 
-    let passed = 9 - failed;
+    let passed = 10 - failed;
     println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS

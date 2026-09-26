@@ -75,6 +75,25 @@ const READY: &str = "ready";
 /// result, because they are not what the image contains.
 const MOUNTS: &[&str] = &["proc", "sys", "dev"];
 
+/// How the program inside resolves a name.
+///
+/// The builder's own file, bound over the image's for as long as the sandbox
+/// lasts. Two reasons, and the second is the one that was a defect:
+///
+/// - **It is their network.** A build that fetches packages resolves through
+///   the resolver the build machine uses — which may be the only one that can
+///   see an internal mirror, and is in any case the operator's contract (Q-035).
+/// - **The image's own file must not be what the build used.** The base image
+///   ships one naming Cloudflare, so until this existed every build resolved
+///   through a third party nobody had asked, and every image shipped that
+///   third party as its resolver. The file is emptied when the base image
+///   becomes a tree, and this puts something usable over it for the duration
+///   and takes it away again.
+///
+/// A build machine without one is left alone: glibc with an empty file asks the
+/// local machine, which is exactly what it would do with no file at all.
+const RESOLVER: &str = "etc/resolv.conf";
+
 /// Why a sandbox did not do what was asked.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -534,6 +553,7 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
 
     mount_the_system(&root)?;
+    give_it_a_way_to_resolve(&root);
     rustix::process::chroot(&root).map_err(|error| Error::Unavailable {
         why: format!("the tree could not become the root: {error}"),
     })?;
@@ -577,6 +597,10 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
             rustix::mount::UnmountFlags::DETACH,
         );
     }
+    let _ = rustix::mount::unmount(
+        format!("/{RESOLVER}").as_str(),
+        rustix::mount::UnmountFlags::DETACH,
+    );
 
     let produced = collect(Path::new("/"), MOUNTS).map_err(at)?;
 
@@ -595,6 +619,25 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     //
     // Its contents rather than itself: this process is standing in it.
     empty(Path::new("/")).map_err(at)
+}
+
+/// Put the builder's resolver over the image's, if the builder has one.
+///
+/// Not an error when it fails: a build machine with no `/etc/resolv.conf`, or a
+/// tree with nothing to bind onto, ends up where it would have been anyway —
+/// with an empty file, which glibc reads as "ask the local machine". What a
+/// failure here produces is a package fetch that cannot resolve the mirror, and
+/// that says so in the words the mirror's own client uses.
+fn give_it_a_way_to_resolve(root: &Path) {
+    let theirs = PathBuf::from("/").join(RESOLVER);
+    if !theirs.is_file() {
+        return;
+    }
+    let target = root.join(RESOLVER);
+    if !target.is_file() {
+        return;
+    }
+    let _ = rustix::mount::mount_bind(&theirs, &target);
 }
 
 /// Take everything out of a directory, leaving the directory.

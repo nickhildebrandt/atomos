@@ -264,6 +264,15 @@ the image writes that file**. So the machine's own name resolution does not
 work: not for `apt`, not for the ACME client, not for the dyndns client, not for
 a container. It has not been noticed because no network comes up yet at all.
 
+**Since this was written, one half turned out to be worse than "nothing".**
+`debian:trixie-slim` ships an `/etc/resolv.conf` naming Cloudflare's resolvers,
+so something *did* write it: every image shipped a third party as its resolver,
+and every build resolved through that third party rather than through the
+builder's own network. Both are fixed — the file is emptied when the base image
+becomes a tree, and the sandbox binds the builder's resolver over it for as long
+as a package install lasts — so what is left is genuinely the question below:
+what the *machine* should end up with.
+
 Two answers, each right for a different machine:
 
 - A machine with a **provider** network runs the resolver, so it should ask

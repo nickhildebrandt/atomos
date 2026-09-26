@@ -124,6 +124,21 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
 }
 
 impl Base {
+    /// What the base image brings that is not a description of a system.
+    ///
+    /// `debian:trixie-slim` ships an `/etc/resolv.conf` naming Cloudflare's
+    /// resolvers — a convenience for somebody running a container, and for an
+    /// image this project builds it is a third party's resolver on every
+    /// machine, asked for every name, with nothing in the configuration saying
+    /// so. Q-035 is explicit that where a machine asks is the operator's
+    /// decision and never a default.
+    ///
+    /// So the file is **emptied** rather than removed: emptied is what the build
+    /// sandbox binds the builder's own resolver over, and what glibc reads as
+    /// "ask the local machine". What finally belongs in it is the network
+    /// phase's (Q-053).
+    const NOT_A_DESCRIPTION: &'static [&'static str] = &["etc/resolv.conf"];
+
     /// The image as a tree a module can write into.
     ///
     /// Consumes: a Debian root filesystem is several hundred megabytes, and
@@ -131,6 +146,11 @@ impl Base {
     /// ([Q-029](../../../docs/QUESTIONS.md)). What comes back carries the
     /// layers' ownership as data — which is the whole reason a build that is
     /// not privileged can still produce a root filesystem that is root's.
+    ///
+    /// One thing the base image brings is not a description of a system and is
+    /// emptied on the way through: the `resolv.conf` naming Cloudflare, which
+    /// would otherwise be every machine's resolver (Q-035). The reasoning is
+    /// beside the list, in the source.
     #[must_use]
     pub fn into_rootfs(self) -> Rootfs {
         let entries = self
@@ -140,6 +160,9 @@ impl Base {
                 let entry = Entry {
                     content: match present.kind {
                         Kind::Directory => Content::Directory,
+                        Kind::File(_) if Self::NOT_A_DESCRIPTION.contains(&path.as_str()) => {
+                            Content::File(Vec::new())
+                        }
                         Kind::File(bytes) => Content::File(bytes),
                         Kind::Symlink(target) => Content::Symlink(target),
                         Kind::HardLink(target) => Content::HardLink(target),
