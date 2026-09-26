@@ -177,10 +177,28 @@ fn the_system_came_up(said: &str) {
 /// Both are failures of this test, which is the point of writing it as a list
 /// rather than as a count.
 const NOT_BUILT_YET: &[(&str, &str)] = &[
+    // One entry per kind rather than a blanket `networks:`, because the backend
+    // itself is built now and a claim that passes has no business being
+    // excused. Every one of these asks `nmcli` about a profile, and there are
+    // no profiles: which socket a network is on decides both the connection's
+    // type and a VLAN's parent, so it comes from outside the configuration
+    // (the network phase, Q-052).
     (
-        "networks:",
-        "nothing in the image gives an interface its name or its address: that is the \
-         installer's half and it is not built (Q-038)",
+        "networks:configured/",
+        "there is no keyfile for the network yet",
+    ),
+    (
+        "networks:address/",
+        "an address lives in a keyfile, and there is none",
+    ),
+    ("networks:vlan/", "so does a VLAN id"),
+    (
+        "networks:public/",
+        "and the default route follows from a connection that was brought up",
+    ),
+    (
+        "networks:pppoe_",
+        "the PPPoE session is part of the profile as well",
     ),
     (
         "dns:",
@@ -258,10 +276,10 @@ fn every_claim_it_makes_about_itself(said: &str) {
 /// What is known not to work yet, named rather than tolerated.
 ///
 /// dnsmasq is told to serve a network called `private`, and nothing in the
-/// image gives an interface that name: assigning hardware is the installer's
-/// half and is not built (Q-038). This asserts the *shape* of that failure, so
-/// that the day it is built this fails and somebody deletes it — rather than
-/// the failure quietly staying.
+/// image gives an interface that name: the profiles that would are the network
+/// phase, and who writes them is Q-052. This asserts the *shape* of that
+/// failure, so that the day it is built this fails and somebody deletes it —
+/// rather than the failure quietly staying.
 fn the_one_thing_that_is_known_not_to_work(said: &str) {
     assert!(
         said.contains("dnsmasq: unknown interface private"),

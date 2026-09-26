@@ -21,7 +21,7 @@ use atomos_config::schema::Role;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::dnsmasq::{self, Reservation, Served, Upstream};
-use crate::{apt, packages};
+use crate::{apt, networkmanager, packages};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "networks";
@@ -42,11 +42,22 @@ impl Module for Networks {
     fn after(&self) -> &'static [&'static str] {
         // After the packages the configuration asked for, because serving a
         // network means installing the thing that serves it.
-        &[dnsmasq::ID, apt::ID, packages::ID]
+        &[dnsmasq::ID, networkmanager::ID, apt::ID, packages::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let mut steps: Vec<Step> = Vec::new();
+
+        // The backend first, because everything else on a network needs
+        // something to own the interfaces -- and one step for the machine
+        // rather than one per network, since a second network does not install
+        // it again.
+        if !config.networks.is_empty() {
+            steps.push(
+                Step::new(ID, "let NetworkManager own the interfaces")
+                    .with("backend", networkmanager::ID),
+            );
+        }
 
         // Where this machine asks is one fact about the machine, so it is one
         // step -- and it comes first, because a served network whose resolver
@@ -107,6 +118,11 @@ impl Module for Networks {
             module: ID,
             problem: format!("a step with no {what} in it, which the planner does not produce"),
         };
+        // The step that installs the backend, which names no network either.
+        if step.inputs.contains_key("backend") {
+            return networkmanager::own_the_interfaces(build);
+        }
+
         // The step that says where to ask, which names no network.
         if let Some(upstream) = step.inputs.get("upstream") {
             return dnsmasq::ask(

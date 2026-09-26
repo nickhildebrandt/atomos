@@ -199,3 +199,140 @@ replacement, for your word rather than mine:
 It is a paragraph in CONTRIBUTING, so it stays as it is until you say
 otherwise — even though the two halves of §13 currently contradict each other.
 
+---
+
+## Q-052 — Who turns a network into a NetworkManager profile, and where
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-26 |
+| **Area** | `networks`; D-31; the installer's step 4; §5 |
+| **Status** | open — the central question of the network phase, and nothing above it can be built without an answer |
+
+The design is written out in [the network phase](planning/the-network-phase.md);
+this is the decision it needs. In short:
+
+Every network has to be a **kernel device with the network's name**, because
+dnsmasq binds to `interface=private`, the ruleset says `iifname "private"`, and
+the claims ask the machine about `private` by name. There are two ways such a
+device exists: the physical port *renamed* (untagged), or a VLAN device on top
+of it (tagged). Which of the two a given network is depends on the wiring, and
+so does a tagged network's `parent` — which is the *untagged network of the same
+port*, since the port rule gives every port exactly one.
+
+So the image cannot hold a finished keyfile. It is not "one line missing", as
+the installer plan says: the connection's **type** is missing too, and a
+keyfile with a different type is a different file. Four ways out, costed in the
+design:
+
+| | |
+| --- | --- |
+| **A** | The installer writes the keyfiles from the image's declarations plus the bindings |
+| **B** | The image ships incomplete keyfiles and something patches them at boot |
+| **C** | A unit of ours writes them into the `/etc` overlay at every boot, from the declarations and the settings YAML |
+| **D** | The build writes them, for the PXE case where the wiring is known at build time (`--settings`) |
+
+**Recommendation: C, with D as the same function run earlier.** One source of
+truth, a changed binding is a reboot rather than a reinstall, the network-boot
+case is a machine that says it has no bindings instead of a machine whose
+profiles cannot come up, and the function is pure — declarations plus bindings
+in, keyfiles out — so the oracle below checks all of it without hardware.
+
+**There is an oracle.** `nmcli --offline connection modify` reads and writes
+keyfiles with no daemon and no privilege, which is the `nft --check` shape for
+§7. Measured on 1.52.1: an unknown type or key is an error, a `manual` method
+with no address is an error, and a value out of range is **silently dropped** —
+so the test compares the canonical form rather than the exit status.
+
+What C costs, and the reason it is a question rather than a commit: the writer
+runs on the target, which means a target-side crate, and the declarations need a
+small file format of our own in the image. That is Q-054, below.
+
+---
+
+## Q-053 — Nothing writes `/etc/resolv.conf`, and two answers are right
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-26 |
+| **Area** | `dnsmasq`; NetworkManager's `dns=`; §11d |
+| **Status** | open — found while designing the network phase; the machine cannot resolve a name today |
+
+dnsmasq is told `no-resolv` on purpose — whatever `/etc/resolv.conf` says on a
+machine with a DHCP uplink is a resolver nobody chose (Q-035) — and **nothing in
+the image writes that file**. So the machine's own name resolution does not
+work: not for `apt`, not for the ACME client, not for the dyndns client, not for
+a container. It has not been noticed because no network comes up yet at all.
+
+Two answers, each right for a different machine:
+
+- A machine with a **provider** network runs the resolver, so it should ask
+  itself — `nameserver 127.0.0.1` — which also means dnsmasq has to listen on
+  the loopback. It currently does not: `bind-interfaces` with one `interface=`
+  per served network binds exactly those.
+- A machine that only **joins** networks has no resolver of its own and must
+  take what DHCP or PPPoE offers, which is NetworkManager's `dns=default` and a
+  file NetworkManager manages.
+
+Both are derivable from the configuration — a provider network is a provider
+network — so this can be decided by the build rather than configured. What I
+have not done is pick one silently, because "the machine asks itself" and "the
+machine asks whoever DHCP names" are different machines to be on.
+
+**Recommendation:** both, derived. A machine that provides a network gets
+`nameserver 127.0.0.1` and a dnsmasq that listens on the loopback; a
+consumer-only machine gets NetworkManager's own management. The claim in each
+case is a lookup on the running machine, which is what the daemon is for.
+
+---
+
+## Q-054 — The settings YAML has no crate, and the installer has none either
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-26 |
+| **Area** | §5's crate table; master prompt sections 10 and 17; installer step 1 |
+| **Status** | open — a §5 question, which is yours by definition |
+
+[Installer step 1](planning/the-installer.md) is the settings YAML: the format,
+a parser, a writer, a version, and nothing that uses it. It needs no hardware
+and everything above it reads it, which is why the cut puts it first. It cannot
+be built because there is nowhere to put it.
+
+Master prompt section 10 says what is in it — pool → disks, logical network →
+interface, the layout checksum, no plain-text secrets — and section 8 of this
+project's own practice says it is YAML, which `serde-saphyr` and `Spanned`
+already handle.
+
+Who reads it:
+
+- The **installer**, which has no crate in §5's thirteen. The live installer is
+  master prompt section 17 and the TUI also appears on a normal first boot, so
+  it runs on the target.
+- Whatever writes the network profiles, if Q-052 lands on C — also on
+  the target.
+- The **storage** module, to know which disks a pool is — on the build side,
+  through the settings that were exported? Or on the target, at first boot?
+  That depends on Q-052's answer as well.
+- `atomos build --settings`, for the PXE case (Q-034).
+
+And §5 says the target-side crates — `atomos-init`, `atomos-testd`,
+`atomos-vault`, `atomos-agent` — depend on **nothing** from the build side, with
+`atomos-agent:` permitted no internal dependency at all in the table. So a
+parser in `atomos-config` cannot be reached by the one program that needs it
+most.
+
+Three ways, and all three are a §5 amendment, which is why this is a question
+and not a commit:
+
+| | |
+| --- | --- |
+| **A fifteenth crate** — `atomos-settings`, depended on by the CLI, the agent and the modules | Honest about what it is: a file format two sides share. Costs a crate, and §5 says all the crates existed on day one |
+| **`atomos-agent` owns it**, and the build side depends on the agent | Inverts the direction the master prompt draws, but the agent is the crate that already owns "networks, WireGuard profiles, access" at runtime |
+| **`atomos-config` owns it**, and `atomos-agent` gains that one edge | Smallest diff. The edge is build-side-to-target, which is the direction §5 forbids — even though `atomos-config` knows nothing about building |
+
+**Recommendation: the fifteenth crate.** The settings YAML is not the image
+YAML — different lifetime, different author, different machine — and giving it
+its own crate is what makes "the target side depends on nothing from the build
+side" survive contact with it. But it is your table.
+

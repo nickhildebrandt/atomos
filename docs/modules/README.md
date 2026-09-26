@@ -47,6 +47,7 @@ them.
 | `apt` | The one place a Debian package is installed, and the only module that runs somebody else's program | Every module that needs software in the image |
 | `packages` | What a system needs, written down as a list of names | `packages` |
 | `dnsmasq` | The one place a network this machine runs is served: DHCP, DNS, the clock, and where the machine asks about everything else | `networks`, and whatever serves a network later |
+| `networkmanager` | The one place the network backend is installed and settled: the keyfile plugin, and never a connection nobody declared | `networks`, and whatever brings up a network later |
 | `networks` | What this machine is on each network — the half that needs no device yet | `networks`, `dns` |
 | `firewall` | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |
 | `kernel` | What the machine boots, and the stub that starts it, installed into the image the UKI is made from | Nothing — a machine that cannot start is not one this project builds |

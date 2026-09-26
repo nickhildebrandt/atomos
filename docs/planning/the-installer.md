@@ -46,8 +46,8 @@ the image cannot know:
 - **The vault's own unlocking**: a passphrase, or the TPM sealed to the boot
   PCRs — chosen when the image was built, bound to the machine here.
 
-NetworkManager's keyfiles then hang off the **logical** name, which is why the
-profiles in the image are complete apart from one line each.
+NetworkManager's keyfiles then hang off the **logical** name — and how much of
+each keyfile the image can hold is [the network phase](the-network-phase.md).
 
 ## The steps
 
@@ -78,25 +78,31 @@ daemon reports as failed today.
 
 Master prompt section 25 leaves exactly two: empty data areas, and machine-own
 keys. Both need somewhere to put them, which is step 2. This is where the
-machine id stops being regenerated on every boot, and where
-[Q-039](../QUESTIONS.md)'s SSH host keys land in the runtime vault rather than
-in a file.
+machine id stops being regenerated on every boot, and where the SSH host keys
+land in the runtime vault rather than in a file — written up as
+[the first boot](the-first-boot.md).
 
 **Needs first:** step 2, and the vault's runtime half.
 
-### 4. The network profiles — complete but for one line
+### 4. The network profiles — and it is not one line
 
-NetworkManager keyfiles for every declared network, written into the image,
-each missing only its binding: an ethernet network its `interface-name`, a VLAN
-network its `parent`. Plus the `.link` file *shape* the installer will write.
+NetworkManager keyfiles for every declared network. This step turned out to be
+larger than the sentence above it, and it has its own design:
+[the network phase](the-network-phase.md).
 
-Buildable before the installer exists, and testable against a booted machine
-with the binding filled in by hand — which is exactly what the acceptance test
-can do.
+What changed: a profile is not missing *one* line. Whether a network is the
+port renamed or a VLAN device on top of it decides the connection's **type** as
+well as its `parent`, and both come from the wiring — so the image cannot hold
+a finished keyfile at all. Who assembles them, from the image's declarations
+plus this settings file, is [Q-052](../QUESTIONS.md).
 
-**Needs first:** the VLAN question in [Q-046](../QUESTIONS.md), and PPPoE's
-credentials. **Answers the six `networks:` claims** the daemon reports as
-failed today.
+What is built already: the backend itself — the package, the service, the
+keyfile plugin and never a connection nobody declared. The writer that turns a
+declaration into a keyfile has an oracle waiting for it, `nmcli --offline`,
+which needs neither root nor a daemon.
+
+**Needs first:** Q-052. **Answers the six `networks:` claims** the daemon
+reports as failed today.
 
 ### 5. The installer itself — install
 

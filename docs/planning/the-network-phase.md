@@ -1,0 +1,260 @@
+# The network phase
+
+26 September 2026 · a design, and the three decisions it needs
+
+The master prompt asks for this one explicitly: *"This is the largest
+functional block of the project. Do not plan it as a sideline next to the
+modules, but as its own phase with its own design."* (section 11). This is that
+design, written before any of it is built, because the central question turns
+out not to be answerable from what has been decided so far — and building
+around it would mean unbuilding it later.
+
+Everything the machine does *on* a network is built: DHCP, DNS, the clock, the
+firewall, forwarding, translation. What is missing is the network itself. A
+machine built today writes `interface=private` into dnsmasq's configuration and
+`iifname "private"` into the ruleset, and nothing anywhere creates `private` or
+puts an address on it.
+
+## What is already decided
+
+| | |
+| --- | --- |
+| The backend is **NetworkManager**, for everything — addresses, VLANs, WLAN, PPPoE | D-31, master prompt section 11 |
+| **IPv4 only.** IPv6 is off as a stack: in the kernel, in NetworkManager, in every service | Master prompt section 11; the sysctls are written today |
+| **Every internal network declares a VLAN id**, because the id is a property of the network and two machines have to agree about it | §11c, Q-046 |
+| **One native untagged network per port, any number tagged on top.** Which port, and tagged or not, is *hardware* | §11c, Q-046 |
+| **Hardware assignment never comes from the YAML.** It is recorded against the machine in front of you, in the settings YAML | Q-034, master prompt section 10 |
+| Rules and services **bind to names**, never to `eth0` | Master prompt section 12 |
+| The upstream resolvers are named by the operator, two of them | Q-035 |
+| A `pppoe:` block beside the address, with the password in the vault | Q-047 |
+| The WLAN passphrase comes from the vault at runtime | Q-038 hole 3 |
+
+## The model on a running machine
+
+**Every network is a kernel device with the network's name.** That is not a
+preference; three things already written down require it:
+
+- dnsmasq binds to the interface it serves — `interface=private`, and one
+  server per network (`bind-interfaces`).
+- The ruleset says `iifname "private"`, and an nftables rule cannot say
+  "whatever device NetworkManager gave this connection".
+- The derived expectations ask the running machine `nmcli connection show
+  private` and `ip route show default`, and a claim that cannot name the thing
+  it is about is not a claim.
+
+There are exactly two ways such a device comes to exist, and the port rule
+decides which:
+
+| The network is | The device is | Made by |
+| --- | --- | --- |
+| **untagged** on its port | the physical port, *renamed* to the network's name | `systemd-udevd`, from a `.link` file with `[Match] MACAddress=` and `[Link] Name=` |
+| **tagged** on its port | a VLAN device the network's name, on top of the port | NetworkManager, from a `vlan` connection with `parent=` and `id=` |
+
+And that is where the difficulty is. **A tagged network's parent is the
+untagged network of the same port** — because the port carries exactly one
+untagged network and has therefore been renamed to *its* name. So:
+
+```
+                  aa:bb:cc:dd:ee:01                aa:bb:cc:dd:ee:02
+                         │                                 │
+   .link renames    ┌────┴────┐                       ┌────┴────┐
+                    │  wan    │ untagged              │ private │ untagged
+                    └────┬────┘                       └────┬────┘
+   NM creates            │                                 │
+                    (nothing)                     ┌────────┴────────┐
+                                                  │ guests  vlan 40 │ tagged
+                                                  └─────────────────┘
+```
+
+`guests` is a VLAN device with `parent=private`, and nothing in the image can
+know that: it depends on which socket the operator plugged the switch into.
+
+## What the image can hold, and what it cannot
+
+For each network the image knows everything about **what it is**: the address
+or DHCP, the gateway, whether it is the public one, the VLAN id, the SSID, the
+PPPoE username, that IPv6 is disabled, that secrets are held by an agent. It
+knows nothing about **where it is**.
+
+Two things come from the wiring, not one:
+
+1. **The `parent`** of a tagged network — which the installer plan already says
+   ([step 4](the-installer.md)).
+2. **The connection's `type`** — `ethernet` for an untagged network, `vlan` for
+   a tagged one. This is the part the installer plan gets wrong when it says
+   each profile is missing "one line each": a keyfile whose type is not decided
+   is not a keyfile with a gap in it, it is two different files.
+
+A network that declares `vlan: 30` is **not** necessarily a VLAN device: §11c
+is explicit that "untagged here" is not the absence of an id, and the master
+prompt's ordinary case — several networks over one physical interface — has one
+of them untagged on that same interface. So the id does not decide the type
+either.
+
+## The three candidates
+
+### A — the installer writes the keyfiles
+
+The image ships the network declarations in a form of our own, somewhere
+NetworkManager does not read. The installer combines them with the bindings it
+just recorded and writes the keyfiles onto the data partition, which is
+mounted over `/etc/NetworkManager/system-connections`.
+
+*Costs:* the installer becomes a generator of configuration, so the §7 rule
+that generated configuration is validated by the tool that reads it applies on
+the target, where the oracle is not available. And a machine whose settings
+change gets new keyfiles only by running the installer again.
+
+### B — the image ships incomplete keyfiles and something patches them
+
+*Costs:* an incomplete keyfile is a keyfile NetworkManager reads and rejects,
+so the window between boot and patching is a window in which the machine's
+network is broken in a way the journal reports as our defect. And `/etc` is a
+RAM overlay, so the patching happens on **every** boot — which makes this
+candidate C with extra steps.
+
+### C — a unit at boot writes the keyfiles · **recommended**
+
+The image ships the declarations (candidate A's file), the settings YAML
+supplies the bindings, and a small program of ours writes the keyfiles into the
+`/etc` overlay before NetworkManager starts. It runs on every boot, which is
+not a cost but the point: `/etc` is a RAM overlay, so every boot is a first
+boot as far as configuration files go.
+
+*Why it is the right shape:*
+
+- **One source of truth.** The declarations are in the image, the bindings are
+  in the settings, and the keyfile is a function of the two. Nothing is stored
+  twice and nothing drifts.
+- **Changing a binding is a reboot**, not a reinstall.
+- **The network-boot case is defined rather than broken**: no settings YAML
+  means no bindings, which means no keyfiles and a machine that says so —
+  instead of a machine with keyfiles NetworkManager cannot bring up.
+- **It is testable without hardware.** The function is pure: declarations plus
+  bindings in, keyfiles out, and the oracle below checks every one of them.
+
+*Costs:* a program that runs on the target, which is a target-side crate, and
+the declarations need a file format of our own. Both are the third question
+below.
+
+### D — the build writes them, for a machine whose wiring is known at build time
+
+Q-034 already says this case exists: with PXE the MAC is known at build time and
+the profile is complete. That means the *build* can be handed a settings YAML —
+`atomos build --settings <file>` — and then candidate C's function runs at build
+time instead, with the keyfiles landing in the image. It is the same function
+either way, which is the argument for C: D is C with the inputs available
+earlier.
+
+## The keyfile, concretely
+
+NetworkManager's keyfile format, one file per network in
+`/etc/NetworkManager/system-connections/<name>.nmconnection`, mode **0600** —
+NetworkManager refuses a file with secrets in it that anybody can read.
+
+```ini
+[connection]                      [connection]
+id=private                        id=guests
+uuid=<deterministic>              uuid=<deterministic>
+type=ethernet                     type=vlan
+interface-name=private            interface-name=guests
+
+[ipv4]                            [vlan]
+method=manual                     id=40
+address1=192.168.10.1/24          parent=private
+                                  flags=1
+[ipv6]
+method=disabled                   [ipv4]
+                                  method=manual
+                                  address1=192.168.40.1/24
+
+                                  [ipv6]
+                                  method=disabled
+```
+
+Four details that are decisions rather than syntax:
+
+- **The uuid has to be deterministic.** A keyfile without one makes
+  NetworkManager invent a uuid and **rewrite the file**, which on a RAM overlay
+  means a different machine identity on every boot and, at build time, an image
+  whose bytes differ from the last one's (§13). It is derived from the machine
+  name and the network name, so the same configuration produces the same uuid
+  everywhere and two machines never share one.
+- **Secrets are never in the file.** `802-11-wireless-security.psk-flags=1` and
+  `pppoe.password-flags=1` mean "an agent holds this", which is what the
+  derived expectations already assert — and what the runtime vault is for
+  ([the first boot](the-first-boot.md)).
+- **`[ipv6] method=disabled` in every profile**, not only the sysctls: a
+  half-disabled stack is one where something still listens on `::1`.
+- **NetworkManager must never invent a connection.** `no-auto-default=*` in
+  `/etc/NetworkManager/conf.d/`, or a socket nobody assigned gets an address
+  from a DHCP server nobody asked, on a machine whose whole point is that
+  addressing is declared.
+
+## There is an oracle, and it needs no root
+
+`nmcli --offline` reads and writes keyfiles without a running NetworkManager and
+without privilege, which makes it exactly the kind of oracle §7 asks for — the
+same shape as `nft --check` for the ruleset:
+
+```console
+$ printf '[connection]\nid=x\ntype=nonsense\n' | nmcli --offline connection modify connection.zone ''
+Error: invalid connection type; nonsense.          # exit 2
+```
+
+What it catches, measured on NetworkManager 1.52.1:
+
+| | |
+| --- | --- |
+| A section or key NetworkManager does not know | error, exit 2 |
+| A type that does not exist | error, exit 2 |
+| A `manual` method with no usable address | error, exit 1 |
+| A value out of range — `vlan.id=99999` | **silently dropped**, exit 0 |
+
+The last one is why the test compares the **canonical form** rather than the
+exit status: a value NetworkManager dropped is missing from what comes back, and
+a round-trip that loses `id=40` is a test that fails. A comparison against
+`nmcli --offline connection add`'s own output for the same intent is stronger
+still, and is what the mechanism stage should run.
+
+## What the machine's own name resolution is, is not decided
+
+dnsmasq is told `no-resolv` and never reads `/etc/resolv.conf`, and **nothing
+in the image writes that file**. So the machine itself — `apt`, the ACME
+client, the dyndns client, a container — resolves nothing today. Two different
+answers are right for two different machines:
+
+- A machine with a **provider** network runs the resolver, so it should ask
+  itself: `nameserver 127.0.0.1`, plus dnsmasq listening on the loopback, which
+  `bind-interfaces` with one `interface=` currently prevents.
+- A machine that only **joins** networks has no resolver of its own and has to
+  take what DHCP or PPPoE offers, which is NetworkManager's `dns=default` and a
+  file it manages.
+
+Both are derivable from the configuration, and picking one silently would be
+picking for the other. It is the second question below.
+
+## The steps, once the questions are answered
+
+1. **The global NetworkManager configuration** — the package, the service,
+   `plugins=keyfile`, `no-auto-default=*`. Certain whatever else is decided,
+   because a package cannot be installed on a read-only machine at runtime.
+2. **The keyfile writer**, as a pure function with the oracle behind it: every
+   kind of network the schema can express, and no bindings.
+3. **The settings YAML** — [installer step 1](the-installer.md), the format
+   that supplies the bindings.
+4. **The thing that combines them** — candidate C's unit, or D's build flag,
+   or both.
+5. **`.link` files** for the untagged networks, written by the installer.
+6. **LACP, and several networks per port in anger** — what the master prompt's
+   bar asks for, once one network works.
+
+## The three questions
+
+- **Who assembles the keyfiles** — candidates A to D above, and where the
+  declarations live in the image. [Q-052](../QUESTIONS.md).
+- **Who writes `/etc/resolv.conf`**, and whether dnsmasq listens on the
+  loopback. [Q-053](../QUESTIONS.md).
+- **Where the settings YAML's parser lives**, given that §5 lets the
+  target-side crates depend on nothing and the installer has no crate of its
+  own. [Q-054](../QUESTIONS.md).

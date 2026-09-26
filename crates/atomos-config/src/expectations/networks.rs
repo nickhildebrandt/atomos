@@ -30,6 +30,24 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
 
+    // One claim for the machine: the thing that owns the interfaces is
+    // running. Without it every claim below is about a profile nobody read.
+    if !config.networks.is_empty() {
+        out.push(Expectation {
+            id: "networks:backend".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("networks"),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "is-active".to_owned(),
+                    "NetworkManager.service".to_owned(),
+                ],
+                needle: "active".to_owned(),
+            },
+        });
+    }
+
     for network in &config.networks {
         out.extend(connection(network));
         out.extend(role_claims(config, network));

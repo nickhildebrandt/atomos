@@ -119,9 +119,8 @@ configuration produced, on the machine, one by one.
 
 What is not true yet is a list in that test with a reason beside each line,
 rather than a number that is allowed to be non-zero: interfaces have no names
-([Q-038](../QUESTIONS.md)), there is no storage module, and two claims are
-asked through a D-Bus that this image does not install
-([Q-043](../QUESTIONS.md)). A failure outside the list fails the test, and so
+([the network phase](../planning/the-network-phase.md)), and there is no storage
+module. A failure outside the list fails the test, and so
 does a line in it that stops matching — which is what a gap being closed looks
 like.
 
