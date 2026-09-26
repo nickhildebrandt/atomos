@@ -1,0 +1,125 @@
+# 0013 — A build delivers an image and the operator's key material
+
+**Date:** 2026-09-26
+**Status:** accepted
+**Paragraphs:** §4, §5, §13; [decision 0010](0010-the-tree-is-data.md);
+[decision 0012](0012-the-vault-format.md); Q-039, Q-048
+
+## Context
+
+`ssh.users.keys: generate` has been in the schema from the start and was
+refused at planning time, because the private half of a generated pair has to
+reach the person running the build and nothing else — and nothing in this
+project could express that.
+
+It is not a module's job. Decision 0010 says a module receives the image and
+writes into it, and that is all it can do: nothing between the registry and the
+image touches a disk. A private key must reach the operator's filesystem and
+must *not* reach the image, which is exactly the one thing a module has no way
+to say.
+
+And it is not one key. A self-signed certificate with the CA that signed it, a
+WireGuard server key, a reverse proxy's client certificate: all of them are
+material a build produces, the operator keeps, and the image gets only half of.
+
+## Decision
+
+### A build has two outputs
+
+`atomos_engine::build::build` writes the image and returns the material beside
+it. The CLI writes both. Neither the engine nor a module ever opens a file in
+the operator's directory: what was already there is handed *in* (`Delivery`),
+what came back is written *out* (`atomos_cli::material`). The engine's half is
+`Material::produced`, which is a pure function of a configuration and what it
+was given.
+
+The material goes in one directory, `<configuration>.keys/`, beside the
+configuration and named like its vault — because it belongs to the machine the
+configuration describes rather than to wherever the last image happened to be
+written. `--keys <dir>` says otherwise.
+
+### Fresh, unless it is already there
+
+A key two builds agree on was derived from something both builds had, so it is
+not a secret: generation is fresh randomness every time, and that is the second
+named exception to §13's byte identity.
+
+But a second image of one machine is an **update**. Material found in the
+directory is read and used again, unchanged and not even re-encoded, so that
+clients that trusted a CA still do and peers that pinned a key still connect.
+Per key, not per directory: adding an account re-keys nobody.
+
+**Nothing is ever overwritten.** A file that is there is used; a file that is
+there and is not a key stops the build, naming it. The operator holds the only
+copy, so the failure mode this avoids is the one that cannot be undone.
+
+### The public half travels through the plan
+
+A module cannot read the material at run time. It is handed the public halves
+when it is asked what it would do (`Module::steps(&Config, &Generated)`) and
+puts what it took **into the step**, which puts it into the step's cache key.
+A step that looked identical for two different keys would be served the
+previous key's `authorized_keys` — the §13 defect that Q-040 was about.
+
+So the material rides in `plan::Auxiliary`, beside the digests of what steps
+read, because it is the same idea: what comes from outside the configuration
+and must reach a key. A module only ever sees public halves — there is no
+private half in `Generated`, so there is nothing to leak into an image by
+mistake.
+
+`atomos validate` derives its plan against `Generated::unknown()` and makes no
+key: reading a configuration should not leave a private key on somebody's disk.
+A module distinguishes that from a build that produced nothing for it, which is
+a defect and stops (§6a).
+
+### What this is not
+
+Runtime secrets are unaffected. The SSH **host** key is made on the target at
+first boot and goes into the runtime vault (decision 0012, and
+[the first boot](../planning/the-first-boot.md)). This is about what the
+*operator* keeps, which is the one category a machine cannot make for itself.
+
+## The two new dependencies
+
+| Crate | For | Why this one |
+| --- | --- | --- |
+| `ssh-key` 0.7.0-rc.11 | OpenSSH's private key format, and the `authorized_keys` line | The encoding is a nested length-prefixed structure with a check word and its own padding; a hand-rolled writer would be wrong in a way `ssh-keygen` accepts and `sshd` does not. RustCrypto, the same family as the vault's primitives |
+| `ring` 0.17 | The public half of an ed25519 key, from its seed | **Already in the graph** through `rustls`, so it is not a new name in the supply chain |
+
+`ssh-key` is taken with `default-features = false, features = ["alloc",
+"std"]`, which is the shape that survives `cargo deny`: its own `ed25519`
+feature pulls `curve25519-dalek-derive` and a second `syn`, and 0.6 pulls a
+whole earlier RustCrypto generation. Without that feature it encodes and
+decodes but does no arithmetic — which is why `ring` derives the public half.
+A release candidate is accepted deliberately: 0.7.0-rc.11 is the version whose
+dependency set this workspace can hold, and the alternative is five duplicate
+crates.
+
+`zeroize` is a third name in the manifest and not a new one in the tree
+(decision 0012): the private half is `Zeroizing<String>` from the moment it
+exists.
+
+## Alternatives
+
+| | Why not |
+| --- | --- |
+| **The CLI generates the key** before the build and hands the public half in as an ordinary input | Puts a cryptographic decision in the layer that parses arguments, and the next thing to generate — a certificate that depends on the configuration — would not fit through it |
+| **`plan::gather` generates it** as an auxiliary input | Gathering *reads*; this writes. And the private half would then be inside the planner, which is the one place that is supposed to be a pure function |
+| **A module writes the private half** somewhere | Decision 0010 forbids it, and rightly: a module that can write outside the image is a module that can write anywhere |
+| **Reuse to make builds reproducible** | Tempting, and the wrong way round: it would mean a key that is stable because it is derivable. Reuse is for continuity, which is why it is keyed to the operator's directory and not to the configuration |
+| **`ssh-keygen`** | §3: no program is invoked on a build path, and the §15.5 grant is the package module's alone |
+
+## Consequences
+
+Two builds of one configuration differ in the bytes of one file, which §13 now
+names. A build that produces material says so on the terminal, once, because
+that is the only moment the private half exists anywhere the operator can
+reach.
+
+Every module's `steps` gained a parameter that almost none of them use. That is
+the price of the material reaching the cache key by construction rather than by
+everybody remembering to put it there.
+
+Reversing this would mean deciding that a build produces only an image, and
+then `keys: generate`, the certificate options and the WireGuard server key all
+need somewhere else to live — which is the argument for it.

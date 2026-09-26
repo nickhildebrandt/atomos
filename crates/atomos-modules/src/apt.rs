@@ -47,7 +47,7 @@ use std::collections::BTreeMap;
 
 use atomos_config::Config;
 use atomos_modulekit::rootfs::Entry;
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::systemfile::{self, SystemFile};
 
@@ -360,7 +360,7 @@ impl Module for Apt {
         crate::epochs::of(ID)
     }
 
-    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(Vec::new())
     }
 

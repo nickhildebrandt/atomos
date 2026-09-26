@@ -83,7 +83,7 @@ use atomos_config::Config;
 use atomos_config::schema::{
     Client, Counted, Group, Protocol as SchemaProtocol, Role, Route, Window, parse_port, parse_rate,
 };
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -256,7 +256,7 @@ impl Module for Firewall {
         &[apt::ID, systemd::ID, crate::packages::ID]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // One step, always, whatever the configuration says. There is no
         // field here and no way to ask for no firewall: a machine without one
         // is not a machine this project builds.

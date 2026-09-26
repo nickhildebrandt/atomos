@@ -13,6 +13,7 @@ pub mod build;
 pub mod deliver;
 pub mod keys;
 pub mod layer;
+pub mod material;
 pub mod plan;
 pub mod run;
 pub mod sandbox;

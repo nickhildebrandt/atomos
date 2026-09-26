@@ -16,7 +16,7 @@ use atomos_config::parse;
 use atomos_engine::plan::{self};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::{Generated, Rootfs, Sources};
 
 /// A cache directory of its own per test.
 struct Workspace(PathBuf);
@@ -48,7 +48,8 @@ fn build(source: &str, cache: &Cache) -> (Rootfs, run::Report) {
     let config = parse("gw.yaml", source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new("/nonexistent");
-    let aux = plan::gather(&config, &registry, &sources).expect("nothing to gather");
+    let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
+        .expect("nothing to gather");
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
     let mut image = base::image();

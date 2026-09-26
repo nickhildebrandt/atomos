@@ -33,7 +33,7 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::Role;
-use atomos_modulekit::{Build, Error, Module, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::systemd::{self, Exception, Kind, Restart, Service};
 use crate::systemfile::{self, SystemFile};
@@ -110,7 +110,7 @@ impl Module for Hardening {
         &[systemfile::ID, systemd::ID]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // The one thing the configuration decides, and it decides it without a
         // field: a machine that runs a network of its own is a router, and one
         // that only joins other people's networks is not. A consumer-only

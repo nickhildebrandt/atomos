@@ -48,7 +48,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Module, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::apt;
 use crate::systemfile::{self, SystemFile};
@@ -112,7 +112,7 @@ impl Module for Identity {
         &[systemfile::ID, apt::ID, crate::packages::ID]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let mut step = Step::new(ID, format!("say this image is {}", config.name.value))
             .with("name", &config.name.value);
         if let Some(description) = &config.description {

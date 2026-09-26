@@ -1119,12 +1119,44 @@ the packages that exist today. This is deliberate: security updates should flow
 in without anyone maintaining a pin file, and a pinned snapshot is a pinned
 vulnerability.
 
-**Packages are the one permanent exception to byte identity**, and it is named
-rather than discovered: what a mirror serves comes from outside and changes on
-somebody else's schedule, so two builds a week apart are not the same image and
-no amount of care here would make them one. Everything atomos itself produces —
-the plan, the units, the files, the squashfs, the UKI — stays byte-identical
-from identical inputs, and that is what the rest of this paragraph is about.
+**Packages are the first of two permanent exceptions to byte identity**, and it
+is named rather than discovered: what a mirror serves comes from outside and
+changes on somebody else's schedule, so two builds a week apart are not the same
+image and no amount of care here would make them one. Everything atomos itself
+produces — the plan, the units, the files, the squashfs, the UKI — stays
+byte-identical from identical inputs, with the one further exception named next.
+
+**Cryptographic material is the second exception, and it is there for the
+opposite reason.** A key two builds agree on is a key that was derived from
+something both builds had, and anything both builds had is in the repository or
+in the YAML — which makes it not a secret. So `keys: generate`, a self-signed
+certificate and the CA that signed it, a WireGuard server key: each is fresh
+randomness, and two builds from the same YAML differ in exactly those bytes and
+no others. Reproducibility is not a reason to reuse a key. It is the reason not
+to.
+
+### A build hands over two things
+
+A build produces an image **and** the cryptographic material the operator has to
+keep: the private half of a generated SSH key, a CA certificate, a WireGuard
+server key, a client certificate. The CLI writes both — the image and, beside
+it in the same output directory, that material, readable by its owner and nobody
+else. A build is not finished until both are on disk. Material that exists only
+inside the image is material the operator cannot use; material that appeared
+only in the output of a command is material they have already lost.
+
+**A second image is an update, not a second machine.** Where the output
+directory already holds material from an earlier build, that material is read
+and used again rather than replaced. Otherwise an update silently rotates the
+machine's identity: every client that trusted the CA stops trusting it, every
+peer that pinned the WireGuard key drops the tunnel, and nothing in the YAML
+changed to explain it. Fresh randomness is for material that is not there;
+continuity is for material that is.
+
+This is about what the *operator* keeps, and only that. A secret the machine
+needs at runtime — the SSH host key above all — belongs in the runtime vault,
+is generated on the target at first boot, never leaves it, and is not something
+a build hands to anybody.
 
 The price is that the same YAML can produce a different result on a different
 day. That is not hidden — it is documented and made manageable by **recording

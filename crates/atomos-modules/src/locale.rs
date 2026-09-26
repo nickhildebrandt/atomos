@@ -22,7 +22,7 @@
 
 use atomos_config::Config;
 use atomos_config::schema::System;
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::systemfile::{self, SystemFile, SystemLink};
 
@@ -55,7 +55,7 @@ impl Module for Locale {
         &[systemfile::ID]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let default = System::default();
         let locale = config
             .system

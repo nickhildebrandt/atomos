@@ -26,7 +26,7 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Module, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 /// The mode every system file has.
 ///
@@ -146,7 +146,7 @@ impl Module for SystemFileModule {
         crate::epochs::of(ID)
     }
 
-    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(Vec::new())
     }
 

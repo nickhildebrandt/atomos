@@ -273,11 +273,15 @@ name are a validation error, not a silent grant and not a silent waste.
 **The key source is declared, never guessed.** `keys: declared` uses the public
 keys written on the account. `keys: generate` makes a pair at build time — and
 the private half **never enters the image and never enters the vault**. It is
-handed to the person running the build, once, and that is the only copy. A
-private key inside the image would mean every machine built from that file
-carries the same one. How it is handed over is not decided yet, so
-`keys: generate` is **refused rather than half-done** — with a message saying
-so and pointing at [Q-039](../QUESTIONS.md).
+written into the build's key directory, `<configuration>.keys/`, at 0600, and
+that is the only copy: a private key inside the image would mean every machine
+built from that file carries the same one.
+
+A second build of the same machine **uses the key it finds there again**, so an
+update does not make every client re-trust the machine, and nothing in that
+directory is ever overwritten — a file that is there and is not a key stops the
+build rather than being replaced
+([decision 0013](../decisions/0013-generated-key-material.md)).
 
 Three things follow from the block that nothing in it asks for:
 
@@ -292,8 +296,9 @@ Three things follow from the block that nothing in it asks for:
 - **The host keys made while building do not ship.** They were generated
   inside the build sandbox, so every machine built from one configuration
   would have the same ones; they are removed, and this machine makes its own on
-  its first boot. How long those survive a reboot is the storage question, and
-  it is [written down](../QUESTIONS.md) rather than assumed.
+  its first boot. Where they then live is the runtime vault, and what a machine
+  with no vault to keep them in does instead is
+  [written down](../planning/the-first-boot.md) rather than assumed.
 
 ## Storage says how many disks, never which
 

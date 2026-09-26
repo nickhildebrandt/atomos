@@ -86,10 +86,23 @@ nothing.
 Nothing there follows a symbolic link. A link inside a tree is copied as a
 link, because following one would let a tree pull in whatever it points at.
 
+## What the build generated
+
+Beside the configuration, a module is handed the public halves of whatever this
+build made for itself — a key pair behind `keys: generate` today, a certificate
+later ([decision 0013](../decisions/0013-generated-key-material.md)). Almost
+every module ignores it.
+
+A module that uses it puts what it took **into the step**, and that is the whole
+reason it arrives when it does: material in a step is material in the step's
+cache key. There is no private half in what a module is handed, so there is
+nothing it could put into the image by mistake.
+
 ## The epoch
 
-Every module carries a `CACHE_EPOCH`, raised on every behavioural change. It is
-a version of the result rather than of the code; the reasoning is in
+Every module carries a cache epoch, and it is **computed rather than written
+down**: a module answers with the number its own sources hash to. It is a
+version of the result rather than of the code; the reasoning is in
 [the plan](plan.md#the-epoch-is-per-module-not-per-release).
 
 ## Related

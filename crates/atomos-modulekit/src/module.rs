@@ -16,6 +16,7 @@
 use atomos_config::Config;
 
 use crate::build::Build;
+use crate::material::Generated;
 use crate::step::Step;
 
 /// What went wrong inside a module.
@@ -175,10 +176,17 @@ pub trait Module: Sync {
     /// Returning nothing is the normal answer for a configuration that does
     /// not mention this module's area.
     ///
+    /// The second argument is what the build generated and a configuration
+    /// cannot contain — the public half of a key pair, a certificate
+    /// ([`crate::material`]). Almost every module ignores it. A module that
+    /// uses it puts what it took **into the step**, because that is what makes
+    /// the material part of the cache key: a step that looked identical for two
+    /// different keys would be served the previous one's result (§13).
+    ///
     /// # Errors
     ///
     /// [`Error::Unsupported`] for a configuration this module cannot serve.
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error>;
+    fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, Error>;
 
     /// Do one step.
     ///

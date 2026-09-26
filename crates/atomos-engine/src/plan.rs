@@ -12,12 +12,17 @@
 //! are asked for **separately and explicitly**. A step that reads a file has to
 //! say so, because without it the step would cache on the file's *name* and
 //! editing the file would leave the build serving the old contents.
+//!
+//! Generated material — the public half of a key this build made
+//! ([`crate::material`]) — is the second input beside the configuration, and it
+//! is handed to the modules for the same reason: what a module takes from it
+//! ends up in a step, and therefore in that step's key.
 
 use std::collections::BTreeMap;
 
 use atomos_config::Config;
 use atomos_modulekit::sources::{Kind, Need, Source, SourceError, Sources};
-use atomos_modulekit::{Module, Registry, Step};
+use atomos_modulekit::{Generated, Module, Registry, Step};
 
 use crate::keys::{AuxInput, Key};
 
@@ -116,13 +121,70 @@ pub enum Error {
     },
 }
 
-/// What the things steps read contain, by the name the step declared.
+/// Everything a plan needs that the configuration does not contain.
+///
+/// Two kinds of thing, and they are one type because they are one idea: what
+/// comes from outside and must therefore reach a step's key. The digests of
+/// what steps read, and the public halves of what this build generated
+/// ([`crate::material`]).
 ///
 /// Gathered by the caller with [`gather`], because reading files is the
-/// caller's business and not the planner's: [`derive()`] takes this map and
-/// touches no filesystem, so the same configuration and the same map produce
-/// the same plan anywhere (§13).
-pub type Auxiliary = BTreeMap<String, [u8; 32]>;
+/// caller's business and not the planner's: [`derive()`] takes this and touches
+/// no filesystem, so the same configuration and the same auxiliary inputs
+/// produce the same plan anywhere (§13).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Auxiliary {
+    /// What each thing a step reads contains, by the name the step declared.
+    read: BTreeMap<String, [u8; 32]>,
+    /// What the build generated, as much of it as a module may see.
+    generated: Generated,
+}
+
+impl Auxiliary {
+    /// Nothing read and nothing generated.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Nothing read, and this generated.
+    #[must_use]
+    pub fn generating(generated: Generated) -> Self {
+        Self {
+            read: BTreeMap::new(),
+            generated,
+        }
+    }
+
+    /// Record what something a step reads contains.
+    pub fn insert(&mut self, name: String, digest: [u8; 32]) {
+        self.read.insert(name, digest);
+    }
+
+    /// What something a step reads contains, if it was gathered.
+    #[must_use]
+    pub fn digest(&self, name: &str) -> Option<[u8; 32]> {
+        self.read.get(name).copied()
+    }
+
+    /// What the build generated, which the modules plan against.
+    #[must_use]
+    pub fn generated(&self) -> &Generated {
+        &self.generated
+    }
+
+    /// How many things steps read were gathered.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.read.len()
+    }
+
+    /// Whether anything a step reads was gathered.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.read.is_empty()
+    }
+}
 
 /// Read everything the plan's steps say they read, and digest it.
 ///
@@ -135,17 +197,22 @@ pub type Auxiliary = BTreeMap<String, [u8; 32]>;
 /// [`Error::Unreadable`], naming the path as the configuration wrote it. The
 /// check step resolves every path a configuration names, so a failure here is
 /// almost always a file that moved since.
-pub fn gather(config: &Config, registry: &Registry, sources: &Sources) -> Result<Auxiliary, Error> {
+pub fn gather(
+    config: &Config,
+    registry: &Registry,
+    sources: &Sources,
+    generated: &Generated,
+) -> Result<Auxiliary, Error> {
     let mut wanted: BTreeMap<String, Need> = BTreeMap::new();
     for module in registry.ordered()? {
-        for step in module.steps(config)? {
+        for step in module.steps(config, generated)? {
             for need in step.needs {
                 wanted.insert(need.name.clone(), need);
             }
         }
     }
 
-    let mut out = Auxiliary::new();
+    let mut out = Auxiliary::generating(generated.clone());
     for (name, need) in wanted {
         let digest = fingerprint(sources, &need).map_err(|source| Error::Unreadable {
             name: name.clone(),
@@ -209,7 +276,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
     let mut seen: BTreeMap<&'static str, Vec<Vec<u8>>> = BTreeMap::new();
 
     for module in registry.ordered()? {
-        for step in module.steps(config)? {
+        for step in module.steps(config, aux.generated())? {
             let canonical = step.canonical();
             let previous = seen.entry(module.id()).or_default();
             if previous.contains(&canonical) {
@@ -226,7 +293,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
             // prevent.
             let mut inputs = Vec::with_capacity(step.needs.len());
             for need in &step.needs {
-                let Some(digest) = aux.get(&need.name) else {
+                let Some(digest) = aux.digest(&need.name) else {
                     return Err(Error::Ungathered {
                         module: module.id(),
                         name: need.name.clone(),
@@ -234,7 +301,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
                 };
                 inputs.push(AuxInput {
                     name: need.name.clone(),
-                    digest: *digest,
+                    digest,
                 });
             }
             key = crate::keys::derive(key, module.cache_epoch(), &step, &inputs);

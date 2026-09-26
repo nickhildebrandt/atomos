@@ -19,7 +19,7 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::systemfile::{self, SystemFile};
 
@@ -51,7 +51,7 @@ impl Module for Hostname {
         &[systemfile::ID]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // Defaulted to the build name, which is what the derived expectation
         // claims too -- the two have to agree, or the image is checked against
         // something it was never asked to be.

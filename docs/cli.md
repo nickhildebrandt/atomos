@@ -149,11 +149,36 @@ It checks the configuration first, exactly as `validate` does — a build that
 checked less than the check step would be a build that succeeds on a
 configuration the check refuses.
 
+### A build delivers two things
+
+For a configuration that asks for a key of its own — `ssh.users.keys: generate`
+today, a certificate and a WireGuard key later — the build also writes the
+material the operator has to keep, and says so:
+
+```
+  keys:         examples/office-gateway.atomos.keys
+    - ssh-nick: made now -- this is the only copy of the private half
+    + examples/office-gateway.atomos.keys/ssh-nick
+    + examples/office-gateway.atomos.keys/ssh-nick.pub
+```
+
+The private half is at 0600 in that directory and nowhere else: not in the
+image, not in the vault, not in this output. A **second** build of the same
+configuration finds the key and uses it again — `kept from an earlier build` —
+so an update does not make every client re-trust the machine. Nothing in that
+directory is ever overwritten; a file that is there and is not a key stops the
+build and names itself ([decision
+0013](decisions/0013-generated-key-material.md)).
+
+`validate` makes no key, which is why it can be run on a machine that is not
+allowed to hold one.
+
 | Option | |
 | --- | --- |
 | `--output`, `-o` | Where to write it. Defaults to `<name>.efi` in the current directory |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to the user cache |
+| `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |
 | `--fresh` | Do every step again, and keep what they produce |
 | `--test` | The same image with a serial console, the journal on it, and the [daemon](boot/testd.md) that answers this image's own claims |
 | `--testd` | Where that daemon is. Defaults to `atomos-testd` beside this program |

@@ -37,7 +37,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Module, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::systemfile::{self, SystemFile};
 
@@ -735,7 +735,7 @@ impl Module for SystemdUnit {
         &[systemfile::ID]
     }
 
-    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(Vec::new())
     }
 

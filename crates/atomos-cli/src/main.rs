@@ -73,6 +73,12 @@ enum Command {
         #[arg(long)]
         cache: Option<PathBuf>,
 
+        /// Where the cryptographic material this build produces is kept, and
+        /// read from again so that an update keeps the machine's identity.
+        /// Defaults to `<configuration>.keys` beside the configuration.
+        #[arg(long)]
+        keys: Option<PathBuf>,
+
         /// Do every step again, and keep what they produce.
         #[arg(long)]
         fresh: bool,
@@ -129,6 +135,7 @@ enum Secrets {
     },
 }
 
+mod material;
 mod vault;
 
 fn main() -> ExitCode {
@@ -157,6 +164,7 @@ fn run(cli: &Cli) -> Result<()> {
             output,
             init,
             cache,
+            keys,
             fresh,
             for_a_test,
             testd,
@@ -165,6 +173,7 @@ fn run(cli: &Cli) -> Result<()> {
             output.as_ref(),
             init.as_ref(),
             cache.as_ref(),
+            keys.as_ref(),
             *fresh,
             if *for_a_test {
                 Wanted::ATest(testd.as_ref())
@@ -303,7 +312,13 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     // and that is worth seeing without asking for it.
     let registry = atomos_modules::registry().context("building the module registry")?;
     let sources = sources_beside(path);
-    let aux = atomos_engine::plan::gather(&config, &registry, &sources)
+    // Against no material: validating makes no key, because a command that
+    // reads a configuration should not leave a private key on the disk. A
+    // generated key is therefore absent from this plan and present in the
+    // build's, which is why the modules are told which of the two they are
+    // planning for (`Generated::unknown`).
+    let nothing_generated = atomos_modulekit::Generated::unknown();
+    let aux = atomos_engine::plan::gather(&config, &registry, &sources, &nothing_generated)
         .context("reading what the build would read")?;
     let plan = atomos_engine::plan::derive(&config, &registry, &aux)
         .context("working out what a build would do")?;
@@ -362,6 +377,7 @@ fn build(
     output: Option<&PathBuf>,
     init: Option<&PathBuf>,
     cache: Option<&PathBuf>,
+    keys: Option<&PathBuf>,
     fresh: bool,
     wanted: Wanted<'_>,
 ) -> Result<()> {
@@ -383,6 +399,14 @@ fn build(
     } else {
         Cache::at(cache.cloned().unwrap_or_else(default_cache)).context("opening the cache")?
     };
+
+    // What the operator already has, before anything is built: a second image
+    // of one machine is an update, and an update that rotates the identity
+    // every client trusts is an update that breaks them all (§13).
+    let kept_in = keys.cloned().unwrap_or_else(|| material::beside(path));
+    let wanted = atomos_engine::material::Material::wanted(&config);
+    let given = material::given(&kept_in, &wanted)
+        .with_context(|| format!("reading the material in {}", kept_in.display()))?;
 
     let mut file = std::fs::File::create(target)
         .with_context(|| format!("cannot write {}", target.display()))?;
@@ -406,6 +430,7 @@ fn build(
                 Some(testd) => atomos_engine::deliver::Fitting::Test { testd },
                 None => atomos_engine::deliver::Fitting::Shipped,
             },
+            given: &given,
         },
         &mut file,
     )
@@ -439,6 +464,27 @@ fn build(
         built.entries, built.root
     );
     println!("  bootable:     {} bytes", built.bytes);
+
+    // The second half of what this build delivers. Said last and said plainly:
+    // this is the only moment the private half exists anywhere the operator can
+    // reach, and a build that wrote it silently is a build after which somebody
+    // deletes a directory they needed (§6a, §13).
+    let written = material::keep(&kept_in, &built.material)
+        .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
+    if !built.material.is_empty() {
+        println!("  keys:         {}", kept_in.display());
+        for (name, _) in built.material.pairs() {
+            let how = if built.material.fresh().iter().any(|made| made == name) {
+                "made now -- this is the only copy of the private half"
+            } else {
+                "kept from an earlier build"
+            };
+            println!("    - {name}: {how}");
+        }
+        for path in &written {
+            println!("    + {}", path.display());
+        }
+    }
     Ok(())
 }
 

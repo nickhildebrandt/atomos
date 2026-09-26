@@ -59,6 +59,9 @@ the number meaningful, because code comments and documents refer to them.
 | Q-036 | Both spellings: unit-less counts packets, a byte unit counts bytes. And the general rule — every service is rate limited, per client, high, and on without anybody switching it on — §12 |
 | Q-037 | nftables may be installed as a test oracle. `nft --check -f` runs from the `mechanism` stage in a network namespace of its own, and the general rule that generated configuration is validated by the tool that reads it is §7 |
 | Q-034 | Hardware assignment always comes from outside the YAML: with PXE the MAC is known at build time and the profile is complete; with the installer the build writes everything but the binding and the installer fills that line. The same shape for storage and for firewall rules |
+| Q-038 | Closed in all three holes. The VLAN parent follows from Q-046's port rule — one native untagged network per port, any number tagged on top — and the fixed-trunk convention recommended here is **overruled**. The credentials are the `pppoe:` block of Q-047. The WLAN passphrase comes from the runtime vault at boot — [the first boot](planning/the-first-boot.md) |
+| Q-039 | Both halves. `keys: generate` is built: a build delivers the image *and* the operator's material, in one output directory, reusing what it finds — [decision 0013](decisions/0013-generated-key-material.md). The `--private-key <path>` recommended here falls away with it. Host keys go into the **runtime vault** on first boot rather than onto the data partition, `sshd` starts only after the vault is open, and a network-booted machine has a defined fallback — [the first boot](planning/the-first-boot.md) |
+| Q-048 | The third kind of build output: the build returns the image and the material, the CLI writes both. `keys: generate` is the second named exception to §13's byte identity, and existing material is reused so that an update keeps the machine's identity — §13, [decision 0013](decisions/0013-generated-key-material.md) |
 
 ---
 
@@ -101,192 +104,98 @@ it stays on the list until it does. It is not a "perhaps one day"; it is the
 advantage decision 0005 asked for, deferred with a date-less but definite
 commitment.
 
-
 ---
 
-## Q-038 — Nothing in the image gives an interface an address
+## Q-049 — A machine with no runtime vault, and the identity it cannot keep
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-24 |
-| **Area** | `networks`; D-31 (NetworkManager); the installer's half of Q-034 |
-| **Status** | open — three separate holes, two of which need an answer before anything can be written |
+| **Date** | 2026-09-26 |
+| **Area** | the first boot; `atomos-modules::ssh`; Q-014, Q-016 |
+| **Status** | open — a decision made rather than taken, recorded so it can be overturned before anything rests on it |
 
-The serving half of a network is built: DHCP, DNS, the clock, the firewall
-between networks, and forwarding. **The addressing half is not, and nothing in
-the image supplies it.** A machine built today serves `private` on an interface
-that has no address and does not exist. `dnsmasq` writes `interface=private`,
-nftables writes `iifname "private"`, and nothing ever creates that name or puts
-`192.168.10.1/24` on it.
+Your correction to Q-039 asks for two things to be solved cleanly. The first is
+plain: `sshd` is ordered after the vault is open and after the unit that takes
+the host keys out of it, and a machine whose vault does not open answers no SSH,
+because it has no identity to answer with. That is written up in
+[the first boot](planning/the-first-boot.md) and needs no decision from you.
 
-The backend is decided — D-31, NetworkManager, not networkd — and the derived
-expectations already ask `nmcli connection show` about it. So the shape is a
-keyfile per network, `/etc/NetworkManager/system-connections/<name>.nmconnection`,
-0600, named after the logical network.
+The second does. **A network-booted machine has the encrypted vault and no
+runtime half** (Q-016), so there is nowhere to keep a host key. What I have
+written down as the fallback:
 
-**What is device-independent and can be written now.** An ethernet network with
-a static address or DHCP: `[connection] id=private interface-name=private`,
-`[ipv4] method=manual address1=192.168.10.1/24`, `[ipv6] method=disabled`. The
-`interface-name` is not a binding — it is the logical name, and the *binding*
-is the one line that makes some socket answer to that name, which is a systemd
-`.link` file matching a MAC. That file is the installer's (Q-034), and this is
-the neatest possible split: everything in the image is complete, and the
-installer writes one file that never mentions an address.
+> The host keys are ephemeral, made by the distribution's own unit at each boot,
+> and the machine says so every time — in the journal and in the expectation
+> set. Not a failure: network boot is the recovery path, and a recovery image
+> that refuses SSH is one nobody can reach.
 
-**Hole 1 — the parent of a VLAN.** `vlan: 10` on `private` means a VLAN device
-on top of a physical one. The keyfile needs `[vlan] parent=<something>`, and
-the schema does not say what: it deliberately describes networks and not
-sockets. The schema's own argument is that *several* VLANs share one physical
-interface, so "the parent is this network's own link" cannot be right either.
-Either a convention is needed (one trunk per machine, under a fixed name that
-the installer binds, e.g. `trunk`), or the schema grows a way to say which
-physical link a VLAN sits on — which is a socket in a file that is about
-networks. **Recommendation: the convention.** One name, written down once, and
-the installer binds exactly one socket to it; a machine with two trunks is not
-a configuration this schema can express today and saying so is better than half
-an answer.
+The alternative is refusing to start `sshd` at all without a stable key, which
+is more consistent and locks the operator out of the one boot mode they use when
+something is wrong. I picked reachability over consistency and said so loudly,
+which is the trade I would want — but it is a trade about what an operator
+expects from their own machine, so it is yours.
 
-**Hole 2 — PPPoE credentials.** `address: pppoe` is in the flagship example and
-a PPPoE session needs a username and a password. The password is a secret, so
-it is a `vault:` reference and never a literal — but there is no field for
-either. A profile written without them is a profile NetworkManager will not
-bring up. **Recommendation:** `pppoe: { username: …, password: vault:isp }`
-beside `address: pppoe`, refused by the check step when `address` is `pppoe`
-and the block is absent.
-
-**Hole 3 — the WLAN passphrase.** `wlan.passphrase` is already a vault
-reference, and the keyfile would have to carry the passphrase itself. It cannot
-be written at build time: the point of the vault is that the image does not
-hold the plaintext. So a wireless profile is written without the secret plus
-something at boot that asks the vault for it and hands it to NetworkManager —
-which is the first time a module needs the vault at runtime, and worth doing
-deliberately rather than as a side effect of this.
-
-**Now observed rather than predicted.** The acceptance test boots an image
-this tool built, and `dnsmasq` is the one service that fails on it:
-`dnsmasq: unknown interface private`. The test asserts that shape, so the day
-this is built the assertion fails and somebody deletes it.
-
-**What is blocked by what:** hole 1 blocks the flagship example (`vlan: 10`),
-hole 2 blocks it as well (`address: pppoe`). So the simple ethernet case could
-be built today and would not be exercised by the example that matters. Given
-that, this is written down whole rather than built by thirds.
+Nothing is built on it: storage and the runtime vault are both unbuilt, and the
+image behaves today as a diskless machine does.
 
 ---
 
-## Q-039 — The two halves of an SSH key this project does not yet have
+## Q-050 — Where the operator's key material lands, spelled out
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-24 |
-| **Area** | `atomos-modules::ssh`; `ssh.users.keys: generate`; the first boot |
-| **Status** | open — the `declared` half is built and works; both of these are refused or deferred rather than guessed |
+| **Date** | 2026-09-26 |
+| **Area** | `atomos-cli`; [decision 0013](decisions/0013-generated-key-material.md) |
+| **Status** | open — built, and easy to change while nothing depends on the spelling |
 
-### `keys: generate` — where does the private half go?
+Your answer to Q-039 said one output directory for every cryptographic output
+and that `--private-key <path>` falls away. Two details had to be chosen to
+build it, and both are cheap to change now and awkward later:
 
-The schema has it and the check step already reasons about it: a pair is made
-at build time, the public half goes on the account, and **the private half
-never enters the image and never enters the vault** — it is handed to the
-person running the build, once, and that is the only copy.
+- **The name.** `--keys <dir>`. The material is keys and certificates; `--keys`
+  is what an operator would guess and does not collide with the vault, which is
+  where *runtime* secrets live.
+- **The default.** `<configuration>.keys/` beside the configuration, exactly as
+  the vault is `<configuration>.vault`. It cannot be beside the *image*: a build
+  with `--output` somewhere else would then silently start a new identity, which
+  is the one thing the reuse rule exists to prevent.
 
-Two things are undecided, and neither can be picked quietly:
+`--output` keeps its meaning — the image file — because the qemu acceptance test
+and every document that mentions it say so, and because "the image goes in the
+directory too" would make `--output <file>` and `--output <dir>` two different
+options with one name.
 
-1. **How it is handed over.** Written to standard output, where it lands in a
-   terminal scrollback and quite possibly in a CI log? To a file beside the
-   image, which is then a private key sitting in a directory somebody will
-   `rsync`? To a path the operator names, so the decision is theirs? The last
-   is the only one that does not choose a hiding place on the operator's
-   behalf, and it needs a flag on `atomos build` — which is a CLI decision.
-2. **What generates it.** Nothing in the workspace can make an ed25519 key
-   today. It means a dependency (`ed25519-dalek` plus something that writes
-   OpenSSH's private key format, or `ssh-key`, which does both), and §4 wants
-   a paragraph in `docs/decisions/` saying why that one. Shelling out to
-   `ssh-keygen` is not available: §3 forbids invoking a program on a build
-   path, and the §15.5 grant is the package module's alone.
-
-Until both are answered, a configuration that says `keys: generate` is
-**refused at planning time** with a message naming this question and pointing
-at `keys: declared`. Nothing is half-built.
-
-**Recommendation:** an explicit `--private-key <path>` on `atomos build`,
-refusing to overwrite and writing 0600; and `ssh-key` for the format, because
-the OpenSSH private key encoding is where a hand-rolled implementation would
-quietly go wrong.
-
-### Host keys — they are made on first boot, and then?
-
-This is built, and it works: the host keys the package generated inside the
-build sandbox are **removed** from the image (they would otherwise be the same
-on every machine built from one configuration), and Debian's own
-`sshd-keygen.service` is enabled, which makes a fresh set on first boot. That
-matches master prompt section 25 exactly: machine-own keys are one of the two
-things left for the first start.
-
-**What is not settled is how long they last.** `/etc` is a RAM overlay over a
-read-only image, and `ConditionFirstBoot=yes` is true whenever the machine ID
-is uninitialised — which, with nothing persistent underneath, is *every* boot.
-So every reboot produces a new host key, and every client says the host
-identification has changed. For an operator that is indistinguishable from
-being attacked, which is the worst possible way to spend that warning.
-
-The fix belongs with storage and the first boot rather than here: the machine
-ID and `/etc/ssh` host keys live on the data partition and are bind-mounted in,
-or the first boot writes them there and the image links to it. Both need the
-storage block, which is not built. **It is recorded here so that the first
-storage work knows it has a customer**, and so that nobody reads "host keys are
-generated on first boot" as "host keys are stable".
-
+If you would rather the image and the material shared one directory, that is a
+change to `--output` and to the tests around it, and worth doing now rather than
+after the certificate work lands on the same route.
 
 ---
 
-## Q-048 — A generated key cannot be made by a module
+## Q-051 — §13 still says the cache epoch is raised by hand
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-25 |
-| **Area** | `ssh.users.keys: generate`; decision 0010; §13 |
-| **Status** | open — the substance is decided and the *placement* turns out to be impossible where it was assumed |
+| **Date** | 2026-09-26 |
+| **Area** | CONTRIBUTING §13 |
+| **Status** | open — a proposed correction to a rule, which I do not make myself |
 
-Your answer to Q-039 settles everything about the key itself: `ssh-key` as the
-dependency, one command-line option naming an output directory for every
-cryptographic output, 0600, never overwritten, and the private half of a
-person's key goes there and neither into the image nor into the vault.
+The cache-key paragraph you released says the epoch is computed, never
+maintained, and the `contract` stage refuses a module that answers with a
+literal. The **Enforcement** line at the end of the same section still says:
 
-Building it ran into the architecture. **A module cannot do this.** Decision
-0010 is that nothing between the registry and the image touches the disk: a
-module receives the image and writes into it, and that is all it can do. The
-private half of a generated key must reach the operator's filesystem and must
-*not* reach the image — which is exactly the one thing a module has no way to
-express.
+> the `contract` stage fails when a change to a module's source does not raise
+> its `CACHE_EPOCH` and the commit message carries no explicit
+> `CACHE_EPOCH-UNCHANGED: <module>` justification.
 
-Three places it could live instead:
+That describes the mechanism that was replaced. There is no number to raise and
+no justification to write; what the stage actually does is refuse a literal and
+check that every module takes its epoch from its own sources. Proposed
+replacement, for your word rather than mine:
 
-- **The CLI, before the build.** It generates the pair, writes the private half
-  to the output directory, and hands the public half in as an ordinary input.
-  The module then does what it already does for `keys: declared`. Simple, and
-  it puts a cryptographic decision in the layer that parses arguments.
-- **`plan::gather`, as an auxiliary input.** The build already has a mechanism
-  for "something a step reads that the configuration does not contain", and it
-  is already part of the cache key. The awkwardness is that gathering is
-  supposed to *read*, and this would write.
-- **A third kind of build output.** The build returns the image *and* whatever
-  cryptographic material the operator has to keep; the CLI writes both. This is
-  the one that scales — a WireGuard server key, a self-signed certificate and
-  its CA, the reverse proxy's client certificate all have the same shape, and
-  your own answer to Q-039 names them as one category with one output
-  directory.
+> **Enforcement:** the `contract` stage fails when a module answers
+> `cache_epoch` with anything but the computed table, and the build script that
+> computes it fails the build if it cannot read a module's source.
 
-**Recommendation: the third.** The first two treat a generated key as a special
-case of something else; the third says what it is — a build produces an image
-*and* the secrets its operator must keep — and the certificate options you
-asked for in the same breath need precisely that shape.
+It is a paragraph in CONTRIBUTING, so it stays as it is until you say
+otherwise — even though the two halves of §13 currently contradict each other.
 
-### And one consequence, whichever way it goes
-
-A generated key is random, so **two builds of one configuration produce two
-different images**. §13's byte-identity promise does not survive `keys:
-generate`, and the packages exception you named does not cover it. Either it
-becomes the second named exception, or the build reuses the key it finds in the
-output directory — which would make it reproducible and would give "never
-overwrite" a second meaning. The second is tempting and is a decision about
-what an operator expects, so it is here rather than done.

@@ -7,13 +7,11 @@
 //! input producing the same plan — across runs, across the order modules were
 //! registered in, and across everything that is not an input.
 
-use std::collections::BTreeMap;
-
 use atomos_config::{Config, parse};
 use atomos_engine::keys::{Key, digest};
 use atomos_engine::plan::{self, Auxiliary, Error};
 use atomos_modulekit::module::Error as ModuleError;
-use atomos_modulekit::{Build, Module, Need, Registry, Step};
+use atomos_modulekit::{Build, Generated, Module, Need, Registry, Step};
 
 /// A module that turns each declared user into a step, so a plan has
 /// something to be derived from without any real module existing.
@@ -28,7 +26,7 @@ impl Module for Users {
     fn cache_epoch(&self) -> u64 {
         self.epoch
     }
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, ModuleError> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(config
             .users
             .iter()
@@ -60,7 +58,7 @@ impl Module for Always {
     fn after(&self) -> &'static [&'static str] {
         self.after
     }
-    fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new("always", "do the one thing").with("id", self.id),
         ])
@@ -83,7 +81,7 @@ impl Module for Reads {
     fn cache_epoch(&self) -> u64 {
         1
     }
-    fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new("reads", "place what the configuration shipped")
                 .reading(Need::file(self.order[0]))
@@ -108,7 +106,7 @@ fn with_users(epoch: u64) -> Registry {
 }
 
 fn nothing() -> Auxiliary {
-    BTreeMap::new()
+    Auxiliary::new()
 }
 
 #[test]
@@ -326,7 +324,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
         fn cache_epoch(&self) -> u64 {
             1
         }
-        fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
+        fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Ok(vec![
                 Step::new("twice", "the one thing").with("to", "/etc/motd"),
                 Step::new("twice", "the one thing again").with("to", "/etc/motd"),
@@ -365,7 +363,7 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
         fn cache_epoch(&self) -> u64 {
             1
         }
-        fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
+        fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Err(ModuleError::Unsupported {
                 module: "refuses",
                 problem: "this needs a thing that does not exist".to_owned(),

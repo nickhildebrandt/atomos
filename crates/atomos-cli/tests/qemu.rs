@@ -107,6 +107,9 @@ fn build_the_image(at: &Path) -> Vec<u8> {
             fitting: Fitting::Test {
                 testd: &shipped("atomos-testd"),
             },
+            // The example asks for no generated key, so there is none to have
+            // been kept from an earlier build of it.
+            given: &atomos_engine::material::Given::new(),
         },
         &mut image,
     )

@@ -34,7 +34,7 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::{Role, networks::parse_cidr};
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -77,7 +77,7 @@ impl Module for Time {
         ]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // The networks this machine serves, as the subnets they are: what a
         // time server opens is a range of addresses, not an interface.
         let served: Vec<String> = config

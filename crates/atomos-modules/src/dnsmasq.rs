@@ -42,7 +42,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -226,7 +226,7 @@ impl Module for Dnsmasq {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 
-    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(Vec::new())
     }
 

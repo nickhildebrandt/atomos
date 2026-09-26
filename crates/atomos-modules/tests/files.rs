@@ -17,7 +17,7 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::Build;
 use atomos_modulekit::rootfs::{Content, Owner};
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::{Generated, Rootfs, Sources};
 
 /// A directory beside a configuration, with the files it ships.
 struct Shipped(PathBuf);
@@ -55,7 +55,8 @@ impl Shipped {
         let config = parse("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(&self.0);
-        let aux = plan::gather(&config, &registry, &sources).unwrap_or_else(|e| panic!("{e}"));
+        let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
+            .unwrap_or_else(|e| panic!("{e}"));
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
         let mut image = base::image();
@@ -333,7 +334,8 @@ fn a_source_that_moved_since_the_check_says_which_one() {
         parse("gw.yaml", &copy("  - from: motd\n    to: /etc/motd\n")).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(&shipped.0);
-    let aux = plan::gather(&config, &registry, &sources).expect("it is there when gathered");
+    let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
+        .expect("it is there when gathered");
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
     fs::remove_file(shipped.0.join("motd")).expect("take it away again");

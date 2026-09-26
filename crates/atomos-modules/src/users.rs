@@ -13,10 +13,23 @@
 //! immutable — which is not a limitation to work around but the thing that
 //! makes slipping a key in afterwards impossible.
 //!
+//! ## A key the configuration does not contain
+//!
+//! `ssh.users.keys: generate` means the pair is made by the build and the
+//! private half goes to the operator, so the public half is not in the YAML —
+//! it arrives as generated material and is put into the step like any other
+//! key. That is what keeps the cache honest: an account whose key changed is a
+//! step that changed (§13).
+//!
+//! The account does not decide *whether* it may log in. It is the `ssh` block
+//! that grants access, and this module only reads it to find out where the
+//! account's key comes from.
+//!
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_config::schema::KeySource;
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::account::{self, Account};
 
@@ -48,8 +61,8 @@ impl Module for Users {
         &[account::ID]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
-        Ok(config
+    fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, Error> {
+        config
             .users
             .iter()
             .map(|user| {
@@ -57,27 +70,22 @@ impl Module for Users {
                 // keys are in here because a key that changed is an account
                 // that changed: leaving them out would let a build serve an
                 // image whose `authorized_keys` is the previous one (§13).
-                Step::new(ID, format!("create the account {}", user.name.value))
-                    .with("name", &user.name.value)
-                    .with("shell", user.shell_or_default())
-                    .with(
-                        "groups",
-                        user.groups
-                            .iter()
-                            .map(|group| group.value.as_str())
-                            .collect::<Vec<_>>()
-                            .join(&GROUP_SEPARATOR.to_string()),
-                    )
-                    .with(
-                        "keys",
-                        user.ssh_keys
-                            .iter()
-                            .map(|key| key.value.trim())
-                            .collect::<Vec<_>>()
-                            .join("\n"),
-                    )
+                Ok(
+                    Step::new(ID, format!("create the account {}", user.name.value))
+                        .with("name", &user.name.value)
+                        .with("shell", user.shell_or_default())
+                        .with(
+                            "groups",
+                            user.groups
+                                .iter()
+                                .map(|group| group.value.as_str())
+                                .collect::<Vec<_>>()
+                                .join(&GROUP_SEPARATOR.to_string()),
+                        )
+                        .with("keys", keys_for(config, user, generated)?),
+                )
             })
-            .collect())
+            .collect()
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -108,6 +116,71 @@ impl Module for Users {
 
         account::install(rootfs, &account).map(|_| ())
     }
+}
+
+/// Every public key that may log in as this account, one per line.
+///
+/// Either what the configuration declared or what the build generated, never
+/// both: `keys: generate` beside a declared key is a contradiction the check
+/// step refuses, so there is nothing to merge here.
+///
+/// An account no `ssh` block mentions keeps its declared keys. They let nobody
+/// in — `sshd` is told which accounts may log in and this is not one of them —
+/// and removing them here would be this module deciding something the `ssh`
+/// block decides.
+fn keys_for(
+    config: &Config,
+    user: &atomos_config::schema::User,
+    generated: &Generated,
+) -> Result<String, Error> {
+    let declared = || {
+        user.ssh_keys
+            .iter()
+            .map(|key| key.value.trim())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    let asked_to_generate = config.ssh.as_ref().is_some_and(|ssh| {
+        ssh.users.iter().any(|granted| {
+            granted.name.value == user.name.value && granted.keys.value == KeySource::Generate
+        })
+    });
+    if !asked_to_generate {
+        return Ok(declared());
+    }
+
+    let name = material_name(&user.name.value);
+    match generated.public(&name) {
+        Some(public) => Ok(public.trim().to_owned()),
+        // A plan derived without material at all: `atomos validate`, which
+        // makes no key because validating is not supposed to leave one behind.
+        // The account is planned without a key, which is a plan nobody builds
+        // from.
+        None if !generated.produced() => Ok(String::new()),
+        // But a build that produced material and not this: the account would
+        // be created with no key, `sshd` would let it in, and nobody could get
+        // in with anything. A build that cannot do what the file says stops
+        // (§6a).
+        None => Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "{:?} is granted access with a generated key and this build produced none \
+                 under {name:?}",
+                user.name.value
+            ),
+        }),
+    }
+}
+
+/// What this account's generated material is called.
+///
+/// The same word the engine stores it under and the operator sees on disk. It
+/// is spelled here rather than imported because a module may not depend on the
+/// engine (§5), and a name two crates agree on in one line each is the price of
+/// that direction.
+fn material_name(account: &str) -> String {
+    format!("ssh-{account}")
 }
 
 /// The parts of a joined input, with nothing for an empty one.

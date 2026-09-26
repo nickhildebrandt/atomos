@@ -21,6 +21,7 @@ use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::rootfs;
 use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
 
+use crate::material::{self, Material};
 use crate::store::Cache;
 use crate::{bootstrap, deliver, plan, run};
 
@@ -41,13 +42,19 @@ pub struct Assembled {
     pub report: run::Report,
     /// The system itself.
     pub rootfs: Rootfs,
+    /// The cryptographic material this build produced, which the caller has to
+    /// hand to the operator: the image is only half of what a build delivers
+    /// (§13).
+    pub material: Material,
 }
 
 /// What a build did.
 ///
-/// Counts rather than contents: it is what a person is told and what a
-/// manifest records, and neither wants the image in it.
-#[derive(Debug, PartialEq, Eq)]
+/// Counts rather than contents — it is what a person is told and what a
+/// manifest records, and neither wants the image in it — with the one
+/// exception a build cannot report as a number: the material the operator has
+/// to keep.
+#[derive(Debug)]
 pub struct Built {
     /// The digest the base image's manifest was served under — what a lockfile
     /// pins to, because a tag can be moved under a build and a digest cannot
@@ -63,6 +70,10 @@ pub struct Built {
     pub root: u64,
     /// How large the file a machine boots is.
     pub bytes: u64,
+    /// The cryptographic material the operator has to keep, which the caller
+    /// writes beside the image (§13). Empty for a configuration that asks for
+    /// none, which is most of them.
+    pub material: Material,
 }
 
 /// What can go wrong building.
@@ -91,6 +102,10 @@ pub enum Error {
     #[error("making it bootable: {0}")]
     Deliver(#[from] deliver::Error),
 
+    /// The cryptographic material could not be produced.
+    #[error("{0}")]
+    Material(#[from] material::Error),
+
     /// A test image could not be fitted out.
     #[error("fitting the image out for a test: {0}")]
     Fitting(Box<rootfs::PathError>),
@@ -98,16 +113,21 @@ pub enum Error {
 
 /// What a build needs that no configuration can say.
 ///
-/// Two things, and they are together because they are the same kind of thing:
-/// what goes *around* the system the configuration describes. Neither can be a
-/// field — one is a program this project ships, the other is a property of the
-/// run rather than of the system.
+/// Three things, and they are together because they are the same kind of thing:
+/// what goes *around* the system the configuration describes. None of them can
+/// be a field — one is a program this project ships, one is a property of the
+/// run rather than of the system, and one is on the operator's disk.
 #[derive(Debug, Clone, Copy)]
 pub struct Delivery<'a> {
     /// The program that becomes PID 1 inside the image.
     pub init: &'a [u8],
     /// Which of the two images this run produces (Q-021).
     pub fitting: deliver::Fitting<'a>,
+    /// The private halves the operator already has, from an earlier build of
+    /// this same machine. Used again rather than replaced, so that an update
+    /// does not rotate the identity every client trusts (§13). Empty for a
+    /// first build.
+    pub given: &'a material::Given,
 }
 
 /// Build an image from a configuration, and write it out.
@@ -124,7 +144,7 @@ pub fn build<W: Write>(
     delivery: Delivery<'_>,
     out: &mut W,
 ) -> Result<Built, Error> {
-    let assembled = assemble(config, registry, sources, sandbox, cache)?;
+    let assembled = assemble(config, registry, sources, sandbox, cache, delivery.given)?;
 
     let mut assembled = assembled;
     // Before anything is packed: the kernel travels in the UKI's own section,
@@ -161,6 +181,7 @@ pub fn build<W: Write>(
         entries: assembled.rootfs.len(),
         root,
         bytes: bootable.len() as u64,
+        material: assembled.material,
     })
 }
 
@@ -241,12 +262,19 @@ pub fn assemble(
     sources: &Sources,
     sandbox: &dyn Sandbox,
     cache: &Cache,
+    given: &material::Given,
 ) -> Result<Assembled, Error> {
-    // The plan first, because it needs nothing from the network and a
+    // The material before the plan, because a module that puts a generated
+    // public key into a step is a module whose step cannot be keyed until the
+    // key exists.
+    let material = Material::produced(&Material::wanted(config), given)?;
+    let generated = material.generated();
+
+    // The plan next, because it needs nothing from the network and a
     // configuration no plan can be derived from should not cost a pull. What
     // the steps read is gathered before it, because a plan cannot be keyed
     // without knowing what went into it.
-    let aux = plan::gather(config, registry, sources)?;
+    let aux = plan::gather(config, registry, sources, &generated)?;
     let plan = plan::derive(config, registry, &aux)?;
 
     let base = bootstrap::fetch(bootstrap::BASE_IMAGE, cache)?;
@@ -262,5 +290,6 @@ pub fn assemble(
         from_base,
         report,
         rootfs,
+        material,
     })
 }

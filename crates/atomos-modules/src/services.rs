@@ -15,7 +15,7 @@
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::packages;
 use crate::systemd::{self, Directories, Network, Restart, Service};
@@ -44,7 +44,7 @@ impl Module for Services {
         &[systemd::ID, packages::ID]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         Ok(config
             .services
             .iter()

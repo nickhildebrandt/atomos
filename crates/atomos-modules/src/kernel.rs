@@ -33,7 +33,7 @@
 //! changed under us and thirty-six silent megabytes.
 
 use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
 use crate::systemfile;
@@ -70,7 +70,7 @@ impl Module for Kernel {
         &[systemfile::ID, apt::ID, crate::packages::ID]
     }
 
-    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // One step, always, whatever the configuration says -- like the
         // firewall, and for the same kind of reason: a machine that cannot
         // start is not a machine this project builds.

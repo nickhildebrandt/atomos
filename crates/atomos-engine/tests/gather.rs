@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use atomos_config::{Config, parse};
 use atomos_engine::plan;
 use atomos_modulekit::module::Error as ModuleError;
-use atomos_modulekit::{Build, Module, Need, Registry, Sources, Step};
+use atomos_modulekit::{Build, Generated, Module, Need, Registry, Sources, Step};
 
 /// A module whose step reads whatever the test told it to.
 struct Reads(Need);
@@ -26,7 +26,7 @@ impl Module for Reads {
     fn cache_epoch(&self) -> u64 {
         1
     }
-    fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new("reads", "place what the configuration shipped").reading(self.0.clone()),
         ])
@@ -87,10 +87,15 @@ fn registry(need: Need) -> Registry {
 /// The digest gathered for one need, from one directory.
 fn digest_of(workspace: &Workspace, need: Need) -> [u8; 32] {
     let name = need.name.clone();
-    let gathered = plan::gather(&config(), &registry(need), &Sources::new(&workspace.0))
-        .unwrap_or_else(|error| panic!("{error}"));
-    *gathered
-        .get(&name)
+    let gathered = plan::gather(
+        &config(),
+        &registry(need),
+        &Sources::new(&workspace.0),
+        &Generated::unknown(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    gathered
+        .digest(&name)
         .unwrap_or_else(|| panic!("{name} was not gathered"))
 }
 
@@ -156,6 +161,26 @@ fn the_dot_file_answer_is_part_of_what_a_tree_is() {
 }
 
 #[test]
+fn a_registry_that_reads_nothing_gathers_nothing() {
+    // The ordinary case, and worth an assertion of its own: gathering is what
+    // costs a build a filesystem, and a configuration whose steps read nothing
+    // should not touch one at all.
+    let workspace = Workspace::new("nothing");
+    let gathered = plan::gather(
+        &config(),
+        &Registry::new(),
+        &Sources::new(&workspace.0),
+        &Generated::unknown(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert!(gathered.is_empty());
+    assert!(
+        !gathered.generated().produced(),
+        "and nothing was generated"
+    );
+}
+
+#[test]
 fn a_name_is_read_once_however_many_steps_read_it() {
     // Two modules reading the same file is one read: a configuration that
     // ships a certificate to three places should not read it three times.
@@ -167,8 +192,13 @@ fn a_name_is_read_once_however_many_steps_read_it() {
         .add(Box::new(Reads(Need::file("motd"))))
         .expect("one module");
 
-    let gathered = plan::gather(&config(), &registry, &Sources::new(&workspace.0))
-        .unwrap_or_else(|error| panic!("{error}"));
+    let gathered = plan::gather(
+        &config(),
+        &registry,
+        &Sources::new(&workspace.0),
+        &Generated::unknown(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(gathered.len(), 1);
 }
 
@@ -181,6 +211,7 @@ fn a_file_that_is_not_there_is_named_rather_than_guessed_at() {
         &config(),
         &registry(Need::file("./motd")),
         &Sources::new(&workspace.0),
+        &Generated::unknown(),
     ) else {
         panic!("there is no such file");
     };

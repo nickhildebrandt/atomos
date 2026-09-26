@@ -9,6 +9,7 @@
 #![warn(missing_docs)]
 
 pub mod build;
+pub mod material;
 pub mod module;
 pub mod registry;
 pub mod rootfs;
@@ -18,6 +19,7 @@ pub mod step;
 pub mod written;
 
 pub use build::Build;
+pub use material::Generated;
 pub use module::{Error, Module};
 pub use registry::Registry;
 pub use rootfs::Rootfs;

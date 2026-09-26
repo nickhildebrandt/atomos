@@ -17,7 +17,7 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::{Generated, Rootfs, Sources};
 
 /// A sandbox that leaves behind what `openssh-server` leaves behind.
 ///
@@ -327,26 +327,96 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
 
 // --- what is refused ---------------------------------------------------
 
+/// A machine whose one account gets a key pair from the build.
+const GENERATED: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+     vlan: 30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+     users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
+     - name: nick\n      keys: generate\n";
+
 #[test]
-fn a_generated_key_pair_is_refused_rather_than_half_done() {
-    // The private half has to reach the person running the build and nothing
-    // else, and how it is handed over is not decided. A build that wrote it
-    // somewhere convenient would be the wrong answer made permanent.
-    let config = parse(
-        "gw.yaml",
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 30\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
-         - name: nick\n      keys: generate\n",
-    )
-    .expect("the fixture parses");
+fn a_generated_public_key_is_the_one_the_account_gets() {
+    // The half the operator keeps never comes near this: what the image gets is
+    // the public line, and it gets it from the material the build produced
+    // rather than from the configuration, which does not contain it.
+    let config = parse("gw.yaml", GENERATED).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
 
-    let Err(error) = plan::derive(&config, &registry, &Auxiliary::new()) else {
-        panic!("a key pair nobody can hand over is not something to build");
+    let line = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+madeUpButWellFormedEnough nick@gw";
+    let material = Generated::of([("ssh-nick".to_owned(), line.to_owned())]);
+    let plan = plan::derive(&config, &registry, &Auxiliary::generating(material))
+        .expect("a plan with a generated key in it");
+
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &Packaging::default(),
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    assert_eq!(
+        text(&image, "/home/nick/.ssh/authorized_keys").trim(),
+        line,
+        "the account is opened with the key this build made and no other"
+    );
+}
+
+#[test]
+fn a_generated_key_changes_the_step_it_is_in() {
+    // Why the public half travels through the step rather than being read at
+    // run time: two different keys have to be two different cache keys, or the
+    // second build serves the first one's `authorized_keys` (§13).
+    let config = parse("gw.yaml", GENERATED).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let planned = |line: &str| {
+        let material = Generated::of([("ssh-nick".to_owned(), line.to_owned())]);
+        plan::derive(&config, &registry, &Auxiliary::generating(material))
+            .expect("a plan")
+            .result()
     };
-    assert!(error.to_string().contains("Q-039"), "{error}");
-    assert!(error.to_string().contains("declared"), "{error}");
+    assert_ne!(
+        planned("ssh-ed25519 AAAAone nick@gw"),
+        planned("ssh-ed25519 AAAAtwo nick@gw")
+    );
+}
+
+#[test]
+fn a_build_that_produced_no_key_for_a_generated_account_says_so() {
+    // The account would be created with no key at all, `sshd` would let it in,
+    // and nobody could get in with anything: a machine locked against its own
+    // operator. It is a defect rather than a configuration error, so it says
+    // what is missing and stops (§6a).
+    let config = parse("gw.yaml", GENERATED).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+
+    let Err(error) = plan::derive(
+        &config,
+        &registry,
+        &Auxiliary::generating(Generated::of([])),
+    ) else {
+        panic!("an account whose key this build did not make is not something to build");
+    };
+    assert!(error.to_string().contains("nick"), "{error}");
+    assert!(error.to_string().contains("ssh-nick"), "{error}");
+}
+
+#[test]
+fn validating_plans_a_generated_account_without_making_a_key() {
+    // `atomos validate` derives a plan and must not leave a private key on
+    // somebody's disk, so it plans against no material at all -- which is a
+    // different thing from a build that produced none.
+    let config = parse("gw.yaml", GENERATED).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new())
+        .expect("a plan can be derived without a key being made");
+    assert!(
+        plan.steps
+            .iter()
+            .any(|planned| planned.step.summary == "create the account nick")
+    );
 }
 
 #[test]

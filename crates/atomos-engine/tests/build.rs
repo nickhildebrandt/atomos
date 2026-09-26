@@ -20,9 +20,10 @@ use std::io::Cursor;
 
 use atomos_config::Config;
 use atomos_engine::build;
+use atomos_engine::material;
 use atomos_engine::store::Cache;
 use atomos_modulekit::sandbox::Refusing;
-use atomos_modulekit::{Build, Error as ModuleError, Module, Registry, Sources, Step};
+use atomos_modulekit::{Build, Error as ModuleError, Generated, Module, Registry, Sources, Step};
 
 /// The magic at the front of every squashfs image: `hsqs`, little-endian.
 const MAGIC: [u8; 4] = [0x68, 0x73, 0x71, 0x73];
@@ -40,7 +41,7 @@ impl Module for Sentinel {
         1
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, ModuleError> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new("sentinel", format!("mark the image {}", config.name.value))
                 .with("name", &config.name.value),
@@ -68,6 +69,9 @@ fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
         &Sources::new("."),
         &Refusing,
         &Cache::none(),
+        // Nothing handed in: this configuration asks for no generated material,
+        // so there is nothing for an earlier build to have left behind.
+        &material::Given::new(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
 

@@ -18,7 +18,7 @@
 
 use atomos_config::Config;
 use atomos_config::schema::Role;
-use atomos_modulekit::{Build, Error, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::dnsmasq::{self, Reservation, Served, Upstream};
 use crate::{apt, packages};
@@ -45,7 +45,7 @@ impl Module for Networks {
         &[dnsmasq::ID, apt::ID, packages::ID]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let mut steps: Vec<Step> = Vec::new();
 
         // Where this machine asks is one fact about the machine, so it is one

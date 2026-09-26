@@ -39,7 +39,7 @@ use std::collections::BTreeSet;
 
 use atomos_config::Config;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
-use atomos_modulekit::{Build, Error, Module, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "account";
@@ -501,7 +501,7 @@ impl Module for AccountModule {
         crate::epochs::of(ID)
     }
 
-    fn steps(&self, _: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(Vec::new())
     }
 

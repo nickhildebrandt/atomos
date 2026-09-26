@@ -32,7 +32,7 @@
 use atomos_config::Config;
 use atomos_modulekit::rootfs::{Entry, Owner};
 use atomos_modulekit::sources::{Kind, Source};
-use atomos_modulekit::{Build, Error, Module, Need, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Need, Rootfs, Step};
 
 use crate::{account, packages, users};
 
@@ -60,7 +60,7 @@ impl Module for Files {
         &[account::ID, users::ID, packages::ID]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         Ok(config
             .files
             .iter()

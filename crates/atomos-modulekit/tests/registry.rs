@@ -26,7 +26,7 @@ impl Module for Fixture {
     fn after(&self) -> &'static [&'static str] {
         self.after
     }
-    fn steps(&self, _: &Config) -> Result<Vec<Step>, ModuleError> {
+    fn steps(&self, _: &Config, _: &atomos_modulekit::Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(Vec::new())
     }
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {

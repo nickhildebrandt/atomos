@@ -59,16 +59,21 @@ A global version number invalidates every cached layer in the world on every
 release, which makes the cache nearly worthless — and a worthless cache is one
 people work around. A per-module epoch invalidates what actually changed.
 
-It is a version of the *result*, not of the code: rewording an error message
-leaves it alone, writing a different file does not. The cost is that raising it
-is a decision somebody has to make, which is why the `contract` stage refuses a
-module whose source changed and whose epoch did not, unless the commit message
-says why the behaviour is identical.
+It is **computed, never maintained**: at compile time, from the module's own
+source, every module in its crate it calls, the crates underneath, and the
+package version ([the cache](cache.md)). A change to a base module therefore
+invalidates every module that calls it whether or not anybody noticed, and a
+release never serves a cache from another release. The `contract` stage refuses
+a module that answers with a literal, because a number somebody has to remember
+to raise is a number somebody eventually does not — which happened, once, and
+cost an afternoon of images that looked built and were not.
 
 ### Auxiliary inputs
 
-Anything a step reads that the configuration does not contain — a file on the
-build machine, most often.
+Anything a step depends on that the configuration does not contain. Two kinds,
+and they are one idea: what comes from outside and must therefore reach the key.
+
+**A file on the build machine**, most often.
 
 Without them, a step that copies a file would cache on the file's **name**, and
 editing the file would leave the build serving the old contents. So a step
@@ -80,6 +85,18 @@ The gathering is the caller's, not the planner's: a planner that opened files
 could not be run against a configuration whose files are somewhere else, which
 is exactly what validating on another machine is. A step that says it reads
 something nobody gathered is refused rather than keyed as if it read nothing.
+
+**And what the build generated** — the public half of a key the build made
+([decision 0013](../decisions/0013-generated-key-material.md)). A module is
+handed it when it is asked what it would do, and puts what it took into the
+step, which is what makes a new key a new cache key. Reading it at run time
+instead would produce two identical-looking steps for two different keys, and
+the second build would be served the first one's `authorized_keys`.
+
+`atomos validate` derives its plan against no material at all, because reading a
+configuration must not leave a private key on the disk. A module tells that
+apart from a build that generated nothing for it: the first is a plan nobody
+builds from, the second is a defect and stops.
 
 ## What a hit is worth, and what it costs
 

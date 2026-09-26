@@ -23,8 +23,11 @@
 //!   configuration — one stolen disk and every other machine's traffic is
 //!   readable. They are removed from the image, and the package's own
 //!   `sshd-keygen.service` is enabled instead, so this machine makes its own
-//!   (master prompt section 25). How long they survive is the storage
-//!   question and not settled — see [Q-039](../../../docs/QUESTIONS.md).
+//!   (master prompt section 25). Where those keys then live is the runtime
+//!   vault, and the order that has to hold for it — the vault open before
+//!   anything answers with a host key — is
+//!   [the first boot](../../../docs/planning/the-first-boot.md). Until the
+//!   vault's runtime half exists, every boot makes a new set.
 //!
 //!   That unit asks `ConditionFirstBoot`, which is a question about the
 //!   *machine*, and the question here is about the *keys*: this image ships
@@ -55,8 +58,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_config::schema::KeySource;
-use atomos_modulekit::{Build, Error, Module, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -179,28 +181,12 @@ impl Module for Ssh {
         ]
     }
 
-    fn steps(&self, config: &Config) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(ssh) = &config.ssh else {
             // SSH is off, which is the default and needs no step. Nothing
             // installs the package and nothing opens the port.
             return Ok(Vec::new());
         };
-
-        for granted in &ssh.users {
-            if granted.keys.value == KeySource::Generate {
-                return Err(Error::Unsupported {
-                    module: ID,
-                    problem: format!(
-                        "{:?} asks for a key pair to be generated at build time, which is not \
-                         built yet: the private half has to reach the person running the build \
-                         and nothing else, and how it is handed over is not decided \
-                         (docs/QUESTIONS.md, Q-039). Write the public key under the account's \
-                         ssh_keys and use `keys: declared`",
-                        granted.name.value
-                    ),
-                });
-            }
-        }
 
         let allowed: Vec<&str> = ssh
             .users

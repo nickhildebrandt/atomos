@@ -13,9 +13,12 @@ atomos-config = { version = "0.1.0", path = "../atomos-config" }
 atomos-image = { version = "0.1.0", path = "../atomos-image" }
 atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
 atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
-rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs"] }
+ring = "0.17"
+rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand"] }
 sha2 = "0.11.0"
+ssh-key = { version = "0.7.0-rc.11", default-features = false, features = ["alloc", "std"] }
 thiserror = "2.0.20"
+zeroize = "1.8.2"
 
 [[test]]
 name = "sandbox"
