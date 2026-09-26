@@ -142,8 +142,9 @@ are a registry rather than a configuration file.
 
 Every step has run, the tree is what will ship, and nothing has been packed
 yet: that is the one moment at which "this is the image" is a true statement,
-and it is where the build looks through the whole tree for **private key
-material**.
+and it is where the build looks through the whole tree. Two rules today.
+
+**No private key material.**
 
 A private key inside an image is the same private key on every machine built
 from that configuration. Three separate rules exist to prevent it — the `ssh`
@@ -164,3 +165,12 @@ The running machine is asked the same question, by the
 [assertion daemon](../boot/testd.md), with exactly one exemption: the host keys
 `sshd` made for itself on first boot, which the image does not ship and the
 machine is supposed to have.
+
+**No identity the build decided.** `/etc/machine-id` is emptied after every
+package run — a maintainer script that ran `systemd-machine-id-setup` made one
+for a sandbox, which is not a machine — and D-Bus keeps the same thing in
+`/var/lib/dbus/machine-id`, a file no package owns and `dbus-uuidgen --ensure`
+writes. That one becomes a link to the first, so whatever still reads the legacy
+path reads this machine's identity: a link carries nothing, and what it points
+at is written on the first boot. The audit is what notices when a third such
+file turns up — which is how the second one was found.

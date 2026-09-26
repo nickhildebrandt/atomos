@@ -272,6 +272,7 @@ fn corrected(path: &str) -> bool {
         path == root || path.starts_with(&format!("{root}/"))
     };
     path == crate::identity::MACHINE_ID.trim_start_matches('/')
+        || path == crate::identity::DBUS_MACHINE_ID.trim_start_matches('/')
         || NOT_SHIPPED.iter().any(|root| under(root))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
 }

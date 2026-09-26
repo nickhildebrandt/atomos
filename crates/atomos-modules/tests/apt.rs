@@ -44,6 +44,80 @@ fn run() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// What one installed package leaves behind, claim by claim.
+///
+/// Out of line only because there is a limit on how long a function may be, and
+/// a list of claims is the part of a test that should be readable straight
+/// through.
+#[cfg(feature = "network")]
+fn what_the_package_left(
+    image: &atomos_modulekit::Rootfs,
+    before: usize,
+) -> Vec<(&'static str, bool)> {
+    vec![
+        (
+            "the package is in the image",
+            image.exists("/usr/bin/tcpdump"),
+        ),
+        (
+            "dpkg says it is installed and configured",
+            String::from_utf8_lossy(image.read("/var/lib/dpkg/status").unwrap_or_default())
+                .contains("Package: tcpdump"),
+        ),
+        (
+            // tcpdump cannot capture anything without libpcap, and nothing in
+            // the configuration mentioned it: what is being checked is that apt
+            // resolved rather than that a name was copied.
+            "its dependencies came with it",
+            image.len() > before && image.entries().keys().any(|path| path.contains("libpcap")),
+        ),
+        (
+            "the index it was found through does not ship",
+            !image.exists("/var/lib/apt/lists"),
+        ),
+        (
+            "and neither do the archives it was unpacked from",
+            !image.exists("/var/cache/apt/archives"),
+        ),
+        (
+            "a binary keeps the capability the package gave it",
+            image
+                .entry("/usr/bin/tcpdump")
+                .is_some_and(|entry| entry.owner == atomos_modulekit::rootfs::Owner::ROOT),
+        ),
+        (
+            // The one thing that cannot be checked from inside the image: that
+            // the machine the sandbox ran on is not part of it.
+            "the machine it was built on is not in the image",
+            !image.exists("/proc/self") && !image.exists("/sys/kernel"),
+        ),
+    ]
+}
+
+/// One request, on a tree of its own.
+#[cfg(feature = "network")]
+fn install_of(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::Sandbox,
+    packages: &[&str],
+) -> Result<atomos_modulekit::Rootfs, atomos_modulekit::Error> {
+    use atomos_modulekit::{Build, Sources};
+
+    let mut image = atomos_modulekit::Rootfs::seeded(entries);
+    atomos_modules::apt::install(
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox,
+            written: &atomos_modulekit::Written::default(),
+        },
+        &atomos_modules::apt::Request {
+            packages: packages.iter().map(|name| (*name).to_owned()).collect(),
+        },
+    )?;
+    Ok(image)
+}
+
 /// The same request again, on the same tree, on the same day.
 ///
 /// §13 says packages are the exception to byte identity *because a mirror
@@ -57,21 +131,26 @@ fn install_again(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::Sandbox,
 ) -> Result<atomos_modulekit::Rootfs, atomos_modulekit::Error> {
-    use atomos_modulekit::{Build, Sources};
+    install_of(entries, sandbox, &["tcpdump"])
+}
 
-    let mut again = atomos_modulekit::Rootfs::seeded(entries);
-    atomos_modules::apt::install(
-        &mut Build {
-            image: &mut again,
-            sources: &Sources::new("/nonexistent"),
-            sandbox,
-            written: &atomos_modulekit::Written::default(),
-        },
-        &atomos_modules::apt::Request {
-            packages: vec!["tcpdump".to_owned()],
-        },
-    )?;
-    Ok(again)
+/// A machine identity in a tree, if there is one.
+///
+/// Two files, and neither may travel: a build machine's idea of who it is,
+/// copied into every image, makes a fleet of machines that agree about
+/// something they should each have decided for themselves (master prompt
+/// section 25).
+#[cfg(feature = "network")]
+fn an_identity_in(image: &atomos_modulekit::Rootfs) -> Option<String> {
+    for path in ["/etc/machine-id", "/var/lib/dbus/machine-id"] {
+        if image
+            .read(path)
+            .is_some_and(|holds| !holds.trim_ascii().is_empty())
+        {
+            return Some(path.to_owned());
+        }
+    }
+    None
 }
 
 /// Where two trees disagree, in the words a person would want.
@@ -148,6 +227,7 @@ fn run() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    let for_identity = base_entries.clone();
     let again = match install_again(base_entries, &sandbox) {
         Ok(tree) => tree,
         Err(error) => {
@@ -168,43 +248,29 @@ fn run() -> ExitCode {
         }
     };
 
-    check(
-        "the package is in the image",
-        image.exists("/usr/bin/tcpdump"),
-    );
-    check(
-        "dpkg says it is installed and configured",
-        String::from_utf8_lossy(image.read("/var/lib/dpkg/status").unwrap_or_default())
-            .contains("Package: tcpdump"),
-    );
-    check(
-        "its dependencies came with it",
-        // tcpdump cannot capture anything without libpcap, and nothing in the
-        // configuration mentioned it: what is being checked is that apt
-        // resolved rather than that a name was copied.
-        image.len() > before && image.entries().keys().any(|path| path.contains("libpcap")),
-    );
-    check(
-        "the index it was found through does not ship",
-        !image.exists("/var/lib/apt/lists"),
-    );
-    check(
-        "and neither do the archives it was unpacked from",
-        !image.exists("/var/cache/apt/archives"),
-    );
-    check(
-        "a binary keeps the capability the package gave it",
-        image
-            .entry("/usr/bin/tcpdump")
-            .is_some_and(|entry| entry.owner == atomos_modulekit::rootfs::Owner::ROOT),
-    );
+    for (claim, ok) in what_the_package_left(&image, before) {
+        check(claim, ok);
+    }
 
-    // The one thing that cannot be checked from inside the image: that the
-    // machine the sandbox ran on is not part of it.
-    check(
-        "the machine it was built on is not in the image",
-        !image.exists("/proc/self") && !image.exists("/sys/kernel"),
-    );
+    // A package whose maintainer script gives the thing it was installed into an
+    // identity. `dbus` is the one that matters, because `network-manager` brings
+    // it: `/var/lib/dbus/machine-id` belongs to no package on a Debian machine,
+    // which means somebody's script wrote it -- and a script that ran in the
+    // build sandbox wrote it once, for every machine built from that
+    // configuration.
+    match install_of(for_identity, &sandbox, &["dbus"]) {
+        Ok(tree) => {
+            let found = an_identity_in(&tree);
+            check(
+                "a package that makes an identity does not leave one in the image",
+                found.is_none(),
+            );
+            if let Some(found) = found {
+                println!("  it is {found}");
+            }
+        }
+        Err(error) => check(&format!("installing dbus: {error}"), false),
+    }
 
     match differ(&image, &again) {
         None => check("the same request twice produces the same tree", true),
@@ -214,7 +280,7 @@ fn run() -> ExitCode {
         }
     }
 
-    let passed = 8 - failed;
+    let passed = 9 - failed;
     println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS

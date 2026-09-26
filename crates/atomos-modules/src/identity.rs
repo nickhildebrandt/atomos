@@ -63,6 +63,14 @@ const OS_RELEASE: &str = "/usr/lib/os-release";
 /// Who systemd thinks this machine is. Empty here, on purpose.
 pub(crate) const MACHINE_ID: &str = "/etc/machine-id";
 
+/// Where D-Bus wrote the same thing before systemd existed.
+///
+/// No package owns this file on a Debian machine: `dbus`'s maintainer script
+/// makes it with `dbus-uuidgen --ensure`, which inside the build sandbox means
+/// one identity for every machine built from that configuration. Found by a
+/// test that installed `dbus` and looked.
+pub(crate) const DBUS_MACHINE_ID: &str = "/var/lib/dbus/machine-id";
+
 /// Empty this image's machine id, wherever it came from.
 ///
 /// Called here, and again by [`crate::apt`] after anything is installed: the
@@ -75,6 +83,11 @@ pub(crate) const MACHINE_ID: &str = "/etc/machine-id";
 /// on the first boot"; an absent file is a machine that may decide the
 /// identity is transient instead.
 ///
+/// **And D-Bus's own copy**, which is a different file with the same problem:
+/// it becomes a link to the one above, so that whatever still reads the legacy
+/// path reads this machine's identity rather than the sandbox's. A link carries
+/// no identity; the file it points at is written on the first boot.
+///
 /// # Errors
 ///
 /// [`Error::Tree`] naming the path.
@@ -82,7 +95,22 @@ pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
     // The mode systemd ships, so that nothing but the first boot writes it.
     image
         .write(MACHINE_ID, b"", 0o444)
-        .map_err(|source| Error::tree(ID, "emptying the machine id", source))
+        .map_err(|source| Error::tree(ID, "emptying the machine id", source))?;
+
+    // Only where something made one: an image with no D-Bus in it has no reason
+    // to carry a link into `/etc` for a program it does not have.
+    if image.exists(DBUS_MACHINE_ID) {
+        // Taken away first: the tree refuses to replace a file with a link
+        // silently, which is the right refusal everywhere else and exactly what
+        // is meant here.
+        image
+            .remove(DBUS_MACHINE_ID)
+            .map_err(|source| Error::tree(ID, "taking D-Bus's machine id away", source))?;
+        image
+            .link(DBUS_MACHINE_ID, MACHINE_ID)
+            .map_err(|source| Error::tree(ID, "pointing D-Bus at the machine id", source))?;
+    }
+    Ok(())
 }
 
 /// The key this module always owns. A line starting with it is replaced.

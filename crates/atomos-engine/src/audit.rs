@@ -9,9 +9,9 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Private key material
+//! ## Two rules
 //!
-//! One rule today. A private key inside the image is the same private key on
+//! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the `ssh`
 //! module takes the packaged host keys out again to avoid, which
 //! `keys: generate` hands to the operator instead of writing down
@@ -21,6 +21,13 @@
 //! Each of those is a rule somebody has to keep. This is the one place that
 //! notices when one of them was not kept — including by a package that ships an
 //! example key, or by a `files:` copy that was never meant to be in a build.
+//!
+//! **A machine's identity.** `/etc/machine-id` is emptied after every package
+//! run, because a maintainer script that ran `systemd-machine-id-setup` made one
+//! for a sandbox — and D-Bus keeps the same thing in a second file that no
+//! package owns, which is how a fleet of machines came to agree about something
+//! each of them is supposed to decide for itself. Both are handled in the
+//! `identity` module; this is what notices when a third file turns up.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -43,17 +50,43 @@ const PRIVATE_KEY: &str = "PRIVATE KEY-----";
 /// would be reading the whole image, twice, for nothing.
 const ENOUGH: usize = 256;
 
+/// Where a machine writes down who it is.
+///
+/// Neither may travel. The first is systemd's and is emptied after every
+/// package run; the second is D-Bus's, belongs to no package, and is made by a
+/// maintainer script — in the sandbox, once, for every machine built from that
+/// configuration. A link is fine: it carries no identity, and what it points at
+/// is written on the first boot.
+const AN_IDENTITY: &[&str] = &["etc/machine-id", "var/lib/dbus/machine-id"];
+
 /// The image carries something it must not.
 #[derive(Debug, thiserror::Error)]
-#[error(
-    "{path:?} in the finished image looks like private key material, and an image that carries \
-     one carries it to every machine built from this configuration. If a package shipped it, \
-     remove it in a step; if it is a secret this machine needs, it belongs in the vault; if it \
-     is somebody's own key, `keys: generate` hands the private half to the operator instead"
-)]
-pub struct Carries {
-    /// The path, as the image keys it.
-    pub path: String,
+pub enum Carries {
+    /// A private key.
+    #[error(
+        "{path:?} in the finished image looks like private key material, and an image that \
+         carries one carries it to every machine built from this configuration. If a package \
+         shipped it, remove it in a step; if it is a secret this machine needs, it belongs in \
+         the vault; if it is somebody's own key, `keys: generate` hands the private half to the \
+         operator instead"
+    )]
+    Secret {
+        /// The path, as the image keys it.
+        path: String,
+    },
+
+    /// An identity the build machine or its sandbox decided.
+    #[error(
+        "{path:?} in the finished image says who this machine is, and it was written where the \
+         image was built -- so every machine built from this configuration would be that same \
+         one. Empty it, or point it at {other:?}, which the machine writes on its first boot"
+    )]
+    Identity {
+        /// The path, as the image keys it.
+        path: String,
+        /// The file the machine writes for itself.
+        other: &'static str,
+    },
 }
 
 /// Look through the finished tree for what must not be in it.
@@ -68,9 +101,15 @@ pub fn nothing_secret(image: &Rootfs) -> Result<(), Carries> {
         let Content::File(contents) = &entry.content else {
             continue;
         };
+        if AN_IDENTITY.contains(&path.as_str()) && !contents.trim_ascii().is_empty() {
+            return Err(Carries::Identity {
+                path: format!("/{path}"),
+                other: "/etc/machine-id",
+            });
+        }
         let beginning = &contents[..contents.len().min(ENOUGH)];
         if String::from_utf8_lossy(beginning).contains(PRIVATE_KEY) {
-            return Err(Carries {
+            return Err(Carries::Secret {
                 path: format!("/{path}"),
             });
         }
