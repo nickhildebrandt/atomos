@@ -44,6 +44,59 @@ fn run() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// The same request again, on the same tree, on the same day.
+///
+/// §13 says packages are the exception to byte identity *because a mirror
+/// changes on somebody else's schedule*, and that is the only latitude it
+/// gives. Two runs a second apart that disagree mean something inside the step
+/// is not a function of its inputs — a timestamp, a map iterated, a temporary
+/// name — and every layer built on it is a different image for a reason nobody
+/// can see.
+#[cfg(feature = "network")]
+fn install_again(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::Sandbox,
+) -> Result<atomos_modulekit::Rootfs, atomos_modulekit::Error> {
+    use atomos_modulekit::{Build, Sources};
+
+    let mut again = atomos_modulekit::Rootfs::seeded(entries);
+    atomos_modules::apt::install(
+        &mut Build {
+            image: &mut again,
+            sources: &Sources::new("/nonexistent"),
+            sandbox,
+            written: &atomos_modulekit::Written::default(),
+        },
+        &atomos_modules::apt::Request {
+            packages: vec!["tcpdump".to_owned()],
+        },
+    )?;
+    Ok(again)
+}
+
+/// Where two trees disagree, in the words a person would want.
+///
+/// The first difference, not all of them: a list of four thousand paths is a
+/// list nobody reads, and the first one is nearly always the reason.
+#[cfg(feature = "network")]
+fn differ(one: &atomos_modulekit::Rootfs, other: &atomos_modulekit::Rootfs) -> Option<String> {
+    for (path, entry) in one.entries() {
+        match other.entries().get(path) {
+            None => return Some(format!("{path:?} is in the first tree and not the second")),
+            Some(theirs) if theirs != entry => {
+                return Some(format!("{path:?} is not the same file in both"));
+            }
+            Some(_) => {}
+        }
+    }
+    for path in other.entries().keys() {
+        if !one.entries().contains_key(path) {
+            return Some(format!("{path:?} is in the second tree and not the first"));
+        }
+    }
+    None
+}
+
 #[cfg(feature = "network")]
 fn run() -> ExitCode {
     use atomos_modulekit::{Build, Sources};
@@ -70,6 +123,9 @@ fn run() -> ExitCode {
     .expect("the base image");
     let mut image = base.into_rootfs();
     let before = image.len();
+    // Kept so that the second run below starts from the same tree rather than
+    // from a second download.
+    let base_entries = image.entries().clone();
 
     let mut build = Build {
         image: &mut image,
@@ -85,12 +141,22 @@ fn run() -> ExitCode {
             packages: vec!["tcpdump".to_owned()],
         },
     );
-    let _ = std::fs::remove_dir_all(&work);
 
     if let Err(error) = outcome {
+        let _ = std::fs::remove_dir_all(&work);
         println!("FAILED: {error}");
         return ExitCode::FAILURE;
     }
+
+    let again = match install_again(base_entries, &sandbox) {
+        Ok(tree) => tree,
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&work);
+            println!("FAILED: the same request a second time: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let _ = std::fs::remove_dir_all(&work);
 
     let mut failed = 0;
     let mut check = |claim: &str, ok: bool| {
@@ -140,7 +206,15 @@ fn run() -> ExitCode {
         !image.exists("/proc/self") && !image.exists("/sys/kernel"),
     );
 
-    let passed = 7 - failed;
+    match differ(&image, &again) {
+        None => check("the same request twice produces the same tree", true),
+        Some(why) => {
+            println!("FAILED: the same request twice produced different trees: {why}");
+            failed += 1;
+        }
+    }
+
+    let passed = 8 - failed;
     println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS

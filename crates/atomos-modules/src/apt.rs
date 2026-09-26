@@ -79,12 +79,21 @@ const APT_GET: &str = "/usr/bin/apt-get";
 /// None of it is part of a system with no package manager: the index is read
 /// by nothing, the archives were already unpacked, and the logs are a record
 /// of the build rather than of the machine.
+///
+/// `/var/cache/ldconfig` is there for a sharper reason, and a test found it:
+/// `ldconfig`'s auxiliary cache records the **inode numbers and timestamps** of
+/// the libraries it scanned, which on a build machine are the numbers of a
+/// temporary sandbox that will not exist again. Two installations of the same
+/// package a second apart produced two different files, which made every image
+/// differ from the last one for a reason nobody could see (§13). `ldconfig`
+/// rebuilds it on the target when it needs it.
 const NOT_SHIPPED: &[&str] = &[
     "/var/lib/apt/lists",
     "/var/cache/apt/archives",
     "/var/log/apt",
     "/var/log/dpkg.log",
     "/var/log/alternatives.log",
+    "/var/cache/ldconfig",
 ];
 
 /// What the image does not carry, because the target makes it itself.

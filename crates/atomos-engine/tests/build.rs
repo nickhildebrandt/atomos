@@ -106,3 +106,52 @@ fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
         "what came out is a squashfs image"
     );
 }
+
+#[test]
+fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
+    // §13's headline promise, tested on the whole pipeline rather than on its
+    // pieces: the packer, the initramfs compressor and the expectation set each
+    // have a determinism test of their own, and none of them would notice a
+    // module that wrote the time into a file or a step that iterated a map.
+    //
+    // Packages are the named exception and this configuration installs none, so
+    // there is nothing here that comes from outside and changes on somebody
+    // else's schedule.
+    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let packed = || {
+        let mut registry = Registry::new();
+        registry.add(Box::new(Sentinel)).expect("one module");
+        let built = build::assemble(
+            &config,
+            &registry,
+            &Sources::new("."),
+            &Refusing,
+            &Cache::none(),
+            &material::Given::new(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+
+        let tree = atomos_engine::bootstrap::tree(&built.rootfs).expect("a packable tree");
+        let mut image = Cursor::new(Vec::new());
+        atomos_image::squashfs::write(&tree, &mut image, &atomos_image::squashfs::Zstd::default())
+            .expect("a written image");
+        image.into_inner()
+    };
+
+    let first = packed();
+    let second = packed();
+    assert_eq!(
+        first.len(),
+        second.len(),
+        "two builds of one configuration produced images of different sizes"
+    );
+    assert!(
+        first == second,
+        "two builds of one configuration differ, first at byte {}",
+        first
+            .iter()
+            .zip(&second)
+            .position(|(a, b)| a != b)
+            .unwrap_or(0)
+    );
+}
