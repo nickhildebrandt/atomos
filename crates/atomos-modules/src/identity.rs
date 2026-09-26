@@ -29,6 +29,19 @@
 //! answer. `IMAGE_ID` and `IMAGE_VERSION` exist in the specification for
 //! exactly this layering, and `PRETTY_NAME` is what a person sees.
 //!
+//! ## And how it reaches its machine
+//!
+//! `/etc/atomos/target` says `installation` or `network_boot`, which is the one
+//! thing about an image that changes what the **first boot** may assume: an
+//! installation has somewhere to record that first-boot work already happened,
+//! and a network-booted machine has nowhere, so it happens again every time.
+//!
+//! It is written here for the same reason `os-release` is: it is what the image
+//! says about itself, to whatever reads it later — and the thing that will read
+//! it is the first boot, which does not exist yet. A claim about it does
+//! ([the schema](../../../docs/schema/README.md)), which is why the file is
+//! written now rather than when its reader arrives.
+//!
 //! ## The identity this image must *not* have
 //!
 //! The base image ships a machine ID, and it is the same one in every copy of
@@ -48,6 +61,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
+use atomos_config::schema::Target;
 use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::apt;
@@ -113,6 +127,9 @@ pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
     Ok(())
 }
 
+/// Where the image says how it reaches its machine.
+const TARGET: &str = "/etc/atomos/target";
+
 /// The key this module always owns. A line starting with it is replaced.
 ///
 /// `PRETTY_NAME` is the other one and it is **conditional**: it is replaced
@@ -142,7 +159,18 @@ impl Module for Identity {
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let mut step = Step::new(ID, format!("say this image is {}", config.name.value))
-            .with("name", &config.name.value);
+            .with("name", &config.name.value)
+            // In the step because it decides what is written: an image that
+            // changed how it reaches its machine is a different image, and one
+            // served from the cache with the previous answer would tell the
+            // first boot the wrong thing.
+            .with(
+                "target",
+                match config.target_or_default() {
+                    Target::Installation => "installation",
+                    Target::NetworkBoot => "network_boot",
+                },
+            );
         if let Some(description) = &config.description {
             step = step.with("description", description);
         }
@@ -196,6 +224,25 @@ impl Module for Identity {
                     .to_owned(),
             },
         )?;
+
+        let Some(target) = step.inputs.get("target") else {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: "a step with no target in it, which the planner does not produce -- \
+                          every configuration has one, defaulted where it says nothing"
+                    .to_owned(),
+            });
+        };
+        // Written directly rather than through `systemfile`, which is the one
+        // place in this module that is not about a configuration file: this is a
+        // single word that our own first boot reads, and the header
+        // `systemfile` puts on a file it writes would be two thirds of it. The
+        // claim compares the whole file, because "how does this image reach its
+        // machine" has one answer.
+        build
+            .image
+            .write(TARGET, format!("{target}\n").as_bytes(), 0o644)
+            .map_err(|source| Error::tree(ID, "saying how this image is delivered", source))?;
 
         forget_the_machine(build.image)
     }

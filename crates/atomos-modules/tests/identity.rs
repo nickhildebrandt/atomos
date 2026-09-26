@@ -129,7 +129,9 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
     let mut image = base::image();
     atomos_modules::identity::Identity
         .run(
-            &Step::new("identity", "say what this is").with("name", "gw"),
+            &Step::new("identity", "say what this is")
+                .with("name", "gw")
+                .with("target", "installation"),
             &mut Build {
                 image: &mut image,
                 sources: &base::nothing_to_read(),
@@ -236,4 +238,58 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         panic!("a step with no name should be refused");
     };
     assert!(error.to_string().contains("no name"), "{error}");
+}
+
+// --- how the image reaches its machine ---------------------------------
+
+#[test]
+fn the_image_says_how_it_reaches_its_machine() {
+    // The one thing about an image that changes what the first boot may assume:
+    // an installation has somewhere to record that first-boot work happened, and
+    // a network-booted machine has nowhere, so it happens again every time.
+    for (source, expected) in [
+        ("schema: 2\nname: gw\n", "installation\n"),
+        (
+            "schema: 2\nname: gw\ntarget: installation\n",
+            "installation\n",
+        ),
+        (
+            "schema: 2\nname: gw\ntarget: network_boot\n",
+            "network_boot\n",
+        ),
+    ] {
+        let image = build(source);
+        assert_eq!(
+            String::from_utf8(
+                image
+                    .read("/etc/atomos/target")
+                    .expect("the image says so")
+                    .to_vec()
+            )
+            .expect("text"),
+            expected,
+            "for {source:?}"
+        );
+    }
+}
+
+#[test]
+fn changing_how_it_reaches_its_machine_is_a_different_step() {
+    // §13: a step served from the cache with the previous answer would tell the
+    // first boot the wrong thing about the machine it is on.
+    use atomos_engine::plan::{self, Auxiliary};
+
+    let key = |source: &str| {
+        let config = atomos_config::parse("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        plan::steps_of(&plan, "identity")
+            .first()
+            .expect("the step")
+            .key
+    };
+    assert_ne!(
+        key("schema: 2\nname: gw\ntarget: installation\n"),
+        key("schema: 2\nname: gw\ntarget: network_boot\n")
+    );
 }

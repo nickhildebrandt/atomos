@@ -222,8 +222,9 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
          installer's half as well",
     ),
     (
-        "target:",
-        "nothing records the target or runs the first boot yet; both belong with storage",
+        "target:first_boot_runs_once",
+        "the image records how it reaches its machine now, but nothing runs the first boot \
+         yet -- that belongs with storage",
     ),
 ];
 
