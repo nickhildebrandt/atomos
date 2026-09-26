@@ -246,3 +246,55 @@ visible change, so it is yours.
 Until then the hostname stays in the image's YAML: a half-moved field would be
 two sources for one thing, which is what §11c exists to prevent.
 
+---
+
+## Q-060 — Where the keyfile writer lives, and what the image hands the installer
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-26 |
+| **Area** | §5; `atomos-settings`; `atomos-installer`; the network phase |
+| **Status** | open — Q-052 settled who writes the keyfiles and when; this is the one thing left before they can be written |
+
+Q-052 decided the shape: the installer writes the binding as a **self-contained
+keyfile** that `NetworkManager` loads beside anything else, nothing is patched,
+no unit regenerates anything at each boot, and PXE gets the same thing written at
+build time — *the same pure function, run earlier*.
+
+That function needs two inputs. The **bindings** are
+[`atomos-settings`](settings.md), which exists. The **declarations** — the
+address, the VLAN id, the SSID, the PPPoE username, that IPv6 is off — are in the
+image's YAML, and `atomos-config` is a build-side crate that §5 does not let the
+installer depend on.
+
+So two things are undecided, and they are the same decision twice:
+
+| | |
+| --- | --- |
+| **Where the function lives**, so that the build (PXE) and the installer can both call it | |
+| **How the declarations reach the installer**, given that it may not read the image's YAML | |
+
+Three ways:
+
+- **`atomos-settings` grows both.** It becomes what its own justification already
+  says it is — *the contract between sides that do not know each other* — and the
+  contract turns out to include a second file (the declarations, written into the
+  image by a module) and the function that turns declarations plus bindings into
+  keyfiles. It still depends on nothing. Its name would then be slightly narrow
+  for what it holds.
+- **The installer depends on `atomos-config`.** One edge, and the smallest diff —
+  and it is the edge §5 forbids, because it hands a target-side program the whole
+  schema, the coherence level and the expectation derivation.
+- **A module writes finished keyfiles for every possible binding** and the
+  installer picks. There are as many as there are ports, and it is the answer
+  that sounds cheap until somebody counts.
+
+**Recommendation: the first.** The declarations are a second contract between the
+same two sides, and a crate that already exists for exactly that is where both
+belong. The oracle is ready either way: `nmcli --offline connection modify`
+round-trips a keyfile with no daemon and no privilege, and a value it drops is a
+value we got wrong.
+
+Nothing is built on it yet. The image today carries the backend, the settings
+file carries the bindings, and the keyfile between them is what this unblocks.
+

@@ -106,6 +106,44 @@ fn a_service_account_is_in_the_range_the_system_keeps_for_them() {
 }
 
 #[test]
+fn a_service_user_is_the_same_six_things_every_time() {
+    // §12b names them, and a pattern nobody checks is a habit. What this asserts
+    // is that asking for a service user is one call rather than six properties
+    // somebody assembles -- our own on-target programs are the first customers,
+    // and an account bounded the same way every time is what makes "it reaches
+    // one secret and one socket" checkable.
+    let mut rootfs = base::image();
+    let ids = install(&mut rootfs, &Account::service("atomos-dyndns"));
+
+    let passwd = line(&rootfs, "/etc/passwd", "atomos-dyndns");
+    let group = line(&rootfs, "/etc/group", "atomos-dyndns");
+    let shadow = line(&rootfs, "/etc/shadow", "atomos-dyndns");
+
+    // One: a system account.
+    assert!((100..1000).contains(&ids.uid), "{ids:?}");
+    // Two: a group of the same name, and only it in there.
+    assert_eq!(group[2], ids.gid.to_string());
+    assert_eq!(passwd[3], ids.gid.to_string());
+    assert_eq!(group[3], "", "nobody else is in it: {group:?}");
+    // Three: no password, and none possible.
+    assert_eq!(shadow[1], "!");
+    // Four: no login shell.
+    assert_eq!(passwd[6], "/usr/sbin/nologin");
+    // Five: no home directory.
+    assert_eq!(passwd[5], "/nonexistent");
+    assert!(!rootfs.exists("/nonexistent"));
+    // Six: nothing that would let anybody in.
+    assert!(!rootfs.exists("/nonexistent/.ssh/authorized_keys"));
+    assert!(
+        !rootfs
+            .entries()
+            .keys()
+            .any(|path| path.contains("atomos-dyndns") && path.contains("authorized_keys")),
+        "a service user with a key on it is a way in nobody declared"
+    );
+}
+
+#[test]
 fn nothing_can_log_in_with_a_password_because_there_is_none_to_have() {
     // The one claim that matters more than the others. `!` is not a hash any
     // password produces, so `passwd -S` says L and every tool agrees.
