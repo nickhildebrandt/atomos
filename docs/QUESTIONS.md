@@ -201,3 +201,48 @@ login key on it". It does mean a `user:` field on a service, and the services
 block deliberately has none today ("a service runs as a user of its own and
 there is nothing to choose"), so that sentence would need your word too.
 
+---
+
+## Q-059 — Moving the hostname out of the image, without a machine that has no name
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-26 |
+| **Area** | `system.hostname`; `atomos-settings`; the expectation set |
+| **Status** | open — the decision is made; the order the pieces land in needs one more answer |
+
+You decided it: the hostname is not set in the image's YAML, it is the settings
+file's, the installer always asks for one, and only a PXE-booted machine gets it
+from DHCP. `atomos-settings` already has the field and refuses a name the kernel
+would not take.
+
+What is not decided is how a **claim** about the machine's name is derived once
+the name is not in the configuration. Today `expectations::derive(config)` is a
+pure function of the image's YAML, and `system:hostname` asks the running machine
+`hostname` and compares. With the name in the settings file, the image cannot
+know it.
+
+Three ways, and the third is the one I would build:
+
+| | |
+| --- | --- |
+| **Drop the claim** | The name stops being checked at all, which is the one thing §7 is against |
+| **Ask the machine about itself** | `hostname` equals the contents of `/etc/hostname` — true on every machine and worth nothing |
+| **The settings are an input to the expectation set** | `derive(config, Some(&settings))` where a build was given one, and the claim exists exactly when the name does |
+
+The third means `atomos build --settings <file>` — which you have already decided
+exists, because PXE has a fixed configuration written at build time and that is
+where the wiring comes from. It also opens the door the installer will need
+anyway: the bindings in that file are claims too ("this network is on that
+socket"), and an expectation set that can see them can check them.
+
+What it costs is a signature every test calls, and the answer to one question:
+**what should a build with no settings file produce?** My recommendation is a
+machine with no `/etc/hostname` at all — systemd calls it `localhost` until the
+first boot writes the real one — and no name claim, rather than a default name
+that two machines would then share. But an image that boots as `localhost` is a
+visible change, so it is yours.
+
+Until then the hostname stays in the image's YAML: a half-moved field would be
+two sources for one thing, which is what §11c exists to prevent.
+

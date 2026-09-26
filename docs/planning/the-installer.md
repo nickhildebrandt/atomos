@@ -54,13 +54,17 @@ each keyfile the image can hold is [the network phase](the-network-phase.md).
 Each step is a thing that can be built, tested and shipped without the next one
 existing. The order is the order the dependencies fall in, not a priority.
 
-### 1. The settings file — the format, and nothing that uses it
+### 1. The settings file — the format, and nothing that uses it · **built**
 
 A file on the machine that holds the bindings, with a parser, a writer and a
-version. Testable in process, needs no hardware and no installer: everything
-below reads or writes it, so it is first and it is small.
+version: [`atomos-settings`](../settings.md). It is its own crate because three
+sides read it and do not know each other, and the tool that writes it is a
+second crate because a terminal interface in the same crate as a file format is
+a crate nobody can test (Q-054).
 
-**Needs first:** nothing.
+What it refuses is the part that matters: a name the kernel would not take, a
+port that is not a hardware address, two untagged networks on one socket, one
+disk in two pools.
 
 ### 2. The storage block — pools, subvolumes, what mounts where
 
@@ -107,9 +111,21 @@ reports as failed today.
 ### 5. The installer itself — install
 
 A program that runs on the machine, shows what it found, asks the operator to
-assign each network to a port and each pool to disks, writes the settings file
-and the `.link` files, and hands over to the first boot. The **install** case
-only: a machine with nothing on it.
+assign each network to a port and each pool to disks, writes the settings file,
+the `.link` files **and the network keyfile that carries the binding** — a
+keyfile of its own that `NetworkManager` loads beside the ones in the image,
+rather than a patch into one of them (Q-052). Then it hands over to the first
+boot. The **install** case only: a machine with nothing on it.
+
+Two rules it is built against from the start. Everything it writes, it
+**confirms live** before it says it is done (§7) — the network comes up and
+carries traffic, the disks are the ones it thinks they are. And everything it
+can do is reachable **without it**, through `atomos` with a settings file, so
+that a pipeline can do the same work ([the live image](the-live-image.md)).
+
+The hostname is one of the things it always asks for, and there is deliberately
+no option to take it from DHCP: only a PXE-booted machine, which has no
+installer, gets its name that way.
 
 **Needs first:** steps 1, 2 and 4.
 
