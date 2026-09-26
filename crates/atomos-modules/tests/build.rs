@@ -206,9 +206,9 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // plus the hardening no configuration asks for and every image gets.
     assert_eq!(
         plan.len(),
-        9,
-        "hostname, identity, the kernel, keyboard, locale, timezone, hardening, the firewall \
-         and the clock"
+        10,
+        "hostname, identity, the kernel, keyboard, locale, timezone, hardening, the firewall, \
+         the clock, and the manual pages"
     );
 }
 

@@ -222,6 +222,86 @@ fn the_image_says_where_its_packages_came_from() {
 }
 
 #[test]
+fn how_a_package_is_installed_is_this_projects_decision() {
+    // The base image ships six files that decide it -- no fsync, no
+    // translations, and a `path-exclude` list that strips the manual pages out
+    // of everything installed after it. The effects are mostly right and the
+    // decisions are not ours (Q-055).
+    let sandbox = Recording::default();
+    let image = build(TWO, &sandbox);
+
+    for gone in [
+        "/etc/dpkg/dpkg.cfg.d/docker",
+        "/etc/dpkg/dpkg.cfg.d/docker-apt-speedup",
+        "/etc/apt/apt.conf.d/docker-clean",
+        "/etc/apt/apt.conf.d/docker-no-languages",
+    ] {
+        assert!(!image.exists(gone), "{gone} decides this for us");
+    }
+
+    let dpkg = String::from_utf8(
+        image
+            .read("/etc/dpkg/dpkg.cfg.d/99-atomos")
+            .expect("our own answer")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(dpkg.contains("force-unsafe-io"), "{dpkg}");
+    assert!(dpkg.contains("path-exclude /usr/share/locale/*"), "{dpkg}");
+    assert!(
+        !dpkg.contains("path-exclude /usr/share/man"),
+        "the manual pages stay: an atomos machine is one where `man nft` works\n{dpkg}"
+    );
+    assert!(
+        !dpkg.contains("path-exclude /usr/share/doc/*"),
+        "and so does the documentation\n{dpkg}"
+    );
+
+    let apt = String::from_utf8(
+        image
+            .read("/etc/apt/apt.conf.d/99-atomos.conf")
+            .expect("our own answer")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(apt.contains("Acquire::Languages \"none\""), "{apt}");
+    assert!(apt.contains("Dir::Cache::pkgcache \"\""), "{apt}");
+}
+
+#[test]
+fn a_tree_that_will_not_take_that_decision_says_so() {
+    // The error path of the same function, and it is worth a test rather than a
+    // threshold: a build that could not write down how packages are installed
+    // and installed them anyway would have used somebody else's answer.
+    use atomos_modulekit::rootfs::Owner;
+
+    let mut image = base::image();
+    image
+        .directory("/etc/dpkg/dpkg.cfg.d/99-atomos", 0o755, Owner::ROOT)
+        .expect("something else is there");
+
+    let sandbox = Recording::default();
+    let Err(error) = atomos_modules::apt::install(
+        &mut atomos_modulekit::Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &sandbox,
+            written: &atomos_modulekit::Written::default(),
+        },
+        &atomos_modules::apt::Request {
+            packages: vec!["tcpdump".to_owned()],
+        },
+    ) else {
+        panic!("a directory where the file goes is not a file");
+    };
+    assert!(error.to_string().contains("99-atomos"), "{error}");
+    assert!(
+        sandbox.asked.lock().expect("nothing holds it").is_empty(),
+        "and nothing was installed before it was settled"
+    );
+}
+
+#[test]
 fn what_a_system_with_no_package_manager_will_never_read_does_not_ship() {
     let sandbox = Recording::default();
     let image = build(TWO, &sandbox);

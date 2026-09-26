@@ -19,6 +19,7 @@ mod dns;
 mod files;
 mod firewall;
 mod hardening;
+mod manuals;
 mod networks;
 mod packages;
 mod services;
@@ -304,6 +305,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(storage::derive(config.storage.as_ref()));
     out.extend(delivery::derive(config));
     out.extend(hardening::derive(config));
+    out.extend(manuals::derive());
     out
 }
 

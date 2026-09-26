@@ -138,6 +138,27 @@ An expected replacement is declared by the module that wrote the file, in
 that path is special. There is exactly one today: the four account files, which
 are a registry rather than a configuration file.
 
+## How a package is installed is this project's decision
+
+The base image ships six configuration files that decide how `apt` and `dpkg`
+behave: no `fsync`, no translations, compressed indexes, the archive cache
+deleted after every run — and a `path-exclude` list that strips the
+documentation and the manual pages out of **every package this project
+installs**.
+
+Most of those effects are the ones we would choose. None of the decisions was
+ours: they belong to whoever builds the base image, they change when that
+changes, and an operator reading `/etc/dpkg/dpkg.cfg.d` on a machine this
+project built finds a file called `docker` on it. So the package module removes
+them and writes its own, with the reasoning in the file
+([Q-055](../QUESTIONS.md)).
+
+**With one deliberate difference: the manual pages and the documentation stay.**
+An atomos machine is one where `man nft` works for somebody sitting at the
+console at three in the morning with no network and no second machine — which
+also means the reader is installed, by [its own module](../modules/README.md),
+and that nothing rebuilds its index nightly.
+
 ## What a package arranges that this machine cannot do
 
 Installing `apt` on a Debian machine enables a daily job that fetches indexes

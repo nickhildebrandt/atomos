@@ -25,8 +25,8 @@ examples/office-gateway.atomos.yaml: valid
   description:  Gateway and app host for the Berlin office
   packages:     2
   users:        1
-  expectations: 95
-  steps:        16
+  expectations: 96
+  steps:        17
   note: 1 name(s) a secret and there is no vault at examples/office-gateway.atomos.vault
         the names would be checked against it without a passphrase; `atomos vault init` makes one
 ```
@@ -119,9 +119,8 @@ $ atomos build examples/office-gateway.atomos.yaml --output gw.efi
 examples/office-gateway.atomos.yaml: built gw.efi
   base:         sha256:
   from base:    3268 paths
-  steps:        15 ran, 0 from the cache
+  steps:        17 ran, 0 from the cache
     - call the machine gw01
-    - lay the keyboard out as de
     - speak de_DE.UTF-8
     - install tcpdump, vim
     - keep time in Europe/Berlin
@@ -131,12 +130,15 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - harden the kernel, and route
     - say this image is office_gateway
     - install a kernel to boot
+    - lay the keyboard out as de
+    - make the manual pages readable
     - let nick in over ssh
+    - let NetworkManager own the interfaces
     - ask 9.9.9.9 and 149.112.112.112 about the rest
     - serve the private network
     - keep the clock, and serve it on 192.168.10.0/24
-  root:         12809 paths, 166301696 bytes
-  bootable:     179141632 bytes
+  root:         16313 paths, 180752384 bytes
+  bootable:     193592320 bytes
 ```
 
 Two sizes, because there are two things: the **root filesystem**, packed as a

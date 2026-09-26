@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The claim that the documentation in the image can be read.
+//!
+//! Not derived from a field, because there is none: §11b, and an option here
+//! would be an option somebody turns off to save a few megabytes and regrets at
+//! three in the morning. It is a promise this project makes about every image —
+//! **`man nft` works** — and an unchecked promise is a sentence in a document.
+//!
+//! `nft` is the page it asks about rather than a page of its own choosing: the
+//! firewall is on every machine this project builds (§12), so its manual page is
+//! the one that is always there to find.
+
+use super::{Check, Expectation, Level, Origin};
+
+/// What every image promises about its own documentation.
+pub(super) fn derive() -> Vec<Expectation> {
+    vec![Expectation {
+        id: "manuals:readable".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("manuals"),
+        check: Check::CommandOutputContains {
+            // `-w` asks where the page is rather than formatting it, which is
+            // the same question with no pager in the way.
+            argv: vec!["man".to_owned(), "-w".to_owned(), "nft".to_owned()],
+            needle: "nft".to_owned(),
+        },
+    }]
+}

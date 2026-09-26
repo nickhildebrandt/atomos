@@ -80,6 +80,10 @@ const APT_GET: &str = "/usr/bin/apt-get";
 /// by nothing, the archives were already unpacked, and the logs are a record
 /// of the build rather than of the machine.
 ///
+/// `/var/cache/man` is the same shape as `/var/cache/ldconfig` below: an index
+/// of a tree that will not exist again, built inside the sandbox, and `man`
+/// finds a page without it.
+///
 /// `/var/cache/ldconfig` is there for a sharper reason, and a test found it:
 /// `ldconfig`'s auxiliary cache records the **inode numbers and timestamps** of
 /// the libraries it scanned, which on a build machine are the numbers of a
@@ -105,6 +109,7 @@ const NOT_SHIPPED: &[&str] = &[
     "/var/log/dpkg.log",
     "/var/log/alternatives.log",
     "/var/cache/ldconfig",
+    "/var/cache/man",
     "/var/cache/debconf",
     "/etc/passwd-",
     "/etc/group-",
@@ -159,6 +164,98 @@ const NOT_ON_THIS_MACHINE: &[(&str, &str)] = &[
 /// And the cron half of the same two jobs.
 const NO_CRON_JOB: &[&str] = &["/etc/cron.daily/apt-compat", "/etc/cron.daily/dpkg"];
 
+/// What the base image decided about how `apt` and `dpkg` behave here.
+///
+/// `debian:trixie-slim` ships six files that change how packages are installed:
+/// no `fsync`, no translations, compressed indexes, the archive cache deleted
+/// after every run, suggested packages counted as removable — and a
+/// `path-exclude` list that strips the documentation and manual pages out of
+/// **every package this project installs**.
+///
+/// The effects are mostly what we would choose, and the decisions are not ours:
+/// they belong to whoever builds the base image, they change when that changes,
+/// and an operator reading `/etc/dpkg/dpkg.cfg.d` on a machine this project
+/// built finds a file called `docker` on it. So they go, and what this project
+/// wants is written down in its own file with the reason in it
+/// ([Q-055](../../../docs/QUESTIONS.md)).
+///
+/// Not a package's files: nothing on a Debian machine owns them, which is why
+/// removing them is not §12a's business.
+const NOT_OUR_DECISION: &[&str] = &[
+    "/etc/dpkg/dpkg.cfg.d/docker",
+    "/etc/dpkg/dpkg.cfg.d/docker-apt-speedup",
+    "/etc/apt/apt.conf.d/docker-clean",
+    "/etc/apt/apt.conf.d/docker-gzip-indexes",
+    "/etc/apt/apt.conf.d/docker-no-languages",
+    "/etc/apt/apt.conf.d/docker-autoremove-suggests",
+];
+
+/// Where this project says how `dpkg` installs a package.
+const DPKG_CONFIGURATION: &str = "/etc/dpkg/dpkg.cfg.d/99-atomos";
+
+/// And how `apt` fetches one.
+const APT_CONFIGURATION: &str = "/etc/apt/apt.conf.d/99-atomos.conf";
+
+/// What `dpkg` leaves out of a package, and what it keeps.
+///
+/// The numbers are high so that this file has the last word in a directory read
+/// in alphabetical order.
+const DPKG_SETTINGS: &str = "\
+# How dpkg installs a package on a machine this project built. Written by
+# atomos, not inherited: the base image ships a file of its own with different
+# answers, and a decision that arrives with somebody else's image is one that
+# changes without us (Q-055).
+
+# No fsync. Every package is installed into a sandbox that is thrown away and
+# then read back as data, so durability of the sandbox's filesystem buys
+# nothing at all.
+force-unsafe-io
+
+# Translations of program messages are left out. A machine has one locale, this
+# project's own output is English (§1), and the files are tens of megabytes.
+path-exclude /usr/share/locale/*
+path-include /usr/share/locale/all_languages
+
+# Packaging metadata that means something to a Debian developer and nothing on
+# a machine that will never build a package.
+path-exclude /usr/share/lintian/overrides/*
+path-exclude /usr/share/linda/*
+
+# Documentation for desktops this image does not have.
+path-exclude /usr/share/doc/kde/HTML/*/*
+path-exclude /usr/share/gnome/help/*/*
+path-exclude /usr/share/omf/*/*-*.emf
+
+# And what is deliberately **kept**, against the base image's own answer:
+# /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
+# where `man nft` works for somebody sitting at the console at three in the
+# morning, and a few megabytes is not a reason to take that away.
+";
+
+/// What `apt` does, and does not, while it fetches.
+const APT_SETTINGS: &str = "\
+// How apt behaves on a machine this project built. Written by atomos rather
+// than inherited from the base image (Q-055).
+
+// No translated package descriptions: another language's copy of a description
+// nothing on this machine will show.
+Acquire::Languages \"none\";
+
+// The indexes stay compressed on disk. They are taken out of the image
+// afterwards either way -- a system with no package manager reads none of them
+// -- and until then they are a quarter of the size.
+Acquire::GzipIndexes \"true\";
+
+// No binary cache of the package lists, and no archive cache. What was
+// unpacked is in the image; keeping the .deb it came from as well would ship
+// every package twice.
+Dir::Cache::pkgcache \"\";
+Dir::Cache::srcpkgcache \"\";
+
+// A suggested package is not a reason to keep something installed.
+Apt::AutoRemove::SuggestsImportant \"false\";
+";
+
 /// What a caller asks for.
 ///
 /// The rich face (§5b): the packages, and room for what a package module will
@@ -198,6 +295,10 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
             because: "the one mirror packages come from (§15.5)".to_owned(),
         },
     )?;
+
+    // And before anything runs for the same reason: how a package is installed
+    // is this project's decision, and the base image brought somebody else's.
+    ours_rather_than_the_base_images(build)?;
 
     // What the image holds at every path anybody is guarding, before somebody
     // else's software is let near it. See `taken`.
@@ -242,6 +343,33 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     // something a package put there: the question nobody was asking until a
     // keymap disappeared.
     taken(build, &ours, &packages)
+}
+
+/// Say how `apt` and `dpkg` behave here, and take the inherited answer away.
+///
+/// Before the first install rather than after: a `path-exclude` that is still
+/// there when `dpkg` runs has already decided what the package contains.
+fn ours_rather_than_the_base_images(build: &mut Build<'_>) -> Result<(), Error> {
+    for path in NOT_OUR_DECISION {
+        build
+            .image
+            .remove(path)
+            .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;
+    }
+    for (path, contents) in [
+        (DPKG_CONFIGURATION, DPKG_SETTINGS),
+        (APT_CONFIGURATION, APT_SETTINGS),
+    ] {
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: path.to_owned(),
+                contents: contents.to_owned(),
+                because: "how a package is installed is this project's decision (Q-055)".to_owned(),
+            },
+        )?;
+    }
+    Ok(())
 }
 
 /// What the image holds at every path this build is guarding.
@@ -331,6 +459,7 @@ fn corrected(path: &str) -> bool {
         || NOT_SHIPPED.iter().any(|root| under(root))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
         || NO_CRON_JOB.iter().any(|root| under(root))
+        || NOT_OUR_DECISION.iter().any(|root| under(root))
         || NOT_ON_THIS_MACHINE
             .iter()
             .any(|(unit, target)| path == format!("etc/systemd/system/{target}.wants/{unit}"))

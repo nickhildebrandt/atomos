@@ -916,7 +916,13 @@ stage_unsafe() {
             # Strip comments before matching: prose about unsafe code is not
             # unsafe code, and the SAFETY convention guarantees comments
             # mentioning the word sit next to every real use.
-            sed 's#//.*##' "$file" | grep -nE '(^|[^[:alnum:]_])unsafe([^[:alnum:]_]|$)' || true
+            #
+            # A hyphen on either side is not the keyword either. Rust has no
+            # hyphenated identifiers, and dpkg has an option called
+            # `force-unsafe-io` that this project writes into a configuration
+            # file it ships -- which the earlier pattern read as unsafe code in
+            # a module (§3 is about the keyword, not about the letters).
+            sed 's#//.*##' "$file" | grep -nE '(^|[^[:alnum:]_-])unsafe([^[:alnum:]_-]|$)' || true
         )
     done < <(rust_sources)
 

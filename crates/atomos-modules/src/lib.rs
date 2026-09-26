@@ -26,6 +26,7 @@ pub mod identity;
 pub mod kernel;
 pub mod keyboard;
 pub mod locale;
+pub mod manuals;
 pub mod networkmanager;
 pub mod networks;
 pub mod packages;
@@ -72,6 +73,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(services::Services))?;
     registry.add(Box::new(users::Users))?;
     registry.add(Box::new(packages::Packages))?;
+    registry.add(Box::new(manuals::Manuals))?;
     registry.add(Box::new(networkmanager::NetworkManager))?;
     registry.add(Box::new(networks::Networks))?;
     registry.add(Box::new(firewall::Firewall))?;
