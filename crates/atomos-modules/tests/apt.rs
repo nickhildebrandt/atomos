@@ -92,6 +92,19 @@ fn what_the_package_left(
             !image.exists("/proc/self") && !image.exists("/sys/kernel"),
         ),
         (
+            // What `useradd` leaves behind when a package's script makes a
+            // service account: the previous contents of files this project
+            // writes itself.
+            "the account files a package's script replaced do not ship",
+            !image.exists("/etc/passwd-") && !image.exists("/etc/group-"),
+        ),
+        (
+            // Two copies of a one-and-a-half-megabyte template database, for
+            // questions nothing will ask again.
+            "the answers dpkg asked for while installing do not ship",
+            !image.exists("/var/cache/debconf"),
+        ),
+        (
             // Debian's presets enable a daily apt upgrade on any machine that
             // installs apt. This one updates by being replaced, so a timer that
             // fetches indexes every day is a network call that can achieve
@@ -307,7 +320,7 @@ fn run() -> ExitCode {
         }
     }
 
-    let passed = 11 - failed;
+    let passed = 13 - failed;
     println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS

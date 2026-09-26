@@ -87,6 +87,17 @@ const APT_GET: &str = "/usr/bin/apt-get";
 /// package a second apart produced two different files, which made every image
 /// differ from the last one for a reason nobody could see (§13). `ldconfig`
 /// rebuilds it on the target when it needs it.
+///
+/// `/var/cache/debconf` is the answers `dpkg` asked for while installing, and
+/// two copies of a one-and-a-half-megabyte template database — the live one and
+/// the `-old` one beside it. Nothing on a machine with no interactive package
+/// management reads either, and `debconf` makes what it needs again if anything
+/// ever does.
+///
+/// The dashed account files are what `useradd` leaves when a package's script
+/// creates a service account: `/etc/passwd-` and its three siblings are the
+/// previous contents of files this project writes itself, which makes them a
+/// record of the build rather than part of the machine.
 const NOT_SHIPPED: &[&str] = &[
     "/var/lib/apt/lists",
     "/var/cache/apt/archives",
@@ -94,6 +105,11 @@ const NOT_SHIPPED: &[&str] = &[
     "/var/log/dpkg.log",
     "/var/log/alternatives.log",
     "/var/cache/ldconfig",
+    "/var/cache/debconf",
+    "/etc/passwd-",
+    "/etc/group-",
+    "/etc/shadow-",
+    "/etc/gshadow-",
 ];
 
 /// What the image does not carry, because the target makes it itself.
