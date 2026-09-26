@@ -150,6 +150,7 @@ dependencies = [
  "atomos-engine",
  "atomos-modulekit",
  "atomos-modules",
+ "atomos-settings",
  "atomos-testkit",
  "atomos-vault",
  "clap",

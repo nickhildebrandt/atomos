@@ -354,7 +354,7 @@ check_dependency_direction() {
         # states is about what the target-side crates may depend on -- nothing
         # from the build side -- and that is unchanged: the edge points the
         # other way.
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit atomos-vault"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit atomos-vault atomos-settings"
         "atomos-config:"
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image"
         "atomos-modulekit: atomos-config atomos-testkit"

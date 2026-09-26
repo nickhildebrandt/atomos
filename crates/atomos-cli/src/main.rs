@@ -104,6 +104,31 @@ enum Command {
         #[command(subcommand)]
         what: Secrets,
     },
+
+    /// Read the file that says which machine an image runs on.
+    ///
+    /// The image describes a system; this describes the machine -- its name, the
+    /// socket each network is on, the disks each pool is made of. It is written
+    /// when a machine is installed and survives every update.
+    Settings {
+        /// What to do.
+        #[command(subcommand)]
+        what: Machine,
+    },
+}
+
+/// The things that can be done with a settings file.
+#[derive(Debug, Subcommand)]
+enum Machine {
+    /// Read one, refuse one that contradicts itself, and say what it binds.
+    ///
+    /// The one verb that exists before the installer does, because a file
+    /// written by hand -- which is how a PXE-booted machine gets its bindings --
+    /// is a file somebody needs to be able to check.
+    Check {
+        /// The settings file.
+        settings: PathBuf,
+    },
 }
 
 /// The things that can be done to a vault.
@@ -186,6 +211,9 @@ fn run(cli: &Cli) -> Result<()> {
             Secrets::Set { config, entry } => vault::set(&vault::beside(config), entry),
             Secrets::Remove { config, entry } => vault::remove(&vault::beside(config), entry),
             Secrets::List { config } => vault::list(&vault::beside(config)),
+        },
+        Command::Settings { what } => match what {
+            Machine::Check { settings } => settings_check(settings),
         },
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
@@ -484,6 +512,72 @@ fn build(
         for path in &written {
             println!("    + {}", path.display());
         }
+    }
+    Ok(())
+}
+
+/// Read a settings file and say what it binds.
+///
+/// What it prints is the shape of the machine rather than the file's own text:
+/// somebody checking a file they wrote by hand wants to know what it *means*,
+/// and the file is right there to read.
+fn settings_check(path: &PathBuf) -> Result<()> {
+    let written =
+        std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let settings =
+        atomos_settings::Settings::read(&written).with_context(|| format!("{}", path.display()))?;
+
+    println!("{}: usable settings", path.display());
+    println!("  hostname:     {}", settings.hostname);
+    println!(
+        "  vault:        opened by {}",
+        match settings.vault.by {
+            atomos_settings::Key::Passphrase => "a passphrase on the console",
+            atomos_settings::Key::Tpm => "the TPM, sealed to the boot measurements",
+        }
+    );
+
+    if settings.networks.is_empty() {
+        println!("  networks:     none bound yet");
+    } else {
+        println!("  networks:     {}", settings.networks.len());
+        for wiring in &settings.networks {
+            // The port's own name as well, because that is what a VLAN sits on
+            // and the thing somebody is usually checking.
+            let how = if wiring.tagged {
+                match settings.port_is_called(&wiring.port) {
+                    Some(native) => format!("tagged, on top of {native}"),
+                    None => "tagged".to_owned(),
+                }
+            } else {
+                "untagged, and the socket answers to this name".to_owned()
+            };
+            println!("    - {:<12} {} ({how})", wiring.name, wiring.port);
+        }
+    }
+
+    if settings.storage.is_empty() {
+        println!("  storage:      no pool bound yet");
+    } else {
+        println!("  storage:      {}", settings.storage.len());
+        for pool in &settings.storage {
+            let how = if pool.adopt {
+                "adopted, not created"
+            } else {
+                "created here"
+            };
+            println!(
+                "    - {:<12} {} disk(s), {how}: {}",
+                pool.pool,
+                pool.disks.len(),
+                pool.disks.join(", ")
+            );
+        }
+    }
+
+    match &settings.layout {
+        Some(layout) => println!("  layout:       {layout}"),
+        None => println!("  layout:       none recorded, so no storage was installed against it"),
     }
     Ok(())
 }

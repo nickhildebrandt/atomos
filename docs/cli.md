@@ -109,6 +109,35 @@ configuration is often read on a machine that is not the one holding its
 secrets, and refusing there would make `validate` useless — what needs the
 secret is the build.
 
+## `atomos settings check <file>`
+
+Reads the file that says **which machine** an image runs on, refuses one that
+contradicts itself, and says what it binds.
+
+```
+$ atomos settings check gw01.settings.yaml
+gw01.settings.yaml: usable settings
+  hostname:     gw01
+  vault:        opened by the TPM, sealed to the boot measurements
+  networks:     3
+    - wan          a4:bb:6d:00:1f:01 (untagged, and the socket answers to this name)
+    - private      a4:bb:6d:00:1f:02 (untagged, and the socket answers to this name)
+    - guests       a4:bb:6d:00:1f:02 (tagged, on top of private)
+  storage:      1
+    - data         2 disk(s), created here: S3Z8NB0KA12345, S3Z8NB0KA67890
+  layout:       0e5c1d2b9a7f4e63
+```
+
+What it prints is what the file *means* rather than what it says — the file is
+right there to read. The line worth the whole command is the third network's: a
+tagged network names the socket it sits on top of, which is what a VLAN's parent
+is and the thing somebody is usually checking.
+
+This exists before the installer does for one reason: a settings file written by
+hand is how a PXE-booted machine gets its bindings, and a file nobody can check
+is a machine that does not come up. What it refuses is in
+[the settings file](settings.md).
+
 ## `atomos build <config>`
 
 Builds the system the configuration describes and writes it as one file a

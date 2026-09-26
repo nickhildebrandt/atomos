@@ -298,3 +298,49 @@ value we got wrong.
 Nothing is built on it yet. The image today carries the backend, the settings
 file carries the bindings, and the keyfile between them is what this unblocks.
 
+---
+
+## Q-061 — The image's half of storage, and a machine whose pool is not there
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-27 |
+| **Area** | a `storage` module; `atomos-modules::systemd`; the acceptance test |
+| **Status** | open — the mechanism is decided by what already exists; what a boot without a pool should do is not |
+
+[Installer step 2](planning/the-installer.md) is unblocked: the settings file
+exists, and the derived claims already say how a pool is found —
+`blkid -t LABEL=<pool>`. So the pool's **label is its name**, which makes the
+image's half of storage hardware-independent and writable today:
+
+- `btrfs-progs`, because the claims ask `btrfs filesystem show` and because a
+  machine with a pool is one where somebody needs to look at it;
+- one **mount unit** per subvolume: `What=/dev/disk/by-label/<pool>`,
+  `Where=<mount>`, `Type=btrfs`, `Options=subvol=/<name>`. Master prompt D-30 is
+  explicit that there is no `/etc/fstab` — the mount points follow from the
+  layout — so these are units, which means the unit module grows a second kind
+  and a path escaper (`/srv/data` is `srv-data.mount`, and systemd will take no
+  other name).
+
+What creating the pool needs is the disks, which is the installer's.
+
+**The question is what a machine whose pool does not exist yet does at boot**,
+because that is every machine this project builds until the installer lands, the
+flagship example included:
+
+| | |
+| --- | --- |
+| **Enabled, `WantedBy=local-fs.target`** | The honest answer: a machine whose data pool is missing *is* broken, and it says so. It also means a 90-second device timeout and a failed unit on every image built before the installer exists — one more named failure in the acceptance test, and a slow boot in it |
+| **Enabled, with a short device timeout** | The same, loud and fast rather than loud and slow. `x-systemd.device-timeout` is an fstab option; the unit equivalent is a `JobTimeoutSec` on the mount, which is a detail to get right rather than a decision |
+| **Written but not enabled** | The image is complete and inert, and the first boot enables what it finds. Nothing fails, nothing is slow — and a unit nobody pulls is a unit nobody notices is wrong |
+| **`.automount` instead** | Mounted when something first touches it, so a missing pool fails at the moment somebody actually needs it. Elegant, and it brings its own semantics (idle timeouts) that nobody asked for |
+
+**Recommendation: the second.** A missing pool is a broken machine and should
+look like one, and the difference between ninety seconds and ten is the
+difference between a boot somebody waits out and a boot somebody reports. The
+acceptance test gains one entry naming why, exactly as it does for dnsmasq — and
+it loses it the day the installer creates a pool.
+
+Nothing is built on it: the mount unit is four lines once the answer is in, and
+the escaper is worth a test either way.
+
