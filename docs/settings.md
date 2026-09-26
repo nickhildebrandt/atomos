@@ -1,0 +1,122 @@
+# The settings file
+
+Two descriptions, and the separation is the whole concept (master prompt
+section 10):
+
+| File | Answers | Applies to |
+| --- | --- | --- |
+| The image's YAML | What is this system? | Every machine alike |
+| The settings file | Which machine does it run on? | Exactly this one |
+
+The image is **built**. The settings file **comes into being when a machine is
+installed**, lives on its disk, and survives every update: an update replaces
+the UKI, never the machine's bindings.
+
+```yaml
+settings: 1
+hostname: gw01
+
+networks:
+  - name: wan
+    port: a4:bb:6d:00:1f:01
+    tagged: false
+  - name: private
+    port: a4:bb:6d:00:1f:02
+    tagged: false
+  - name: guests
+    port: a4:bb:6d:00:1f:02
+    tagged: true
+
+storage:
+  - pool: data
+    disks: [S3Z8NB0KA12345, S3Z8NB0KA67890]
+    adopt: false
+
+vault:
+  unlock: tpm
+
+layout: 0e5c1d2b9a7f4e63
+```
+
+## Why it is a crate of its own
+
+Three sides read it and they do not know each other: the
+[installer](planning/the-installer.md) writes it, `atomos build` reads it for a
+machine whose wiring is known in advance (the PXE case of Q-034), and the target
+reads it at every boot. A format read in several places belongs in exactly one,
+or two parsers drift and the difference is a machine that does not come up
+(§5, Q-054).
+
+`atomos-settings` therefore depends on **nothing** of this project: whoever may
+read the settings may not inherit half the build through them. The tool with the
+terminal interface is a second crate, `atomos-installer`, because a program with
+a person in front of it in the same crate as a file format is a crate nobody can
+test.
+
+## No secret, ever
+
+Not a rule to keep — a shape. There is no field here that could hold one. A
+passphrase, a key, a PPPoE password: all of them are the vault's (master prompt
+section 20, Q-047). What `vault.unlock` records is *which* of the two ways this
+machine is opened, which is not a secret and is the one thing the machine has to
+know before it can ask for one.
+
+## What each part says, and why it is that and not something else
+
+**The name.** Here rather than in the image, because a name is a property of a
+machine and not of a system: two machines built from one configuration are two
+machines. The installer always asks for one, and there is deliberately no option
+to take it from DHCP — only a PXE-booted machine, which has no installer, gets
+its name that way.
+
+**The wiring**, network by network: the socket it is on, by the **hardware
+address** of the interface. Not `enp3s0` — that is a name the kernel invents
+from a bus position, and a machine that gets a second card renames the first. The
+installer writes a `.link` file matching the address, and `systemd-udevd` gives
+the socket the network's name before anything else looks.
+
+`tagged` is the port rule of §11c, written down per machine: **exactly one
+network per socket arrives untagged**, and any number arrive tagged on top of it.
+That is required rather than conventional, and the file is refused without it —
+because the untagged network is what gives the socket its name, and a tagged
+network's VLAN device sits on that name.
+
+**The disks**, pool by pool, by **serial number**. Not `/dev/sda`: that is where
+the kernel happened to find it this boot, and a machine whose pool depends on the
+order two controllers answered in eventually does not start. `adopt` says the
+pool is being *taken over* rather than created, which is a different set of
+refusals — the installer has to recognise a pool it did not make and leave every
+byte in it alone.
+
+**The layout checksum** is the storage layout this machine was installed against
+(master prompt section 9). Opaque here on purpose: what goes into it is the
+storage block's business, and this file only has to say what it was, so that an
+update which would change it is a barrier rather than a surprise.
+
+## What the file cannot say
+
+Reading and checking are one step: a file that parses and then contradicts
+itself is not settings anybody can act on, and the moment to say so is while
+somebody is still standing in front of the machine.
+
+| Refused | Because |
+| --- | --- |
+| A version this atomos does not know | A binding read wrongly is a machine that comes up on the wrong socket |
+| A hostname the kernel would not take | One label, `a-z0-9-`, not starting or ending with a hyphen, and not a fully qualified name — the domain is the image's |
+| A port that is not a hardware address | Six lowercase hex pairs, so that what the installer writes into a `.link` file matches |
+| Two untagged networks on one socket | Untagged traffic has no tag to tell it apart; one socket cannot be two networks |
+| A socket with only tagged networks | It would have no name for the tagged ones to sit on (§11c) |
+| One network bound twice | Two entries for one thing are the same thing only by coincidence |
+| One disk in two pools | Two pools writing to one disk is the data of both gone |
+| A pool made of no disks | That is not a pool |
+| A field nobody knows | An option somebody misspelled is a binding they think they made |
+
+Whether the hardware is actually *there* is not a question a file can answer.
+That is the installer's, and §7 says it confirms every binding live before it
+says it is done.
+
+## Related
+
+- [The installer](planning/the-installer.md) — the steps that write this file
+- [The network phase](planning/the-network-phase.md) — what the bindings become
+- [The first boot](planning/the-first-boot.md) — what reads them, and in what order

@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The file that says which machine this is.
+//!
+//! What is worth testing here is not that YAML parses. It is the small set of
+//! things a file can say that would cost a machine its next boot — two networks
+//! arriving untagged on one socket, a disk in two pools, a name the kernel will
+//! not take — and the round trip, because this file is written by a program and
+//! then read by a person at the worst possible moment.
+
+use atomos_settings::{Error, Key, Pool, Settings, Unlocking, Wiring};
+
+/// A machine with one uplink, one internal network, and a guest network tagged
+/// on the same socket as the internal one.
+fn gateway() -> Settings {
+    Settings {
+        hostname: "gw01".to_owned(),
+        networks: vec![
+            Wiring {
+                name: "wan".to_owned(),
+                port: "a4:bb:6d:00:1f:01".to_owned(),
+                tagged: false,
+            },
+            Wiring {
+                name: "private".to_owned(),
+                port: "a4:bb:6d:00:1f:02".to_owned(),
+                tagged: false,
+            },
+            Wiring {
+                name: "guests".to_owned(),
+                port: "a4:bb:6d:00:1f:02".to_owned(),
+                tagged: true,
+            },
+        ],
+        storage: vec![Pool {
+            pool: "data".to_owned(),
+            disks: vec!["S3Z8NB0KA12345".to_owned(), "S3Z8NB0KA67890".to_owned()],
+            adopt: false,
+        }],
+        vault: Unlocking { by: Key::Tpm },
+        layout: Some("0e5c1d2b9a7f4e63".to_owned()),
+    }
+}
+
+/// The smallest thing that is still settings: a machine with a name and a vault.
+const BARE: &str = "settings: 1\nhostname: box\nvault:\n  unlock: passphrase\n";
+
+fn bare(rest: &str) -> String {
+    format!("settings: 1\nhostname: box\nvault:\n  unlock: tpm\n{rest}")
+}
+
+// --- the round trip ----------------------------------------------------
+
+#[test]
+fn what_was_written_is_what_comes_back() {
+    let written = gateway().written();
+    assert_eq!(
+        Settings::read(&written).expect("it reads what it wrote"),
+        gateway()
+    );
+}
+
+#[test]
+fn the_same_settings_are_the_same_bytes() {
+    // §13, and the reason it matters for this file in particular: two machines
+    // bound the same way have identical files, so a difference between two of
+    // them is a difference worth looking at.
+    assert_eq!(gateway().written(), gateway().written());
+}
+
+#[test]
+fn what_it_writes_says_what_each_line_is_for() {
+    // The file is read by somebody at three in the morning who has never seen
+    // one. It carries its own explanation, and it says what may never be in it.
+    let written = gateway().written();
+    assert!(written.contains("No secret belongs in here"), "{written}");
+    assert!(written.contains("by serial number"), "{written}");
+    assert!(written.contains("arrives untagged"), "{written}");
+}
+
+#[test]
+fn a_machine_with_nothing_bound_yet_is_still_settings() {
+    let settings = Settings::read(BARE).expect("a name and a vault is enough");
+    assert_eq!(settings.hostname, "box");
+    assert!(settings.networks.is_empty());
+    assert!(settings.storage.is_empty());
+    assert_eq!(settings.vault.by, Key::Passphrase);
+    assert_eq!(settings.layout, None);
+    // And it round-trips without inventing the sections it has nothing to say
+    // about.
+    let written = settings.written();
+    assert!(!written.contains("networks:"), "{written}");
+    assert!(!written.contains("layout:"), "{written}");
+    assert_eq!(Settings::read(&written).expect("again"), settings);
+}
+
+// --- what a machine is asked about itself ------------------------------
+
+#[test]
+fn the_port_answers_to_the_name_of_its_untagged_network() {
+    // Which is the whole reason the port rule is required: a tagged network's
+    // parent is the name the socket was renamed to, and that name is the
+    // untagged network on it.
+    let settings = gateway();
+    assert_eq!(
+        settings.port_is_called("a4:bb:6d:00:1f:02"),
+        Some("private")
+    );
+    assert_eq!(settings.port_is_called("a4:bb:6d:00:1f:09"), None);
+
+    let guests = settings.wiring_of("guests").expect("it is bound");
+    assert!(guests.tagged);
+    assert_eq!(
+        settings.port_is_called(&guests.port),
+        Some("private"),
+        "so the VLAN device hangs off `private`"
+    );
+    assert_eq!(settings.wiring_of("nothing"), None);
+    assert_eq!(settings.disks_of("data").map(<[String]>::len), Some(2));
+    assert_eq!(settings.disks_of("other"), None);
+}
+
+// --- what is refused ---------------------------------------------------
+
+#[test]
+fn a_file_from_a_later_atomos_is_refused_by_number() {
+    let Err(error) = Settings::read("settings: 2\nhostname: box\nvault:\n  unlock: tpm\n") else {
+        panic!("a version this one does not know is not a version to guess at");
+    };
+    assert_eq!(error, Error::Later { wrote: 2, known: 1 });
+    assert!(error.to_string().contains("wrong socket"), "{error}");
+}
+
+#[test]
+fn something_that_is_not_a_settings_file_says_so() {
+    let Err(Error::Unreadable { .. }) = Settings::read("this is a shopping list\n") else {
+        panic!("that is not settings");
+    };
+}
+
+#[test]
+fn a_way_of_opening_the_vault_that_does_not_exist_is_refused() {
+    let Err(error) = Settings::read("settings: 1\nhostname: box\nvault:\n  unlock: hope\n") else {
+        panic!("hope is not a key");
+    };
+    assert!(error.to_string().contains("passphrase, or tpm"), "{error}");
+}
+
+#[test]
+fn a_name_the_kernel_would_not_take_is_refused() {
+    for name in ["", "-gw", "gw-", "GW01", "gw01.office.example.com", "gw_01"] {
+        let source = format!("settings: 1\nhostname: \"{name}\"\nvault:\n  unlock: tpm\n");
+        let Err(error) = Settings::read(&source) else {
+            panic!("{name:?} is not a hostname");
+        };
+        assert!(error.to_string().contains("hostname"), "{error}");
+    }
+    // Sixty-three is the label limit, and the limit is the last name that works.
+    let source = format!(
+        "settings: 1\nhostname: {}\nvault:\n  unlock: tpm\n",
+        "a".repeat(63)
+    );
+    assert!(Settings::read(&source).is_ok());
+    let source = format!(
+        "settings: 1\nhostname: {}\nvault:\n  unlock: tpm\n",
+        "a".repeat(64)
+    );
+    assert!(Settings::read(&source).is_err());
+}
+
+#[test]
+fn a_socket_that_is_not_a_socket_is_refused() {
+    for address in [
+        "enp3s0",
+        "a4:bb:6d:00:1f",
+        "A4:BB:6D:00:1F:01",
+        "a4bb6d001f01",
+    ] {
+        let source = bare(&format!(
+            "networks:\n  - name: wan\n    port: \"{address}\"\n    tagged: false\n"
+        ));
+        let Err(error) = Settings::read(&source) else {
+            panic!("{address:?} is not a hardware address");
+        };
+        assert!(error.to_string().contains("networks.port"), "{error}");
+    }
+}
+
+#[test]
+fn two_networks_untagged_on_one_socket_are_refused() {
+    // Untagged traffic has no tag to tell it apart, so one socket cannot be two
+    // networks -- and a file that says so would produce a machine where the
+    // firewall's rules are about a device carrying somebody else's traffic.
+    let source = bare(
+        "networks:\n  - name: wan\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n  \
+         - name: private\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
+    );
+    let Err(error) = Settings::read(&source) else {
+        panic!("one socket cannot be two networks");
+    };
+    assert!(error.to_string().contains("both untagged"), "{error}");
+}
+
+#[test]
+fn a_socket_with_only_tagged_networks_is_refused() {
+    // The port rule is required rather than conventional: without an untagged
+    // network the socket has no name, and a VLAN device has nothing to sit on.
+    let source =
+        bare("networks:\n  - name: guests\n    port: a4:bb:6d:00:1f:01\n    tagged: true\n");
+    let Err(error) = Settings::read(&source) else {
+        panic!("a socket with no network of its own is not wired");
+    };
+    assert!(
+        error.to_string().contains("exactly one untagged"),
+        "{error}"
+    );
+}
+
+#[test]
+fn one_network_bound_twice_is_refused() {
+    let source = bare(
+        "networks:\n  - name: wan\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n  \
+         - name: wan\n    port: a4:bb:6d:00:1f:02\n    tagged: false\n",
+    );
+    let Err(error) = Settings::read(&source) else {
+        panic!("a network is on one socket");
+    };
+    assert!(error.to_string().contains("appears twice"), "{error}");
+}
+
+#[test]
+fn a_network_with_no_name_is_refused() {
+    let source =
+        bare("networks:\n  - name: \"\"\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n");
+    let Err(error) = Settings::read(&source) else {
+        panic!("a binding with no network is a binding to nothing");
+    };
+    assert!(error.to_string().contains("networks.name"), "{error}");
+}
+
+#[test]
+fn one_disk_in_two_pools_is_refused() {
+    // Two pools writing to one disk is the data of both gone, and the file is
+    // where that is still free to fix.
+    let source = bare(
+        "storage:\n  - pool: data\n    disks: [SERIAL1, SERIAL2]\n  \
+         - pool: scratch\n    disks: [SERIAL2]\n",
+    );
+    let Err(error) = Settings::read(&source) else {
+        panic!("a disk belongs to one pool");
+    };
+    assert!(error.to_string().contains("SERIAL2"), "{error}");
+    assert!(error.to_string().contains("data"), "{error}");
+}
+
+#[test]
+fn one_pool_declared_twice_is_refused() {
+    let source = bare(
+        "storage:\n  - pool: data\n    disks: [SERIAL1]\n  - pool: data\n    disks: [SERIAL2]\n",
+    );
+    let Err(error) = Settings::read(&source) else {
+        panic!("two entries for one pool are the same pool only by coincidence");
+    };
+    assert!(error.to_string().contains("the pool"), "{error}");
+}
+
+#[test]
+fn a_pool_made_of_no_disks_is_refused() {
+    let source = bare("storage:\n  - pool: data\n    disks: []\n");
+    let Err(error) = Settings::read(&source) else {
+        panic!("that is not a pool");
+    };
+    assert!(error.to_string().contains("not a pool"), "{error}");
+}
+
+#[test]
+fn a_field_nobody_knows_is_refused_rather_than_ignored() {
+    // An option somebody misspelled is an option that silently does nothing,
+    // and on this file that is a binding they think they made.
+    assert!(Settings::read(&bare("tagged: true\n")).is_err());
+}
+
+#[test]
+fn a_pool_being_adopted_says_so() {
+    let source = bare("storage:\n  - pool: data\n    disks: [SERIAL1]\n    adopt: true\n");
+    let settings = Settings::read(&source).expect("it reads");
+    assert!(settings.storage[0].adopt);
+    assert_eq!(
+        Settings::read(&settings.written()).expect("again"),
+        settings
+    );
+}
+
+#[test]
+fn both_ways_of_opening_a_vault_round_trip() {
+    for (word, key) in [("passphrase", Key::Passphrase), ("tpm", Key::Tpm)] {
+        let source = format!("settings: 1\nhostname: box\nvault:\n  unlock: {word}\n");
+        let settings = Settings::read(&source).expect("it reads");
+        assert_eq!(settings.vault.by, key);
+        assert_eq!(key.word(), word);
+        assert_eq!(
+            Settings::read(&settings.written()).expect("again"),
+            settings
+        );
+    }
+}

@@ -62,6 +62,14 @@ the number meaningful, because code comments and documents refer to them.
 | Q-038 | Closed in all three holes. The VLAN parent follows from Q-046's port rule — one native untagged network per port, any number tagged on top — and the fixed-trunk convention recommended here is **overruled**. The credentials are the `pppoe:` block of Q-047. The WLAN passphrase comes from the runtime vault at boot — [the first boot](planning/the-first-boot.md) |
 | Q-039 | Both halves. `keys: generate` is built: a build delivers the image *and* the operator's material, in one output directory, reusing what it finds — [decision 0013](decisions/0013-generated-key-material.md). The `--private-key <path>` recommended here falls away with it. Host keys go into the **runtime vault** on first boot rather than onto the data partition, `sshd` starts only after the vault is open, and a network-booted machine has a defined fallback — [the first boot](planning/the-first-boot.md) |
 | Q-048 | The third kind of build output: the build returns the image and the material, the CLI writes both. `keys: generate` is the second named exception to §13's byte identity, and existing material is reused so that an update keeps the machine's identity — §13, [decision 0013](decisions/0013-generated-key-material.md) |
+| Q-049 | Confirmed as proposed: on a network-booted machine the host keys are ephemeral, made by the distribution's own unit at every boot, and the machine says so every time. Reachability before consistency — a recovery image that refuses SSH is one nobody can reach, and a key baked in at build time would be shared by every machine, which is worse than one that changes — [the first boot](planning/the-first-boot.md) |
+| Q-050 | As built: `--keys <dir>`, defaulting to `<configuration>.keys/` beside the configuration like the vault, never beside the image — so that an `--output` elsewhere cannot quietly start a new identity. `--output` stays the image file; image and material stay apart — [the CLI](cli.md) |
+| Q-051 | Replacement text released: the `contract` stage fails when a module answers `cache_epoch` with anything but the computed table, and the build script fails the build if it cannot read a module's source. The hand-raised epoch and its `CACHE_EPOCH-UNCHANGED` justification are gone — §13 |
+| Q-052 | `NetworkManager` stays — WLAN and PPPoE were the reason and remain it. The **installer writes the binding as a keyfile of its own** that NetworkManager loads beside the ones in the image: nothing is patched, and no unit regenerates anything at each boot. Written once, because changed wiring is a deliberate act — an installation or a reconfiguration. A live boot has no installer and is therefore allowed to have no binding. PXE always has a fixed configuration written at build time: the same pure function, run earlier. The oracle is `nmcli --offline connection modify` — [the network phase](planning/the-network-phase.md) |
+| Q-053 | Both, derived rather than configured: a machine with a provider network gets `nameserver 127.0.0.1` and a dnsmasq that also listens on the loopback; a consumer-only machine gets `NetworkManager`'s own management with `dns=default`. The claim in each case is a real name resolution on the running machine |
+| Q-054 | Two new crates, not one: `atomos-settings` for the shared format — parser, writer, version — because it is a contract between sides that do not know each other and two parsers would drift, and `atomos-installer` for the tool with its terminal interface, which only uses it. §5 names both |
+| Q-055 | Keep the effect, take the decision: this project writes its own exclusion file, Docker's go, and the reason is in ours so that the next base image cannot change it behind us. All of Docker's principles are kept — no fsync, the cache deleted, no translations — because they are right for a sandbox that is thrown away. **One exception: manual pages and documentation stay in the image**, because an atomos machine is one where `man nft` works for somebody at the console at three in the morning |
+| Q-056 | Released: the SSH key pair with `ssh-keygen -y` as its oracle, and the `NetworkManager` keyfile with `nmcli --offline connection modify` in a round trip — §7 |
 
 ---
 
@@ -106,319 +114,90 @@ commitment.
 
 ---
 
-## Q-049 — A machine with no runtime vault, and the identity it cannot keep
+## Q-057 — Where §12a's line runs: a drop-in, and a program taken away
 
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-09-26 |
-| **Area** | the first boot; `atomos-modules::ssh`; Q-014, Q-016 |
-| **Status** | open — a decision made rather than taken, recorded so it can be overturned before anything rests on it |
+| **Area** | CONTRIBUTING §12a; `atomos-modules::ssh` |
+| **Status** | open — two practices that exist today sit on a line that was just drawn, and neither is a precedent until it has one |
 
-Your correction to Q-039 asks for two things to be solved cleanly. The first is
-plain: `sshd` is ordered after the vault is open and after the unit that takes
-the host keys out of it, and a machine whose vault does not open answers no SSH,
-because it has no identity to answer with. That is written up in
-[the first boot](planning/the-first-boot.md) and needs no decision from you.
+§12a is now in the contract: a unit a package shipped stays as it was shipped,
+whether it *starts* is ours, a configuration file is ours to rewrite entirely,
+and a binary or data file a package installed is untouched.
 
-The second does. **A network-booted machine has the encrypted vault and no
-runtime half** (Q-016), so there is nowhere to keep a host key. What I have
-written down as the fallback:
+Two things the `ssh` module does today are not obviously on either side of that,
+and both were built for a reason that has not gone away:
 
-> The host keys are ephemeral, made by the distribution's own unit at each boot,
-> and the machine says so every time — in the journal and in the expectation
-> set. Not a failure: network boot is the recovery path, and a recovery image
-> that refuses SSH is one nobody can reach.
+**A drop-in that changes what a shipped unit does.** The module writes
+`/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf`, replacing
+`ConditionFirstBoot=yes` with `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key`.
+The unit file is untouched; what it does is different. It exists because the
+image ships no host keys and the packaged unit asks a question about the
+*machine* where the question is about the *keys* — found by booting an image
+whose `sshd` said `no hostkeys available -- exiting` five times in a row.
 
-The alternative is refusing to start `sshd` at all without a stable key, which
-is more consistent and locks the operator out of the one boot mode they use when
-something is wrong. I picked reachability over consistency and said so loudly,
-which is the trade I would want — but it is a trade about what an operator
-expects from their own machine, so it is yours.
+My reading: a drop-in is the mechanism systemd documents for exactly this, it
+leaves the package's file alone, and it is visible in one place — so it is
+configuration in §12a's sense. But it *does* change behaviour, which is the
+phrase the paragraph uses, so I am not deciding it.
 
-Nothing is built on it: storage and the runtime vault are both unbuilt, and the
-image behaves today as a diskless machine does.
+**Removing a program a package installed.** The same module removes
+`/usr/lib/openssh/sftp-server`, because the master prompt says SFTP only on
+explicit request and there is nothing to request it with. It cannot be turned off
+in a configuration file: `Subsystem` may be defined once, and a second
+definition makes `sshd` refuse to start at all. So the choice was between the
+program not being there and SFTP being on.
+
+My reading: this one is over the line as §12a is written, and it is the sharper
+case of the two — it is the only place in the project where a package's binary is
+deleted. The alternatives are to accept SFTP where `ssh` is enabled, or to accept
+that the rule has a named exception here (§15's shape), which is what I would
+propose.
+
+Three smaller things are decided by the paragraph as written and are recorded so
+that nobody re-opens them by accident: disabling `apt-daily.timer`,
+`apt-daily-upgrade.timer` and `dpkg-db-backup.timer` is configuration (a
+`.wants` link is what `systemctl disable` writes); removing
+`/etc/cron.daily/apt-compat` and `/etc/cron.daily/dpkg` is removing a file a
+package shipped, which the paragraph does not permit — **so those two removals
+are the third thing on this list**, and they are the only reason the cron half of
+the daily upgrade is gone rather than merely inert.
 
 ---
 
-## Q-050 — Where the operator's key material lands, spelled out
+## Q-058 — Where a service user is declared
 
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-09-26 |
-| **Area** | `atomos-cli`; [decision 0013](decisions/0013-generated-key-material.md) |
-| **Status** | open — built, and easy to change while nothing depends on the spelling |
+| **Area** | CONTRIBUTING §12b; the schema; `atomos-modules::account` |
+| **Status** | open — the pattern is in the contract; the one line that asks for it has three possible homes |
 
-Your answer to Q-039 said one output directory for every cryptographic output
-and that `--private-key <path>` falls away. Two details had to be chosen to
-build it, and both are cheap to change now and awkward later:
+§12b now says what a service user *is*: a system account, a group of the same
+name, no password, no shell, no home, nothing that could log in. The standard
+library already has it — `Account::service` — and our own on-target programs are
+the first customers.
 
-- **The name.** `--keys <dir>`. The material is keys and certificates; `--keys`
-  is what an operator would guess and does not collide with the vault, which is
-  where *runtime* secrets live.
-- **The default.** `<configuration>.keys/` beside the configuration, exactly as
-  the vault is `<configuration>.vault`. It cannot be beside the *image*: a build
-  with `--output` somewhere else would then silently start a new identity, which
-  is the one thing the reuse rule exists to prevent.
-
-`--output` keeps its meaning — the image file — because the qemu acceptance test
-and every document that mentions it say so, and because "the image goes in the
-directory too" would make `--output <file>` and `--output <dir>` two different
-options with one name.
-
-If you would rather the image and the material shared one directory, that is a
-change to `--output` and to the tests around it, and worth doing now rather than
-after the certificate work lands on the same route.
-
----
-
-## Q-051 — §13 still says the cache epoch is raised by hand
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-26 |
-| **Area** | CONTRIBUTING §13 |
-| **Status** | open — a proposed correction to a rule, which I do not make myself |
-
-The cache-key paragraph you released says the epoch is computed, never
-maintained, and the `contract` stage refuses a module that answers with a
-literal. The **Enforcement** line at the end of the same section still says:
-
-> the `contract` stage fails when a change to a module's source does not raise
-> its `CACHE_EPOCH` and the commit message carries no explicit
-> `CACHE_EPOCH-UNCHANGED: <module>` justification.
-
-That describes the mechanism that was replaced. There is no number to raise and
-no justification to write; what the stage actually does is refuse a literal and
-check that every module takes its epoch from its own sources. Proposed
-replacement, for your word rather than mine:
-
-> **Enforcement:** the `contract` stage fails when a module answers
-> `cache_epoch` with anything but the computed table, and the build script that
-> computes it fails the build if it cannot read a module's source.
-
-It is a paragraph in CONTRIBUTING, so it stays as it is until you say
-otherwise — even though the two halves of §13 currently contradict each other.
-
----
-
-## Q-052 — Who turns a network into a NetworkManager profile, and where
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-26 |
-| **Area** | `networks`; D-31; the installer's step 4; §5 |
-| **Status** | open — the central question of the network phase, and nothing above it can be built without an answer |
-
-The design is written out in [the network phase](planning/the-network-phase.md);
-this is the decision it needs. In short:
-
-Every network has to be a **kernel device with the network's name**, because
-dnsmasq binds to `interface=private`, the ruleset says `iifname "private"`, and
-the claims ask the machine about `private` by name. There are two ways such a
-device exists: the physical port *renamed* (untagged), or a VLAN device on top
-of it (tagged). Which of the two a given network is depends on the wiring, and
-so does a tagged network's `parent` — which is the *untagged network of the same
-port*, since the port rule gives every port exactly one.
-
-So the image cannot hold a finished keyfile. It is not "one line missing", as
-the installer plan says: the connection's **type** is missing too, and a
-keyfile with a different type is a different file. Four ways out, costed in the
-design:
+What is not decided is where an operator says it, and the three answers are not
+equally consistent with what the schema already promises:
 
 | | |
 | --- | --- |
-| **A** | The installer writes the keyfiles from the image's declarations plus the bindings |
-| **B** | The image ships incomplete keyfiles and something patches them at boot |
-| **C** | A unit of ours writes them into the `/etc` overlay at every boot, from the declarations and the settings YAML |
-| **D** | The build writes them, for the PXE case where the wiring is known at build time (`--settings`) |
+| **`users:` with a marker** — `- name: backups` plus `service: true` | Keeps §11c: `users` is the home zone for accounts, and every account is declared in one place. The check step can then refuse `ssh_keys` or a shell on it as a contradiction |
+| **`services:` creates it** — `own_user: true`, named after the service | Closest to "a user that exists only for its unit", and it puts an account outside the home zone `users` is supposed to be |
+| **Nothing in the schema** — only the internal interface | Honest today: a declared service runs under systemd's `DynamicUser`, which needs no account at all. The shortcut would be for *our* programs only |
 
-**Recommendation: C, with D as the same function run earlier.** One source of
-truth, a changed binding is a reboot rather than a reinstall, the network-boot
-case is a machine that says it has no bindings instead of a machine whose
-profiles cannot come up, and the function is pure — declarations plus bindings
-in, keyfiles out — so the oracle below checks all of it without hardware.
+The third is what exists now, and it works: a service the operator declares gets
+a user systemd invents and takes away again, and a state directory whose
+ownership systemd manages across boots. A named service user becomes necessary
+the moment something outside the unit has to own the same files — a second
+service reading what the first wrote, or a directory an operator inspects.
 
-**There is an oracle.** `nmcli --offline connection modify` reads and writes
-keyfiles with no daemon and no privilege, which is the `nft --check` shape for
-§7. Measured on 1.52.1: an unknown type or key is an error, a `manual` method
-with no address is an error, and a value out of range is **silently dropped** —
-so the test compares the canonical form rather than the exit status.
-
-What C costs, and the reason it is a question rather than a commit: the writer
-runs on the target, which means a target-side crate, and the declarations need a
-small file format of our own in the image. That is Q-054, below.
-
----
-
-## Q-053 — Nothing writes `/etc/resolv.conf`, and two answers are right
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-26 |
-| **Area** | `dnsmasq`; NetworkManager's `dns=`; §11d |
-| **Status** | open — found while designing the network phase; the machine cannot resolve a name today |
-
-dnsmasq is told `no-resolv` on purpose — whatever `/etc/resolv.conf` says on a
-machine with a DHCP uplink is a resolver nobody chose (Q-035) — and **nothing in
-the image writes that file**. So the machine's own name resolution does not
-work: not for `apt`, not for the ACME client, not for the dyndns client, not for
-a container. It has not been noticed because no network comes up yet at all.
-
-**Since this was written, one half turned out to be worse than "nothing".**
-`debian:trixie-slim` ships an `/etc/resolv.conf` naming Cloudflare's resolvers,
-so something *did* write it: every image shipped a third party as its resolver,
-and every build resolved through that third party rather than through the
-builder's own network. Both are fixed — the file is emptied when the base image
-becomes a tree, and the sandbox binds the builder's resolver over it for as long
-as a package install lasts — so what is left is genuinely the question below:
-what the *machine* should end up with.
-
-Two answers, each right for a different machine:
-
-- A machine with a **provider** network runs the resolver, so it should ask
-  itself — `nameserver 127.0.0.1` — which also means dnsmasq has to listen on
-  the loopback. It currently does not: `bind-interfaces` with one `interface=`
-  per served network binds exactly those.
-- A machine that only **joins** networks has no resolver of its own and must
-  take what DHCP or PPPoE offers, which is NetworkManager's `dns=default` and a
-  file NetworkManager manages.
-
-Both are derivable from the configuration — a provider network is a provider
-network — so this can be decided by the build rather than configured. What I
-have not done is pick one silently, because "the machine asks itself" and "the
-machine asks whoever DHCP names" are different machines to be on.
-
-**Recommendation:** both, derived. A machine that provides a network gets
-`nameserver 127.0.0.1` and a dnsmasq that listens on the loopback; a
-consumer-only machine gets NetworkManager's own management. The claim in each
-case is a lookup on the running machine, which is what the daemon is for.
-
----
-
-## Q-054 — The settings YAML has no crate, and the installer has none either
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-26 |
-| **Area** | §5's crate table; master prompt sections 10 and 17; installer step 1 |
-| **Status** | open — a §5 question, which is yours by definition |
-
-[Installer step 1](planning/the-installer.md) is the settings YAML: the format,
-a parser, a writer, a version, and nothing that uses it. It needs no hardware
-and everything above it reads it, which is why the cut puts it first. It cannot
-be built because there is nowhere to put it.
-
-Master prompt section 10 says what is in it — pool → disks, logical network →
-interface, the layout checksum, no plain-text secrets — and section 8 of this
-project's own practice says it is YAML, which `serde-saphyr` and `Spanned`
-already handle.
-
-Who reads it:
-
-- The **installer**, which has no crate in §5's thirteen. The live installer is
-  master prompt section 17 and the TUI also appears on a normal first boot, so
-  it runs on the target.
-- Whatever writes the network profiles, if Q-052 lands on C — also on
-  the target.
-- The **storage** module, to know which disks a pool is — on the build side,
-  through the settings that were exported? Or on the target, at first boot?
-  That depends on Q-052's answer as well.
-- `atomos build --settings`, for the PXE case (Q-034).
-
-And §5 says the target-side crates — `atomos-init`, `atomos-testd`,
-`atomos-vault`, `atomos-agent` — depend on **nothing** from the build side, with
-`atomos-agent:` permitted no internal dependency at all in the table. So a
-parser in `atomos-config` cannot be reached by the one program that needs it
-most.
-
-Three ways, and all three are a §5 amendment, which is why this is a question
-and not a commit:
-
-| | |
-| --- | --- |
-| **A fifteenth crate** — `atomos-settings`, depended on by the CLI, the agent and the modules | Honest about what it is: a file format two sides share. Costs a crate, and §5 says all the crates existed on day one |
-| **`atomos-agent` owns it**, and the build side depends on the agent | Inverts the direction the master prompt draws, but the agent is the crate that already owns "networks, WireGuard profiles, access" at runtime |
-| **`atomos-config` owns it**, and `atomos-agent` gains that one edge | Smallest diff. The edge is build-side-to-target, which is the direction §5 forbids — even though `atomos-config` knows nothing about building |
-
-**Recommendation: the fifteenth crate.** The settings YAML is not the image
-YAML — different lifetime, different author, different machine — and giving it
-its own crate is what makes "the target side depends on nothing from the build
-side" survive contact with it. But it is your table.
-
----
-
-## Q-055 — The base image decides what our images contain, and nobody said so
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-26 |
-| **Area** | `bootstrap`; the `apt` module's environment; §11b |
-| **Status** | open — a decision about what an image contains, which is not one to make quietly |
-
-Sweeping the finished image for things nobody put there found four fixed faults
-(ldconfig's cache, D-Bus's machine id, Cloudflare as the resolver, the daily
-`apt` upgrade) and one thing that is not a fault but is not ours either.
-
-`debian:trixie-slim` ships six configuration files that change how `apt` and
-`dpkg` behave in **our** builds:
-
-| File | What it does |
-| --- | --- |
-| `etc/dpkg/dpkg.cfg.d/docker` | `path-exclude` for `/usr/share/doc`, man pages and locales — every package we install gets stripped |
-| `etc/dpkg/dpkg.cfg.d/docker-apt-speedup` | `force-unsafe-io`: dpkg does not fsync |
-| `etc/apt/apt.conf.d/docker-clean` | Deletes the archive cache after every install |
-| `etc/apt/apt.conf.d/docker-gzip-indexes` | Keeps package indexes compressed |
-| `etc/apt/apt.conf.d/docker-no-languages` | Skips translation files |
-| `etc/apt/apt.conf.d/docker-autoremove-suggests` | Counts suggested packages when autoremoving |
-
-Three things are true at once:
-
-- **The effects are mostly what we would choose.** Smaller images, no fsync in a
-  sandbox that is thrown away, no translations for a machine with one locale.
-- **The decisions are not ours.** §3's reasoning is that a dependency we
-  *resolve* is one we can reason about and a dependency we *hope for* is not;
-  a `path-exclude` that decides whether our images have man pages is exactly
-  that, and it changes when whoever builds the base image changes it. The apt
-  module's own contract already says its environment is "fixed by the module".
-- **They ship.** An operator reading `/etc/dpkg/dpkg.cfg.d/` on a machine this
-  project built finds a file called `docker` on it.
-
-**Recommendation: keep the effects, take the decision.** Write our own file with
-the exclusions this project wants, remove theirs, and say in it why — then the
-image contains what we decided, the size does not change, and the next base
-image cannot change it behind us.
-
-What makes it a question rather than a commit: whether an atomos machine should
-have man pages and documentation at all is a choice about the product. Keeping
-Docker's exclusions is the small image; dropping them is a machine where `man
-nft` works. I would keep them, and I am not the one who answers to somebody
-holding a console at three in the morning.
-
----
-
-## Q-056 — Two rows for §7's table of oracles
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-26 |
-| **Area** | CONTRIBUTING §7 |
-| **Status** | open — a table in CONTRIBUTING, so it is proposed rather than added |
-
-§7 lists which tool validates which generated thing: `unsquashfs` for the image,
-`nft --check` for the ruleset, `systemd-analyze verify` for a unit. Two more now
-exist, both already written and running:
-
-| Generated | Oracle | Where |
-| --- | --- | --- |
-| An SSH key pair | `ssh-keygen -y` derives the public half from ours and the lines must match; `ssh-keygen -l` says what it is | `mechanism`, `atomos-engine/keys_oracle` |
-| A `NetworkManager` keyfile | `nmcli --offline connection modify` round-trips it; a value it drops is a value we got wrong | not built — waits for Q-052 |
-
-The first is in the pipeline today and is what makes "OpenSSH can read this key"
-a fact rather than a hope. The second is waiting for the answer to Q-052 and is
-listed so that the table and the code arrive together rather than a release
-apart.
-
-Nothing depends on the table being updated; the checks run either way. It is
-here because the table is the place a reader looks for what is checked, and a
-check that is not in it is one the next person writes again.
+**Recommendation: the first.** A user is declared where users are declared, one
+line says what kind it is, and the service references it by name — which is also
+the only one of the three that lets the check step catch "a service user with a
+login key on it". It does mean a `user:` field on a service, and the services
+block deliberately has none today ("a service runs as a user of its own and
+there is nothing to choose"), so that sentence would need your word too.
 

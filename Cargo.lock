@@ -206,6 +206,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-installer"
+version = "0.1.0"
+dependencies = [
+ "atomos-settings",
+]
+
+[[package]]
 name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
@@ -233,6 +240,15 @@ dependencies = [
  "tar",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-settings"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde-saphyr",
+ "thiserror",
 ]
 
 [[package]]

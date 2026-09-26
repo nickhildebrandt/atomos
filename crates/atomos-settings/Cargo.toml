@@ -1,0 +1,16 @@
+[package]
+name = "atomos-settings"
+description = "The settings file: the machine's own bindings, with a parser, a writer and a version"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde-saphyr = "1.3.0"
+thiserror = "2.0.20"
+
+[lints]
+workspace = true

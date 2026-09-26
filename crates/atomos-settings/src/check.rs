@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a settings file cannot say.
+//!
+//! The rules here are the ones that cost a machine its next boot. A name the
+//! kernel will not take, two networks arriving untagged on one socket, a disk
+//! claimed by two pools: each is a file that reads perfectly and describes a
+//! machine that cannot come up, and each is cheap to refuse while somebody is
+//! still standing in front of it (§7).
+//!
+//! Nothing here is about *whether the hardware is there* — that is the
+//! installer's live confirmation, and it needs the machine. These are the
+//! contradictions a file can hold on its own.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::Settings;
+
+/// Why a settings file is not settings.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum Error {
+    /// It is not this file at all.
+    #[error("this is not a settings file: {why}")]
+    Unreadable {
+        /// What the parser said.
+        why: String,
+    },
+
+    /// A later atomos wrote it.
+    #[error(
+        "these settings were written by a later atomos (version {wrote}, and this one knows \
+         {known}). A binding read wrongly is a machine that comes up on the wrong socket, so \
+         this is refused rather than half-understood"
+    )]
+    Later {
+        /// The version in the file.
+        wrote: u32,
+        /// The version this crate knows.
+        known: u32,
+    },
+
+    /// A value nothing can be made of.
+    #[error("{field} is {value:?}, and has to be {expected}")]
+    Unusable {
+        /// Which field.
+        field: &'static str,
+        /// What it said.
+        value: String,
+        /// What it has to be.
+        expected: &'static str,
+    },
+
+    /// One thing said twice.
+    #[error(
+        "{what} {name:?} appears twice. Two entries for one thing are the same thing only by \
+         coincidence, so this is refused rather than merged"
+    )]
+    Twice {
+        /// What kind of thing.
+        what: &'static str,
+        /// Its name.
+        name: String,
+    },
+
+    /// A socket with no network of its own.
+    #[error(
+        "the socket {port} carries {tagged} tagged network(s) and none untagged. Every port \
+         carries exactly one untagged network -- that is what gives the socket a name for the \
+         tagged ones to sit on (§11c)"
+    )]
+    NoNativeNetwork {
+        /// The port.
+        port: String,
+        /// How many tagged networks are on it.
+        tagged: usize,
+    },
+
+    /// A socket with two networks claiming to be its own.
+    #[error(
+        "the socket {port} carries {first:?} and {second:?}, both untagged. Untagged traffic has \
+         no tag to tell it apart, so one socket cannot be two networks (§11c)"
+    )]
+    TwoNativeNetworks {
+        /// The port.
+        port: String,
+        /// The first untagged network on it.
+        first: String,
+        /// And the second.
+        second: String,
+    },
+
+    /// One disk in two pools.
+    #[error(
+        "the disk {disk} is in the pool {first:?} and in {second:?}. A disk belongs to one pool; \
+         two pools writing to one disk is the data of both gone"
+    )]
+    DiskTwice {
+        /// The serial number.
+        disk: String,
+        /// The first pool claiming it.
+        first: String,
+        /// And the second.
+        second: String,
+    },
+
+    /// A pool with nothing in it.
+    #[error("the pool {pool:?} is made of no disks, which is not a pool")]
+    NoDisks {
+        /// The pool.
+        pool: String,
+    },
+}
+
+/// Check everything a file can contradict on its own.
+///
+/// # Errors
+///
+/// [`Error`], the first one found, naming the thing rather than the line: these
+/// files are written by a program and read by a person who wants to know which
+/// socket, not which byte.
+pub(crate) fn everything(settings: &Settings) -> Result<(), Error> {
+    hostname(&settings.hostname)?;
+    networks(settings)?;
+    storage(settings)
+}
+
+/// A name the kernel and DNS will both take.
+///
+/// One label, not a fully qualified name: the domain is the image's business and
+/// the same for a fleet, while this is the one word that differs per machine.
+fn hostname(name: &str) -> Result<(), Error> {
+    let usable = |name: &str| {
+        !name.is_empty()
+            && name.len() <= 63
+            && name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+            && !name.starts_with('-')
+            && !name.ends_with('-')
+    };
+    if usable(name) {
+        return Ok(());
+    }
+    Err(Error::Unusable {
+        field: "hostname",
+        value: name.to_owned(),
+        expected: "1 to 63 characters of a-z, 0-9 and hyphen, not starting or ending with one, \
+                   and one label rather than a fully qualified name",
+    })
+}
+
+/// A hardware address, written the way every tool on a Linux machine writes one.
+fn port(address: &str) -> Result<(), Error> {
+    let pairs: Vec<&str> = address.split(':').collect();
+    let usable = pairs.len() == 6
+        && pairs.iter().all(|pair| {
+            pair.len() == 2
+                && pair
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        });
+    if usable {
+        return Ok(());
+    }
+    Err(Error::Unusable {
+        field: "networks.port",
+        value: address.to_owned(),
+        expected: "a hardware address as six lowercase hex pairs, a4:bb:6d:00:1f:01",
+    })
+}
+
+/// The wiring: one name per network, and the port rule.
+fn networks(settings: &Settings) -> Result<(), Error> {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    // Per port: the untagged network if there is one, and how many tagged.
+    let mut ports: BTreeMap<&str, (Option<&str>, usize)> = BTreeMap::new();
+
+    for wiring in &settings.networks {
+        if wiring.name.is_empty() {
+            return Err(Error::Unusable {
+                field: "networks.name",
+                value: wiring.name.clone(),
+                expected: "the name the image gave the network",
+            });
+        }
+        port(&wiring.port)?;
+        if !seen.insert(wiring.name.as_str()) {
+            return Err(Error::Twice {
+                what: "the network",
+                name: wiring.name.clone(),
+            });
+        }
+
+        let entry = ports.entry(wiring.port.as_str()).or_insert((None, 0));
+        if wiring.tagged {
+            entry.1 += 1;
+        } else if let Some(first) = entry.0 {
+            return Err(Error::TwoNativeNetworks {
+                port: wiring.port.clone(),
+                first: first.to_owned(),
+                second: wiring.name.clone(),
+            });
+        } else {
+            entry.0 = Some(wiring.name.as_str());
+        }
+    }
+
+    for (port, (native, tagged)) in ports {
+        if native.is_none() {
+            return Err(Error::NoNativeNetwork {
+                port: port.to_owned(),
+                tagged,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The disks: one pool per name, one pool per disk, and no empty pools.
+fn storage(settings: &Settings) -> Result<(), Error> {
+    let mut pools: BTreeSet<&str> = BTreeSet::new();
+    let mut disks: BTreeMap<&str, &str> = BTreeMap::new();
+
+    for pool in &settings.storage {
+        if !pools.insert(pool.pool.as_str()) {
+            return Err(Error::Twice {
+                what: "the pool",
+                name: pool.pool.clone(),
+            });
+        }
+        if pool.disks.is_empty() {
+            return Err(Error::NoDisks {
+                pool: pool.pool.clone(),
+            });
+        }
+        for disk in &pool.disks {
+            if let Some(first) = disks.insert(disk.as_str(), pool.pool.as_str()) {
+                return Err(Error::DiskTwice {
+                    disk: disk.clone(),
+                    first: first.to_owned(),
+                    second: pool.pool.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}

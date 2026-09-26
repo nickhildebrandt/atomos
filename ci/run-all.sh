@@ -344,7 +344,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the fourteen crates. The table lives here, in one
+    # §5: the direction between the sixteen crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     local crates_seen=0 edges_seen=0
     local allowed_table=(
@@ -368,6 +368,12 @@ check_dependency_direction() {
         "atomos-vault:"
         "atomos-agent:"
         "atomos-dyndns:"
+        # A file format, read by the installer, by the build for a machine whose
+        # wiring is known in advance, and by the target at every boot. It
+        # depends on nothing: whoever may read the settings may not inherit half
+        # the build through them.
+        "atomos-settings:"
+        "atomos-installer: atomos-settings"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -1452,6 +1458,9 @@ stage_coverage() {
         "crates/atomos-modules/src/systemd.rs"
         "crates/atomos-modules/src/hardening.rs"
         "crates/atomos-modules/src/services.rs"
+        "crates/atomos-settings/src/lib.rs"
+        "crates/atomos-settings/src/check.rs"
+        "crates/atomos-settings/src/text.rs"
         "crates/atomos-config/src/schema/services.rs"
         "crates/atomos-config/src/expectations/services.rs"
         "crates/atomos-oci/src/reference.rs"

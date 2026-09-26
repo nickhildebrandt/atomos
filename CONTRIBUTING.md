@@ -199,16 +199,25 @@ corresponding entry under `docs/decisions/`.
 
 ## §5 Workspace and dependency direction
 
-All fourteen crates are created on day one, even while empty. Cutting a grown
+All sixteen crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
-The list grew from twelve to thirteen and then to fourteen, each time
-deliberately and with the reason written down (`Q-015`, `Q-019`). That is the
-bar: a crate is added because a responsibility is genuinely new, not because
-something was convenient to put somewhere. `atomos-dyndns` is the example — it
-could have gone into `atomos-agent`, and did not, so that the agent stays a
-process that answers a local socket and never makes an outbound request.
+The list grew from twelve to thirteen, then fourteen, then sixteen, each time
+deliberately and with the reason written down (`Q-015`, `Q-019`, `Q-054`). That
+is the bar: a crate is added because a responsibility is genuinely new, not
+because something was convenient to put somewhere. `atomos-dyndns` is the
+example — it could have gone into `atomos-agent`, and did not, so that the agent
+stays a process that answers a local socket and never makes an outbound request.
+
+The last two came in together and for opposite reasons. **`atomos-settings` is a
+contract between sides that otherwise do not know each other**: the installer
+writes the settings file, the build reads it for a machine whose wiring is known
+in advance, and something on the target reads it at every boot. A format read in
+several places belongs in exactly one, or two parsers drift apart and the
+difference is a machine that does not come up. **`atomos-installer` only uses
+it** — one program, with a person in front of it — and a tool with a terminal
+interface in the same crate as a file format is a crate nobody can test.
 
 | Crate | Responsibility |
 | --- | --- |
@@ -226,6 +235,8 @@ process that answers a local socket and never makes an outbound request.
 | `atomos-vault` | Secrets, keys, TPM |
 | `atomos-agent` | The runtime Unix socket: networks, WireGuard profiles, access |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
+| `atomos-settings` | The settings file: the machine's own bindings, with a parser, a writer and a version |
+| `atomos-installer` | The program that assigns hardware and writes those bindings, with its terminal interface |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -238,6 +249,12 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-init`, `atomos-testd`, `atomos-vault`, `atomos-agent` and
   `atomos-dyndns` depend on nothing from the build side. They run on the target
   system and must stay small and independently auditable.
+- `atomos-settings` depends on nothing at all. It is a file format, and both
+  sides of the machine's life read it: whoever may read the settings may not
+  inherit half the build through them.
+- `atomos-installer` depends on `atomos-settings` and on what it needs to look
+  at the machine in front of it, and on nothing from the build side either. It
+  runs where the hardware is.
 - `atomos-testkit` is the exception that proves it, and the only one:
   **it owns every acceptance test**, so it may depend on the crates it boots —
   `atomos-image` to build one and `atomos-init` to put inside it. A test that
@@ -499,6 +516,8 @@ asking is mandatory:
 | The squashfs image | `unsquashfs`, and a differential run against `mksquashfs` |
 | `/etc/nftables.conf` | `nft --check -f`, and the ruleset actually loading on a booted machine |
 | A systemd unit | `systemd-analyze verify`, and the unit actually starting |
+| An SSH key pair | `ssh-keygen -y` derives the public half from ours and the two lines have to match; `ssh-keygen -l` says what it is |
+| A `NetworkManager` keyfile | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong |
 
 The same rule applies to whatever comes next: if the target tool can be asked,
 it is asked. A misplaced brace ships otherwise, and the first thing that finds
@@ -508,6 +527,32 @@ firewall not loaded.
 These are **test-environment oracles** (§3): they run on our machines, never on
 a build path, and a machine without one reports a named skip rather than a
 silent pass.
+
+### What the installer binds, it proves
+
+Everything the installer writes is a **binding to hardware**: this network to
+that socket, this pool to those disks, this machine to that name. Hardware is
+the one thing a build cannot check, which is why the binding is not in the image
+— and it is also the one thing that is cheap to get right while somebody is
+standing in front of the machine and expensive at the next boot, where there is
+no console and nobody.
+
+So the installer does not only write. **It confirms that what it wrote works,
+live, before it says it is done**: the network it just bound comes up and
+carries traffic, the disks it just claimed are the disks it thinks they are, and
+the name it was given is the name the machine answers to. A binding it cannot
+confirm is one it refuses rather than records.
+
+This generalises the external connection test of [Q-047](docs/QUESTIONS.md) to
+everything hardware-dependent. It is the same rule as the paragraph above, one
+layer out: there, the tool that reads a file says whether the file is valid;
+here, the machine says whether the binding is real.
+
+**Enforcement:** every hardware binding the installer writes has its
+confirmation in the same step, and the installer's own acceptance test drives it
+against a machine whose sockets and disks the harness chose — including the case
+where the confirmation fails, because a refusal nobody has seen is a refusal
+nobody can rely on.
 
 ### Further obligations
 
@@ -1112,6 +1157,74 @@ validation rejects the attempt to expose DNS, DHCP, or NTP externally.
 The `contract` stage fails when a generated unit template loses a directive from
 the hardening baseline.
 
+## §12a Debian's packages stay Debian's
+
+**This paragraph is not negotiable.** We do not change the behaviour of software
+that comes from Debian. If a package ships a systemd unit, that unit stays
+exactly as it was shipped. The one thing this project touches is
+**configuration** — and there it is free to the point of rewriting a file
+completely, because a minimal, closed configuration is what §12 is for.
+
+| | |
+| --- | --- |
+| A unit a package shipped | **Untouched.** Not edited, not replaced, not removed |
+| Whether that unit starts | **Ours.** A link in `/etc/systemd/system/<target>.wants/` is what `systemctl enable` and `disable` write, and deciding what starts is not modifying what was shipped |
+| A configuration file | **Ours**, to rewrite entirely where that produces a smaller and more closed system |
+| A binary, a library, a data file a package installed | **Untouched** |
+
+The reason is maintenance, and it is the same reason §3 gives for linking rather
+than invoking: a project that starts editing the units of the distribution it is
+built on has taken over their maintenance without saying so, and every upgrade
+becomes a merge somebody has to do at the wrong moment. Saying what a service is
+configured with, and what starts at all, is enough for everything this project
+needs.
+
+**Where the line is still being drawn.** Two practices that exist today sit on
+it, and they are recorded rather than quietly kept: a drop-in that changes what
+a shipped unit does (the `ssh` module writes one, because the image ships no
+host keys and the packaged unit asks the wrong question), and removing a program
+a package installed (the same module removes `sftp-server`, because a second
+`Subsystem` line makes `sshd` refuse to start). Both are in
+[Q-057](docs/QUESTIONS.md) for a decision; neither is a precedent until it has
+one.
+
+**Enforcement:** the build refuses when a module writes anywhere under
+`/usr/lib/systemd/system` or `/lib/systemd/system` — the directories a package's
+units live in. It is the same record the anti-clobber check uses (§12), read the
+other way round: there it asks which module a package overwrote, here it asks
+which packaged unit a module wrote.
+
+## §12b A service user is a service user
+
+A service never runs as a person's account, and never as `root` unless there is
+no other way. What it runs as is a **service user**, and a service user is one
+thing everywhere in this project, made the way Debian makes one:
+
+- a system account, with an id from the system range;
+- **a group of the same name**, created with it and containing only it;
+- no password, and none possible;
+- no login shell;
+- no home directory — `/nonexistent`, because a service that needs somewhere to
+  write is given a state directory, and a home is a place things accumulate;
+- nothing in it that would let anybody log in, which the check step refuses to
+  express in the first place.
+
+**It is one line to ask for.** The point of the pattern is that nobody assembles
+those six properties by hand — not in the standard library, where
+`Account::service` is the whole of it, and not in a configuration, where the
+same account is one declaration rather than six. Where that declaration sits in
+the schema is [Q-058](docs/QUESTIONS.md).
+
+Our own on-target programs are the reason it matters as much as the operator's
+services: the agent, the dynamic DNS client and whatever comes next each reach
+for exactly one secret and one socket (Q-019), and an account bounded the same
+way every time is what makes that sentence checkable.
+
+**Enforcement:** the `account` module is the only place an account comes into
+existence (§5a), and a service account made through it has no shell, no home and
+a group of its own by construction. A test asserts each of the six, because a
+pattern nobody checks is a habit.
+
 ## §13 Reproducibility and cache
 
 **There is no snapshot pinning.** Builds run against fast Debian mirrors, with
@@ -1195,9 +1308,9 @@ of a few kilobytes and there is nothing for a snapshot to be cheap about.
 The store is bounded **by size**: a ceiling that is a number in the tool rather
 than a field in a file, and what goes first is what has gone longest unused.
 
-**Enforcement:** the `contract` stage fails when a change to a module's source
-does not raise its `CACHE_EPOCH` and the commit message carries no explicit
-`CACHE_EPOCH-UNCHANGED: <module>` justification.
+**Enforcement:** the `contract` stage fails when a module answers `cache_epoch`
+with anything but the computed table, and the build script that computes it
+fails the build if it cannot read a module's source.
 
 ## §14 Runtime model
 
