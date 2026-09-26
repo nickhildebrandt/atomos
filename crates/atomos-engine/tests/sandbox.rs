@@ -51,6 +51,10 @@ fn main() -> ExitCode {
         ("the machine it ran on does not", not_the_machine),
         ("a program that fails is a step that fails", refused),
         ("several programs run in order", in_order),
+        (
+            "what only root can set survives the round trip",
+            what_only_root_can_set,
+        ),
     ] {
         let work = workspace(name);
         let outcome = std::panic::catch_unwind(|| test(&work));
@@ -114,6 +118,21 @@ fn image() -> Rootfs {
         .put(
             "/etc/owned-by-somebody",
             Entry::file("theirs\n", 0o600).owned_by(Owner::user(42, 42)),
+        )
+        .expect("written");
+    // A setuid binary and a file with an attribute on it: the two things a
+    // build cannot put on a file it writes, and the two the sandbox has to hand
+    // back unchanged.
+    image
+        .put(
+            "/usr/bin/elevates",
+            Entry::file("ELF", 0o4755).owned_by(Owner::ROOT),
+        )
+        .expect("written");
+    image
+        .put(
+            "/usr/bin/labelled",
+            Entry::file("ELF", 0o755).with_xattr("user.atomos", [1, 2, 3]),
         )
         .expect("written");
     image
@@ -187,6 +206,39 @@ fn comes_back(work: &Path) {
     assert!(
         produced.exists("/usr/bin/busybox"),
         "and what it did not touch is still there"
+    );
+}
+
+/// The setuid bit and the extended attribute come back on.
+///
+/// `chown(2)` clears set-user-ID and set-group-ID on every file it touches, and
+/// the sandbox gives every file away — so a tree that went in with `su` setuid
+/// came back with it 0755, on every build that installed a package, silently.
+/// The inside applies the mode again after the ownership; this is what says so.
+fn what_only_root_can_set(work: &Path) {
+    let produced = run(
+        work,
+        "set -e
+         test \"$(stat -c %a /usr/bin/elevates)\" = 4755
+         test \"$(stat -c %u /usr/bin/elevates)\" = 0",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    assert_eq!(
+        produced
+            .entry("/usr/bin/elevates")
+            .expect("the binary")
+            .mode,
+        0o4755,
+        "the program saw it setuid and so does the image that comes back"
+    );
+    assert_eq!(
+        produced
+            .entry("/usr/bin/labelled")
+            .expect("the binary")
+            .xattrs["user.atomos"],
+        vec![1, 2, 3],
+        "and an attribute only the inside could set is still there"
     );
 }
 

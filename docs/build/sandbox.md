@@ -85,6 +85,25 @@ nobody had asked, and every image shipped that third party as its resolver. The
 file is emptied when the base image [becomes a tree](base-image.md), and a test
 asserts that what comes back out of a real package install is still empty.
 
+## The mode goes on after the ownership
+
+`chown(2)` clears the set-user-ID and set-group-ID bits of every file it
+touches. The kernel asks for that unconditionally for anything that is not a
+directory, whatever privilege the caller has — and the sandbox gives **every**
+file away, because a tree written by an unprivileged builder has to become
+root's somewhere.
+
+So a tree that went in with `su`, `mount` and `passwd` setuid came back with all
+three at 0755, on every build that installed a package, and nothing said so.
+The manifest therefore carries the mode as well as the owner, and the inside
+applies it again after the `chown` — and then the extended attributes, so a
+binary's capabilities are set last.
+
+Two tests say so: one in the sandbox itself, where a fixture file goes in setuid
+and has to come back setuid, and one over a real package install, where the
+twelve setuid and setgid files the base image ships have to still be what they
+were.
+
 ## It takes its tree away again
 
 When the program is done and the tree has been read, the sandbox **removes it**

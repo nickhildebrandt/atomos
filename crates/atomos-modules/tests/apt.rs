@@ -23,6 +23,13 @@ mod base;
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
+/// What is installed: small, with one dependency nobody named.
+///
+/// The question here is whether apt is content with the tree it is handed, not
+/// how long a big package takes.
+#[cfg(feature = "network")]
+const PACKAGES: &[&str] = &["tcpdump"];
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -80,7 +87,7 @@ fn what_the_package_left(
             !image.exists("/var/cache/apt/archives"),
         ),
         (
-            "a binary keeps the capability the package gave it",
+            "the binary belongs to root, as the package says",
             image
                 .entry("/usr/bin/tcpdump")
                 .is_some_and(|entry| entry.owner == atomos_modulekit::rootfs::Owner::ROOT),
@@ -90,6 +97,24 @@ fn what_the_package_left(
             // the machine the sandbox ran on is not part of it.
             "the machine it was built on is not in the image",
             !image.exists("/proc/self") && !image.exists("/sys/kernel"),
+        ),
+        (
+            // The bits `chown(2)` takes away. Every file in the tree is written
+            // by the builder and then given away inside the sandbox, and the
+            // kernel clears set-user-ID on every chown of a file -- so without
+            // the mode being applied again afterwards, `su` and `mount` come
+            // back as 0755 on every build that installs anything, silently.
+            "the setuid bits the base image had survive the sandbox",
+            ["/usr/bin/su", "/usr/bin/mount", "/usr/bin/passwd"]
+                .iter()
+                .all(|path| {
+                    image
+                        .entry(path)
+                        .is_some_and(|entry| entry.mode & 0o4000 != 0)
+                })
+                && image
+                    .entry("/usr/bin/chage")
+                    .is_some_and(|entry| entry.mode & 0o2000 != 0),
         ),
         (
             // What `useradd` leaves behind when a package's script makes a
@@ -171,7 +196,7 @@ fn install_again(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::Sandbox,
 ) -> Result<atomos_modulekit::Rootfs, atomos_modulekit::Error> {
-    install_of(entries, sandbox, &["tcpdump"])
+    install_of(entries, sandbox, PACKAGES)
 }
 
 /// A machine identity in a tree, if there is one.
@@ -257,7 +282,7 @@ fn run() -> ExitCode {
     let outcome = atomos_modules::apt::install(
         &mut build,
         &atomos_modules::apt::Request {
-            packages: vec!["tcpdump".to_owned()],
+            packages: PACKAGES.iter().map(|name| (*name).to_owned()).collect(),
         },
     );
 
@@ -320,7 +345,7 @@ fn run() -> ExitCode {
         }
     }
 
-    let passed = 13 - failed;
+    let passed = 14 - failed;
     println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS

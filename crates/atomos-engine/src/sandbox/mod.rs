@@ -57,7 +57,7 @@ use std::process::{Command, Stdio};
 
 use atomos_modulekit::Rootfs;
 
-pub use tree::{Manifest, collect, materialise, take_ownership};
+pub use tree::{Belongs, Manifest, collect, materialise, take_ownership};
 
 /// What the two halves call the files they share.
 const ROOT: &str = "root";

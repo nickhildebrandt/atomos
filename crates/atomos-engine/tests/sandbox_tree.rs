@@ -150,12 +150,17 @@ fn everything_in_the_image_lands_on_disk_the_way_it_was_described() {
     // What a build running unprivileged could not apply is what the manifest
     // is for, and it carries one line per path.
     assert_eq!(manifest.entries.len(), image().entries().len());
-    let (_, _, xattrs) = manifest
+    let binary = manifest
         .entries
         .iter()
-        .find(|(path, _, _)| path == "usr/bin/thing")
+        .find(|belongs| belongs.path == "usr/bin/thing")
         .expect("the binary is in the manifest");
-    assert_eq!(xattrs["user.atomos"], vec![1, 2, 3]);
+    assert_eq!(binary.xattrs["user.atomos"], vec![1, 2, 3]);
+    assert_eq!(
+        binary.mode,
+        Some(0o755),
+        "and its mode, because giving a file away takes the setuid bit with it"
+    );
 }
 
 #[test]

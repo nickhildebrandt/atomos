@@ -23,12 +23,31 @@ use atomos_modulekit::rootfs::{Content, Entry, Owner};
 
 /// What the builder could not put on the files it wrote.
 ///
-/// Ownership and extended attributes, by path. The mode is on disk already —
-/// a file can be created with one without any privilege at all.
+/// Ownership and extended attributes, by path — and the mode, which the builder
+/// *did* apply and which has to be applied again afterwards. `chown(2)` clears
+/// the set-user-ID and set-group-ID bits of every file it touches, whatever
+/// privilege the caller has, so a tree written and then given away comes back
+/// with `su`, `mount` and `passwd` no longer setuid. That is silent, it happened
+/// on every build that installed anything, and it is the reason the mode is in
+/// here.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Manifest {
     /// One entry per path, in path order.
-    pub entries: Vec<(String, Owner, BTreeMap<String, Vec<u8>>)>,
+    pub entries: Vec<Belongs>,
+}
+
+/// One path, and everything about it only the inside of the sandbox can set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Belongs {
+    /// The path, as the image keys it.
+    pub path: String,
+    /// Who it belongs to.
+    pub owner: Owner,
+    /// The mode to set again after the ownership, or `None` for a symbolic
+    /// link — whose mode means nothing and whose `chmod` would follow it.
+    pub mode: Option<u32>,
+    /// What the builder could not set, above all a binary's capabilities.
+    pub xattrs: BTreeMap<String, Vec<u8>>,
 }
 
 impl Manifest {
@@ -39,12 +58,16 @@ impl Manifest {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.entries.len() * 64);
-        for (path, owner, xattrs) in &self.entries {
-            field(&mut out, path.as_bytes());
-            out.extend_from_slice(&owner.uid.to_le_bytes());
-            out.extend_from_slice(&owner.gid.to_le_bytes());
-            out.extend_from_slice(&(xattrs.len() as u64).to_le_bytes());
-            for (name, value) in xattrs {
+        for belongs in &self.entries {
+            field(&mut out, belongs.path.as_bytes());
+            out.extend_from_slice(&belongs.owner.uid.to_le_bytes());
+            out.extend_from_slice(&belongs.owner.gid.to_le_bytes());
+            // A mode, or no mode: four bytes and a byte saying whether they
+            // mean anything, rather than a number standing in for "nothing".
+            out.push(u8::from(belongs.mode.is_some()));
+            out.extend_from_slice(&belongs.mode.unwrap_or_default().to_le_bytes());
+            out.extend_from_slice(&(belongs.xattrs.len() as u64).to_le_bytes());
+            for (name, value) in &belongs.xattrs {
                 field(&mut out, name.as_bytes());
                 field(&mut out, value);
             }
@@ -81,6 +104,8 @@ impl Manifest {
                 String::from_utf8(take(&mut at, count)?.to_vec()).map_err(|_| truncated())?;
             let uid = u32::from_le_bytes(take(&mut at, 4)?.try_into().unwrap_or_default());
             let gid = u32::from_le_bytes(take(&mut at, 4)?.try_into().unwrap_or_default());
+            let told = take(&mut at, 1)?[0] != 0;
+            let mode = u32::from_le_bytes(take(&mut at, 4)?.try_into().unwrap_or_default());
 
             let pairs = length(&mut at)?;
             let mut xattrs = BTreeMap::new();
@@ -91,7 +116,12 @@ impl Manifest {
                 let count = length(&mut at)?;
                 xattrs.insert(name, take(&mut at, count)?.to_vec());
             }
-            entries.push((path, Owner::user(uid, gid), xattrs));
+            entries.push(Belongs {
+                path,
+                owner: Owner::user(uid, gid),
+                mode: told.then_some(mode),
+                xattrs,
+            });
         }
         Ok(Self { entries })
     }
@@ -148,9 +178,17 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
             }
             Content::HardLink(to) => links.push((path, to)),
         }
-        manifest
-            .entries
-            .push((path.clone(), entry.owner, entry.xattrs.clone()));
+        manifest.entries.push(Belongs {
+            path: path.clone(),
+            owner: entry.owner,
+            // Not for a link: its mode means nothing, and `chmod` on one
+            // follows it.
+            mode: match entry.content {
+                Content::Symlink(_) => None,
+                _ => Some(entry.mode),
+            },
+            xattrs: entry.xattrs.clone(),
+        });
     }
 
     for (path, to) in links {
@@ -169,16 +207,28 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
 /// in the manifest was written by [`materialise`] moments earlier, so a
 /// failure here is the sandbox not being what it was supposed to be.
 pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
-    for (path, owner, xattrs) in &manifest.entries {
-        let target = root.join(path);
+    for belongs in &manifest.entries {
+        let target = root.join(&belongs.path);
         // Never follows a link: the link's own ownership is what a root
         // filesystem records, and following one would give away the ownership
         // of whatever it points at.
-        std::os::unix::fs::lchown(&target, Some(owner.uid), Some(owner.gid))?;
-        for (name, value) in xattrs {
+        std::os::unix::fs::lchown(&target, Some(belongs.owner.uid), Some(belongs.owner.gid))?;
+
+        // And the mode *after* it. `chown(2)` clears set-user-ID and
+        // set-group-ID on every file it touches -- the kernel asks for it
+        // unconditionally for anything that is not a directory -- so a tree
+        // written and then given away loses every setuid bit the base image
+        // had. `su`, `mount` and `passwd` came back as 0755 on every build that
+        // installed a package, and nothing said so.
+        if let Some(mode) = belongs.mode {
+            fs::set_permissions(&target, fs::Permissions::from_mode(mode))?;
+        }
+
+        for (name, value) in &belongs.xattrs {
             // A capability on a binary is the case that matters, and setting
             // one needs CAP_SETFCAP -- which is exactly what being root inside
-            // this namespace is for.
+            // this namespace is for. After the mode, because a mode is a thing
+            // the kernel may take a privilege away for and an attribute is not.
             rustix::fs::setxattr(&target, name, value, rustix::fs::XattrFlags::empty())?;
         }
     }
