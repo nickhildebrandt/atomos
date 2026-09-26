@@ -93,17 +93,25 @@ either.
 
 ## The three candidates
 
-### A — the installer writes the keyfiles
+### A — the installer writes the keyfiles · **chosen** (Q-052)
 
 The image ships the network declarations in a form of our own, somewhere
 NetworkManager does not read. The installer combines them with the bindings it
-just recorded and writes the keyfiles onto the data partition, which is
-mounted over `/etc/NetworkManager/system-connections`.
+just recorded and writes the keyfile — **a self-contained one that
+NetworkManager loads beside anything else**, patching nothing.
 
-*Costs:* the installer becomes a generator of configuration, so the §7 rule
-that generated configuration is validated by the tool that reads it applies on
-the target, where the oracle is not available. And a machine whose settings
-change gets new keyfiles only by running the installer again.
+**Written once.** Changed wiring is a deliberate act: an installation or a
+reconfiguration, never a unit that regenerates a file at every boot. A live boot
+has no installer and is therefore allowed to have no binding at all.
+
+*What it costs:* the installer becomes a generator of configuration, so the §7
+rule that generated configuration is validated by the tool that reads it applies
+on the target, where the oracle is not available — which is an argument for the
+function being pure and tested here rather than clever there. And a machine whose
+settings change gets new keyfiles by being reconfigured, which is the point.
+
+*What is left:* where that pure function lives, and how the declarations reach a
+program that may not read the image's schema. That is [Q-060](../QUESTIONS.md).
 
 ### B — the image ships incomplete keyfiles and something patches them
 
@@ -113,7 +121,7 @@ network is broken in a way the journal reports as our defect. And `/etc` is a
 RAM overlay, so the patching happens on **every** boot — which makes this
 candidate C with extra steps.
 
-### C — a unit at boot writes the keyfiles · **recommended**
+### C — a unit at boot writes the keyfiles · **not chosen**
 
 The image ships the declarations (candidate A's file), the settings YAML
 supplies the bindings, and a small program of ours writes the keyfiles into the
@@ -137,14 +145,14 @@ boot as far as configuration files go.
 the declarations need a file format of our own. Both are the third question
 below.
 
-### D — the build writes them, for a machine whose wiring is known at build time
+### D — the build writes them, for a machine whose wiring is known at build time · **chosen with A** (Q-052)
 
 Q-034 already says this case exists: with PXE the MAC is known at build time and
-the profile is complete. That means the *build* can be handed a settings YAML —
-`atomos build --settings <file>` — and then candidate C's function runs at build
-time instead, with the keyfiles landing in the image. It is the same function
-either way, which is the argument for C: D is C with the inputs available
-earlier.
+the profile is complete. **PXE always has a fixed configuration written at build
+time** — `atomos build --settings <file>` — which is the same pure function as
+A's, run earlier. That is what makes the function worth writing once: the
+installer calls it on the machine, the build calls it for a machine it will never
+see.
 
 ## The keyfile, concretely
 
@@ -217,7 +225,7 @@ a round-trip that loses `id=40` is a test that fails. A comparison against
 `nmcli --offline connection add`'s own output for the same intent is stronger
 still, and is what the mechanism stage should run.
 
-## What the machine's own name resolution is, is not decided
+## What the machine's own name resolution is · **decided and built** (Q-053)
 
 dnsmasq is told `no-resolv` and never reads `/etc/resolv.conf`, and **nothing
 in the image writes that file**. So the machine itself — `apt`, the ACME
@@ -231,8 +239,11 @@ answers are right for two different machines:
   take what DHCP or PPPoE offers, which is NetworkManager's `dns=default` and a
   file it manages.
 
-Both are derivable from the configuration, and picking one silently would be
-picking for the other. It is the second question below.
+Both are derivable from the configuration, so both are derived: a provider
+machine gets `nameserver 127.0.0.1` and a dnsmasq that also listens on the
+loopback, and a consumer-only machine gets NetworkManager's own management. The
+claim is a real lookup on the running machine in each case, and a machine with a
+resolver carries something to ask it with.
 
 ## The steps, once the questions are answered
 
@@ -249,12 +260,16 @@ picking for the other. It is the second question below.
 6. **LACP, and several networks per port in anger** — what the master prompt's
    bar asks for, once one network works.
 
-## The three questions
+## What the three questions turned into
 
-- **Who assembles the keyfiles** — candidates A to D above, and where the
-  declarations live in the image. [Q-052](../QUESTIONS.md).
-- **Who writes `/etc/resolv.conf`**, and whether dnsmasq listens on the
-  loopback. [Q-053](../QUESTIONS.md).
-- **Where the settings YAML's parser lives**, given that §5 lets the
-  target-side crates depend on nothing and the installer has no crate of its
-  own. [Q-054](../QUESTIONS.md).
+All three are answered, and two of them are built:
+
+- **Who assembles the keyfiles**: the installer, as a self-contained keyfile
+  loaded beside the image's, written once — and the build for the PXE case, from
+  the same pure function (Q-052). What is left is where that function lives:
+  [Q-060](../QUESTIONS.md).
+- **Who writes `/etc/resolv.conf`**: both, derived from the roles — built
+  (Q-053).
+- **Where the settings file's parser lives**: `atomos-settings`, with the
+  installer as a second crate that only uses it — built
+  ([the settings file](../settings.md), Q-054).

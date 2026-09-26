@@ -82,9 +82,9 @@ The alternative — refusing to start `sshd` without a stable key — was reject
 for exactly that reason. A diskless machine with no way in is worse than a
 diskless machine whose key an operator was told changes.
 
-This is a decision made rather than one taken from the master prompt, so it is
-in [Q-049](../QUESTIONS.md) to be confirmed or overturned before anything is
-built on it.
+**Confirmed** (Q-049): reachability before consistency, and for the reason that
+decides it — a host key baked in at build time would be shared by every machine
+built from that configuration, which is worse than one that changes.
 
 ## The other things that want the vault at runtime
 
