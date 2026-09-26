@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a finished image must not contain.
+//!
+//! The positives are easy to write and the **negatives** are the ones that
+//! decide whether this is usable: a check that called a certificate or a public
+//! key a secret would be a check somebody switches off, and then the image with
+//! the real key in it ships.
+
+use atomos_engine::audit;
+use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Entry;
+
+/// A tree with one file in it.
+fn holding(path: &str, contents: &str) -> Rootfs {
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert("etc".to_owned(), Entry::directory(0o755));
+    entries.insert(path.to_owned(), Entry::file(contents, 0o600));
+    Rootfs::seeded(entries)
+}
+
+#[test]
+fn an_image_with_nothing_in_it_carries_no_secret() {
+    assert!(audit::nothing_secret(&Rootfs::seeded(std::collections::BTreeMap::new())).is_ok());
+}
+
+#[test]
+fn every_way_a_private_key_says_so_is_caught() {
+    // Three formats, one shape: all of them end the first line the same way.
+    // A check that knew only OpenSSH's would miss the certificate key a
+    // reverse proxy needs, which is the one somebody will ship by accident.
+    for first_line in [
+        "-----BEGIN OPENSSH PRIVATE KEY-----",
+        "-----BEGIN PRIVATE KEY-----",
+        "-----BEGIN RSA PRIVATE KEY-----",
+        "-----BEGIN EC PRIVATE KEY-----",
+        "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+    ] {
+        let image = holding("etc/somewhere.key", &format!("{first_line}\nAAAA\n"));
+        let Err(carries) = audit::nothing_secret(&image) else {
+            panic!("{first_line} is a private key");
+        };
+        assert_eq!(carries.path, "/etc/somewhere.key");
+    }
+}
+
+#[test]
+fn the_refusal_says_what_to_do_about_it() {
+    // A build that stops without saying what to do is a build somebody works
+    // around, and the way around this one is to commit a secret.
+    let image = holding(
+        "etc/ssl/private/site.key",
+        "-----BEGIN PRIVATE KEY-----\nAAAA\n",
+    );
+    let Err(carries) = audit::nothing_secret(&image) else {
+        panic!("that is a private key");
+    };
+    let said = carries.to_string();
+    assert!(said.contains("/etc/ssl/private/site.key"), "{said}");
+    assert!(said.contains("vault"), "{said}");
+    assert!(said.contains("keys: generate"), "{said}");
+}
+
+#[test]
+fn what_is_not_a_private_key_is_not_refused() {
+    // Everything an image is *supposed* to carry that looks adjacent. A false
+    // positive here would stop a build that is doing nothing wrong -- and the
+    // ssl certificates in the base image mean it would stop every build.
+    for (path, contents) in [
+        (
+            "etc/ssl/certs/ca.pem",
+            "-----BEGIN CERTIFICATE-----\nAAAA\n",
+        ),
+        (
+            "etc/ssl/certs/pub.pem",
+            "-----BEGIN PUBLIC KEY-----\nAAAA\n",
+        ),
+        (
+            "home/nick/.ssh/authorized_keys",
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 nick@gw\n",
+        ),
+        (
+            "etc/ssh/ssh_host_ed25519_key.pub",
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 root@gw\n",
+        ),
+        (
+            "usr/share/doc/openssl/README",
+            "A private key is written with -----BEGIN and a footer.\n",
+        ),
+    ] {
+        let image = holding(path, contents);
+        assert!(
+            audit::nothing_secret(&image).is_ok(),
+            "{path} is not private key material"
+        );
+    }
+}
+
+#[test]
+fn a_name_that_looks_like_a_key_is_not_one() {
+    // The check is about contents. A directory called `private` and a link
+    // called `id_ed25519` are not secrets, and treating a name as evidence is
+    // how a check earns a reputation for crying wolf.
+    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+    image
+        .directory(
+            "/etc/ssl/private",
+            0o700,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("a directory");
+    image
+        .link("/root/id_ed25519", "../etc/ssl/private/nothing")
+        .expect("a link");
+    assert!(audit::nothing_secret(&image).is_ok());
+}
+
+#[test]
+fn a_key_hidden_further_down_a_file_is_not_looked_for() {
+    // Deliberate, and worth pinning so that nobody widens it by accident:
+    // reading whole files would mean reading the whole image for a case that
+    // does not happen -- every format announces itself in the first line. What
+    // this is not is a search for a secret somebody is hiding; it is a guard
+    // against one somebody forgot.
+    let padding = "x".repeat(4096);
+    let image = holding(
+        "etc/odd.txt",
+        &format!("{padding}\n-----BEGIN PRIVATE KEY-----\n"),
+    );
+    assert!(audit::nothing_secret(&image).is_ok());
+}

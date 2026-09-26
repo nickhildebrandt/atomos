@@ -112,6 +112,12 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             let Some(rest) = claim.id.strip_prefix("hardening:") else {
                 continue;
             };
+            // One of the standing promises is not a setting: that no image
+            // carries private key material. Nothing in a sysctl file could say
+            // so, and the machine is asked instead.
+            if matches!(claim.check, Check::NoPrivateKeyMaterial { .. }) {
+                continue;
+            }
             let Check::CommandOutputContains { argv, needle } = &claim.check else {
                 panic!("{} is not a sysctl claim any more", claim.id);
             };

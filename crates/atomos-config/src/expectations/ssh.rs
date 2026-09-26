@@ -135,23 +135,10 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         });
     }
 
-    // A generated pair means a private key existed on the build machine. The
-    // claim is that none of it reached the image -- otherwise every machine
-    // built from this file would carry the same one.
-    if ssh
-        .users
-        .iter()
-        .any(|u| u.keys.value == KeySource::Generate)
-    {
-        out.push(Expectation {
-            id: "ssh:no_private_keys_in_image".to_owned(),
-            level: Level::Two,
-            origin: Origin::defaulted("ssh.users.keys"),
-            check: Check::NoPrivateKeyMaterial {
-                root: "/".to_owned(),
-            },
-        });
-    }
+    // A generated pair means a private key existed on the build machine, and the
+    // claim that none of it reached the image is `hardening:no_private_keys` --
+    // asked of every image rather than only of this one, because a key in an
+    // image is the same fault whoever put it there.
 
     out
 }

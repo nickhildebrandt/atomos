@@ -137,3 +137,30 @@ An expected replacement is declared by the module that wrote the file, in
 `Module::replaceable`, because that is where somebody reading the code asks why
 that path is special. There is exactly one today: the four account files, which
 are a registry rather than a configuration file.
+
+## What the finished image may not carry
+
+Every step has run, the tree is what will ship, and nothing has been packed
+yet: that is the one moment at which "this is the image" is a true statement,
+and it is where the build looks through the whole tree for **private key
+material**.
+
+A private key inside an image is the same private key on every machine built
+from that configuration. Three separate rules exist to prevent it — the `ssh`
+module takes the packaged host keys out again, `keys: generate` hands the
+private half to the operator instead of writing it down
+([decision 0013](../decisions/0013-generated-key-material.md)), and every
+secret a machine needs at runtime lives in the vault — and each of them is a
+rule somebody has to keep. This is the one place that notices when one was not
+kept, including by a package that ships an example key or by a `files:` copy
+that was never meant to be in a build.
+
+It **refuses**, naming the file and what to do about it. The check is about
+contents rather than names, reads only the first bytes of each file (every
+format says so in its first line), and does not look for a secret somebody is
+hiding — it guards against one somebody forgot.
+
+The running machine is asked the same question, by the
+[assertion daemon](../boot/testd.md), with exactly one exemption: the host keys
+`sshd` made for itself on first boot, which the image does not ship and the
+machine is supposed to have.

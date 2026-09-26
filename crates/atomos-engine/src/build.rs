@@ -23,7 +23,7 @@ use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
 
 use crate::material::{self, Material};
 use crate::store::Cache;
-use crate::{bootstrap, deliver, plan, run};
+use crate::{audit, bootstrap, deliver, plan, run};
 
 /// What the steps produced, before anything is made of it.
 ///
@@ -106,6 +106,10 @@ pub enum Error {
     #[error("{0}")]
     Material(#[from] material::Error),
 
+    /// The image carries something no image may.
+    #[error("{0}")]
+    Carries(#[from] audit::Carries),
+
     /// A test image could not be fitted out.
     #[error("fitting the image out for a test: {0}")]
     Fitting(Box<rootfs::PathError>),
@@ -155,6 +159,10 @@ pub fn build<W: Write>(
     if let deliver::Fitting::Test { testd } = delivery.fitting {
         fit_for_a_test(config, &mut assembled.rootfs, testd)?;
     }
+
+    // The last moment at which "this is what will ship" is a true statement:
+    // every step has run, the fitting is on, and nothing has been packed yet.
+    audit::nothing_secret(&assembled.rootfs)?;
 
     // Through memory rather than to a file: the packed image is not the
     // output, it is what goes inside the output, and the kernel that boots it

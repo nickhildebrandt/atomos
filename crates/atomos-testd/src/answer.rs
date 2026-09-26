@@ -400,6 +400,30 @@ const ENOUGH: usize = 256;
 /// Directories that are the kernel talking rather than the image.
 const NOT_THE_IMAGE: &[&str] = &["/proc", "/sys", "/dev", "/run"];
 
+/// What a running machine is *supposed* to have made for itself.
+///
+/// Master prompt section 25 leaves exactly two things to the first boot, and
+/// one of them is this machine's own keys: the image ships none, `sshd` makes a
+/// set the first time it starts, and by the time anything asks this question
+/// they are there. A claim that failed on them would be a claim that fails on
+/// every machine that works.
+///
+/// Both halves have to match — the directory `sshd` reads them from and the
+/// name it gives them — so that neither everything in `/etc/ssh` nor anything
+/// called `ssh_host_something` somewhere else is excused.
+const THE_MACHINES_OWN: &[(&str, &str)] = &[("/etc/ssh", "ssh_host_")];
+
+/// Whether this is a file the machine is supposed to have made for itself.
+fn the_machines_own(path: &Path) -> bool {
+    let Some((directory, name)) = path.parent().zip(path.file_name()) else {
+        return false;
+    };
+    THE_MACHINES_OWN.iter().any(|(within, called)| {
+        directory.ends_with(within.trim_start_matches('/'))
+            && name.to_string_lossy().starts_with(called)
+    })
+}
+
 /// The first file under a directory that looks like private key material.
 ///
 /// Only the beginning of each file is read: every format that matters says so
@@ -430,6 +454,9 @@ fn private_key_under(root: &Path) -> Option<String> {
             }
             if kind.is_dir() {
                 left.push(path);
+                continue;
+            }
+            if the_machines_own(&path) {
                 continue;
             }
             if beginning_of(&path).contains(PRIVATE_KEY) {
@@ -640,6 +667,35 @@ mod tests {
 
         std::fs::remove_file(&key).expect("it goes again");
         assert_eq!(about(&claim("no-private-keys", &[&root])), Answer::Ok);
+    }
+
+    #[test]
+    fn the_host_key_this_machine_made_for_itself_is_not_a_leak() {
+        // The claim would otherwise fail on every machine that works: the image
+        // ships no host key, `sshd` makes one the first time it starts, and by
+        // the time anything asks, it is there (master prompt section 25).
+        let ssh = std::env::temp_dir().join("atomos-testd-hostkey/etc/ssh");
+        std::fs::create_dir_all(&ssh).expect("a writable temporary directory");
+        let host = ssh.join("ssh_host_ed25519_key");
+        std::fs::write(&host, "-----BEGIN OPENSSH PRIVATE KEY-----\nmade here\n")
+            .expect("a writable file");
+
+        let root = std::env::temp_dir().join("atomos-testd-hostkey");
+        assert_eq!(
+            super::private_key_under(&root),
+            None,
+            "a host key in /etc/ssh is what a machine that works looks like"
+        );
+
+        // And the same file under another name is still found: what is excused
+        // is the host key, not the directory.
+        let other = ssh.join("service.key");
+        std::fs::write(&other, "-----BEGIN PRIVATE KEY-----\nsomething else\n")
+            .expect("a writable file");
+        let found = super::private_key_under(&root).expect("the other key is found");
+        assert!(found.ends_with("service.key"), "{found}");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

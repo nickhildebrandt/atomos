@@ -411,20 +411,24 @@ fn generating_a_key_claims_none_of_it_reached_the_image() {
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "ssh:no_private_keys_in_image")
+        .find(|e| e.id == "hardening:no_private_keys")
         .expect("the private-key claim");
     assert!(matches!(claim.check, Check::NoPrivateKeyMaterial { .. }));
 }
 
 #[test]
-fn declared_keys_make_no_private_key_claim() {
-    // Nothing was generated, so there is no private key to have leaked.
+fn every_image_is_asked_for_private_keys_and_not_only_the_ones_that_made_one() {
+    // It was once derived from `keys: generate`, which is the case somebody
+    // would have thought of. A key in an image is the same fault whoever put it
+    // there -- a package's example, a `files` copy, a module's mistake -- so it
+    // is a standing promise beside the hardening ones rather than a consequence
+    // of one declaration.
     let expectations = derive(&config(COHERENT));
     assert!(
-        !expectations
+        expectations
             .iter()
-            .any(|e| e.id == "ssh:no_private_keys_in_image"),
-        "a claim must follow from a declaration"
+            .any(|e| e.id == "hardening:no_private_keys"),
+        "an image with no generated key is still an image that must carry none"
     );
 }
 
