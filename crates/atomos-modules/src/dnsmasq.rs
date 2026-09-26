@@ -94,7 +94,16 @@ pub struct Reservation {
 /// What the package is called, and what reads these files.
 const PACKAGE: &str = "dnsmasq";
 
-/// The unit that comes with it.
+/// And what asks, by hand, when somebody needs to know why a name does not
+/// resolve.
+///
+/// The derived expectations ask with `dig` — whether a resolver answers is a
+/// question only a query can settle (§7) — so the tool that asks is part of what
+/// a machine with a resolver has. It is also the first thing anybody reaches for
+/// at three in the morning, which is the argument the manual pages won.
+const CLIENT: &str = "bind9-dnsutils";
+
+/// Its unit.
 const UNIT: &str = "dnsmasq.service";
 
 /// Where this machine asks about names it does not serve.
@@ -121,7 +130,7 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
     apt::install(
         build,
         &Request {
-            packages: vec![PACKAGE.to_owned()],
+            packages: vec![PACKAGE.to_owned(), CLIENT.to_owned()],
         },
     )?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
@@ -146,6 +155,41 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
             path: format!("{DIRECTORY}/00-upstream.conf"),
             contents,
             because: "dns.upstream, which is the operator's decision".to_owned(),
+        },
+    )
+}
+
+/// Answer on the loopback as well, for the machine's own sake.
+///
+/// A machine that serves a network runs the resolver, and the one machine that
+/// should not have to ask somebody else's is that one: its dnsmasq knows the
+/// names of the networks it serves and the upstream knows none of them. So it
+/// listens on `127.0.0.1` too, and [`crate::networks`] writes the file that
+/// points at it ([Q-053](../../../docs/QUESTIONS.md)).
+///
+/// DHCP is switched off on the loopback by name. `interface=lo` would otherwise
+/// offer addresses to a device that has one and cannot use another, and a DHCP
+/// server listening where no client is is a server somebody has to explain.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the file.
+pub fn answer_on_the_loopback(build: &mut Build<'_>) -> Result<(), Error> {
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: format!("{DIRECTORY}/01-the-machine-itself.conf"),
+            contents: "\
+# This machine serves a network, so it runs the resolver -- and it asks it, on
+# the loopback. /etc/resolv.conf says so, and the firewall's baseline accepts
+# what the machine sends itself.
+interface=lo
+# But no DHCP there: a server offering addresses on the loopback is a server
+# somebody has to explain.
+no-dhcp-interface=lo
+"
+            .to_owned(),
+            because: "the machine's own name resolution (Q-053)".to_owned(),
         },
     )
 }

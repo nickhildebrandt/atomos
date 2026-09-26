@@ -23,7 +23,10 @@ pub(super) fn derive() -> Vec<Expectation> {
             // `-w` asks where the page is rather than formatting it, which is
             // the same question with no pager in the way.
             argv: vec!["man".to_owned(), "-w".to_owned(), "nft".to_owned()],
-            needle: "nft".to_owned(),
+            // The path, not the name: `man` says `No manual entry for nft` when
+            // it finds nothing, and a needle that appears in the failure is a
+            // claim that proves nothing.
+            needle: "/usr/share/man/".to_owned(),
         },
     }]
 }

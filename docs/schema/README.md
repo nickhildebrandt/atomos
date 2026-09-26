@@ -551,6 +551,25 @@ machine that boots the image is on a different network than the one that built
 it. The image also *claims* it can reach each resolver, and that claim is
 checked on the machine itself, where the answer means something.
 
+### And where the machine itself asks
+
+Not a field either, because it follows from the roles (Q-053):
+
+- A machine that **provides** a network runs the resolver, so it asks **itself**:
+  `/etc/resolv.conf` says `nameserver 127.0.0.1`, dnsmasq listens on the loopback
+  as well as on each network it serves, and `NetworkManager` is told the file is
+  not its to write. It is the one machine that should not have to ask somebody
+  else's resolver — its own knows the names of the networks it serves, and the
+  upstream knows none of them.
+- A machine that only **joins** networks has no resolver of its own, so it takes
+  what DHCP or PPPoE named, which is exactly what `NetworkManager` is for.
+
+The claim is a real lookup on the running machine in both cases, because a file
+that says where to ask proves nothing about whether anybody answers. A machine
+with a resolver therefore also carries something to ask it with — `dig`, which is
+what the claims use and what anybody reaches for first when a name will not
+resolve.
+
 ## The firewall permits; nothing denies
 
 One list, and everything not in it is denied.

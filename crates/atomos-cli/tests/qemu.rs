@@ -200,10 +200,21 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
         "networks:pppoe_",
         "the PPPoE session is part of the profile as well",
     ),
+    // The dns claims that are about a file pass; the three that are about an
+    // answer do not, and each for its own reason.
     (
-        "dns:",
-        "this machine has no network interface at all -- the harness boots it with no NIC, and \
-         the simulated networks the master prompt describes are a later phase",
+        "dns:reaches/",
+        "asking an upstream resolver needs a network, and the harness boots this machine with \
+         no NIC",
+    ),
+    (
+        "dns:answers_for_the_world",
+        "and so does forwarding a query to one",
+    ),
+    (
+        "dns:resolves_through_itself",
+        "this one needs no network -- dnsmasq answers `localhost` out of /etc/hosts -- but it \
+         needs dnsmasq, and dnsmasq needs the interface it is told to serve on (Q-052)",
     ),
     (
         "storage:",

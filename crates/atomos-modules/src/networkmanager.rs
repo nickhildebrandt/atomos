@@ -15,6 +15,21 @@
 //! oracle that will check them are in
 //! [the network phase](../../../docs/planning/the-network-phase.md).
 //!
+//! ## Who writes `/etc/resolv.conf`
+//!
+//! Derived, never configured, and the two answers are right for two different
+//! machines ([Q-053](../../../docs/QUESTIONS.md)):
+//!
+//! - A machine that **provides** a network runs the resolver, so it asks itself:
+//!   `nameserver 127.0.0.1`, written by [`crate::networks`], and
+//!   `NetworkManager` is told to keep its hands off the file.
+//! - A machine that only **joins** networks has no resolver of its own and takes
+//!   what DHCP or `PPPoE` offers, which is `NetworkManager`'s own job and its
+//!   default.
+//!
+//! Both are facts about the configuration — a provider network is a provider
+//! network — so neither is a field.
+//!
 //! ## The two decisions in this file
 //!
 //! **`NetworkManager` never invents a connection.** Out of the box it makes an
@@ -62,6 +77,38 @@ const CONFIGURATION: &str = "/etc/NetworkManager/conf.d/90-atomos.conf";
 /// Where a network's own profile goes, for whatever comes to write them.
 pub const PROFILES: &str = "/etc/NetworkManager/system-connections";
 
+/// Who ends up writing `/etc/resolv.conf` on this machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resolution {
+    /// This machine runs the resolver, so it asks itself and `NetworkManager`
+    /// leaves the file alone.
+    ThisMachine,
+    /// This machine has no resolver of its own, so `NetworkManager` writes what
+    /// DHCP or `PPPoE` named.
+    WhoeverAnswers,
+}
+
+impl Resolution {
+    /// The two lines in `[main]` that decide who writes the resolver file.
+    fn names(self) -> &'static str {
+        match self {
+            // `none` is not "no DNS": it is "NetworkManager does not write the
+            // file". The resolver is this machine's own dnsmasq, and the file
+            // that points at it belongs to the module that knows this machine
+            // serves a network at all.
+            Self::ThisMachine => {
+                "# This machine runs the resolver, so it asks itself and this file is not\n                 # NetworkManager's to write (Q-053).\n                 dns=none\n                 rc-manager=unmanaged"
+            }
+            // And here NetworkManager owns it, which is what it is for: the
+            // resolver a DHCP server named is something this machine learns at
+            // runtime and cannot be told at build time.
+            Self::WhoeverAnswers => {
+                "# This machine joins networks and runs no resolver of its own, so the one\n                 # DHCP or PPPoE names is the one it asks (Q-053).\n                 dns=default"
+            }
+        }
+    }
+}
+
 /// Install the backend and settle how it behaves.
 ///
 /// The interface other modules call (§5a): a module that wants a network
@@ -70,7 +117,7 @@ pub const PROFILES: &str = "/etc/NetworkManager/system-connections";
 /// # Errors
 ///
 /// [`Error::Tree`] naming the file, or whatever the package step said.
-pub fn own_the_interfaces(build: &mut Build<'_>) -> Result<(), Error> {
+pub fn own_the_interfaces(build: &mut Build<'_>, resolution: Resolution) -> Result<(), Error> {
     apt::install(
         build,
         &Request {
@@ -83,7 +130,7 @@ pub fn own_the_interfaces(build: &mut Build<'_>) -> Result<(), Error> {
         build.image,
         &SystemFile {
             path: CONFIGURATION.to_owned(),
-            contents: SETTINGS.to_owned(),
+            contents: SETTINGS.replace("{names}", resolution.names()),
             because: "the network backend is NetworkManager for every network (D-31)".to_owned(),
         },
     )
@@ -109,7 +156,7 @@ plugins=keyfile
 # nobody assigned asks DHCP for an address, on a machine whose whole premise is
 # that addressing is declared.
 no-auto-default=*
-
+{names}
 [connectivity]
 # No connectivity check. It is an HTTP request to somebody else's server on
 # every boot and every carrier change, to answer a question this machine does

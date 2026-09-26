@@ -93,6 +93,21 @@ fn a_machine_with_a_network_gets_the_backend_and_starts_it() {
 }
 
 #[test]
+fn a_machine_with_a_resolver_gets_something_to_ask_it_with() {
+    // The derived claims ask with `dig` -- whether a resolver answers is a
+    // question only a query can settle -- and a machine where nobody can ask by
+    // hand is a machine nobody can diagnose at three in the morning.
+    let sandbox = Installing::default();
+    let _ = build(MACHINE, &sandbox);
+    let asked = sandbox.asked.lock().expect("nothing else holds it");
+    assert!(asked.iter().any(|word| word == "dnsmasq"), "{asked:?}");
+    assert!(
+        asked.iter().any(|word| word == "bind9-dnsutils"),
+        "{asked:?}"
+    );
+}
+
+#[test]
 fn nothing_invents_a_connection_for_a_socket_nobody_assigned() {
     // The negative that matters. Out of the box NetworkManager makes a profile
     // for any unclaimed ethernet device and asks DHCP for an address on it --

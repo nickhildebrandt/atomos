@@ -195,6 +195,18 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         panic!("a step with no network in it should be refused");
     };
     assert!(error.to_string().contains("no network"), "{error}");
+
+    // And the backend's step without the one thing that decides what it writes.
+    // A machine whose resolver file was picked by a default is a machine that
+    // asks somewhere nobody chose (Q-053), so it is refused rather than guessed.
+    let Err(error) = atomos_modules::networks::Networks.run(
+        &Step::new("networks", "let NetworkManager own the interfaces")
+            .with("backend", "networkmanager"),
+        &mut build,
+    ) else {
+        panic!("a backend step with no resolution in it should be refused");
+    };
+    assert!(error.to_string().contains("resolution"), "{error}");
 }
 
 #[test]
@@ -337,5 +349,52 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
     assert!(
         !image.exists("/etc/dnsmasq.d/00-upstream.conf"),
         "and nothing was written for it"
+    );
+}
+
+// --- the machine's own name resolution ---------------------------------
+
+#[test]
+fn a_machine_that_serves_a_network_asks_its_own_resolver() {
+    // Q-053, and it is the one machine that should not have to ask somebody
+    // else's: its dnsmasq knows the names of the networks it serves and the
+    // upstream knows none of them.
+    let image = build(GATEWAY);
+
+    let resolver = text(&image, "/etc/resolv.conf");
+    assert!(resolver.contains("nameserver 127.0.0.1"), "{resolver}");
+
+    let loopback = text(&image, "/etc/dnsmasq.d/01-the-machine-itself.conf");
+    assert!(loopback.contains("interface=lo"), "{loopback}");
+    assert!(
+        loopback.contains("no-dhcp-interface=lo"),
+        "and no DHCP there, which would be a server nobody can use:\n{loopback}"
+    );
+
+    let backend = text(&image, "/etc/NetworkManager/conf.d/90-atomos.conf");
+    assert!(
+        backend.contains("dns=none"),
+        "NetworkManager does not write the file on this machine:\n{backend}"
+    );
+    assert!(backend.contains("rc-manager=unmanaged"), "{backend}");
+}
+
+#[test]
+fn a_machine_that_only_joins_networks_takes_what_it_is_offered() {
+    // The other right answer. There is no resolver of its own to point at, and
+    // the one DHCP names is something the machine learns at runtime.
+    let image = build(
+        "schema: 2\nname: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
+         address: dhcp\n",
+    );
+    assert!(
+        !image.exists("/etc/resolv.conf"),
+        "nothing of ours is in the way of NetworkManager writing it"
+    );
+    let backend = text(&image, "/etc/NetworkManager/conf.d/90-atomos.conf");
+    assert!(backend.contains("dns=default"), "{backend}");
+    assert!(
+        !image.exists("/etc/dnsmasq.d/01-the-machine-itself.conf"),
+        "and there is no resolver here to listen on the loopback"
     );
 }

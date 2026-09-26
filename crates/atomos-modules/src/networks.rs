@@ -21,10 +21,35 @@ use atomos_config::schema::Role;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::dnsmasq::{self, Reservation, Served, Upstream};
+use crate::systemfile::{self, SystemFile};
 use crate::{apt, networkmanager, packages};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "networks";
+
+/// Where every program on the machine looks to resolve a name.
+const RESOLVER: &str = "/etc/resolv.conf";
+
+/// What it says on a machine that runs its own resolver.
+///
+/// `127.0.0.1` rather than one of the upstream resolvers: the machine's own
+/// dnsmasq knows the names of the networks it serves, and a machine that asked
+/// the upstream directly would be the one machine on its network that cannot
+/// resolve its own.
+const ASKS_ITSELF: &str = "\
+# This machine provides a network, so it runs the resolver -- and it asks it.
+# Where the resolver forwards to is the `dns` block of the configuration, and
+# the names of the networks it serves are known here and nowhere upstream.
+nameserver 127.0.0.1
+";
+
+/// Whether this machine serves a network of its own.
+fn serves_a_network(config: &Config) -> bool {
+    config
+        .networks
+        .iter()
+        .any(|network| network.role.value == Role::Provider)
+}
 
 /// The module.
 #[derive(Debug)]
@@ -53,9 +78,21 @@ impl Module for Networks {
         // rather than one per network, since a second network does not install
         // it again.
         if !config.networks.is_empty() {
+            // Who writes `/etc/resolv.conf` follows from the roles and from
+            // nothing else (Q-053): a machine that provides a network runs the
+            // resolver and asks itself, one that only joins takes what DHCP
+            // named. It is in the step because it decides what the step writes.
             steps.push(
                 Step::new(ID, "let NetworkManager own the interfaces")
-                    .with("backend", networkmanager::ID),
+                    .with("backend", networkmanager::ID)
+                    .with(
+                        "resolution",
+                        if serves_a_network(config) {
+                            "this machine"
+                        } else {
+                            "whoever answers"
+                        },
+                    ),
             );
         }
 
@@ -120,7 +157,30 @@ impl Module for Networks {
         };
         // The step that installs the backend, which names no network either.
         if step.inputs.contains_key("backend") {
-            return networkmanager::own_the_interfaces(build);
+            let resolution = match step.inputs.get("resolution").map(String::as_str) {
+                Some("this machine") => networkmanager::Resolution::ThisMachine,
+                Some("whoever answers") => networkmanager::Resolution::WhoeverAnswers,
+                _ => return Err(missing("resolution")),
+            };
+            networkmanager::own_the_interfaces(build, resolution)?;
+
+            // And the other half of the same decision. A machine that runs the
+            // resolver asks it on the loopback, which means dnsmasq has to be
+            // listening there and the file has to say so.
+            if resolution == networkmanager::Resolution::ThisMachine {
+                dnsmasq::answer_on_the_loopback(build)?;
+                return systemfile::install(
+                    build.image,
+                    &SystemFile {
+                        path: RESOLVER.to_owned(),
+                        contents: ASKS_ITSELF.to_owned(),
+                        because: "this machine provides a network, so it runs the resolver \
+                                  (Q-053)"
+                            .to_owned(),
+                    },
+                );
+            }
+            return Ok(());
         }
 
         // The step that says where to ask, which names no network.

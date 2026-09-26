@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Expectations derived from the `dns` block.
+//! Expectations derived from the `dns` block, and from what the machine does
+//! about its own names.
 //!
 //! Two claims per resolver and one about the machine as a whole. The per-
 //! resolver ones are ordinary — the configuration says where to ask, and the
@@ -10,14 +11,15 @@
 //! nothing about it looks wrong.
 
 use super::{Check, Expectation, Level, Origin};
-use crate::schema::Dns;
+use crate::schema::{Config, Role};
 
 /// Where this machine asks, and where it does not.
-pub(super) fn derive(dns: Option<&Dns>) -> Vec<Expectation> {
-    let Some(dns) = dns else {
-        return Vec::new();
+pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let mut out = itself(config);
+    let Some(dns) = config.dns.as_ref() else {
+        return out;
     };
-    let mut out = Vec::with_capacity(dns.upstream.len() * 2 + 2);
+    out.reserve(dns.upstream.len() * 2 + 2);
 
     for resolver in &dns.upstream {
         let address = &resolver.value;
@@ -90,4 +92,91 @@ pub(super) fn derive(dns: Option<&Dns>) -> Vec<Expectation> {
     });
 
     out
+}
+
+/// How **this machine** resolves a name, which follows from the roles and from
+/// nothing else ([Q-053](../../../docs/QUESTIONS.md)).
+///
+/// Two machines, two right answers. One that provides a network runs the
+/// resolver and asks it on the loopback; one that only joins takes what DHCP or
+/// `PPPoE` named, which is `NetworkManager`'s to write. Both claims are a real
+/// lookup on the running machine, because a file that says where to ask proves
+/// nothing about whether anybody answers (§7).
+fn itself(config: &Config) -> Vec<Expectation> {
+    if config.networks.is_empty() {
+        return Vec::new();
+    }
+    let serves = config
+        .networks
+        .iter()
+        .any(|network| network.role.value == Role::Provider);
+
+    if !serves {
+        // A real resolution and nothing smaller: on a machine with no resolver
+        // of its own there is nothing to look at but the answer. It needs the
+        // network the machine joined, which is the whole point of the claim.
+        let Some(domain) = &config.domain else {
+            return Vec::new();
+        };
+        return vec![Expectation {
+            id: "dns:the_machine_asks_whoever_answers".to_owned(),
+            level: Level::Four,
+            origin: Origin::defaulted("networks.role"),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "getent".to_owned(),
+                    "hosts".to_owned(),
+                    domain.value.clone(),
+                ],
+                needle: domain.value.clone(),
+            },
+        }];
+    }
+
+    vec![
+        Expectation {
+            id: "dns:the_machine_asks_itself".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("networks.role"),
+            check: Check::FileContains {
+                path: "/etc/resolv.conf".to_owned(),
+                needle: "nameserver 127.0.0.1".to_owned(),
+            },
+        },
+        Expectation {
+            id: "dns:answers_on_the_loopback".to_owned(),
+            level: Level::One,
+            origin: Origin::defaulted("networks.role"),
+            check: Check::FileContains {
+                path: "/etc/dnsmasq.d/01-the-machine-itself.conf".to_owned(),
+                needle: "interface=lo".to_owned(),
+            },
+        },
+        // And the one that settles it: a name asked the way every program on the
+        // machine asks, answered by the resolver this machine runs. `localhost`
+        // rather than something of its own, because the answer then depends on
+        // nothing but the chain being whole -- /etc/resolv.conf, dnsmasq
+        // listening on the loopback, and /etc/hosts behind it.
+        //
+        // The needle is the status line and **not the address**, which is the
+        // trap this claim fell into first: `dig` prints
+        // `communications error to 127.0.0.1#53` when nothing answers, so
+        // looking for `127.0.0.1` passed on a machine where the resolver was not
+        // running at all. A needle that appears in the failure is a claim that
+        // proves nothing.
+        Expectation {
+            id: "dns:resolves_through_itself".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("networks.role"),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "dig".to_owned(),
+                    "+time=3".to_owned(),
+                    "+tries=1".to_owned(),
+                    "localhost".to_owned(),
+                ],
+                needle: "status: NOERROR".to_owned(),
+            },
+        },
+    ]
 }
