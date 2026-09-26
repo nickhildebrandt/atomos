@@ -226,3 +226,75 @@ fn a_symbolic_link_is_not_a_thing_with_a_mode() {
         .expect("and another");
     assert!(audit::nothing_secret(&image).is_ok());
 }
+
+// --- what a module may not write ---------------------------------------
+
+#[test]
+fn a_module_that_writes_a_packaged_unit_stops_the_build() {
+    // §12a, the one rule in this project that is not negotiable: a unit a
+    // package shipped stays as it was shipped. Whether it *starts* is this
+    // project's decision and lives in /etc; the file is the distribution's.
+    //
+    // The record this reads is the same one the anti-clobber check uses, the
+    // other way round: there it asks which module a package overwrote, here it
+    // asks which packaged unit a module wrote.
+    use atomos_engine::{plan, run};
+    use atomos_modulekit::{Build, Module, Registry, Sources, Step};
+
+    #[derive(Debug)]
+    struct Impatient;
+
+    impl Module for Impatient {
+        fn id(&self) -> &'static str {
+            "impatient"
+        }
+        fn cache_epoch(&self) -> u64 {
+            1
+        }
+        fn steps(
+            &self,
+            _: &atomos_config::Config,
+            _: &atomos_modulekit::Generated,
+        ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+            Ok(vec![Step::new("impatient", "fix somebody else's unit")])
+        }
+        fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+            build
+                .image
+                .write(
+                    "/usr/lib/systemd/system/ssh.service",
+                    b"[Service]\nExecStart=/usr/sbin/sshd -D\n",
+                    0o644,
+                )
+                .map_err(|source| {
+                    atomos_modulekit::Error::tree("impatient", "editing a unit", source)
+                })
+        }
+    }
+
+    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let mut registry = Registry::new();
+    registry.add(Box::new(Impatient)).expect("one module");
+    let aux = plan::Auxiliary::new();
+    let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+
+    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+    let Err(error) = run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &atomos_modulekit::sandbox::Refusing,
+        &atomos_engine::store::Cache::none(),
+    ) else {
+        panic!("a module may not write where a package's units live");
+    };
+    let said = error.to_string();
+    assert!(said.contains("impatient"), "{said}");
+    assert!(said.contains("ssh.service"), "{said}");
+    assert!(said.contains("§12a"), "{said}");
+    assert!(
+        said.contains("whether it starts"),
+        "and it says what the module should have done instead: {said}"
+    );
+}

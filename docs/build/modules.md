@@ -159,6 +159,29 @@ console at three in the morning with no network and no second machine — which
 also means the reader is installed, by [its own module](../modules/README.md),
 and that nothing rebuilds its index nightly.
 
+## Debian's units are Debian's
+
+A module may not write anywhere under `/usr/lib/systemd/system`, and the build
+**stops** if one does, naming the module and the file. That is §12a, the one rule
+in this project that is not negotiable: a unit a package shipped stays as it was
+shipped.
+
+What this project decides instead is whether that unit **starts** — a link under
+`/etc/systemd/system/<target>.wants/`, which is exactly what `systemctl enable`
+and `disable` write — and what the service is configured with, where a
+configuration file may be rewritten from end to end if that produces a smaller
+and more closed system.
+
+The reason is maintenance, and it is the same reason §3 gives for linking rather
+than invoking: a project that edits the units of the distribution it is built on
+has taken over their maintenance without saying so, and every upgrade becomes a
+merge somebody has to do at the wrong moment.
+
+The check reads the same record as the one above, the other way round: there it
+asks which module a package overwrote, here it asks which packaged unit a module
+wrote. A package writing its own units is not caught by it and should not be —
+once the sandbox has been in a step, what changed is the packages' work.
+
 ## What a package arranges that this machine cannot do
 
 Installing `apt` on a Debian machine enables a daily job that fetches indexes

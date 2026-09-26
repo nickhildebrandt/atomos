@@ -37,6 +37,26 @@ pub enum Error {
         module: &'static str,
     },
 
+    /// A module wrote where a package's units live.
+    ///
+    /// §12a, and it is the one rule in this project that is not negotiable: a
+    /// unit a package shipped stays as it was shipped. Whether it *starts* is
+    /// this project's business and lives in `/etc`; the file itself is the
+    /// distribution's.
+    #[error(
+        "the {module} module wrote /{path}, where the units a package installed live. §12a: a \
+         unit a package shipped stays as it was shipped -- what this project decides is whether \
+         it starts, which is a link under /etc/systemd/system and what `systemctl enable` and \
+         `disable` write. A project that edits the distribution's units has taken over their \
+         maintenance without saying so, and every upgrade becomes a merge"
+    )]
+    PackagedUnit {
+        /// Which module.
+        module: &'static str,
+        /// The path, as the image keys it.
+        path: String,
+    },
+
     /// A module failed.
     #[error("step {position} of {total}, {summary:?}: {source}")]
     Step {
@@ -50,6 +70,24 @@ pub enum Error {
         #[source]
         source: atomos_modulekit::module::Error,
     },
+}
+
+/// Where a package's own units live, and where nothing of ours writes.
+///
+/// Both spellings, because `/lib` is a link to `usr/lib` on a Debian machine and
+/// a path written either way reaches the same file.
+const PACKAGED_UNITS: &[&str] = &["usr/lib/systemd/system/", "lib/systemd/system/"];
+
+/// The first path among these that belongs to a package's units, if any.
+fn a_packaged_unit(changed: &std::collections::BTreeSet<String>) -> Option<String> {
+    changed
+        .iter()
+        .find(|path| {
+            PACKAGED_UNITS
+                .iter()
+                .any(|packaged| path.starts_with(packaged))
+        })
+        .cloned()
 }
 
 /// What a build did, for the log and for the manifest.
@@ -144,6 +182,13 @@ pub fn run(
         let by_a_module = !image.came_from_outside();
         let changed = image.take_changes();
         if by_a_module {
+            // §12a's check, and the record is already here: what a *module*
+            // wrote is exactly what this asks about. A package writing its own
+            // units is not this -- after the sandbox has been in a step, the
+            // changes are the packages' and nothing is recorded.
+            if let Some(path) = a_packaged_unit(&changed) {
+                return Err(Error::PackagedUnit { module, path });
+            }
             written.wrote(module, &changed);
         }
         if let Err(why) = cache.keep(key, image, &changed) {
