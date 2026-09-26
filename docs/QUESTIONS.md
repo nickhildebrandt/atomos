@@ -345,3 +345,52 @@ YAML — different lifetime, different author, different machine — and giving 
 its own crate is what makes "the target side depends on nothing from the build
 side" survive contact with it. But it is your table.
 
+---
+
+## Q-055 — The base image decides what our images contain, and nobody said so
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-26 |
+| **Area** | `bootstrap`; the `apt` module's environment; §11b |
+| **Status** | open — a decision about what an image contains, which is not one to make quietly |
+
+Sweeping the finished image for things nobody put there found four fixed faults
+(ldconfig's cache, D-Bus's machine id, Cloudflare as the resolver, the daily
+`apt` upgrade) and one thing that is not a fault but is not ours either.
+
+`debian:trixie-slim` ships six configuration files that change how `apt` and
+`dpkg` behave in **our** builds:
+
+| File | What it does |
+| --- | --- |
+| `etc/dpkg/dpkg.cfg.d/docker` | `path-exclude` for `/usr/share/doc`, man pages and locales — every package we install gets stripped |
+| `etc/dpkg/dpkg.cfg.d/docker-apt-speedup` | `force-unsafe-io`: dpkg does not fsync |
+| `etc/apt/apt.conf.d/docker-clean` | Deletes the archive cache after every install |
+| `etc/apt/apt.conf.d/docker-gzip-indexes` | Keeps package indexes compressed |
+| `etc/apt/apt.conf.d/docker-no-languages` | Skips translation files |
+| `etc/apt/apt.conf.d/docker-autoremove-suggests` | Counts suggested packages when autoremoving |
+
+Three things are true at once:
+
+- **The effects are mostly what we would choose.** Smaller images, no fsync in a
+  sandbox that is thrown away, no translations for a machine with one locale.
+- **The decisions are not ours.** §3's reasoning is that a dependency we
+  *resolve* is one we can reason about and a dependency we *hope for* is not;
+  a `path-exclude` that decides whether our images have man pages is exactly
+  that, and it changes when whoever builds the base image changes it. The apt
+  module's own contract already says its environment is "fixed by the module".
+- **They ship.** An operator reading `/etc/dpkg/dpkg.cfg.d/` on a machine this
+  project built finds a file called `docker` on it.
+
+**Recommendation: keep the effects, take the decision.** Write our own file with
+the exclusions this project wants, remove theirs, and say in it why — then the
+image contains what we decided, the size does not change, and the next base
+image cannot change it behind us.
+
+What makes it a question rather than a commit: whether an atomos machine should
+have man pages and documentation at all is a choice about the product. Keeping
+Docker's exclusions is the small image; dropping them is a machine where `man
+nft` works. I would keep them, and I am not the one who answers to somebody
+holding a console at three in the morning.
+
