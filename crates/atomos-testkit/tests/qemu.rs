@@ -675,3 +675,128 @@ fn boot_expecting_failure(host: &Host, at: &Path, until: &[&str]) -> String {
     // hang is a failed test rather than a stopped pipeline.
     plain(&machine.until_any(until, std::time::Duration::from_secs(60)))
 }
+
+// --- the vm target -------------------------------------------------------
+
+/// What PID 1 does in the guest that booted from a disk.
+///
+/// It reports what the kernel sees of the disk it was started from: the
+/// partitions on it, by number, which is the claim the disk makes. The disk's
+/// driver is loaded here like any hardware's; nothing needed it to boot, since
+/// the root filesystem is inside the UKI.
+const DISK_GUEST: &str = r#"#!/bin/busybox sh
+B=/bin/busybox
+$B mount -t proc proc /proc
+$B mount -t sysfs sys /sys
+$B mount -t devtmpfs dev /dev
+$B insmod /modules/virtio_blk.ko.xz
+$B sleep 1
+echo "PROBE started from the disk"
+echo "PROBE partitions $($B ls /sys/block/vda | $B grep -c '^vda[0-9]')"
+echo "PROBE esp $($B cat /sys/block/vda/vda1/size)"
+echo PROBE done
+$B poweroff -f
+"#;
+
+#[test]
+fn a_vm_disk_boots_through_its_own_partition_table() {
+    // The whole chain the vm target produces (Q-070): our GPT, our FAT on the
+    // ESP it names, our qcow2 around both -- read by OVMF and QEMU, which are
+    // what a hypervisor would run it with. And a data partition behind the ESP,
+    // which the kernel has to find where the table put it.
+    let host = Host::find();
+    let at = workspace("vm-disk");
+
+    let mut fs = Initramfs::new();
+    fs.add("init", 0o755, Entry::File(DISK_GUEST.as_bytes().to_vec()))
+        .unwrap();
+    fs.add(
+        "bin/busybox",
+        0o755,
+        Entry::File(std::fs::read(&host.busybox).expect("busybox is readable")),
+    )
+    .unwrap();
+    fs.add(
+        "modules/virtio_blk.ko.xz",
+        0o644,
+        Entry::File(host.module("drivers/block/virtio_blk.ko.xz")),
+    )
+    .unwrap();
+    for directory in ["proc", "sys", "dev"] {
+        fs.add(directory, 0o755, Entry::Directory).unwrap();
+    }
+    let cpio = fs
+        .write(&InitramfsZstd::default())
+        .expect("a writable archive");
+
+    let kernel = std::fs::read(&host.kernel).expect("the kernel is readable");
+    let stub = std::fs::read(&host.stub).expect("the stub is readable");
+    let uki = assemble(
+        &stub,
+        &[
+            Payload {
+                section: Section::OsRelease,
+                data: b"ID=atomos\n",
+            },
+            Payload {
+                section: Section::Cmdline,
+                data: b"console=ttyS0 panic=1",
+            },
+            Payload {
+                section: Section::Uname,
+                data: host.release.as_bytes(),
+            },
+            Payload {
+                section: Section::Linux,
+                data: &kernel,
+            },
+            Payload {
+                section: Section::Initrd,
+                data: &cpio,
+            },
+        ],
+    )
+    .expect("a usable stub");
+
+    let guid = |last: u8| {
+        let mut bytes = [0x33; 16];
+        bytes[15] = last;
+        atomos_image::gpt::Guid::from_bytes(bytes)
+    };
+    let disk = at.join("vm.qcow2");
+    let mut file = std::fs::File::create(&disk).expect("a writable disk file");
+    atomos_image::disk::write(
+        &atomos_image::disk::Layout {
+            guid: guid(0),
+            esp: guid(1),
+            uki: &uki,
+            data: vec![atomos_image::disk::Data {
+                name: "data".to_owned(),
+                bytes: 256 * 1024 * 1024,
+                guid: guid(2),
+            }],
+        },
+        &mut file,
+    )
+    .expect("a disk");
+    drop(file);
+
+    let mut machine = Machine::boot_disk(&host.firmware(), &disk, &at, 1024);
+    let said = plain(&machine.finished(std::time::Duration::from_secs(120)));
+    let probe = reported(&said);
+
+    assert!(
+        probe.contains_key("started"),
+        "the firmware did not start the UKI off the disk's ESP:\n{said}"
+    );
+    assert_eq!(
+        probe["partitions"], "2",
+        "the ESP and the data partition:\n{said}"
+    );
+    // The ESP is exactly the size the table gave it, in sectors.
+    assert_eq!(
+        probe["esp"],
+        (atomos_image::disk::ESP / 512).to_string(),
+        "{said}"
+    );
+}

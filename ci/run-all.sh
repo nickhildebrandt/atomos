@@ -1421,6 +1421,7 @@ stage_mechanism() {
         "atomos-config:tzselect:the_country_tables"
         "atomos-image:partx:partx_reads_back_the_partitions"
         "atomos-image:qemu-img:qemu_img"
+        "atomos-image:qemu-img partx mtype:the_whole_disk_reads_back"
         "atomos-engine:ssh-keygen"
     )
     local group
@@ -1436,9 +1437,21 @@ stage_mechanism() {
             skip "$crate oracle tests${only:+ ($only)}: ${missing[*]} not installed"
             continue
         fi
+        # A crate's general group leaves out what a named group of the same
+        # crate claims: those need a tool the general group does not check for,
+        # and a machine without it should skip them by name rather than fail.
+        local skipping=() other
+        if [ -z "$only" ]; then
+            for other in "${oracle_crates[@]}"; do
+                [ "${other%%:*}" = "$crate" ] || continue
+                local other_rest="${other#*:}"
+                [ "$other_rest" != "${other_rest%%:*}" ] || continue
+                skipping+=(--skip "${other_rest#*:}")
+            done
+        fi
         cargo_test_step "$crate oracle tests${only:+ ($only)}" \
             "none are marked #[ignore] yet" \
-            cargo test -p "$crate" --tests -- --ignored ${only:+"$only"}
+            cargo test -p "$crate" --tests -- --ignored ${only:+"$only"} "${skipping[@]}"
     done
 
     # Talking to a real registry. The protocol is pure and tested without one;
@@ -1533,6 +1546,7 @@ stage_coverage() {
         "crates/atomos-image/src/fat.rs"
         "crates/atomos-image/src/gpt.rs"
         "crates/atomos-image/src/qcow2.rs"
+        "crates/atomos-image/src/disk.rs"
         "crates/atomos-template/src/lib.rs"
         "crates/atomos-settings/src/lib.rs"
         "crates/atomos-settings/src/check.rs"

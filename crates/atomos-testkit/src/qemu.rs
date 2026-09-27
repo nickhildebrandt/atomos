@@ -123,6 +123,45 @@ impl Machine {
         Self { guest, serial }
     }
 
+    /// Start a machine from a disk image, the way a hypervisor runs a VM.
+    ///
+    /// The `vm` target's own shape (§14a): one qcow2 file on a `virtio` disk,
+    /// and the firmware finds the EFI System Partition on it by reading the
+    /// partition table -- nothing on the host serves anything.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::boot`].
+    #[must_use]
+    pub fn boot_disk(firmware: &Firmware, disk: &Path, workspace: &Path, megabytes: u32) -> Self {
+        let variables = workspace.join("vars.fd");
+        std::fs::copy(&firmware.variables, &variables)
+            .expect("the firmware variables are readable");
+        let serial = workspace.join("serial.log");
+
+        let guest = Command::new("qemu-system-x86_64")
+            .args(["-enable-kvm", "-nographic", "-nodefaults"])
+            .args(["-m", &megabytes.to_string()])
+            .arg("-serial")
+            .arg(format!("file:{}", serial.display()))
+            .arg("-drive")
+            .arg(format!(
+                "if=pflash,format=raw,unit=0,readonly=on,file={}",
+                firmware.code.display()
+            ))
+            .arg("-drive")
+            .arg(format!(
+                "if=pflash,format=raw,unit=1,file={}",
+                variables.display()
+            ))
+            .arg("-drive")
+            .arg(format!("file={},format=qcow2,if=virtio", disk.display()))
+            .spawn()
+            .expect("qemu-system-x86_64 runs; the effect stage checks that it is installed");
+
+        Self { guest, serial }
+    }
+
     /// Everything the machine has said so far.
     #[must_use]
     pub fn said(&self) -> String {

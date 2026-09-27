@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A virtual machine's whole disk: table, ESP, data partitions, qcow2.
+//!
+//! Each layer is tested on its own next door. What is asserted here is the
+//! arithmetic that puts them together — where each partition starts, how large
+//! the disk is — and, in the test marked `#[ignore]` that the `mechanism` stage
+//! runs, that three tools written by other people read the result the way a
+//! firmware and a kernel would: `qemu-img` turns it back into a raw disk,
+//! `partx` finds the partitions on it, and `mtype` reads the UKI off the ESP.
+
+use std::process::Command;
+
+use atomos_image::disk::{self, Data, ESP, Layout};
+use atomos_image::gpt::Guid;
+
+fn guid(last: u8) -> Guid {
+    let mut bytes = [0x22; 16];
+    bytes[15] = last;
+    Guid::from_bytes(bytes)
+}
+
+fn two_pools() -> Vec<Data> {
+    vec![
+        Data {
+            name: "data".to_owned(),
+            bytes: 512 * 1024 * 1024,
+            guid: guid(2),
+        },
+        Data {
+            name: "logs".to_owned(),
+            // Not a whole mebibyte, so the next thing has to be aligned.
+            bytes: 200 * 1024 * 1024 + 4096,
+            guid: guid(3),
+        },
+    ]
+}
+
+#[test]
+fn everything_starts_on_a_mebibyte_and_the_disk_is_the_sum() {
+    let placed = disk::place(&two_pools());
+
+    assert_eq!(placed.esp, (2048, ESP / 512), "the ESP first, at one MiB");
+    let (data, logs) = (placed.data[0], placed.data[1]);
+    assert_eq!(data.0, 2048 + ESP / 512, "straight after the ESP");
+    assert_eq!(data.1, 512 * 2048);
+    assert_eq!(logs.0 % 2048, 0, "aligned, although the one before was not");
+    assert!(logs.0 >= data.0 + data.1);
+
+    // The disk is the partitions plus the backup table, rounded to a MiB --
+    // and not a sector more, because a size nobody asked for is a surprise.
+    let end = logs.0 + logs.1;
+    assert_eq!(placed.sectors % 2048, 0);
+    assert!(placed.sectors >= end + 33);
+    assert!(placed.sectors < end + 33 + 2048);
+}
+
+#[test]
+fn a_machine_with_no_pools_is_a_disk_with_only_the_esp() {
+    // The stateless VM (Q-063): nothing but the ESP.
+    let placed = disk::place(&[]);
+    assert!(placed.data.is_empty());
+    assert_eq!(
+        placed.sectors,
+        (2048 + ESP / 512 + 33).next_multiple_of(2048)
+    );
+}
+
+#[test]
+fn the_disk_stores_what_is_on_it_and_not_the_room_around_it() {
+    // A gibibyte of ESP and seven hundred mebibytes of empty partitions, and a
+    // file of about the size of what was actually written.
+    let uki = vec![0xAB; 3 * 1024 * 1024];
+    let mut out = Vec::new();
+    let packed = disk::write(
+        &Layout {
+            guid: guid(0),
+            esp: guid(1),
+            uki: &uki,
+            data: two_pools(),
+        },
+        &mut out,
+    )
+    .expect("a disk");
+    assert!(
+        packed.bytes < 16 * 1024 * 1024,
+        "{} bytes for three megabytes of content",
+        packed.bytes
+    );
+    assert_eq!(&out[0..4], b"QFI\xfb");
+}
+
+#[test]
+fn a_uki_the_esp_cannot_hold_is_refused_naming_the_esp() {
+    let uki = vec![0xAB; usize::try_from(ESP).expect("it fits") + 1];
+    let error = disk::write(
+        &Layout {
+            guid: guid(0),
+            esp: guid(1),
+            uki: &uki,
+            data: Vec::new(),
+        },
+        &mut std::io::sink(),
+    )
+    .expect_err("too large");
+    assert!(
+        error.to_string().contains("EFI System Partition"),
+        "{error}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs qemu-img, partx and mtools, and the mechanism stage runs it"]
+fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
+    let at = std::env::temp_dir().join(format!("atomos-disk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    let (qcow2, raw) = (at.join("vm.qcow2"), at.join("vm.raw"));
+
+    let uki: Vec<u8> = (0..700_000u32).map(|n| (n % 251) as u8).collect();
+    let mut file = std::fs::File::create(&qcow2).expect("a file");
+    disk::write(
+        &Layout {
+            guid: guid(0),
+            esp: guid(1),
+            uki: &uki,
+            data: two_pools(),
+        },
+        &mut file,
+    )
+    .expect("a disk");
+    drop(file);
+
+    let ran = |program: &str, arguments: &[&str]| {
+        let out = Command::new(program)
+            .args(arguments)
+            .output()
+            .unwrap_or_else(|error| panic!("{program} runs: {error}"));
+        assert!(
+            out.status.success(),
+            "{program} refused: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    };
+    let path = |p: &std::path::Path| p.display().to_string();
+
+    ran("qemu-img", &["check", &path(&qcow2)]);
+    ran(
+        "qemu-img",
+        &[
+            "convert",
+            "-f",
+            "qcow2",
+            "-O",
+            "raw",
+            &path(&qcow2),
+            &path(&raw),
+        ],
+    );
+
+    // The table: three partitions, where the arithmetic said.
+    let listed = String::from_utf8(ran(
+        "partx",
+        &[
+            "--show",
+            "--noheadings",
+            "--output",
+            "START,SECTORS",
+            &path(&raw),
+        ],
+    ))
+    .expect("text");
+    let placed = disk::place(&two_pools());
+    let expected = [placed.esp, placed.data[0], placed.data[1]];
+    let found: Vec<(u64, u64)> = listed
+        .lines()
+        .map(|line| {
+            let mut fields = line
+                .split_whitespace()
+                .map(|f| f.parse::<u64>().expect("a number"));
+            (
+                fields.next().expect("start"),
+                fields.next().expect("sectors"),
+            )
+        })
+        .collect();
+    assert_eq!(found, expected, "partx read:\n{listed}");
+
+    // The ESP: mtools, pointed at its offset, reads the UKI back byte for byte.
+    let esp = format!("{}@@{}", path(&raw), placed.esp.0 * 512);
+    let read = ran("mtype", &["-i", &esp, "::EFI/BOOT/BOOTX64.EFI"]);
+    assert_eq!(read, uki, "the firmware would start something else");
+
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_destination_that_cannot_be_written_says_it_was_the_disk_image() {
+    // A full disk, a closed pipe: the image is refused by name rather than left
+    // half-written without a word.
+    struct Full;
+    impl std::io::Write for Full {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("no space left"))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let error = disk::write(
+        &Layout {
+            guid: guid(0),
+            esp: guid(1),
+            uki: b"an image",
+            data: Vec::new(),
+        },
+        &mut Full,
+    )
+    .expect_err("nowhere to write");
+    let said = error.to_string();
+    assert!(said.contains("disk image"), "{said}");
+    assert!(said.contains("no space left"), "{said}");
+}
