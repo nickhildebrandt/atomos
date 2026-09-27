@@ -152,14 +152,6 @@ pub enum User {
 /// [§5a]: ../../../CONTRIBUTING.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exception {
-    /// Locking module loading once the machine is up (master prompt 27).
-    ///
-    /// It writes `kernel.modules_disabled`, which is the one thing
-    /// `ProtectKernelTunables` exists to prevent, and it has to be `root`
-    /// because nothing else may write there. Both are lifted, nothing else is,
-    /// and the unit runs once and exits.
-    SealTheKernel,
-
     /// A runtime that compiles while it runs, and therefore cannot live under
     /// `MemoryDenyWriteExecute` (§15.6).
     ///
@@ -201,17 +193,6 @@ impl Exception {
     /// Whether one baseline directive is lifted for this case.
     fn lifts(self, directive: &str) -> bool {
         match self {
-            // Writing a kernel tunable is what it is for, and the process has
-            // to be root to do it -- which the renderer answers by writing no
-            // user at all.
-            // Two directives, not one: `ProtectKernelTunables` makes /proc/sys
-            // read-only, and `ProcSubset=pid` removes it from the process's
-            // view of /proc altogether. Lifting only the first produces a unit
-            // that fails with "no such file", which is how this was found --
-            // by booting it.
-            Self::SealTheKernel => {
-                directive == "ProtectKernelTunables" || directive == "ProcSubset"
-            }
             // One directive, and only that one: a runtime that compiles while
             // it runs keeps every other thing the baseline decided.
             Self::JustInTime(_) => directive == "MemoryDenyWriteExecute",
@@ -221,12 +202,6 @@ impl Exception {
     /// What is lifted, in the unit, for whoever reads it there.
     fn because(self) -> String {
         match self {
-            Self::SealTheKernel => {
-                "runs as root with ProtectKernelTunables and ProcSubset lifted, because \
-                 locking module loading means writing the kernel tunable that protects the \
-                 kernel tunables, in the part of /proc the baseline hides"
-                    .to_owned()
-            }
             Self::JustInTime(runtime) => format!(
                 "runs {} and therefore has MemoryDenyWriteExecute lifted, because a runtime \
                  that compiles while it runs makes a page writable and then executable",
@@ -556,14 +531,11 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     let _ = writeln!(out, "Restart={}", service.restart.directive());
 
-    match (&service.user, service.exception) {
-        // The one case that runs as root, which is the whole of what makes it
-        // an exception; saying nothing is how a unit says root.
-        (_, Some(Exception::SealTheKernel)) => {}
-        (User::Dynamic, _) => {
+    match &service.user {
+        User::Dynamic => {
             let _ = writeln!(out, "DynamicUser=yes");
         }
-        (User::Fixed(name), _) => {
+        User::Fixed(name) => {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
         }

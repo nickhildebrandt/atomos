@@ -72,7 +72,15 @@ const DRIVERS_IN_THE_ARCHIVE: &str = "modules";
 /// The share is written out although it is also the default: a value somebody
 /// can read in the image they are holding is worth more than one they have to
 /// look up in a document about a program.
-const CMDLINE: &str = "atomos.upper_size=80%";
+///
+/// And the two that decide which modules may load (§12). Module loading stays
+/// open, because hot-plug has to work; what is enforced instead is that only a
+/// **signed** module loads. `lockdown=integrity` is the kernel's own policy for
+/// that, and `module.sig_enforce=1` says it again in the one place the kernel
+/// reports it back (`/sys/module/module/parameters/sig_enforce`), so the claim
+/// on a running machine asks the kernel rather than reading this line. Debian
+/// signs every module it builds, so its own kernel loads everything it ships.
+const CMDLINE: &str = "atomos.upper_size=80% lockdown=integrity module.sig_enforce=1";
 
 /// What a harness needs and a machine in a rack does not.
 ///

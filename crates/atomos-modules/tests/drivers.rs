@@ -42,8 +42,18 @@ impl Sandbox for Recording {
     }
 }
 
-/// The file the modules are written into.
+/// Where a list of modules to load early used to be written. Nothing writes it
+/// any more: it existed only for the module lock, and the lock is gone (§12).
 const MODULES_LOAD: &str = "/etc/modules-load.d/atomos-drivers.conf";
+
+/// The packages that are the X server, or are nothing without one.
+const THE_X_SERVER: &[&str] = &[
+    "xserver-xorg-core",
+    "xserver-xorg-video-amdgpu",
+    "xserver-xorg-video-radeon",
+    "xserver-xorg-video-nouveau",
+    "xserver-xorg-video-intel",
+];
 
 fn build(source: &str) -> (Rootfs, Vec<String>) {
     let config = parse("gw.yaml", source).expect("the fixture parses");
@@ -64,10 +74,6 @@ fn build(source: &str) -> (Rootfs, Vec<String>) {
 
     let asked = sandbox.asked.into_inner().expect("nothing else holds it");
     (image, asked)
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(image.read(path).expect("a file").to_vec()).expect("a text file")
 }
 
 #[test]
@@ -98,7 +104,6 @@ fn a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share(
     for name in [
         // The vendor's half.
         "firmware-amd-graphics",
-        "xserver-xorg-video-amdgpu",
         // And the half all three share, which is the part a person asking for
         // "AMD graphics" is not going to think of.
         "mesa-vulkan-drivers",
@@ -112,51 +117,43 @@ fn a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share(
 
     // Not the other vendors': a machine with an AMD card has no use for
     // nouveau's firmware, and §12c says only what was asked for is added.
-    for name in ["firmware-nvidia-graphics", "xserver-xorg-video-nouveau"] {
-        assert!(!asked.iter().any(|word| word == name), "{name} came along");
-    }
-}
-
-#[test]
-fn the_modules_a_graphics_card_needs_are_written_where_the_boot_reads_them() {
-    // The reason this file exists rather than trusting udev: §12 sets
-    // kernel.modules_disabled=1, systemd-sysctl.service runs
-    // After=systemd-modules-load.service, and nothing orders udev against
-    // either -- so a module named here is loaded before the lock by
-    // construction, and one udev would have found may lose the race.
-    let (image, _) = build("schema: 2\nname: gw\ndrivers: [nvidia_graphics, audio]\n");
-    let written = text(&image, MODULES_LOAD);
-
-    assert!(written.contains("nouveau"), "{written}");
-    // Audio is not in it, and that is deliberate (Q-064): the sound and
-    // wireless module names are neither few nor certain, and a name the kernel
-    // does not have makes systemd-modules-load.service fail on every boot.
-    assert!(!written.contains("snd"), "{written}");
-}
-
-#[test]
-fn intel_gets_the_modesetting_driver_and_not_the_one_debian_advises_against() {
-    // Debian's own documentation: for anything made since 2007 the driver to
-    // use is the modesetting one inside xserver-xorg-core, and the separate
-    // package is the older path. So the core is asked for by name here, where
-    // the other two vendors get it as a dependency.
-    let (image, asked) = build("schema: 2\nname: gw\ndrivers: [intel_graphics]\n");
-
-    assert!(asked.iter().any(|word| word == "xserver-xorg-core"));
     assert!(
-        !asked.iter().any(|word| word == "xserver-xorg-video-intel"),
-        "the driver Debian advises against"
+        !asked.iter().any(|word| word == "firmware-nvidia-graphics"),
+        "firmware-nvidia-graphics came along"
     );
-    for name in ["intel-media-va-driver", "i965-va-driver"] {
+}
+
+#[test]
+fn no_graphics_category_brings_a_display_server() {
+    // §12c: the display server is not ours to decide. A desktop that runs only
+    // Wayland must not arrive with an X server it never asked for, so no
+    // category names one or a driver that is nothing without one. The oracle
+    // below checks the same thing against Debian's own dependency graph.
+    let (image, asked) =
+        build("schema: 2\nname: gw\ndrivers: [amd_graphics, intel_graphics, nvidia_graphics]\n");
+    for name in THE_X_SERVER {
+        assert!(
+            !asked.iter().any(|word| word == name),
+            "{name} binds the machine to the X server"
+        );
+    }
+    // And the video path is whole without it: OpenGL, Vulkan, both video
+    // acceleration interfaces, each vendor's firmware.
+    for name in [
+        "libgl1-mesa-dri",
+        "mesa-vulkan-drivers",
+        "mesa-va-drivers",
+        "mesa-vdpau-drivers",
+        "firmware-amd-graphics",
+        "firmware-intel-graphics",
+        "firmware-nvidia-graphics",
+        "intel-media-va-driver",
+        "i965-va-driver",
+    ] {
         assert!(asked.iter().any(|word| word == name), "{name} is missing");
     }
-
-    let written = text(&image, MODULES_LOAD);
-    assert!(written.contains("i915"), "{written}");
-    assert!(
-        written.contains("xe"),
-        "and the newer driver, on a release whose kernel has it:\n{written}"
-    );
+    // Nothing is written to load early: that existed for the module lock only.
+    assert!(!image.exists(MODULES_LOAD));
 }
 
 #[test]
@@ -332,14 +329,45 @@ fn every_package_a_category_names_is_a_package_debian_has() {
         missing.is_empty(),
         "on {suite}, these are not packages: {missing:?}"
     );
+
+    // And none of them pulls in the X server, which is §12c's rule asked of
+    // Debian's own dependency graph rather than of our list: a Mesa package
+    // that started depending on it would be found here rather than shipped.
+    let mut binding = Vec::new();
+    for name in &names {
+        let graph = std::process::Command::new("apt-cache")
+            .args([
+                "depends",
+                "--recurse",
+                "--no-recommends",
+                "--no-suggests",
+                "--no-conflicts",
+                "--no-breaks",
+                "--no-replaces",
+                "--no-enhances",
+                name,
+            ])
+            .output()
+            .expect("apt-cache runs");
+        let graph = String::from_utf8_lossy(&graph.stdout);
+        if graph
+            .lines()
+            .any(|line| line.trim().trim_start_matches("Depends: ") == "xserver-xorg-core")
+        {
+            binding.push(name.clone());
+        }
+    }
+    assert!(
+        binding.is_empty(),
+        "on {suite}, these bind the machine to the X server: {binding:?}"
+    );
 }
 
 #[test]
-fn a_tree_that_will_not_take_the_packages_says_so_rather_than_writing_the_modules() {
-    // The order matters: the modules file is written after the install, so a
-    // refused install must not leave a machine that names drivers it does not
-    // have. `/etc` as a link is the way a base image makes a write land
-    // somewhere else, which is what the package module refuses.
+fn a_tree_that_will_not_take_the_packages_says_so() {
+    // `/etc` as a link is the way a base image makes a write land somewhere
+    // else, which is what the package module refuses -- and the drivers module
+    // says so rather than carrying on.
     use atomos_modulekit::Build;
 
     let mut image = Rootfs::new();

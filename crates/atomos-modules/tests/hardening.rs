@@ -112,12 +112,15 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             let Some(rest) = claim.id.strip_prefix("hardening:") else {
                 continue;
             };
-            // Two of the standing promises are not settings: that no image
-            // carries private key material, and that nothing periodic tries to
-            // administer the machine. Nothing in a sysctl file could say either,
-            // and the machine is asked instead.
+            // Some of the standing promises are not settings: that no image
+            // carries private key material, that nothing periodic tries to
+            // administer the machine, and which kernel modules may load. Nothing
+            // in a sysctl file could say any of them; the machine is asked, and
+            // the module claims have a test of their own below.
             if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
                 || rest.starts_with("not_periodic/")
+                || rest.starts_with("modules/")
+                || rest.starts_with("blocked/")
             {
                 continue;
             }
@@ -125,11 +128,6 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 panic!("{} is not a sysctl claim any more", claim.id);
             };
             let key = argv.last().expect("the setting it asks about");
-            if key == "kernel.modules_disabled" {
-                // Claimed too, and kept by a unit rather than by a file --
-                // the master prompt says *after boot* and means it.
-                continue;
-            }
             assert!(
                 settings.contains(&format!("{key} = {needle}")),
                 "hardening:{rest} claims {key} is {needle}, and the image does not say so:\n\
@@ -166,71 +164,90 @@ fn the_step_says_which_of_the_two_it_is() {
     assert_eq!(steps[0].step.summary, "harden the kernel, and route");
 }
 
-// --- the one thing that cannot be a file -------------------------------
+// --- which modules may load ------------------------------------------
+
+/// Where the blocklist is written.
+const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
 
 #[test]
-fn module_loading_is_locked_after_boot_rather_than_during_it() {
-    // kernel.modules_disabled cannot be undone, and setting it while the
-    // machine is still finding its hardware is setting it before the drivers
-    // for that hardware have loaded.
+fn module_loading_is_not_locked_any_more() {
+    // Given up on purpose (§12, Q-064): a locked kernel is one in which a
+    // device plugged in after boot silently does nothing. Neither the setting
+    // nor the unit that used to apply it may come back by accident.
     let image = build("schema: 2\nname: gw\n");
     let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
+    assert!(!settings.contains("modules_disabled"), "{settings}");
+    assert!(!image.exists("/etc/systemd/system/atomos-seal-kernel.service"));
     assert!(
-        !settings.contains("modules_disabled"),
-        "not in the file systemd applies early:\n{settings}"
-    );
-
-    let unit = text(&image, "/etc/systemd/system/atomos-seal-kernel.service");
-    assert!(unit.contains("kernel.modules_disabled=1"), "{unit}");
-    assert!(unit.contains("Type=oneshot"), "{unit}");
-    assert!(
-        unit.contains("After=multi-user.target"),
-        "after the system is up: {unit}"
-    );
-    assert!(
-        image.exists("/etc/systemd/system/multi-user.target.wants/atomos-seal-kernel.service"),
-        "and it is enabled"
+        !image.exists("/etc/systemd/system/multi-user.target.wants/atomos-seal-kernel.service")
     );
 }
 
 #[test]
-fn the_unit_that_cannot_be_hardened_says_which_part_it_lifted_and_why() {
-    // §5a: a shared standard is not a parameter, and where something genuinely
-    // cannot live under it that is a documented decision in one place. The
-    // unit carries the documentation, so somebody finding it on a running
-    // machine finds the reason with it.
-    let unit = text(
-        &build("schema: 2\nname: gw\n"),
-        "/etc/systemd/system/atomos-seal-kernel.service",
-    );
-
-    assert!(
-        !unit.contains("ProtectKernelTunables=yes"),
-        "the directive is gone, though the reason names it: {unit}"
-    );
-    assert!(!unit.contains("DynamicUser"), "it runs as root: {unit}");
-    assert!(unit.contains("Excepted from the baseline"), "{unit}");
-    assert!(
-        unit.contains("ProtectKernelTunables and ProcSubset lifted"),
-        "{unit}"
-    );
-    assert!(
-        !unit.contains("ProcSubset=pid"),
-        "both are gone, not only the one that is easy to think of: with ProcSubset=pid there \
-         is no /proc/sys to write. This unit failed to start on a booted machine until the \
-         second one went with it:\n{unit}"
-    );
-
-    // And nothing else went with it.
-    for kept in [
-        "NoNewPrivileges=yes",
-        "ProtectSystem=strict",
-        "ProtectKernelModules=yes",
-        "RestrictSUIDSGID=yes",
-        "SystemCallFilter=@system-service",
-    ] {
-        assert!(unit.contains(kept), "{kept} is missing from:\n{unit}");
+fn every_blocked_module_is_refused_by_name_and_by_alias() {
+    // `blacklist` alone stops only loading by alias -- udev seeing a device --
+    // and a name asked for directly still loads. `install ... /bin/false`
+    // replaces loading with a program that fails, so both are written.
+    let blocklist = text(&build("schema: 2\nname: gw\n"), BLOCKLIST);
+    for (_, modules) in atomos_modules::hardening::BLOCKED {
+        for module in *modules {
+            assert!(
+                blocklist.contains(&format!("install {module} /bin/false\n")),
+                "{module} is not refused by name:\n{blocklist}"
+            );
+            assert!(
+                blocklist.contains(&format!("blacklist {module}\n")),
+                "{module} is not refused by alias:\n{blocklist}"
+            );
+        }
     }
+}
+
+#[test]
+fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
+    // The categories are the owner's (Q-064), and so are the two exceptions:
+    // squashfs, because the image is one, and Thunderbolt, because docks and
+    // displays use it.
+    let every: Vec<&str> = atomos_modules::hardening::BLOCKED
+        .iter()
+        .flat_map(|(_, modules)| modules.iter().copied())
+        .collect();
+    for named in [
+        "dccp",
+        "sctp",
+        "rds",
+        "tipc",
+        "firewire-core",
+        "cramfs",
+        "freevxfs",
+        "jffs2",
+        "hfs",
+        "hfsplus",
+        "udf",
+        "gfs2",
+        "vivid",
+    ] {
+        assert!(every.contains(&named), "{named} is not blocked");
+    }
+    for kept in [
+        "squashfs",
+        "thunderbolt",
+        "overlay",
+        "loop",
+        "llc",
+        "bridge",
+        "8021q",
+    ] {
+        assert!(
+            !every.contains(&kept),
+            "{kept} must stay loadable: the image, the overlay and the network need it"
+        );
+    }
+
+    // And each category says why it is there, in the file a person will read.
+    let blocklist = text(&build("schema: 2\nname: gw\n"), BLOCKLIST);
+    assert!(blocklist.contains("# FireWire"), "{blocklist}");
+    assert!(blocklist.contains("squashfs is not here"), "{blocklist}");
 }
 
 #[test]
@@ -271,4 +288,109 @@ fn a_tree_that_refuses_the_write_says_which_file() {
         panic!("nothing can be written through a link");
     };
     assert!(error.to_string().contains("sysctl.d"), "{error}");
+}
+
+// --- the oracle --------------------------------------------------------
+
+/// The blocklist, asked of `modprobe` and of the Debian kernel it is for.
+///
+/// Three questions a test of our own cannot answer. Whether `modprobe` reads
+/// the file the way it is meant — `--showconfig` says what it parsed. Whether
+/// a blocked module really runs `/bin/false` when asked for — `--dry-run` says
+/// what it would do. And whether a module that *depends* on a blocked one was
+/// missed — the kernel's own `modules.dep` says what depends on what, so a
+/// driver Debian adds next year that needs `firewire-core` is found here rather
+/// than left half-loadable.
+///
+/// Against the build machine's own kernel, which is only meaningful on a machine
+/// that is Debian stable itself (§12c), like the package-name oracle.
+#[test]
+#[ignore = "an oracle: needs modprobe and a Debian kernel, and the mechanism stage runs it"]
+fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
+    use std::process::Command;
+
+    let blocklist = text(&build("schema: 2\nname: gw\n"), BLOCKLIST);
+    let file = std::env::temp_dir().join(format!("atomos-blocklist-{}.conf", std::process::id()));
+    std::fs::write(&file, &blocklist).expect("a file for modprobe to read");
+    let config = format!("--config={}", file.display());
+
+    let modprobe = |arguments: &[&str]| {
+        let out = Command::new("/usr/sbin/modprobe")
+            .arg(&config)
+            .args(arguments)
+            .output()
+            .expect("modprobe runs");
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    };
+
+    // What it parsed. modprobe spells every name with underscores.
+    let parsed = modprobe(&["--showconfig"]);
+    let blocked: Vec<String> = atomos_modules::hardening::BLOCKED
+        .iter()
+        .flat_map(|(_, modules)| modules.iter().map(|m| m.replace('-', "_")))
+        .collect();
+    for module in &blocked {
+        assert!(
+            parsed.contains(&format!("install {module} /bin/false")),
+            "modprobe did not read the line for {module}"
+        );
+    }
+
+    // What the running kernel has, and what depends on what.
+    let release = String::from_utf8(
+        Command::new("uname")
+            .arg("-r")
+            .output()
+            .expect("uname runs")
+            .stdout,
+    )
+    .expect("text");
+    let dep = std::fs::read_to_string(format!("/lib/modules/{}/modules.dep", release.trim()))
+        .expect("the kernel's own dependency list");
+    let name = |path: &str| {
+        let file = path.rsplit('/').next().unwrap_or(path);
+        file.split(".ko").next().unwrap_or(file).replace('-', "_")
+    };
+    let graph: Vec<(String, Vec<String>)> = dep
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .map(|(module, needs)| (name(module), needs.split_whitespace().map(name).collect()))
+        .collect();
+
+    // Every blocked module the kernel has is refused when asked for by name.
+    for module in &blocked {
+        if !graph.iter().any(|(have, _)| have == module) {
+            // Not built in this kernel -- cramfs, today. Harmless to list, and
+            // listed so that it stays out if Debian ever builds it.
+            continue;
+        }
+        let would = modprobe(&["--dry-run", "--verbose", module]);
+        assert!(
+            would.contains("install /bin/false"),
+            "{module} would load:\n{would}"
+        );
+    }
+
+    // Nothing that needs a blocked module was left out of the list.
+    let missed: Vec<&String> = graph
+        .iter()
+        .filter(|(module, needs)| {
+            !blocked.contains(module) && needs.iter().any(|need| blocked.contains(need))
+        })
+        .map(|(module, _)| module)
+        .collect();
+    assert!(
+        missed.is_empty(),
+        "these need a blocked module and are not blocked themselves: {missed:?}"
+    );
+
+    // And the image stays mountable.
+    let squashfs = modprobe(&["--dry-run", "--verbose", "squashfs"]);
+    assert!(!squashfs.contains("/bin/false"), "{squashfs}");
+
+    let _ = std::fs::remove_file(&file);
 }

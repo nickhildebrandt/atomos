@@ -138,7 +138,15 @@ fn the_test_fitting_is_the_shipped_image_with_a_serial_line() {
     );
     assert!(shipped.contains("atomos.upper_size=80%"));
     assert!(!shipped.contains("console="), "not on a machine in a rack");
-    assert!(tested.contains("atomos.upper_size=80% console=ttyS0"));
+    assert!(tested.contains(" console=ttyS0"));
+
+    // Both images refuse unsigned modules, which is what replaced locking
+    // module loading after boot (§12, Q-064). A test image that did not would
+    // be a test of a different machine.
+    for image in [&shipped, &tested] {
+        assert!(image.contains("lockdown=integrity"), "{image:.200}");
+        assert!(image.contains("module.sig_enforce=1"), "{image:.200}");
+    }
     assert!(
         tested.contains("forward_to_console"),
         "a service that failed says why in the journal, which a harness cannot log in to read"

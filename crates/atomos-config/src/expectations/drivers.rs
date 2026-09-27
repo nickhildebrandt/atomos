@@ -9,52 +9,31 @@
 //! claim that fails for the right reason is a claim nobody reads.
 //!
 //! So what is claimed is what is **in the image and settled about it**: dpkg
-//! believes the driver is installed, the kernel module is written down where
-//! `systemd-modules-load.service` will find it, the sound server starts for a
-//! user who logs in, and — the one negative — no proprietary NVIDIA driver is in
-//! the image at all.
+//! believes the driver is installed, and the sound server starts for a user
+//! who logs in.
 //!
 //! One package name per category, not all of them: the claim is that the
 //! category was installed, and eleven claims that say so eleven times are eleven
 //! lines in a report and one fact. The name chosen is in each case the one the
 //! category would be useless without.
-//!
-//! Every name here exists in every release on the list, which is why the
-//! firmware packages Debian split in trixie
-//! ([the drivers module](../../../docs/modules/README.md)) are not claimed: the
-//! claim would have to know which release the build resolved `stable` to, and an
-//! expectation that is wrong about that is worse than one that is absent.
 
 use serde_saphyr::Spanned;
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::Driver;
 
-/// Where the modules a category needs are written down.
-const MODULES_LOAD: &str = "/etc/modules-load.d/atomos-drivers.conf";
-
 /// What a category cannot work without, and would therefore be a lie without.
 fn keystone(driver: Driver) -> &'static str {
     match driver {
         Driver::AmdGraphics => "firmware-amd-graphics",
         Driver::IntelGraphics => "intel-media-va-driver",
-        Driver::NvidiaGraphics => "xserver-xorg-video-nouveau",
+        Driver::NvidiaGraphics => "firmware-nvidia-graphics",
         Driver::Audio => "pipewire",
         Driver::Wifi => "wpasupplicant",
     }
 }
 
-/// The kernel module a graphics category has to have loaded before the lock.
-fn module(driver: Driver) -> Option<&'static str> {
-    match driver {
-        Driver::AmdGraphics => Some("amdgpu"),
-        Driver::IntelGraphics => Some("i915"),
-        Driver::NvidiaGraphics => Some("nouveau"),
-        Driver::Audio | Driver::Wifi => None,
-    }
-}
-
-/// Two or three claims per category the configuration named.
+/// One or two claims per category the configuration named.
 pub(super) fn derive(drivers: &[Spanned<Driver>]) -> Vec<Expectation> {
     // Sorted by category rather than taken as written, so the same hardware in
     // two orders is the same expectation set (§13) -- and kept as the declared
@@ -85,39 +64,7 @@ pub(super) fn derive(drivers: &[Spanned<Driver>]) -> Vec<Expectation> {
             },
         });
 
-        if let Some(module) = module(driver) {
-            // Level one: the name is written where the boot will read it. That
-            // the module then loads is a question about the machine's hardware,
-            // and this machine has none of it.
-            out.push(Expectation {
-                id: format!("drivers:{name}/loads_before_the_lock"),
-                level: Level::One,
-                origin: origin.clone(),
-                check: Check::FileContains {
-                    path: MODULES_LOAD.to_owned(),
-                    needle: module.to_owned(),
-                },
-            });
-        }
-
         match driver {
-            // The whole point of the category, stated as something that can
-            // fail: an image with `nvidia-driver` in it is an image where
-            // somebody's next change installed the proprietary driver, and the
-            // configuration has no way to ask for that today.
-            Driver::NvidiaGraphics => out.push(Expectation {
-                id: "drivers:nvidia_graphics/nothing_proprietary".to_owned(),
-                level: Level::Two,
-                origin,
-                check: Check::CommandOutputExcludes {
-                    argv: vec![
-                        "dpkg-query".to_owned(),
-                        "-W".to_owned(),
-                        "-f=${Package}\\n".to_owned(),
-                    ],
-                    needle: "nvidia-driver".to_owned(),
-                },
-            }),
             // Audio is the one category with something to enable, and it is
             // Debian's own packages that enable it: their maintainer scripts
             // make these links when they are installed, and §12a says that
@@ -133,7 +80,8 @@ pub(super) fn derive(drivers: &[Spanned<Driver>]) -> Vec<Expectation> {
                     suffix: "pipewire.socket".to_owned(),
                 },
             }),
-            Driver::AmdGraphics | Driver::IntelGraphics | Driver::Wifi => {}
+            Driver::AmdGraphics | Driver::IntelGraphics | Driver::NvidiaGraphics | Driver::Wifi => {
+            }
         }
     }
 

@@ -8,6 +8,18 @@
 //! image has no Mesa stack in it because nobody asked for one.
 //!
 //! What a category is for is in [the schema](atomos_config::schema::drivers).
+//!
+//! ## The video path, and no display server
+//!
+//! A graphics category installs **what makes the card usable**: the firmware,
+//! Mesa's drivers for OpenGL and Vulkan, and both video acceleration interfaces.
+//! It installs **no display server**, and nothing that pulls one in (§12c): the
+//! Xorg video drivers depend on the X server itself, so they are not here, and
+//! a desktop that runs only Wayland does not arrive with an X server it never
+//! asked for. Which display server a machine runs is the business of whatever
+//! module provides one — an X module would bring its own video driver with it.
+//! The oracle checks this against Debian's own dependency graph, so a package
+//! that starts depending on the X server is found rather than shipped.
 //! What is in it is here, and every package comes from official Debian — the
 //! four components are active on every target (§12c), which is what makes
 //! `non-free-firmware` available without a decision per configuration.
@@ -16,30 +28,15 @@
 //! a package, this list changes with it, and the oracle that asks a real
 //! package index about every name here is what notices.
 //!
-//! ## Why the kernel modules are written down
+//! ## What "configured" means here
 //!
-//! §12 sets `kernel.modules_disabled=1`, and once that is applied **no module
-//! can be loaded for the rest of the boot**. Whether a graphics driver is loaded
-//! before that happens is, without this file, a race:
-//!
-//! | Unit | What it says about ordering |
-//! | --- | --- |
-//! | `systemd-modules-load.service` | `Before=sysinit.target` |
-//! | `systemd-sysctl.service` | `After=systemd-modules-load.service` |
-//! | `systemd-udevd.service` | nothing about `systemd-sysctl.service` |
-//!
-//! So a module named in `modules-load.d` is loaded before the lock, by
-//! construction, and one that udev would have loaded when it saw the device may
-//! or may not be — on a machine that is quick enough, the graphics card is the
-//! thing that does not work. Writing the names down is how a chosen category is
-//! *configured* rather than only installed.
-//!
-//! Only the graphics modules are written, and
-//! [Q-064](../../../docs/QUESTIONS.md) is why: the same reasoning applies to
-//! every sound card and wireless chipset, the list of their module names is
-//! neither short nor certain, and a name the running kernel does not have makes
-//! `systemd-modules-load.service` fail on every boot. What to do about hardware
-//! that appears after the lock is a decision about the lock.
+//! Installed, and nothing written beside it. The kernel's own device matching
+//! loads the right driver when the hardware is there, and module loading is
+//! open (§12) — so there is no list of modules to load early. There used to be
+//! one, for the graphics categories, and its only reason was the lock that has
+//! since gone: with loading locked after boot, a driver udev had not loaded yet
+//! was a driver that never would be. With the lock gone, a written-down list
+//! would only load `i915` on a machine with an AMD card.
 
 use std::collections::BTreeSet;
 
@@ -49,7 +46,6 @@ use atomos_config::schema::drivers::chosen;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
-use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "drivers";
@@ -58,14 +54,10 @@ pub const ID: &str = "drivers";
 /// `snake_case`, so a space cannot collide with one.
 const SEPARATOR: char = ' ';
 
-/// Where the modules a category needs are named, for
-/// `systemd-modules-load.service` to load before anything locks the kernel.
-const MODULES_LOAD: &str = "/etc/modules-load.d/atomos-drivers.conf";
-
 /// What every graphics category needs, whoever made the card.
 ///
-/// The vendor decides the kernel driver, the firmware and the Xorg driver;
-/// everything above those is the same stack three times over, so it is named
+/// The vendor decides the kernel driver and the firmware; everything above
+/// those is the same stack three times over, so it is named
 /// once. `libgl1-mesa-dri` carries the Gallium drivers themselves — `radeonsi`,
 /// `iris`, `nouveau` — and the rest are the interfaces something draws through.
 const GRAPHICS: &[&str] = &[
@@ -89,22 +81,6 @@ const GRAPHICS: &[&str] = &[
     "vulkan-tools",
 ];
 
-/// The kernel modules a graphics category needs loaded before the lock.
-///
-/// Intel has two, `i915` and the newer `xe`, and a kernel binds whichever
-/// matches the card.
-const fn graphics_modules(driver: Driver) -> &'static [&'static str] {
-    match driver {
-        // `radeon` as well as `amdgpu`, because the two split the range of
-        // cards between them and which one a given card belongs to is a
-        // kernel-configuration question this project does not answer.
-        Driver::AmdGraphics => &["amdgpu", "radeon"],
-        Driver::IntelGraphics => &["i915", "xe"],
-        Driver::NvidiaGraphics => &["nouveau"],
-        _ => &[],
-    }
-}
-
 /// Install and configure what a category needs.
 ///
 /// The interface other modules call (§5a), though nothing does yet: the
@@ -113,8 +89,7 @@ const fn graphics_modules(driver: Driver) -> &'static [&'static str] {
 ///
 /// # Errors
 ///
-/// Whatever the package step said, or [`Error::Tree`] naming the file the
-/// modules are listed in.
+/// Whatever the package step said.
 pub fn support(build: &mut Build<'_>, drivers: &[Driver]) -> Result<(), Error> {
     if drivers.is_empty() {
         return Ok(());
@@ -123,21 +98,6 @@ pub fn support(build: &mut Build<'_>, drivers: &[Driver]) -> Result<(), Error> {
         build,
         &Request {
             packages: packages(drivers),
-        },
-    )?;
-
-    let modules = modules(drivers);
-    if modules.is_empty() {
-        return Ok(());
-    }
-    systemfile::install(
-        build.image,
-        &SystemFile {
-            path: MODULES_LOAD.to_owned(),
-            contents: modules.join("\n"),
-            because: "loaded before anything locks the kernel, because after that nothing can be \
-                      loaded at all (§12)"
-                .to_owned(),
         },
     )
 }
@@ -158,54 +118,28 @@ pub fn packages(drivers: &[Driver]) -> Vec<String> {
     packages.into_iter().collect()
 }
 
-/// The kernel modules these categories need loaded before the lock, in the
-/// order the categories were given.
-///
-/// Only the graphics ones, and [Q-064](../../../docs/QUESTIONS.md) is why.
-#[must_use]
-pub fn modules(drivers: &[Driver]) -> Vec<&'static str> {
-    let mut modules: Vec<&str> = Vec::new();
-    for &driver in drivers {
-        for module in graphics_modules(driver) {
-            if !modules.contains(module) {
-                modules.push(module);
-            }
-        }
-    }
-    modules
-}
-
 /// What one category needs that the others do not.
 fn packages_for(driver: Driver) -> &'static [&'static str] {
     match driver {
         // The firmware is what makes the difference between a card that
-        // initialises and one that does not; the two Xorg drivers are the two
-        // halves of AMD's range, and both are a few hundred kilobytes.
-        Driver::AmdGraphics => &[
-            "firmware-amd-graphics",
-            "xserver-xorg-video-amdgpu",
-            "xserver-xorg-video-radeon",
-        ],
-        // No `xserver-xorg-video-intel`: Debian's own documentation says to use
-        // the modesetting driver in `xserver-xorg-core` for anything made since
-        // 2007, and the separate driver is the older, slower path. So the core
-        // is named here, where the other two vendors get it as a dependency of
-        // their video driver.
-        //
+        // initialises and one that does not. `amdgpu` and `radeon` are in the
+        // kernel, and Mesa's `radeonsi` and RADV are in the shared stack.
+        Driver::AmdGraphics => &["firmware-amd-graphics"],
         // Both video acceleration drivers, because `intel-media-va-driver`
         // covers Gen8 and later and `i965-va-driver` everything before it.
         // Neither is the non-free variant.
         Driver::IntelGraphics => &[
             "firmware-intel-graphics",
-            "xserver-xorg-core",
             "intel-media-va-driver",
             "i965-va-driver",
         ],
-        // The open-source driver and nothing else. There is no field that could
-        // ask for the proprietary one, and the firmware here is the signed
-        // firmware nouveau needs on anything from Turing onwards -- without it
-        // a recent card does not come up at all.
-        Driver::NvidiaGraphics => &["firmware-nvidia-graphics", "xserver-xorg-video-nouveau"],
+        // nouveau, the open driver, which is the default: it is in the kernel,
+        // and Mesa carries its OpenGL driver and NVK for Vulkan. The firmware
+        // is the signed firmware nouveau needs on anything from Turing onwards
+        // -- without it a recent card does not come up at all. NVIDIA's own
+        // driver is a choice the owner wants offered and is not built yet:
+        // Q-072 says why.
+        Driver::NvidiaGraphics => &["firmware-nvidia-graphics"],
         // `alsa-ucm-conf` and `alsa-topology-conf` are named because they are
         // *recommends* of the sound library and recommends are never installed
         // (§15.5) -- and on a modern laptop the machine has no audio routing at
@@ -261,7 +195,7 @@ impl Module for Drivers {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID, apt::ID]
+        &[apt::ID]
     }
 
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {

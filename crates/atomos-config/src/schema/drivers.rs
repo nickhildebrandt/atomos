@@ -25,9 +25,11 @@
 //! whether the machine has a sound card at all, and the firmware for every
 //! wireless chipset Debian can distribute is a handful of packages.
 //!
-//! **NVIDIA means nouveau.** The category installs the open-source driver and
-//! never the proprietary one, whatever the configuration says, because there is
-//! no field for it to say it with.
+//! **NVIDIA means nouveau, by default.** The category installs the open-source
+//! driver. NVIDIA's own driver, from official Debian, is to be offered as a
+//! deliberate alternative — it is not yet, because Debian builds it on the
+//! machine with DKMS and a module built there has to be signed with a key the
+//! kernel trusts before it can load at all (§12, Q-072).
 //!
 //! [the drivers module]: ../../../docs/modules/README.md
 
@@ -53,7 +55,7 @@ pub enum Driver {
     IntelGraphics,
 
     /// An NVIDIA card, through the **open-source** driver: `nouveau`, its
-    /// firmware, and the Mesa stack. Never the proprietary one.
+    /// firmware, and the Mesa stack.
     NvidiaGraphics,
 
     /// A sound card: the kernel's own drivers need firmware on most modern

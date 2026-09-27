@@ -12,20 +12,36 @@
 //! the order this project works in: the claim exists, and this is what makes
 //! it true. A promise nothing produces is a sentence in a document.
 //!
-//! ## Two kinds of setting, for one reason
+//! ## Module loading stays open, and only what is signed and wanted loads
 //!
-//! Almost everything is written into `/etc/sysctl.d`, which systemd applies
-//! early and once. **Locking module loading is not**, because the master
-//! prompt says *after boot* and means it: `kernel.modules_disabled` cannot be
-//! undone, and setting it while the machine is still finding its hardware is
-//! setting it before the drivers for that hardware have loaded. So it is a
-//! unit that runs when the system is up.
+//! Images used to lock module loading once the machine was up. That guarantee
+//! was **given up deliberately** ([§12], Q-064): a locked kernel is a kernel in
+//! which a USB network adapter, a sound card or a dock plugged in after boot
+//! does nothing at all, with nothing in the journal saying a policy is why.
 //!
-//! That unit is the one place in this project that needs `root` and a writable
-//! `/proc/sys`, which is the one thing the unit baseline exists to prevent. It
-//! goes through the shared module's named exception ([`systemd::Exception`])
-//! rather than around it, so the hole is in one place, has a name, and is
-//! written into the unit for whoever finds it on a running machine.
+//! Two things replace it, and neither is a service of ours:
+//!
+//! - **Only signed modules load.** The kernel command line carries
+//!   `lockdown=integrity` and `module.sig_enforce=1` (the delivery step writes
+//!   it, because the command line is part of the UKI). Debian signs every module
+//!   it builds, so its own kernel loads everything it ships and nothing else.
+//! - **A blocklist of what no atomos machine needs**, written here: signed is
+//!   not the same as wanted.
+//!
+//! ## How the blocklist is written, and why every dependent is named
+//!
+//! `install <module> /bin/false` rather than `blacklist <module>`: a
+//! `blacklist` line only stops a module being loaded *by its alias* — udev
+//! seeing a device — and anybody or anything that asks for it by name still
+//! gets it. `install … /bin/false` replaces loading it with a program that
+//! fails. Both lines are written, so the alias path never even tries.
+//!
+//! `modprobe` does run an `install` command for a dependency, so blocking
+//! `firewire-core` would already stop `firewire-ohci` from loading — but by
+//! failing halfway through. Every module that needs a blocked one is named in
+//! its own right, so each one is refused cleanly and a person reading the file
+//! sees everything it stops. The names are the Debian kernel's own, and the
+//! oracle that asks `modprobe` checks them against a real one.
 //!
 //! [§12]: ../../../CONTRIBUTING.md
 
@@ -33,9 +49,8 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::Role;
-use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
-use crate::systemd::{self, Exception, Kind, Restart, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -45,11 +60,97 @@ pub const ID: &str = "hardening";
 /// which is where a system's own answer belongs.
 const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 
-/// What locks module loading, once the machine is up.
-const SEAL: &str = "atomos-seal-kernel";
+/// Where the blocklist goes. The number puts it after a distribution's own
+/// files, so a later one cannot quietly undo it.
+const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
 
-/// Where `sysctl` is on a Debian system.
-const SYSCTL_BINARY: &str = "/usr/sbin/sysctl";
+/// What no atomos machine loads, by category, with the reason each category is
+/// here.
+///
+/// Signed is not the same as wanted: every one of these is a Debian module
+/// with a Debian signature, and every one of them is attack surface on a
+/// machine that has no use for it. The categories are the owner's (Q-064); the
+/// names are the Debian kernel's, each root with everything that depends on it.
+pub const BLOCKED: &[(&str, &[&str])] = &[
+    (
+        "network protocols beyond TCP, UDP and ICMP -- the only three an atomos \
+         machine speaks -- and the drivers that exist only to carry them",
+        &[
+            // Transports nothing here uses, each a history of remote bugs.
+            "dccp",
+            "dccp_diag",
+            "dccp_ipv4",
+            "dccp_ipv6",
+            "sctp",
+            "sctp_diag",
+            "rds",
+            "rds_rdma",
+            "rds_tcp",
+            "tipc",
+            "tipc_diag",
+            "kcm",
+            "smc",
+            "smc_diag",
+            "llc2",
+            // AppleTalk, and the 802.2 helpers only it and IPX use. `llc`
+            // itself stays: the bridge's spanning tree needs it.
+            "appletalk",
+            "psnap",
+            "p8022",
+            // AFS's transport, and the filesystem that is its only user.
+            "rxrpc",
+            "kafs",
+            // Amateur radio, and the drivers that exist only to carry it.
+            "ax25",
+            "netrom",
+            "rose",
+            "6pack",
+            "baycom_par",
+            "baycom_ser_fdx",
+            "baycom_ser_hdx",
+            "bpqether",
+            "hdlcdrv",
+            "mkiss",
+            "yam",
+        ],
+    ),
+    (
+        "FireWire: a bus with direct memory access and no use on these machines. \
+         Thunderbolt is not here -- docks and displays use it",
+        &[
+            "firewire-core",
+            "firewire-ohci",
+            "firewire-sbp2",
+            "firewire-net",
+            "sbp_target",
+            "firedtv",
+            "snd-firewire-lib",
+            "snd-bebob",
+            "snd-dice",
+            "snd-fireface",
+            "snd-firewire-digi00x",
+            "snd-firewire-motu",
+            "snd-firewire-tascam",
+            "snd-fireworks",
+            "snd-isight",
+            "snd-oxfw",
+        ],
+    ),
+    (
+        "old filesystems a machine has no reason to mount, and whose parsers are \
+         a way in for a crafted disk. squashfs is not here: the image is one",
+        &[
+            // Not built in Debian's kernel today; listed so that it stays out
+            // if it ever is.
+            "cramfs", "freevxfs", "jffs2", "hfs", "hfsplus", "udf", "gfs2",
+        ],
+    ),
+    (
+        "a virtual video device for testing drivers, which has been the way in \
+         for more than one privilege escalation",
+        &["vivid"],
+    ),
+];
 
 /// What every image gets, whatever it is for.
 ///
@@ -107,7 +208,7 @@ impl Module for Hardening {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID, systemd::ID]
+        &[systemfile::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -167,27 +268,28 @@ impl Module for Hardening {
             },
         )?;
 
-        seal_the_kernel(image)
+        systemfile::install(
+            image,
+            &SystemFile {
+                path: BLOCKLIST.to_owned(),
+                contents: blocklist(),
+                because: "§12: only signed modules load, and of those only the ones a machine \
+                          can have a use for"
+                    .to_owned(),
+            },
+        )
     }
 }
 
-/// The unit that locks module loading once the machine is up.
-fn seal_the_kernel(image: &mut Rootfs) -> Result<(), Error> {
-    let service = Service {
-        kind: Kind::Oneshot,
-        restart: Restart::Never,
-        // After the system is up, which is the whole point: a kernel sealed
-        // while the machine is still finding its hardware is a machine missing
-        // a driver, and nothing afterwards can load it.
-        after: vec!["multi-user.target".to_owned()],
-        ..Service::new(SEAL, "Lock module loading, now that the system is up").running(&[
-            SYSCTL_BINARY,
-            "-w",
-            "kernel.modules_disabled=1",
-        ])
+/// The blocklist, as `modprobe` reads it.
+fn blocklist() -> String {
+    let mut out = String::new();
+    for (why, modules) in BLOCKED {
+        let _ = writeln!(out, "\n# {why}");
+        for module in *modules {
+            let _ = writeln!(out, "install {module} /bin/false");
+            let _ = writeln!(out, "blacklist {module}");
+        }
     }
-    .wanted_by("multi-user.target")
-    .excepted(Exception::SealTheKernel);
-
-    systemd::install(image, &service)
+    out
 }

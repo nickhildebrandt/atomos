@@ -272,3 +272,26 @@ fn nothing_here_says_where_this_machine_is_on_a_network() {
     // And IPv6 has no line at all, because IPv6 is off.
     assert!(!hosts.contains("::1"), "{hosts}");
 }
+
+#[test]
+fn a_tree_that_refuses_the_hostname_says_which_file() {
+    // `/etc` as a link is how a base image would make a write land somewhere
+    // else, and it is refused rather than followed -- with the file named, so
+    // the failure says which of the machine's names could not be written.
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let mut image = Rootfs::new();
+    image.link("/etc", "usr/etc").expect("a link");
+    let Err(error) = atomos_modules::hostname::Hostname.run(
+        &Step::new("hostname", "call the machine gw").with("hostname", "gw"),
+        &mut Build {
+            image: &mut image,
+            sources: &base::nothing_to_read(),
+            sandbox: &base::Nothing,
+            written: &atomos_modulekit::Written::default(),
+        },
+    ) else {
+        panic!("nothing can be written through a link");
+    };
+    assert!(error.to_string().contains("/etc/hostname"), "{error}");
+}

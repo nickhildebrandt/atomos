@@ -53,9 +53,6 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("aslr", "kernel.randomize_va_space", "2"),
     ("kptr", "kernel.kptr_restrict", "2"),
     ("dmesg", "kernel.dmesg_restrict", "1"),
-    // An image with fixed content has nothing left to load, and a kernel that
-    // will not load a module is one an attacker cannot extend.
-    ("modules_locked", "kernel.modules_disabled", "1"),
     // IPv6 is not partially supported. It is off, and "off" is checkable.
     ("ipv6/all", "net.ipv6.conf.all.disable_ipv6", "1"),
     ("ipv6/default", "net.ipv6.conf.default.disable_ipv6", "1"),
@@ -120,6 +117,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
 
+    out.extend(modules());
+
     out.push(Expectation {
         id: "hardening:ip_forward".to_owned(),
         level: Level::Three,
@@ -135,4 +134,76 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 fn sysctl(key: &str) -> Vec<String> {
     vec!["sysctl".to_owned(), "-n".to_owned(), key.to_owned()]
+}
+
+/// Which kernel modules may load, asked of the kernel and of `modprobe`.
+///
+/// Module loading is open, deliberately (§12, Q-064), and what replaces the
+/// lock is two things the running machine can be asked about: the kernel
+/// refuses anything unsigned, and `modprobe` refuses what the blocklist names.
+/// One module per category of the blocklist, because the claim is that the
+/// category is closed; the oracle over the file checks every name in it.
+///
+/// And the one that must stay loadable, because the owner said so and because
+/// the image is one: `squashfs`.
+fn modules() -> Vec<Expectation> {
+    let mut out = vec![
+        Expectation {
+            id: "hardening:modules/signed_only".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::FileContains {
+                path: "/sys/module/module/parameters/sig_enforce".to_owned(),
+                needle: "Y".to_owned(),
+            },
+        },
+        Expectation {
+            id: "hardening:modules/lockdown".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::FileContains {
+                path: "/sys/kernel/security/lockdown".to_owned(),
+                // The kernel lists every mode and brackets the active one.
+                needle: "[integrity]".to_owned(),
+            },
+        },
+    ];
+
+    for (category, module) in [
+        ("protocols", "dccp"),
+        ("firewire", "firewire-core"),
+        ("filesystems", "hfsplus"),
+        ("test_drivers", "vivid"),
+    ] {
+        out.push(Expectation {
+            id: format!("hardening:blocked/{category}"),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandOutputContains {
+                argv: modprobe(module),
+                needle: "install /bin/false".to_owned(),
+            },
+        });
+    }
+
+    out.push(Expectation {
+        id: "hardening:blocked/not_squashfs".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandOutputExcludes {
+            argv: modprobe("squashfs"),
+            needle: "/bin/false".to_owned(),
+        },
+    });
+    out
+}
+
+/// What `modprobe` would do for a module, without doing it.
+fn modprobe(module: &str) -> Vec<String> {
+    vec![
+        "/usr/sbin/modprobe".to_owned(),
+        "--dry-run".to_owned(),
+        "--verbose".to_owned(),
+        module.to_owned(),
+    ]
 }

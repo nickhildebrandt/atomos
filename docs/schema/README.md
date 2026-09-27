@@ -173,7 +173,7 @@ this machine*, and what that means in packages is the
 | --- | --- |
 | `amd_graphics` | An AMD or ATI card: `amdgpu`, its firmware, the Mesa stack |
 | `intel_graphics` | Intel integrated graphics: `i915` or `xe`, its firmware, the Mesa stack |
-| `nvidia_graphics` | An NVIDIA card through **nouveau** — never the proprietary driver |
+| `nvidia_graphics` | An NVIDIA card through **nouveau**, the open default. NVIDIA's own driver is to be offered as a deliberate alternative ([Q-072](../QUESTIONS.md)) |
 | `audio` | A sound card: the server, the ALSA configuration, the DSP firmware |
 | `wifi` | A wireless card: the firmware, and what the backend authenticates with |
 
@@ -182,10 +182,12 @@ category and carries no graphics stack. And nothing a category does is a removal
 — the Debian kernel keeps every module it shipped either way.
 
 Three graphics categories rather than one because that is how the free drivers are
-organised: three kernel drivers, three firmware packages, three Xorg drivers, and
-one Mesa stack above all of them. A category installs *and configures* — which for
-a graphics card means writing its kernel module where
-`systemd-modules-load.service` will load it before anything locks the kernel
+organised: three kernel drivers and three firmware packages, with one Mesa stack
+above all of them. A graphics category is **the video path and no display
+server** — OpenGL, Vulkan, both video acceleration interfaces, the firmware —
+because which display server a machine runs, X or Wayland, is not this block's
+decision (§12c). Nothing it installs pulls in the X server, and an oracle checks
+that against Debian's own dependency graph
 ([decision 0015](../decisions/0015-coarse-driver-categories.md)).
 
 ## Why the output block sits last

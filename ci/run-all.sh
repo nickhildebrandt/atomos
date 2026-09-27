@@ -1413,6 +1413,9 @@ stage_mechanism() {
         "atomos-image:unsquashfs mksquashfs mdir mtype minfo"
         "atomos-modules:nft unshare"
         "atomos-modules:apt-cache:every_package_a_category_names"
+        # By its full path: modprobe lives in /usr/sbin, which a user's PATH
+        # need not carry, and the test calls it the same way.
+        "atomos-modules:/usr/sbin/modprobe:modprobe_reads_the_blocklist"
         "atomos-image:partx:partx_reads_back_the_partitions"
         "atomos-image:qemu-img:qemu_img"
         "atomos-engine:ssh-keygen"

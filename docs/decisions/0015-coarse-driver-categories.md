@@ -1,7 +1,7 @@
 # 0015 — Five coarse driver categories, and the Debian standard underneath
 
 **Date:** 2026-09-27
-**Status:** accepted
+**Status:** accepted; revised the same day by the owner's answers to Q-064, Q-065 and Q-066 — see the end
 
 ## Context
 
@@ -32,22 +32,23 @@ A `drivers` block naming **coarse categories**, deliberately five:
 | `wifi` | There is a wireless card |
 
 Three graphics vendors because that is how the free drivers are organised —
-three kernel drivers, three firmware packages, three Xorg drivers, and one Mesa
-stack above all of them. One category each for audio and wireless because there
+three kernel drivers and three firmware packages, with one Mesa stack above all
+of them. One category each for audio and wireless because there
 the vendor is not the question: it is whether the machine has the device at all,
 and the firmware for every chipset Debian can distribute is a handful of
 packages.
 
-Each category **installs and configures**: the packages, and the kernel modules
-written where the boot will load them.
+Each category **installs** what the hardware needs, and a graphics category is
+**the video path without a display server**: firmware, Mesa, Vulkan, both video
+acceleration interfaces, and nothing that pulls in the X server.
 
-Three things this decides and does not offer:
+Three things this decides:
 
-- **NVIDIA means nouveau.** The proprietary driver is not installed, and no
-  field could ask for it.
-- **Everything comes from official Debian**, with all four components active on
-  every target — which is what makes `non-free-firmware` available without a
-  decision per configuration.
+- **NVIDIA means nouveau, by default.** NVIDIA's own driver from official Debian
+  is to be offered as a deliberate alternative; it is not built yet (Q-072).
+- **Everything central comes from official Debian**, with all four components
+  active on every target — which is what makes `non-free-firmware` available
+  without a decision per configuration.
 - **The kernel is Debian's**, with every module it ships. No category removes
   one and nothing runs `depmod` (§12c).
 
@@ -73,17 +74,16 @@ The whole model is that the image is finished when the build ends.
 Three levels, and the first is the one that would otherwise rot:
 
 - **An oracle** (§7): every package name a category can produce is asked of a
-  real package index — `apt-cache show`, on the build machine's own release, so
-  a machine on bookworm checks the pre-split firmware names and one on trixie
-  the split ones. A typo in a package list is otherwise a build that fails after
-  it has downloaded a base image and installed half a system.
+  real package index — `apt-cache show` — and Debian's own dependency graph is
+  asked whether any of them pulls in the X server. A typo in a package list is
+  otherwise a build that fails after it has downloaded a base image and
+  installed half a system; a Mesa package that started depending on the X
+  server would otherwise be shipped.
 - **Tests without a network**, for what each category asks for and what it
-  deliberately does not: no `xserver-xorg-video-intel`, no other vendor's
-  firmware, and nothing at all when the block is absent.
+  deliberately does not: no Xorg driver, no other vendor's firmware, and nothing
+  at all when the block is absent.
 - **Expectations** the running machine answers: dpkg believes the driver is
-  installed, the kernel module is written where `systemd-modules-load.service`
-  reads it, the sound server starts for whoever logs in, and no proprietary
-  NVIDIA driver is in the image.
+  installed, and the sound server starts for whoever logs in.
 
 What is deliberately *not* claimed is that any of the hardware works: the test
 machine is a virtual one with no graphics card, no sound card and no wireless
@@ -95,18 +95,26 @@ nobody reads.
 A server image is unchanged — it names no category, so it carries no graphics
 stack. A workstation image says one word per device class.
 
-Two things become visible that were not:
+## Revised by the owner, the same day
 
-**The firmware split.** Debian split `firmware-nonfree` into per-device packages
-in trixie, so `firmware-intel-graphics`, `firmware-nvidia-graphics` and
-`firmware-mediatek` do not exist on bookworm, where the same files are inside
-`firmware-misc-nonfree`. The name is chosen from the release **in the image**,
-read where the package module reads it, so the two cannot disagree.
+Three answers changed what the first version of this decision said, and the text
+above is the revised one:
 
-**The module lock.** §12 sets `kernel.modules_disabled=1`, and
-`systemd-sysctl.service` is ordered `After=systemd-modules-load.service` while
-nothing orders udev against either. So a module named in `modules-load.d` is
-loaded before the lock by construction, and one udev would have found may lose
-the race. That is why the graphics modules are written down — and why what to do
-about a sound card, a wireless card or anything hot-plugged is
-[Q-064](../QUESTIONS.md) rather than a longer list here.
+- **The module lock is gone (Q-064).** The first version wrote each graphics
+  category's kernel module into `modules-load.d`, because `systemd-sysctl.service`
+  applied `kernel.modules_disabled=1` after `systemd-modules-load.service` and
+  nothing ordered udev against either — a driver udev had not loaded yet was one
+  that never would be. The owner gave the lock up so that hot-plug works (§12),
+  and with it the list: an early-load list now would only load `i915` on a
+  machine with an AMD card.
+- **No binding to the X server (Q-066).** The first version installed the Xorg
+  video drivers, which depend on the X server itself. They are gone; the display
+  server is the operator's decision (§12c).
+- **The proprietary NVIDIA driver is no longer forbidden (Q-065).** The claim
+  that failed if `nvidia-driver` was in the image is gone, and the driver is to be
+  offered as a choice — Q-072 is what stands in the way.
+
+And one change from the stable-only decision (§12c): the first version chose
+firmware package names per Debian release, because trixie split
+`firmware-nonfree` per device. With Debian stable the only release, that table is
+gone too.

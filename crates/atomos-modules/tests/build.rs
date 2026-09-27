@@ -288,9 +288,13 @@ fn a_module_that_fails_says_which_step_of_how_many() {
     ) else {
         panic!("writing through a symbolic link cannot work");
     };
+    // Whichever step comes first is the one that meets the link, so the
+    // message is checked against the plan rather than against a step this
+    // test would otherwise have to know the position of.
+    let first = &plan.steps.first().expect("a step").step.summary;
     let rendered = error.to_string();
     assert!(rendered.contains("step 1 of "), "{rendered}");
-    assert!(rendered.contains("call the machine gw"), "{rendered}");
+    assert!(rendered.contains(first.as_str()), "{rendered}");
 }
 
 #[test]
@@ -317,8 +321,9 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
     ) else {
         panic!("an empty registry cannot run a plan");
     };
+    let first = plan.steps.first().expect("a step").module;
     let rendered = error.to_string();
-    assert!(rendered.contains("hostname"), "{rendered}");
+    assert!(rendered.contains(first), "{rendered}");
     assert!(rendered.contains("do not match"), "{rendered}");
 }
 

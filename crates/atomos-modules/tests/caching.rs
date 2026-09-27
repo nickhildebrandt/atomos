@@ -100,20 +100,45 @@ fn a_change_costs_the_step_it_changed_and_everything_after_it() {
     let workspace = Workspace::new("changed");
     build(GATEWAY, &workspace.cache());
 
-    let (_, report) = build(
-        "schema: 2\nname: gw\nsystem:\n  hostname: other\n  timezone: Europe/Berlin\n\
-         \nusers:\n  - name: ada\n",
-        &workspace.cache(),
-    );
+    let changed = "schema: 2\nname: gw\nsystem:\n  hostname: other\n  timezone: Europe/Berlin\n\
+                   \nusers:\n  - name: ada\n";
+    let (_, report) = build(changed, &workspace.cache());
+
+    // The order is the plan's, and the plan is asked rather than assumed: what
+    // matters is where the changed step sits, not which step happens to be first.
+    let config = parse("gw.yaml", changed).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
+    let order: Vec<&str> = plan
+        .steps
+        .iter()
+        .map(|planned| planned.step.summary.as_str())
+        .collect();
+    let at = order
+        .iter()
+        .position(|summary| *summary == "call the machine other")
+        .expect("the changed step is in the plan");
 
     assert!(
         report.ran.contains(&"call the machine other".to_owned()),
         "the step that changed ran: {report:?}"
     );
-    assert!(
-        report.reused.is_empty(),
-        "and so did everything after it, because their keys moved too: {report:?}"
-    );
+    for summary in &order[at..] {
+        assert!(
+            report.ran.iter().any(|ran| ran == summary),
+            "{summary} comes after the change, so its key moved and it ran: {report:?}"
+        );
+    }
+    for reused in &report.reused {
+        let position = order
+            .iter()
+            .position(|summary| summary == reused)
+            .expect("a planned step");
+        assert!(
+            position < at,
+            "only what comes before the change may be reused: {reused} is after it"
+        );
+    }
 }
 
 #[test]
