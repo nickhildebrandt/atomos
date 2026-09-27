@@ -1301,39 +1301,17 @@ fn a_configuration_that_names_no_secret_names_none() {
     assert!(config.references().is_empty());
 }
 
-// --- which Debian release --------------------------------------------
+// --- which Debian release -------------------------------------------
 
 #[test]
-fn a_release_this_project_does_not_build_from_is_refused_naming_the_ones_it_does() {
-    // A base image nobody has is a registry error halfway through a build; a
-    // closed list makes it a refusal before one starts.
-    let error = expect_invalid("release: buster\n");
-    assert_eq!(error.field, "release");
-    assert!(error.expected.contains("trixie"), "{}", error.expected);
-    assert!(error.expected.contains("stable"), "{}", error.expected);
-    assert!(
-        error.remedy.contains("moving target"),
-        "and why an unreleased suite is not on it: {}",
-        error.remedy
-    );
-}
-
-#[test]
-fn every_release_on_the_list_is_accepted_and_defaulted_when_absent() {
-    for release in ["stable", "forky", "trixie", "bookworm", "bullseye"] {
-        let config = parse(
-            "gw.yaml",
-            &format!("schema: 2\nname: gw\nrelease: {release}\n"),
-        )
-        .unwrap_or_else(|error| panic!("{release}: {error}"));
-        assert_eq!(config.release_or_default(), release);
-    }
-
-    // A configuration that says nothing builds what this project is tested
-    // against, not whatever Debian calls stable this month.
-    let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
-    assert_eq!(config.release_or_default(), "trixie");
-    assert!(config.release.is_none());
+fn there_is_no_release_to_choose() {
+    // Debian stable, and only stable (§12c). A field that used to exist is
+    // refused by name rather than read and ignored: a configuration that still
+    // says `release: bookworm` would otherwise build trixie while its author
+    // believes otherwise.
+    let error = parse("gw.yaml", "schema: 2\nname: gw\nrelease: bookworm\n")
+        .expect_err("the field does not exist");
+    assert!(error.to_string().contains("release"), "{error}");
 }
 
 // --- which hardware ----------------------------------------------------

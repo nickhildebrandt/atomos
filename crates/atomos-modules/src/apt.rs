@@ -57,16 +57,9 @@ pub const ID: &str = "apt";
 /// Every component Debian has, because hardware support matters more than a
 /// purity argument nobody at a console cares about (§12c).
 ///
-/// `non-free-firmware` is the one that is not always there: it exists as a
-/// component of its own only from Debian 12 onwards, and naming it against an
-/// older release is a sources file `apt` refuses outright.
-const COMPONENTS: &[&str] = &["main", "contrib", "non-free", "non-free-firmware"];
-
-/// The releases that have no `non-free-firmware` component.
-///
-/// A short list rather than a comparison, because Debian's codenames do not sort
-/// and the answer is a fact about four releases rather than a rule.
-const BEFORE_NON_FREE_FIRMWARE: &[&str] = &["buster", "bullseye", "stretch", "jessie"];
+/// All four, always: the image is Debian stable and nothing older (§12c), so
+/// there is no release without `non-free-firmware` to make an exception for.
+const COMPONENTS: &str = "main contrib non-free non-free-firmware";
 
 /// Where the packages come from.
 const MIRROR: &str = "http://deb.debian.org/debian";
@@ -492,26 +485,17 @@ fn corrected(path: &str) -> bool {
 
 /// The sources file, in the format apt reads today.
 fn sources(suite: &str) -> String {
-    let components = COMPONENTS
-        .iter()
-        .filter(|component| {
-            **component != "non-free-firmware" || !BEFORE_NON_FREE_FIRMWARE.contains(&suite)
-        })
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" ");
-
     format!(
         "Types: deb\n\
          URIs: {MIRROR}\n\
          Suites: {suite} {suite}-updates\n\
-         Components: {components}\n\
+         Components: {COMPONENTS}\n\
          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\
          \n\
          Types: deb\n\
          URIs: {SECURITY}\n\
          Suites: {suite}-security\n\
-         Components: {components}\n\
+         Components: {COMPONENTS}\n\
          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n"
     )
 }

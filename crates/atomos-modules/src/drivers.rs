@@ -12,15 +12,9 @@
 //! four components are active on every target (§12c), which is what makes
 //! `non-free-firmware` available without a decision per configuration.
 //!
-//! ## Why the firmware is named per release
-//!
-//! Debian split `firmware-nonfree` into per-device packages, and the split
-//! landed in trixie: `firmware-intel-graphics`, `firmware-nvidia-graphics` and
-//! `firmware-mediatek` do not exist in bookworm or bullseye, where the same
-//! files are inside `firmware-misc-nonfree`. Naming a package a release does not
-//! have is a build that fails halfway through, so the name is chosen from the
-//! release in the image — the same release the package module reads for its
-//! sources, and read from the same place, so the two cannot disagree.
+//! The names are Debian stable's and nobody else's (§12c): when stable renames
+//! a package, this list changes with it, and the oracle that asks a real
+//! package index about every name here is what notices.
 //!
 //! ## Why the kernel modules are written down
 //!
@@ -95,33 +89,17 @@ const GRAPHICS: &[&str] = &[
     "vulkan-tools",
 ];
 
-/// The releases whose firmware is not split into per-device packages.
-///
-/// A short list rather than a comparison, for the reason [`crate::apt`] gives:
-/// Debian's codenames do not sort.
-const BEFORE_THE_FIRMWARE_SPLIT: &[&str] = &["bullseye", "bookworm", "stretch", "jessie", "buster"];
-
-/// The packages that only exist once the split has happened.
-const SPLIT_FIRMWARE: &[&str] = &[
-    "firmware-intel-graphics",
-    "firmware-nvidia-graphics",
-    "firmware-mediatek",
-];
-
-/// Where those files are before the split.
-const UNSPLIT_FIRMWARE: &str = "firmware-misc-nonfree";
-
 /// The kernel modules a graphics category needs loaded before the lock.
 ///
-/// `xe` is Intel's newer driver and is not in every kernel this project builds
-/// from, which is why it is asked for by release rather than by name alone.
+/// Intel has two, `i915` and the newer `xe`, and a kernel binds whichever
+/// matches the card.
 const fn graphics_modules(driver: Driver) -> &'static [&'static str] {
     match driver {
         // `radeon` as well as `amdgpu`, because the two split the range of
         // cards between them and which one a given card belongs to is a
         // kernel-configuration question this project does not answer.
         Driver::AmdGraphics => &["amdgpu", "radeon"],
-        Driver::IntelGraphics => &["i915"],
+        Driver::IntelGraphics => &["i915", "xe"],
         Driver::NvidiaGraphics => &["nouveau"],
         _ => &[],
     }
@@ -141,16 +119,14 @@ pub fn support(build: &mut Build<'_>, drivers: &[Driver]) -> Result<(), Error> {
     if drivers.is_empty() {
         return Ok(());
     }
-    let suite = apt::suite_of(build.image)?;
-
     apt::install(
         build,
         &Request {
-            packages: packages(drivers, &suite),
+            packages: packages(drivers),
         },
     )?;
 
-    let modules = modules(drivers, &suite);
+    let modules = modules(drivers);
     if modules.is_empty() {
         return Ok(());
     }
@@ -166,19 +142,18 @@ pub fn support(build: &mut Build<'_>, drivers: &[Driver]) -> Result<(), Error> {
     )
 }
 
-/// Every package these categories need on this release, each one once.
+/// Every package these categories need, each one once.
 ///
 /// A set rather than a list: the three graphics categories share most of their
-/// packages, and on a release without the firmware split two of them name the
-/// same firmware package.
+/// packages.
 #[must_use]
-pub fn packages(drivers: &[Driver], suite: &str) -> Vec<String> {
+pub fn packages(drivers: &[Driver]) -> Vec<String> {
     let mut packages: BTreeSet<String> = BTreeSet::new();
     for &driver in drivers {
         if driver.is_graphics() {
             packages.extend(GRAPHICS.iter().map(|name| (*name).to_owned()));
         }
-        packages.extend(packages_for(driver, suite));
+        packages.extend(packages_for(driver).iter().map(|name| (*name).to_owned()));
     }
     packages.into_iter().collect()
 }
@@ -188,7 +163,7 @@ pub fn packages(drivers: &[Driver], suite: &str) -> Vec<String> {
 ///
 /// Only the graphics ones, and [Q-064](../../../docs/QUESTIONS.md) is why.
 #[must_use]
-pub fn modules(drivers: &[Driver], suite: &str) -> Vec<&'static str> {
+pub fn modules(drivers: &[Driver]) -> Vec<&'static str> {
     let mut modules: Vec<&str> = Vec::new();
     for &driver in drivers {
         for module in graphics_modules(driver) {
@@ -196,19 +171,13 @@ pub fn modules(drivers: &[Driver], suite: &str) -> Vec<&'static str> {
                 modules.push(module);
             }
         }
-        // Intel's newer driver, on a release whose kernel has it. `xe` arrived
-        // well after bookworm, and a module name the running kernel does not
-        // have makes `systemd-modules-load.service` fail on every boot.
-        if driver == Driver::IntelGraphics && !BEFORE_THE_FIRMWARE_SPLIT.contains(&suite) {
-            modules.push("xe");
-        }
     }
     modules
 }
 
 /// What one category needs that the others do not.
-fn packages_for(driver: Driver, suite: &str) -> Vec<String> {
-    let names: &[&str] = match driver {
+fn packages_for(driver: Driver) -> &'static [&'static str] {
+    match driver {
         // The firmware is what makes the difference between a card that
         // initialises and one that does not; the two Xorg drivers are the two
         // halves of AMD's range, and both are a few hundred kilobytes.
@@ -275,24 +244,7 @@ fn packages_for(driver: Driver, suite: &str) -> Vec<String> {
             "iw",
             "rfkill",
         ],
-    };
-
-    names
-        .iter()
-        .map(|name| named_in(suite, name).to_owned())
-        .collect()
-}
-
-/// What a package is called on this release.
-///
-/// One rule, and it is the firmware split: a per-device firmware package a
-/// release does not have yet is `firmware-misc-nonfree`, which is where those
-/// files were.
-fn named_in(suite: &str, package: &'static str) -> &'static str {
-    if SPLIT_FIRMWARE.contains(&package) && BEFORE_THE_FIRMWARE_SPLIT.contains(&suite) {
-        return UNSPLIT_FIRMWARE;
     }
-    package
 }
 
 /// The module.

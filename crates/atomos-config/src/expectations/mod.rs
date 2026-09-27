@@ -313,10 +313,6 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
 
 /// `name` and `description` reach `os-release`, which is how an image that
 /// nobody has the configuration for can still say what it is.
-///
-/// And the release, where the configuration named a concrete one: `stable` is
-/// whatever Debian called stable when the build ran, so there is nothing to
-/// compare it against that would not be the answer restated.
 fn derive_identity(config: &Config) -> Vec<Expectation> {
     let mut out = vec![Expectation {
         id: "identity:image_id".to_owned(),
@@ -327,26 +323,6 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
             needle: format!("IMAGE_ID={}", config.name.value),
         },
     }];
-
-    // Only a concrete codename is a claim: `stable` names whatever Debian calls
-    // stable when the build runs, so there is no string to compare the image
-    // against and an expectation that asserted one would be asserting the
-    // project's guess about a moving target.
-    if let Some(release) = config
-        .release
-        .as_ref()
-        .filter(|release| release.value != "stable")
-    {
-        out.push(Expectation {
-            id: "identity:release".to_owned(),
-            level: Level::Two,
-            origin: Origin::declared("release", release.defined.line()),
-            check: Check::FileContains {
-                path: "/usr/lib/os-release".to_owned(),
-                needle: format!("VERSION_CODENAME={}", release.value),
-            },
-        });
-    }
 
     if let Some(description) = &config.description {
         out.push(Expectation {

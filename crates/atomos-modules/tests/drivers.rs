@@ -193,56 +193,6 @@ fn wifi_names_the_two_pieces_the_backend_only_recommends() {
 }
 
 #[test]
-fn a_release_without_the_firmware_split_is_asked_for_what_it_has() {
-    // Debian split firmware-nonfree into per-device packages in trixie. On
-    // bookworm those names do not exist, and a build that asks for one fails
-    // halfway through -- so the name comes from the release in the image.
-    use atomos_modulekit::rootfs::Entry;
-
-    let mut image = base::image();
-    image
-        .put(
-            "/usr/lib/os-release",
-            Entry::file("ID=debian\nVERSION_CODENAME=bookworm\n", 0o644),
-        )
-        .expect("an older image");
-
-    let sandbox = Recording::default();
-    atomos_modules::drivers::support(
-        &mut atomos_modulekit::Build {
-            image: &mut image,
-            sources: &Sources::new("/nonexistent"),
-            sandbox: &sandbox,
-            written: &atomos_modulekit::Written::default(),
-        },
-        &[
-            atomos_config::schema::Driver::NvidiaGraphics,
-            atomos_config::schema::Driver::Wifi,
-        ],
-    )
-    .expect("it installs");
-
-    let asked = sandbox.asked.into_inner().expect("nothing else holds it");
-    assert!(
-        asked.iter().any(|word| word == "firmware-misc-nonfree"),
-        "the package those files were in before the split"
-    );
-    for name in ["firmware-nvidia-graphics", "firmware-mediatek"] {
-        assert!(
-            !asked.iter().any(|word| word == name),
-            "{name} does not exist on bookworm"
-        );
-    }
-    // The ones that were always their own package are still asked for by name.
-    assert!(asked.iter().any(|word| word == "firmware-iwlwifi"));
-
-    // And the newer Intel driver is not written down for a kernel that has no
-    // such module.
-    let written = text(&image, MODULES_LOAD);
-    assert!(!written.contains("xe"), "{written}");
-}
-
-#[test]
 fn the_same_categories_in_a_different_order_are_the_same_step() {
     // §13: the step's key is its inputs, so two files that ask for the same
     // hardware differently must not be two builds.
@@ -335,10 +285,10 @@ fn asking_for_nothing_directly_is_not_an_error() {
 /// asked of a real package index — §7's rule, and the same reason `nft --check`
 /// is asked about a ruleset.
 ///
-/// The index is the build machine's own, so the names checked are the ones this
-/// module would produce **for the release that machine is**. A machine on
-/// bookworm therefore checks the pre-split firmware names and a machine on
-/// trixie the split ones, which is exactly the distinction the module makes.
+/// The index is the build machine's own, and the answer is only meaningful on
+/// a machine that is Debian stable itself — which is what every image is built
+/// from (§12c). The codename is printed with a failure, so a machine on another
+/// release says so rather than blaming a package list for its own index.
 #[test]
 #[ignore = "an oracle: needs apt-cache and a package index, and the mechanism stage runs it"]
 fn every_package_a_category_names_is_a_package_debian_has() {
@@ -361,7 +311,7 @@ fn every_package_a_category_names_is_a_package_debian_has() {
         Driver::Audio,
         Driver::Wifi,
     ];
-    let names = atomos_modules::drivers::packages(&every, suite);
+    let names = atomos_modules::drivers::packages(&every);
     assert!(names.len() > 20, "the categories name more than {names:?}");
 
     let mut missing = Vec::new();

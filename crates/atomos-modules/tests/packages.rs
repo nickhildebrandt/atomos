@@ -481,16 +481,18 @@ fn a_tree_that_refuses_the_sources_file_says_which_file() {
 
 #[test]
 fn the_sources_name_the_release_the_image_actually_is() {
-    // Read out of the image rather than taken from the configuration, because
-    // the sources file has to match the packages already in the tree. An image
-    // that says nothing about itself is one no package may be installed into.
+    // Every build starts from `debian:stable-slim` (§12c), and `stable` is a
+    // moving alias: the day Debian releases the next one, the same tag is
+    // another release. So the codename is read out of the image rather than
+    // assumed -- here, the next stable -- and an image that says nothing about
+    // itself is one no package may be installed into.
     use atomos_modulekit::rootfs::Entry;
 
     let mut image = base::image();
     image
         .put(
             "/usr/lib/os-release",
-            Entry::file("ID=debian\nVERSION_CODENAME=bookworm\n", 0o644),
+            Entry::file("ID=debian\nVERSION_CODENAME=forky\n", 0o644),
         )
         .expect("the image says what it is");
 
@@ -515,56 +517,11 @@ fn the_sources_name_the_release_the_image_actually_is() {
             .to_vec(),
     )
     .expect("text");
-    assert!(
-        sources.contains("Suites: bookworm bookworm-updates"),
-        "{sources}"
-    );
+    assert!(sources.contains("Suites: forky forky-updates"), "{sources}");
     assert!(
         sources.contains("Components: main contrib non-free non-free-firmware"),
-        "bookworm is the release that gained non-free-firmware:\n{sources}"
+        "all four components, always:\n{sources}"
     );
-}
-
-#[test]
-fn a_release_without_non_free_firmware_gets_the_three_components_that_exist() {
-    // Naming a component a release does not have is a sources file apt refuses
-    // outright -- so an older release gets the three it has rather than four and
-    // an error nobody expected (§12c).
-    use atomos_modulekit::rootfs::Entry;
-
-    let mut image = base::image();
-    image
-        .put(
-            "/usr/lib/os-release",
-            Entry::file("ID=debian\nVERSION_CODENAME=bullseye\n", 0o644),
-        )
-        .expect("the image says what it is");
-
-    atomos_modules::apt::install(
-        &mut atomos_modulekit::Build {
-            image: &mut image,
-            sources: &Sources::new("/nonexistent"),
-            sandbox: &Recording::default(),
-            written: &atomos_modulekit::Written::default(),
-        },
-        &atomos_modules::apt::Request {
-            packages: vec!["tcpdump".to_owned()],
-        },
-    )
-    .expect("it installs");
-
-    let sources = String::from_utf8(
-        image
-            .read("/etc/apt/sources.list.d/debian.sources")
-            .expect("the sources file")
-            .to_vec(),
-    )
-    .expect("text");
-    assert!(
-        sources.contains("Components: main contrib non-free\n"),
-        "{sources}"
-    );
-    assert!(!sources.contains("non-free-firmware"), "{sources}");
 }
 
 #[test]

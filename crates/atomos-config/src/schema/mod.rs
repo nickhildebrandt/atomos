@@ -47,22 +47,6 @@ use crate::error::{ConfigError, Location};
 /// The only schema version this build understands.
 pub const SCHEMA_VERSION: u32 = 2;
 
-/// The Debian release a configuration is built from when it says nothing.
-///
-/// The one this project is developed and tested against. `stable` is available
-/// for anybody who wants the moving one, and is not the default because a
-/// configuration nobody edited should not change what it builds.
-pub const DEFAULT_RELEASE: &str = "trixie";
-
-/// Every release this project will build from.
-///
-/// A closed list, so that a typo is a refusal rather than a base image nobody
-/// has (§11b). `stable` is Debian's own alias and resolves when the image is
-/// fetched; the others are codenames. Unreleased suites are deliberately absent:
-/// nothing here is tested against a moving target, and an appliance built from
-/// one is an appliance that changes without anybody asking.
-pub const RELEASES: &[&str] = &["stable", "forky", "trixie", "bookworm", "bullseye"];
-
 /// A complete system description.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -82,19 +66,6 @@ pub struct Config {
     /// Free text for a human reader.
     #[serde(default)]
     pub description: Option<String>,
-
-    /// Which Debian release this system is built from.
-    ///
-    /// A codename — `trixie` — or `stable`, which is whatever Debian calls
-    /// stable at the moment the build runs. It decides the base image and,
-    /// through it, the suites the packages come from: the package module reads
-    /// the release back out of the image rather than trusting this field twice.
-    ///
-    /// Defaulted to [`DEFAULT_RELEASE`] rather than to `stable`, because an image
-    /// that changes release under a configuration nobody edited is an image
-    /// nobody chose.
-    #[serde(default)]
-    pub release: Option<Spanned<String>>,
 
     /// Values this configuration looks up once, before anything is built.
     ///
@@ -172,14 +143,6 @@ impl Config {
             .as_ref()
             .map_or(Target::Installation, |t| t.value)
     }
-
-    /// Which Debian release this is built from, declared or defaulted.
-    #[must_use]
-    pub fn release_or_default(&self) -> &str {
-        self.release
-            .as_ref()
-            .map_or(DEFAULT_RELEASE, |release| release.value.as_str())
-    }
 }
 
 impl Config {
@@ -213,10 +176,6 @@ impl Config {
         }
 
         validate_name(path, &self.name)?;
-        if let Some(release) = &self.release {
-            validate_release(path, release)?;
-        }
-
         if let Some(system) = &self.system {
             system.validate(path)?;
         }
@@ -248,30 +207,6 @@ impl Config {
 
         Ok(())
     }
-}
-
-/// A release this project will build from.
-///
-/// A closed list, because the alternative is a base image nobody has: `debian:`
-/// plus a codename with a typo in it is a registry error halfway through a build
-/// rather than a refusal before it starts.
-fn validate_release(path: &str, release: &Spanned<String>) -> Result<(), ConfigError> {
-    if RELEASES.contains(&release.value.as_str()) {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(release),
-        field: "release".to_owned(),
-        problem: "not a Debian release this project builds from".to_owned(),
-        expected: RELEASES.join(", "),
-        found: format!("{:?}", release.value),
-        remedy: "a codename, or `stable` for whatever Debian calls stable when the build runs. \
-                 Unreleased suites are deliberately absent: nothing here is tested against a \
-                 moving target"
-            .to_owned(),
-    }
-    .at())
 }
 
 /// The build name reaches `os-release` and the cache chain, so it is restricted

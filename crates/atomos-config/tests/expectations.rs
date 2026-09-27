@@ -160,40 +160,6 @@ fn a_description_is_claimed_when_present_and_not_when_absent() {
 }
 
 #[test]
-fn a_named_release_is_claimed_and_a_moving_one_is_not() {
-    // The image is supposed to be the release the configuration asked for, and
-    // Debian writes the codename into os-release itself, so there is something
-    // to check against. `stable` names whatever Debian calls stable when the
-    // build runs: a claim would be this project asserting its own guess about a
-    // moving target, and a claim that can be wrong while nothing is wrong is
-    // worse than no claim.
-    let named = derive(&config("schema: 2\nname: gw\nrelease: bookworm\n"));
-    let claim = named
-        .iter()
-        .find(|e| e.id == "identity:release")
-        .expect("a named release is checkable");
-    let Check::FileContains { path, needle } = &claim.check else {
-        panic!("the release is a line in a file");
-    };
-    assert_eq!(path, "/usr/lib/os-release");
-    assert_eq!(needle, "VERSION_CODENAME=bookworm");
-
-    for source in [
-        "schema: 2\nname: gw\nrelease: stable\n",
-        // And nothing is claimed for the default either -- it is the same
-        // question, and the default is not something the configuration said.
-        "schema: 2\nname: gw\n",
-    ] {
-        assert!(
-            !derive(&config(source))
-                .iter()
-                .any(|e| e.id == "identity:release"),
-            "for {source:?}"
-        );
-    }
-}
-
-#[test]
 fn an_expectation_renders_for_a_person_to_read() {
     // A failure report shows the expectation itself, so its rendered form is
     // part of the §6 contract rather than a debugging convenience.

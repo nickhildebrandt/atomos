@@ -285,7 +285,7 @@ pub fn assemble(
     let aux = plan::gather(config, registry, sources, &generated)?;
     let plan = plan::derive(config, registry, &aux)?;
 
-    let base = bootstrap::fetch(&bootstrap::base_image(config.release_or_default()), cache)?;
+    let base = bootstrap::fetch(bootstrap::BASE_IMAGE, cache)?;
     let digest = base.digest.clone();
     let mut rootfs = base.into_rootfs();
     let from_base = rootfs.len();
