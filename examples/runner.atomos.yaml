@@ -1,0 +1,24 @@
+# A pipeline runner: a virtual machine, built as one qcow2 disk.
+#
+# The disk holds the image on its EFI System Partition and one partition per
+# pool below. With the pool it remembers its first boot; without one it would be
+# stateless and do that work on every boot.
+
+schema: 2
+name: runner
+description: A pipeline runner
+
+target: vm
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: work
+          mount: /srv/work
+
+vm:
+  pools:
+    data: 2GiB

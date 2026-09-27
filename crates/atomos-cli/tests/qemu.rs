@@ -69,15 +69,19 @@ fn a_configuration_becomes_a_machine_that_starts() {
 
     it_handed_over(&said);
     the_system_came_up(&said);
-    every_claim_it_makes_about_itself(&said);
+    every_claim_it_makes_about_itself(&said, NOT_BUILT_YET, 40);
     the_one_thing_that_is_known_not_to_work(&said);
 }
 
 /// Build the flagship example the way `atomos build --test` does.
 fn build_the_image(at: &Path) -> Vec<u8> {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(CONFIGURATION);
+    build_from(at, CONFIGURATION)
+}
+
+fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
     let text = std::fs::read_to_string(&source).expect("the example is readable");
-    let config = atomos_config::parse("office-gateway.atomos.yaml", &text)
+    let config = atomos_config::parse(configuration, &text)
         .unwrap_or_else(|error| panic!("the example does not check out: {error}"));
 
     let registry = atomos_modules::registry().expect("it registers");
@@ -233,7 +237,7 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
 /// §7 is explicit that reading back the file a module just wrote proves
 /// nothing, so the daemon in the image asks the machine. What it cannot answer
 /// from inside it says so about, by name, and that is not a pass either.
-fn every_claim_it_makes_about_itself(said: &str) {
+fn every_claim_it_makes_about_itself(said: &str, not_built: &[(&str, &str)], at_least: usize) {
     let reported = reported(said);
     let summary = reported
         .iter()
@@ -248,7 +252,7 @@ fn every_claim_it_makes_about_itself(said: &str) {
     let unexpected: Vec<&&str> = failures
         .iter()
         .filter(|failure| {
-            !NOT_BUILT_YET
+            !not_built
                 .iter()
                 .any(|(claim, _)| failure.starts_with(claim))
         })
@@ -265,7 +269,7 @@ fn every_claim_it_makes_about_itself(said: &str) {
             .join("\n")
     );
 
-    for (claim, why) in NOT_BUILT_YET {
+    for (claim, why) in not_built {
         assert!(
             failures.iter().any(|failure| failure.starts_with(claim)),
             "nothing beginning {claim:?} failed any more. It was on the list because {why}, so \
@@ -279,7 +283,7 @@ fn every_claim_it_makes_about_itself(said: &str) {
         .and_then(|(count, _)| count.parse().ok())
         .unwrap_or_default();
     assert!(
-        answered > 40,
+        answered > at_least,
         "only {answered} claim(s) were answered on the machine, which is too few to mean \
          anything: {summary}"
     );
@@ -328,4 +332,61 @@ fn reported(said: &str) -> Vec<&str> {
 fn tail(said: &str) -> String {
     let lines: Vec<&str> = said.lines().collect();
     lines[lines.len().saturating_sub(40)..].join("\n")
+}
+
+// --- the vm target -------------------------------------------------------
+
+/// The virtual machine example.
+const VM_CONFIGURATION: &str = "../../examples/runner.atomos.yaml";
+
+/// What the virtual machine does not make true yet, and why. The same rule as
+/// [`NOT_BUILT_YET`]: every line is something not built, and a line that
+/// matches nothing is work that has landed.
+const VM_NOT_BUILT_YET: &[(&str, &str)] = &[
+    (
+        "storage:",
+        "the partition is on the disk at its size, and nothing makes a filesystem on it or \
+         mounts it yet -- that is the storage module, the same as for an installation",
+    ),
+    (
+        "target:first_boot_runs_once",
+        "whether the first boot is remembered is derived and printed, and nothing runs the \
+         first boot yet",
+    ),
+];
+
+#[test]
+fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
+    // The vm target end to end (Q-070, Q-071): the configuration becomes one
+    // qcow2 file, and a hypervisor with nothing but that file on a virtio disk
+    // starts it -- firmware, partition table, ESP, UKI, kernel, systemd -- and
+    // the machine answers its own claims, including its console and the size
+    // of its pool's partition.
+    let at = workspace("built-vm");
+    let disk = build_from(&at, VM_CONFIGURATION);
+    assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
+    let file = at.join("runner.qcow2");
+    std::fs::write(&file, &disk).expect("a writable disk file");
+
+    let machine = Machine::boot_disk(&Firmware::find(), &file, &at, 2048);
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Duration::from_secs(180),
+    ));
+
+    it_handed_over(&said);
+    assert!(
+        said.contains("vda: vda1 vda2"),
+        "the kernel did not find the ESP and the pool's partition:\n{}",
+        tail(&said)
+    );
+    let failures: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("Failed to start") && !line.contains("atomos-testd"))
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "something failed to start: {failures:?}"
+    );
+    every_claim_it_makes_about_itself(&said, VM_NOT_BUILT_YET, 30);
 }

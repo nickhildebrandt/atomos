@@ -316,7 +316,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(delivery::derive(config));
     out.extend(hardening::derive(config));
     out.extend(manuals::derive());
-    out.extend(base::derive());
+    out.extend(base::derive(config));
     out
 }
 

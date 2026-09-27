@@ -1695,6 +1695,13 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
         Check::CommandOutputContains { .. }
     ));
 
+    // And it claims no firmware blobs, which a virtual machine is built without
+    // (Q-068) -- the booted machine is what found this claim being made of it.
+    assert!(!claims.iter().any(|e| e.id == "base:firmware"));
+    assert!(claims.iter().any(|e| e.id == "base:microcode/intel"));
+    let real = derive(&config("schema: 2\nname: gw\n"));
+    assert!(real.iter().any(|e| e.id == "base:firmware"));
+
     // A stateless one repeats it, and has no partitions to claim.
     let stateless = derive(&config("schema: 2\nname: runner\ntarget: vm\n"));
     let first_boot = stateless

@@ -6,9 +6,9 @@
 //! microcode**, for both vendors, on every image: nearly every update is a
 //! published vulnerability, so it is basic protection rather than a choice.
 //! **The general firmware** on every real machine, in the spirit of rather more
-//! compatibility than less. A virtual machine will not carry the firmware —
-//! virtual hardware needs no blobs — and every target built today is real
-//! hardware.
+//! compatibility than less. A virtual machine does not carry the firmware —
+//! virtual hardware needs no blobs — so the firmware claim is a real machine's
+//! only; the booted virtual machine is what found it being made of every one.
 //!
 //! ## What the revision claim can and cannot say
 //!
@@ -22,9 +22,10 @@
 //! the delivery step's own test finds both files at the start of the initrd.
 
 use super::{Check, Expectation, Level, Origin};
+use crate::schema::{Config, Target};
 
-/// Every image, whatever it is for.
-pub(super) fn derive() -> Vec<Expectation> {
+/// Every image, whatever it is for — and the firmware, for a real machine.
+pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let installed = |facet: &str, package: &str| Expectation {
         id: format!("base:{facet}"),
         level: Level::Two,
@@ -40,10 +41,9 @@ pub(super) fn derive() -> Vec<Expectation> {
         },
     };
 
-    vec![
+    let mut out = vec![
         installed("microcode/intel", "intel-microcode"),
         installed("microcode/amd", "amd64-microcode"),
-        installed("firmware", "firmware-linux-nonfree"),
         Expectation {
             id: "base:microcode/revision".to_owned(),
             level: Level::Four,
@@ -55,5 +55,9 @@ pub(super) fn derive() -> Vec<Expectation> {
                 needle: "microcode\t: 0x".to_owned(),
             },
         },
-    ]
+    ];
+    if config.target_or_default() != Target::Vm {
+        out.push(installed("firmware", "firmware-linux-nonfree"));
+    }
+    out
 }
