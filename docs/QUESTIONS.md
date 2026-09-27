@@ -76,6 +76,14 @@ the number meaningful, because code comments and documents refer to them.
 | Q-060 | `atomos-settings` gets both: the declarations as a second file and the pure function that turns declarations plus bindings into keyfiles. It still depends on nothing, which is the consistent continuation of Q-054. The oracle stays `nmcli --offline connection modify` |
 | Q-062 | Answered: a command that fills a variable runs **on the build machine**, never on the target, with every §15.7 condition but the sandbox — explicit argv, no shell, no `PATH` lookup, a fixed environment, the working directory overridable by the configuration, and the command in the build log. Variables live in the **central schema** as a top-level block and may be used anywhere in the file; the template module is one consumer of them. And the principle that follows: everything is resolved once at the start, then only executed — §14b, §15.7 |
 | Q-063 | Answered: the data partition is **both** — buildable with or without, stateless and minimal when without, and several data partitions where asked for, with the disk size following from them rather than from a number in the tool. The kernel modules **all stay**: no module optimisation, no `depmod`, and no new class of boot failure for thirty megabytes — §12c |
+| Q-064 | Module loading is **no longer locked**: hot-plug has to work, and a device that silently does nothing is not acceptable. Replaced by signed modules only (`lockdown=integrity`, `module.sig_enforce=1`) and a blocklist — protocols beyond TCP/UDP/ICMP, FireWire, the old filesystems, `vivid`; `squashfs` and Thunderbolt stay. Documented loudly as a guarantee given up — §12 |
+| Q-065 | nouveau stays the open default; the hard block on `nvidia-driver` is gone, and NVIDIA's own driver from official Debian is to be offered as a deliberate choice — what stands in the way is Q-072 |
+| Q-066 | The video path as built, the four diagnostics stay, and **no hard binding to the X server**: the display server is the operator's decision — §12c. The Xorg video drivers went with it, because they depend on the X server |
+| Q-067 | The regulatory domain is derived from timezone and locale, with `system.country` as the optional override; the claim is what the kernel answers; the wifi backend stays as it is — [the schema](schema/README.md) |
+| Q-068 | Both microcode packages on every image, loaded early from the UKI, with a claim reading the revision; `firmware-linux-nonfree` and `firmware-misc-nonfree` on every real machine and not on a VM; SOF stays with audio — §12c |
+| Q-069 | The map with one of three keys and the phase in the engine stay; the name-only tag is overturned: the whole template language, values of any shape, arithmetic on detected numbers — [decision 0017](decisions/0017-the-whole-template-language.md) |
+| Q-070 | One partition per pool in declaration order, the ESP a fixed size, the disk the sum, a size without a unit refused — and the sizes **at the level of the VM image**, not on the pool. The installer refuses disks that are too small — [the VM target](planning/the-vm-target.md), [the installer](planning/the-installer.md) |
+| Q-071 | Derived: a VM with a data partition remembers its first boot, one without repeats it — and every derived decision is printed when a machine is built — §6a, §14a |
 | Q-061 | The mount unit is enabled with a **short device timeout** — loud and fast — because a missing pool is a broken machine and should look like one; the acceptance test gets a named entry that falls away when the installer creates a pool. Mechanism as described: the pool's label is its name, `btrfs-progs` in the image, one mount unit per subvolume with a path escaper. And the precision that goes with it: only targets that *need* configuration fail visibly, while PXE and the VM target are deliberately unconfigured and boot through — §14a |
 
 ---
@@ -121,364 +129,176 @@ commitment.
 
 ---
 
-## Q-064 — `kernel.modules_disabled=1` and hardware that is not there when the lock closes
+## Q-072 — NVIDIA's own driver, as a choice: three things stand in the way
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-27 |
-| **Area** | §12's hardening baseline; `drivers`; `hardening` |
-| **Status** | open — the graphics half is built and is safe either way; what the answer changes is audio, wireless, and everything plugged in later |
+| **Date** | 2026-09-28 |
+| **Area** | `drivers`; §12 (signed modules); §12c (no X binding) |
+| **Status** | open — nouveau is the default and works; the hard block is gone (Q-065); the proprietary driver is **not** built |
 
-Building the drivers module made a tension in the baseline visible that was
-there before it and is not the block's fault.
+The owner wants NVIDIA's proprietary driver offered as a deliberate alternative,
+from official Debian. Looking at what Debian actually ships for it (trixie,
+`nvidia-driver` 550.163.01) turned up three things that each decide something:
 
-§12 sets `kernel.modules_disabled=1`, which is one-way: once it is applied, **no
-module can be loaded for the rest of that boot**. What the boot order says about
-when that happens:
+**1. It is built on the machine, not shipped built.** `nvidia-driver` depends on
+`nvidia-kernel-dkms` (or `nvidia-open-kernel-dkms`): the kernel module is compiled
+by DKMS when the package is installed. Debian has no prebuilt, signed NVIDIA
+module. In a build that means the sandbox needs `dkms`, the matching
+`linux-headers-*` and a compiler inside the image while the package installs —
+several hundred megabytes that either ship or have to be taken out again.
 
-| Unit | What it declares |
-| --- | --- |
-| `systemd-modules-load.service` | `Before=sysinit.target` |
-| `systemd-sysctl.service` | `After=systemd-modules-load.service`, `Before=sysinit.target` |
-| `systemd-udevd.service` | `Before=sysinit.target`, and **nothing about either of the two** |
+**2. A module built there does not load.** Every image boots with
+`lockdown=integrity` and `module.sig_enforce=1` (§12, Q-064). Debian signs its own
+modules with a key that exists only while Debian builds the kernel; a DKMS module
+has to be signed with a key the **kernel trusts**, and on a machine booted
+without shim the only such keys are the kernel's built-in ones and the UEFI
+`db`. So the choice needs a signing key — generated by the build like
+`keys: generate`, kept by the operator — **and** that key enrolled in the
+machine's firmware (`db`), which is a step on each machine, with the firmware's
+own setup mode or a vendor tool. The owner said a DKMS module would have to be
+signed itself; this is what that means in practice.
 
-So a module named in `/etc/modules-load.d` is loaded before the lock by
-construction. A module udev would have loaded when it saw the device is in a race
-it can lose — and on a machine quick enough to lose it, the symptom is that the
-graphics card, the sound card or the wireless card does not work, with nothing in
-the journal that looks like a policy decision.
+**3. The metapackage binds to the X server.** `nvidia-driver` depends on
+`xserver-xorg-video-nvidia`, which depends on the X server — exactly what §12c now
+forbids a graphics category to bring. Installing the parts without the
+metapackage (`nvidia-driver-libs`, `nvidia-kernel-dkms`, `nvidia-vdpau-driver`,
+…) avoids it, and is a list this project then keeps in step with Debian's.
 
-The graphics categories therefore write their kernel modules down — `amdgpu`,
-`radeon`, `i915`, `xe`, `nouveau`, five names that are certain to exist — and
-that is safe whichever way this is answered.
+Three ways to go, for the owner:
 
-What is **not** built, and why:
+1. **Build it**: a category `nvidia_graphics_proprietary` (or a field on
+   `nvidia_graphics`), DKMS in the sandbox with headers and compiler taken out
+   afterwards, a module-signing key generated and handed to the operator like SSH
+   material, the enrolment documented as a per-machine step — and the component
+   list instead of the metapackage.
+2. **Build it, but only where the key is already trusted**: the same, refused by
+   the check step unless the configuration names an enrolled key; nothing is
+   generated.
+3. **Not yet**: keep nouveau as the only NVIDIA driver until there is a
+   first-boot or installer step that can enrol a key.
 
-- **Audio and wireless module names.** The same reasoning applies exactly, but the
-  list is neither short nor certain: a dozen SOF variants, `snd_hda_intel`,
-  `snd_usb_audio`, and for wireless `iwlwifi`, `ath9k`, `ath10k_pci`,
-  `ath11k_pci`, `mt7921e`, half a dozen `rtw88_*`. A name the running kernel does
-  not have makes `systemd-modules-load.service` **fail**, which is a failed unit
-  on every boot of every machine.
-- **Anything hot-plugged.** A USB wireless adapter, a USB sound card, a USB
-  network adapter, a card inserted after the machine is up: with the lock closed,
-  none of them can ever work, whatever is written in `modules-load.d`. This is not
-  about the drivers block — it is what the lock means.
-
-Four ways out, and the choice is the owner's because it is a change to §12:
-
-1. **Leave it exactly as it is.** An atomos machine has the hardware it had when
-   it booted; anything plugged in later is not supported, and that is the price of
-   a kernel nobody can extend. The drivers block then covers PCI hardware and
-   says so in the documentation.
-2. **Order the lock late.** A drop-in that makes `systemd-sysctl.service` run
-   `After=systemd-udev-settle.service`, or a small unit of our own that writes the
-   one key after udev has finished. The lock still closes on every boot, a few
-   seconds later, and everything present at boot is loaded. `systemd-udev-settle`
-   is deprecated, which is the cost.
-3. **Load by category, comprehensively.** Write the full module list per category
-   and accept the maintenance, with `modprobe`'s own "module not found" made
-   harmless by listing the names in a way `systemd-modules-load` tolerates — which
-   it does not today, so this needs a unit of ours.
-4. **Drop the lock.** Cheapest to implement and the one thing this project should
-   not do quietly: it is a §12 guarantee, and an image whose kernel can be
-   extended at runtime is a different security claim.
-
-*Recommendation: 2 for machines that have hardware — the lock is worth keeping and
-a few seconds of boot is not worth a sound card — with 1's honesty about hot-plug
-written down either way.* Both are §12 changes, so neither is built.
+*Recommendation: 1*, with the enrolment as an installer step once the installer
+exists — it is the only one that makes the choice real without weakening §12. It
+is a sizeable piece (DKMS in the sandbox, key material, a new §15-like entry for
+running a compiler at build time), which is why it is a question and not code.
 
 ---
 
-## Q-065 — What "the open-source NVIDIA driver" means
+## Q-073 — Parsing structured output from a command
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-27 |
-| **Area** | `drivers: [nvidia_graphics]` |
-| **Status** | built as nouveau — confirm or overturn |
+| **Date** | 2026-09-28 |
+| **Area** | `variables`; `atomos-template`; §4 |
+| **Status** | open — splitting, trimming and number detection are built; structured parsing is not |
 
-The instruction was: NVIDIA only when explicitly chosen, and then **only the
-open-source driver, never the proprietary one**. There are two things that answer
-to that name and they are not the same:
+Q-069 asked for "string processing of command output, like parsing and
+splitting". Splitting is MiniJinja's own (`split`, `lines`, `trim`, `int`,
+`float`, `replace`), and a number printed by a command is detected as one. What is
+**not** there is taking apart output that is itself structured — a command that
+prints JSON, which is what most tools do when asked for machine-readable output
+(`git`, `jq`, cloud CLIs).
 
-- **nouveau**, the driver in the kernel, with NVK for Vulkan and Gallium for
-  video. Free top to bottom; its firmware (`firmware-nvidia-graphics`) is
-  redistributable and in `non-free-firmware`. Slower than NVIDIA's own, and on
-  the newest cards less complete.
-- **`nvidia-open-kernel-dkms`**, NVIDIA's *open* kernel module. The kernel half is
-  open; the userspace half it exists to serve — `nvidia-driver` and its libraries
-  — is the proprietary stack, in `non-free`. Choosing it is choosing the
-  proprietary driver with an open kernel module in front of it.
+Two ways, both small:
 
-Built: **nouveau**, because it is the only one that is open all the way through,
-and because "never proprietary" reads as a statement about what ends up in the
-image rather than about one module in it. The image also claims it: an expectation
-fails if a package named `nvidia-driver` is ever in there.
+1. **A key on the variable**: `parse: yaml` beside `command` or `file`, and the
+   output is read as YAML — which JSON is a subset of — with the parser this
+   project already has (`serde-saphyr`). The value is then a table or a list like
+   a literal one. No new dependency.
+2. **A filter**: `{{ output | from_json }}`, in the template crate. It needs a
+   JSON parser there (`serde_json`, or `minijinja-contrib`), which is a new
+   dependency and a decision document (§4), and puts parsing in the one crate
+   that is meant to do nothing but render.
 
-*Recommendation: keep it.* If the intent was NVIDIA's open kernel module, the
-category can carry both paths, but then the block needs a field to choose with and
-§12c's "only what is asked for" would be answering a question with two answers.
+*Recommendation: 1* — no new dependency, the parse happens in the resolution
+phase where everything else is resolved, and a malformed output is an error at
+the variable, naming the command, rather than somewhere inside a template.
 
 ---
 
-## Q-066 — How much of a display stack a graphics category is
+## Q-074 — The edges of the module blocklist
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-27 |
-| **Area** | `drivers`, the graphics categories |
-| **Status** | open — what is built is the video path; the answer decides whether it is also a usable X server |
+| **Date** | 2026-09-28 |
+| **Area** | §12's blocklist; `hardening` |
+| **Status** | open — the named categories are built; these are what the research turned up around them |
 
-"For graphics all the needed backends belong with it" was the instruction, and
-what is built is exactly that: the Mesa stack, Vulkan, VA-API, VDPAU, the
-firmware, and the matching Xorg **video** driver.
+The blocklist was researched against the Debian kernel itself (`modules.dep` of
+6.12.107+deb13): each root the owner named, with every module that depends on it.
+Two groups were deliberately **not** blocked, because blocking them is the silent
+hardware failure the owner ruled out in the same answer:
 
-That is a video path and not a display server. An Xorg server with a video driver
-and no input driver starts and nobody can type into it; a Wayland compositor needs
-none of Xorg at all and works with what is already here. So there are three
-readings and the block behaves differently under each:
+**Protocol families that are also hardware.** "Only TCP, UDP and ICMP" reads as
+blocking them; each is also how a real device talks:
 
-1. **The video path only** (built). Anything that draws — a compositor, a kiosk
-   application, `ffmpeg` decoding on the GPU, a container with the device passed
-   in — has what it needs. Whoever wants a display server names it under
-   `packages`.
-2. **A usable X server.** Add `xserver-xorg-input-libinput` and the fonts, at
-   which point a category is also a decision about how somebody sits in front of
-   the machine.
-3. **Neither, unless asked.** Leave Xorg out entirely and let `packages` bring it,
-   on the grounds that a headless machine with a GPU — a transcoder, a compute
-   node — should not carry an X server for the sake of one driver package.
+| Family | Modules | The hardware behind it |
+| --- | --- | --- |
+| CAN | `can`, `can-raw`, `can-bcm`, `can-gw`, `can-isotp`, `can-j1939` | USB-CAN adapters, industrial buses |
+| ATM | `atm`, `br2684`, `clip`, `lec`, `mpoa`, `pppoatm` | ADSL modems that speak PPPoA |
+| IEEE 802.15.4 | `ieee802154`, `ieee802154_socket`, `ieee802154_6lowpan`, `6lowpan` and its `nhc_*` | Zigbee and Thread radios |
+| NFC | `nfc`, `nfc_digital`, `hci`, `nci` | NFC readers |
+| Phonet | `phonet`, `pn_pep` | Some cellular modems |
+| L2TP | `l2tp_core`, `l2tp_eth`, `l2tp_ip`, `l2tp_ip6`, `l2tp_netlink`, `l2tp_ppp` | L2TP VPNs and some ISPs' access |
 
-*Recommendation: 1, which is what is built* — it is the smallest thing that makes
-the hardware usable, and an X server is a decision about a workplace rather than
-about a card.
+`qrtr` is not on either list: Qualcomm's `ath11k`/`ath12k` wireless cards need
+it. `n_hdlc` (a TTY line discipline with a history of bugs) is not a network
+protocol and was left alone.
 
-The same question, smaller: the graphics set includes four diagnostics —
-`mesa-utils`, `vainfo`, `vdpauinfo`, `vulkan-tools` — on the same argument that
-puts the manual pages in the image (Q-055): a machine where nobody can ask *does
-this work* is a machine somebody debugs by rebuilding it. They are a few megabytes.
-*Recommendation: keep them; say the word and they go.*
+**More old filesystems.** The owner's list — `cramfs`, `freevxfs`, `jffs2`, `hfs`,
+`hfsplus`, `udf`, `gfs2` — is blocked. "Generously" could extend it to the other
+filesystems no atomos machine mounts: `adfs`, `affs`, `befs`, `bfs`, `efs`,
+`hpfs`, `minix`, `nilfs2`, `omfs`, `qnx4`, `qnx6`, `romfs`, `sysv`, `ufs`.
+
+*Recommendation:* block the second list (nothing on a server reads an Amiga or
+QNX disk), and keep the first unblocked — each is a device class somebody
+plugs in — unless the owner wants the protocol rule literal. Either is a
+list in one file and an oracle already checks every name against the kernel.
 
 ---
 
-## Q-067 — The two things a wireless card needs that no configuration can derive
+## Q-075 — The VM target's shapes, as built
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-27 |
-| **Area** | `drivers: [wifi]`; `networks`; `networkmanager` |
-| **Status** | open — the firmware and the userspace are built; these two are not |
+| **Date** | 2026-09-28 |
+| **Area** | `target: vm`; `vm`; `atomos-image::disk` |
+| **Status** | built — confirm or overturn; each is one place to change |
 
-**The regulatory domain.** The kernel needs to know which country it is in before
-it will use the channels and power levels that are legal there;
-`wireless-regdb` is the database and is installed, but nothing selects a country.
-Debian's own answer is `iw reg set <CC>`, or the `cfg80211.ieee80211_regdom=`
-kernel parameter. Where should the country come from? It is not a driver fact —
-it is the same kind of fact as the timezone and the keyboard, which are in
-`system`. *Recommendation: `system.country`, a two-letter code, defaulted from
-nothing and simply absent when nobody says — with the claim being what the kernel
-answers, not what was written.*
+Q-070 settled the design; these were mine to decide under it, and all are built
+and boot:
 
-**Whether `wifi` implies the backend.** A wireless card needs
-`NetworkManager` to do anything with it, and today the backend is installed by
-the module that knows there are `networks` (Q-052, D-31). So a configuration with
-`drivers: [wifi]` and no networks gets firmware, `wpasupplicant` and no backend.
-Two defensible answers: the category is about *hardware support* and a machine
-with no declared network has nothing to connect to anyway; or a category that
-cannot be used is a category that misleads. *Recommendation: leave it as it is* —
-the drivers block adds hardware support and the networks block decides what the
-machine does with it, which keeps each block about one thing (§11c).
-
----
-
-## Q-068 — CPU microcode
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-27 |
-| **Area** | `intel-microcode`, `amd64-microcode`; the UKI; §12 |
-| **Status** | open — not built, and it is not the drivers block's to decide |
-
-Neither `intel-microcode` nor `amd64-microcode` is installed today, and the
-drivers block deliberately does not install them: a microcode update is not a
-driver, it is a fix for the processor the machine happens to have, and almost
-every one of them is a published vulnerability with a number.
-
-Three things make it a question rather than a package to add:
-
-- **It is not opt-in material.** Nobody sensibly says "this machine should run
-  with known CPU vulnerabilities", so it does not belong in a block whose rule is
-  that everything is asked for.
-- **Both, or the right one?** Both are small and the wrong one is inert, so
-  installing both on every image is simplest and correct.
-- **It has to reach the kernel early.** A microcode update is loaded from an
-  early-initramfs `cpio` archive prepended to the initrd, before the kernel
-  unpacks the rest. This project builds a UKI, so this is a change to how the
-  `.initrd` section is assembled — which is the kernel module's business and a
-  piece of the UKI's contract, not a package list.
-
-*Recommendation: both packages on every image, always, with the early `cpio`
-prepended in the UKI builder and an expectation that reads
-`/proc/cpuinfo`'s microcode revision on the running machine.* It is a §12
-addition, so it waits.
+- **The block**: `vm: { pools: { data: 8GiB } }` — sizes keyed by pool name, at
+  the level of the image as the owner asked.
+- **The ESP**: a fixed **1 GiB**. The UKI is the whole system and grows with it;
+  a qcow2 stores only what is written, so the room costs nothing on disk.
+- **The floor**: **128 MiB** per pool — btrfs refuses to make a filesystem at
+  100 MiB and succeeds at 110 (checked with `mkfs.btrfs`, and an oracle keeps
+  checking).
+- **One disk per pool**: a VM pool must say `disks: 1`, and therefore — by the
+  existing rule for single-disk pools — `enforce_integrity: false`. Two copies on
+  one virtual disk would fail together.
+- **Only a qcow2**: a VM is built as its disk and nothing else; `uki` and
+  `live_installer` are refused for it, and `qcow2` for anything else. Left out,
+  `output` follows the target, and the build says so.
+- **The console**: `console=tty0 console=ttyS0` — a screen if the hypervisor gives
+  one, and `/dev/console` on the serial line where a pipeline reads it.
 
 ---
 
-## Q-069 — The shape of a variable, and where the phase lives
+## Proposed, not implemented — §7 oracle rows for what this round added
 
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-27 |
-| **Area** | `variables`; §14b; §15.7; §5 |
-| **Status** | built — [decision 0016](decisions/0016-the-resolution-phase.md); confirm or overturn |
-
-Q-062 settled what a variable may do and where its command runs. Three things
-under that were mine to decide, and all three are built, so they are here to be
-overturned cheaply rather than to wait:
-
-**One map with one of three keys.**
-
-```yaml
-variables:
-  release:
-    value: 2.4.1
-  revision:
-    command: [/usr/bin/git, rev-parse, --short, HEAD]
-    working_directory: ../source
-  licence:
-    file: LICENCE.txt
-```
-
-Not `release: 2.4.1` beside `revision: {command: …}`, because a field that is
-sometimes a string and sometimes a map is two syntaxes and two code paths — the
-schema's own rule. The cost is three more characters for the common case.
-
-**A tag holds a name and nothing else.** `{{ release }}` renders;
-`{{ release | upper }}`, `{% for %}` and `{# #}` are refused by name, with a
-message that says a configuration is not a program. Refusing them is a decision
-rather than an omission: MiniJinja would render all of it.
-
-**The phase lives in the engine.** The schema says what may be written, the
-engine resolves, the template crate renders — which gives `atomos-engine` a new
-edge to `atomos-template`. That is what §14b's own enforcement sentence
-describes, so the table in `ci/run-all.sh` has the edge and nothing in
-`CONTRIBUTING.md` changed.
-
-*Recommendation: keep all three.* The one worth a second look is the first: if a
-bare `release: 2.4.1` is wanted for literals, it is a small change here and a
-permanent second shape in the schema.
-
----
-
-## Proposed, not implemented — a §7 oracle row
-
-The drivers module names about forty Debian packages. A typo in one is a build
-that fails after it has downloaded a base image and installed half a system, and
-nothing in the test suite would catch it, because every test that matters can be
-written against a name that does not exist.
-
-So there is now an oracle: every package name a driver category can produce is
-asked of a real package index with `apt-cache show`, on the build machine's own
-release, and a name without a `Version:` record fails the `mechanism` stage. It
-runs on this machine today, unlike the nftables oracle beside it.
-
-§7's table names the oracles this project keeps. **Proposed row, for the owner to
-release or refuse:**
+§7's table names the oracles the project keeps. This round added five that are
+running in the `mechanism` stage and are not in the table. **Proposed rows, for
+the owner to release or refuse:**
 
 | What is generated | The tool that is asked | What it proves |
 | --- | --- | --- |
-| A package name this project asks for | `apt-cache show` against a real index | The name exists and is installable, rather than a name somebody typed |
-
-## Proposed, not implemented — one sentence in §5
-
-§5 says of `atomos-template`: *"**gathering** a value by running a command is a
-module's work, **rendering** with it is this crate's"*. With Q-062 answered,
-gathering is not a module's work: it happens in the **resolution phase**, before
-any module exists, and no module may resolve anything at all (§14b's own
-enforcement sentence says so).
-
-The split the sentence is defending is unchanged and worth keeping — one crate
-renders and can reach no process. Only the name of the half that gathers has
-moved. **Proposed replacement for that clause, for the owner to release or
-refuse:**
-
-> gathering a value by running a command is the resolution phase's, rendering
-> with it is this crate's
+| The module blocklist | `modprobe --showconfig` and `--dry-run` with the file, and the kernel's `modules.dep` | modprobe reads every line, a blocked module runs `/bin/false`, and nothing that depends on a blocked module was left out |
+| A GUID partition table | `partx --show` | The partitions are where the table says |
+| A qcow2 disk | `qemu-img check`, `info`, `convert` | No fault in the file, and the disk it describes holds exactly what was written |
+| A whole VM disk | `qemu-img`, `partx` and `mtype` together | Firmware and a kernel would read it the way it was meant |
+| A copied reference table (tzdata) | The build machine's own `zone.tab` and `iso3166.tab` | The copy has not drifted |
 
 Nothing in `CONTRIBUTING.md` has been changed.
-
-## Q-070 — How several data partitions are expressed, and how large they are
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-27 |
-| **Area** | `target: vm`; `storage`; `atomos-image::gpt` |
-| **Status** | open — the three encoders are built and tested; this is the piece above them, and it is the last thing between here and a bootable qcow2 |
-
-Q-063 settled the behaviour: the VM target is buildable **with and without** a
-data partition, several data partitions must be expressible, "the configuration
-can already do this", and the disk size follows from the partitions rather than
-from a number in the tool.
-
-Two halves of that are not in the schema yet, and guessing either would be a
-partition table somebody has to live with.
-
-**Which construct expresses "several data partitions"?** The candidates, and what
-each would mean:
-
-| | What a partition would be | What is wrong with it |
-| --- | --- | --- |
-| One partition per `storage.pools` entry | A pool is a partition, its subvolumes are subvolumes in it | A pool declares `disks: [...]`, and on a VM the build decides what the disks are — so the field would be meaningless exactly where it is needed |
-| One partition, one pool, several `subvolumes` | The existing way this project says "several places for data" | Then there is only ever one data partition, which is not what "several must be expressible" asks for |
-| A block of the `vm` target's own | `partitions: [{name, size}]` beside `target: vm` | A second way of saying what `storage` says, which the schema's own rule forbids |
-
-**Where does a size come from?** Nothing in the schema has one today: a pool has
-disks, a subvolume has a name, and neither has a number of bytes. "It follows the
-given partition sizes" therefore refers to a field that does not exist yet, and
-adding one is a schema change rather than an implementation detail. A size also
-needs a unit convention — `8G`, `8GiB`, or bytes — and the schema has no
-precedent for one.
-
-*Recommendation, for the owner to take or replace:* **one partition per pool, and
-a `size:` on the pool** — `size: 8GiB`, powers of two, refused without a unit. A
-pool on a VM then names no disks (the build owns the only one), which is the same
-shape as everything else the target decides for itself; the ESP keeps its own
-fixed size; and the disk is the sum of the partitions plus the two copies of the
-table, rounded up to a cluster. Several pools are several partitions, in
-declaration order, and `subvolumes` keep meaning what they mean inside each one.
-
-What is waiting on this: the disk assembly, `target: vm`, and the `virtio` module
-— which the plan deliberately ships together rather than as a target that produces
-a `.efi` like the others.
-
----
-
-## Q-071 — Whether a VM remembers its first boot
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-27 |
-| **Area** | `target`; the first boot; §14a |
-| **Status** | open — small, and it decides one line of the target's behaviour |
-
-`target` decides one thing today: whether first-boot work is **remembered** or
-happens **every time**. An installation has a disk to record it on;
-`network_boot` has nowhere, so it repeats.
-
-A VM is both, by Q-063's own answer. Without a data partition it is stateless and
-there is nowhere to record anything; with one there is. So `target: vm` on its own
-does not answer the question the field exists to answer.
-
-Two ways round it:
-
-1. **Derive it.** `vm` plus a data partition behaves like an installation; `vm`
-   with none behaves like a network boot. Nothing new in the schema, and the rule
-   is stated where the target is.
-2. **Keep the field's meaning strict** and let a VM always repeat its first-boot
-   work, even where it has a disk. Simpler to reason about and wrong for a runner
-   that keeps a cache between boots.
-
-*Recommendation: 1.* It is the same principle as §14a's own precision — only a
-machine that was promised something fails for the want of it — and "is there
-somewhere to write this down" is a fact about the disk rather than a preference.
