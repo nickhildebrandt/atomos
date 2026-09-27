@@ -191,6 +191,13 @@ impl Protocol {
 
 /// The state every machine starts from.
 ///
+/// A **template** rather than a string with placeholders and a `replace` chain:
+/// what is substituted into it is six blocks of nftables syntax, and a
+/// placeholder that nothing fills leaves a word where a rule belongs — the defect
+/// [decision 0014](../../../docs/decisions/0014-minijinja-for-templates.md) was
+/// written against. Rendered with a strict context, a name nobody set is a build
+/// that stops.
+///
 /// One table, three chains, and the sets a route narrows itself to. Nothing in
 /// any of them names an address of *this machine's*: a rule that named a public
 /// IP would be stale the moment the address moved, and there would be a window
@@ -200,9 +207,9 @@ const BASELINE: &str = "\
 flush ruleset
 
 table inet atomos {
-{sets}\tchain input {
+{{ sets }}\tchain input {
 \t\ttype filter hook input priority filter; policy drop;
-{guards}
+{{ guards }}
 \t\t# A reply to something this machine asked for. nftables has to be
 \t\t# told this; systems that do it invisibly are systems where nobody
 \t\t# knows it is happening.
@@ -216,25 +223,39 @@ table inet atomos {
 
 \t\t# Nothing else. ICMP from outside is not accepted, and what an
 \t\t# existing conversation needs is already covered above.
-{openings}\t}
+{{ openings }}\t}
 
 \tchain forward {
 \t\ttype filter hook forward priority filter; policy drop;
-{limits}
+{{ limits }}
 \t\tct state established,related accept
 \t\tct state invalid drop
 
 \t\t# Between networks, nothing -- until a route in the configuration
 \t\t# says otherwise, and then only that route.
-{forwarding}\t}
+{{ forwarding }}\t}
 
 \tchain output {
 \t\t# Outbound is allowed. What this machine says is its own business;
 \t\t# what reaches it is not.
 \t\ttype filter hook output priority filter; policy accept;
 \t}
-{translation}}
+{{ translation }}}
 ";
+
+/// What the baseline expects to be given, and therefore what a step carries.
+///
+/// One list, used to fill the template, so that a slot in the ruleset and a slot
+/// in a step cannot drift apart: one that nothing fills stops the build with its
+/// own name in the message.
+const SLOTS: &[&str] = &[
+    "openings",
+    "guards",
+    "sets",
+    "limits",
+    "forwarding",
+    "translation",
+];
 
 /// The module.
 #[derive(Debug)]
@@ -282,14 +303,22 @@ impl Module for Firewall {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let Some(openings) = step.inputs.get("openings") else {
-            return Err(Error::Unsupported {
-                module: ID,
-                problem: "a step with no openings in it -- not even none of them, which is what \
-                          the planner produces for a machine that opens nothing"
-                    .to_owned(),
-            });
-        };
+        // Every slot, by name, and a missing one is a refusal rather than an
+        // empty string: "nothing is open" is a step that says so, and a step
+        // that says nothing at all is a planner that changed under this module.
+        let mut context = atomos_template::Context::new();
+        for slot in SLOTS {
+            let Some(filled) = step.inputs.get(*slot) else {
+                return Err(Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "a step with no {slot} in it -- not even none of them, which is what the \
+                         planner produces for a machine that opens nothing"
+                    ),
+                });
+            };
+            context.set(*slot, filled.clone());
+        }
 
         apt::install(
             build,
@@ -298,13 +327,7 @@ impl Module for Firewall {
             },
         )?;
 
-        let mut rendered = BASELINE.replace("{openings}", openings);
-        for slot in ["sets", "guards", "limits", "forwarding", "translation"] {
-            rendered = rendered.replace(
-                &format!("{{{slot}}}"),
-                step.inputs.get(slot).map_or("", String::as_str),
-            );
-        }
+        let rendered = ruleset(BASELINE, &context)?;
 
         systemfile::install(
             build.image,
@@ -318,6 +341,18 @@ impl Module for Firewall {
         // The unit is the package's; whether it starts is ours.
         systemd::enable(build.image, UNIT, "multi-user.target")
     }
+}
+
+/// The ruleset, rendered.
+///
+/// A function rather than two lines inside `run` so that the failure has a test:
+/// what a rendering error becomes is this module's problem with the reason in it,
+/// and a §6 message nobody has ever produced is a message nobody has read.
+fn ruleset(template: &str, context: &atomos_template::Context) -> Result<String, Error> {
+    atomos_template::render(RULES, template, context).map_err(|source| Error::Unsupported {
+        module: ID,
+        problem: format!("the ruleset could not be rendered: {source}"),
+    })
 }
 
 /// What this machine serves on a network it runs.
@@ -932,4 +967,45 @@ fn translation(config: &Config) -> String {
     }
     let _ = writeln!(out, "\t}}");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    //! The one thing an integration test cannot reach: what happens when the
+    //! ruleset template and the context disagree.
+
+    use super::{BASELINE, SLOTS, ruleset};
+
+    #[test]
+    fn a_slot_the_context_does_not_hold_stops_the_build_with_the_name_in_it() {
+        // The state the module is written to make impossible, reached directly:
+        // the template names something nobody set. Before decision 0014 this
+        // left the word in the ruleset and nftables read it as a rule.
+        let error = ruleset("{{ sets }}\n", &atomos_template::Context::new())
+            .expect_err("a name nobody set");
+        let said = error.to_string();
+        assert!(said.contains("firewall"), "{said}");
+        assert!(said.contains("could not be rendered"), "{said}");
+    }
+
+    #[test]
+    fn the_baseline_names_exactly_the_slots_a_step_carries() {
+        // The two lists are one list, and this is what says so: a slot in the
+        // ruleset that no step fills is a build that stops, and a slot in a step
+        // that the ruleset ignores is a value nobody uses.
+        let mut context = atomos_template::Context::new();
+        for slot in SLOTS {
+            assert!(
+                BASELINE.contains(&format!("{{{{ {slot} }}}}")),
+                "the ruleset does not use {slot}"
+            );
+            context.set(*slot, String::new());
+        }
+        let empty = ruleset(BASELINE, &context).expect("every slot is filled");
+        assert!(
+            !empty.contains("{{"),
+            "nothing is left unrendered:\n{empty}"
+        );
+        assert!(empty.contains("policy drop;"), "{empty}");
+    }
 }

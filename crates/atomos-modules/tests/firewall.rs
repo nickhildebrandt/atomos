@@ -214,7 +214,7 @@ fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_o
 
 #[test]
 fn a_tree_that_refuses_the_rules_says_which_file() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::{Build, Module as _};
 
     // A directory where the rules go: a module that turned one into a file
     // would have misunderstood what is there, so it is refused -- and the
@@ -231,13 +231,49 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
         written: &atomos_modulekit::Written::default(),
     };
 
-    let Err(error) = atomos_modules::firewall::Firewall.run(
-        &Step::new("firewall", "close everything").with("openings", ""),
-        &mut build,
-    ) else {
+    let Err(error) = atomos_modules::firewall::Firewall.run(&closing(), &mut build) else {
         panic!("nothing can be written through a link");
     };
     assert!(error.to_string().contains("nftables.conf"), "{error}");
+}
+
+/// The step a machine that opens nothing gets: every slot, each one empty.
+///
+/// Each one *present* and empty, which is the distinction the module now insists
+/// on — an absent slot is a planner that changed, and an empty one is a machine
+/// with nothing open.
+fn closing() -> atomos_modulekit::Step {
+    atomos_modulekit::Step::new("firewall", "close everything")
+        .with("openings", "")
+        .with("guards", "")
+        .with("sets", "")
+        .with("limits", "")
+        .with("forwarding", "")
+        .with("translation", "")
+}
+
+#[test]
+fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
+    // The reason the baseline is a template rather than a `replace` chain
+    // (decision 0014): a slot nothing fills used to leave the word `{sets}` in
+    // the ruleset, and nftables would have read it as a rule. Now it stops the
+    // build, and says which slot.
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let mut image = base::image();
+    let sandbox = Recording::default();
+    let Err(error) = atomos_modules::firewall::Firewall.run(
+        &Step::new("firewall", "close everything").with("openings", ""),
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &sandbox,
+            written: &atomos_modulekit::Written::default(),
+        },
+    ) else {
+        panic!("a step that fills one slot of six");
+    };
+    assert!(error.to_string().contains("guards"), "{error}");
 }
 
 // --- what crosses ------------------------------------------------------
