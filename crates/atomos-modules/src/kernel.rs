@@ -41,13 +41,34 @@ use crate::systemfile;
 /// The name the configuration and the build log use.
 pub const ID: &str = "kernel";
 
-/// The kernel, and the program the firmware starts.
+/// The kernel, the program the firmware starts, and what every processor needs.
 ///
 /// `linux-image-amd64` is the metapackage that tracks the current ABI, which
 /// is what an image built today should have. `systemd-boot-efi` carries the
 /// stub the UKI is assembled around; nothing about it is a boot loader, and
 /// nothing installs one.
-const PACKAGES: &[&str] = &["linux-image-amd64", "systemd-boot-efi"];
+///
+/// **The microcode for both vendors, on every image** (§12c, Q-068). It is basic
+/// protection rather than a choice — nearly every update is a published
+/// processor vulnerability — and the delivery step loads it early from the UKI,
+/// which is the only way an update applies before the kernel has done anything
+/// with the processor. The wrong vendor's is inert.
+const PACKAGES: &[&str] = &[
+    "linux-image-amd64",
+    "systemd-boot-efi",
+    "intel-microcode",
+    "amd64-microcode",
+];
+
+/// The general firmware, on every machine that has real hardware (§12c).
+///
+/// In the spirit of rather more compatibility than less: a network card, a
+/// storage controller or a graphics card that needs a blob to come up is not a
+/// driver category anybody thinks to name. `firmware-linux-nonfree` is Debian's
+/// own metapackage for it. A virtual machine does not get it — virtual hardware
+/// needs no firmware blobs — which is why this is its own list: the `vm` target
+/// leaves it out (it is not built yet; every target today is real hardware).
+const FIRMWARE: &[&str] = &["firmware-linux-nonfree", "firmware-misc-nonfree"];
 
 /// What the distribution's initramfs is called, as the key of an entry in the
 /// image.
@@ -81,7 +102,11 @@ impl Module for Kernel {
         apt::install(
             build,
             &Request {
-                packages: PACKAGES.iter().map(|name| (*name).to_owned()).collect(),
+                packages: PACKAGES
+                    .iter()
+                    .chain(FIRMWARE)
+                    .map(|name| (*name).to_owned())
+                    .collect(),
             },
         )?;
 

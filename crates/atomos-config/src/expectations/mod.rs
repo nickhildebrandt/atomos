@@ -14,6 +14,7 @@
 //! **Negative expectations are derived as systematically as positive ones.** A
 //! rule tested only from the side that should succeed is not tested.
 
+mod base;
 mod delivery;
 mod dns;
 mod drivers;
@@ -308,6 +309,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(delivery::derive(config));
     out.extend(hardening::derive(config));
     out.extend(manuals::derive());
+    out.extend(base::derive());
     out
 }
 

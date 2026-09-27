@@ -1560,6 +1560,7 @@ stage_coverage() {
         "crates/atomos-config/src/schema/drivers.rs"
         "crates/atomos-config/src/expectations/dns.rs"
         "crates/atomos-config/src/expectations/drivers.rs"
+        "crates/atomos-config/src/expectations/base.rs"
         "crates/atomos-config/src/advisories.rs"
         "crates/atomos-config/src/inputs.rs"
         "crates/atomos-config/src/expectations/mod.rs"

@@ -67,6 +67,34 @@ const IMAGE_IN_THE_ARCHIVE: &str = "rootfs.squashfs";
 /// Where `atomos-init` looks for drivers.
 const DRIVERS_IN_THE_ARCHIVE: &str = "modules";
 
+/// The processor microcode, as the kernel's early loader looks for it.
+///
+/// **Basic protection, not a choice** (§12c): almost every microcode update is
+/// a published processor vulnerability with a number, and nobody sensibly runs
+/// a machine without them. Both vendors, on every image — the wrong one is
+/// inert, and an image does not know which processor it will run on.
+///
+/// *Early*, which is what makes this more than a file in the root filesystem:
+/// the kernel applies an update before it does anything else, from an
+/// **uncompressed** archive at the **start** of the initrd, and only if the
+/// file has exactly this name. Our initramfs is uncompressed and these entries
+/// go in first, so the one archive is both. What goes into each file is every
+/// update the Debian package ships, concatenated in name order — the same thing
+/// Debian's own initramfs hook does, and the kernel picks the one that matches
+/// the processor it finds.
+const MICROCODE: &[(&str, &str, &str)] = &[
+    (
+        "kernel/x86/microcode/GenuineIntel.bin",
+        "usr/lib/firmware/intel-ucode/",
+        "",
+    ),
+    (
+        "kernel/x86/microcode/AuthenticAMD.bin",
+        "usr/lib/firmware/amd-ucode/",
+        "microcode_amd",
+    ),
+];
+
 /// The kernel command line every image carries.
 ///
 /// The share is written out although it is also the default: a value somebody
@@ -264,6 +292,8 @@ struct Ingredients<'a> {
     drivers: Vec<(String, &'a [u8])>,
     /// What the image says it is.
     os_release: &'a [u8],
+    /// Each vendor's microcode, as the early loader names it.
+    microcode: Vec<(&'static str, Vec<u8>)>,
 }
 
 /// Turn a packed image into one file a machine can be started from.
@@ -282,6 +312,10 @@ pub fn uki(
     let parts = gather(rootfs, &kernel.version)?;
 
     let mut archive = Initramfs::new();
+    // First, because the early loader reads the start of the initrd.
+    for (name, bytes) in parts.microcode {
+        archive.add(name, 0o644, Content::File(bytes))?;
+    }
     archive.add("init", 0o755, Content::File(init.to_vec()))?;
     for (name, bytes) in &parts.drivers {
         archive.add(
@@ -377,7 +411,44 @@ fn gather<'a>(rootfs: &'a Rootfs, version: &str) -> Result<Ingredients<'a>, Erro
             "the `identity` module writes it, and the boot menu reads it out of the image",
         )?,
         drivers,
+        microcode: microcode(rootfs)?,
     })
+}
+
+/// Every vendor's microcode, concatenated the way the early loader wants it.
+///
+/// A missing one is an error rather than an image without it: the `kernel`
+/// module installs both, so an image that has neither is an image in which that
+/// step did not run, and shipping it would be shipping known processor bugs.
+fn microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Error> {
+    let mut out = Vec::with_capacity(MICROCODE.len());
+    for (name, directory, prefix) in MICROCODE {
+        let mut joined = Vec::new();
+        // The tree's own order, which is by name: deterministic, and the
+        // order Debian's hook concatenates in.
+        for (path, entry) in rootfs.entries() {
+            let Some(file) = path.strip_prefix(directory) else {
+                continue;
+            };
+            if file.contains('/') || !file.starts_with(prefix) {
+                continue;
+            }
+            if let atomos_modulekit::rootfs::Content::File(bytes) = &entry.content {
+                joined.extend_from_slice(bytes);
+            }
+        }
+        if joined.is_empty() {
+            return Err(Error::Missing {
+                what: "processor microcode",
+                path: format!("/{directory}"),
+                remedy: "the `kernel` module installs intel-microcode and amd64-microcode on \
+                         every image, so an image without them is one in which that step did not \
+                         run",
+            });
+        }
+        out.push((*name, joined));
+    }
+    Ok(out)
 }
 
 /// One driver module, by name, wherever in the kernel's tree it lives.

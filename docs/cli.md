@@ -33,7 +33,7 @@ gateway.atomos.yaml: valid
   description:  gateway 2.4.1 (1d17b9b)
   packages:     0
   users:        0
-  expectations: 43
+  expectations: 47
   variables:    2
     release              2.4.1                        from a literal
     revision             1d17b9b                      from /usr/bin/git rev-parse --short HEAD
@@ -47,7 +47,7 @@ examples/office-gateway.atomos.yaml: valid
   description:  Gateway and app host for the Berlin office
   packages:     2
   users:        1
-  expectations: 105
+  expectations: 109
   steps:        17
   note: 1 name(s) a secret and there is no vault at examples/office-gateway.atomos.vault
         the names would be checked against it without a passphrase; `atomos vault init` makes one

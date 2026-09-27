@@ -52,7 +52,7 @@ them.
 | `networkmanager` | The one place the network backend is installed and settled: the keyfile plugin, and never a connection nobody declared | `networks`, and whatever brings up a network later |
 | `networks` | What this machine is on each network — the half that needs no device yet | `networks`, `dns` |
 | `firewall` | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |
-| `kernel` | What the machine boots, and the stub that starts it, installed into the image the UKI is made from | Nothing — a machine that cannot start is not one this project builds |
+| `kernel` | What the machine boots, the stub that starts it, both vendors' microcode, and the general firmware, installed into the image the UKI is made from | Nothing — a machine that cannot start is not one this project builds |
 | `ssh` | Remote access: keys only, nothing forwarded, and no host key that was made at build time | `ssh` |
 | `time` | The clock on every machine, and a time server on the networks it runs | Nothing — time is not a field |
 | `hardening` | The kernel settings every image gets, the one the role decides, and the modules no machine may load | Nothing — §12 is not a block |

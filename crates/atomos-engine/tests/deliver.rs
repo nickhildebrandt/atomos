@@ -65,6 +65,27 @@ fn bootable(settings: &str) -> Rootfs {
             )
             .expect("a driver");
     }
+
+    // The microcode both packages ship, in the shape Debian ships it: one file
+    // per processor signature for Intel, one container per family for AMD, and
+    // a README beside them that is not microcode.
+    for (path, contents) in [
+        ("/usr/lib/firmware/intel-ucode/06-8e-0a", "intel-a|"),
+        ("/usr/lib/firmware/intel-ucode/06-9e-0d", "intel-b|"),
+        (
+            "/usr/lib/firmware/amd-ucode/microcode_amd_fam17h.bin",
+            "amd-17|",
+        ),
+        (
+            "/usr/lib/firmware/amd-ucode/microcode_amd_fam19h.bin",
+            "amd-19|",
+        ),
+        ("/usr/lib/firmware/amd-ucode/README", "not microcode"),
+    ] {
+        image
+            .write(path, contents.as_bytes(), 0o644)
+            .expect("microcode");
+    }
     image
 }
 
@@ -295,4 +316,89 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
         error.to_string().contains("kernel configuration"),
         "{error}"
     );
+}
+
+// --- the microcode --------------------------------------------------------
+
+/// Where a named file's bytes are in an uncompressed newc archive, and its name
+/// position among the entries.
+fn entries_of(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at + 110 <= archive.len() && &archive[at..at + 6] == b"070701" {
+        let field = |index: usize| {
+            let start = at + 6 + index * 8;
+            usize::from_str_radix(
+                std::str::from_utf8(&archive[start..start + 8]).expect("hex"),
+                16,
+            )
+            .expect("a number")
+        };
+        let (size, name_size) = (field(6), field(11));
+        let name_at = at + 110;
+        let name = String::from_utf8_lossy(&archive[name_at..name_at + name_size - 1]).into_owned();
+        let data_at = (name_at + name_size).div_ceil(4) * 4;
+        if name == "TRAILER!!!" {
+            break;
+        }
+        out.push((name, archive[data_at..data_at + size].to_vec()));
+        at = (data_at + size).div_ceil(4) * 4;
+    }
+    out
+}
+
+/// The initrd section's bytes, out of an assembled image: the archive starts
+/// with the newc magic, and it is the only thing in the file that does.
+fn initrd_of(uki: &[u8]) -> &[u8] {
+    let start = uki
+        .windows(6)
+        .position(|window| window == b"070701")
+        .expect("an archive in the image");
+    &uki[start..]
+}
+
+#[test]
+fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wants() {
+    // The early loader reads the start of the initrd, from an uncompressed
+    // archive, and only finds a file with exactly this name (Q-068).
+    let uki = deliver::uki(
+        &bootable(CAPABLE),
+        &kernel(),
+        b"x".to_vec(),
+        b"i",
+        Fitting::Shipped,
+    )
+    .expect("an image");
+    let entries = entries_of(initrd_of(&uki));
+    let files: Vec<&(String, Vec<u8>)> = entries
+        .iter()
+        .filter(|(_, bytes)| !bytes.is_empty())
+        .collect();
+
+    assert_eq!(files[0].0, "kernel/x86/microcode/GenuineIntel.bin");
+    assert_eq!(files[1].0, "kernel/x86/microcode/AuthenticAMD.bin");
+
+    // Every update, concatenated in name order, which is what Debian's own
+    // hook does -- and nothing that is not microcode.
+    assert_eq!(files[0].1, b"intel-a|intel-b|");
+    assert_eq!(files[1].1, b"amd-17|amd-19|");
+}
+
+#[test]
+fn an_image_without_microcode_is_refused_rather_than_shipped() {
+    // The kernel module installs it on every image, so an image without it is
+    // one in which that step did not run -- and shipping it would be shipping
+    // known processor bugs.
+    let mut image = bootable(CAPABLE);
+    for path in [
+        "/usr/lib/firmware/intel-ucode/06-8e-0a",
+        "/usr/lib/firmware/intel-ucode/06-9e-0d",
+    ] {
+        image.remove(path).expect("there to remove");
+    }
+    let error = deliver::uki(&image, &kernel(), b"x".to_vec(), b"i", Fitting::Shipped)
+        .expect_err("no Intel microcode");
+    let said = error.to_string();
+    assert!(said.contains("microcode"), "{said}");
+    assert!(said.contains("intel-ucode"), "{said}");
 }

@@ -2,7 +2,8 @@
 
 What the kernel unpacks into a tmpfs before anything else runs: `atomos-init`
 as PID 1, the handful of kernel modules needed to reach a squashfs on a loop
-device, and the root filesystem itself.
+device, the root filesystem itself — and, first of all, the processor's
+microcode.
 
 It travels inside the [UKI](uki.md) as the `.initrd` section, so it is never a
 file on a disk anywhere.
@@ -109,6 +110,22 @@ seconds of every build**
 ([measurement 0007](../measurements/0007-the-initramfs-compressor.md)) and
 costs the machine the same work again at every boot. This is the case the
 `Stored` compressor was written for, and the first one to turn up.
+
+## The microcode goes first
+
+`kernel/x86/microcode/GenuineIntel.bin` and `kernel/x86/microcode/AuthenticAMD.bin`
+are the first entries in the archive, on every image ([§12c](../../CONTRIBUTING.md),
+Q-068). The kernel applies a microcode update before it does anything else, and
+it finds one only in an **uncompressed** archive at the **start** of the initrd,
+under exactly those names. The archive is uncompressed anyway (above), so one
+archive is both — no second one prepended to it.
+
+Each file is every update the Debian package ships, concatenated in name order,
+which is what Debian's own initramfs hook does: the kernel picks the update that
+matches the processor it finds, and the wrong vendor's file is inert. An image
+without either is refused rather than shipped, because the `kernel` module
+installs both on every image and an image without them is one in which that step
+did not run.
 
 ## Related
 
