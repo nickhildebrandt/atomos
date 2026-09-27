@@ -838,9 +838,42 @@ check_no_external_commands() {
     note "$build_paths build-path source(s) invoke no external command"
 }
 
+check_modules_resolve_nothing() {
+    # §14b: everything is resolved once, at the start. A module *executes* -- it
+    # writes into a tree it was handed -- and a module that looked something up
+    # would be looking it up at a moment nothing else can see, which is the
+    # defect the resolution phase exists to prevent.
+    #
+    # The one way a module may read anything is `Sources`, which is the declared
+    # inputs: what a step says it reads is digested into its key, so a file that
+    # changed changes the step. A `std::fs` call beside that is a read nothing
+    # keyed, and the build would serve the previous result for the new file (§13).
+    local modules="$REPO_ROOT/crates/atomos-modules/src"
+    [ -d "$modules" ] || { note "no modules yet"; return; }
+
+    local pattern='std::fs::|std::net::|std::env::|File::(open|create)'
+    local inspected=0
+    while IFS= read -r file; do
+        [ -z "$file" ] && continue
+        inspected=$((inspected + 1))
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            if awk -v n="$line" 'NR<=n && /#\[cfg\(test\)\]/ {found=1} END {exit !found}' "$file"; then
+                continue
+            fi
+            fail "$(rel "$file"):$line resolves something itself (§14b)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+            action "read it through Sources, so that what a step reads reaches its key"
+        done < <(sed 's#//.*##' "$file" | grep -nE "$pattern" || true)
+    done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
+
+    note "$inspected module source(s) resolve nothing; what they read, they read through Sources"
+}
+
 stage_contract() {
     check_language
     check_no_external_commands
+    check_modules_resolve_nothing
     check_toolchain
     check_license_headers
     check_anyhow
