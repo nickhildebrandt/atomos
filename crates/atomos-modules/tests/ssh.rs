@@ -288,14 +288,18 @@ fn the_unit_that_makes_the_keys_asks_about_the_keys() {
 }
 
 #[test]
-fn sftp_is_off_because_the_program_behind_it_is_not_there() {
-    // It cannot be switched off in a drop-in: a second `Subsystem` line makes
-    // sshd refuse to start at all. So what goes is the program, which an image
-    // can do and a configuration file cannot.
+fn the_program_behind_sftp_is_still_there_because_a_package_shipped_it() {
+    // This module used to delete it, which was the only way to turn SFTP off:
+    // `Subsystem` may be defined once, and a second definition makes sshd refuse
+    // to start. §12a settled it the other way (Q-057) -- nothing a package ships
+    // is removed -- so SFTP stays on and the option to turn it off is gone.
     let sandbox = Packaging::default();
     let image = build(GRANTED, &sandbox);
 
-    assert!(!image.exists("/usr/lib/openssh/sftp-server"));
+    assert!(
+        image.exists("/usr/lib/openssh/sftp-server"),
+        "a file a package installed is not this project's to delete"
+    );
     assert!(
         image.exists("/etc/ssh/sshd_config"),
         "and the distribution's own file is untouched"

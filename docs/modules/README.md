@@ -52,7 +52,7 @@ them.
 | `networks` | What this machine is on each network — the half that needs no device yet | `networks`, `dns` |
 | `firewall` | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |
 | `kernel` | What the machine boots, and the stub that starts it, installed into the image the UKI is made from | Nothing — a machine that cannot start is not one this project builds |
-| `ssh` | Remote access: keys only, nothing forwarded, no SFTP, and no host key that was made at build time | `ssh` |
+| `ssh` | Remote access: keys only, nothing forwarded, and no host key that was made at build time | `ssh` |
 | `time` | The clock on every machine, and a time server on the networks it runs | Nothing — time is not a field |
 | `hardening` | The kernel settings every image gets, and the one the role decides | Nothing — §12 is not a block |
 

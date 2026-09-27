@@ -161,9 +161,6 @@ const NOT_ON_THIS_MACHINE: &[(&str, &str)] = &[
     ("dpkg-db-backup.timer", "timers.target"),
 ];
 
-/// And the cron half of the same two jobs.
-const NO_CRON_JOB: &[&str] = &["/etc/cron.daily/apt-compat", "/etc/cron.daily/dpkg"];
-
 /// What the base image decided about how `apt` and `dpkg` behave here.
 ///
 /// `debian:trixie-slim` ships six files that change how packages are installed:
@@ -233,6 +230,18 @@ path-exclude /usr/share/omf/*/*-*.emf
 ";
 
 /// What `apt` does, and does not, while it fetches.
+///
+/// It is also what **neutralises** the cron half of the daily package update.
+/// `/etc/cron.daily/apt-compat` and `/etc/cron.daily/dpkg` are files the `apt`
+/// and `dpkg` packages ship, and §12a says nothing a package ships is deleted.
+/// They are inert on a machine with no `cron` — and the day somebody installs one
+/// they would run a daily update, so they are turned off instead: both read
+/// `APT::Periodic`, and every one of those keys is zero here.
+///
+/// Neutralised rather than deleted, which is the pattern everywhere: a file that
+/// was removed leaves an image that no longer matches the packages it says it
+/// holds, and the reason it went is nowhere near where it was
+/// ([Q-057](../../../docs/QUESTIONS.md)).
 const APT_SETTINGS: &str = "\
 // How apt behaves on a machine this project built. Written by atomos rather
 // than inherited from the base image (Q-055).
@@ -254,6 +263,17 @@ Dir::Cache::srcpkgcache \"\";
 
 // A suggested package is not a reason to keep something installed.
 Apt::AutoRemove::SuggestsImportant \"false\";
+
+// Nothing periodic. The two cron scripts the apt and dpkg packages ship are
+// still there -- nothing a package ships is deleted (§12a) -- and they read
+// these keys, so this is what turns them off. Zero is what both of them treat
+// as \"never\". An image updates by being replaced, so a daily fetch could
+// achieve nothing even if there were somewhere to put the result.
+APT::Periodic::Enable \"0\";
+APT::Periodic::Update-Package-Lists \"0\";
+APT::Periodic::Download-Upgradeable-Packages \"0\";
+APT::Periodic::Unattended-Upgrade \"0\";
+APT::Periodic::AutocleanInterval \"0\";
 ";
 
 /// What a caller asks for.
@@ -322,11 +342,7 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     // `crate::identity::forget_the_machine`.
     crate::identity::forget_the_machine(build.image)?;
 
-    for path in NOT_SHIPPED
-        .iter()
-        .chain(CREATED_ON_THE_TARGET)
-        .chain(NO_CRON_JOB)
-    {
+    for path in NOT_SHIPPED.iter().chain(CREATED_ON_THE_TARGET) {
         build
             .image
             .remove(path)
@@ -458,7 +474,6 @@ fn corrected(path: &str) -> bool {
         || path == crate::identity::DBUS_MACHINE_ID.trim_start_matches('/')
         || NOT_SHIPPED.iter().any(|root| under(root))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
-        || NO_CRON_JOB.iter().any(|root| under(root))
         || NOT_OUR_DECISION.iter().any(|root| under(root))
         || NOT_ON_THIS_MACHINE
             .iter()

@@ -141,9 +141,21 @@ fn what_the_package_left(
                 "dpkg-db-backup.timer",
             ]
             .iter()
-            .all(|unit| !image.exists(&format!("/etc/systemd/system/timers.target.wants/{unit}")))
-                && !image.exists("/etc/cron.daily/apt-compat")
-                && !image.exists("/etc/cron.daily/dpkg"),
+            .all(|unit| !image.exists(&format!("/etc/systemd/system/timers.target.wants/{unit}"))),
+        ),
+        (
+            // And the cron half is turned off rather than taken away: those files
+            // are the apt and dpkg packages' own, §12a says nothing a package
+            // ships is deleted, and both of them read APT::Periodic.
+            "the cron scripts a package shipped are neutralised, not deleted",
+            image.exists("/etc/cron.daily/apt-compat")
+                && image.exists("/etc/cron.daily/dpkg")
+                && String::from_utf8_lossy(
+                    image
+                        .read("/etc/apt/apt.conf.d/99-atomos.conf")
+                        .unwrap_or_default(),
+                )
+                .contains("APT::Periodic::Unattended-Upgrade \"0\""),
         ),
         (
             // And the sharpest case of it. apt had to resolve the mirror, which
@@ -345,7 +357,7 @@ fn run() -> ExitCode {
         }
     }
 
-    let passed = 14 - failed;
+    let passed = 15 - failed;
     println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS

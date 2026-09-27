@@ -289,10 +289,11 @@ Three things follow from the block that nothing in it asks for:
   obscurity, and the firewall already decides who may reach it —
   `reachable_from` is a firewall statement and is written into the ruleset,
   with the reason beside it.
-- **SFTP is off**, because the master prompt says only on explicit request and
-  there is nothing to request it with. It cannot be switched off in a
-  configuration fragment — a second `Subsystem` line makes `sshd` refuse to
-  start — so the image simply does not contain the program behind it.
+- **SFTP is on, and there is no field for it.** It could only have been turned
+  off by deleting the program behind it — a second `Subsystem` line makes `sshd`
+  refuse to start — and nothing a package ships is deleted (§12a, Q-057). A file
+  transfer over a connection already authenticated by key, on a machine whose
+  port the firewall decides, is not a gap worth breaking that rule for.
 - **The host keys made while building do not ship.** They were generated
   inside the build sandbox, so every machine built from one configuration
   would have the same ones; they are removed, and this machine makes its own on

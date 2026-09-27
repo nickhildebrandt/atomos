@@ -191,10 +191,16 @@ are a network call that can achieve nothing — an image updates by **being
 replaced** — and a backup that grows in a RAM overlay for as long as the machine
 is up.
 
-So the package module turns them off after every install, together with the
-cron scripts that are the same two jobs again for a machine with `cron` on it.
-After *every* install rather than once, because installing anything may upgrade
-`apt` itself, and its maintainer script enables the timer again.
+So the package module turns them off after every install — after *every* one
+rather than once, because installing anything may upgrade `apt` itself and its
+maintainer script enables the timer again.
+
+The cron scripts beside them are the same two jobs for a machine with `cron` on
+it, and they are **neutralised rather than deleted**: they are files the `apt`
+and `dpkg` packages ship, §12a says nothing a package ships is removed, and both
+read `APT::Periodic` — so the configuration this project writes sets every one of
+those keys to zero. An image that deleted them would stop matching the packages it
+says it holds, and the reason the file went would be nowhere near where it was.
 
 `fstrim.timer` is deliberately left alone: there is nothing to trim in a
 squashfs, and there will be something to trim on the data partition.

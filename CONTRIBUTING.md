@@ -144,6 +144,11 @@ exception and the module's contract are the same sentence. The grant is
 [§15.5](#15-exceptions) and it does not widen — a second module that wanted to
 run something would be a second exception, argued on its own.
 
+There is now exactly one such second module, and it is argued in
+[§15.7](#15-exceptions): the template module may run a command to fill a
+variable, **never through a shell**, because a template that could reach one
+would reopen this door from inside the operator's own configuration.
+
 Two things are unaffected. This governs our own code, not the software in the
 image: dnsmasq, Caddy, PostgreSQL, systemd and the kernel are C and that is
 fine. And it governs build paths, not the test environment — a test may invoke
@@ -951,6 +956,13 @@ which, needs the creating fields to be optional, and leaves every reader asking
 which mode a given file is in. Once creation lives in one place, the fields that
 belong to creation live there too, and a reference is always just a name.
 
+**Referencing is unrestricted.** Declaring is what belongs in one block;
+*using* what was declared belongs wherever it is used, and no block is closed to
+a name. A service user is declared under `users` like every other account, with
+one line saying what kind it is, and the service that runs as it names it under
+`services.user`. Both halves follow from the same sentence: the account comes
+into being in the accounts block, and the service refers to it.
+
 It also gives contradictions somewhere to be found. Two definitions of one thing
 are two entries in one block, which is a check over a list; two definitions
 spread across two blocks is a check over a cross-product that nobody writes.
@@ -1168,9 +1180,10 @@ completely, because a minimal, closed configuration is what §12 is for.
 | | |
 | --- | --- |
 | A unit a package shipped | **Untouched.** Not edited, not replaced, not removed |
+| A **drop-in** that changes what that unit does | **Ours.** It is the mechanism systemd documents for exactly this, the package's own file stays as it was, and what was changed is visible in one small file that says why |
 | Whether that unit starts | **Ours.** A link in `/etc/systemd/system/<target>.wants/` is what `systemctl enable` and `disable` write, and deciding what starts is not modifying what was shipped |
-| A configuration file | **Ours**, to rewrite entirely where that produces a smaller and more closed system |
-| A binary, a library, a data file a package installed | **Untouched** |
+| A configuration file of our own | **Ours**, to rewrite entirely where that produces a smaller and more closed system |
+| A binary, a library, a data file, a script a package installed | **Untouched.** Never deleted — see below |
 
 The reason is maintenance, and it is the same reason §3 gives for linking rather
 than invoking: a project that starts editing the units of the distribution it is
@@ -1179,14 +1192,26 @@ becomes a merge somebody has to do at the wrong moment. Saying what a service is
 configured with, and what starts at all, is enough for everything this project
 needs.
 
-**Where the line is still being drawn.** Two practices that exist today sit on
-it, and they are recorded rather than quietly kept: a drop-in that changes what
-a shipped unit does (the `ssh` module writes one, because the image ships no
-host keys and the packaged unit asks the wrong question), and removing a program
-a package installed (the same module removes `sftp-server`, because a second
-`Subsystem` line makes `sshd` refuse to start). Both are in
-[Q-057](docs/QUESTIONS.md) for a decision; neither is a precedent until it has
-one.
+### Neutralise, never delete
+
+**Nothing a package ships is removed from the image.** Where such a file would
+do something this machine must not, it is **turned off** by a configuration of
+ours beside it — an additive file, a drop-in, a `.wants` link that is not there.
+
+The two cases that made the rule:
+
+- `/etc/cron.daily/apt-compat` would run a daily package update the day somebody
+  installs `cron`. It stays, and an apt configuration file of ours sets every
+  `APT::Periodic` key to zero, which is what that script reads.
+- `sshd-keygen.service` asks whether this is a first boot, where the question is
+  whether there are host keys. A drop-in replaces the one condition. The unit is
+  untouched.
+
+Deleting would be easier in both cases and is what this project did first. What
+it costs is that the image stops matching the packages it says it holds: `dpkg
+--verify` disagrees, an operator reading a package's file list finds it lying,
+and the reason the file went is nowhere near the file. A neutralised file says
+what was decided, next to the thing it decides about.
 
 **Enforcement:** the build refuses when a module writes anywhere under
 `/usr/lib/systemd/system` or `/lib/systemd/system` — the directories a package's
@@ -1341,9 +1366,43 @@ gone with the rest.
 **Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
 runtime dependency outside `atomos-oci`, and on a public `async fn` inside it.
 
+## §14a Every target is optimised for where it runs
+
+An image reaches its machine one of three ways, and the way is declared:
+`installation`, `network_boot` or `vm`. They are not three packagings of one
+image — **each gets the optimisations that make it run as well as possible where
+it runs**, and a target that is merely tolerated is a target somebody works
+around:
+
+| Target | What it is optimised for |
+| --- | --- |
+| `installation` | Real hardware: the drivers a physical machine needs, and a first boot that is remembered because there is a disk to remember it on |
+| `network_boot` | Arriving over the network with no local state: first-boot work every time, nothing that assumes a disk |
+| `vm` | A hypervisor: `virtio` rather than emulated hardware, the console where a pipeline reads it, and none of the ballast a physical machine needs |
+
+The list is closed and each entry is one module's business, which is what keeps
+this from becoming a set of switches: a target is asked for by name, and what
+follows from it is decided in one place (§11b).
+
+### Only a machine that needs configuration fails for the want of it
+
+A machine whose **configuration-bearing** target is unconfigured must fail
+visibly — an installation with no pool where its data belongs is broken, and a
+broken machine that boots quietly is worse than one that says so.
+
+`network_boot` and `vm` are **deliberately unconfigured**, and that is not the
+same situation: there is no installer, nothing asks anybody anything, and the
+machine boots all the way through. The rule is about a machine that is missing
+something it was promised, never about one that was never promised it.
+
+**Enforcement:** the acceptance test names each failure a target is *expected*
+to have, with the reason beside it, and a failure outside that list fails it.
+A target that boots unconfigured has no entries, which is how "deliberately
+unconfigured" is written down in a way a check can read.
+
 ## §15 Exceptions
 
-There are exactly **six** granted exceptions, and all six are named here:
+There are exactly **seven** granted exceptions, and all seven are named here:
 
 1. **The syscall module in `atomos-init` may use `unsafe`** (§3).
 2. **The live installer system logs in automatically without a password** and
@@ -1387,6 +1446,27 @@ There are exactly **six** granted exceptions, and all six are named here:
    listed in the unit module, one by one, each with the reason. A caller asks
    for the runtime, never for the directive — which is what keeps this an
    exception rather than a switch (§12).
+
+7. **The template module may run a command to fill a variable** — and only
+   that, under conditions that are the module's own contract:
+
+   - **Never through a shell.** A program and an explicit argument list, no
+     `sh -c`, no string that gets split, no `PATH` lookup. A template that could
+     reach a shell would reopen the one door §3 closes everywhere else, and it
+     would be the operator's own configuration holding it open.
+   - **Inside the build sandbox** (§15.4), from the image being built, like the
+     package module's grant.
+   - **In the build log**, by name and arguments, because a value that came from
+     somewhere is a value somebody will want to trace.
+   - **Nowhere in the library.** The pure rendering function — a template and a
+     context, deterministic, no side effects — is a crate of its own that knows
+     no process and no filesystem. Gathering is the module's; rendering is the
+     library's, and the split is what makes the interesting half testable.
+
+   The justification is the same shape as the package module's: filling a
+   variable from the machine being described is the *declared work* of this
+   module, and the alternative is an operator who cannot express something real
+   and therefore writes a wrapper script we never see.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

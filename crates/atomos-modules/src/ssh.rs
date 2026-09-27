@@ -13,10 +13,10 @@
 //! is the difference between a system where access is declared and one where
 //! it accumulates.
 //!
-//! ## What this module takes away again
+//! ## The one thing this module takes away
 //!
-//! Installing `openssh-server` brings two things with it that this project
-//! does not want, and neither of them can be undone with a configuration line:
+//! Installing `openssh-server` leaves something behind that no configuration
+//! line can undo:
 //!
 //! - **The host keys the package generated.** They were made in the build
 //!   sandbox, so they would be the same on every machine built from this
@@ -35,12 +35,14 @@
 //!   A drop-in replaces the one condition with the one that is true exactly
 //!   when there is nothing to answer with. Found by booting an image whose
 //!   `sshd` said `no hostkeys available -- exiting` five times.
-//! - **The SFTP subsystem.** The master prompt says SFTP only on explicit
-//!   request, and there is nothing to request it with, so it is off. It cannot
-//!   be switched off in a drop-in: `Subsystem` may be defined once, and a
-//!   second definition makes `sshd` refuse to start at all. So what goes is
-//!   the program behind it — which an image can do and a configuration file
-//!   cannot.
+//!
+//! **SFTP stays on**, and the option to turn it off is gone with it
+//! ([Q-057](../../../docs/QUESTIONS.md)). It could only have been turned off by
+//! deleting the program behind it — `Subsystem` may be defined once, and a second
+//! definition makes `sshd` refuse to start — and §12a says nothing a package
+//! ships is deleted. A file transfer over a connection that is already
+//! authenticated by key, on a machine whose port the firewall decides, is not a
+//! gap worth breaking that rule for.
 //!
 //! ## Where the settings go
 //!
@@ -85,9 +87,6 @@ const KEYGEN_DROP_IN: &str = "/etc/systemd/system/sshd-keygen.service.d/10-atomo
 
 /// Where this project's settings go.
 const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
-
-/// The program behind the SFTP subsystem, which is how SFTP is turned off.
-const SFTP_SERVER: &str = "/usr/lib/openssh/sftp-server";
 
 /// What a host key is called, as the key of an entry in the image.
 const HOST_KEY: &str = "etc/ssh/ssh_host_";
@@ -261,19 +260,12 @@ impl Module for Ssh {
     }
 }
 
-/// Remove what `openssh-server` installed and this project does not want.
+/// Take out the host keys the package's maintainer script made.
 ///
-/// Both are things a configuration file cannot undo, and both are things an
-/// image can simply not contain.
+/// Not a file the package ships -- §12a would refuse that -- but one its script
+/// *generated*, inside the build sandbox, which is not a machine. Every image
+/// built from one configuration would otherwise carry the same host key.
 fn take_away_what_the_package_brought(image: &mut Rootfs) -> Result<(), Error> {
-    // The subsystem cannot be redefined in a drop-in -- a second `Subsystem`
-    // line makes sshd refuse to start -- so what goes is the program.
-    if image.exists(SFTP_SERVER) {
-        image
-            .remove(SFTP_SERVER)
-            .map_err(|error| Error::tree(ID, "taking the SFTP subsystem out again", error))?;
-    }
-
     // The host keys the package's maintainer script generated, inside the
     // build sandbox: identical in every image built from this configuration,
     // which is the one thing a host key may never be.
