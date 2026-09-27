@@ -356,7 +356,7 @@ check_dependency_direction() {
         # other way.
         "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit atomos-vault atomos-settings"
         "atomos-config:"
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template"
         "atomos-modulekit: atomos-config atomos-testkit"
         "atomos-modules: atomos-config atomos-modulekit atomos-testkit atomos-oci atomos-template"
         "atomos-cache:"
@@ -801,6 +801,15 @@ check_no_external_commands() {
     # file. One path again.
     local daemon_path="crates/atomos-testd/src/answer.rs"
 
+    # The resolution phase, which is the seventh granted exception (§15.7): a
+    # variable may be filled by running a command on the build machine, and this
+    # is the one file that does it. Everything the exception asks for is here --
+    # an explicit argument list, an absolute program so there is no PATH lookup,
+    # a fixed environment, standard input closed, the command in the build log --
+    # and nothing else in the build may start a process. One path, so widening it
+    # is a visible diff here.
+    local resolution_path="crates/atomos-engine/src/variables.rs"
+
     local build_paths=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
@@ -813,6 +822,7 @@ check_no_external_commands() {
         [ "$relpath" = "$sandbox_path" ] && continue
         [ "$relpath" = "$harness_path" ] && continue
         [ "$relpath" = "$daemon_path" ] && continue
+        [ "$relpath" = "$resolution_path" ] && continue
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
             # Inside a #[cfg(test)] module the same exemption applies; the
@@ -1462,6 +1472,7 @@ stage_coverage() {
         "crates/atomos-engine/src/run.rs"
         "crates/atomos-engine/src/layer.rs"
         "crates/atomos-engine/src/store.rs"
+        "crates/atomos-engine/src/variables.rs"
         "crates/atomos-engine/src/sandbox/tree.rs"
         "crates/atomos-cache/src/lib.rs"
         "crates/atomos-modules/src/systemfile.rs"
@@ -1504,6 +1515,7 @@ stage_coverage() {
         "crates/atomos-config/src/coherence/network.rs"
         "crates/atomos-config/src/coherence/firewall.rs"
         "crates/atomos-config/src/schema/vault_ref.rs"
+        "crates/atomos-config/src/schema/variables.rs"
         "crates/atomos-config/src/schema/dns.rs"
         "crates/atomos-config/src/schema/drivers.rs"
         "crates/atomos-config/src/expectations/dns.rs"

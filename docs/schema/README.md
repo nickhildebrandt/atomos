@@ -44,6 +44,7 @@ accident — which is how ports get left open.
 | `schema` | `2` | Version. Anything else is a clear error, including `1` |
 | `name` | string | Identifies the build. Mixed into the cache chain, so renaming forks a fresh one |
 | `description` | string | For a human reader |
+| `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
 | `release` | `stable` \| codename | Which Debian release the system is built from. Defaults to `trixie` |
 | `system` | map | `hostname`, `timezone`, `keyboard`, `locale` |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
@@ -102,6 +103,68 @@ the list it is left out and its contents are in `non-free` anyway.
 Everything comes from official Debian and from nowhere else — no third-party
 repository, no `.deb` fetched from a web page, no upstream installer script
 (§12c).
+
+## One thing a configuration may look up
+
+Everything else in the file is written down. A variable is the exception, and it
+exists because some values are facts about the machine the build runs on rather
+than about the machine being built: the revision a source tree is at, the name of
+a branch, a version number that is kept in one file.
+
+```yaml
+variables:
+  release:
+    value: 2.4.1
+  revision:
+    command: [/usr/bin/git, rev-parse, --short, HEAD]
+    working_directory: ../source
+  licence:
+    file: LICENCE.txt
+
+description: "gateway {{ release }} ({{ revision }})"
+```
+
+One name, one source, three kinds of source, and the name may then be used
+**anywhere in the file** — in any value, in a list, in a key — as `{{ name }}`.
+
+| Key | Where the value comes from |
+| --- | --- |
+| `value` | The file itself |
+| `file` | A file on the build machine, relative to the configuration |
+| `command` | A program and its arguments, run on the build machine |
+| `working_directory` | Where that program runs. The configuration's own directory unless this says otherwise, and it may point outside it |
+
+### What resolution is, and when it happens
+
+**Once, at the very start** (§14b): before the file is parsed, before anything is
+checked, and long before anything is built. What the rest of the tool sees is the
+*rendered* configuration — the text with the values in it — so nothing behind this
+point has anything left to look up.
+
+That is what makes the cache correct without any special handling: a changed
+variable changes the rendered text, which changes the inputs of every step derived
+from it, which changes their keys. A variable that feeds four files invalidates
+four files.
+
+### What a variable may not do
+
+| | Why |
+| --- | --- |
+| Refer to another variable | Everything is resolved in one pass. A variable that could name another would be a small language with an evaluation order |
+| Hold a line break | A value fills a field in a line of YAML. A value with a newline in it would move every line after it, and an error would be reported against a line nobody wrote |
+| Be looked up on `PATH` | A command is named by its absolute path — `/usr/bin/git`, not `git` — so which program ran does not depend on the environment the build happened to have (§15.7) |
+| Reach a shell | A program and an explicit argument list, however long. No `sh -c`, no string that gets split |
+| Run on the target | Nothing is resolved at boot. A machine whose configuration depended on what the network was doing that morning is a machine nobody can reason about |
+
+`{% ... %}` and `{# ... #}` are refused outright. A configuration says what the
+system *is*; a loop or a condition in it would make it a program with an order to
+get wrong, and YAML already has comments.
+
+### Where the values are recorded
+
+In the build log, by name, value and source — `atomos validate` and
+`atomos build` both print them. A command's output is an **input**, recorded like
+a package version, and not a third exception to byte identity (§13).
 
 ## Hardware, in five words
 

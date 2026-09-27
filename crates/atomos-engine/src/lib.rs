@@ -19,6 +19,7 @@ pub mod plan;
 pub mod run;
 pub mod sandbox;
 pub mod store;
+pub mod variables;
 
 pub use build::Built;
 pub use plan::{Plan, Planned};

@@ -1390,3 +1390,146 @@ fn something_that_is_not_a_hardware_category_is_not_silently_ignored() {
         "{said}"
     );
 }
+
+// --- variables ---------------------------------------------------------
+
+#[test]
+fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
+    use atomos_config::schema::variables::{From, block_of};
+
+    // The point of reading the block on its own: the rest of the file is still
+    // full of tags and is not YAML anybody can parse.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+
+        variables:
+          release:
+            value: 2.4.1
+          # a comment does not end a block, and neither does a blank line
+
+          revision:
+            command: [/usr/bin/git, rev-parse, --short, HEAD]
+            working_directory: ../source
+
+        description: {{ release }}
+        packages: [{{ release }}]
+    "};
+    let variables = block_of("gw.yaml", source).expect("the block parses on its own");
+    assert_eq!(variables.len(), 2);
+    assert_eq!(
+        variables["release"].from(),
+        Some(From::Literal("2.4.1".to_owned()))
+    );
+    assert_eq!(
+        variables["revision"].from(),
+        Some(From::Command {
+            argv: vec![
+                "/usr/bin/git".to_owned(),
+                "rev-parse".to_owned(),
+                "--short".to_owned(),
+                "HEAD".to_owned(),
+            ],
+            working_directory: Some("../source".to_owned()),
+        })
+    );
+
+    // And a file with no block at all is not an error; it has no variables.
+    assert!(
+        block_of("gw.yaml", "schema: 2\nname: gw\n")
+            .expect("no block is fine")
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_mistake_in_the_block_is_reported_against_the_line_in_the_file() {
+    use atomos_config::schema::variables::block_of;
+
+    // The block is parsed out of the middle of a file, so its own line numbers
+    // are useless unless they are the file's. They are.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        description: something
+
+        variables:
+          revision:
+            command: [git, rev-parse]
+    "};
+    let error = block_of("gw.yaml", source).expect_err("git is not an absolute path");
+    let said = error.to_string();
+    assert!(said.contains("gw.yaml:7"), "{said}");
+    assert!(said.contains("PATH"), "and why: {said}");
+}
+
+#[test]
+fn a_variable_needs_exactly_one_source() {
+    for (body, expected) in [
+        (
+            "variables:\n  a:\n    value: one\n    file: two\n",
+            "more than one",
+        ),
+        ("variables:\n  a: {}\n", "nothing to fill it"),
+    ] {
+        let error = expect_invalid(body);
+        assert!(error.field.starts_with("variables"), "{}", error.field);
+        assert!(error.problem.contains(expected), "{}", error.problem);
+    }
+}
+
+#[test]
+fn a_working_directory_without_a_command_is_refused() {
+    // Two fields that describe one thing, and one of them alone is a
+    // misunderstanding worth naming: a file path is relative to the
+    // configuration, so a directory to run in means nothing beside it.
+    let error = expect_invalid("variables:\n  a:\n    file: VERSION\n    working_directory: src\n");
+    assert_eq!(error.field, "variables.a.working_directory");
+    assert!(
+        error.remedy.contains("relative to the configuration"),
+        "{}",
+        error.remedy
+    );
+}
+
+#[test]
+fn a_variable_that_refers_to_another_variable_is_refused_with_the_reason() {
+    use atomos_config::schema::variables::block_of;
+
+    let error = block_of(
+        "gw.yaml",
+        "variables:\n  a:\n    value: one\n  b:\n    value: \"{{ a }}\"\n",
+    )
+    .expect_err("one pass, no recursion");
+    let said = error.to_string();
+    assert!(said.contains("refers to another variable"), "{said}");
+    assert!(said.contains("resolved once"), "{said}");
+}
+
+#[test]
+fn a_name_a_template_tag_could_not_hold_is_refused() {
+    let error = expect_invalid("variables:\n  Release Tag:\n    value: one\n");
+    assert_eq!(error.field, "variables");
+    assert!(error.found.contains("Release Tag"), "{}", error.found);
+}
+
+#[test]
+fn an_empty_command_is_refused() {
+    let error = expect_invalid("variables:\n  a:\n    command: []\n");
+    assert_eq!(error.field, "variables.a.command");
+    assert!(error.remedy.contains("absolute path"), "{}", error.remedy);
+}
+
+#[test]
+fn yaml_the_block_itself_cannot_hold_is_reported_as_the_block() {
+    use atomos_config::schema::variables::block_of;
+
+    let error = block_of(
+        "gw.yaml",
+        "schema: 2\nname: gw\nvariables:\n  a:\n    value: [one, two\n",
+    )
+    .expect_err("an unclosed list");
+    let said = error.to_string();
+    assert!(said.contains("the variables block"), "{said}");
+    assert!(said.contains("gw.yaml:"), "and where it is: {said}");
+}

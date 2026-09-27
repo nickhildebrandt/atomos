@@ -20,6 +20,7 @@ mod ssh;
 pub mod storage;
 mod system;
 mod users;
+pub mod variables;
 mod vault_ref;
 
 pub use delivery::{Artefact, DEFAULT_OUTPUT, Target, artefacts};
@@ -35,6 +36,7 @@ pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
 pub use users::{DEFAULT_SHELL, User};
+pub use variables::Variable;
 pub use vault_ref::VaultRef;
 
 use serde::Deserialize;
@@ -93,6 +95,14 @@ pub struct Config {
     /// nobody chose.
     #[serde(default)]
     pub release: Option<Spanned<String>>,
+
+    /// Values this configuration looks up once, before anything is built.
+    ///
+    /// Each may be used anywhere in the file as `{{ name }}`: the file is
+    /// rendered with the resolved values and only then parsed (§14b), so what
+    /// reaches the rest of the schema has nothing left to look up.
+    #[serde(default)]
+    pub variables: std::collections::BTreeMap<String, variables::Variable>,
 
     /// Hostname, timezone, keyboard and locale.
     #[serde(default)]
@@ -216,6 +226,7 @@ impl Config {
         users::validate(path, &self.users)?;
         networks::validate(path, &self.networks)?;
         drivers::validate(path, &self.drivers)?;
+        variables::validate(path, &self.variables)?;
         if let Some(dns) = &self.dns {
             dns::validate(path, dns)?;
         }

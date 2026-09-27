@@ -18,6 +18,28 @@ looks at it. So `validate` answers "would this build run through, here and
 now", which means it needs the files the configuration refers to. There is no
 switch to skip that.
 
+Before all three, the **resolution phase**: the `variables:` block is read, every
+variable is filled once — a literal, a file, a command run on the build machine —
+and the configuration is rendered with the values (§14b). So `validate` runs the
+same commands a build would, and a configuration whose variables cannot be
+resolved fails here rather than halfway through a build. Each one is printed with
+the value and where it came from, because a command's output is an input and
+somebody will ask where a version number came from:
+
+```
+$ atomos validate gateway.atomos.yaml
+gateway.atomos.yaml: valid
+  name:         gw
+  description:  gateway 2.4.1 (1d17b9b)
+  packages:     0
+  users:        0
+  expectations: 37
+  variables:    2
+    release              2.4.1                        from a literal
+    revision             1d17b9b                      from /usr/bin/git rev-parse --short HEAD
+  steps:        10
+```
+
 ```
 $ atomos validate examples/office-gateway.atomos.yaml
 examples/office-gateway.atomos.yaml: valid

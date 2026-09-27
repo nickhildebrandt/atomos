@@ -183,6 +183,7 @@ dependencies = [
  "atomos-image",
  "atomos-modulekit",
  "atomos-oci",
+ "atomos-template",
  "ring",
  "rustix",
  "sha2",

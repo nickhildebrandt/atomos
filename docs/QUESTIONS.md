@@ -325,6 +325,52 @@ addition, so it waits.
 
 ---
 
+## Q-069 — The shape of a variable, and where the phase lives
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-27 |
+| **Area** | `variables`; §14b; §15.7; §5 |
+| **Status** | built — [decision 0016](decisions/0016-the-resolution-phase.md); confirm or overturn |
+
+Q-062 settled what a variable may do and where its command runs. Three things
+under that were mine to decide, and all three are built, so they are here to be
+overturned cheaply rather than to wait:
+
+**One map with one of three keys.**
+
+```yaml
+variables:
+  release:
+    value: 2.4.1
+  revision:
+    command: [/usr/bin/git, rev-parse, --short, HEAD]
+    working_directory: ../source
+  licence:
+    file: LICENCE.txt
+```
+
+Not `release: 2.4.1` beside `revision: {command: …}`, because a field that is
+sometimes a string and sometimes a map is two syntaxes and two code paths — the
+schema's own rule. The cost is three more characters for the common case.
+
+**A tag holds a name and nothing else.** `{{ release }}` renders;
+`{{ release | upper }}`, `{% for %}` and `{# #}` are refused by name, with a
+message that says a configuration is not a program. Refusing them is a decision
+rather than an omission: MiniJinja would render all of it.
+
+**The phase lives in the engine.** The schema says what may be written, the
+engine resolves, the template crate renders — which gives `atomos-engine` a new
+edge to `atomos-template`. That is what §14b's own enforcement sentence
+describes, so the table in `ci/run-all.sh` has the edge and nothing in
+`CONTRIBUTING.md` changed.
+
+*Recommendation: keep all three.* The one worth a second look is the first: if a
+bare `release: 2.4.1` is wanted for literals, it is a small change here and a
+permanent second shape in the schema.
+
+---
+
 ## Proposed, not implemented — a §7 oracle row
 
 The drivers module names about forty Debian packages. A typo in one is a build
@@ -343,5 +389,21 @@ release or refuse:**
 | What is generated | The tool that is asked | What it proves |
 | --- | --- | --- |
 | A package name this project asks for | `apt-cache show` against a real index | The name exists and is installable, rather than a name somebody typed |
+
+## Proposed, not implemented — one sentence in §5
+
+§5 says of `atomos-template`: *"**gathering** a value by running a command is a
+module's work, **rendering** with it is this crate's"*. With Q-062 answered,
+gathering is not a module's work: it happens in the **resolution phase**, before
+any module exists, and no module may resolve anything at all (§14b's own
+enforcement sentence says so).
+
+The split the sentence is defending is unchanged and worth keeping — one crate
+renders and can reach no process. Only the name of the half that gathers has
+moved. **Proposed replacement for that clause, for the owner to release or
+refuse:**
+
+> gathering a value by running a command is the resolution phase's, rendering
+> with it is this crate's
 
 Nothing in `CONTRIBUTING.md` has been changed.

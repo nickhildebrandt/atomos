@@ -304,18 +304,63 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
     Ok(())
 }
 
-/// Read a configuration and check it, the way `validate` does.
+/// Read a configuration, resolve it, and check it, the way `validate` does.
 ///
 /// Both commands do this and neither may do it differently: a build that
 /// checked less than `validate` would be a build that succeeds on a
 /// configuration the check refuses (master prompt section 24).
-fn checked(path: &PathBuf) -> Result<(String, atomos_config::Config)> {
+///
+/// **Resolution comes first** (§14b): the `variables` block is read out of the
+/// file before anything else, every variable is resolved once — a literal, a
+/// file, a command on the build machine — and the configuration is rendered with
+/// the values. What is parsed, checked, planned and built is that rendered text,
+/// so there is nothing left to look up anywhere behind this function.
+fn checked(path: &PathBuf) -> Result<(String, Read)> {
     let display = path.display().to_string();
     let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
-    let config = atomos_config::parse(&display, &source)?;
+
+    let declared = atomos_config::schema::variables::block_of(&display, &source)?;
+    let beside = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let resolved = atomos_engine::variables::resolve(&declared, &beside)
+        .context("resolving the configuration's variables")?;
+    let rendered = atomos_engine::variables::rendered(&display, &source, &resolved)?;
+
+    let config = atomos_config::parse(&display, &rendered)?;
     inputs::check(&config, path)?;
     secrets(&display, &config, path)?;
-    Ok((display, config))
+    Ok((
+        display,
+        Read {
+            config,
+            variables: resolved,
+        },
+    ))
+}
+
+/// A configuration as a command has it: the model, and what filling it in took.
+///
+/// The second half is not decoration. A value that came from a command is an
+/// input like a package version (§13), so it is printed, and a person who asks
+/// why a machine says `v2.1.3` gets the command that said so.
+struct Read {
+    /// The configuration itself, rendered and checked.
+    config: atomos_config::Config,
+    /// Every variable, and where its value came from.
+    variables: atomos_engine::variables::Resolved,
+}
+
+/// Print what the resolution phase did, when it did anything.
+fn say_what_was_resolved(resolved: &atomos_engine::variables::Resolved) {
+    if resolved.how.is_empty() {
+        return;
+    }
+    println!("  variables:    {}", resolved.how.len());
+    for filled in &resolved.how {
+        println!(
+            "    {:<20} {:<28} from {}",
+            filled.name, filled.value, filled.from
+        );
+    }
 }
 
 fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<()> {
@@ -323,8 +368,9 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     // only one that looks at the machine, and it is why `validate` answers
     // "would this build run through here and now" rather than "is this text
     // well formed".
-    let (display, config) = checked(path)?;
-    let claims = expectations::derive(&config);
+    let (display, read) = checked(path)?;
+    let config = &read.config;
+    let claims = expectations::derive(config);
 
     println!("{display}: valid");
     println!("  name:         {}", config.name.value);
@@ -334,6 +380,7 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     println!("  packages:     {}", config.packages.len());
     println!("  users:        {}", config.users.len());
     println!("  expectations: {}", claims.len());
+    say_what_was_resolved(&read.variables);
 
     // Derived here rather than only on request, because the count belongs
     // beside the others: a configuration that plans no steps builds nothing,
@@ -346,9 +393,9 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     // build's, which is why the modules are told which of the two they are
     // planning for (`Generated::unknown`).
     let nothing_generated = atomos_modulekit::Generated::unknown();
-    let aux = atomos_engine::plan::gather(&config, &registry, &sources, &nothing_generated)
+    let aux = atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
         .context("reading what the build would read")?;
-    let plan = atomos_engine::plan::derive(&config, &registry, &aux)
+    let plan = atomos_engine::plan::derive(config, &registry, &aux)
         .context("working out what a build would do")?;
     println!("  steps:        {}", plan.len());
 
@@ -372,7 +419,7 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     // the network the target will be on, and the build machine is somewhere
     // else. The same question is asked again on the machine itself, where the
     // answer means something.
-    for advisory in advisories::gather(&config) {
+    for advisory in advisories::gather(config) {
         let where_it_is = advisory.line.map_or_else(
             || advisory.field.clone(),
             |line| format!("{}:{line}", advisory.field),
@@ -409,7 +456,8 @@ fn build(
     fresh: bool,
     wanted: Wanted<'_>,
 ) -> Result<()> {
-    let (display, config) = checked(path)?;
+    let (display, read) = checked(path)?;
+    let config = &read.config;
     let init = init_binary(init)?;
     let testd = match wanted {
         Wanted::ATest(named) => Some(shipped_program(named, TESTD)?),
@@ -432,7 +480,7 @@ fn build(
     // of one machine is an update, and an update that rotates the identity
     // every client trusts is an update that breaks them all (§13).
     let kept_in = keys.cloned().unwrap_or_else(|| material::beside(path));
-    let wanted = atomos_engine::material::Material::wanted(&config);
+    let wanted = atomos_engine::material::Material::wanted(config);
     let given = material::given(&kept_in, &wanted)
         .with_context(|| format!("reading the material in {}", kept_in.display()))?;
 
@@ -447,7 +495,7 @@ fn build(
     .context("preparing the build sandbox")?;
 
     let built = atomos_engine::build::build(
-        &config,
+        config,
         &registry,
         &sources_beside(path),
         &sandbox,
