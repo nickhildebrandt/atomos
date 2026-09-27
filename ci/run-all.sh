@@ -1381,6 +1381,7 @@ stage_mechanism() {
         "atomos-modules:nft unshare"
         "atomos-modules:apt-cache:every_package_a_category_names"
         "atomos-image:partx:partx_reads_back_the_partitions"
+        "atomos-image:qemu-img:qemu_img"
         "atomos-engine:ssh-keygen"
     )
     local group
@@ -1492,6 +1493,7 @@ stage_coverage() {
         "crates/atomos-modules/src/services.rs"
         "crates/atomos-image/src/fat.rs"
         "crates/atomos-image/src/gpt.rs"
+        "crates/atomos-image/src/qcow2.rs"
         "crates/atomos-template/src/lib.rs"
         "crates/atomos-settings/src/lib.rs"
         "crates/atomos-settings/src/check.rs"

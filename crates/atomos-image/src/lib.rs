@@ -12,5 +12,6 @@
 pub mod fat;
 pub mod gpt;
 pub mod initramfs;
+pub mod qcow2;
 pub mod squashfs;
 pub mod uki;
