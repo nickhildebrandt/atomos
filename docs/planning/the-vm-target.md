@@ -62,19 +62,26 @@ Deliberately **not** shipped on its own: a target that is declarable and produce
 a `.efi` like the others would be a half-feature somebody uses by accident.
 It lands with step 3.
 
-### 2. The three encoders, in `atomos-image`
+### 2. The three encoders, in `atomos-image` · **done**
 
 Each one on its own, each with its oracle test, in the order a disk is built:
-`fat` (it is the only one with real structure), then `gpt` around it, then `qcow2`
-around that. Every one of them is a pure function from bytes to bytes, which is
-what makes them testable without a machine.
+[`fat`](../output/fat.md) (it is the only one with real structure), then
+[`gpt`](../output/gpt.md) around it, then [`qcow2`](../output/qcow2.md) around
+that. Every one of them is a pure function from bytes to bytes, which is what
+makes them testable without a machine — and each is read back by somebody else's
+implementation: `mtools`, `partx`, and `qemu-img` for the last one, which also
+converts the file back to raw and finds the bytes that were written.
+
+What is **not** built is the piece above them: laying a disk out — which
+partitions, how large, in what order — because that is [Q-070](../QUESTIONS.md).
 
 ### 3. The module that optimises for a hypervisor
 
 `virtio` drivers into the initramfs, `console=ttyS0` on the command line, and the
 target's own claims — a machine that boots as a VM and says so.
 
-**Needs first:** step 2, and the answer to question 1 below.
+**Needs first:** step 2, which is done, and the disk layout of
+[Q-070](../QUESTIONS.md) — because it ships with the output and not on its own.
 
 ### 4. Leaving the ballast out · **answered: it stays in**
 

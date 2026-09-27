@@ -407,3 +407,78 @@ refuse:**
 > with it is this crate's
 
 Nothing in `CONTRIBUTING.md` has been changed.
+
+## Q-070 — How several data partitions are expressed, and how large they are
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-27 |
+| **Area** | `target: vm`; `storage`; `atomos-image::gpt` |
+| **Status** | open — the three encoders are built and tested; this is the piece above them, and it is the last thing between here and a bootable qcow2 |
+
+Q-063 settled the behaviour: the VM target is buildable **with and without** a
+data partition, several data partitions must be expressible, "the configuration
+can already do this", and the disk size follows from the partitions rather than
+from a number in the tool.
+
+Two halves of that are not in the schema yet, and guessing either would be a
+partition table somebody has to live with.
+
+**Which construct expresses "several data partitions"?** The candidates, and what
+each would mean:
+
+| | What a partition would be | What is wrong with it |
+| --- | --- | --- |
+| One partition per `storage.pools` entry | A pool is a partition, its subvolumes are subvolumes in it | A pool declares `disks: [...]`, and on a VM the build decides what the disks are — so the field would be meaningless exactly where it is needed |
+| One partition, one pool, several `subvolumes` | The existing way this project says "several places for data" | Then there is only ever one data partition, which is not what "several must be expressible" asks for |
+| A block of the `vm` target's own | `partitions: [{name, size}]` beside `target: vm` | A second way of saying what `storage` says, which the schema's own rule forbids |
+
+**Where does a size come from?** Nothing in the schema has one today: a pool has
+disks, a subvolume has a name, and neither has a number of bytes. "It follows the
+given partition sizes" therefore refers to a field that does not exist yet, and
+adding one is a schema change rather than an implementation detail. A size also
+needs a unit convention — `8G`, `8GiB`, or bytes — and the schema has no
+precedent for one.
+
+*Recommendation, for the owner to take or replace:* **one partition per pool, and
+a `size:` on the pool** — `size: 8GiB`, powers of two, refused without a unit. A
+pool on a VM then names no disks (the build owns the only one), which is the same
+shape as everything else the target decides for itself; the ESP keeps its own
+fixed size; and the disk is the sum of the partitions plus the two copies of the
+table, rounded up to a cluster. Several pools are several partitions, in
+declaration order, and `subvolumes` keep meaning what they mean inside each one.
+
+What is waiting on this: the disk assembly, `target: vm`, and the `virtio` module
+— which the plan deliberately ships together rather than as a target that produces
+a `.efi` like the others.
+
+---
+
+## Q-071 — Whether a VM remembers its first boot
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-27 |
+| **Area** | `target`; the first boot; §14a |
+| **Status** | open — small, and it decides one line of the target's behaviour |
+
+`target` decides one thing today: whether first-boot work is **remembered** or
+happens **every time**. An installation has a disk to record it on;
+`network_boot` has nowhere, so it repeats.
+
+A VM is both, by Q-063's own answer. Without a data partition it is stateless and
+there is nowhere to record anything; with one there is. So `target: vm` on its own
+does not answer the question the field exists to answer.
+
+Two ways round it:
+
+1. **Derive it.** `vm` plus a data partition behaves like an installation; `vm`
+   with none behaves like a network boot. Nothing new in the schema, and the rule
+   is stated where the target is.
+2. **Keep the field's meaning strict** and let a VM always repeat its first-boot
+   work, even where it has a disk. Simpler to reason about and wrong for a runner
+   that keeps a cache between boots.
+
+*Recommendation: 1.* It is the same principle as §14a's own precision — only a
+machine that was promised something fails for the want of it — and "is there
+somewhere to write this down" is a fact about the disk rather than a preference.
