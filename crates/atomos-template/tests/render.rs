@@ -19,6 +19,11 @@ fn rendered(template: &str, context: &Context) -> String {
 fn a_value_is_put_where_it_is_named() {
     let context = Context::new().with("zone", "Europe/Berlin");
     assert_eq!(rendered("TZ={{ zone }}\n", &context), "TZ=Europe/Berlin\n");
+
+    // A value a module built rather than borrowed, which is what gathering
+    // produces.
+    let context = Context::new().with("zone", String::from("UTC"));
+    assert_eq!(rendered("TZ={{ zone }}\n", &context), "TZ=UTC\n");
 }
 
 #[test]

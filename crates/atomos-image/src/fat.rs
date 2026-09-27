@@ -1,0 +1,501 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A FAT32 filesystem, for the one thing this project puts on one.
+//!
+//! Firmware reads exactly one filesystem, and this is it: an EFI System
+//! Partition with `/EFI/BOOT/BOOTX64.EFI` on it. That is the whole requirement,
+//! and it is what makes writing FAT32 a bounded piece of work rather than an
+//! adventure:
+//!
+//! - **No long names.** `EFI`, `BOOT` and `BOOTX64.EFI` are 8.3 names, so the
+//!   half of FAT that exists to work around 8.3 is not needed at all. A name
+//!   that does not fit is refused rather than shortened — the firmware looks for
+//!   an exact path, and a silently truncated one is a machine that does not boot.
+//! - **Written once, whole.** Nothing edits a filesystem this project made; it is
+//!   assembled in memory and handed on, like everything else here
+//!   ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)).
+//! - **No free-space bookkeeping.** Clusters are handed out in order, once.
+//!
+//! What is *not* optional is the arithmetic. A boot sector whose numbers
+//! disagree with each other is a filesystem some firmware mounts and others do
+//! not, which is the worst class of fault this project can ship — so the numbers
+//! are derived from one another here rather than written twice, and `mdir`,
+//! `mtype` and `minfo` read the result in the tests (§7).
+
+use std::collections::BTreeMap;
+
+/// What a sector is, everywhere firmware is concerned.
+const SECTOR: u32 = 512;
+
+/// Eight sectors to a cluster: four kilobytes, which is what every tool that
+/// makes an ESP chooses and what keeps the tables small.
+const SECTORS_PER_CLUSTER: u32 = 8;
+
+/// How many sectors are kept before the first FAT.
+///
+/// Thirty-two is the conventional number: it leaves the boot sector, the file
+/// system information sector, and the backup boot sector at sector six, with
+/// room after them that every tool expects to be there.
+const RESERVED: u32 = 32;
+
+/// Two copies of the allocation table, because that is what FAT32 means.
+const TABLES: u32 = 2;
+
+/// The same three numbers as the boot sector's own fields want them.
+///
+/// Written out rather than cast, because a cast that cannot lose anything still
+/// has to be read as one that might.
+const SECTOR_FIELD: u16 = 512;
+const SECTORS_PER_CLUSTER_FIELD: u8 = 8;
+const RESERVED_FIELD: u16 = 32;
+const TABLES_FIELD: u8 = 2;
+
+/// The smallest number of clusters a volume may have and still be FAT32.
+///
+/// Below it the specification says the volume is FAT16, and a volume that says
+/// FAT32 with fewer is one some firmware refuses. It is the reason an ESP has a
+/// size floor rather than being as small as its contents.
+const FAT32_MINIMUM_CLUSTERS: u32 = 65_525;
+
+/// The first cluster that holds anything. Zero and one are the two reserved
+/// entries every FAT has.
+const FIRST_CLUSTER: u32 = 2;
+
+/// End of a cluster chain.
+const END_OF_CHAIN: u32 = 0x0FFF_FFFF;
+
+/// A file to put on the filesystem.
+#[derive(Debug, Clone, Copy)]
+pub struct File<'a> {
+    /// Where it goes, in 8.3 components separated by `/` — `EFI/BOOT/BOOTX64.EFI`.
+    pub path: &'a str,
+    /// What is in it.
+    pub contents: &'a [u8],
+}
+
+/// Why a filesystem could not be written.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum Error {
+    /// A name that FAT cannot hold without inventing something.
+    #[error(
+        "{name:?} in {path:?} is not a name this writer will put on a FAT filesystem: {why}. \
+         Firmware looks for an exact path, and a name that was quietly shortened is a machine \
+         that does not boot"
+    )]
+    Name {
+        /// The whole path.
+        path: String,
+        /// The component that is wrong.
+        name: String,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+
+    /// Two files, or a file and a directory, under one name.
+    #[error("{path:?} is asked for twice, or is both a file and a directory")]
+    Twice {
+        /// The path.
+        path: String,
+    },
+
+    /// The volume is too small for what is on it, or for FAT32 at all.
+    #[error(
+        "a FAT32 volume of {sectors} sector(s) holds {clusters} cluster(s), and this needs \
+         {needed}. FAT32 itself needs at least {FAT32_MINIMUM_CLUSTERS}, which is why an EFI \
+         partition has a floor rather than being as small as what is on it"
+    )]
+    TooSmall {
+        /// How many sectors the volume has.
+        sectors: u32,
+        /// How many clusters that leaves.
+        clusters: u32,
+        /// How many the contents need.
+        needed: u32,
+    },
+}
+
+/// One directory, as it is being assembled.
+#[derive(Debug, Default)]
+struct Directory {
+    /// Subdirectories by name, in name order so that two identical inputs
+    /// produce identical bytes (§13).
+    directories: BTreeMap<String, Directory>,
+    /// Files by name, likewise.
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+impl Directory {
+    /// Put a file at a path, making the directories above it.
+    ///
+    /// The path arrives split into the first component and the rest, so that
+    /// "a path with no components" is not a case this has to answer: it cannot
+    /// be expressed, and [`components`] refuses it before anything gets here.
+    fn insert(
+        &mut self,
+        whole: &str,
+        name: &str,
+        rest: &[String],
+        contents: &[u8],
+    ) -> Result<(), Error> {
+        let twice = || Error::Twice {
+            path: whole.to_owned(),
+        };
+        match rest.split_first() {
+            // The last component: the file itself.
+            None => {
+                if self.directories.contains_key(name) || self.files.contains_key(name) {
+                    return Err(twice());
+                }
+                self.files.insert(name.to_owned(), contents.to_vec());
+                Ok(())
+            }
+            // A component with more after it: a directory, unless somebody has
+            // already asked for a file of that name.
+            Some((next, further)) => {
+                if self.files.contains_key(name) {
+                    return Err(twice());
+                }
+                self.directories
+                    .entry(name.to_owned())
+                    .or_default()
+                    .insert(whole, next, further, contents)
+            }
+        }
+    }
+
+    /// How many clusters this directory and everything under it needs.
+    ///
+    /// `root` because the root directory has no `.` and `..` — and an empty entry
+    /// before a real one means *end of directory* to every reader, so the two
+    /// slots cannot simply be left blank.
+    fn clusters(&self, per_cluster: u32, root: bool) -> u32 {
+        let entries = usize::from(!root) * 2 + self.directories.len() + self.files.len();
+        let bytes = u32::try_from(entries)
+            .unwrap_or(u32::MAX)
+            .saturating_mul(32);
+        let own = bytes.div_ceil(per_cluster).max(1);
+
+        let below: u32 = self
+            .directories
+            .values()
+            .map(|directory| directory.clusters(per_cluster, false))
+            .sum();
+        let files: u32 = self
+            .files
+            .values()
+            .map(|contents| {
+                u32::try_from(contents.len())
+                    .unwrap_or(u32::MAX)
+                    .div_ceil(per_cluster)
+                    .max(1)
+            })
+            .sum();
+        own + below + files
+    }
+}
+
+/// Write a FAT32 filesystem of exactly this many sectors.
+///
+/// # Errors
+///
+/// [`Error::Name`] for a path FAT cannot hold, [`Error::Twice`] for one asked
+/// for twice, and [`Error::TooSmall`] when the volume cannot hold the contents —
+/// or cannot be FAT32 at all.
+pub fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
+    let mut root = Directory::default();
+    for file in files {
+        let (first, rest) = components(file.path)?;
+        root.insert(file.path, &first, &rest, file.contents)?;
+    }
+
+    let per_cluster = SECTOR * SECTORS_PER_CLUSTER;
+    let needed = root.clusters(per_cluster, true);
+
+    // The tables and the data area share what is left after the reserved
+    // sectors, and the size of a table depends on how many clusters there are,
+    // which depends on the size of a table. Solved rather than guessed: each
+    // cluster costs four bytes of table per copy, so a cluster's true cost is
+    // its own bytes plus that.
+    let usable = sectors.saturating_sub(RESERVED);
+    let per_cluster_sectors = SECTORS_PER_CLUSTER;
+    let clusters = usable * per_cluster_sectors
+        / (per_cluster_sectors * per_cluster_sectors + TABLES * 4 / SECTOR.max(1)).max(1);
+    // The expression above is exact only when a table entry is small against a
+    // sector; compute it properly by trying the answer and shrinking.
+    let mut clusters = clusters.min(usable / SECTORS_PER_CLUSTER);
+    let mut table_sectors;
+    loop {
+        table_sectors = (clusters + FIRST_CLUSTER)
+            .saturating_mul(4)
+            .div_ceil(SECTOR);
+        if RESERVED + TABLES * table_sectors + clusters * SECTORS_PER_CLUSTER <= sectors {
+            break;
+        }
+        if clusters == 0 {
+            break;
+        }
+        clusters -= 1;
+    }
+
+    if clusters < FAT32_MINIMUM_CLUSTERS || clusters < needed {
+        return Err(Error::TooSmall {
+            sectors,
+            clusters,
+            needed: needed.max(FAT32_MINIMUM_CLUSTERS),
+        });
+    }
+
+    let data_start = RESERVED + TABLES * table_sectors;
+    let mut image = vec![0u8; (sectors * SECTOR) as usize];
+    let mut table = vec![0u32; (clusters + FIRST_CLUSTER) as usize];
+    table[0] = 0x0FFF_FFF8;
+    table[1] = END_OF_CHAIN;
+
+    // The root directory is the first cluster, and everything else follows it in
+    // the order the names sort in.
+    let mut next = FIRST_CLUSTER;
+    lay_out(
+        &root,
+        &mut next,
+        0,
+        &mut table,
+        &mut image,
+        data_start,
+        per_cluster,
+    );
+
+    boot_sector(&mut image, sectors, table_sectors);
+    information_sector(&mut image, clusters, next);
+
+    // Both copies, because a FAT32 volume has two and a tool that reads the
+    // second one has to find the same thing.
+    for copy in 0..TABLES {
+        let at = ((RESERVED + copy * table_sectors) * SECTOR) as usize;
+        for (index, entry) in table.iter().enumerate() {
+            let at = at + index * 4;
+            image[at..at + 4].copy_from_slice(&entry.to_le_bytes());
+        }
+    }
+    Ok(image)
+}
+
+/// Write a directory's own cluster chain and everything under it.
+///
+/// `parent` is the first cluster of the directory above, or zero for the root,
+/// which is what `..` points at.
+fn lay_out(
+    directory: &Directory,
+    next: &mut u32,
+    parent: u32,
+    table: &mut [u32],
+    image: &mut [u8],
+    data_start: u32,
+    per_cluster: u32,
+) -> u32 {
+    let first = *next;
+    let entries =
+        usize::from(parent != 0) * 2 + directory.directories.len() + directory.files.len();
+    let own = u32::try_from(entries * 32)
+        .unwrap_or(u32::MAX)
+        .div_ceil(per_cluster)
+        .max(1);
+    *next += own;
+    chain(table, first, own);
+
+    // The children first, so that their first clusters are known when the
+    // entries that point at them are written.
+    let mut written: Vec<[u8; 32]> = Vec::with_capacity(entries);
+    if parent != 0 {
+        written.push(entry(".", true, first, 0));
+        // `..` of a directory in the root points at cluster zero, which is how
+        // FAT spells "the root" -- not at the root's own cluster number.
+        written.push(entry("..", true, parent_for_dotdot(parent), 0));
+    }
+
+    for (name, below) in &directory.directories {
+        let at = lay_out(below, next, first, table, image, data_start, per_cluster);
+        written.push(entry(name, true, at, 0));
+    }
+    for (name, contents) in &directory.files {
+        let clusters = u32::try_from(contents.len())
+            .unwrap_or(u32::MAX)
+            .div_ceil(per_cluster)
+            .max(1);
+        let at = *next;
+        *next += clusters;
+        chain(table, at, clusters);
+
+        let offset =
+            ((data_start + (at - FIRST_CLUSTER) * (per_cluster / SECTOR)) * SECTOR) as usize;
+        image[offset..offset + contents.len()].copy_from_slice(contents);
+        written.push(entry(
+            name,
+            false,
+            at,
+            u32::try_from(contents.len()).unwrap_or(u32::MAX),
+        ));
+    }
+
+    let offset =
+        ((data_start + (first - FIRST_CLUSTER) * (per_cluster / SECTOR)) * SECTOR) as usize;
+    for (index, bytes) in written.iter().enumerate() {
+        let at = offset + index * 32;
+        image[at..at + 32].copy_from_slice(bytes);
+    }
+    first
+}
+
+/// What `..` points at: zero when the parent is the root.
+///
+/// FAT spells the root as cluster zero in a `..` entry, whatever cluster the root
+/// actually occupies. A reader that followed the real number would find the root
+/// and then disagree with every other implementation.
+fn parent_for_dotdot(parent: u32) -> u32 {
+    if parent == FIRST_CLUSTER { 0 } else { parent }
+}
+
+/// Mark a run of clusters as one chain.
+fn chain(table: &mut [u32], first: u32, count: u32) {
+    for step in 0..count {
+        let at = (first + step) as usize;
+        table[at] = if step + 1 == count {
+            END_OF_CHAIN
+        } else {
+            first + step + 1
+        };
+    }
+}
+
+/// One directory entry, in the only form this writer produces.
+fn entry(name: &str, directory: bool, cluster: u32, size: u32) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    out[..11].fill(b' ');
+    if name == "." || name == ".." {
+        // The two that are not 8.3 names: `.` and `..` are written literally,
+        // left-aligned and padded, and splitting them on the dot the way every
+        // other name is split produces two entries with no name at all.
+        out[..name.len()].copy_from_slice(name.as_bytes());
+    } else {
+        let (stem, extension) = match name.split_once('.') {
+            Some((stem, extension)) => (stem, extension),
+            None => (name, ""),
+        };
+        out[..stem.len()].copy_from_slice(stem.as_bytes());
+        out[8..8 + extension.len()].copy_from_slice(extension.as_bytes());
+    }
+    // A directory, and nothing else: no archive bit, no timestamps. A filesystem
+    // written once has nothing to say about when.
+    out[11] = if directory { 0x10 } else { 0x00 };
+    // A cluster number is split across the entry, high half first: the low half
+    // is where FAT12 and FAT16 kept the whole of it.
+    let [low, high] = [cluster & 0xFFFF, cluster >> 16]
+        .map(|half| u16::try_from(half).unwrap_or_else(|_| unreachable!("half of a u32 is a u16")));
+    out[20..22].copy_from_slice(&high.to_le_bytes());
+    out[26..28].copy_from_slice(&low.to_le_bytes());
+    out[28..32].copy_from_slice(&size.to_le_bytes());
+    out
+}
+
+/// The boot sector, and the backup copy every tool looks for at sector six.
+fn boot_sector(image: &mut [u8], sectors: u32, table_sectors: u32) {
+    let mut boot = [0u8; SECTOR as usize];
+    // A jump instruction and an OEM name: firmware does not run this, and a
+    // filesystem without them is one some tools refuse to look at.
+    boot[..3].copy_from_slice(&[0xEB, 0x58, 0x90]);
+    boot[3..11].copy_from_slice(b"atomos  ");
+    boot[11..13].copy_from_slice(&SECTOR_FIELD.to_le_bytes());
+    boot[13] = SECTORS_PER_CLUSTER_FIELD;
+    boot[14..16].copy_from_slice(&RESERVED_FIELD.to_le_bytes());
+    boot[16] = TABLES_FIELD;
+    // FAT32 keeps the root directory in the data area, so the two FAT16 fields
+    // are zero and the count of sectors is the 32-bit one.
+    boot[17..19].copy_from_slice(&0u16.to_le_bytes());
+    boot[19..21].copy_from_slice(&0u16.to_le_bytes());
+    boot[21] = 0xF8;
+    boot[22..24].copy_from_slice(&0u16.to_le_bytes());
+    boot[24..26].copy_from_slice(&32u16.to_le_bytes());
+    boot[26..28].copy_from_slice(&2u16.to_le_bytes());
+    boot[32..36].copy_from_slice(&sectors.to_le_bytes());
+    boot[36..40].copy_from_slice(&table_sectors.to_le_bytes());
+    boot[44..48].copy_from_slice(&FIRST_CLUSTER.to_le_bytes());
+    boot[48..50].copy_from_slice(&1u16.to_le_bytes());
+    boot[50..52].copy_from_slice(&6u16.to_le_bytes());
+    boot[64] = 0x80;
+    boot[66] = 0x29;
+    boot[67..71].copy_from_slice(&0x4154_4F4Du32.to_le_bytes());
+    boot[71..82].copy_from_slice(b"ATOMOS ESP ");
+    boot[82..90].copy_from_slice(b"FAT32   ");
+    boot[510] = 0x55;
+    boot[511] = 0xAA;
+
+    image[..SECTOR as usize].copy_from_slice(&boot);
+    let backup = (6 * SECTOR) as usize;
+    image[backup..backup + SECTOR as usize].copy_from_slice(&boot);
+}
+
+/// The file system information sector, which says what is free.
+fn information_sector(image: &mut [u8], clusters: u32, used: u32) {
+    let mut sector = [0u8; SECTOR as usize];
+    sector[..4].copy_from_slice(&0x4161_5252u32.to_le_bytes());
+    sector[484..488].copy_from_slice(&0x6141_7272u32.to_le_bytes());
+    // What is free, and where to start looking. `used` is the next cluster
+    // nothing has been put in, so what is free is everything from there on.
+    sector[488..492].copy_from_slice(&(clusters + FIRST_CLUSTER - used).to_le_bytes());
+    sector[492..496].copy_from_slice(&used.to_le_bytes());
+    sector[508..512].copy_from_slice(&0xAA55_0000u32.to_le_bytes());
+
+    let at = SECTOR as usize;
+    image[at..at + SECTOR as usize].copy_from_slice(&sector);
+}
+
+/// The components of a path, each one a name FAT can hold as it is written.
+///
+/// The first and the rest, rather than a list that might be empty: the check for
+/// a path that names nothing is what produces the first component, so no caller
+/// and no branch here has to answer a case that cannot arise.
+fn components(path: &str) -> Result<(String, Vec<String>), Error> {
+    let named = |name: &str, why: &'static str| Error::Name {
+        path: path.to_owned(),
+        name: name.to_owned(),
+        why,
+    };
+
+    let mut parts = path.split('/').filter(|part| !part.is_empty());
+    let Some(first) = parts.next() else {
+        return Err(named(path, "it names nothing"));
+    };
+    let rest: Vec<&str> = parts.collect();
+
+    for part in std::iter::once(first).chain(rest.iter().copied()) {
+        let (stem, extension) = match part.split_once('.') {
+            Some((stem, extension)) => (stem, extension),
+            None => (part, ""),
+        };
+        // A second dot needs no case of its own: it lands in the extension, and a
+        // dot is not one of the characters an extension may hold.
+        let usable = |text: &str, limit: usize| {
+            !text.is_empty()
+                && text.len() <= limit
+                && text
+                    .bytes()
+                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+        };
+        if !usable(stem, 8) {
+            return Err(named(
+                part,
+                "a name is one to eight characters of A-Z, 0-9 and underscore",
+            ));
+        }
+        if !extension.is_empty() && !usable(extension, 3) {
+            return Err(named(
+                part,
+                "an extension is one to three characters of A-Z, 0-9 and underscore",
+            ));
+        }
+    }
+
+    Ok((
+        first.to_owned(),
+        rest.into_iter().map(str::to_owned).collect(),
+    ))
+}

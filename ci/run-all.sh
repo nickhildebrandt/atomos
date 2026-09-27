@@ -1362,7 +1362,7 @@ stage_mechanism() {
     # check that goes away because an unrelated tool is missing is a check
     # nobody notices losing.
     local oracle_crates=(
-        "atomos-image:unsquashfs mksquashfs"
+        "atomos-image:unsquashfs mksquashfs mdir mtype minfo"
         "atomos-modules:nft unshare"
         "atomos-engine:ssh-keygen"
     )
@@ -1468,6 +1468,8 @@ stage_coverage() {
         "crates/atomos-modules/src/systemd.rs"
         "crates/atomos-modules/src/hardening.rs"
         "crates/atomos-modules/src/services.rs"
+        "crates/atomos-image/src/fat.rs"
+        "crates/atomos-template/src/lib.rs"
         "crates/atomos-settings/src/lib.rs"
         "crates/atomos-settings/src/check.rs"
         "crates/atomos-settings/src/text.rs"

@@ -1,0 +1,58 @@
+# The filesystem firmware reads
+
+Firmware reads exactly one filesystem, and it is FAT. An EFI System Partition
+with `/EFI/BOOT/BOOTX64.EFI` on it is the whole requirement — which is what makes
+writing FAT32 a bounded piece of work rather than an adventure.
+
+It is needed twice. A [VM image](../planning/the-vm-target.md) is a disk with one
+such partition on it, and the installer writes an ESP on **every** disk in a pool
+([decision 0003](../decisions/0003-esp-on-every-pool-disk.md)), so this is shared
+work rather than one target's detour.
+
+## What it deliberately cannot do
+
+| | |
+| --- | --- |
+| **No long names** | `EFI`, `BOOT` and `BOOTX64.EFI` are 8.3 names, so the half of FAT that exists to work around 8.3 is not written at all. A name that does not fit is **refused**, never shortened: firmware looks for an exact path, and a silently truncated one is a machine that does not boot |
+| **No editing** | A filesystem is assembled in memory and handed on, like everything else here ([decision 0010](../decisions/0010-the-tree-is-data.md)). Nothing opens one to change it |
+| **No free-space bookkeeping** | Clusters are handed out in order, once |
+
+What is *not* optional is the arithmetic. A boot sector whose numbers disagree
+with each other is a filesystem some firmware mounts and others do not — the
+worst class of fault this project can ship, because it works on the machine it
+was tested on. So the numbers are derived from one another rather than written
+twice, and the volume refuses to be smaller than FAT32's own floor of 65 525
+clusters: below it the specification says the volume is FAT16, and a volume that
+claims FAT32 with fewer is one some firmware will not touch.
+
+## Two things that were found by asking somebody else's implementation
+
+Both would have produced a filesystem that looks right and reads as empty:
+
+- **The root directory has no `.` and `..`**, and the two slots cannot simply be
+  left blank — an entry whose first byte is zero means *end of directory*, so
+  every reader stopped at the first one and reported an empty disk.
+- **`.` and `..` are written literally**, not split on the dot the way every
+  other name is. Split, they become two entries with no name at all.
+
+## The oracle
+
+§7: the tool that reads the file says whether the file is right. Here that is
+`mtools` — an implementation of FAT written by somebody else, from the days when
+that was the only filesystem there was:
+
+| | |
+| --- | --- |
+| `minfo` | It is a FAT32 volume, with the geometry the boot sector claims |
+| `mdir` | The directory tree walks, and `/EFI/BOOT/BOOTX64.EFI` is where firmware will look |
+| `mtype` | The file comes back byte for byte, including one whose cluster chain crosses a boundary |
+
+Those run in the `mechanism` stage where `mtools` is installed, and are a named
+skip where it is not. The structural claims — the volume's size, the signature,
+the chain in the allocation table, and that two identical inputs give identical
+bytes (§13) — are checked without it.
+
+## Related
+
+- [The UKI](uki.md) — the one file that goes on it
+- [The VM target](../planning/the-vm-target.md) — what needs a disk rather than a file

@@ -213,15 +213,10 @@ pub fn render(what: &str, template: &str, context: &Context) -> Result<String, E
     // a final newline is one some parsers read and others do not.
     environment.set_keep_trailing_newline(true);
 
-    environment
-        .add_template(what, template)
-        .map_err(|error| Error::Unreadable {
-            what: what.to_owned(),
-            why: error.to_string(),
-        })?;
-
+    // In one step: a template added and then fetched is a fetch that cannot
+    // fail, and a branch that cannot be reached is a branch nothing can test.
     let rendered = environment
-        .get_template(what)
+        .template_from_str(template)
         .map_err(|error| Error::Unreadable {
             what: what.to_owned(),
             why: error.to_string(),
@@ -229,20 +224,11 @@ pub fn render(what: &str, template: &str, context: &Context) -> Result<String, E
 
     rendered
         .render(Value::Table(context.values.clone()).engine())
-        .map_err(|error| {
-            // The engine's own message says what and where; the chain below it
-            // says why, and a reason that is only in the chain is a reason
-            // nobody reads.
-            use std::fmt::Write as _;
-            let mut why = error.to_string();
-            let mut cause = std::error::Error::source(&error);
-            while let Some(next) = cause {
-                let _ = write!(why, ": {next}");
-                cause = std::error::Error::source(next);
-            }
-            Error::Unrenderable {
-                what: what.to_owned(),
-                why,
-            }
+        .map_err(|error| Error::Unrenderable {
+            what: what.to_owned(),
+            // The engine's own message says what went wrong and on which line,
+            // which is the whole of what a person needs: `undefined value (in
+            // sshd.j2:1)`.
+            why: error.to_string(),
         })
 }
