@@ -1,0 +1,15 @@
+[package]
+name = "atomos-template"
+description = "Rendering a template: the pure half, with no process and no filesystem"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+minijinja = { version = "2.24.0", default-features = false, features = ["builtins", "debug", "serde"] }
+thiserror = "2.0.20"
+
+[lints]
+workspace = true

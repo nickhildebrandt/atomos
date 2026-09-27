@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Rendering, and the three things this engine is configured not to do.
+//!
+//! The positives are quick — a loop is a loop. What earns the tests is the
+//! behaviour a default would have given us: an undefined name rendering as
+//! nothing, HTML escaping in a file no browser will ever read, and a template
+//! reaching the filesystem through an include.
+
+use atomos_template::{Context, Error, Value, render};
+
+fn rendered(template: &str, context: &Context) -> String {
+    render("a.j2", template, context).unwrap_or_else(|error| panic!("{error}"))
+}
+
+// --- what an operator can write ---------------------------------------
+
+#[test]
+fn a_value_is_put_where_it_is_named() {
+    let context = Context::new().with("zone", "Europe/Berlin");
+    assert_eq!(rendered("TZ={{ zone }}\n", &context), "TZ=Europe/Berlin\n");
+}
+
+#[test]
+fn a_loop_is_a_loop_and_a_condition_is_a_condition() {
+    let context = Context::new()
+        .with(
+            "resolvers",
+            Value::List(vec!["9.9.9.9".into(), "149.112.112.112".into()]),
+        )
+        .with("strict", true);
+    let template = "\
+{% for resolver in resolvers %}server={{ resolver }}
+{% endfor %}{% if strict %}strict-order
+{% endif %}";
+    assert_eq!(
+        rendered(template, &context),
+        "server=9.9.9.9\nserver=149.112.112.112\nstrict-order\n"
+    );
+}
+
+#[test]
+fn the_expressions_and_filters_jinja_has_are_there() {
+    // "Real Jinja2 syntax" is the reason this engine was chosen, so the things
+    // somebody would reach for are worth one test: arithmetic, comparison,
+    // filters, and a default for a value that may not be set.
+    let context = Context::new()
+        .with("disks", 3)
+        .with("pool", "data")
+        .with("names", Value::List(vec!["b".into(), "a".into()]));
+    let template = "\
+{{ pool | upper }} {{ disks * 2 }} {{ 'mirrored' if disks > 1 else 'single' }} \
+{{ names | sort | join(',') }} {{ missing | default('none') }}\n";
+    assert_eq!(rendered(template, &context), "DATA 6 mirrored a,b none\n");
+}
+
+#[test]
+fn a_table_is_walked_in_name_order() {
+    // §13: two builds of one configuration render one file, so the order a
+    // template sees is the order the names sort in and never the order they were
+    // set.
+    let mut table = std::collections::BTreeMap::new();
+    for (name, value) in [("zulu", "1"), ("alpha", "2"), ("mike", "3")] {
+        table.insert(name.to_owned(), Value::from(value));
+    }
+    let context = Context::new().with("settings", Value::Table(table));
+    assert_eq!(
+        rendered(
+            "{% for name, value in settings | items %}{{ name }}={{ value }} {% endfor %}\n",
+            &context
+        ),
+        "alpha=2 mike=3 zulu=1 \n"
+    );
+}
+
+#[test]
+fn the_same_template_and_values_give_the_same_bytes() {
+    let context = Context::new()
+        .with("one", 1)
+        .with("two", Value::List(vec![true.into(), false.into()]));
+    let template = "{{ one }} {% for t in two %}{{ t }} {% endfor %}\n";
+    assert_eq!(rendered(template, &context), rendered(template, &context));
+}
+
+#[test]
+fn a_context_says_what_is_in_it() {
+    let mut context = Context::new().with("a", 1);
+    context.set("b", "two");
+    assert!(context.holds("a"));
+    assert!(!context.holds("c"));
+    assert_eq!(context.names(), ["a", "b"]);
+    // And setting a name again replaces it: two values under one name is a
+    // template that means one of them and a reader who cannot tell which.
+    context.set("a", 2);
+    assert_eq!(rendered("{{ a }}", &context), "2");
+}
+
+// --- what this engine will not do -------------------------------------
+
+#[test]
+fn a_name_nobody_set_is_a_refusal_and_not_an_empty_string() {
+    // Jinja's own default renders it as nothing, which in a configuration file
+    // is a directive that silently lost its value: `ListenAddress` with nothing
+    // after it, a firewall rule with an empty set (§6a).
+    let Err(error) = render("sshd.j2", "ListenAddress {{ address }}\n", &Context::new()) else {
+        panic!("a name nobody set is not an empty string");
+    };
+    assert!(matches!(error, Error::Unrenderable { .. }));
+    let said = error.to_string();
+    assert!(said.contains("sshd.j2"), "it names the template: {said}");
+    assert!(
+        said.contains("address") || said.contains("undefined"),
+        "and what was missing: {said}"
+    );
+}
+
+#[test]
+fn nothing_is_escaped_for_a_browser_nobody_has() {
+    // Every file this project renders is read by something that would choke on
+    // `&amp;` -- and a config value with a quote in it is ordinary.
+    let context = Context::new().with("options", "a & b \"quoted\" <here>");
+    assert_eq!(
+        rendered("Options={{ options }}\n", &context),
+        "Options=a & b \"quoted\" <here>\n"
+    );
+}
+
+#[test]
+fn a_template_cannot_reach_another_file() {
+    // An include needs a loader, a loader is a filesystem, and this crate does
+    // not have one. A template that wants a shared fragment gets it as a value.
+    let Err(error) = render("a.j2", "{% include 'other.j2' %}\n", &Context::new()) else {
+        panic!("a template cannot read a file");
+    };
+    let said = error.to_string();
+    assert!(said.contains("a.j2"), "{said}");
+}
+
+#[test]
+fn a_template_that_is_not_a_template_says_where() {
+    let Err(error) = render("broken.j2", "line one\n{% for x in %}\n", &Context::new()) else {
+        panic!("that is not a template");
+    };
+    assert!(matches!(error, Error::Unreadable { .. }));
+    let said = error.to_string();
+    assert!(said.contains("broken.j2"), "{said}");
+    assert!(said.contains('2'), "and which line: {said}");
+}
+
+#[test]
+fn the_newline_a_file_ends_with_is_kept() {
+    // A configuration file without a final newline is one some parsers read and
+    // others do not, and a template engine that eats it is a surprise nobody
+    // needs.
+    assert_eq!(rendered("one\ntwo\n", &Context::new()), "one\ntwo\n");
+}
+
+#[test]
+fn every_kind_of_value_renders_as_the_thing_it_is() {
+    let context = Context::new()
+        .with("text", "a")
+        .with("number", -7)
+        .with("truth", false)
+        .with("list", Value::List(vec![1.into(), 2.into()]));
+    assert_eq!(
+        rendered(
+            "{{ text }} {{ number }} {{ truth }} {{ list | length }}\n",
+            &context
+        ),
+        // `False`, with a capital: that is what Jinja2 does, and real Jinja2
+        // syntax is why this engine was chosen. It is pinned here because it is a
+        // trap in a configuration file -- `enabled=False` is not what anything
+        // reads -- and the way out is one filter.
+        "a -7 False 2\n"
+    );
+    assert_eq!(
+        rendered("enabled={{ truth | lower }}\n", &context),
+        "enabled=false\n",
+        "which is how a template writes a boolean a config parser will take"
+    );
+}

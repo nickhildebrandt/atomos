@@ -55,3 +55,4 @@ write two sentences.
 | [0006](0006-zstd-encoder.md) | *(superseded by 0008)* The compressor is zstd, written in Rust, under measured bounds |
 | [0012](0012-the-vault-format.md) | The vault is one text file with two keys and the entry names in the clear |
 | [0013](0013-generated-key-material.md) | A build delivers an image *and* the operator's key material, reusing what it is given |
+| [0014](0014-minijinja-for-templates.md) | MiniJinja renders templates, in a crate that can reach no process and no file |

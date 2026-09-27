@@ -88,27 +88,6 @@ pub enum Resolution {
     WhoeverAnswers,
 }
 
-impl Resolution {
-    /// The two lines in `[main]` that decide who writes the resolver file.
-    fn names(self) -> &'static str {
-        match self {
-            // `none` is not "no DNS": it is "NetworkManager does not write the
-            // file". The resolver is this machine's own dnsmasq, and the file
-            // that points at it belongs to the module that knows this machine
-            // serves a network at all.
-            Self::ThisMachine => {
-                "# This machine runs the resolver, so it asks itself and this file is not\n                 # NetworkManager's to write (Q-053).\n                 dns=none\n                 rc-manager=unmanaged"
-            }
-            // And here NetworkManager owns it, which is what it is for: the
-            // resolver a DHCP server named is something this machine learns at
-            // runtime and cannot be told at build time.
-            Self::WhoeverAnswers => {
-                "# This machine joins networks and runs no resolver of its own, so the one\n                 # DHCP or PPPoE names is the one it asks (Q-053).\n                 dns=default"
-            }
-        }
-    }
-}
-
 /// Install the backend and settle how it behaves.
 ///
 /// The interface other modules call (§5a): a module that wants a network
@@ -130,7 +109,16 @@ pub fn own_the_interfaces(build: &mut Build<'_>, resolution: Resolution) -> Resu
         build.image,
         &SystemFile {
             path: CONFIGURATION.to_owned(),
-            contents: SETTINGS.replace("{names}", resolution.names()),
+            contents: atomos_template::render(
+                "networkmanager.conf",
+                SETTINGS,
+                &atomos_template::Context::new()
+                    .with("resolver_is_ours", resolution == Resolution::ThisMachine),
+            )
+            .map_err(|source| Error::Unsupported {
+                module: ID,
+                problem: format!("the backend's own settings could not be rendered: {source}"),
+            })?,
             because: "the network backend is NetworkManager for every network (D-31)".to_owned(),
         },
     )
@@ -138,10 +126,14 @@ pub fn own_the_interfaces(build: &mut Build<'_>, resolution: Resolution) -> Resu
 
 /// What the machine settles about its own backend.
 ///
-/// Written out as one constant rather than assembled, because there is nothing
-/// in it that depends on the configuration: every line is a decision this
-/// project makes for every machine, and a field for any of them would be a
-/// field for undoing it (§11b).
+/// A **template** rather than a string with a hand-rolled substitution in it: it
+/// has one thing in it that depends on the machine — who writes the resolver file
+/// — and a `replace` with a placeholder nobody checks was how the same idea went
+/// wrong in the firewall's baseline
+/// ([decision 0014](../../../docs/decisions/0014-minijinja-for-templates.md)).
+///
+/// Everything else in it is a decision this project makes for every machine, and
+/// a field for any of them would be a field for undoing it (§11b).
 const SETTINGS: &str = "\
 # NetworkManager's own settings. What each network *is* -- its address, its
 # VLAN, its SSID -- is one keyfile per network under system-connections, and
@@ -156,7 +148,17 @@ plugins=keyfile
 # nobody assigned asks DHCP for an address, on a machine whose whole premise is
 # that addressing is declared.
 no-auto-default=*
-{names}
+{% if resolver_is_ours %}
+# This machine runs the resolver, so it asks itself and this file is not
+# NetworkManager's to write (Q-053).
+dns=none
+rc-manager=unmanaged
+{%- else %}
+# This machine joins networks and runs no resolver of its own, so the one DHCP
+# or PPPoE names is the one it asks (Q-053).
+dns=default
+{%- endif %}
+
 [connectivity]
 # No connectivity check. It is an HTTP request to somebody else's server on
 # every boot and every carrier change, to answer a question this machine does

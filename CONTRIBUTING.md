@@ -204,12 +204,13 @@ corresponding entry under `docs/decisions/`.
 
 ## §5 Workspace and dependency direction
 
-All sixteen crates are created on day one, even while empty. Cutting a grown
+All seventeen crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
-The list grew from twelve to thirteen, then fourteen, then sixteen, each time
-deliberately and with the reason written down (`Q-015`, `Q-019`, `Q-054`). That
+The list grew from twelve to thirteen, then fourteen, then sixteen, then
+seventeen, each time deliberately and with the reason written down (`Q-015`,
+`Q-019`, `Q-054`). That
 is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-agent`, and did not, so that the agent
@@ -242,6 +243,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser, a writer and a version |
 | `atomos-installer` | The program that assigns hardware and writes those bindings, with its terminal interface |
+| `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -260,6 +262,11 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-installer` depends on `atomos-settings` and on what it needs to look
   at the machine in front of it, and on nothing from the build side either. It
   runs where the hardware is.
+- `atomos-template` depends on nothing of this project, and on nothing that can
+  reach a process or a file. That is the split §15.7 grants: **gathering** a
+  value by running a command is a module's work, **rendering** with it is this
+  crate's, and a library that could do both would put the one dangerous half
+  everywhere the safe half is wanted.
 - `atomos-testkit` is the exception that proves it, and the only one:
   **it owns every acceptance test**, so it may depend on the crates it boots —
   `atomos-image` to build one and `atomos-init` to put inside it. A test that

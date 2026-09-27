@@ -344,7 +344,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the sixteen crates. The table lives here, in one
+    # §5: the direction between the seventeen crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     local crates_seen=0 edges_seen=0
     local allowed_table=(
@@ -358,7 +358,7 @@ check_dependency_direction() {
         "atomos-config:"
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image"
         "atomos-modulekit: atomos-config atomos-testkit"
-        "atomos-modules: atomos-config atomos-modulekit atomos-testkit atomos-oci"
+        "atomos-modules: atomos-config atomos-modulekit atomos-testkit atomos-oci atomos-template"
         "atomos-cache:"
         "atomos-oci:"
         "atomos-image:"
@@ -374,6 +374,10 @@ check_dependency_direction() {
         # the build through them.
         "atomos-settings:"
         "atomos-installer: atomos-settings"
+        # Rendering, with no process and no filesystem: the pure half of §15.7.
+        # It depends on nothing of this project, and the modules that render
+        # something pull it in rather than reimplementing a substitution each.
+        "atomos-template:"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0

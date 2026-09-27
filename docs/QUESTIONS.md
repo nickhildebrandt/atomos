@@ -344,3 +344,93 @@ it loses it the day the installer creates a pool.
 Nothing is built on it: the mount unit is four lines once the answer is in, and
 the escaper is worth a test either way.
 
+---
+
+## Q-062 — The template module: which side a command runs on, and how its value reaches a cache key
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-27 |
+| **Area** | §15.7; a `template` module; the schema; §13 |
+| **Status** | open — the library is built; the module needs four answers and two of them are yours |
+
+[`atomos-template`](../crates/atomos-template) is done: MiniJinja, no process, no
+filesystem, a name nobody set is a refusal, nothing escaped, no template reaching
+another ([decision 0014](decisions/0014-minijinja-for-templates.md)). The first
+hand-rolled substitution is already gone.
+
+What is left is the half §15.7 grants — the operator's own templates, variables
+in the YAML, and a variable filled by running a command or reading a file. Four
+things have to be decided before it can be built, and the first two are not mine.
+
+### 1. Which side does a command run on?
+
+§15.7 as it went into the contract says *inside the build sandbox, from the image
+being built*, which is the package module's shape. But the values an operator
+actually wants come from the **build machine**: `git rev-parse HEAD` to stamp an
+image with the revision it was built from, a file beside the configuration, the
+name of the branch. None of that exists inside the image, and a command that ran
+in the image would need the image finished first — which is circular for a value a
+module needs in order to write a file into it.
+
+| | |
+| --- | --- |
+| **In the sandbox, from the image** | Consistent with §15.5, and useless for every example anybody would give |
+| **On the build machine**, with the same discipline — explicit argument list, no shell, no `PATH` lookup, a fixed environment, the configuration's own directory as the working directory, and the command and its arguments in the build log | Useful, and it is a program on a build path, which is exactly what §3 is about. What makes it defensible is that it is the *operator's* command, declared in their own file, and that the alternative is the wrapper script they write instead — which nobody sees at all |
+
+**Recommendation: the build machine**, with every condition of §15.7 except the
+sandbox, and §15.7 amended to say so rather than left to be read either way.
+
+### 2. Does a command break §13?
+
+No, and the reason is worth writing down: §13 promises byte-identity **from
+identical inputs**, and a command's output is an input — like the contents of a
+file a step reads. What it needs is to be *recorded*, the way package versions
+are: the value goes into the build manifest, so an image is explainable after the
+fact even though the command may answer differently tomorrow.
+
+So no third exception. What would need one is a command whose output is *not*
+recorded, and there is no reason to have that.
+
+### 3. What it looks like in the YAML
+
+A proposal, because the surface is curated (§11b) and this is the part an operator
+reads:
+
+```yaml
+variables:
+  release: trixie
+  revision: { command: [git, rev-parse, --short, HEAD] }
+  banner: { file: ./banner.txt }
+
+templates:
+  - from: ./motd.j2
+    to: /etc/motd
+    mode: "0644"
+```
+
+`command` is a list and never a string, which is what makes "no shell" a property
+of the schema rather than a promise in a module. `file` is resolved the way
+`files:` resolves its sources — inside the configuration's own directory, no `..`,
+no symlink out.
+
+### 4. How the value reaches the cache key
+
+The mechanism exists twice already. Gathering happens where `plan::gather`
+reads the files steps declare, and the value's digest goes into the step's key
+the same way the generated key material does (`plan::Auxiliary`). A template
+rendered with a variable that changed is a step that changed; without it, the
+build would serve the previous file from the cache and nothing would look wrong
+(§13, and the Q-040 defect).
+
+That part is mine to build once 1 and 2 are answered.
+
+### And then: our own writers
+
+"Everything we already write as a configuration file moves onto this" is the
+other half of the instruction, and it is a refactor rather than a decision: the
+firewall's baseline with its `{sets}` and `{guards}` slots is the obvious next
+one, and the acceptance test plus `nft --check` are what make it safe to do. It
+waits only because it is worth doing in one piece rather than between two
+decisions.
+

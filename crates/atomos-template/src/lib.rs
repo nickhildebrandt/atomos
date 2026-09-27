@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Rendering a template, and nothing else.
+//!
+//! A template and a context go in, text comes out. **No process, no filesystem,
+//! no clock**: this crate cannot reach any of them, which is the whole reason it
+//! is a crate rather than a function somewhere convenient
+//! ([§15.7](../../../CONTRIBUTING.md)).
+//!
+//! Gathering the values is the [template
+//! module](../../../docs/modules/README.md)'s work, and it is the half that runs
+//! a command and reads a file. Rendering with them is this crate's, and it is the
+//! half worth testing exhaustively: every loop, every condition and every filter
+//! an operator can write ends up here.
+//!
+//! ## Three decisions that are not settings
+//!
+//! **A name nobody set is an error.** Jinja's own default is to render an
+//! undefined variable as nothing at all, which in a configuration file means a
+//! directive that silently loses its value — `ListenAddress` with nothing after
+//! it, a firewall rule with an empty set. §6a: a build says what it cannot do.
+//!
+//! **Nothing is escaped.** Auto-escaping exists for HTML, and every file this
+//! project renders is read by something that would choke on `&amp;`. A template
+//! that needs a character escaped for the tool that reads it says so with a
+//! filter.
+//!
+//! **No template can reach another.** `{% include %}` and `{% extends %}` need a
+//! loader, the loader is a filesystem, and the filesystem is what this crate does
+//! not have. A template that wants a shared fragment gets it as a variable.
+//!
+//! ## One sharp edge, kept rather than filed off
+//!
+//! A boolean renders as `True` or `False`, with a capital, because that is what
+//! Jinja2 does and real Jinja2 syntax is the reason this engine was chosen. In a
+//! configuration file that is a trap — `enabled=False` is not what anything
+//! reads — and the way out is one filter: `{{ truth | lower }}`, or the
+//! conditional that says what the tool actually wants: `{{ 'yes' if truth else
+//! 'no' }}`.
+//!
+//! It is documented and pinned by a test rather than quietly corrected, because
+//! an engine that is Jinja2 except in one place is worse than one that is Jinja2.
+//!
+//! ## What checks the output
+//!
+//! §7's rule, unchanged: the tool that reads the rendered file says whether the
+//! file is right — `nft --check` for a ruleset, `nmcli --offline` for a keyfile,
+//! `systemd-analyze verify` for a unit. What is tested *here* is the engine's own
+//! behaviour: that a loop is a loop, that a missing name is a refusal, and that
+//! the same inputs give the same bytes.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+use std::collections::BTreeMap;
+
+/// A value a template can use.
+///
+/// Small on purpose. It is what a configuration can express and what a module
+/// can gather, and every one of them has an obvious rendering — which is what
+/// keeps a template from depending on how some type happens to print itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Value {
+    /// Text, rendered as it is.
+    Text(String),
+    /// A whole number.
+    Number(i64),
+    /// True or false, which a condition can ask about.
+    Truth(bool),
+    /// Several values, which a loop can walk.
+    List(Vec<Value>),
+    /// Named values, which a loop can walk in **name order** — because two
+    /// builds of one configuration have to render one file (§13).
+    Table(BTreeMap<String, Value>),
+}
+
+impl From<&str> for Value {
+    fn from(text: &str) -> Self {
+        Self::Text(text.to_owned())
+    }
+}
+
+impl From<String> for Value {
+    fn from(text: String) -> Self {
+        Self::Text(text)
+    }
+}
+
+impl From<i64> for Value {
+    fn from(number: i64) -> Self {
+        Self::Number(number)
+    }
+}
+
+impl From<bool> for Value {
+    fn from(truth: bool) -> Self {
+        Self::Truth(truth)
+    }
+}
+
+impl Value {
+    /// The same value as `minijinja` holds it.
+    fn engine(&self) -> minijinja::Value {
+        match self {
+            Self::Text(text) => minijinja::Value::from(text.as_str()),
+            Self::Number(number) => minijinja::Value::from(*number),
+            Self::Truth(truth) => minijinja::Value::from(*truth),
+            Self::List(values) => {
+                minijinja::Value::from(values.iter().map(Self::engine).collect::<Vec<_>>())
+            }
+            Self::Table(values) => minijinja::Value::from_iter(
+                values
+                    .iter()
+                    .map(|(name, value)| (name.clone(), value.engine())),
+            ),
+        }
+    }
+}
+
+/// What a template is rendered with.
+///
+/// Names in order, so that a template that walks the context walks it the same
+/// way on every machine (§13).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Context {
+    values: BTreeMap<String, Value>,
+}
+
+impl Context {
+    /// Nothing set yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// With this name set to this value.
+    ///
+    /// Takes the value rather than borrowing it, because a context is built once
+    /// and rendered with — and replaces what was there, because two values under
+    /// one name is a template that means one of them and a reader who cannot
+    /// tell which.
+    #[must_use]
+    pub fn with(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.values.insert(name.into(), value.into());
+        self
+    }
+
+    /// Set a name without consuming the context.
+    pub fn set(&mut self, name: impl Into<String>, value: impl Into<Value>) {
+        self.values.insert(name.into(), value.into());
+    }
+
+    /// Whether a name is set.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> bool {
+        self.values.contains_key(name)
+    }
+
+    /// Every name in it, in order.
+    #[must_use]
+    pub fn names(&self) -> Vec<&str> {
+        self.values.keys().map(String::as_str).collect()
+    }
+}
+
+/// Why a template did not render.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The template is not a template.
+    #[error("{what} could not be read as a template: {why}")]
+    Unreadable {
+        /// What it was called, so that the message names the file rather than
+        /// the string.
+        what: String,
+        /// What the engine said, which includes the line.
+        why: String,
+    },
+
+    /// It could not be rendered with these values.
+    ///
+    /// Most often a name nobody set, which this project refuses rather than
+    /// rendering as nothing: a directive that silently lost its value is a
+    /// configuration file that says something else (§6a).
+    #[error("{what} could not be rendered: {why}")]
+    Unrenderable {
+        /// The template's name.
+        what: String,
+        /// What the engine said.
+        why: String,
+    },
+}
+
+/// Render a template with these values.
+///
+/// `what` is the template's name, and it exists only to be in the error: a
+/// message about line 14 of "something" is a message somebody has to go looking
+/// for.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] for a template the engine cannot parse and
+/// [`Error::Unrenderable`] for one it cannot render — above all a name nobody
+/// set.
+pub fn render(what: &str, template: &str, context: &Context) -> Result<String, Error> {
+    let mut environment = minijinja::Environment::new();
+
+    // Nothing is escaped: every file this project renders is read by something
+    // that would choke on `&amp;`.
+    environment.set_auto_escape_callback(|_| minijinja::AutoEscape::None);
+    // A name nobody set is a refusal rather than an empty string.
+    environment.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
+    // Keep the newline a template file ends with: a configuration file without
+    // a final newline is one some parsers read and others do not.
+    environment.set_keep_trailing_newline(true);
+
+    environment
+        .add_template(what, template)
+        .map_err(|error| Error::Unreadable {
+            what: what.to_owned(),
+            why: error.to_string(),
+        })?;
+
+    let rendered = environment
+        .get_template(what)
+        .map_err(|error| Error::Unreadable {
+            what: what.to_owned(),
+            why: error.to_string(),
+        })?;
+
+    rendered
+        .render(Value::Table(context.values.clone()).engine())
+        .map_err(|error| {
+            // The engine's own message says what and where; the chain below it
+            // says why, and a reason that is only in the chain is a reason
+            // nobody reads.
+            use std::fmt::Write as _;
+            let mut why = error.to_string();
+            let mut cause = std::error::Error::source(&error);
+            while let Some(next) = cause {
+                let _ = write!(why, ": {next}");
+                cause = std::error::Error::source(next);
+            }
+            Error::Unrenderable {
+                what: what.to_owned(),
+                why,
+            }
+        })
+}
