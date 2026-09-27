@@ -73,10 +73,27 @@ pub(crate) fn image() -> Rootfs {
         },
     );
 
+    // What the image says it is. The package module reads the release out of
+    // here rather than taking it from the configuration, because the sources file
+    // has to match the packages already in the tree -- so a test tree without it
+    // is a tree no package can be installed into.
+    entries.insert(
+        "usr/lib/os-release".to_owned(),
+        Entry::file(
+            "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n\
+             NAME=\"Debian GNU/Linux\"\n\
+             VERSION_ID=\"13\"\n\
+             VERSION_CODENAME=trixie\n\
+             ID=debian\n",
+            0o644,
+        ),
+    );
+
     for directory in [
         "etc",
         "etc/default",
         "usr",
+        "usr/lib",
         "usr/share",
         "usr/share/zoneinfo",
     ] {

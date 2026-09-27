@@ -44,6 +44,7 @@ accident — which is how ports get left open.
 | `schema` | `2` | Version. Anything else is a clear error, including `1` |
 | `name` | string | Identifies the build. Mixed into the cache chain, so renaming forks a fresh one |
 | `description` | string | For a human reader |
+| `release` | `stable` \| codename | Which Debian release the system is built from. Defaults to `trixie` |
 | `system` | map | `hostname`, `timezone`, `keyboard`, `locale` |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`) |
@@ -65,6 +66,41 @@ accident — which is how ports get left open.
 
 Every block is optional except `schema` and `name`. A file with only those two
 builds a minimal, hardened Debian system that boots to a console.
+
+## Which Debian, and how much of it
+
+```yaml
+release: trixie
+```
+
+A codename, or `stable` for whatever Debian calls stable at the moment the build
+runs. The list is closed — `stable`, `forky`, `trixie`, `bookworm`, `bullseye` —
+so a typo is a refusal before a build starts rather than a base image nobody has.
+
+It is **defaulted to a codename and not to `stable`**, because an image that
+changes release under a configuration nobody edited is an image nobody chose.
+Writing `stable` is saying that you want that.
+
+The field decides the base image, and the base image decides the suites the
+packages come from: the package module reads the release back out of the tree
+(`VERSION_CODENAME` in `/usr/lib/os-release`) rather than trusting the field a
+second time, so the sources can never name a suite the image is not.
+
+All four components are active on every target:
+
+```
+Components: main contrib non-free non-free-firmware
+```
+
+Not a field, and not a decision per configuration. Firmware a machine needs to
+have working hardware lives in `non-free-firmware`, and a driver category that
+cannot install what it needs is a category that does not work. `non-free-firmware`
+became a component of its own in Debian 12 Bookworm, so for the older codenames on
+the list it is left out and its contents are in `non-free` anyway.
+
+Everything comes from official Debian and from nowhere else — no third-party
+repository, no `.deb` fetched from a web page, no upstream installer script
+(§12c).
 
 ## Why the output block sits last
 

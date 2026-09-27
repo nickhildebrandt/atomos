@@ -1,17 +1,25 @@
 # The base image
 
 Every build starts from a Debian root filesystem pulled from a registry.
-**Which one is not configurable** ([§11b](../../CONTRIBUTING.md)): the
-distribution a system is built from is a decision the project made, and a field
-for it would be a field for combinations nobody has tested.
+**Which distribution is not configurable** ([§11b](../../CONTRIBUTING.md)): it is
+Debian, it is official Debian, and a field for anything else would be a field for
+combinations nobody has tested.
+
+**Which release is**, because a machine that has to stay on the release its
+operator's other machines are on is an ordinary machine. `release:` in the
+configuration names a codename or `stable`, the base image follows from it, and
+nothing else in a build asks the question again — the package module reads the
+release back out of the tree it is holding
+([the schema](../schema/README.md#which-debian-and-how-much-of-it)).
 
 ## Naming it
 
-`debian:trixie-slim` is three things written as one — a registry, a repository
-inside it, and a version — and two of the three are usually left out. `debian`
-means `registry-1.docker.io/library/debian:latest`, and every part of that
-expansion is a convention rather than a rule, including that a colon after the
-last slash is a tag while one before it is a port.
+`debian:trixie-slim` — the reference for the default release — is three things
+written as one: a registry, a repository inside it, and a version, of which two
+are usually left out. `debian` means
+`registry-1.docker.io/library/debian:latest`, and every part of that expansion is
+a convention rather than a rule, including that a colon after the last slash is a
+tag while one before it is a port.
 
 So a reference is expanded once, and everything afterwards works with the
 parts. A string that is passed around and re-split gets split differently in

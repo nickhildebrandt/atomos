@@ -47,19 +47,26 @@ use std::collections::BTreeMap;
 
 use atomos_config::Config;
 use atomos_modulekit::rootfs::Entry;
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "apt";
 
-/// The Debian release the base image is, and therefore the one the mirror is
-/// asked for.
+/// Every component Debian has, because hardware support matters more than a
+/// purity argument nobody at a console cares about (§12c).
 ///
-/// Tied to `debian:trixie-slim`, which is not configurable (§11b): which
-/// distribution a system is built from is a decision the project made.
-const SUITE: &str = "trixie";
+/// `non-free-firmware` is the one that is not always there: it exists as a
+/// component of its own only from Debian 12 onwards, and naming it against an
+/// older release is a sources file `apt` refuses outright.
+const COMPONENTS: &[&str] = &["main", "contrib", "non-free", "non-free-firmware"];
+
+/// The releases that have no `non-free-firmware` component.
+///
+/// A short list rather than a comparison, because Debian's codenames do not sort
+/// and the answer is a fact about four releases rather than a rule.
+const BEFORE_NON_FREE_FIRMWARE: &[&str] = &["buster", "bullseye", "stretch", "jessie"];
 
 /// Where the packages come from.
 const MIRROR: &str = "http://deb.debian.org/debian";
@@ -307,12 +314,15 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
 
     // Written before anything runs, because it is what "no network beyond the
     // configured mirror" means: the image says where its packages come from.
+    let suite = suite_of(build.image)?;
     systemfile::install(
         build.image,
         &SystemFile {
             path: SOURCES.to_owned(),
-            contents: sources(),
-            because: "the one mirror packages come from (§15.5)".to_owned(),
+            contents: sources(&suite),
+            because: "the one mirror packages come from (§15.5), with every component \
+                      Debian has (§12c)"
+                .to_owned(),
         },
     )?;
 
@@ -481,20 +491,64 @@ fn corrected(path: &str) -> bool {
 }
 
 /// The sources file, in the format apt reads today.
-fn sources() -> String {
+fn sources(suite: &str) -> String {
+    let components = COMPONENTS
+        .iter()
+        .filter(|component| {
+            **component != "non-free-firmware" || !BEFORE_NON_FREE_FIRMWARE.contains(&suite)
+        })
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ");
+
     format!(
         "Types: deb\n\
          URIs: {MIRROR}\n\
-         Suites: {SUITE} {SUITE}-updates\n\
-         Components: main\n\
+         Suites: {suite} {suite}-updates\n\
+         Components: {components}\n\
          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\
          \n\
          Types: deb\n\
          URIs: {SECURITY}\n\
-         Suites: {SUITE}-security\n\
-         Components: main\n\
+         Suites: {suite}-security\n\
+         Components: {components}\n\
          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n"
     )
+}
+
+/// Which release the image being built *is*, as its own `os-release` says.
+///
+/// Read out of the image rather than taken from the configuration, and that is
+/// the point: the sources file has to match the packages already in the tree, and
+/// the tree is the only thing that knows which release those came from. A
+/// configuration that asks for `stable` therefore gets the concrete codename
+/// `stable` resolved to at the moment the base image was fetched — a moving suite
+/// inside a finished image would be a machine whose sources drift away from its
+/// own contents.
+fn suite_of(image: &Rootfs) -> Result<String, Error> {
+    let os_release = image
+        .read("/usr/lib/os-release")
+        .or_else(|| image.read("/etc/os-release"))
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        .unwrap_or_default();
+
+    os_release
+        .lines()
+        .find_map(|line| line.strip_prefix("VERSION_CODENAME="))
+        .map(|codename| codename.trim().trim_matches('"').to_owned())
+        .filter(|codename| {
+            !codename.is_empty()
+                && codename
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
+        .ok_or_else(|| Error::Unsupported {
+            module: ID,
+            problem: "the image does not say which Debian release it is: \
+                      /usr/lib/os-release has no usable VERSION_CODENAME, and a sources file \
+                      naming a release the tree is not would install packages from another one"
+                .to_owned(),
+        })
 }
 
 /// What runs, in order.

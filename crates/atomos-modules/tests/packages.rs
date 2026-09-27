@@ -212,6 +212,12 @@ fn the_image_says_where_its_packages_came_from() {
     );
     assert!(
         sources.contains("Suites: trixie trixie-updates"),
+        "the release the image says it is, not one the configuration asked for:\n{sources}"
+    );
+    // Every component Debian has (§12c): hardware support matters more than a
+    // purity argument nobody at a console cares about.
+    assert!(
+        sources.contains("Components: main contrib non-free non-free-firmware"),
         "{sources}"
     );
     assert!(sources.contains("trixie-security"), "{sources}");
@@ -451,6 +457,9 @@ fn a_tree_that_refuses_the_sources_file_says_which_file() {
     use atomos_modulekit::{Build, Rootfs as Tree};
 
     let mut image = Tree::new();
+    image
+        .write("/usr/lib/os-release", b"VERSION_CODENAME=trixie\n", 0o644)
+        .expect("the image says which release it is, so the sources file is next");
     image.link("/etc", "usr/etc").expect("a link");
     let mut build = Build {
         image: &mut image,
@@ -468,4 +477,117 @@ fn a_tree_that_refuses_the_sources_file_says_which_file() {
         panic!("nothing can be written through a link");
     };
     assert!(error.to_string().contains("sources"), "{error}");
+}
+
+#[test]
+fn the_sources_name_the_release_the_image_actually_is() {
+    // Read out of the image rather than taken from the configuration, because
+    // the sources file has to match the packages already in the tree. An image
+    // that says nothing about itself is one no package may be installed into.
+    use atomos_modulekit::rootfs::Entry;
+
+    let mut image = base::image();
+    image
+        .put(
+            "/usr/lib/os-release",
+            Entry::file("ID=debian\nVERSION_CODENAME=bookworm\n", 0o644),
+        )
+        .expect("the image says what it is");
+
+    let sandbox = Recording::default();
+    atomos_modules::apt::install(
+        &mut atomos_modulekit::Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &sandbox,
+            written: &atomos_modulekit::Written::default(),
+        },
+        &atomos_modules::apt::Request {
+            packages: vec!["tcpdump".to_owned()],
+        },
+    )
+    .expect("it installs");
+
+    let sources = String::from_utf8(
+        image
+            .read("/etc/apt/sources.list.d/debian.sources")
+            .expect("the sources file")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(
+        sources.contains("Suites: bookworm bookworm-updates"),
+        "{sources}"
+    );
+    assert!(
+        sources.contains("Components: main contrib non-free non-free-firmware"),
+        "bookworm is the release that gained non-free-firmware:\n{sources}"
+    );
+}
+
+#[test]
+fn a_release_without_non_free_firmware_gets_the_three_components_that_exist() {
+    // Naming a component a release does not have is a sources file apt refuses
+    // outright -- so an older release gets the three it has rather than four and
+    // an error nobody expected (§12c).
+    use atomos_modulekit::rootfs::Entry;
+
+    let mut image = base::image();
+    image
+        .put(
+            "/usr/lib/os-release",
+            Entry::file("ID=debian\nVERSION_CODENAME=bullseye\n", 0o644),
+        )
+        .expect("the image says what it is");
+
+    atomos_modules::apt::install(
+        &mut atomos_modulekit::Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Recording::default(),
+            written: &atomos_modulekit::Written::default(),
+        },
+        &atomos_modules::apt::Request {
+            packages: vec!["tcpdump".to_owned()],
+        },
+    )
+    .expect("it installs");
+
+    let sources = String::from_utf8(
+        image
+            .read("/etc/apt/sources.list.d/debian.sources")
+            .expect("the sources file")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(
+        sources.contains("Components: main contrib non-free\n"),
+        "{sources}"
+    );
+    assert!(!sources.contains("non-free-firmware"), "{sources}");
+}
+
+#[test]
+fn an_image_that_does_not_say_what_it_is_gets_no_packages() {
+    use atomos_modulekit::rootfs::Entry;
+
+    let mut image = base::image();
+    image
+        .put("/usr/lib/os-release", Entry::file("ID=debian\n", 0o644))
+        .expect("an image with no codename in it");
+
+    let Err(error) = atomos_modules::apt::install(
+        &mut atomos_modulekit::Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Recording::default(),
+            written: &atomos_modulekit::Written::default(),
+        },
+        &atomos_modules::apt::Request {
+            packages: vec!["tcpdump".to_owned()],
+        },
+    ) else {
+        panic!("a sources file naming a release the tree is not installs from another one");
+    };
+    assert!(error.to_string().contains("VERSION_CODENAME"), "{error}");
 }

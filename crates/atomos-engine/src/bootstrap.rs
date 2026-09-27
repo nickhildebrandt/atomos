@@ -21,12 +21,22 @@ use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_oci::layer::{self, Kind, Present};
 use atomos_oci::{Client, Digest, Document, Reference};
 
-/// The image every build starts from.
+/// The image a build starts from when nothing says otherwise.
 ///
-/// Not configurable (§11b): which distribution a system is built from is a
-/// decision the project made, and a field for it would be a field for
-/// combinations nobody has tested.
+/// **Which distribution** is not configurable (§11b) — it is Debian, and a field
+/// for it would be a field for combinations nobody has tested. **Which release**
+/// is, from a closed list, because hardware support and a machine's lifetime are
+/// the operator's to weigh: see [`base_image`] and `atomos_config::RELEASES`.
 pub const BASE_IMAGE: &str = "debian:trixie-slim";
+
+/// The base image for a release.
+///
+/// The slim variant in every case: what a minimal image leaves out is what §12c
+/// says we add back deliberately rather than inherit.
+#[must_use]
+pub fn base_image(release: &str) -> String {
+    format!("debian:{release}-slim")
+}
 
 /// What can go wrong getting layer zero.
 #[derive(Debug, thiserror::Error)]

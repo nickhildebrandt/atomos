@@ -215,10 +215,11 @@ allowed to hold one.
 | `--testd` | Where that daemon is. Defaults to `atomos-testd` beside this program |
 
 **What it needs:** a network, once, for the base image and for the packages the
-configuration asks for. The base image is `debian:trixie-slim` and is not
-configurable ([§11b](../CONTRIBUTING.md)). The digest it was served under is
-printed, because that is what a lockfile pins to: a tag can be moved under a
-build and a digest cannot.
+configuration asks for. The base image is Debian's own — `debian:<release>-slim`,
+`trixie` unless the configuration says otherwise — and which distribution it comes
+from is not configurable ([§11b](../CONTRIBUTING.md)). The digest it was served
+under is printed, because that is what a lockfile pins to: a tag can be moved
+under a build and a digest cannot.
 
 **What it needs, the first time it installs packages:** a user namespace and a
 range in `/etc/subuid`, which is what the [sandbox](build/sandbox.md) runs in.

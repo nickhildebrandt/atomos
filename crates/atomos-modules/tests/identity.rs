@@ -15,6 +15,7 @@ use atomos_modulekit::{Rootfs, Sources};
 const DEBIAN: &str = "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n\
                       NAME=\"Debian GNU/Linux\"\n\
                       VERSION_ID=\"13\"\n\
+                      VERSION_CODENAME=trixie\n\
                       ID=debian\n\
                       HOME_URL=\"https://www.debian.org/\"\n";
 
