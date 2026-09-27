@@ -53,12 +53,19 @@ impl Module for Services {
                 // description is in the unit, so it is an input; where a
                 // reachable service may be reached from is not, because the
                 // firewall opens the port and the unit says nothing about it.
-                Step::new(ID, format!("run {}", service.name.value))
+                let mut step = Step::new(ID, format!("run {}", service.name.value))
                     .with("name", &service.name.value)
                     .with("description", &service.description.value)
                     .with("command", service.command.value.trim())
                     .with("isolated", service.isolated.value.to_string())
-                    .with("state", service.state.to_string())
+                    .with("state", service.state.to_string());
+                // Who it runs as, where it was said. Absent is systemd's own
+                // invented user, which is a different unit and therefore a
+                // different step.
+                if let Some(user) = &service.user {
+                    step = step.with("user", &user.value);
+                }
+                step
             })
             .collect())
     }
@@ -89,6 +96,14 @@ impl Module for Services {
             .is_some_and(|value| value == "true");
 
         let argv: Vec<&str> = command.split_ascii_whitespace().collect();
+        // Named means a service user declared under `users`; absent means
+        // systemd invents one for the life of the service. The check step has
+        // already refused a name that is not a service user (§12b).
+        let user = match step.inputs.get("user") {
+            Some(named) => systemd::User::Fixed(named.clone()),
+            None => systemd::User::Dynamic,
+        };
+
         let service = Service {
             // One switch, three consequences, none of them in the
             // configuration: no network, nothing kept, and — because an
@@ -108,6 +123,7 @@ impl Module for Services {
                 ..Directories::default()
             },
             restart: Restart::OnFailure,
+            user,
             ..Service::new(name.clone(), description.clone()).running(&argv)
         }
         .wanted_by("multi-user.target");

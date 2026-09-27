@@ -1406,3 +1406,56 @@ fn a_chosen_authentication_method_refuses_the_others() {
         );
     }
 }
+
+#[test]
+fn a_service_that_names_its_user_claims_to_run_as_it() {
+    // §12b, asked of systemd rather than of the unit file: a `User=` that was
+    // written and not applied is a service running as root.
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: backups
+            service: true
+        services:
+          - name: nightly
+            description: Copies what matters
+            command: /usr/local/bin/backup
+            isolated: false
+            user: backups
+    "}));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "services:runs_as/nightly")
+        .expect("the claim");
+    assert!(matches!(
+        &claim.check,
+        Check::CommandOutputContains { needle, .. } if needle == "User=backups"
+    ));
+
+    // And the account's own claims say what the marker decided.
+    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    assert!(ids.contains(&"users:service_id/backups"), "{ids:?}");
+    assert!(ids.contains(&"users:service_home/backups"), "{ids:?}");
+}
+
+#[test]
+fn a_service_that_names_nobody_claims_nothing_about_a_user() {
+    // The user systemd invents has a name nobody chose, so there is nothing to
+    // claim about it -- and a claim about a name that changes per boot would be
+    // a claim that fails for being right.
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: once
+            description: Does a thing
+            command: /usr/local/bin/thing
+            isolated: true
+    "}));
+    assert!(
+        !expectations
+            .iter()
+            .any(|e| e.id.starts_with("services:runs_as/")),
+    );
+}

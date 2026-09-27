@@ -7,11 +7,23 @@
 //! because somebody reading the file should be able to see what the machine
 //! will do without knowing what `ProtectKernelTunables` is.
 //!
-//! What is *not* here is as much of the point as what is. There is no field
-//! for a hardening directive, for a capability, for a resource limit or for a
-//! user — the first three because the answer is the same for every service the
-//! operator writes ([§12]), and the last because a service runs as a user of
-//! its own and there is nothing to choose.
+//! What is *not* here is as much of the point as what is. There is no field for
+//! a hardening directive, for a capability or for a resource limit, because the
+//! answer is the same for every service the operator writes ([§12]).
+//!
+//! ## The one thing that *can* be chosen about the user
+//!
+//! A service runs as a user of its own either way. What the `user` field decides
+//! is whether that user has a **name**: without it, systemd invents one for the
+//! life of the service and takes it away again, which is the right answer for
+//! anything that computes and exits. With it, the service runs as a service user
+//! declared under `users` — which is what something needs when a file it writes
+//! has to be recognisable to anybody else afterwards.
+//!
+//! It is a reference and never a declaration ([§11c]): the account comes into
+//! being in the accounts block, and this names it.
+//!
+//! [§11c]: ../../../../CONTRIBUTING.md
 //!
 //! ## `isolated` is one switch over several things
 //!
@@ -69,6 +81,15 @@ pub struct Service {
     /// else would be a service the next one could read.
     #[serde(default)]
     pub state: bool,
+
+    /// The service user it runs as, by name.
+    ///
+    /// Absent means systemd invents one for the life of the service and takes it
+    /// away again. Named means the account declared under `users` with
+    /// `service: true` — and the check step refuses a name that is not one,
+    /// because a service never runs as a person's account (§12b).
+    #[serde(default)]
+    pub user: Option<Spanned<String>>,
 }
 
 impl Service {

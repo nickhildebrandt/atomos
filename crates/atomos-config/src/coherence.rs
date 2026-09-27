@@ -63,6 +63,9 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     file_ownership_names_an_account_that_exists(path, config)?;
 
     services_are_named_once(path, config)?;
+    a_service_user_is_not_a_person(path, config)?;
+    a_service_user_has_no_way_in(path, config)?;
+    a_service_runs_as_a_service_user(path, config)?;
     an_isolated_service_is_not_also_reachable(path, config)?;
     a_reachable_service_says_on_which_port(path, config)?;
     services_reach_declared_networks(path, config)?;
@@ -366,6 +369,181 @@ fn services_are_named_once(path: &str, config: &Config) -> Result<(), ConfigErro
             .at());
         }
         seen.push(service);
+    }
+    Ok(())
+}
+
+/// A service user is not a person, and neither half of that is a default.
+///
+/// The marker decides six things at once (§12b), and two of the fields a person
+/// has contradict it outright: a shell and a set of keys are both ways in, and a
+/// service user has none. Refused rather than ignored, because a key nobody ever
+/// uses is a key nobody notices either.
+fn a_service_user_is_not_a_person(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for user in config.users.iter().filter(|user| user.is_a_service()) {
+        if let Some(shell) = &user.shell {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!(
+                    "{:?} is a service user and declares a login shell",
+                    user.name.value
+                ),
+                primary: Anchor {
+                    location: location(&user.service),
+                    field: "users.service".to_owned(),
+                    note: "a service user has no shell at all".to_owned(),
+                },
+                related: vec![Anchor {
+                    location: location(shell),
+                    field: "users.shell".to_owned(),
+                    note: "and this asks for one".to_owned(),
+                }],
+                remedy: "take the shell out, or take the marker out -- a service that needs a \
+                         shell is a service somebody logs in as, which is a different thing"
+                    .to_owned(),
+            }
+            .at());
+        }
+    }
+    Ok(())
+}
+
+/// A service user with a key on it is a way in nobody declared.
+fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for user in config.users.iter().filter(|user| user.is_a_service()) {
+        if let Some(key) = user.ssh_keys.first() {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!(
+                    "{:?} is a service user and has a key that would let somebody log in as it",
+                    user.name.value
+                ),
+                primary: Anchor {
+                    location: location(&user.service),
+                    field: "users.service".to_owned(),
+                    note: "a service user is not an account anybody logs into".to_owned(),
+                },
+                related: vec![Anchor {
+                    location: location(key),
+                    field: "users.ssh_keys".to_owned(),
+                    note: "and this is a way in".to_owned(),
+                }],
+                remedy: "a person who needs to reach what this service owns gets their own \
+                         account and joins its group"
+                    .to_owned(),
+            }
+            .at());
+        }
+
+        // And the other way round: access granted to it in the `ssh` block.
+        let granted = config
+            .ssh
+            .as_ref()
+            .and_then(|ssh| {
+                ssh.users
+                    .iter()
+                    .find(|granted| granted.name.value == user.name.value)
+            })
+            .map(|granted| &granted.name);
+        if let Some(granted) = granted {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!(
+                    "{:?} is a service user and is granted SSH access",
+                    user.name.value
+                ),
+                primary: Anchor {
+                    location: location(&user.service),
+                    field: "users.service".to_owned(),
+                    note: "a service user has no shell and no keys".to_owned(),
+                },
+                related: vec![Anchor {
+                    location: location(granted),
+                    field: "ssh.users.name".to_owned(),
+                    note: "and this lets it in".to_owned(),
+                }],
+                remedy: "grant the person who administers the service, not the account the \
+                         service runs as"
+                    .to_owned(),
+            }
+            .at());
+        }
+    }
+    Ok(())
+}
+
+/// A service names the account it runs as, and that account is a service user.
+///
+/// §12b: a service never runs as a person's account. And a name nothing
+/// declares is a service that would not start at all, which is worth saying now
+/// rather than at the first boot.
+fn a_service_runs_as_a_service_user(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for service in &config.services {
+        let Some(named) = &service.user else {
+            continue;
+        };
+        let Some(account) = config
+            .users
+            .iter()
+            .find(|user| user.name.value == named.value)
+        else {
+            let declared: Vec<&str> = config
+                .users
+                .iter()
+                .filter(|user| user.is_a_service())
+                .map(|user| user.name.value.as_str())
+                .collect();
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!(
+                    "the service {:?} runs as {:?}, which no account declares",
+                    service.name.value, named.value
+                ),
+                primary: Anchor {
+                    location: location(named),
+                    field: "services.user".to_owned(),
+                    note: "this is a reference, never a declaration (§11c)".to_owned(),
+                },
+                related: Vec::new(),
+                remedy: if declared.is_empty() {
+                    "declare it under `users` with `service: true`, which is where accounts \
+                     come into being"
+                        .to_owned()
+                } else {
+                    format!(
+                        "the service users declared are: {}. Or declare this one under \
+                         `users` with `service: true`",
+                        declared.join(", ")
+                    )
+                },
+            }
+            .at());
+        };
+
+        if !account.is_a_service() {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!(
+                    "the service {:?} runs as {:?}, which is a person's account",
+                    service.name.value, named.value
+                ),
+                primary: Anchor {
+                    location: location(named),
+                    field: "services.user".to_owned(),
+                    note: "a service never runs as a person's account (§12b)".to_owned(),
+                },
+                related: vec![Anchor {
+                    location: location(&account.name),
+                    field: "users.name".to_owned(),
+                    note: "this account is somebody's".to_owned(),
+                }],
+                remedy: "mark it `service: true` if it exists for the service, or declare a \
+                         service user of its own -- an account that is both is an account \
+                         whose files somebody can read by logging in"
+                    .to_owned(),
+            }
+            .at());
+        }
     }
     Ok(())
 }

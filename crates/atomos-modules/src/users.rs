@@ -13,6 +13,16 @@
 //! immutable — which is not a limitation to work around but the thing that
 //! makes slipping a key in afterwards impossible.
 //!
+//! ## Two kinds of account, one call each
+//!
+//! A person's account and a **service user** are the same mechanism and
+//! different decisions, and the marker in the configuration picks which
+//! ([§12b]): a service user gets a system id, a group of its own, no password,
+//! no shell, no home and nothing that could log in — six things that come from
+//! one call rather than from six fields nobody can keep straight.
+//!
+//! [§12b]: ../../../CONTRIBUTING.md
+//!
 //! ## A key the configuration does not contain
 //!
 //! `ssh.users.keys: generate` means the pair is made by the build and the
@@ -70,20 +80,40 @@ impl Module for Users {
                 // keys are in here because a key that changed is an account
                 // that changed: leaving them out would let a build serve an
                 // image whose `authorized_keys` is the previous one (§13).
-                Ok(
-                    Step::new(ID, format!("create the account {}", user.name.value))
-                        .with("name", &user.name.value)
-                        .with("shell", user.shell_or_default())
-                        .with(
-                            "groups",
-                            user.groups
-                                .iter()
-                                .map(|group| group.value.as_str())
-                                .collect::<Vec<_>>()
-                                .join(&GROUP_SEPARATOR.to_string()),
-                        )
-                        .with("keys", keys_for(config, user, generated)?),
+                Ok(Step::new(
+                    ID,
+                    format!(
+                        "create the {} {}",
+                        if user.is_a_service() {
+                            "service user"
+                        } else {
+                            "account"
+                        },
+                        user.name.value
+                    ),
                 )
+                .with("name", &user.name.value)
+                // What kind of account it is, because it decides six things at
+                // once (§12b) and a step that looked the same for both would be
+                // one the cache could answer with the wrong one.
+                .with(
+                    "kind",
+                    if user.is_a_service() {
+                        "service"
+                    } else {
+                        "person"
+                    },
+                )
+                .with("shell", user.shell_or_default())
+                .with(
+                    "groups",
+                    user.groups
+                        .iter()
+                        .map(|group| group.value.as_str())
+                        .collect::<Vec<_>>()
+                        .join(&GROUP_SEPARATOR.to_string()),
+                )
+                .with("keys", keys_for(config, user, generated)?))
             })
             .collect()
     }
@@ -109,10 +139,26 @@ impl Module for Users {
             .map(String::as_str)
             .unwrap_or_default();
 
-        let account = Account::person(name.clone())
-            .with_shell(shell.clone())
-            .in_groups(split(groups, GROUP_SEPARATOR))
-            .with_keys(split(keys, '\n'));
+        let kind = step.inputs.get("kind").ok_or_else(|| missing("kind"))?;
+        let account = match kind.as_str() {
+            // Six things decided in one call rather than assembled here (§12b):
+            // a system id, a group of its own, no password, no shell, no home,
+            // and nothing that could log in.
+            "service" => Account::service(name.clone()),
+            "person" => Account::person(name.clone())
+                .with_shell(shell.clone())
+                .with_keys(split(keys, '\n')),
+            other => {
+                return Err(Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "a step for an account of kind {other:?}, which the planner does not \
+                         produce -- an account is a person's or a service's"
+                    ),
+                });
+            }
+        }
+        .in_groups(split(groups, GROUP_SEPARATOR));
 
         account::install(rootfs, &account).map(|_| ())
     }

@@ -32,18 +32,61 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         // The shell claim points at the shell, not at the account: a wrong
         // shell is a problem with that line, and a defaulted one was never
         // written on any line at all.
+        //
+        // A service user's shell is not a choice at all, so its claim is the
+        // opposite one: the account refuses a login (§12b).
         out.push(Expectation {
             id: format!("users:shell/{name}"),
             level: Level::Two,
-            origin: user.shell.as_ref().map_or_else(
-                || Origin::defaulted("users.shell"),
-                |s| Origin::declared("users.shell", s.defined.line()),
-            ),
+            origin: if user.is_a_service() {
+                Origin::declared("users.service", user.service.defined.line())
+            } else {
+                user.shell.as_ref().map_or_else(
+                    || Origin::defaulted("users.shell"),
+                    |s| Origin::declared("users.shell", s.defined.line()),
+                )
+            },
             check: Check::CommandOutputContains {
                 argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
-                needle: user.shell_or_default().to_owned(),
+                needle: if user.is_a_service() {
+                    "/usr/sbin/nologin".to_owned()
+                } else {
+                    user.shell_or_default().to_owned()
+                },
             },
         });
+
+        // And what a service user is: a system account with a group of its own
+        // and nowhere to live. Asked of the running machine, because the six
+        // things the marker decides are worth nothing if one of them was quietly
+        // not applied.
+        if user.is_a_service() {
+            let origin = Origin::declared("users.service", user.service.defined.line());
+            out.push(Expectation {
+                id: format!("users:service_id/{name}"),
+                level: Level::Two,
+                origin: origin.clone(),
+                check: Check::CommandOutputContains {
+                    // The system range, which is what `adduser --system` uses and
+                    // what tells a service account from a person's at a glance.
+                    argv: vec![
+                        "sh".to_owned(),
+                        "-c".to_owned(),
+                        format!("id -u {name} | awk '$1 < 1000 {{ print \"system\" }}'"),
+                    ],
+                    needle: "system".to_owned(),
+                },
+            });
+            out.push(Expectation {
+                id: format!("users:service_home/{name}"),
+                level: Level::Two,
+                origin,
+                check: Check::CommandOutputContains {
+                    argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
+                    needle: "/nonexistent".to_owned(),
+                },
+            });
+        }
 
         // The negative claim. `passwd -S` prints L for a locked account; an
         // account with a usable password prints P, and that is a way in that

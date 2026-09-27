@@ -8,6 +8,18 @@
 //!
 //! There is no password field, and there will not be one. Password
 //! authentication does not exist on these systems.
+//!
+//! ## A service user is declared here too
+//!
+//! An account a service runs as is an account, so it is declared where accounts
+//! are declared ([§11c]) — with one line saying what kind it is, and the service
+//! naming it under `services.user`. What that one line means is decided once
+//! ([§12b]): a system id, a group of its own, no password, no shell, no home, and
+//! nothing that could log in. The check step refuses the fields that would
+//! contradict it rather than quietly ignoring them.
+//!
+//! [§11c]: ../../../../CONTRIBUTING.md
+//! [§12b]: ../../../../CONTRIBUTING.md
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -30,19 +42,50 @@ pub struct User {
     #[serde(default)]
     pub ssh_keys: Vec<Spanned<String>>,
 
-    /// Login shell. Defaults to `/bin/bash`.
+    /// Login shell. Defaults to `/bin/bash`, and a service user has none.
     #[serde(default)]
     pub shell: Option<Spanned<String>>,
+
+    /// Whether this account exists for a service rather than for a person.
+    ///
+    /// One line, and six consequences that are not negotiable (§12b): a system
+    /// id, a group of its own containing only it, no password, no login shell,
+    /// no home directory, and nothing anywhere that would let anybody in. The
+    /// point of the marker is that nobody assembles those by hand.
+    #[serde(default = "not_a_service")]
+    pub service: Spanned<bool>,
 }
 
 /// The shell an account gets when none is declared.
 pub const DEFAULT_SHELL: &str = "/bin/bash";
 
+/// An account is a person's unless it says otherwise.
+///
+/// `Location::UNKNOWN` reports line 0, which is how everything downstream tells a
+/// default apart from something the file says — and why a refusal derived from a
+/// default says so rather than pointing at a line.
+fn not_a_service() -> Spanned<bool> {
+    Spanned::new(
+        false,
+        serde_saphyr::Location::UNKNOWN,
+        serde_saphyr::Location::UNKNOWN,
+    )
+}
+
 impl User {
     /// The shell this account will have, declared or defaulted.
+    ///
+    /// A service user has none at all — the account module gives it
+    /// `/usr/sbin/nologin` — so this answers for the people only.
     #[must_use]
     pub fn shell_or_default(&self) -> &str {
         self.shell.as_ref().map_or(DEFAULT_SHELL, |s| &s.value)
+    }
+
+    /// Whether this account is a service's rather than a person's.
+    #[must_use]
+    pub fn is_a_service(&self) -> bool {
+        self.service.value
     }
 }
 

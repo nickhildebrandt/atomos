@@ -61,6 +61,8 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         },
     ];
 
+    out.extend(runs_as(service));
+
     // An isolated service has no network, which is checkable from inside: a
     // service with a network namespace of its own cannot see the machine's
     // interfaces.
@@ -133,4 +135,30 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         }
     }
     out
+}
+
+/// Who the service runs as, asked of systemd rather than of the unit file.
+///
+/// A service whose `User=` was written and not applied is a service running as
+/// root (§12b). Nothing at all where no user was named: systemd invents one, and
+/// the name it invents is not something to claim.
+fn runs_as(service: &crate::schema::Service) -> Vec<Expectation> {
+    let Some(user) = &service.user else {
+        return Vec::new();
+    };
+    let name = &service.name.value;
+    vec![Expectation {
+        id: format!("services:runs_as/{name}"),
+        level: Level::Three,
+        origin: Origin::declared("services.user", user.defined.line()),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=User".to_owned(),
+                format!("{name}.service"),
+            ],
+            needle: format!("User={}", user.value),
+        },
+    }]
 }

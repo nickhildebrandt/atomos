@@ -211,11 +211,49 @@ services:
     state: true
 ```
 
-Five fields and no more. There is no field for a hardening directive, for a
-capability, for a resource limit or for a user — the first three because the
-answer is the same for every service ([§12](../../CONTRIBUTING.md)), and the
-last because a service runs as a user of its own and there is nothing to
-choose.
+Six fields and no more. There is no field for a hardening directive, for a
+capability or for a resource limit, because the answer is the same for every
+service ([§12](../../CONTRIBUTING.md)).
+
+### The one thing that can be chosen about the user
+
+A service runs as a user of its own either way. What `user` decides is whether
+that user has a **name**:
+
+```yaml
+users:
+  - name: backups
+    service: true          # a system account for a unit, not for a person
+
+services:
+  - name: nightly
+    description: Copies what matters somewhere else
+    command: /usr/local/bin/backup --once
+    isolated: false
+    state: true
+    user: backups          # a reference, never a declaration
+```
+
+Without it, systemd invents a user for the life of the service and takes it away
+again — nothing in `/etc/passwd`, nothing to clean up, nothing for a later
+service to inherit — which is the right answer for anything that computes and
+exits. With it, the service runs as the **service user** declared under `users`,
+which is what something needs when a file it writes has to be recognisable to
+anybody else afterwards.
+
+`service: true` is one line and six decisions
+([§12b](../../CONTRIBUTING.md)): a system id, a group of its own containing only
+it, no password, no login shell, no home directory, and nothing anywhere that
+would let anybody log in. The point of the marker is that nobody assembles those
+by hand — and the check step refuses the fields that would contradict it (a
+shell, a key, being granted SSH access) rather than ignoring them.
+
+The account is declared where accounts are declared and the service names it,
+which is [§11c](../../CONTRIBUTING.md) in both directions: a thing comes into
+being in one block, and any block may refer to it. A service naming an account
+that does not exist, or one that belongs to a person, is refused — the second
+because an account that is both is an account whose files somebody can read by
+logging in.
 
 The module underneath can express everything the unit format can
 ([§5b](../../CONTRIBUTING.md)). This block exposes the coarse decisions,

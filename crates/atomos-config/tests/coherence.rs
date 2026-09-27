@@ -1818,3 +1818,158 @@ fn a_pppoe_connection_with_its_credentials_is_accepted() {
               authentication: ms_chap_v2
     "});
 }
+
+// --- a service user is not a person -----------------------------------
+
+#[test]
+fn a_service_user_with_a_shell_is_refused() {
+    // The marker decides six things (§12b), and a shell contradicts one of them
+    // outright. Refused rather than ignored, because a field that silently does
+    // nothing is a field somebody trusts.
+    let error = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: backups
+            service: true
+            shell: /bin/bash
+    "});
+    assert!(error.to_string().contains("no shell at all"), "{error}");
+    assert!(error.to_string().contains("users.service"), "{error}");
+}
+
+#[test]
+fn a_service_user_with_a_key_on_it_is_refused() {
+    let error = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 30
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        users:
+          - name: backups
+            service: true
+            ssh_keys: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs b@c\"]
+        ssh:
+          reachable_from: [private]
+          users:
+            - name: backups
+              keys: declared
+    "});
+    assert!(error.to_string().contains("log in as it"), "{error}");
+}
+
+#[test]
+fn a_service_user_granted_ssh_access_is_refused() {
+    // The other way round: no key on the account, and the ssh block letting it
+    // in anyway. It has no shell, so what is granted is access to nothing --
+    // which is a sentence in a file that says something it does not do.
+    let error = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 30
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        users:
+          - name: backups
+            service: true
+        ssh:
+          reachable_from: [private]
+          users:
+            - name: backups
+              keys: generate
+    "});
+    assert!(error.to_string().contains("granted SSH access"), "{error}");
+}
+
+#[test]
+fn a_service_that_runs_as_nobody_declared_is_refused() {
+    let error = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: nightly
+            description: Copies what matters
+            command: /usr/local/bin/backup
+            isolated: false
+            user: backups
+    "});
+    assert!(error.to_string().contains("no account declares"), "{error}");
+    assert!(
+        error.to_string().contains("service: true"),
+        "and says how: {error}"
+    );
+}
+
+#[test]
+fn a_service_naming_an_unknown_user_is_told_which_ones_exist() {
+    // The same refusal with something to suggest: a file that names the wrong
+    // account is nearly always a spelling mistake, and the list is the answer.
+    let error = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: backups
+            service: true
+          - name: metrics
+            service: true
+        services:
+          - name: nightly
+            description: Copies what matters
+            command: /usr/local/bin/backup
+            isolated: false
+            user: backup
+    "});
+    assert!(error.to_string().contains("no account declares"), "{error}");
+    assert!(
+        error.to_string().contains("backups, metrics"),
+        "and names the ones there are: {error}"
+    );
+}
+
+#[test]
+fn a_service_that_runs_as_a_person_is_refused() {
+    // §12b: a service never runs as a person's account. An account that is both
+    // is an account whose files somebody can read by logging in.
+    let error = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: ada
+        services:
+          - name: nightly
+            description: Copies what matters
+            command: /usr/local/bin/backup
+            isolated: false
+            user: ada
+    "});
+    assert!(error.to_string().contains("person's account"), "{error}");
+}
+
+#[test]
+fn a_service_and_the_service_user_it_names_are_coherent() {
+    // The shape this is all for, and it has to pass: the account is declared
+    // where accounts are declared, and the service refers to it (§11c).
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: backups
+            service: true
+        services:
+          - name: nightly
+            description: Copies what matters
+            command: /usr/local/bin/backup
+            isolated: false
+            state: true
+            user: backups
+    "});
+}

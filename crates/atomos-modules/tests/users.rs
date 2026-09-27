@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The two kinds of account, and the line that picks which.
+//!
+//! A person's account and a service user are the same mechanism and different
+//! decisions (§12b). What is worth testing is that the marker really decides all
+//! six of them — a service user whose shell was quietly defaulted is an account
+//! somebody can log into — and that the service which runs as one actually does.
+
+mod base;
+
+use atomos_config::parse;
+use atomos_engine::plan::{self, Auxiliary};
+use atomos_engine::run;
+use atomos_engine::store::Cache;
+use atomos_modulekit::{Rootfs, Sources};
+
+fn build(source: &str) -> Rootfs {
+    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &base::Nothing,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    image
+}
+
+/// The line in a passwd-style file that belongs to an account.
+fn line(image: &Rootfs, path: &str, name: &str) -> Vec<String> {
+    let text = String::from_utf8(image.read(path).expect("the file").to_vec()).expect("text");
+    text.lines()
+        .find(|line| line.starts_with(&format!("{name}:")))
+        .unwrap_or_else(|| panic!("{name} is not in {path}"))
+        .split(':')
+        .map(str::to_owned)
+        .collect()
+}
+
+const A_SERVICE_AND_ITS_USER: &str = "\
+schema: 2
+name: gw
+networks:
+  - name: private
+    role: provider
+    vlan: 30
+    address: 192.168.10.1/24
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+users:
+  - name: ada
+    ssh_keys: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada@somewhere\"]
+  - name: backups
+    service: true
+ssh:
+  reachable_from: [private]
+  users:
+    - name: ada
+      keys: declared
+services:
+  - name: nightly
+    description: Copies what matters somewhere else
+    command: /usr/local/bin/backup --once
+    isolated: false
+    state: true
+    user: backups
+";
+
+#[test]
+fn the_marker_decides_six_things_and_the_account_shows_all_of_them() {
+    let image = build(A_SERVICE_AND_ITS_USER);
+
+    let passwd = line(&image, "/etc/passwd", "backups");
+    let group = line(&image, "/etc/group", "backups");
+    let shadow = line(&image, "/etc/shadow", "backups");
+
+    let uid: u32 = passwd[2].parse().expect("an id");
+    assert!((100..1000).contains(&uid), "a system id: {uid}");
+    assert_eq!(passwd[3], group[2], "a group of its own");
+    assert_eq!(group[3], "", "with nobody else in it");
+    assert_eq!(shadow[1], "!", "no password, and none possible");
+    assert_eq!(passwd[6], "/usr/sbin/nologin", "no login shell");
+    assert_eq!(passwd[5], "/nonexistent", "no home");
+    assert!(
+        !image.exists("/home/backups"),
+        "and nothing was made for it to live in"
+    );
+}
+
+#[test]
+fn a_person_beside_it_is_still_a_person() {
+    // The marker is per account, not per file: one line of a configuration does
+    // not change what the account above it is.
+    let image = build(A_SERVICE_AND_ITS_USER);
+
+    let passwd = line(&image, "/etc/passwd", "ada");
+    assert_eq!(passwd[6], "/bin/bash");
+    assert!(passwd[5].starts_with("/home/ada"));
+    assert!(image.exists("/home/ada/.ssh/authorized_keys"));
+}
+
+#[test]
+fn the_service_runs_as_the_user_it_names() {
+    let image = build(A_SERVICE_AND_ITS_USER);
+    let unit = String::from_utf8(
+        image
+            .read("/etc/systemd/system/nightly.service")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+
+    assert!(unit.contains("User=backups"), "{unit}");
+    assert!(
+        !unit.contains("DynamicUser=yes"),
+        "a named user and an invented one are two different answers:\n{unit}"
+    );
+}
+
+#[test]
+fn a_service_that_names_nobody_gets_a_user_systemd_invents() {
+    // Which is the right answer for anything that computes and exits: nothing in
+    // /etc/passwd, nothing to clean up, and nothing for a later service to
+    // inherit.
+    let image = build(
+        "schema: 2\nname: gw\nservices:\n  - name: once\n    description: Does a thing\n    \
+         command: /usr/local/bin/thing\n    isolated: true\n",
+    );
+    let unit = String::from_utf8(
+        image
+            .read("/etc/systemd/system/once.service")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(unit.contains("DynamicUser=yes"), "{unit}");
+}
+
+#[test]
+fn the_step_says_which_kind_it_is_making() {
+    // And two accounts that differ only in the marker are two different steps:
+    // six decisions hang off it, so a cache that answered one with the other
+    // would produce an account somebody can log into (§13).
+    let key = |source: &str| {
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        let step = plan::steps_of(&plan, "users")
+            .first()
+            .copied()
+            .expect("one step")
+            .clone();
+        (step.step.summary.clone(), step.key)
+    };
+
+    let (person, person_key) = key("schema: 2\nname: gw\nusers:\n  - name: backups\n");
+    let (service, service_key) =
+        key("schema: 2\nname: gw\nusers:\n  - name: backups\n    service: true\n");
+
+    assert_eq!(person, "create the account backups");
+    assert_eq!(service, "create the service user backups");
+    assert_ne!(person_key, service_key);
+}
+
+#[test]
+fn a_step_for_a_kind_that_does_not_exist_is_refused() {
+    // An account is a person's or a service's, and a step saying something else
+    // did not come from the planner. Refused rather than treated as a person,
+    // which would be six decisions taken by a fallback.
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let mut image = base::image();
+    let Err(error) = atomos_modules::users::Users.run(
+        &Step::new("users", "create something")
+            .with("name", "nobody")
+            .with("kind", "cat")
+            .with("shell", "/bin/bash")
+            .with("groups", "")
+            .with("keys", ""),
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &base::Nothing,
+            written: &atomos_modulekit::Written::default(),
+        },
+    ) else {
+        panic!("an account is a person's or a service's");
+    };
+    assert!(error.to_string().contains("\"cat\""), "{error}");
+}
