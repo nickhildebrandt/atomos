@@ -1361,24 +1361,33 @@ stage_mechanism() {
     # without nftables would otherwise stop asking unsquashfs as well, and a
     # check that goes away because an unrelated tool is missing is a check
     # nobody notices losing.
+    #
+    # A group may end in a third field naming one test. That is for an oracle
+    # whose tool has nothing to do with the rest of its crate's: the package
+    # names a driver category asks for are checked against a real package index,
+    # and a machine without nftables has no reason to stop asking that.
     local oracle_crates=(
         "atomos-image:unsquashfs mksquashfs mdir mtype minfo"
         "atomos-modules:nft unshare"
+        "atomos-modules:apt-cache:every_package_a_category_names"
         "atomos-engine:ssh-keygen"
     )
     local group
     for group in "${oracle_crates[@]}"; do
-        local crate="${group%%:*}" needs="${group#*:}"
+        local crate="${group%%:*}" rest="${group#*:}"
+        local needs="${rest%%:*}" only=""
+        [ "$rest" != "$needs" ] && only="${rest#*:}"
         local missing=() tool
         for tool in $needs; do
             command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
         done
         if [ ${#missing[@]} -gt 0 ]; then
-            skip "$crate oracle tests: ${missing[*]} not installed"
+            skip "$crate oracle tests${only:+ ($only)}: ${missing[*]} not installed"
             continue
         fi
-        cargo_test_step "$crate oracle tests" "none are marked #[ignore] yet" \
-            cargo test -p "$crate" --tests -- --ignored
+        cargo_test_step "$crate oracle tests${only:+ ($only)}" \
+            "none are marked #[ignore] yet" \
+            cargo test -p "$crate" --tests -- --ignored ${only:+"$only"}
     done
 
     # Talking to a real registry. The protocol is pure and tested without one;
@@ -1458,6 +1467,7 @@ stage_coverage() {
         "crates/atomos-modules/src/systemfile.rs"
         "crates/atomos-modules/src/apt.rs"
         "crates/atomos-modules/src/packages.rs"
+        "crates/atomos-modules/src/drivers.rs"
         "crates/atomos-modules/src/dnsmasq.rs"
         "crates/atomos-modules/src/networks.rs"
         "crates/atomos-modules/src/firewall.rs"
@@ -1495,7 +1505,9 @@ stage_coverage() {
         "crates/atomos-config/src/coherence/firewall.rs"
         "crates/atomos-config/src/schema/vault_ref.rs"
         "crates/atomos-config/src/schema/dns.rs"
+        "crates/atomos-config/src/schema/drivers.rs"
         "crates/atomos-config/src/expectations/dns.rs"
+        "crates/atomos-config/src/expectations/drivers.rs"
         "crates/atomos-config/src/advisories.rs"
         "crates/atomos-config/src/inputs.rs"
         "crates/atomos-config/src/expectations/mod.rs"

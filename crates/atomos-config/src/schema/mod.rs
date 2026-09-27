@@ -10,6 +10,7 @@
 
 mod delivery;
 pub mod dns;
+pub mod drivers;
 mod files;
 pub mod firewall;
 pub mod networks;
@@ -23,6 +24,7 @@ mod vault_ref;
 
 pub use delivery::{Artefact, DEFAULT_OUTPUT, Target, artefacts};
 pub use dns::{Dns, RESILIENT};
+pub use drivers::Driver;
 pub use files::{FileCopy, parse_mode};
 pub use firewall::{
     Client, Counted, Firewall, Group, Port, Protocol, Rate, Route, Window, parse_port, parse_rate,
@@ -111,6 +113,14 @@ pub struct Config {
     /// Logical networks and what we are on each of them.
     #[serde(default)]
     pub networks: Vec<Network>,
+
+    /// Which hardware this machine has to work with, in coarse categories.
+    ///
+    /// Everything here adds; nothing here takes anything away (§12c). An empty
+    /// list is a machine with the Debian standard and no more, which is what a
+    /// server wants.
+    #[serde(default)]
+    pub drivers: Vec<Spanned<drivers::Driver>>,
 
     /// Where this machine asks about names it does not serve. Needed once it
     /// serves a network of its own, and meaningless before that.
@@ -205,6 +215,7 @@ impl Config {
         services::validate(path, &self.services)?;
         users::validate(path, &self.users)?;
         networks::validate(path, &self.networks)?;
+        drivers::validate(path, &self.drivers)?;
         if let Some(dns) = &self.dns {
             dns::validate(path, dns)?;
         }

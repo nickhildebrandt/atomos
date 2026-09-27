@@ -16,6 +16,7 @@
 
 mod delivery;
 mod dns;
+mod drivers;
 mod files;
 mod firewall;
 mod hardening;
@@ -299,6 +300,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(users::derive(&config.users));
     out.extend(networks::derive(config));
     out.extend(dns::derive(config));
+    out.extend(drivers::derive(&config.drivers));
     out.extend(firewall::derive(config));
     out.extend(services::derive(config));
     out.extend(ssh::derive(config));

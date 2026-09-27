@@ -56,3 +56,4 @@ write two sentences.
 | [0012](0012-the-vault-format.md) | The vault is one text file with two keys and the entry names in the clear |
 | [0013](0013-generated-key-material.md) | A build delivers an image *and* the operator's key material, reusing what it is given |
 | [0014](0014-minijinja-for-templates.md) | MiniJinja renders templates, in a crate that can reach no process and no file |
+| [0015](0015-coarse-driver-categories.md) | Five coarse driver categories, opt-in, all from official Debian, nouveau for NVIDIA |

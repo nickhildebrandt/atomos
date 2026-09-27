@@ -18,6 +18,7 @@
 pub mod account;
 pub mod apt;
 pub mod dnsmasq;
+pub mod drivers;
 pub mod files;
 pub mod firewall;
 pub mod hardening;
@@ -62,6 +63,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(account::AccountModule))?;
     registry.add(Box::new(apt::Apt))?;
     registry.add(Box::new(dnsmasq::Dnsmasq))?;
+    registry.add(Box::new(drivers::Drivers))?;
     registry.add(Box::new(systemd::SystemdUnit))?;
     registry.add(Box::new(hostname::Hostname))?;
     registry.add(Box::new(identity::Identity))?;

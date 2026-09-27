@@ -52,6 +52,7 @@ accident — which is how ports get left open.
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` |
 | `domain` | string | The one name this instance answers to, inside and out |
 | `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan` |
+| `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve. Needed once it serves a network |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `domains` | list | `name`, `challenge`, and the DynDNS fields |
@@ -101,6 +102,37 @@ the list it is left out and its contents are in `non-free` anyway.
 Everything comes from official Debian and from nowhere else — no third-party
 repository, no `.deb` fetched from a web page, no upstream installer script
 (§12c).
+
+## Hardware, in five words
+
+```yaml
+drivers: [amd_graphics, audio]
+```
+
+Coarse on purpose. Whoever writes the file does not have the machine in front of
+them, so a chipset is not something they can name — and the build cannot look,
+because there is nothing to look at. A category says *there is an AMD card in
+this machine*, and what that means in packages is the
+[drivers module](../modules/README.md)'s to know.
+
+| Category | What it means |
+| --- | --- |
+| `amd_graphics` | An AMD or ATI card: `amdgpu`, its firmware, the Mesa stack |
+| `intel_graphics` | Intel integrated graphics: `i915` or `xe`, its firmware, the Mesa stack |
+| `nvidia_graphics` | An NVIDIA card through **nouveau** — never the proprietary driver |
+| `audio` | A sound card: the server, the ALSA configuration, the DSP firmware |
+| `wifi` | A wireless card: the firmware, and what the backend authenticates with |
+
+**Nothing is on by default**, which is the whole of §12c: a server image names no
+category and carries no graphics stack. And nothing a category does is a removal
+— the Debian kernel keeps every module it shipped either way.
+
+Three graphics categories rather than one because that is how the free drivers are
+organised: three kernel drivers, three firmware packages, three Xorg drivers, and
+one Mesa stack above all of them. A category installs *and configures* — which for
+a graphics card means writing its kernel module where
+`systemd-modules-load.service` will load it before anything locks the kernel
+([decision 0015](../decisions/0015-coarse-driver-categories.md)).
 
 ## Why the output block sits last
 

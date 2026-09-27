@@ -74,6 +74,8 @@ the number meaningful, because code comments and documents refer to them.
 | Q-058 | A service user is declared under `users` with a marker and referenced by `services.user`, which gets its field for it. The general principle is §11c in both directions: a thing comes into being in one block, and any block may refer to it by name — §11c, §12b, [the schema](schema/README.md) |
 | Q-059 | The settings become an input to the expectation set, so the name claim exists exactly when the name does. That brings `atomos build --settings` with it and opens the door for the installer's binding claims. A build with no settings file produces a machine with no `/etc/hostname` — `localhost` until the first boot — and no name claim |
 | Q-060 | `atomos-settings` gets both: the declarations as a second file and the pure function that turns declarations plus bindings into keyfiles. It still depends on nothing, which is the consistent continuation of Q-054. The oracle stays `nmcli --offline connection modify` |
+| Q-062 | Answered: a command that fills a variable runs **on the build machine**, never on the target, with every §15.7 condition but the sandbox — explicit argv, no shell, no `PATH` lookup, a fixed environment, the working directory overridable by the configuration, and the command in the build log. Variables live in the **central schema** as a top-level block and may be used anywhere in the file; the template module is one consumer of them. And the principle that follows: everything is resolved once at the start, then only executed — §14b, §15.7 |
+| Q-063 | Answered: the data partition is **both** — buildable with or without, stateless and minimal when without, and several data partitions where asked for, with the disk size following from them rather than from a number in the tool. The kernel modules **all stay**: no module optimisation, no `depmod`, and no new class of boot failure for thirty megabytes — §12c |
 | Q-061 | The mount unit is enabled with a **short device timeout** — loud and fast — because a missing pool is a broken machine and should look like one; the acceptance test gets a named entry that falls away when the installer creates a pool. Mechanism as described: the pool's label is its name, `btrfs-progs` in the image, one mount unit per subvolume with a path escaper. And the precision that goes with it: only targets that *need* configuration fail visibly, while PXE and the VM target are deliberately unconfigured and boot through — §14a |
 
 ---
@@ -119,138 +121,227 @@ commitment.
 
 ---
 
-## Q-062 — The template module: which side a command runs on, and how its value reaches a cache key
+## Q-064 — `kernel.modules_disabled=1` and hardware that is not there when the lock closes
 
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-09-27 |
-| **Area** | §15.7; a `template` module; the schema; §13 |
-| **Status** | open — the library is built; the module needs four answers and two of them are yours |
+| **Area** | §12's hardening baseline; `drivers`; `hardening` |
+| **Status** | open — the graphics half is built and is safe either way; what the answer changes is audio, wireless, and everything plugged in later |
 
-[`atomos-template`](../crates/atomos-template) is done: MiniJinja, no process, no
-filesystem, a name nobody set is a refusal, nothing escaped, no template reaching
-another ([decision 0014](decisions/0014-minijinja-for-templates.md)). The first
-hand-rolled substitution is already gone.
+Building the drivers module made a tension in the baseline visible that was
+there before it and is not the block's fault.
 
-What is left is the half §15.7 grants — the operator's own templates, variables
-in the YAML, and a variable filled by running a command or reading a file. Four
-things have to be decided before it can be built, and the first two are not mine.
+§12 sets `kernel.modules_disabled=1`, which is one-way: once it is applied, **no
+module can be loaded for the rest of that boot**. What the boot order says about
+when that happens:
 
-### 1. Which side does a command run on?
-
-§15.7 as it went into the contract says *inside the build sandbox, from the image
-being built*, which is the package module's shape. But the values an operator
-actually wants come from the **build machine**: `git rev-parse HEAD` to stamp an
-image with the revision it was built from, a file beside the configuration, the
-name of the branch. None of that exists inside the image, and a command that ran
-in the image would need the image finished first — which is circular for a value a
-module needs in order to write a file into it.
-
-| | |
+| Unit | What it declares |
 | --- | --- |
-| **In the sandbox, from the image** | Consistent with §15.5, and useless for every example anybody would give |
-| **On the build machine**, with the same discipline — explicit argument list, no shell, no `PATH` lookup, a fixed environment, the configuration's own directory as the working directory, and the command and its arguments in the build log | Useful, and it is a program on a build path, which is exactly what §3 is about. What makes it defensible is that it is the *operator's* command, declared in their own file, and that the alternative is the wrapper script they write instead — which nobody sees at all |
+| `systemd-modules-load.service` | `Before=sysinit.target` |
+| `systemd-sysctl.service` | `After=systemd-modules-load.service`, `Before=sysinit.target` |
+| `systemd-udevd.service` | `Before=sysinit.target`, and **nothing about either of the two** |
 
-**Recommendation: the build machine**, with every condition of §15.7 except the
-sandbox, and §15.7 amended to say so rather than left to be read either way.
+So a module named in `/etc/modules-load.d` is loaded before the lock by
+construction. A module udev would have loaded when it saw the device is in a race
+it can lose — and on a machine quick enough to lose it, the symptom is that the
+graphics card, the sound card or the wireless card does not work, with nothing in
+the journal that looks like a policy decision.
 
-### 2. Does a command break §13?
+The graphics categories therefore write their kernel modules down — `amdgpu`,
+`radeon`, `i915`, `xe`, `nouveau`, five names that are certain to exist — and
+that is safe whichever way this is answered.
 
-No, and the reason is worth writing down: §13 promises byte-identity **from
-identical inputs**, and a command's output is an input — like the contents of a
-file a step reads. What it needs is to be *recorded*, the way package versions
-are: the value goes into the build manifest, so an image is explainable after the
-fact even though the command may answer differently tomorrow.
+What is **not** built, and why:
 
-So no third exception. What would need one is a command whose output is *not*
-recorded, and there is no reason to have that.
+- **Audio and wireless module names.** The same reasoning applies exactly, but the
+  list is neither short nor certain: a dozen SOF variants, `snd_hda_intel`,
+  `snd_usb_audio`, and for wireless `iwlwifi`, `ath9k`, `ath10k_pci`,
+  `ath11k_pci`, `mt7921e`, half a dozen `rtw88_*`. A name the running kernel does
+  not have makes `systemd-modules-load.service` **fail**, which is a failed unit
+  on every boot of every machine.
+- **Anything hot-plugged.** A USB wireless adapter, a USB sound card, a USB
+  network adapter, a card inserted after the machine is up: with the lock closed,
+  none of them can ever work, whatever is written in `modules-load.d`. This is not
+  about the drivers block — it is what the lock means.
 
-### 3. What it looks like in the YAML
+Four ways out, and the choice is the owner's because it is a change to §12:
 
-A proposal, because the surface is curated (§11b) and this is the part an operator
-reads:
+1. **Leave it exactly as it is.** An atomos machine has the hardware it had when
+   it booted; anything plugged in later is not supported, and that is the price of
+   a kernel nobody can extend. The drivers block then covers PCI hardware and
+   says so in the documentation.
+2. **Order the lock late.** A drop-in that makes `systemd-sysctl.service` run
+   `After=systemd-udev-settle.service`, or a small unit of our own that writes the
+   one key after udev has finished. The lock still closes on every boot, a few
+   seconds later, and everything present at boot is loaded. `systemd-udev-settle`
+   is deprecated, which is the cost.
+3. **Load by category, comprehensively.** Write the full module list per category
+   and accept the maintenance, with `modprobe`'s own "module not found" made
+   harmless by listing the names in a way `systemd-modules-load` tolerates — which
+   it does not today, so this needs a unit of ours.
+4. **Drop the lock.** Cheapest to implement and the one thing this project should
+   not do quietly: it is a §12 guarantee, and an image whose kernel can be
+   extended at runtime is a different security claim.
 
-```yaml
-variables:
-  release: trixie
-  revision: { command: [git, rev-parse, --short, HEAD] }
-  banner: { file: ./banner.txt }
-
-templates:
-  - from: ./motd.j2
-    to: /etc/motd
-    mode: "0644"
-```
-
-`command` is a list and never a string, which is what makes "no shell" a property
-of the schema rather than a promise in a module. `file` is resolved the way
-`files:` resolves its sources — inside the configuration's own directory, no `..`,
-no symlink out.
-
-### 4. How the value reaches the cache key
-
-The mechanism exists twice already. Gathering happens where `plan::gather`
-reads the files steps declare, and the value's digest goes into the step's key
-the same way the generated key material does (`plan::Auxiliary`). A template
-rendered with a variable that changed is a step that changed; without it, the
-build would serve the previous file from the cache and nothing would look wrong
-(§13, and the Q-040 defect).
-
-That part is mine to build once 1 and 2 are answered.
-
-### And then: our own writers
-
-"Everything we already write as a configuration file moves onto this" is the
-other half of the instruction, and it is a refactor rather than a decision: the
-firewall's baseline with its `{sets}` and `{guards}` slots is the obvious next
-one, and the acceptance test plus `nft --check` are what make it safe to do. It
-waits only because it is worth doing in one piece rather than between two
-decisions.
+*Recommendation: 2 for machines that have hardware — the lock is worth keeping and
+a few seconds of boot is not worth a sound card — with 1's honesty about hot-plug
+written down either way.* Both are §12 changes, so neither is built.
 
 ---
 
-## Q-063 — The VM target: what is on the disk, how big it is, and what may be left out
+## Q-065 — What "the open-source NVIDIA driver" means
 
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-09-27 |
-| **Area** | `target: vm`; `atomos-image`; §14a |
-| **Status** | open — the design is cut into steps in [the VM target](planning/the-vm-target.md); three answers decide what gets built |
+| **Area** | `drivers: [nvidia_graphics]` |
+| **Status** | built as nouveau — confirm or overturn |
 
-A third target beside `installation` and `network_boot`, for a machine whose
-hardware is known before the build starts — a runner for a pipeline above all —
-with `virtio` instead of emulated hardware, the console on `ttyS0` where a
-pipeline reads it, and **a qcow2 disk image as the only output**.
+The instruction was: NVIDIA only when explicitly chosen, and then **only the
+open-source driver, never the proprietary one**. There are two things that answer
+to that name and they are not the same:
 
-Most of it is work rather than decisions: a GPT writer, a FAT32 writer and a
-qcow2 writer, each a pure function from bytes to bytes, each with an oracle that
-is already installed on the machine this pipeline runs on (`sfdisk`, `mdir` from
-mtools, `qemu-img check`). The ESP writer is shared with the installer, which
-decision 0003 says writes one on every disk in a pool.
+- **nouveau**, the driver in the kernel, with NVK for Vulkan and Gallium for
+  video. Free top to bottom; its firmware (`firmware-nvidia-graphics`) is
+  redistributable and in `non-free-firmware`. Slower than NVIDIA's own, and on
+  the newest cards less complete.
+- **`nvidia-open-kernel-dkms`**, NVIDIA's *open* kernel module. The kernel half is
+  open; the userspace half it exists to serve — `nvidia-driver` and its libraries
+  — is the proprietary stack, in `non-free`. Choosing it is choosing the
+  proprietary driver with an open kernel module in front of it.
 
-Three things are not work:
+Built: **nouveau**, because it is the only one that is open all the way through,
+and because "never proprietary" reads as a statement about what ends up in the
+image rather than about one module in it. The image also claims it: an expectation
+fails if a package named `nvidia-driver` is ever in there.
 
-**Does a VM image have a data partition?** A CI runner gets its workspace from
-the pipeline and is thrown away, which argues for one ESP and nothing else —
-stateless, like a network-booted machine, with first-boot work happening every
-time. Against that: a qcow2 *has* a disk, and a machine with a disk and nowhere
-to keep anything is a surprise for whoever expects `/var` to survive a reboot.
-*Recommendation: stateless in the first version*, and a data partition for a VM
-as its own decision when something wants one.
+*Recommendation: keep it.* If the intent was NVIDIA's open kernel module, the
+category can carry both paths, but then the block needs a field to choose with and
+§12c's "only what is asked for" would be answering a question with two answers.
 
-**How large is the disk?** A qcow2 grows as it is written, so the size in the
-header is a ceiling rather than an allocation: a gigabyte costs nothing and
-leaves room for a kernel that grows. *Recommendation: a fixed ceiling in the tool
-rather than a field* (§11b), until somebody has a reason to choose.
+---
 
-**Which kernel modules may be left out?** This is the one with a real cost
-attached. A Debian kernel's modules are about eighty megabytes of a
-hundred-and-eighty megabyte root filesystem and a virtual machine needs a handful
-— so it is the largest saving this target has, and Q-041's reasoning for keeping
-them all (*hardware changes, and a disk can move to another machine*) does not
-apply to hardware the build chose. What makes it risky is that dropping the wrong
-one is an image that does not boot, on somebody's pipeline, at three in the
-morning. *Recommendation: build the target with every module kept, measure what an
-allowlist would save, and take the ballast out as its own change with the boot
-test as the gate.*
+## Q-066 — How much of a display stack a graphics category is
 
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-27 |
+| **Area** | `drivers`, the graphics categories |
+| **Status** | open — what is built is the video path; the answer decides whether it is also a usable X server |
+
+"For graphics all the needed backends belong with it" was the instruction, and
+what is built is exactly that: the Mesa stack, Vulkan, VA-API, VDPAU, the
+firmware, and the matching Xorg **video** driver.
+
+That is a video path and not a display server. An Xorg server with a video driver
+and no input driver starts and nobody can type into it; a Wayland compositor needs
+none of Xorg at all and works with what is already here. So there are three
+readings and the block behaves differently under each:
+
+1. **The video path only** (built). Anything that draws — a compositor, a kiosk
+   application, `ffmpeg` decoding on the GPU, a container with the device passed
+   in — has what it needs. Whoever wants a display server names it under
+   `packages`.
+2. **A usable X server.** Add `xserver-xorg-input-libinput` and the fonts, at
+   which point a category is also a decision about how somebody sits in front of
+   the machine.
+3. **Neither, unless asked.** Leave Xorg out entirely and let `packages` bring it,
+   on the grounds that a headless machine with a GPU — a transcoder, a compute
+   node — should not carry an X server for the sake of one driver package.
+
+*Recommendation: 1, which is what is built* — it is the smallest thing that makes
+the hardware usable, and an X server is a decision about a workplace rather than
+about a card.
+
+The same question, smaller: the graphics set includes four diagnostics —
+`mesa-utils`, `vainfo`, `vdpauinfo`, `vulkan-tools` — on the same argument that
+puts the manual pages in the image (Q-055): a machine where nobody can ask *does
+this work* is a machine somebody debugs by rebuilding it. They are a few megabytes.
+*Recommendation: keep them; say the word and they go.*
+
+---
+
+## Q-067 — The two things a wireless card needs that no configuration can derive
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-27 |
+| **Area** | `drivers: [wifi]`; `networks`; `networkmanager` |
+| **Status** | open — the firmware and the userspace are built; these two are not |
+
+**The regulatory domain.** The kernel needs to know which country it is in before
+it will use the channels and power levels that are legal there;
+`wireless-regdb` is the database and is installed, but nothing selects a country.
+Debian's own answer is `iw reg set <CC>`, or the `cfg80211.ieee80211_regdom=`
+kernel parameter. Where should the country come from? It is not a driver fact —
+it is the same kind of fact as the timezone and the keyboard, which are in
+`system`. *Recommendation: `system.country`, a two-letter code, defaulted from
+nothing and simply absent when nobody says — with the claim being what the kernel
+answers, not what was written.*
+
+**Whether `wifi` implies the backend.** A wireless card needs
+`NetworkManager` to do anything with it, and today the backend is installed by
+the module that knows there are `networks` (Q-052, D-31). So a configuration with
+`drivers: [wifi]` and no networks gets firmware, `wpasupplicant` and no backend.
+Two defensible answers: the category is about *hardware support* and a machine
+with no declared network has nothing to connect to anyway; or a category that
+cannot be used is a category that misleads. *Recommendation: leave it as it is* —
+the drivers block adds hardware support and the networks block decides what the
+machine does with it, which keeps each block about one thing (§11c).
+
+---
+
+## Q-068 — CPU microcode
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-27 |
+| **Area** | `intel-microcode`, `amd64-microcode`; the UKI; §12 |
+| **Status** | open — not built, and it is not the drivers block's to decide |
+
+Neither `intel-microcode` nor `amd64-microcode` is installed today, and the
+drivers block deliberately does not install them: a microcode update is not a
+driver, it is a fix for the processor the machine happens to have, and almost
+every one of them is a published vulnerability with a number.
+
+Three things make it a question rather than a package to add:
+
+- **It is not opt-in material.** Nobody sensibly says "this machine should run
+  with known CPU vulnerabilities", so it does not belong in a block whose rule is
+  that everything is asked for.
+- **Both, or the right one?** Both are small and the wrong one is inert, so
+  installing both on every image is simplest and correct.
+- **It has to reach the kernel early.** A microcode update is loaded from an
+  early-initramfs `cpio` archive prepended to the initrd, before the kernel
+  unpacks the rest. This project builds a UKI, so this is a change to how the
+  `.initrd` section is assembled — which is the kernel module's business and a
+  piece of the UKI's contract, not a package list.
+
+*Recommendation: both packages on every image, always, with the early `cpio`
+prepended in the UKI builder and an expectation that reads
+`/proc/cpuinfo`'s microcode revision on the running machine.* It is a §12
+addition, so it waits.
+
+---
+
+## Proposed, not implemented — a §7 oracle row
+
+The drivers module names about forty Debian packages. A typo in one is a build
+that fails after it has downloaded a base image and installed half a system, and
+nothing in the test suite would catch it, because every test that matters can be
+written against a name that does not exist.
+
+So there is now an oracle: every package name a driver category can produce is
+asked of a real package index with `apt-cache show`, on the build machine's own
+release, and a name without a `Version:` record fails the `mechanism` stage. It
+runs on this machine today, unlike the nftables oracle beside it.
+
+§7's table names the oracles this project keeps. **Proposed row, for the owner to
+release or refuse:**
+
+| What is generated | The tool that is asked | What it proves |
+| --- | --- | --- |
+| A package name this project asks for | `apt-cache show` against a real index | The name exists and is installable, rather than a name somebody typed |
+
+Nothing in `CONTRIBUTING.md` has been changed.

@@ -76,34 +76,33 @@ target's own claims — a machine that boots as a VM and says so.
 
 **Needs first:** step 2, and the answer to question 1 below.
 
-### 4. Leaving the ballast out · **measured, not guessed**
+### 4. Leaving the ballast out · **answered: it stays in**
 
 A Debian kernel's modules are about eighty megabytes of a hundred-and-eighty
-megabyte root filesystem, and a virtual machine needs a handful of them. Dropping
-the rest is the largest single saving available to this target — and the way to
-get it wrong is to drop the module that turns out to be needed, which is an image
-that does not boot.
+megabyte root filesystem, and a virtual machine needs a handful of them. This
+step was the largest single saving available to this target, and it is
+**cancelled**.
 
-So: an allowlist of module directories, a measurement of what it saves, and the
-acceptance test booting the result. Not before step 3 works.
+The owner settled it with the hardware philosophy (§12c): the standard Debian
+kernel and its standard modules, untouched, on every target. Compressed, the
+modules are thirty or forty megabytes rather than eighty; squashfs decompresses a
+block when something reads it, so the ones nothing loads cost image size and
+nothing else; module loading is locked on a running machine anyway; and an
+allowlist buys that much space in exchange for `depmod` work and a new class of
+boot failure — an image that does not boot, on somebody's pipeline, at three in
+the morning.
 
-## The three questions
+## The three questions · answered
 
-- **Does a VM image have a data partition?** A CI runner gets its workspace from
-  the pipeline and throws the machine away, which argues for one ESP and nothing
-  else — stateless, like a network-booted machine, with first-boot work happening
-  every time. But a qcow2 *has* a disk, and a machine with a disk and nowhere to
-  keep anything is a surprise. **Recommendation: stateless in the first version**,
-  and storage for a VM as its own decision later.
-- **How large is the disk?** A qcow2 grows as it is written, so the declared size
-  is a ceiling rather than an allocation. The UKI is about two hundred megabytes;
-  a ceiling of one gigabyte costs nothing and leaves room for a kernel that grows.
-  **Recommendation: a fixed ceiling, not a field** (§11b) until somebody has a
-  reason.
-- **Which modules may go?** Question 4's allowlist is the risky part of this whole
-  target: everything else either works or fails loudly at build time, and a
-  missing module fails on somebody's pipeline at three in the morning.
-  **Recommendation: build steps 1–3 with every module kept**, measure, and then
-  take the ballast out as its own change with the boot test as the gate.
+- **Does a VM image have a data partition?** **Both.** The target is buildable
+  with one and without. Without, it is stateless and as small as it can be, which
+  is what a pipeline runner wants. With, it follows the partition sizes it was
+  given — and **several** data partitions have to be expressible, which the
+  configuration can already say.
+- **How large is the disk?** It **follows from the partitions**, rather than
+  being a fixed ceiling in the tool. A qcow2 grows as it is written, so the
+  declared size is a ceiling and not an allocation; what it must not be is a
+  number that contradicts what the configuration asked for.
+- **Which modules may go?** **None.** See step 4.
 
-All three are in [Q-063](../QUESTIONS.md).
+Recorded in [Q-063](../QUESTIONS.md), settled.

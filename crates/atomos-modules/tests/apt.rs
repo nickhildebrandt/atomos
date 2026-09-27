@@ -305,6 +305,7 @@ fn run() -> ExitCode {
     }
 
     let for_identity = base_entries.clone();
+    let for_user_units = base_entries.clone();
     let again = match install_again(base_entries, &sandbox) {
         Ok(tree) => tree,
         Err(error) => {
@@ -349,6 +350,21 @@ fn run() -> ExitCode {
         Err(error) => check(&format!("installing dbus: {error}"), false),
     }
 
+    // A package that enables a *user* unit. §12a says whether a shipped unit
+    // starts is this project's decision -- but where the decision is left to the
+    // package, it has to actually happen: `pipewire`'s maintainer script runs
+    // `deb-systemd-helper --user enable`, and the audio category's claim that a
+    // sound server starts for whoever logs in rests on that running inside a
+    // sandbox rather than on a machine. It is the cheapest package that does it.
+    match install_of(for_user_units, &sandbox, &["pipewire"]) {
+        Ok(tree) => check(
+            "a package that enables a user unit gets to keep that decision",
+            tree.entry("/etc/systemd/user/sockets.target.wants/pipewire.socket")
+                .is_some(),
+        ),
+        Err(error) => check(&format!("installing pipewire: {error}"), false),
+    }
+
     match differ(&image, &again) {
         None => check("the same request twice produces the same tree", true),
         Some(why) => {
@@ -357,7 +373,7 @@ fn run() -> ExitCode {
         }
     }
 
-    let passed = 15 - failed;
+    let passed = 16 - failed;
     println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS

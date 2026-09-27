@@ -525,7 +525,7 @@ fn sources(suite: &str) -> String {
 /// `stable` resolved to at the moment the base image was fetched — a moving suite
 /// inside a finished image would be a machine whose sources drift away from its
 /// own contents.
-fn suite_of(image: &Rootfs) -> Result<String, Error> {
+pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
     let os_release = image
         .read("/usr/lib/os-release")
         .or_else(|| image.read("/etc/os-release"))

@@ -1493,3 +1493,106 @@ fn a_service_that_names_nobody_claims_nothing_about_a_user() {
             .any(|e| e.id.starts_with("services:runs_as/")),
     );
 }
+
+#[test]
+fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardware() {
+    // The line worth holding: the image is tested in a virtual machine with no
+    // graphics card, no sound card and no wireless card in it, so every claim
+    // here is about what is *in* the image and settled about it. A claim that a
+    // GPU works would fail on every run for the right reason, which is the same
+    // as not being read.
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        drivers: [amd_graphics, audio]
+    "}));
+    let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    for expected in [
+        "drivers:amd_graphics/installed",
+        "drivers:amd_graphics/loads_before_the_lock",
+        "drivers:audio/installed",
+        "drivers:audio/starts_for_a_user",
+    ] {
+        assert!(ids.contains(expected), "missing {expected} from {ids:?}");
+    }
+    // Audio has no kernel module written down for it, so it claims none.
+    assert!(!ids.contains("drivers:audio/loads_before_the_lock"));
+
+    // And the claim points at the line the category was written on, so a
+    // failure names the declaration rather than only the package (§6).
+    let installed = expectations
+        .iter()
+        .find(|e| e.id == "drivers:amd_graphics/installed")
+        .expect("the claim");
+    assert_eq!(installed.origin.field, "drivers");
+    assert_eq!(installed.origin.line, Some(3));
+}
+
+#[test]
+fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
+    // One claim per category, and the package chosen is in each case the one the
+    // category would be useless without -- so a category that silently installed
+    // nothing would be caught by the machine rather than by a reader.
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        drivers: [wifi, intel_graphics, nvidia_graphics, amd_graphics, audio]
+    "}));
+
+    let claimed = |id: &str| {
+        let claim = expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} is missing"));
+        match &claim.check {
+            Check::CommandOutputContains { argv, .. } => argv.last().cloned().unwrap_or_default(),
+            Check::FileContains { needle, .. } => needle.clone(),
+            other => panic!("{id} is {other:?}"),
+        }
+    };
+
+    for (id, expected) in [
+        ("drivers:amd_graphics/installed", "firmware-amd-graphics"),
+        ("drivers:intel_graphics/installed", "intel-media-va-driver"),
+        (
+            "drivers:nvidia_graphics/installed",
+            "xserver-xorg-video-nouveau",
+        ),
+        ("drivers:audio/installed", "pipewire"),
+        ("drivers:wifi/installed", "wpasupplicant"),
+        // And the module each graphics category needs before the lock.
+        ("drivers:amd_graphics/loads_before_the_lock", "amdgpu"),
+        ("drivers:intel_graphics/loads_before_the_lock", "i915"),
+        ("drivers:nvidia_graphics/loads_before_the_lock", "nouveau"),
+    ] {
+        assert_eq!(claimed(id), expected, "for {id}");
+    }
+
+    // Wireless has no module written down for it either (Q-064).
+    assert!(
+        !expectations
+            .iter()
+            .any(|e| e.id == "drivers:wifi/loads_before_the_lock")
+    );
+}
+
+#[test]
+fn choosing_nvidia_claims_that_nothing_proprietary_came_with_it() {
+    // The whole point of the category, as something that can fail: the
+    // open-source driver is the only one this project installs, and an image
+    // with nvidia-driver in it is an image where that stopped being true.
+    let with = derive(&config("schema: 2\nname: gw\ndrivers: [nvidia_graphics]\n"));
+    let claim = with
+        .iter()
+        .find(|e| e.id == "drivers:nvidia_graphics/nothing_proprietary")
+        .expect("the negative half");
+    let Check::CommandOutputExcludes { argv, needle } = &claim.check else {
+        panic!("a claim about what is absent is a negative check");
+    };
+    assert_eq!(argv.first().map(String::as_str), Some("dpkg-query"));
+    assert_eq!(needle, "nvidia-driver");
+
+    // Nothing is claimed about hardware nobody mentioned.
+    let without = derive(&config("schema: 2\nname: gw\n"));
+    assert!(!without.iter().any(|e| e.id.starts_with("drivers:")));
+}

@@ -77,5 +77,7 @@ conversion is the network backend's settings file, where a hand-rolled
 `replace("{names}", …)` becomes a template with a condition in it.
 
 The operator-facing half — shipping a template, setting variables, filling one
-from a command — needs the module that §15.7 grants and two decisions that are
-not this document's: see Q-062.
+from a command — is settled by Q-062 and is larger than this document: variables
+are a block of the central schema, usable anywhere in the file, and a command that
+fills one runs on the **build machine** under §15.7's conditions. Which makes
+resolution a phase of its own, before anything is built (§14b).

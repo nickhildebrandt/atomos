@@ -46,6 +46,7 @@ them.
 | `files` | What the operator shipped beside the configuration, copied byte for byte | `files` |
 | `apt` | The one place a Debian package is installed, and the only module that runs somebody else's program | Every module that needs software in the image |
 | `packages` | What a system needs, written down as a list of names | `packages` |
+| `drivers` | The hardware a machine has, in five coarse categories: the packages a category needs, and the kernel modules written where the boot loads them before anything locks the kernel | `drivers` |
 | `dnsmasq` | The one place a network this machine runs is served: DHCP, DNS, the clock, and where the machine asks about everything else | `networks`, and whatever serves a network later |
 | `manuals` | The documentation in the image is documentation somebody can read: the reader, and no nightly rebuild of an index nothing changes | Nothing — a machine where `man nft` does not work is not one this project builds |
 | `networkmanager` | The one place the network backend is installed and settled: the keyfile plugin, and never a connection nobody declared | `networks`, and whatever brings up a network later |

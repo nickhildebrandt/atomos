@@ -1335,3 +1335,58 @@ fn every_release_on_the_list_is_accepted_and_defaulted_when_absent() {
     assert_eq!(config.release_or_default(), "trixie");
     assert!(config.release.is_none());
 }
+
+// --- which hardware ----------------------------------------------------
+
+#[test]
+fn every_hardware_category_is_accepted_and_settled_into_one_order() {
+    use atomos_config::schema::Driver;
+    use atomos_config::schema::drivers::chosen;
+
+    let config = parse(
+        "gw.yaml",
+        "schema: 2\nname: gw\ndrivers: [wifi, audio, nvidia_graphics, intel_graphics, amd_graphics]\n",
+    )
+    .expect("all five are categories");
+
+    // Sorted, not as written: two files that name the same hardware in a
+    // different order are the same build (§13).
+    assert_eq!(
+        chosen(&config.drivers),
+        vec![
+            Driver::AmdGraphics,
+            Driver::IntelGraphics,
+            Driver::NvidiaGraphics,
+            Driver::Audio,
+            Driver::Wifi,
+        ]
+    );
+    assert!(chosen(&[]).is_empty(), "and a file that names none says so");
+}
+
+#[test]
+fn a_hardware_category_named_twice_is_refused() {
+    let error = expect_invalid("drivers: [audio, audio]\n");
+    assert_eq!(error.field, "drivers");
+    assert!(error.found.contains("audio"), "{}", error.found);
+    assert!(
+        error.remedy.contains("merged"),
+        "and why it is worth saying rather than ignoring: {}",
+        error.remedy
+    );
+}
+
+#[test]
+fn something_that_is_not_a_hardware_category_is_not_silently_ignored() {
+    // The categories are deliberately coarse, so a chipset name is the mistake
+    // somebody will make. It has to be a refusal: a list with an unknown word in
+    // it that installed the rest would be a machine missing exactly the driver
+    // its operator was thinking about.
+    let error = parse("gw.yaml", "schema: 2\nname: gw\ndrivers: [radeon]\n")
+        .expect_err("a chipset is not a category");
+    let said = error.to_string();
+    assert!(
+        said.contains("drivers") || said.contains("radeon"),
+        "{said}"
+    );
+}
