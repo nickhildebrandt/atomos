@@ -59,12 +59,15 @@ use std::collections::BTreeMap;
 /// Small on purpose. It is what a configuration can express and what a module
 /// can gather, and every one of them has an obvious rendering — which is what
 /// keeps a template from depending on how some type happens to print itself.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     /// Text, rendered as it is.
     Text(String),
     /// A whole number.
     Number(i64),
+    /// A number with a fractional part, which arithmetic can mix with a whole
+    /// one: `{{ size * 1.5 }}`.
+    Decimal(f64),
     /// True or false, which a condition can ask about.
     Truth(bool),
     /// Several values, which a loop can walk.
@@ -92,6 +95,12 @@ impl From<i64> for Value {
     }
 }
 
+impl From<f64> for Value {
+    fn from(number: f64) -> Self {
+        Self::Decimal(number)
+    }
+}
+
 impl From<bool> for Value {
     fn from(truth: bool) -> Self {
         Self::Truth(truth)
@@ -104,6 +113,7 @@ impl Value {
         match self {
             Self::Text(text) => minijinja::Value::from(text.as_str()),
             Self::Number(number) => minijinja::Value::from(*number),
+            Self::Decimal(number) => minijinja::Value::from(*number),
             Self::Truth(truth) => minijinja::Value::from(*truth),
             Self::List(values) => {
                 minijinja::Value::from(values.iter().map(Self::engine).collect::<Vec<_>>())
@@ -121,7 +131,7 @@ impl Value {
 ///
 /// Names in order, so that a template that walks the context walks it the same
 /// way on every machine (§13).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Context {
     values: BTreeMap<String, Value>,
 }
@@ -215,8 +225,10 @@ pub fn render(what: &str, template: &str, context: &Context) -> Result<String, E
 
     // In one step: a template added and then fetched is a fetch that cannot
     // fail, and a branch that cannot be reached is a branch nothing can test.
+    // Named after what it is, so that the engine's own message and the lines
+    // it quotes say which file they are about rather than `<string>`.
     let rendered = environment
-        .template_from_str(template)
+        .template_from_named_str(what, template)
         .map_err(|error| Error::Unreadable {
             what: what.to_owned(),
             why: error.to_string(),
@@ -226,9 +238,20 @@ pub fn render(what: &str, template: &str, context: &Context) -> Result<String, E
         .render(Value::Table(context.values.clone()).engine())
         .map_err(|error| Error::Unrenderable {
             what: what.to_owned(),
-            // The engine's own message says what went wrong and on which line,
-            // which is the whole of what a person needs: `undefined value (in
-            // sshd.j2:1)`.
-            why: error.to_string(),
+            // The engine's own message says what went wrong and on which line
+            // -- `undefined value (in sshd.j2:1)` -- and its debug information
+            // shows the line itself and the names that were in scope, which is
+            // what turns "undefined value" into "this name, here, and these
+            // were the ones there were".
+            why: explained(&error),
         })
+}
+
+/// The engine's message, and the lines around the failure when it has them.
+fn explained(error: &minijinja::Error) -> String {
+    // Trimmed rather than tested: an error with no debug information is the
+    // message and nothing after it either way.
+    format!("{error}\n{}", error.display_debug_info())
+        .trim_end()
+        .to_owned()
 }

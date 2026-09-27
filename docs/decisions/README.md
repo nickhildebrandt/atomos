@@ -57,4 +57,5 @@ write two sentences.
 | [0013](0013-generated-key-material.md) | A build delivers an image *and* the operator's key material, reusing what it is given |
 | [0014](0014-minijinja-for-templates.md) | MiniJinja renders templates, in a crate that can reach no process and no file |
 | [0015](0015-coarse-driver-categories.md) | Five coarse driver categories, opt-in, all from official Debian, nouveau for NVIDIA |
-| [0016](0016-the-resolution-phase.md) | Variables are a block of the central schema, resolved once before anything is parsed; a tag holds a name and nothing else |
+| [0016](0016-the-resolution-phase.md) | Variables are a block of the central schema, resolved once before anything is parsed *(the name-only tag superseded by 0017)* |
+| [0017](0017-the-whole-template-language.md) | The configuration is rendered with the whole template language; a variable holds any YAML value; output is text unless it prints as a number |

@@ -36,10 +36,13 @@
 //! evaluation order, and the next question after it is whether the order is
 //! documented.
 //!
-//! **Hold a newline.** A value fills a field in a line of YAML, and a value with
-//! a line break in it would move every line after it — so a failure would be
-//! reported against a line the operator never wrote. Command output is trimmed
-//! of its trailing newline and refused if anything is left.
+//! ## What a variable may be
+//!
+//! **Any value YAML can hold** (Q-069): text, a number, true or false, a list
+//! to loop over, a table, and tables inside lists. The file is rendered with
+//! `MiniJinja`'s full expressiveness — loops, conditions, arithmetic, filters —
+//! and none of that costs determinism, because all of it happens once, in the
+//! resolution phase, before anything is built (§14b).
 
 use std::collections::BTreeMap;
 
@@ -49,6 +52,29 @@ use serde_saphyr::Spanned;
 use super::at;
 use crate::error::ConfigError;
 
+/// A value written in the file: whatever YAML can hold.
+///
+/// The order of the variants is the order they are tried in, and it is the
+/// order YAML itself resolves a scalar in: `true` is a truth before it is text,
+/// `8` is a number before it is text, `2.5` a decimal — and `2.4.1` is text,
+/// because it is none of the others.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum Datum {
+    /// True or false.
+    Truth(bool),
+    /// A whole number.
+    Number(i64),
+    /// A number with a fractional part.
+    Decimal(f64),
+    /// Text.
+    Text(String),
+    /// Several values, which a loop can walk.
+    List(Vec<Datum>),
+    /// Named values, which a loop walks in name order (§13).
+    Table(BTreeMap<String, Datum>),
+}
+
 /// Where a variable's value comes from.
 ///
 /// One map with one of three keys rather than three spellings of a variable: the
@@ -57,9 +83,9 @@ use crate::error::ConfigError;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Variable {
-    /// Written in the file, for a value that is simply a value.
+    /// Written in the file: any value YAML can hold.
     #[serde(default)]
-    pub value: Option<Spanned<String>>,
+    pub value: Option<Spanned<Datum>>,
 
     /// Read from a file on the build machine, trimmed.
     #[serde(default)]
@@ -90,10 +116,10 @@ struct JustTheBlock {
 ///
 /// The engine matches on this instead of on three `Option`s, so "exactly one of
 /// the three" is decided here and cannot be got wrong there.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum From {
     /// The value is in the file.
-    Literal(String),
+    Literal(Datum),
     /// The value is the contents of this path, relative to the configuration.
     File(String),
     /// The value is what this program printed, run in this directory.
@@ -144,8 +170,9 @@ pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Variable>, 
 
     // A variable that names another is refused here rather than by the renderer,
     // because the message wants to say *why* — and because the renderer is not
-    // running yet.
-    if block.text.contains("{{") {
+    // running yet. A statement inside the block is the same thing by another
+    // route.
+    if block.text.contains("{{") || block.text.contains("{%") {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: crate::error::Location {
@@ -345,11 +372,17 @@ fn validate_source(path: &str, name: &str, variable: &Variable) -> Result<(), Co
 /// does. A variable with no fields at all is the one case with nothing to point
 /// at, and then the block is the answer.
 fn somewhere(variable: &Variable) -> crate::error::Location {
-    [&variable.value, &variable.file, &variable.working_directory]
-        .into_iter()
-        .flatten()
+    variable
+        .value
+        .as_ref()
         .map(at)
-        .next()
+        .or_else(|| {
+            [&variable.file, &variable.working_directory]
+                .into_iter()
+                .flatten()
+                .map(at)
+                .next()
+        })
         .or_else(|| {
             variable
                 .command

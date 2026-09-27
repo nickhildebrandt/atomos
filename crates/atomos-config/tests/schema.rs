@@ -1373,7 +1373,7 @@ fn something_that_is_not_a_hardware_category_is_not_silently_ignored() {
 
 #[test]
 fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
-    use atomos_config::schema::variables::{From, block_of};
+    use atomos_config::schema::variables::{Datum, From, block_of};
 
     // The point of reading the block on its own: the rest of the file is still
     // full of tags and is not YAML anybody can parse.
@@ -1397,7 +1397,7 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
     assert_eq!(variables.len(), 2);
     assert_eq!(
         variables["release"].from(),
-        Some(From::Literal("2.4.1".to_owned()))
+        Some(From::Literal(Datum::Text("2.4.1".to_owned())))
     );
     assert_eq!(
         variables["revision"].from(),
@@ -1510,4 +1510,69 @@ fn yaml_the_block_itself_cannot_hold_is_reported_as_the_block() {
     let said = error.to_string();
     assert!(said.contains("the variables block"), "{said}");
     assert!(said.contains("gw.yaml:"), "and where it is: {said}");
+}
+
+#[test]
+fn a_value_may_be_anything_yaml_can_hold() {
+    // Q-069: simple values, lists to loop over, tables, and tables inside lists.
+    // The order a scalar is read in is YAML's own: a truth, then a number, then a
+    // decimal, then text -- so `2.4.1` is text because it is none of the others.
+    use atomos_config::schema::variables::{Datum, From, block_of};
+    use std::collections::BTreeMap;
+
+    let variables = block_of(
+        "gw.yaml",
+        indoc! {"
+            variables:
+              on:
+                value: true
+              workers:
+                value: 8
+              ratio:
+                value: 1.5
+              release:
+                value: 2.4.1
+              admins:
+                value:
+                  - { name: ada, shell: /bin/bash }
+                  - { name: grace }
+        "},
+    )
+    .expect("every kind of value parses");
+
+    let literal = |name: &str| match variables[name].from() {
+        Some(From::Literal(datum)) => datum,
+        other => panic!("{name} is {other:?}"),
+    };
+    assert_eq!(literal("on"), Datum::Truth(true));
+    assert_eq!(literal("workers"), Datum::Number(8));
+    assert_eq!(literal("ratio"), Datum::Decimal(1.5));
+    assert_eq!(literal("release"), Datum::Text("2.4.1".to_owned()));
+    assert_eq!(
+        literal("admins"),
+        Datum::List(vec![
+            Datum::Table(BTreeMap::from([
+                ("name".to_owned(), Datum::Text("ada".to_owned())),
+                ("shell".to_owned(), Datum::Text("/bin/bash".to_owned())),
+            ])),
+            Datum::Table(BTreeMap::from([(
+                "name".to_owned(),
+                Datum::Text("grace".to_owned())
+            )])),
+        ])
+    );
+}
+
+#[test]
+fn a_statement_inside_the_variables_block_is_refused_like_a_reference() {
+    // Everything is resolved in one pass, so the block itself holds values and
+    // not the language that uses them.
+    use atomos_config::schema::variables::block_of;
+
+    let error = block_of(
+        "gw.yaml",
+        "variables:\n  a:\n    value: \"{% if true %}x{% endif %}\"\n",
+    )
+    .expect_err("a statement in the block");
+    assert!(error.to_string().contains("resolved once"), "{error}");
 }

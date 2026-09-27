@@ -37,6 +37,22 @@
 //!   byte identity (§13).
 //! - **Never on the target machine.** Nothing here runs at boot.
 //!
+//! ## The whole template language, and no less
+//!
+//! The configuration is rendered with `MiniJinja`'s full expressiveness (Q-069):
+//! loops over lists, conditions, nested tables, arithmetic, and the filters that
+//! take a command's output apart — `split`, `lines`, `trim`, `int`, `replace`.
+//! None of it costs determinism, because all of it happens here, once, before
+//! anything is built; what the rest of the tool sees is the text it produced.
+//!
+//! A command's output and a file's contents are **text, unless they are a
+//! number**: a whole or decimal number written the canonical way — no leading
+//! zero, no `+`, nothing a number would not print as — becomes one, so that
+//! arithmetic works on it and fails loudly on anything that is not one. The
+//! canonical rule is what keeps `{{ revision }}` printing exactly what the
+//! command printed: `0123` stays text, because the number 123 would print
+//! differently.
+//!
 //! What this module does not do is render: that is
 //! [`atomos_template`]'s, which knows no process and no filesystem.
 
@@ -45,15 +61,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use atomos_config::schema::Variable;
-use atomos_config::schema::variables::From as Source;
-
-/// How long a command may take before the build gives up on it.
-///
-/// Not enforced here: `std::process` has no timeout and a thread that waits is a
-/// second failure mode. What is enforced is that nothing can ask a question —
-/// standard input is closed, so a command that would prompt reads end-of-file and
-/// stops instead of hanging in somebody's pipeline.
-const NOTHING_TO_ANSWER: () = ();
+use atomos_config::schema::variables::{Datum, From as Source};
+use atomos_template::Value;
 
 /// The environment every command runs in.
 ///
@@ -69,23 +78,23 @@ const ENVIRONMENT: &[(&str, &str)] = &[
 ];
 
 /// What a variable was filled from, for the build log and the manifest.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Filled {
     /// The variable's name.
     pub name: String,
     /// Where the value came from, in the words a person would want: `a literal`,
     /// a path, or the command with its arguments.
     pub from: String,
-    /// The value itself. Recorded because it is an input (§13).
+    /// The value, as it reads in a log. Recorded because it is an input (§13).
     pub value: String,
 }
 
 /// Every variable, resolved.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Resolved {
     /// Name to value, for the renderer.
-    pub values: BTreeMap<String, String>,
-    /// What each one came from, in declaration order, for the log.
+    pub values: BTreeMap<String, Value>,
+    /// What each one came from, in name order, for the log.
     pub how: Vec<Filled>,
 }
 
@@ -139,15 +148,9 @@ pub enum Error {
         said: String,
     },
 
-    /// A value is not a value a line of YAML can hold.
-    #[error(
-        "the variable {name:?} is {what}\n  \
-         expected: one line of text\n  \
-         a variable fills a field in a line, and a value with a line break in it \
-         would move every line after it -- so an error would be reported against \
-         a line nobody wrote"
-    )]
-    NotOneLine {
+    /// A value that is not one a template can use.
+    #[error("the variable {name:?} is {what}")]
+    Unusable {
         /// The variable.
         name: String,
         /// What is wrong with it, in words.
@@ -165,14 +168,13 @@ pub enum Error {
 ///
 /// [`Error`] naming the variable, what it was asked to do, and what happened.
 pub fn resolve(variables: &BTreeMap<String, Variable>, beside: &Path) -> Result<Resolved, Error> {
-    let () = NOTHING_TO_ANSWER;
     let mut resolved = Resolved::default();
 
     for (name, variable) in variables {
         // A variable with no source, or two, is refused by the check step; a
         // caller that skipped it gets the same refusal rather than a guess.
         let Some(source) = variable.from() else {
-            return Err(Error::NotOneLine {
+            return Err(Error::Unusable {
                 name: name.clone(),
                 what: "a variable without exactly one source, which the check step refuses"
                     .to_owned(),
@@ -180,7 +182,7 @@ pub fn resolve(variables: &BTreeMap<String, Variable>, beside: &Path) -> Result<
         };
 
         let (value, from) = match source {
-            Source::Literal(value) => (value, "a literal".to_owned()),
+            Source::Literal(datum) => (value_of(&datum), "a literal".to_owned()),
             Source::File(path) => {
                 let whole = beside.join(&path);
                 let read = std::fs::read_to_string(&whole).map_err(|error| Error::Unreadable {
@@ -188,7 +190,7 @@ pub fn resolve(variables: &BTreeMap<String, Variable>, beside: &Path) -> Result<
                     path: whole.display().to_string(),
                     because: error.to_string(),
                 })?;
-                (read, format!("the file {path}"))
+                (detected(&read), format!("the file {path}"))
             }
             Source::Command {
                 argv,
@@ -198,20 +200,79 @@ pub fn resolve(variables: &BTreeMap<String, Variable>, beside: &Path) -> Result<
                     .as_ref()
                     .map_or_else(|| beside.to_path_buf(), |named| beside.join(named));
                 let printed = ran(name, &argv, &directory)?;
-                (printed, argv.join(" "))
+                (detected(&printed), argv.join(" "))
             }
         };
 
-        let value = one_line(name, &value)?;
         resolved.how.push(Filled {
             name: name.clone(),
             from,
-            value: value.clone(),
+            value: shown(&value),
         });
         resolved.values.insert(name.clone(), value);
     }
 
     Ok(resolved)
+}
+
+/// A value written in the file, as the renderer holds it.
+fn value_of(datum: &Datum) -> Value {
+    match datum {
+        Datum::Truth(truth) => Value::Truth(*truth),
+        Datum::Number(number) => Value::Number(*number),
+        Datum::Decimal(number) => Value::Decimal(*number),
+        Datum::Text(text) => Value::Text(text.clone()),
+        Datum::List(values) => Value::List(values.iter().map(value_of).collect()),
+        Datum::Table(values) => Value::Table(
+            values
+                .iter()
+                .map(|(name, value)| (name.clone(), value_of(value)))
+                .collect(),
+        ),
+    }
+}
+
+/// What a command printed or a file held: a number when it is written the way a
+/// number prints, and text otherwise.
+///
+/// Trailing line breaks are not part of a value — every command ends its output
+/// with one — and nothing else is trimmed. Canonical form is the rule because it
+/// is the one that keeps rendering exact: a value that became a number prints as
+/// the same characters it was read from, so `{{ revision }}` never differs from
+/// what the command said.
+fn detected(text: &str) -> Value {
+    let trimmed = text.trim_end_matches(['\n', '\r']);
+    if let Ok(number) = trimmed.parse::<i64>()
+        && number.to_string() == trimmed
+    {
+        return Value::Number(number);
+    }
+    if trimmed.contains('.')
+        && let Ok(number) = trimmed.parse::<f64>()
+        && number.is_finite()
+        && number.to_string() == trimmed
+    {
+        return Value::Decimal(number);
+    }
+    Value::Text(trimmed.to_owned())
+}
+
+/// A value as one line of a build log.
+fn shown(value: &Value) -> String {
+    match value {
+        Value::Text(text) if text.contains('\n') => {
+            format!("{} lines of text", text.lines().count())
+        }
+        Value::Text(text) => text.clone(),
+        Value::Number(number) => number.to_string(),
+        Value::Decimal(number) => number.to_string(),
+        Value::Truth(truth) => truth.to_string(),
+        Value::List(values) => format!("a list of {}", values.len()),
+        Value::Table(values) => format!(
+            "a table of {}",
+            values.keys().cloned().collect::<Vec<_>>().join(", ")
+        ),
+    }
 }
 
 /// Run one command and take what it printed.
@@ -259,119 +320,36 @@ fn ran(name: &str, argv: &[String], directory: &PathBuf) -> Result<String, Error
         });
     }
 
-    String::from_utf8(finished.stdout).map_err(|_| Error::NotOneLine {
+    String::from_utf8(finished.stdout).map_err(|_| Error::Unusable {
         name: name.to_owned(),
         what: "not text: the command printed bytes that are not UTF-8".to_owned(),
     })
 }
 
-/// One line, or a refusal saying why.
-fn one_line(name: &str, value: &str) -> Result<String, Error> {
-    let trimmed = value.trim_end_matches(['\n', '\r']);
-    if trimmed.contains('\n') {
-        return Err(Error::NotOneLine {
-            name: name.to_owned(),
-            what: format!("{} lines of text", trimmed.lines().count()),
-        });
-    }
-    Ok(trimmed.to_owned())
-}
-
 /// Render a configuration with the resolved values.
 ///
 /// The text that comes out is what is checked, what is planned, what is cached
-/// and what a person can be shown (§14b).
+/// and what a person can be shown (§14b) — `atomos render` prints it.
 ///
 /// # Errors
 ///
-/// [`Error::Rendering`] if the file uses a template *statement* rather than a
-/// value, or names a variable the block does not declare.
+/// [`Error::Rendering`] with the engine's own message: what went wrong, on which
+/// line, and the names that were in scope.
 pub fn rendered(display: &str, source: &str, resolved: &Resolved) -> Result<String, Error> {
-    // A configuration says what the system *is*; it is not a program. A loop or
-    // a condition in it would be a step list with an ordering somebody can get
-    // wrong, which is the one thing the schema exists to avoid -- so the two
-    // constructs that would make it one are refused by name rather than
-    // rendered.
-    for (opening, what) in [("{%", "a statement"), ("{#", "a comment")] {
-        if source.contains(opening) {
-            return Err(Error::Rendering(format!(
-                "{display}: {what} -- `{opening}` -- in a configuration file\n  \
-                 expected: `{{{{ name }}}}` and nothing else\n  \
-                 a configuration says what the system is; a loop or a condition in it \
-                 would make it a program with an order to get wrong. YAML has its own \
-                 comments, which are `#`"
-            )));
-        }
-    }
-
-    if !source.contains("{{") {
+    // Nothing to render is nothing rendered: a configuration that uses no
+    // template syntax does not depend on a template engine agreeing with YAML
+    // about braces.
+    if !["{{", "{%", "{#"]
+        .iter()
+        .any(|opening| source.contains(opening))
+    {
         return Ok(source.to_owned());
-    }
-
-    // Every tag holds a declared name and nothing else. Checked here rather than
-    // left to the renderer for two reasons: a configuration is not a program, so
-    // `{{ a + b }}` and `{{ name | upper }}` are expressions that have no business
-    // in one -- and the renderer's own message for a name nobody declared is
-    // "undefined value", which names neither the variable nor the line (§6).
-    for (line, tag) in tags(source) {
-        let name = tag.trim();
-        if resolved.values.contains_key(name) {
-            continue;
-        }
-        let known = if resolved.values.is_empty() {
-            "the file declares no variables at all".to_owned()
-        } else {
-            format!(
-                "declared: {}",
-                resolved
-                    .values
-                    .keys()
-                    .map(String::as_str)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        };
-        let a_name = name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-        return Err(Error::Rendering(format!(
-            "{display}:{line}: {}\n  \
-             expected: {{{{ name }}}}, where the name is a variable this file declares\n  \
-             found:    {{{{ {name} }}}}\n  \
-             {known}",
-            if a_name {
-                "a variable nothing declares"
-            } else {
-                "an expression in a configuration file, which says what the system is rather \
-                 than how to work it out"
-            }
-        )));
     }
 
     let mut context = atomos_template::Context::new();
     for (name, value) in &resolved.values {
-        context.set(name, atomos_template::Value::Text(value.clone()));
+        context.set(name, value.clone());
     }
     atomos_template::render(display, source, &context)
-        .map_err(|error| Error::Rendering(format!("{display}: {error}")))
-}
-
-/// Every `{{ … }}` in the source, with the line it is on.
-///
-/// Written here rather than taken from the renderer because it is asked *before*
-/// rendering, to give a name nobody declared a message that names it and the line
-/// (§6). A tag that is never closed is left to the renderer, which has the better
-/// message for that one.
-fn tags(source: &str) -> Vec<(usize, &str)> {
-    let mut found = Vec::new();
-    for (index, line) in source.lines().enumerate() {
-        let mut rest = line;
-        while let Some(start) = rest.find("{{") {
-            let after = &rest[start + 2..];
-            let Some(end) = after.find("}}") else { break };
-            found.push((index + 1, &after[..end]));
-            rest = &after[end + 2..];
-        }
-    }
-    found
+        .map_err(|error| Error::Rendering(error.to_string()))
 }

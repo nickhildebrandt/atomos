@@ -184,3 +184,27 @@ fn every_kind_of_value_renders_as_the_thing_it_is() {
         "which is how a template writes a boolean a config parser will take"
     );
 }
+
+#[test]
+fn a_decimal_mixes_with_a_whole_number_in_arithmetic() {
+    let context = Context::new().with("size", 4_i64).with("factor", 1.5_f64);
+    assert_eq!(
+        render("sizes", "{{ size * factor }}", &context).expect("it renders"),
+        "6.0"
+    );
+}
+
+#[test]
+fn a_failure_names_the_template_and_quotes_the_line() {
+    // Named after what it is rather than `<string>`, and with the engine's own
+    // debug information: the line, and the names that were in scope.
+    let error = render(
+        "sshd.conf",
+        "Port 22\nListenAddress {{ nowhere }}\n",
+        &Context::new(),
+    )
+    .expect_err("a name nobody set");
+    let said = error.to_string();
+    assert!(said.contains("sshd.conf:2"), "{said}");
+    assert!(said.contains("ListenAddress"), "{said}");
+}

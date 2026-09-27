@@ -41,6 +41,16 @@ enum Command {
         plan: bool,
     },
 
+    /// Print a configuration as it reads once its variables are resolved.
+    ///
+    /// The rendered text is what is checked, planned and built (§14b), and a
+    /// configuration with a loop in it has lines its source does not: an error
+    /// about line 40 of the rendered text is found here.
+    Render {
+        /// The configuration file to read.
+        config: PathBuf,
+    },
+
     /// Be the inside of a build sandbox. Not for people.
     ///
     /// The build starts a copy of this binary under this name, because only
@@ -184,6 +194,7 @@ fn run(cli: &Cli) -> Result<()> {
             expectations: show,
             plan,
         } => validate(config, *show, *plan),
+        Command::Render { config } => render(config),
         Command::Build {
             config,
             output,
@@ -319,13 +330,22 @@ fn checked(path: &PathBuf) -> Result<(String, Read)> {
     let display = path.display().to_string();
     let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
 
-    let declared = atomos_config::schema::variables::block_of(&display, &source)?;
-    let beside = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-    let resolved = atomos_engine::variables::resolve(&declared, &beside)
-        .context("resolving the configuration's variables")?;
-    let rendered = atomos_engine::variables::rendered(&display, &source, &resolved)?;
+    let (resolved, rendered) = resolved(path, &display, &source)?;
 
-    let config = atomos_config::parse(&display, &rendered)?;
+    // A line number in an error is a line of the text that was parsed. When
+    // rendering changed the text -- a loop wrote lines the source does not have
+    // -- that is not the file on disk, and the error says so.
+    let config = atomos_config::parse(&display, &rendered).map_err(|error| {
+        let error = anyhow::Error::from(error);
+        if rendered == source {
+            error
+        } else {
+            error.context(format!(
+                "{display} after its variables were resolved; `atomos render {display}` \
+                 prints the text the line numbers refer to"
+            ))
+        }
+    })?;
     inputs::check(&config, path)?;
     secrets(&display, &config, path)?;
     Ok((
@@ -335,6 +355,29 @@ fn checked(path: &PathBuf) -> Result<(String, Read)> {
             variables: resolved,
         },
     ))
+}
+
+/// Resolve a configuration's variables and render it (§14b).
+fn resolved(
+    path: &Path,
+    display: &str,
+    source: &str,
+) -> Result<(atomos_engine::variables::Resolved, String)> {
+    let declared = atomos_config::schema::variables::block_of(display, source)?;
+    let beside = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let resolved = atomos_engine::variables::resolve(&declared, &beside)
+        .context("resolving the configuration's variables")?;
+    let rendered = atomos_engine::variables::rendered(display, source, &resolved)?;
+    Ok((resolved, rendered))
+}
+
+/// Print the rendered configuration, and nothing else, so it can be piped.
+fn render(path: &PathBuf) -> Result<()> {
+    let display = path.display().to_string();
+    let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
+    let (_, rendered) = resolved(path, &display, &source)?;
+    print!("{rendered}");
+    Ok(())
 }
 
 /// A configuration as a command has it: the model, and what filling it in took.

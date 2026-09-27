@@ -172,6 +172,14 @@ hand is how a PXE-booted machine gets its bindings, and a file nobody can check
 is a machine that does not come up. What it refuses is in
 [the settings file](settings.md).
 
+## `atomos render <config>`
+
+Prints the configuration as it reads once its variables are resolved — the text
+that is actually checked, planned and built (§14b) — and nothing else, so it can
+be piped. A configuration with a loop in it has lines its source does not, and
+an error about line 40 after rendering is a line of this text: `validate` and
+`build` say so when it happens.
+
 ## `atomos build <config>`
 
 Builds the system the configuration describes and writes it as one file a

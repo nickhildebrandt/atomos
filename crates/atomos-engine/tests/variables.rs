@@ -14,6 +14,12 @@ use std::path::Path;
 
 use atomos_config::schema::Variable;
 use atomos_engine::variables::{self, Resolved};
+use atomos_template::Value;
+
+/// A text value, as a test writes one.
+fn text(value: &str) -> Value {
+    Value::Text(value.to_owned())
+}
 
 /// A directory of this test's own, so two tests cannot see each other's files.
 fn beside(named: &str) -> std::path::PathBuf {
@@ -51,13 +57,13 @@ variables:
         &directory,
     );
 
-    assert_eq!(resolved.values["written"], "in the file");
-    // Trimmed: a file with a trailing newline is the normal case, and a value
-    // with one in it would put a line break inside a line of YAML.
-    assert_eq!(resolved.values["read"], "2.4.1");
+    assert_eq!(resolved.values["written"], text("in the file"));
+    // Trimmed of its final line break, which every file and every command ends
+    // with and no value means.
+    assert_eq!(resolved.values["read"], text("2.4.1"));
     // An argument list, not a string that gets split: the arguments arrive as
     // they were written and a space is not a separator (§15.7).
-    assert_eq!(resolved.values["printed"], "one two");
+    assert_eq!(resolved.values["printed"], text("one two"));
 
     // And what each came from, for the build log: a value somebody has to trace
     // is a value whose source is written down beside it (§13).
@@ -93,23 +99,24 @@ variables:
         &directory,
     );
 
+    let Value::Text(here) = &resolved.values["here"] else {
+        panic!("a path is text");
+    };
+    let Value::Text(there) = &resolved.values["there"] else {
+        panic!("a path is text");
+    };
     // The configuration's own directory unless the declaration names another.
     assert!(
-        resolved.values["here"].ends_with(
+        here.ends_with(
             directory
                 .file_name()
                 .expect("a name")
                 .to_str()
                 .expect("text")
         ),
-        "{:?}",
-        resolved.values["here"]
+        "{here:?}"
     );
-    assert!(
-        resolved.values["there"].ends_with("/source"),
-        "{:?}",
-        resolved.values["there"]
-    );
+    assert!(there.ends_with("/source"), "{there:?}");
 }
 
 #[test]
@@ -148,7 +155,7 @@ variables:
 ",
         &directory,
     );
-    assert_eq!(locale.values["locale"], "C.UTF-8");
+    assert_eq!(locale.values["locale"], text("C.UTF-8"));
 }
 
 #[test]
@@ -165,7 +172,7 @@ variables:
 ",
         &directory,
     );
-    assert_eq!(resolved.values["asked"], "");
+    assert_eq!(resolved.values["asked"], text(""));
 }
 
 #[test]
@@ -233,26 +240,104 @@ variables:
 }
 
 #[test]
-fn a_value_with_a_line_break_in_it_is_refused() {
-    // A value fills a field in a line of YAML. Two lines would move every line
-    // after it, and then an error would be reported against a line nobody wrote.
-    let directory = beside("two-lines");
-    std::fs::write(directory.join("NOTES"), "one\ntwo\n").expect("a file with two lines");
-
-    let error = variables::resolve(
-        &block(
-            "\
+fn output_with_several_lines_is_text_a_template_can_take_apart() {
+    // Q-069: string processing of a command's output is the point, so a value
+    // with line breaks is a value, and `lines`, `split` and `trim` take it apart.
+    let directory = beside("several-lines");
+    std::fs::write(directory.join("HOSTS"), "alpha\nbeta\ngamma\n").expect("a file");
+    let resolved = resolve(
+        "\
 variables:
-  notes:
-    file: NOTES
+  hosts:
+    file: HOSTS
 ",
-        ),
         &directory,
+    );
+    assert_eq!(resolved.values["hosts"], text("alpha\nbeta\ngamma"));
+    assert_eq!(
+        resolved.how[0].value, "3 lines of text",
+        "and the log says so briefly"
+    );
+
+    let rendered = variables::rendered(
+        "gw.yaml",
+        "count: {{ hosts | lines | length }}\nlast: {{ (hosts | lines | list)[2] }}\n",
+        &resolved,
     )
-    .expect_err("two lines is not a value");
+    .expect("it renders");
+    assert_eq!(rendered, "count: 3\nlast: gamma\n");
+}
+
+#[test]
+fn a_number_is_detected_only_where_it_would_print_the_same() {
+    // Arithmetic needs numbers, and a command prints text. Text that is written
+    // the way a number prints becomes one -- and nothing else does, so that
+    // `{{ value }}` always prints exactly what the command said: `0123` would
+    // print as 123, so it stays text.
+    let directory = beside("numbers");
+    for (file, contents) in [
+        ("WHOLE", "16\n"),
+        ("NEGATIVE", "-3\n"),
+        ("DECIMAL", "1.5\n"),
+        ("PADDED", "0123\n"),
+        ("SIGNED", "+4\n"),
+        ("VERSION", "2.4.1\n"),
+        ("TRAILING", "1.50\n"),
+    ] {
+        std::fs::write(directory.join(file), contents).expect("a file");
+    }
+    let resolved = resolve(
+        "\
+variables:
+  whole: { file: WHOLE }
+  negative: { file: NEGATIVE }
+  decimal: { file: DECIMAL }
+  padded: { file: PADDED }
+  signed: { file: SIGNED }
+  version: { file: VERSION }
+  trailing: { file: TRAILING }
+",
+        &directory,
+    );
+    assert_eq!(resolved.values["whole"], Value::Number(16));
+    assert_eq!(resolved.values["negative"], Value::Number(-3));
+    assert_eq!(resolved.values["decimal"], Value::Decimal(1.5));
+    for kept_as_text in ["padded", "signed", "version", "trailing"] {
+        assert!(
+            matches!(resolved.values[kept_as_text], Value::Text(_)),
+            "{kept_as_text} would not print the same as a number"
+        );
+    }
+}
+
+#[test]
+fn arithmetic_works_on_numbers_and_fails_on_text() {
+    // "Arithmetic on automatically detected numbers, with an error on strings"
+    // (Q-069): a number from a command multiplies; text in arithmetic is a
+    // build that stops, naming the line, rather than a string concatenated by
+    // accident.
+    let directory = beside("arithmetic");
+    let resolved = resolve(
+        "\
+variables:
+  cores:
+    command: [/bin/echo, \"8\"]
+  factor:
+    value: 2
+  name:
+    value: gw
+",
+        &directory,
+    );
+    let rendered = variables::rendered("gw.yaml", "workers: {{ cores * factor + 1 }}\n", &resolved)
+        .expect("numbers add up");
+    assert_eq!(rendered, "workers: 17\n");
+
+    let error = variables::rendered("gw.yaml", "workers: {{ name * factor + 1 }}\n", &resolved)
+        .expect_err("text is not a number");
     let said = error.to_string();
-    assert!(said.contains("notes"), "{said}");
-    assert!(said.contains("2 lines"), "{said}");
+    assert!(said.contains("gw.yaml"), "{said}");
+    assert!(said.contains("workers"), "and the line itself: {said}");
 }
 
 #[test]
@@ -354,27 +439,39 @@ description: \"{{{{ who }}}}\"
 }
 
 #[test]
-fn a_statement_in_a_configuration_is_refused_rather_than_run() {
-    // A configuration says what the system *is*. A loop in it would be a step
-    // list with an order somebody can get wrong, which is the one thing the
-    // schema exists to prevent.
-    let resolved = Resolved::default();
-    for (source, what) in [
-        ("name: {% for x in y %}{{ x }}{% endfor %}\n", "a statement"),
-        ("name: gw {# and a comment #}\n", "a comment"),
-    ] {
-        let error = variables::rendered("gw.yaml", source, &resolved)
-            .expect_err("neither belongs in a configuration");
-        let said = error.to_string();
-        assert!(said.contains(what), "{said}");
-        assert!(said.contains("gw.yaml"), "{said}");
-    }
+fn a_loop_writes_the_configuration_a_list_describes() {
+    // The full language (Q-069): a list of tables, walked by a loop, becomes a
+    // block of YAML. What the rest of the tool sees is the text it produced.
+    let directory = beside("loop");
+    let source = "\
+schema: 2
+name: gw
+variables:
+  admins:
+    value:
+      - { name: ada, shell: /bin/bash }
+      - { name: grace, shell: /bin/zsh }
+users:
+{%- for admin in admins %}
+  - name: {{ admin.name }}
+    shell: {{ admin.shell }}
+{%- endfor %}
+";
+    let resolved = resolve(source, &directory);
+    let rendered = variables::rendered("gw.yaml", source, &resolved).expect("it renders");
+    let config = atomos_config::parse("gw.yaml", &rendered).expect("and parses");
+    let names: Vec<&str> = config
+        .users
+        .iter()
+        .map(|user| user.name.value.as_str())
+        .collect();
+    assert_eq!(names, ["ada", "grace"]);
 }
 
 #[test]
-fn a_name_nothing_declared_is_a_refusal_naming_it_and_the_line() {
-    // The renderer's own answer is "undefined value", which names neither the
-    // variable nor where it is. §6 asks for both.
+fn a_name_nothing_declared_is_a_refusal_naming_the_file_and_the_line() {
+    // The engine's own message, with the line quoted and the names that were in
+    // scope listed: "undefined value" on its own would name nothing (§6).
     let error = variables::rendered(
         "gw.yaml",
         "schema: 2\nname: gw\ndescription: \"{{ nobody }}\"\n",
@@ -382,31 +479,15 @@ fn a_name_nothing_declared_is_a_refusal_naming_it_and_the_line() {
     )
     .expect_err("an undefined variable");
     let said = error.to_string();
-    assert!(said.contains("nobody"), "{said}");
+    assert!(said.contains("undefined"), "{said}");
     assert!(said.contains("gw.yaml:3"), "and the line: {said}");
-    assert!(
-        said.contains("declares no variables"),
-        "and what is available instead: {said}"
-    );
+    assert!(said.contains("nobody"), "and the line itself: {said}");
 }
 
 #[test]
-fn an_expression_is_not_a_variable_and_is_refused_as_one() {
-    // A configuration says what the system *is*. `{{ a | upper }}` is a small
-    // program, and the next question after allowing one is which filters exist.
-    let mut resolved = Resolved::default();
-    resolved.values.insert("who".to_owned(), "gw".to_owned());
-    let error = variables::rendered("gw.yaml", "name: \"{{ who | upper }}\"\n", &resolved)
-        .expect_err("an expression");
-    let said = error.to_string();
-    assert!(said.contains("expression"), "{said}");
-    assert!(said.contains("declared: who"), "{said}");
-}
-
-#[test]
-fn a_configuration_with_no_variables_is_returned_untouched() {
-    // The common case, and it must not depend on a template engine being able to
-    // parse a configuration file: nothing is rendered when there is nothing to
+fn a_configuration_with_no_template_syntax_is_returned_untouched() {
+    // The common case, and it must not depend on a template engine agreeing
+    // with YAML about braces: nothing is rendered when there is nothing to
     // render.
     let source = "schema: 2\nname: gw\ndescription: a { b } c\n";
     let same = variables::rendered("gw.yaml", source, &Resolved::default()).expect("no change");
@@ -463,4 +544,50 @@ variables:
     let said = error.to_string();
     assert!(said.contains("bytes"), "{said}");
     assert!(said.contains("not text"), "{said}");
+}
+
+#[test]
+fn every_kind_of_literal_reaches_the_template_and_the_log() {
+    // Q-069: a truth, a decimal, a table and a list of tables are all values a
+    // template can use, and each has a line in the build log that says what it
+    // is rather than dumping it.
+    let directory = beside("literals");
+    let resolved = resolve(
+        "\
+variables:
+  on:
+    value: true
+  ratio:
+    value: 0.5
+  owner:
+    value: { name: ada, uid: 1000 }
+  admins:
+    value:
+      - { name: ada }
+      - { name: grace }
+",
+        &directory,
+    );
+    let rendered = variables::rendered(
+        "gw.yaml",
+        "{% if on %}{{ ratio * 4 }} {{ owner.name }}:{{ owner.uid }} {{ admins | map(attribute='name') | join(',') }}{% endif %}\n",
+        &resolved,
+    )
+    .expect("it renders");
+    assert_eq!(rendered, "2.0 ada:1000 ada,grace\n");
+
+    let logged: Vec<(&str, &str)> = resolved
+        .how
+        .iter()
+        .map(|filled| (filled.name.as_str(), filled.value.as_str()))
+        .collect();
+    assert_eq!(
+        logged,
+        [
+            ("admins", "a list of 2"),
+            ("on", "true"),
+            ("owner", "a table of name, uid"),
+            ("ratio", "0.5"),
+        ]
+    );
 }

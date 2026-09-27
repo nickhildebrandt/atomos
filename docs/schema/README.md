@@ -120,7 +120,7 @@ One name, one source, three kinds of source, and the name may then be used
 
 | Key | Where the value comes from |
 | --- | --- |
-| `value` | The file itself |
+| `value` | The file itself — any value YAML can hold: text, a number, `true`, a list, a table, tables inside a list |
 | `file` | A file on the build machine, relative to the configuration |
 | `command` | A program and its arguments, run on the build machine |
 | `working_directory` | Where that program runs. The configuration's own directory unless this says otherwise, and it may point outside it |
@@ -137,19 +137,53 @@ variable changes the rendered text, which changes the inputs of every step deriv
 from it, which changes their keys. A variable that feeds four files invalidates
 four files.
 
+### The whole template language
+
+The file is rendered with MiniJinja's full expressiveness (Q-069): loops over
+lists, conditions, nested tables, arithmetic, and the filters that take a
+command's output apart — `split`, `lines`, `trim`, `int`, `replace` and the rest
+of MiniJinja's built-ins.
+
+```yaml
+variables:
+  admins:
+    value:
+      - { name: ada, shell: /bin/bash }
+      - { name: grace, shell: /bin/zsh }
+  kernel:
+    command: [/usr/bin/uname, -r]
+  cores:
+    command: [/usr/bin/nproc]
+
+description: "on {{ (kernel | split('-'))[0] }}, {{ cores * 2 }} workers"
+users:
+{%- for admin in admins %}
+  - name: {{ admin.name }}
+    shell: {{ admin.shell }}
+{%- endfor %}
+```
+
+None of it costs determinism: all of it happens once, in the resolution phase,
+before anything is built, and what the rest of the tool sees is the text it
+produced. `atomos render <config>` prints that text, and an error about a line of
+it says so — a loop writes lines the source does not have.
+
+**A command's output and a file's contents are text, unless they are a number.**
+Text written the way a number prints — `16`, `-3`, `1.5` — becomes one, so
+arithmetic works on it; anything else stays text, and arithmetic on text is a
+build that stops, naming the line, rather than a string concatenated by accident.
+The rule is "the way a number prints" so that a value never renders differently
+from what the command said: `0123` and `2.4.1` stay text, because as numbers
+they would print as `123` and not at all.
+
 ### What a variable may not do
 
 | | Why |
 | --- | --- |
-| Refer to another variable | Everything is resolved in one pass. A variable that could name another would be a small language with an evaluation order |
-| Hold a line break | A value fills a field in a line of YAML. A value with a newline in it would move every line after it, and an error would be reported against a line nobody wrote |
+| Refer to another variable | Everything is resolved in one pass: the `variables:` block holds values, and the language that uses them is the rest of the file |
 | Be looked up on `PATH` | A command is named by its absolute path — `/usr/bin/git`, not `git` — so which program ran does not depend on the environment the build happened to have (§15.7) |
 | Reach a shell | A program and an explicit argument list, however long. No `sh -c`, no string that gets split |
 | Run on the target | Nothing is resolved at boot. A machine whose configuration depended on what the network was doing that morning is a machine nobody can reason about |
-
-`{% ... %}` and `{# ... #}` are refused outright. A configuration says what the
-system *is*; a loop or a condition in it would make it a program with an order to
-get wrong, and YAML already has comments.
 
 ### Where the values are recorded
 
