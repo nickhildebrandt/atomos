@@ -1598,3 +1598,46 @@ fn choosing_nvidia_no_longer_forbids_the_proprietary_driver() {
     let without = derive(&config("schema: 2\nname: gw\n"));
     assert!(!without.iter().any(|e| e.id.starts_with("drivers:")));
 }
+
+#[test]
+fn a_wireless_card_claims_the_country_the_kernel_answers() {
+    // What the kernel answers, not what was written (Q-067): `iw reg get` asks
+    // the regulatory core, so a database that did not load or a card that
+    // ignored the hint is a failure here.
+    let claims = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        system:
+          timezone: Europe/Berlin
+        drivers: [wifi]
+    "}));
+    let claim = claims
+        .iter()
+        .find(|e| e.id == "drivers:wifi/country")
+        .expect("the country claim");
+    let Check::CommandOutputContains { argv, needle } = &claim.check else {
+        panic!("a command claim");
+    };
+    assert_eq!(argv, &["iw", "reg", "get"]);
+    assert_eq!(needle, "country DE:");
+
+    // Where the country was written, the claim points at that line, because
+    // that is where a wrong one is fixed (§6).
+    let overridden = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        system:
+          country: LI
+        drivers: [wifi]
+    "}));
+    let claim = overridden
+        .iter()
+        .find(|e| e.id == "drivers:wifi/country")
+        .expect("the country claim");
+    assert_eq!(claim.origin.field, "system.country");
+    assert_eq!(claim.origin.line, Some(4));
+
+    // And none for a machine that has no wireless card to tell.
+    let wired = derive(&config("schema: 2\nname: gw\ndrivers: [audio]\n"));
+    assert!(!wired.iter().any(|e| e.id == "drivers:wifi/country"));
+}

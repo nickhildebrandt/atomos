@@ -34,7 +34,11 @@ fn keystone(driver: Driver) -> &'static str {
 }
 
 /// One or two claims per category the configuration named.
-pub(super) fn derive(drivers: &[Spanned<Driver>]) -> Vec<Expectation> {
+pub(super) fn derive(
+    drivers: &[Spanned<Driver>],
+    country: &str,
+    overridden: Option<&Spanned<String>>,
+) -> Vec<Expectation> {
     // Sorted by category rather than taken as written, so the same hardware in
     // two orders is the same expectation set (§13) -- and kept as the declared
     // values rather than as bare categories, because each claim points at the
@@ -80,8 +84,25 @@ pub(super) fn derive(drivers: &[Spanned<Driver>]) -> Vec<Expectation> {
                     suffix: "pipewire.socket".to_owned(),
                 },
             }),
-            Driver::AmdGraphics | Driver::IntelGraphics | Driver::NvidiaGraphics | Driver::Wifi => {
-            }
+            // The claim is what the kernel answers, not what was written
+            // (Q-067): `iw reg get` asks the regulatory core which country it
+            // is using, and a database that did not load, a signature the
+            // kernel refused or a card that ignored the hint all show up as a
+            // different answer.
+            // Its origin is the override where there is one, because that is
+            // the line a wrong country is fixed on.
+            Driver::Wifi => out.push(Expectation {
+                id: "drivers:wifi/country".to_owned(),
+                level: Level::Three,
+                origin: overridden.map_or(origin, |written| {
+                    Origin::declared("system.country", written.defined.line())
+                }),
+                check: Check::CommandOutputContains {
+                    argv: vec!["iw".to_owned(), "reg".to_owned(), "get".to_owned()],
+                    needle: format!("country {country}:"),
+                },
+            }),
+            Driver::AmdGraphics | Driver::IntelGraphics | Driver::NvidiaGraphics => {}
         }
     }
 

@@ -33,7 +33,25 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     let mut out = Vec::new();
     out.extend(resolver_and_forwarding(config));
     out.push(first_boot(config));
+    out.extend(wireless_country(config));
     out
+}
+
+/// Which country a wireless card is told it is in, when there is one (Q-067).
+fn wireless_country(config: &Config) -> Option<Decision> {
+    let wifi = config
+        .drivers
+        .iter()
+        .any(|driver| driver.value == crate::schema::Driver::Wifi);
+    if !wifi {
+        return None;
+    }
+    let country = crate::country::of(config);
+    Some(Decision {
+        about: "wireless country",
+        decided: country.code,
+        because: country.because,
+    })
 }
 
 /// The two that follow from whether this machine runs a network of its own.

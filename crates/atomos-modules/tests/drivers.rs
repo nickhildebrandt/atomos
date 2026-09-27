@@ -267,6 +267,7 @@ fn asking_for_nothing_directly_is_not_an_error() {
             written: &atomos_modulekit::Written::default(),
         },
         &[],
+        "DE",
     )
     .expect("nothing to do");
     assert!(!image.exists(MODULES_LOAD));
@@ -384,9 +385,88 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
             written: &atomos_modulekit::Written::default(),
         },
         &[atomos_config::schema::Driver::AmdGraphics],
+        "DE",
     ) else {
         panic!("nothing can be written through a link");
     };
     assert!(error.to_string().contains("sources"), "{error}");
     assert!(!image.exists(MODULES_LOAD));
+}
+
+// --- the wireless country ----------------------------------------------------
+
+/// Where the wireless country is written.
+const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
+
+#[test]
+fn a_wireless_card_is_told_the_country_the_configuration_implies() {
+    // Derived from the timezone (Q-067): the machine is in Germany, and the
+    // card is told so when the regulatory core loads.
+    let (image, _) =
+        build("schema: 2\nname: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [wifi]\n");
+    let written =
+        String::from_utf8(image.read(REGULATORY).expect("the file").to_vec()).expect("text");
+    assert!(
+        written.contains("options cfg80211 ieee80211_regdom=DE\n"),
+        "{written}"
+    );
+}
+
+#[test]
+fn nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card() {
+    let (image, _) =
+        build("schema: 2\nname: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [audio]\n");
+    assert!(!image.exists(REGULATORY));
+}
+
+#[test]
+fn the_country_reaches_the_key_only_where_it_decides_something() {
+    // §13: a machine whose timezone moved has a different wireless file, so
+    // its step must be a different step -- and a machine with no wireless card
+    // must not be rebuilt for a country it never uses.
+    let key = |source: &str| {
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        plan::steps_of(&plan, "drivers")
+            .first()
+            .expect("the step")
+            .key
+    };
+    let wifi =
+        |zone: &str| format!("schema: 2\nname: gw\nsystem:\n  timezone: {zone}\ndrivers: [wifi]\n");
+    let audio = |zone: &str| {
+        format!("schema: 2\nname: gw\nsystem:\n  timezone: {zone}\ndrivers: [audio]\n")
+    };
+
+    assert_ne!(key(&wifi("America/Sao_Paulo")), key(&wifi("Europe/Berlin")));
+    assert_eq!(
+        key(&audio("America/Sao_Paulo")),
+        key(&audio("Europe/Berlin"))
+    );
+}
+
+#[test]
+fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
+    // The planner always gives a wireless step its country. A step without one
+    // is refused nothing: the world domain is legal everywhere, which is the
+    // one safe answer to "nobody said".
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let mut image = base::image();
+    atomos_modules::drivers::Drivers
+        .run(
+            &Step::new("drivers", "install and configure the drivers for wifi")
+                .with("categories", "wifi"),
+            &mut Build {
+                image: &mut image,
+                sources: &base::nothing_to_read(),
+                sandbox: &Recording::default(),
+                written: &atomos_modulekit::Written::default(),
+            },
+        )
+        .expect("it installs");
+    let written =
+        String::from_utf8(image.read(REGULATORY).expect("the file").to_vec()).expect("text");
+    assert!(written.contains("ieee80211_regdom=00"), "{written}");
 }

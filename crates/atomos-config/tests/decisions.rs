@@ -95,3 +95,21 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
     let order: Vec<&str> = decided(source).iter().map(|d| d.about).collect();
     assert_eq!(order, ["resolver", "forwarding", "first boot"]);
 }
+
+#[test]
+fn a_wireless_card_says_which_country_it_was_given_and_why() {
+    let decisions = decided(indoc! {"
+        schema: 2
+        name: gw
+        system:
+          timezone: Europe/Vienna
+        drivers: [wifi]
+    "});
+    let country = about(&decisions, "wireless country");
+    assert_eq!(country.decided, "AT");
+    assert!(country.because.contains("Europe/Vienna"), "{country:?}");
+
+    // A machine with no wireless card has no country to decide.
+    let wired = decided("schema: 2\nname: gw\ndrivers: [audio]\n");
+    assert!(!wired.iter().any(|d| d.about == "wireless country"));
+}

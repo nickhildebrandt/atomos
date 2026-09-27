@@ -1416,6 +1416,9 @@ stage_mechanism() {
         # By its full path: modprobe lives in /usr/sbin, which a user's PATH
         # need not carry, and the test calls it the same way.
         "atomos-modules:/usr/sbin/modprobe:modprobe_reads_the_blocklist"
+        # tzselect ships with tzdata, so its presence is how this knows the
+        # tables the oracle compares against are on the machine.
+        "atomos-config:tzselect:the_country_tables"
         "atomos-image:partx:partx_reads_back_the_partitions"
         "atomos-image:qemu-img:qemu_img"
         "atomos-engine:ssh-keygen"
@@ -1563,6 +1566,7 @@ stage_coverage() {
         "crates/atomos-config/src/expectations/base.rs"
         "crates/atomos-config/src/advisories.rs"
         "crates/atomos-config/src/decisions.rs"
+        "crates/atomos-config/src/country.rs"
         "crates/atomos-config/src/inputs.rs"
         "crates/atomos-config/src/expectations/mod.rs"
         "crates/atomos-config/src/expectations/packages.rs"

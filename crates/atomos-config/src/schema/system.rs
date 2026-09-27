@@ -34,6 +34,16 @@ pub struct System {
     /// Locale, e.g. `de_DE.UTF-8`. Defaults to `C.UTF-8`.
     #[serde(default)]
     pub locale: Option<Spanned<String>>,
+
+    /// The country this machine is in, as an ISO 3166 code: `DE`.
+    ///
+    /// **Optional, and normally absent**: it is derived from the timezone and
+    /// the locale ([`crate::country`]). It exists for the rare case the
+    /// derivation cannot settle — a zone that spans a border, a machine whose
+    /// clock is kept for somewhere else (Q-067). Today it decides one thing,
+    /// the wireless regulatory domain.
+    #[serde(default)]
+    pub country: Option<Spanned<String>>,
 }
 
 /// The timezone used when none is declared.
@@ -61,6 +71,9 @@ impl System {
         }
         if let Some(locale) = &self.locale {
             validate_locale(path, locale)?;
+        }
+        if let Some(country) = &self.country {
+            validate_country(path, country)?;
         }
         Ok(())
     }
@@ -137,6 +150,30 @@ fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Result<(), Confi
         expected: "an IANA zone such as Europe/Berlin or UTC".to_owned(),
         found: format!("{value:?}"),
         remedy: "give the zone name, not a path: no leading slash and no `..`".to_owned(),
+    }
+    .at())
+}
+
+/// A country tzdata knows, in the case ISO writes it.
+///
+/// Refused rather than lower-cased: `de` is also a language, and a field that
+/// silently read a language as a country would be the ambiguity this field
+/// exists to settle.
+fn validate_country(path: &str, country: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &country.value;
+    if value.len() == 2 && crate::country::is_known(value) {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(country),
+        field: "system.country".to_owned(),
+        problem: "not a country code".to_owned(),
+        expected: "an ISO 3166 alpha-2 code in capitals, such as DE, AT or CH".to_owned(),
+        found: format!("{value:?}"),
+        remedy: "leave it out to have it derived from the timezone and the locale; write it \
+                 only where that derivation is wrong for this machine"
+            .to_owned(),
     }
     .at())
 }

@@ -46,6 +46,7 @@ use atomos_config::schema::drivers::chosen;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
+use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "drivers";
@@ -53,6 +54,15 @@ pub const ID: &str = "drivers";
 /// What separates the categories in the step's inputs. A category name is
 /// `snake_case`, so a space cannot collide with one.
 const SEPARATOR: char = ' ';
+
+/// Where a wireless card is told which country it is in.
+///
+/// A module option rather than a command at boot: `cfg80211` reads it when it
+/// loads, which is when the first wireless card appears, and nothing has to run
+/// to apply it (§14b). The database it looks the country up in is
+/// `wireless-regdb`, which the category installs and the kernel checks the
+/// signature of.
+const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
 
 /// What every graphics category needs, whoever made the card.
 ///
@@ -90,7 +100,7 @@ const GRAPHICS: &[&str] = &[
 /// # Errors
 ///
 /// Whatever the package step said.
-pub fn support(build: &mut Build<'_>, drivers: &[Driver]) -> Result<(), Error> {
+pub fn support(build: &mut Build<'_>, drivers: &[Driver], country: &str) -> Result<(), Error> {
     if drivers.is_empty() {
         return Ok(());
     }
@@ -98,6 +108,20 @@ pub fn support(build: &mut Build<'_>, drivers: &[Driver]) -> Result<(), Error> {
         build,
         &Request {
             packages: packages(drivers),
+        },
+    )?;
+
+    if !drivers.contains(&Driver::Wifi) {
+        return Ok(());
+    }
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: REGULATORY.to_owned(),
+            contents: format!("options cfg80211 ieee80211_regdom={country}"),
+            because: "the country a wireless card may transmit in, derived from the timezone \
+                      and the locale unless system.country says otherwise (Q-067)"
+                .to_owned(),
         },
     )
 }
@@ -195,7 +219,7 @@ impl Module for Drivers {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[apt::ID]
+        &[systemfile::ID, apt::ID]
     }
 
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
@@ -208,13 +232,21 @@ impl Module for Drivers {
         // apt resolves a set, and installing three sets one at a time carries
         // the tree in and out of the sandbox three times.
         let names: Vec<&str> = categories.iter().map(|driver| driver.as_str()).collect();
-        Ok(vec![
-            Step::new(
-                ID,
-                format!("install and configure the drivers for {}", names.join(", ")),
-            )
-            .with("categories", names.join(&SEPARATOR.to_string())),
-        ])
+        let step = Step::new(
+            ID,
+            format!("install and configure the drivers for {}", names.join(", ")),
+        )
+        .with("categories", names.join(&SEPARATOR.to_string()));
+
+        // The country is an input only where it decides something, so that a
+        // machine without a wireless card is not rebuilt because its timezone
+        // moved (§13).
+        if categories.contains(&Driver::Wifi) {
+            return Ok(vec![
+                step.with("country", atomos_config::country::of(config).code),
+            ]);
+        }
+        Ok(vec![step])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -237,7 +269,11 @@ impl Module for Drivers {
                 ),
             })?);
         }
-        support(build, &drivers)
+        let country = step
+            .inputs
+            .get("country")
+            .map_or(atomos_config::country::WORLD, String::as_str);
+        support(build, &drivers, country)
     }
 }
 

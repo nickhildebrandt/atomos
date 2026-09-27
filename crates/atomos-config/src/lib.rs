@@ -17,6 +17,7 @@
 
 pub mod advisories;
 mod coherence;
+pub mod country;
 pub mod decisions;
 pub mod error;
 pub mod expectations;

@@ -45,7 +45,7 @@ accident — which is how ports get left open.
 | `name` | string | Identifies the build. Mixed into the cache chain, so renaming forks a fresh one |
 | `description` | string | For a human reader |
 | `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
-| `system` | map | `hostname`, `timezone`, `keyboard`, `locale` |
+| `system` | map | `hostname`, `timezone`, `keyboard`, `locale`, and — rarely — `country` |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`) |
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` |
@@ -175,7 +175,7 @@ this machine*, and what that means in packages is the
 | `intel_graphics` | Intel integrated graphics: `i915` or `xe`, its firmware, the Mesa stack |
 | `nvidia_graphics` | An NVIDIA card through **nouveau**, the open default. NVIDIA's own driver is to be offered as a deliberate alternative ([Q-072](../QUESTIONS.md)) |
 | `audio` | A sound card: the server, the ALSA configuration, the DSP firmware |
-| `wifi` | A wireless card: the firmware, and what the backend authenticates with |
+| `wifi` | A wireless card: the firmware, what the backend authenticates with, and the country it may transmit in |
 
 **Nothing is on by default**, which is the whole of §12c: a server image names no
 category and carries no graphics stack. And nothing a category does is a removal
@@ -189,6 +189,38 @@ because which display server a machine runs, X or Wayland, is not this block's
 decision (§12c). Nothing it installs pulls in the X server, and an oracle checks
 that against Debian's own dependency graph
 ([decision 0015](../decisions/0015-coarse-driver-categories.md)).
+
+## Which country the radio is in
+
+A wireless card may only use the channels and power levels that are legal where
+it is, and the kernel has to be told the country. That is **derived** from what
+the file already says, not a field anybody has to fill in (Q-067):
+
+1. `system.country`, when it is written;
+2. the **timezone**, through tzdata's own table of which country each zone is in —
+   `Europe/Vienna` is Austria;
+3. the **locale's territory** when the timezone names no single country —
+   `de_CH.UTF-8` with the default `UTC` is Switzerland;
+4. `00`, the **world domain**, when neither says anything: the most restrictive
+   one there is, and legal everywhere.
+
+The timezone comes before the locale because radio law is about where the machine
+is, and a clock is set for a place while a language is a preference: `en_US` on a
+machine in Berlin says nothing about Berlin.
+
+```yaml
+system:
+  timezone: Europe/Zurich
+  country: LI        # the clock is Swiss; the machine is in Liechtenstein
+```
+
+`system.country` exists for the case the derivation cannot settle — a zone that
+spans a border, a machine whose clock is kept for somewhere else — and is an ISO
+code in capitals: `de` is refused, because it is also a language, and a field that
+read a language as a country would be the ambiguity it exists to remove. Whatever
+the answer, it is printed when the machine is built, with what it was derived
+from, and the running machine is asked which country its regulatory core is
+actually using.
 
 ## Why the output block sits last
 
