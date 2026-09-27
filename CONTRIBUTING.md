@@ -264,9 +264,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   runs where the hardware is.
 - `atomos-template` depends on nothing of this project, and on nothing that can
   reach a process or a file. That is the split §15.7 grants: **gathering** a
-  value by running a command is a module's work, **rendering** with it is this
-  crate's, and a library that could do both would put the one dangerous half
-  everywhere the safe half is wanted.
+  value by running a command is the resolution phase's work (§14b),
+  **rendering** with it is this crate's, and a library that could do both would
+  put the one dangerous half everywhere the safe half is wanted.
 - `atomos-testkit` is the exception that proves it, and the only one:
   **it owns every acceptance test**, so it may depend on the crates it boots —
   `atomos-image` to build one and `atomos-init` to put inside it. A test that
@@ -491,6 +491,24 @@ anticipated is an error, not a best effort.
 `--strict`; mostly review, and mostly the habit of asking, of any new branch,
 what it does when the input is surprising.
 
+### A decision the build derives is a decision it says out loud
+
+Much of what a machine is follows from the configuration without being written
+in it: a machine that serves a network asks its own resolver, a virtual machine
+with a data partition remembers its first boot, the wireless country comes from
+the timezone. Deriving these is right — a field for each would be a field for
+contradicting the rest of the file — but a derivation nobody sees is exactly the
+silent behaviour this paragraph forbids.
+
+So **every derived, implicit decision is printed on the command line when the
+machine is built**, by `atomos validate` and `atomos build` alike: what was
+decided, and what it was decided from. Nothing that shapes the machine happens
+without a line saying so.
+
+**Enforcement:** the derivations live in one function in `atomos-config`, which
+the commands print from, so a derived decision that is not in it is a decision
+that is not derived there.
+
 ## §7 Tests
 
 **No module without tests. No merge without a green pipeline. No exceptions.**
@@ -530,6 +548,7 @@ asking is mandatory:
 | A systemd unit | `systemd-analyze verify`, and the unit actually starting |
 | An SSH key pair | `ssh-keygen -y` derives the public half from ours and the two lines have to match; `ssh-keygen -l` says what it is |
 | A `NetworkManager` keyfile | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong |
+| A Debian package name this project can ask for | `apt-cache show` against a real package index — a name without a `Version:` record is a typo, and a typo in a package list is a build that fails after it has already fetched a base image and installed half a system |
 
 The same rule applies to whatever comes next: if the target tool can be asked,
 it is asked. A misplaced brace ships otherwise, and the first thing that finds
@@ -1185,6 +1204,41 @@ validation rejects the attempt to expose DNS, DHCP, or NTP externally.
 The `contract` stage fails when a generated unit template loses a directive from
 the hardening baseline.
 
+### Module loading stays open — a guarantee given up, on purpose
+
+Images used to **lock module loading** once the machine was up
+(`kernel.modules_disabled=1`). That guarantee is **given up, deliberately**, and
+it is written here rather than quietly deleted because it was a real one: a
+kernel nobody can extend at runtime is a stronger kernel.
+
+It went because it made hardware fail silently. A USB network adapter, a sound
+card, a dock, a disk plugged in after boot — each has a driver that cannot load
+once the lock is closed, and nothing in the journal says a policy decision is
+why the device does nothing. Hot-plug has to work, and a device that silently
+does nothing is not an acceptable failure mode.
+
+What replaces it is two things, and both are enforced by the kernel rather than
+by us:
+
+- **Only signed modules load.** Every image boots with `lockdown=integrity` and
+  `module.sig_enforce=1`. Debian signs every module it builds, so the standard
+  kernel loads everything it ships; a module built on the machine — a DKMS
+  build such as NVIDIA's proprietary driver — loads only if it is signed with a
+  key the kernel trusts. This is the main protection.
+- **A blocklist of what no atomos machine needs.** Signed is not the same as
+  wanted. Network protocols beyond TCP, UDP and ICMP (`dccp`, `sctp`, `rds`,
+  `tipc` and their relatives), FireWire, the old filesystems (`cramfs`,
+  `freevxfs`, `jffs2`, `hfs`, `hfsplus`, `udf`, `gfs2`) and the `vivid` test
+  driver cannot be loaded at all. `squashfs` is not on it — the image is one —
+  and Thunderbolt is not on it, because docks and displays use it.
+
+The blocklist is written as `install <module> /bin/false` with every dependent
+module named as well, and the exact names are the Debian kernel's own.
+
+**Enforcement:** the running machine is asked — the lockdown file reads
+`integrity`, the kernel says it enforces signatures, `modprobe` of a blocked
+module runs `/bin/false`, and `modprobe squashfs` does not.
+
 ## §12a Debian's packages stay Debian's
 
 **This paragraph is not negotiable.** We do not change the behaviour of software
@@ -1284,24 +1338,57 @@ Three consequences, and each of them is checkable:
 - **The kernel is Debian's, untouched.** The standard kernel, the standard
   modules, all of them. No custom build, no module surgery, no `depmod` of our
   own. A squashfs decompresses on demand, so modules nobody loads never reach
-  memory — and loading is locked after boot anyway (§12), so leaving them out
-  buys a few tens of megabytes on disk and a new class of boot failure.
+  memory, and only signed ones can load at all (§12) — so leaving them out buys
+  a few tens of megabytes on disk and a new class of boot failure.
 - **All four repository components are enabled, for every target**: `main`,
   `contrib`, `non-free` and `non-free-firmware`. Hardware support matters more
   than a purity argument nobody at a console cares about, and a machine that
   cannot see its own wireless card is not a machine somebody keeps.
-  `non-free-firmware` exists as a component of its own only from Debian 12
-  onwards, so an older release gets the three that do exist rather than a
-  sources file `apt` refuses.
-- **Everything comes from official Debian**, one hundred per cent. No
-  third-party repository, no vendor installer, nothing fetched from the open
-  internet. What a package is, `apt` can say; what a downloaded blob is, nobody
-  can.
+- **Every image carries the processor's microcode**, for both vendors, loaded
+  early from the UKI — basic protection, not a choice. **Every real machine**
+  also carries the general firmware (`firmware-linux-nonfree`,
+  `firmware-misc-nonfree`), in the spirit of rather more compatibility than
+  less; a virtual machine does not, because virtual hardware needs no firmware
+  blobs.
+
+### Where software comes from
+
+This is a hard rule, not a preference.
+
+**Everything central comes from the official Debian archive** — drivers, kernel
+modules, firmware and software in general — including `non-free` and
+`non-free-firmware`. No third-party repository, no vendor installer, nothing
+fetched from the open internet for any of it. What a package is, `apt` can say;
+what a downloaded blob is, nobody can.
+
+**A few userspace programs may come from another trusted source**, each one
+named and argued where it is added, never as a general door.
+
+**Proprietary is acceptable**, above all for hardware, where there is often no
+good alternative — **as long as it comes from official Debian**. Where it comes
+from decides; whether its source is open does not.
+
+### Debian stable, and only stable
+
+Every image is built from **Debian stable**, and there is no field for another
+release. When Debian changes hard, atomos changes hard with it: compatibility is
+aligned with the stable stream, the break at a new Debian release is **accepted
+deliberately**, and no code is kept for a release that is no longer stable. A
+compatibility layer for yesterday's Debian is a second system nobody tests.
+
+### The display server is not ours to decide
+
+Nothing this project installs **binds a machine to the X server**. Graphics
+support is the video path — the kernel driver, its firmware, Mesa, Vulkan and
+video acceleration — and it serves X and Wayland alike. Which display server a
+machine runs is the operator's decision, made by whatever module provides one;
+a desktop that runs only Wayland must not arrive with an X server it never asked
+for.
 
 **Enforcement:** the `contract` stage fails on a sources file that does not
-carry all four components where the release has them, and the package module is
-the only place a package is installed (§5a) — so "only additions" is a property
-of one module rather than a habit spread over twenty.
+carry all four components, and the package module is the only place a package is
+installed (§5a) — so "only additions" and "only from Debian" are properties of
+one module rather than habits spread over twenty.
 
 ## §13 Reproducibility and cache
 
@@ -1390,6 +1477,29 @@ than a field in a file, and what goes first is what has gone longest unused.
 with anything but the computed table, and the build script that computes it
 fails the build if it cannot read a module's source.
 
+### Two caches across every build, and never a stale one
+
+Besides the store of step results there are **two global caches, shared by every
+build on the machine**: one for the base image, one for Debian's packages. Both
+exist because fetching the same bytes twice is waste, and neither may ever be
+the reason a build uses something old:
+
+- **Each is checked for freshness every time.** The registry is asked which
+  image the tag means now; the mirror is asked what the current packages are.
+  What is newer is fetched at once, and what is cached is used only because it
+  *is* the current thing.
+- **What is cached is verified, not trusted**: a layer by its digest, a package
+  by the hash the signed index names. A cache that hands over bytes nobody
+  checked is a supply chain with a hole in it.
+
+### Performance is a standing job
+
+Looking for speed is part of the work, not a phase after it: in generation, in
+the build, in installation and in the tests, including in code that is already
+written. When every feature stands there is one large pass over all of it.
+Each gain is measured before and after — a change made for speed that nobody
+measured is a change made for a feeling.
+
 ## §14 Runtime model
 
 **Synchronous, with threads. No async, no tokio in the engine tree.** The engine
@@ -1436,6 +1546,11 @@ around:
 The list is closed and each entry is one module's business, which is what keeps
 this from becoming a set of switches: a target is asked for by name, and what
 follows from it is decided in one place (§11b).
+
+A `vm` is the one target whose first boot depends on something else: **with a
+data partition it remembers its first boot like an installation, without one it
+repeats it like a network boot.** That is derived, not configured, and — like
+every derived decision (§6a) — printed when the machine is built.
 
 ### Only a machine that needs configuration fails for the want of it
 
@@ -1555,8 +1670,9 @@ There are exactly **seven** granted exceptions, and all seven are named here:
      depends on what the network was doing that morning.
    - **Nowhere in the library.** The pure rendering function — a template and a
      context, deterministic, no side effects — is a crate of its own that knows
-     no process and no filesystem. Gathering is a module's; rendering is the
-     library's, and the split is what makes the interesting half testable.
+     no process and no filesystem. Gathering is the resolution phase's;
+     rendering is the library's, and the split is what makes the interesting
+     half testable.
 
    The justification is the same shape as the package module's: filling a
    variable from the world the configuration describes is *declared work*, and
