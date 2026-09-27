@@ -434,3 +434,50 @@ one, and the acceptance test plus `nft --check` are what make it safe to do. It
 waits only because it is worth doing in one piece rather than between two
 decisions.
 
+---
+
+## Q-063 — The VM target: what is on the disk, how big it is, and what may be left out
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-27 |
+| **Area** | `target: vm`; `atomos-image`; §14a |
+| **Status** | open — the design is cut into steps in [the VM target](planning/the-vm-target.md); three answers decide what gets built |
+
+A third target beside `installation` and `network_boot`, for a machine whose
+hardware is known before the build starts — a runner for a pipeline above all —
+with `virtio` instead of emulated hardware, the console on `ttyS0` where a
+pipeline reads it, and **a qcow2 disk image as the only output**.
+
+Most of it is work rather than decisions: a GPT writer, a FAT32 writer and a
+qcow2 writer, each a pure function from bytes to bytes, each with an oracle that
+is already installed on the machine this pipeline runs on (`sfdisk`, `mdir` from
+mtools, `qemu-img check`). The ESP writer is shared with the installer, which
+decision 0003 says writes one on every disk in a pool.
+
+Three things are not work:
+
+**Does a VM image have a data partition?** A CI runner gets its workspace from
+the pipeline and is thrown away, which argues for one ESP and nothing else —
+stateless, like a network-booted machine, with first-boot work happening every
+time. Against that: a qcow2 *has* a disk, and a machine with a disk and nowhere
+to keep anything is a surprise for whoever expects `/var` to survive a reboot.
+*Recommendation: stateless in the first version*, and a data partition for a VM
+as its own decision when something wants one.
+
+**How large is the disk?** A qcow2 grows as it is written, so the size in the
+header is a ceiling rather than an allocation: a gigabyte costs nothing and
+leaves room for a kernel that grows. *Recommendation: a fixed ceiling in the tool
+rather than a field* (§11b), until somebody has a reason to choose.
+
+**Which kernel modules may be left out?** This is the one with a real cost
+attached. A Debian kernel's modules are about eighty megabytes of a
+hundred-and-eighty megabyte root filesystem and a virtual machine needs a handful
+— so it is the largest saving this target has, and Q-041's reasoning for keeping
+them all (*hardware changes, and a disk can move to another machine*) does not
+apply to hardware the build chose. What makes it risky is that dropping the wrong
+one is an image that does not boot, on somebody's pipeline, at three in the
+morning. *Recommendation: build the target with every module kept, measure what an
+allowlist would save, and take the ballast out as its own change with the boot
+test as the gate.*
+
