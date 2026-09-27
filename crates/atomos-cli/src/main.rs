@@ -548,10 +548,17 @@ fn build(
     // A sandbox of its own per build, beside the cache: what it materialises is
     // a whole root filesystem, and that belongs where the operating system may
     // clear it rather than in whatever directory somebody ran the build from.
-    let sandbox = atomos_engine::sandbox::Sandbox::new(
-        cache.cloned().unwrap_or_else(default_cache).join("sandbox"),
-    )
-    .context("preparing the build sandbox")?;
+    let root = cache.cloned().unwrap_or_else(default_cache);
+    let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
+        .context("preparing the build sandbox")?;
+    // Debian's packages, kept between builds and shared by all of them (§13).
+    // Not for a build told to be fresh: that is a build that distrusts what is
+    // stored, and it fetches the base image again too.
+    let sandbox = if fresh {
+        sandbox
+    } else {
+        sandbox.with_packages(root.join("packages"))
+    };
 
     let built = atomos_engine::build::build(
         config,

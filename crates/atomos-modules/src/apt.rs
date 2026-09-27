@@ -565,7 +565,15 @@ fn commands(packages: &[String]) -> Vec<Vec<String>> {
     ]);
     install.extend(packages.iter().cloned());
 
-    vec![fixed(&["update", "--quiet"]), install]
+    // And the downloads that no mirror serves any more. Where the build keeps a
+    // package cache this is what bounds it -- a superseded version is a file
+    // nothing will ask for again -- and where it does not, it is an empty
+    // directory being tidied.
+    vec![
+        fixed(&["update", "--quiet"]),
+        install,
+        fixed(&["autoclean", "--quiet"]),
+    ]
 }
 
 /// The environment the module fixes (§15.5).

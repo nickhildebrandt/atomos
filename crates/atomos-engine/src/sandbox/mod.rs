@@ -65,6 +65,26 @@ const MANIFEST: &str = "manifest";
 const RESULT: &str = "result";
 const STATUS: &str = "status";
 const READY: &str = "ready";
+/// Where the package cache is, when there is one: a path on the host, written
+/// down for the inside the way the manifest is.
+const PACKAGES: &str = "packages";
+
+/// What the package cache holds, and where each part goes in the tree.
+///
+/// Debian's packages, and the indexes that say which ones exist. **Shared by
+/// every build on the machine, and never stale** (§13), for two reasons that
+/// are apt's own rather than ours: `apt-get update` runs every time and asks the
+/// mirror for what changed since the indexes it already has, and a newer
+/// version of a package is a new file name, so the cache can only ever save a
+/// download of exactly the file apt was going to fetch. Every `.deb` is checked
+/// against the hash the signed index names, cached or not.
+///
+/// Bound over the tree for as long as the program runs and taken away before
+/// the tree is read back, so nothing of it is in any image.
+const CACHED: &[(&str, &str)] = &[
+    ("archives", "var/cache/apt/archives"),
+    ("lists", "var/lib/apt/lists"),
+];
 
 /// What is mounted into the tree, and therefore what is not part of it.
 ///
@@ -138,6 +158,8 @@ pub struct Sandbox {
     helper: PathBuf,
     /// The argument that tells it so.
     sentinel: String,
+    /// Where Debian's packages are kept between builds, if anywhere.
+    packages: Option<PathBuf>,
 }
 
 /// The argument the shipped binary answers to.
@@ -176,7 +198,20 @@ impl Sandbox {
             work: work.into(),
             helper: helper.into(),
             sentinel: sentinel.into(),
+            packages: None,
         }
+    }
+
+    /// The same, with Debian's packages kept in a directory every build shares.
+    ///
+    /// What a build that has already fetched a package does not fetch again.
+    /// Nothing in it can be stale — apt asks the mirror every time and checks
+    /// every file against the signed index — so the only thing it changes is
+    /// how long a build takes.
+    #[must_use]
+    pub fn with_packages(mut self, directory: impl Into<PathBuf>) -> Self {
+        self.packages = Some(directory.into());
+        self
     }
 
     /// Start the inside, give it its ids, and wait for it.
@@ -315,6 +350,17 @@ impl Sandbox {
         self.clear(&root)?;
         let manifest = materialise(image, &root).map_err(at)?;
         std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
+        let _ = std::fs::remove_file(self.work.join(PACKAGES));
+        if let Some(packages) = &self.packages {
+            for (part, _) in CACHED {
+                std::fs::create_dir_all(packages.join(part)).map_err(at)?;
+            }
+            std::fs::write(
+                self.work.join(PACKAGES),
+                packages.as_os_str().as_encoded_bytes(),
+            )
+            .map_err(at)?;
+        }
         for leftover in [RESULT, STATUS, READY] {
             let _ = std::fs::remove_file(self.work.join(leftover));
         }
@@ -553,41 +599,38 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
 
     mount_the_system(&root)?;
+    let cached = bind_the_package_cache(work, &root)?;
     give_it_a_way_to_resolve(&root);
     rustix::process::chroot(&root).map_err(|error| Error::Unavailable {
         why: format!("the tree could not become the root: {error}"),
     })?;
     std::env::set_current_dir("/").map_err(at)?;
 
-    // In order, and the first one that fails is the answer: an index that
-    // could not be updated is not a reason to try to install from it.
-    for command in &commands {
-        let status = Command::new(&command[0])
-            .args(&command[1..])
-            // Nothing in here has anything to read: a maintainer script that
-            // asks a question gets an answer immediately rather than waiting
-            // for one that is never coming.
-            .stdin(Stdio::null())
-            .status()
-            .map_err(|error| Error::Refused {
-                program: command[0].clone(),
-                status: format!("could not be started: {error}"),
-            })?;
-        if !status.success() {
-            // Through a handle opened before the chroot: the build's own
-            // directory is not reachable from in here, and this is the one
-            // thing the build cannot work out for itself.
-            let _ = status_file.write_all(
-                format!("{} {}", command.join(" "), status)
-                    .trim()
-                    .as_bytes(),
-            );
-            return Err(Error::Refused {
-                program: command[0].clone(),
-                status: status.to_string(),
-            });
-        }
+    let ran = run_in_order(&commands, &mut status_file);
+
+    // Whether the programs succeeded or not: what apt downloaded belongs to its
+    // own `_apt` account, which on the host is an id the person building cannot
+    // remove files as. Handed back to root in here -- who is that person out
+    // there -- the cache stays theirs, and apt takes back what it needs on the
+    // next run. Then it is taken away, so no image has any of it.
+    //
+    // An unmount that fails is not ignored, unlike the others: the tree is read
+    // back and then emptied, and emptying it through a bind that is still there
+    // would empty the cache every build shares.
+    for place in &cached {
+        give_back(&Path::new("/").join(place));
+        rustix::mount::unmount(
+            format!("/{place}").as_str(),
+            rustix::mount::UnmountFlags::DETACH,
+        )
+        .map_err(|error| Error::Unavailable {
+            why: format!(
+                "the package cache could not be taken out of the tree at /{place}: {error}. \
+                 Nothing was read back, so nothing of it is in the image"
+            ),
+        })?;
     }
+    ran?;
 
     // Taken away before the tree is read, so that what comes back is the image
     // and not the machine it was built on.
@@ -619,6 +662,90 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     //
     // Its contents rather than itself: this process is standing in it.
     empty(Path::new("/")).map_err(at)
+}
+
+/// Run the programs in order; the first one that fails is the answer.
+///
+/// An index that could not be updated is not a reason to try to install from
+/// it. The status goes into a file opened before the chroot: the build's own
+/// directory is not reachable from in here, and this is the one thing the
+/// build cannot work out for itself.
+fn run_in_order(commands: &[Vec<String>], status_file: &mut std::fs::File) -> Result<(), Error> {
+    for command in commands {
+        let status = Command::new(&command[0])
+            .args(&command[1..])
+            // Nothing in here has anything to read: a maintainer script that
+            // asks a question gets an answer immediately rather than waiting
+            // for one that is never coming.
+            .stdin(Stdio::null())
+            .status()
+            .map_err(|error| Error::Refused {
+                program: command[0].clone(),
+                status: format!("could not be started: {error}"),
+            })?;
+        if !status.success() {
+            let _ = status_file.write_all(
+                format!("{} {}", command.join(" "), status)
+                    .trim()
+                    .as_bytes(),
+            );
+            return Err(Error::Refused {
+                program: command[0].clone(),
+                status: status.to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Bind the package cache over the tree, when the build has one.
+///
+/// Answers where it is in the tree, so that it can be handed back and taken
+/// away again. Not having one is not an error: it is a build that fetches
+/// everything, which is what `--fresh` asks for.
+fn bind_the_package_cache(work: &Path, root: &Path) -> Result<Vec<String>, Error> {
+    let Ok(written) = std::fs::read(work.join(PACKAGES)) else {
+        return Ok(Vec::new());
+    };
+    let packages = PathBuf::from(String::from_utf8_lossy(&written).into_owned());
+    let mut bound = Vec::with_capacity(CACHED.len());
+    for (part, place) in CACHED {
+        let target = root.join(place);
+        std::fs::create_dir_all(&target).map_err(|source| Error::Io {
+            path: target.display().to_string(),
+            source,
+        })?;
+        rustix::mount::mount_bind(packages.join(part), &target).map_err(|error| {
+            Error::Unavailable {
+                why: format!(
+                    "the package cache {} could not be bound into the tree: {error}",
+                    packages.join(part).display()
+                ),
+            }
+        })?;
+        bound.push((*place).to_owned());
+    }
+    Ok(bound)
+}
+
+/// Give everything under a directory back to root, which is the person
+/// building on the host.
+///
+/// Best effort: a file that cannot be handed back is one apt made and will
+/// take again next time, and a cache that is partly apt's still works.
+fn give_back(directory: &Path) {
+    let _ = std::os::unix::fs::lchown(directory, Some(0), Some(0));
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            give_back(&path);
+        } else {
+            let _ = std::os::unix::fs::lchown(&path, Some(0), Some(0));
+        }
+    }
 }
 
 /// Put the builder's resolver over the image's, if the builder has one.

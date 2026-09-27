@@ -116,6 +116,36 @@ A build that was killed halfway leaves exactly that, and the answer is the same
 thing again: before materialising, the build tries to take the old tree away,
 and if it cannot, it starts a sandbox with nothing to run and lets that do it.
 
+## Debian's packages are kept between builds
+
+A directory beside the step cache — `<cache>/packages` — holds the packages and
+the indexes apt fetched, and every build on the machine shares it (§13). It is
+bound over `/var/cache/apt/archives` and `/var/lib/apt/lists` for as long as apt
+runs, and taken away before the tree is read back, so nothing of it is in any
+image.
+
+It cannot be stale, and that is apt's doing rather than ours: `apt-get update`
+runs every build and asks the mirror what changed since the indexes it already
+has, a newer version of a package is a new file name, and every file is checked
+against the hash the signed index names, cached or not. `apt-get autoclean`
+after each install removes what no mirror serves any more, which is what keeps
+the directory bounded.
+
+Two details that were decided rather than found:
+
+- **It is handed back.** apt downloads as its own `_apt` account, which on the
+  host is a subordinate id the person building cannot delete files as. Before
+  the cache is unmounted, everything in it is given to root inside the
+  namespace — who is that person outside — so the directory stays theirs.
+- **A failed unmount stops the sandbox.** The tree is emptied at the end, and
+  emptying it through a bind that is still there would empty the cache every
+  build shares. The other unmounts are best effort; this one is not.
+
+`--fresh` builds without it, as it builds without the cached base image: a fresh
+build is one that distrusts what is stored. What it is worth is
+[measurement 0009](../measurements/0009-the-package-cache.md): the downloads,
+about nine seconds of a fifty-second rebuild here, and a byte-identical image.
+
 ## What is not built yet
 
 **The network is the host's.** §15.5 says "no network beyond the configured

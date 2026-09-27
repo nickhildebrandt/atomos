@@ -253,6 +253,104 @@ fn differ(one: &atomos_modulekit::Rootfs, other: &atomos_modulekit::Rootfs) -> O
     None
 }
 
+/// The package cache every build shares (§13), claim by claim.
+///
+/// Two installs through it: the first fetches, the second must find the same
+/// file and leave it alone -- the same inode, the same modification time -- and
+/// neither may put any of the cache into the image. And the cache is the
+/// builder's: apt downloads as `_apt`, which on the host is an id the builder
+/// cannot delete as.
+#[cfg(feature = "network")]
+fn through_the_cache(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    work: &std::path::Path,
+) -> Vec<(String, bool)> {
+    let packages = std::env::temp_dir().join(format!("atomos-packages-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&packages);
+    // Made here, by this process, so that its owner is the person building.
+    std::fs::create_dir_all(&packages).expect("a directory for the cache");
+    let cached = atomos_engine::sandbox::Sandbox::with_helper(
+        work.join("cached"),
+        std::env::current_exe().expect("this binary"),
+        SENTINEL,
+    )
+    .with_packages(&packages);
+
+    let first = install_of(entries.clone(), &cached, PACKAGES);
+    let fetched = find_deb(&packages, "tcpdump");
+    let second = install_of(entries, &cached, PACKAGES);
+    let kept = find_deb(&packages, "tcpdump");
+
+    let claims = match (first, second) {
+        (Ok(one), Ok(two)) => vec![
+            (
+                "a package is kept in the shared cache".to_owned(),
+                fetched.is_some(),
+            ),
+            (
+                "and the second build uses it rather than fetching it again".to_owned(),
+                fetched.is_some() && fetched == kept,
+            ),
+            (
+                "the cache belongs to the person building, not to apt's account".to_owned(),
+                owned_by_the_builder(&packages, owner(&packages)),
+            ),
+            (
+                "and nothing of it is in the image".to_owned(),
+                !one.exists("/var/cache/apt/archives") && !two.exists("/var/lib/apt/lists"),
+            ),
+        ],
+        (first, second) => [first, second]
+            .into_iter()
+            .filter_map(Result::err)
+            .map(|error| (format!("installing through the cache: {error}"), false))
+            .collect(),
+    };
+    let _ = std::fs::remove_dir_all(&packages);
+    claims
+}
+
+/// A downloaded package in the cache, as the inode and time that would change
+/// if it were fetched again.
+#[cfg(feature = "network")]
+fn find_deb(packages: &std::path::Path, name: &str) -> Option<(u64, std::time::SystemTime)> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    std::fs::read_dir(packages.join("archives"))
+        .ok()?
+        .flatten()
+        .find(|entry| {
+            let file = entry.file_name();
+            let file = file.to_string_lossy();
+            file.starts_with(&format!("{name}_")) && file.ends_with(".deb")
+        })
+        .and_then(|entry| entry.metadata().ok())
+        .and_then(|metadata| Some((metadata.ino(), metadata.modified().ok()?)))
+}
+
+/// Who a path belongs to.
+#[cfg(feature = "network")]
+fn owner(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::MetadataExt as _;
+    std::fs::metadata(path).map_or(u32::MAX, |metadata| metadata.uid())
+}
+
+/// Whether everything in the cache belongs to the person running the build.
+#[cfg(feature = "network")]
+fn owned_by_the_builder(directory: &std::path::Path, me: u32) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return false;
+    };
+    entries.flatten().all(|entry| {
+        let owned = entry.metadata().is_ok_and(|metadata| metadata.uid() == me);
+        let inside = !entry.file_type().is_ok_and(|kind| kind.is_dir())
+            || owned_by_the_builder(&entry.path(), me);
+        owned && inside
+    })
+}
+
 #[cfg(feature = "network")]
 fn run() -> ExitCode {
     use atomos_modulekit::{Build, Sources};
@@ -306,6 +404,7 @@ fn run() -> ExitCode {
 
     let for_identity = base_entries.clone();
     let for_user_units = base_entries.clone();
+    let for_cache = base_entries.clone();
     let again = match install_again(base_entries, &sandbox) {
         Ok(tree) => tree,
         Err(error) => {
@@ -365,6 +464,10 @@ fn run() -> ExitCode {
         Err(error) => check(&format!("installing pipewire: {error}"), false),
     }
 
+    for (claim, ok) in through_the_cache(for_cache, &work) {
+        check(&claim, ok);
+    }
+
     match differ(&image, &again) {
         None => check("the same request twice produces the same tree", true),
         Some(why) => {
@@ -373,7 +476,7 @@ fn run() -> ExitCode {
         }
     }
 
-    let passed = 16 - failed;
+    let passed = 20 - failed;
     println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS

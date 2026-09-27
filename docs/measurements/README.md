@@ -29,3 +29,8 @@ committed because of its size, say precisely how to regenerate it.
 | [0002](0002-serde-saphyr-acceptance.md) | Does `serde-saphyr` read the schema 2 design, typed, with source locations? |
 | [0003](0003-unprivileged-boot-harness.md) | Can the test harness run unprivileged, and does an image built by our own encoders boot? |
 | [0004](0004-squashfs-writer-against-mksquashfs.md) | Is our squashfs writer as fast as `mksquashfs`, and does it reproduce a real tree exactly? |
+| [0005](0005-block-size.md) | What does the 128 KiB squashfs block size cost? |
+| [0006](0006-the-package-step.md) | How long does installing packages take, and what does the sandbox boundary cost on top? |
+| [0007](0007-the-initramfs-compressor.md) | What does compressing an initramfs that holds an already compressed squashfs buy? |
+| [0008](0008-the-vault-derivation-cost.md) | What does the vault's key derivation cost on the machines it runs on? |
+| [0009](0009-the-package-cache.md) | What is a package cache shared by every build worth, and does it change the image? |
