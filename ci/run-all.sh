@@ -1380,6 +1380,7 @@ stage_mechanism() {
         "atomos-image:unsquashfs mksquashfs mdir mtype minfo"
         "atomos-modules:nft unshare"
         "atomos-modules:apt-cache:every_package_a_category_names"
+        "atomos-image:partx:partx_reads_back_the_partitions"
         "atomos-engine:ssh-keygen"
     )
     local group
@@ -1490,6 +1491,7 @@ stage_coverage() {
         "crates/atomos-modules/src/hardening.rs"
         "crates/atomos-modules/src/services.rs"
         "crates/atomos-image/src/fat.rs"
+        "crates/atomos-image/src/gpt.rs"
         "crates/atomos-template/src/lib.rs"
         "crates/atomos-settings/src/lib.rs"
         "crates/atomos-settings/src/check.rs"

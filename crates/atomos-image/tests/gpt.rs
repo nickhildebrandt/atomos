@@ -1,0 +1,405 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The table a disk begins and ends with.
+//!
+//! A partition table is the one structure in this crate where being *almost*
+//! right is worse than being absent: a disk with no table is obviously empty, and
+//! a disk whose table says a partition is where it is not is one every tool reads
+//! differently. So the structural claims are here, and the tests marked
+//! `#[ignore]` — which the `mechanism` stage runs — hand the bytes to `partx`,
+//! which is somebody else's implementation of reading one (§7).
+
+use std::io::Write as _;
+use std::path::PathBuf;
+use std::process::Command;
+
+use atomos_image::gpt::{self, Error, Guid, Kind, Partition, Table};
+
+/// A disk of sixty-four mebibytes, which is more than a table needs and less
+/// than a test should write.
+const SECTORS: u64 = 64 * 1024 * 2;
+
+/// Identifiers a caller would have derived. Written out so the bytes of a table
+/// are a function of this file and nothing else.
+fn guid(last: u8) -> Guid {
+    let mut bytes = [0x11; 16];
+    bytes[15] = last;
+    Guid::from_bytes(bytes)
+}
+
+/// An ESP and a data partition, the way the VM target lays a disk out.
+fn two() -> Table {
+    Table {
+        guid: guid(0x00),
+        sectors: SECTORS,
+        partitions: vec![
+            Partition {
+                kind: Kind::EfiSystem,
+                guid: guid(0x01),
+                first: 2048,
+                sectors: 32 * 1024 * 2,
+                name: "ESP".to_owned(),
+            },
+            Partition {
+                kind: Kind::LinuxData,
+                guid: guid(0x02),
+                first: 2048 + 32 * 1024 * 2,
+                sectors: 16 * 1024 * 2,
+                name: "atomos-data".to_owned(),
+            },
+        ],
+    }
+}
+
+/// The CRC-32 the format uses, to check a header the way a reader would.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+fn u64_at(bytes: &[u8], at: usize) -> u64 {
+    u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"))
+}
+
+fn u32_at(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
+}
+
+#[test]
+fn a_disk_that_could_not_hold_a_table_is_refused() {
+    let mut table = two();
+    table.sectors = 40;
+    assert!(matches!(
+        gpt::write(&table),
+        Err(Error::TooSmall { needed: 68, .. })
+    ));
+}
+
+#[test]
+fn what_the_table_reserves_is_what_a_caller_lays_a_disk_out_against() {
+    // The two numbers a caller needs before it can decide where a partition
+    // goes, answered by the encoder rather than repeated by whoever builds a
+    // disk: a second copy of "34" somewhere else is a disk whose first partition
+    // overlaps its own table.
+    assert_eq!(gpt::Written::first_usable(), 34);
+    assert_eq!(gpt::Written::reserved_at_the_end(), 33);
+
+    let written = gpt::write(&two()).expect("a table");
+    assert_eq!(
+        written.front.len() / 512,
+        usize::try_from(gpt::Written::first_usable()).expect("it fits")
+    );
+    assert_eq!(
+        written.back.len() / 512,
+        usize::try_from(gpt::Written::reserved_at_the_end()).expect("it fits")
+    );
+}
+
+#[test]
+fn the_front_is_the_mbr_the_header_and_the_array() {
+    let written = gpt::write(&two()).expect("a table");
+    assert_eq!(written.front.len(), 34 * 512);
+    assert_eq!(written.back.len(), 33 * 512);
+
+    // The protective MBR: one partition of type 0xEE covering the disk, so that
+    // a tool which understands only MBR sees no free space to offer anybody.
+    assert_eq!(written.front[450], 0xEE);
+    assert_eq!(u32_at(&written.front, 454), 1, "starting at LBA 1");
+    assert_eq!(
+        u32_at(&written.front, 458),
+        u32::try_from(SECTORS - 1).expect("it fits"),
+        "and covering everything after it"
+    );
+    assert_eq!(&written.front[510..512], &[0x55, 0xAA]);
+}
+
+#[test]
+fn both_headers_say_the_same_thing_about_the_disk_and_point_at_each_other() {
+    let written = gpt::write(&two()).expect("a table");
+    let primary = &written.front[512..1024];
+    let backup = &written.back[32 * 512..33 * 512];
+
+    for header in [primary, backup] {
+        assert_eq!(&header[0..8], b"EFI PART");
+        assert_eq!(u32_at(header, 8), 0x0001_0000, "revision 1.0");
+        assert_eq!(u32_at(header, 12), 92, "the header's own length");
+        assert_eq!(u64_at(header, 40), 34, "the first usable sector");
+        assert_eq!(
+            u64_at(header, 48),
+            SECTORS - 34,
+            "and the last, which leaves room for the backup"
+        );
+        assert_eq!(u32_at(header, 80), 128, "the entry count every tool writes");
+        assert_eq!(u32_at(header, 84), 128, "and the size of one");
+
+        // The CRC covers exactly ninety-two bytes with its own field zeroed. A
+        // CRC over the whole sector is the classic way to write a table every
+        // tool calls corrupt, and it is invisible until something reads it.
+        let mut zeroed = header[0..92].to_vec();
+        zeroed[16..20].fill(0);
+        assert_eq!(u32_at(header, 16), crc32(&zeroed), "the header's own CRC");
+    }
+
+    // The two differ in exactly two fields, and each points at the other.
+    assert_eq!(u64_at(primary, 24), 1);
+    assert_eq!(u64_at(primary, 32), SECTORS - 1);
+    assert_eq!(u64_at(backup, 24), SECTORS - 1);
+    assert_eq!(u64_at(backup, 32), 1);
+    assert_eq!(u64_at(primary, 72), 2, "the primary array is at LBA 2");
+    assert_eq!(
+        u64_at(backup, 72),
+        SECTORS - 33,
+        "and the backup's is the 32 sectors before the backup header"
+    );
+}
+
+#[test]
+fn the_entry_array_is_the_same_bytes_in_both_places_and_the_crc_covers_it() {
+    let written = gpt::write(&two()).expect("a table");
+    let primary = &written.front[1024..34 * 512];
+    let backup = &written.back[0..32 * 512];
+    assert_eq!(primary, backup, "one array, written twice");
+
+    let header = &written.front[512..1024];
+    assert_eq!(u32_at(header, 88), crc32(primary));
+}
+
+#[test]
+fn an_entry_says_what_the_partition_is_where_it_is_and_what_it_is_called() {
+    let written = gpt::write(&two()).expect("a table");
+    let array = &written.front[1024..34 * 512];
+
+    let esp = &array[0..128];
+    assert_eq!(&esp[0..16], &Kind::EfiSystem.guid().bytes());
+    assert_eq!(&esp[16..32], &guid(0x01).bytes());
+    assert_eq!(u64_at(esp, 32), 2048);
+    assert_eq!(
+        u64_at(esp, 40),
+        2048 + 32 * 1024 * 2 - 1,
+        "the last sector, not one past it: an entry says where a partition ends"
+    );
+    assert_eq!(u64_at(esp, 48), 0, "no attribute is set");
+    // UTF-16, little-endian, and nothing after the name.
+    assert_eq!(&esp[56..62], &[b'E', 0, b'S', 0, b'P', 0]);
+    assert_eq!(&esp[62..128], &[0u8; 66]);
+
+    let data = &array[128..256];
+    assert_eq!(&data[0..16], &Kind::LinuxData.guid().bytes());
+    assert_eq!(u64_at(data, 32), 2048 + 32 * 1024 * 2);
+
+    // And nothing beyond the two: an array with a stray entry in it is a disk
+    // with a partition nobody declared.
+    assert_eq!(&array[256..384], &[0u8; 128]);
+}
+
+#[test]
+fn the_same_table_twice_is_the_same_bytes() {
+    // §13: two builds of one configuration produce one image, and a table with a
+    // fresh identifier or a timestamp in it would break that on its own. There is
+    // nothing in a GPT that has to vary, so nothing here does.
+    assert_eq!(gpt::write(&two()), gpt::write(&two()));
+}
+
+#[test]
+fn a_table_that_would_be_well_formed_and_wrong_is_refused() {
+    let overlapping = Table {
+        partitions: vec![
+            Partition {
+                kind: Kind::EfiSystem,
+                guid: guid(1),
+                first: 2048,
+                sectors: 1024,
+                name: "ESP".to_owned(),
+            },
+            Partition {
+                kind: Kind::LinuxData,
+                guid: guid(2),
+                first: 2048 + 1023,
+                sectors: 1024,
+                name: "data".to_owned(),
+            },
+        ],
+        ..two()
+    };
+    assert!(matches!(
+        gpt::write(&overlapping),
+        Err(Error::Overlap { .. })
+    ));
+
+    let past_the_end = Table {
+        partitions: vec![Partition {
+            kind: Kind::LinuxData,
+            guid: guid(1),
+            first: SECTORS - 40,
+            sectors: 40,
+            name: "data".to_owned(),
+        }],
+        ..two()
+    };
+    let Err(Error::OutOfRange { usable, .. }) = gpt::write(&past_the_end) else {
+        panic!("a partition that runs into the backup table");
+    };
+    assert_eq!(usable, SECTORS - 34);
+
+    let inside_the_table = Table {
+        partitions: vec![Partition {
+            kind: Kind::LinuxData,
+            guid: guid(1),
+            first: 4,
+            sectors: 1024,
+            name: "data".to_owned(),
+        }],
+        ..two()
+    };
+    let Err(Error::Impossible { why, .. }) = gpt::write(&inside_the_table) else {
+        panic!("a partition that starts inside the table");
+    };
+    assert!(why.contains("table itself"), "{why}");
+
+    let empty = Table {
+        partitions: vec![Partition {
+            kind: Kind::LinuxData,
+            guid: guid(1),
+            first: 2048,
+            sectors: 0,
+            name: "data".to_owned(),
+        }],
+        ..two()
+    };
+    let Err(Error::Impossible { why, .. }) = gpt::write(&empty) else {
+        panic!("a partition of no size");
+    };
+    assert!(why.contains("no sectors"), "{why}");
+}
+
+#[test]
+fn a_name_the_entry_cannot_hold_is_refused_rather_than_cut() {
+    let long = Table {
+        partitions: vec![Partition {
+            kind: Kind::LinuxData,
+            guid: guid(1),
+            first: 2048,
+            sectors: 1024,
+            name: "a".repeat(37),
+        }],
+        ..two()
+    };
+    assert!(matches!(
+        gpt::write(&long),
+        Err(Error::Name { length: 37, .. })
+    ));
+
+    // Thirty-six units, not thirty-six characters: a name of eighteen emoji is
+    // as long as an entry can hold, and the difference is what a test that
+    // counted characters would miss.
+    let wide = Table {
+        partitions: vec![Partition {
+            kind: Kind::LinuxData,
+            guid: guid(1),
+            first: 2048,
+            sectors: 1024,
+            name: "🐟".repeat(19),
+        }],
+        ..two()
+    };
+    assert!(matches!(
+        gpt::write(&wide),
+        Err(Error::Name { length: 38, .. })
+    ));
+}
+
+#[test]
+fn more_partitions_than_the_array_holds_is_refused() {
+    let many = Table {
+        partitions: (0..129)
+            .map(|index| Partition {
+                kind: Kind::LinuxData,
+                guid: guid(1),
+                first: 2048 + index * 8,
+                sectors: 8,
+                name: format!("p{index}"),
+            })
+            .collect(),
+        ..two()
+    };
+    assert!(matches!(
+        gpt::write(&many),
+        Err(Error::TooMany { asked: 129 })
+    ));
+}
+
+// --- the oracle --------------------------------------------------------
+
+/// A whole disk on disk, for the tools that read one.
+fn image(name: &str, table: &Table) -> PathBuf {
+    let written = gpt::write(table).expect("a table");
+    let at = std::env::temp_dir().join(format!("atomos-gpt-{name}-{}", std::process::id()));
+    let mut file = std::fs::File::create(&at).expect("a writable file");
+    file.write_all(&written.front).expect("the front");
+    // The middle is the partitions themselves, which this test does not fill:
+    // what is being asked is whether the table is readable, and a sparse hole is
+    // exactly what a disk with an unwritten partition has in it.
+    let middle = usize::try_from(table.sectors).expect("it fits") * 512
+        - written.front.len()
+        - written.back.len();
+    file.write_all(&vec![0u8; middle]).expect("the middle");
+    file.write_all(&written.back).expect("the back");
+    at
+}
+
+#[test]
+#[ignore = "an oracle: needs partx, and the mechanism stage runs it"]
+fn partx_reads_back_the_partitions_that_were_written() {
+    let at = image("partx", &two());
+    let found = Command::new("partx")
+        .args(["--show", "--bytes", "--noheadings"])
+        .arg(&at)
+        .output()
+        .expect("partx runs");
+    let listed = String::from_utf8_lossy(&found.stdout).into_owned();
+    let _ = std::fs::remove_file(&at);
+    assert!(
+        found.status.success(),
+        "partx refused the table: {}",
+        String::from_utf8_lossy(&found.stderr)
+    );
+
+    // Two partitions, at the sectors the table said, with the sizes it said.
+    let rows: Vec<Vec<String>> = listed
+        .lines()
+        .map(|line| {
+            line.split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(rows.len(), 2, "two partitions were written:\n{listed}");
+    assert_eq!(rows[0][1], "2048", "the first starts where it was put");
+    assert_eq!(
+        rows[1][1],
+        (2048 + 32 * 1024 * 2).to_string(),
+        "and so does the second"
+    );
+    // partx prints NR START END SECTORS SIZE, so the fourth column is the
+    // sector count and the fifth is what that is in bytes.
+    assert_eq!(
+        rows[0][3],
+        (32 * 1024 * 2).to_string(),
+        "with the size it was given"
+    );
+    assert_eq!(
+        rows[0][2],
+        (2048 + 32 * 1024 * 2 - 1).to_string(),
+        "ending on the last sector it holds rather than one past it"
+    );
+}

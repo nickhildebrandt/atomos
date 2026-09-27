@@ -1,0 +1,573 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A GUID partition table, for the disk images this project writes.
+//!
+//! One function from a list of partitions to the bytes a disk begins and ends
+//! with. Nothing here reads a disk, resizes a partition or edits a table: a
+//! table is written once, whole, like everything else in this crate
+//! ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)).
+//!
+//! ## What a GPT actually is
+//!
+//! Five things, and the last two are the first two again:
+//!
+//! | Where | What |
+//! | --- | --- |
+//! | LBA 0 | A **protective MBR**: one partition of type `0xEE` covering the disk, so that a tool which only understands MBR sees "something owns all of this" rather than free space |
+//! | LBA 1 | The **primary header**: where the entries are, how many, how big, and two CRCs |
+//! | LBA 2 onwards | The **entry array**: 128 bytes per partition, 128 entries by convention |
+//! | Second-to-last | The **backup entry array** |
+//! | Last LBA | The **backup header**, which is the primary with two fields swapped |
+//!
+//! The backup is not optional. A disk with only a primary header is one that
+//! `sfdisk` and the kernel both complain about, and firmware is entitled to
+//! prefer the backup — so both are written and they agree.
+//!
+//! ## Why the identifiers are derived and never random
+//!
+//! A GPT needs a GUID for the disk and one for every partition. The obvious way
+//! to make one is randomly, and that would put a fresh identifier in every image
+//! — so two builds of one configuration would differ, which is the §13 defect
+//! this project is built to avoid.
+//!
+//! So a [`Guid`] arrives here as **data**. Deriving it is the caller's business
+//! and it is derived from the configuration, which makes it stable across builds
+//! and different between two configurations. This crate's job is the bytes.
+//!
+//! ## The mixed endianness, which is the one real trap
+//!
+//! A GUID is printed as `C12A7328-F81F-11D2-BA4B-00A0C93EC93B` and stored with
+//! its **first three groups little-endian** and the last two as written. A table
+//! whose type GUIDs are byte-reversed looks perfectly well-formed and identifies
+//! every partition as something else, so the conversion happens in exactly one
+//! place ([`Guid::from_text`]) and the tests check it against the bytes a real
+//! ESP has on disk.
+
+/// What a sector is, everywhere firmware is concerned.
+const SECTOR: usize = 512;
+
+/// How many entries the array holds.
+///
+/// A hundred and twenty-eight, which is what every tool writes and what the
+/// specification's own minimum works out to: 16 KiB of entries, or 32 sectors.
+const ENTRIES: usize = 128;
+
+/// How large one entry is.
+const ENTRY: usize = 128;
+
+/// Where the entry array starts, and therefore where a partition may.
+///
+/// Thirty-four sectors: the protective MBR, the header, and the thirty-two the
+/// entry array takes. Written twice, as the number and as the length, because one
+/// is what a header says and the other is how long a buffer is.
+const FIRST_USABLE: u64 = 34;
+
+/// The same number, as a length.
+const FRONT: usize = 34 * SECTOR;
+
+/// The signature a header begins with: `EFI PART`.
+const SIGNATURE: &[u8; 8] = b"EFI PART";
+
+/// Revision 1.0, as the specification writes it.
+const REVISION: u32 = 0x0001_0000;
+
+/// How large the header is. Ninety-two bytes, and the CRC covers exactly that
+/// many — a header CRC taken over the whole sector is the classic way to write a
+/// table every tool calls corrupt.
+const HEADER: u32 = 92;
+
+/// A GUID, in the byte order a table holds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Guid([u8; 16]);
+
+impl Guid {
+    /// The sixteen bytes as they are stored.
+    #[must_use]
+    pub fn bytes(self) -> [u8; 16] {
+        self.0
+    }
+
+    /// From sixteen bytes that are already in storage order.
+    ///
+    /// For a caller that derived them: a digest is bytes, and a GUID derived from
+    /// one is that digest's first sixteen with the variant bits set.
+    #[must_use]
+    pub fn from_bytes(mut bytes: [u8; 16]) -> Self {
+        // Version 4 and variant 1, so that what is written is a well-formed
+        // GUID rather than sixteen bytes that look like one. Which four bits
+        // say so is the only thing the format asks of a value nobody parses.
+        bytes[6] = (bytes[6] & 0x0F) | 0x40;
+        bytes[8] = (bytes[8] & 0x3F) | 0x80;
+        Self(bytes)
+    }
+
+    /// From the usual written form, `C12A7328-F81F-11D2-BA4B-00A0C93EC93B`.
+    ///
+    /// The three little-endian groups are reversed here, in one place, because a
+    /// table with byte-reversed type GUIDs is well-formed and wrong.
+    ///
+    /// # Panics
+    ///
+    /// Never for the constants in this module, which are the only callers a build
+    /// has; a malformed literal is a mistake in this file and the panic names it.
+    #[must_use]
+    pub fn from_text(text: &str) -> Self {
+        let groups: Vec<&str> = text.split('-').collect();
+        assert_eq!(groups.len(), 5, "a GUID has five groups: {text:?}");
+        let mut bytes = [0u8; 16];
+        let mut at = 0;
+
+        for (index, group) in groups.iter().enumerate() {
+            let mut raw = Vec::with_capacity(group.len() / 2);
+            let digits: Vec<char> = group.chars().collect();
+            assert!(
+                digits.len().is_multiple_of(2),
+                "a GUID group has an even number of digits: {group:?}"
+            );
+            for pair in digits.chunks(2) {
+                let text: String = pair.iter().collect();
+                raw.push(
+                    u8::from_str_radix(&text, 16)
+                        .unwrap_or_else(|_| panic!("{text:?} is not hexadecimal")),
+                );
+            }
+            // The first three groups are stored little-endian; the last two as
+            // written.
+            if index < 3 {
+                raw.reverse();
+            }
+            bytes[at..at + raw.len()].copy_from_slice(&raw);
+            at += raw.len();
+        }
+        assert_eq!(at, 16, "a GUID is sixteen bytes: {text:?}");
+        Self(bytes)
+    }
+}
+
+/// The partition types this project writes.
+///
+/// A closed list rather than a free field: a type GUID is what tells firmware and
+/// systemd what a partition is *for*, and one somebody typed is one nothing
+/// mounts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// An EFI System Partition. What firmware reads, and the only partition a
+    /// UKI machine needs to start.
+    EfiSystem,
+    /// Linux filesystem data: what a data partition is, so that a person looking
+    /// at the disk with any tool sees what it is.
+    LinuxData,
+}
+
+impl Kind {
+    /// The type GUID, as the specification writes it.
+    #[must_use]
+    pub fn guid(self) -> Guid {
+        match self {
+            Self::EfiSystem => Guid::from_text("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
+            Self::LinuxData => Guid::from_text("0FC63DAF-8483-4772-8E79-3D69D8477DE4"),
+        }
+    }
+}
+
+/// One partition, in sectors.
+#[derive(Debug, Clone)]
+pub struct Partition {
+    /// What it is for.
+    pub kind: Kind,
+    /// Its own identifier, derived by the caller and stable across builds.
+    pub guid: Guid,
+    /// Its first sector, counting from zero.
+    pub first: u64,
+    /// How many sectors it holds.
+    pub sectors: u64,
+    /// The name a tool shows, up to 36 characters.
+    pub name: String,
+}
+
+/// A whole table.
+#[derive(Debug, Clone)]
+pub struct Table {
+    /// The disk's own identifier.
+    pub guid: Guid,
+    /// How many sectors the disk holds, including the two copies of the table.
+    pub sectors: u64,
+    /// What is on it, in the order the entries are written.
+    pub partitions: Vec<Partition>,
+}
+
+/// Why a table could not be written.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum Error {
+    /// A disk too small to hold a table, let alone anything else.
+    #[error(
+        "a disk of {sectors} sectors cannot hold a partition table: the two copies and the \
+         first usable sector need {needed}"
+    )]
+    TooSmall {
+        /// What was asked for.
+        sectors: u64,
+        /// What a table needs before anything is on it.
+        needed: u64,
+    },
+
+    /// A partition that does not fit where it was put.
+    #[error(
+        "the partition {name:?} runs from sector {first} to {last}, and the disk's last usable \
+         sector is {usable}. A table that says a partition is where it is not is a disk every \
+         tool reads differently"
+    )]
+    OutOfRange {
+        /// Which one.
+        name: String,
+        /// Its first sector.
+        first: u64,
+        /// Its last.
+        last: u64,
+        /// The last sector a partition may end on.
+        usable: u64,
+    },
+
+    /// Two partitions on the same sectors.
+    #[error(
+        "the partitions {first:?} and {second:?} overlap. Two partitions on one sector is a \
+         disk whose contents depend on which one something wrote last"
+    )]
+    Overlap {
+        /// The earlier one.
+        first: String,
+        /// The one that starts inside it.
+        second: String,
+    },
+
+    /// A partition before the first usable sector, or of no size.
+    #[error("the partition {name:?} {why}")]
+    Impossible {
+        /// Which one.
+        name: String,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+
+    /// A name the entry cannot hold.
+    #[error(
+        "the partition name {name:?} is {length} UTF-16 units long, and an entry holds 36. \
+         A name that was quietly cut is a partition somebody looks for and does not find"
+    )]
+    Name {
+        /// The name.
+        name: String,
+        /// How long it is, in the units an entry counts.
+        length: usize,
+    },
+
+    /// More partitions than the array holds.
+    #[error("{asked} partitions, and the entry array holds {ENTRIES}")]
+    TooMany {
+        /// How many were asked for.
+        asked: usize,
+    },
+}
+
+/// The bytes at the front of the disk, and the bytes at the end.
+///
+/// Two pieces rather than a whole disk image, because what is between them is
+/// the partitions themselves and this crate does not hold a disk in memory twice
+/// (§14 — a build assembles in memory, and an image is large).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Written {
+    /// LBA 0 to 33: the protective MBR, the primary header and the entry array.
+    pub front: Vec<u8>,
+    /// The last 33 sectors: the backup entry array and the backup header.
+    pub back: Vec<u8>,
+}
+
+impl Written {
+    /// How many sectors the front takes, and therefore the first sector a
+    /// partition may use.
+    #[must_use]
+    pub fn first_usable() -> u64 {
+        FIRST_USABLE
+    }
+
+    /// How many sectors the back takes.
+    #[must_use]
+    pub fn reserved_at_the_end() -> u64 {
+        FIRST_USABLE - 1
+    }
+}
+
+/// Write a table for this disk.
+///
+/// # Errors
+///
+/// [`Error`], naming the partition and what is wrong with it. Every check here is
+/// about a table that would be *well-formed and wrong*: a partition outside the
+/// disk, two on the same sectors, a name that would have to be cut.
+pub fn write(table: &Table) -> Result<Written, Error> {
+    let needed = FIRST_USABLE * 2;
+    if table.sectors < needed {
+        return Err(Error::TooSmall {
+            sectors: table.sectors,
+            needed,
+        });
+    }
+    if table.partitions.len() > ENTRIES {
+        return Err(Error::TooMany {
+            asked: table.partitions.len(),
+        });
+    }
+
+    // The last sector the disk has is the backup header's, and the one before
+    // that is where the backup array ends.
+    let last = table.sectors - 1;
+    let last_usable = last - Written::reserved_at_the_end();
+    checked(table, last_usable)?;
+
+    let entries = entry_array(&table.partitions)?;
+    let entries_crc = crc32(&entries);
+
+    // LBA 2 for the primary, and the array's own length back from the backup
+    // header for the other copy.
+    let backup_array = last - Written::reserved_at_the_end() + 1;
+    let primary = header(
+        table,
+        &Layout {
+            self_lba: 1,
+            other_lba: last,
+            entries_lba: 2,
+            last_usable,
+            entries_crc,
+        },
+    );
+    let backup = header(
+        table,
+        &Layout {
+            self_lba: last,
+            other_lba: 1,
+            entries_lba: backup_array,
+            last_usable,
+            entries_crc,
+        },
+    );
+
+    let mut front = protective_mbr(table.sectors);
+    front.extend_from_slice(&primary);
+    front.extend_from_slice(&entries);
+    debug_assert_eq!(front.len(), FRONT);
+
+    let mut back = entries;
+    back.extend_from_slice(&backup);
+
+    Ok(Written { front, back })
+}
+
+/// What differs between the two copies of one header.
+struct Layout {
+    /// Which sector this header is in.
+    self_lba: u64,
+    /// Which sector the other one is in.
+    other_lba: u64,
+    /// Where this copy's entry array is.
+    entries_lba: u64,
+    /// The last sector a partition may end on.
+    last_usable: u64,
+    /// The CRC of the entry array, which both copies share because both copies
+    /// of the array are identical.
+    entries_crc: u32,
+}
+
+/// Every reason a table would be well-formed and wrong.
+fn checked(table: &Table, last_usable: u64) -> Result<(), Error> {
+    let mut placed: Vec<(u64, u64, &str)> = Vec::with_capacity(table.partitions.len());
+
+    for partition in &table.partitions {
+        if partition.sectors == 0 {
+            return Err(Error::Impossible {
+                name: partition.name.clone(),
+                why: "has no sectors, and a partition of no size is one nothing can be put in",
+            });
+        }
+        if partition.first < FIRST_USABLE {
+            return Err(Error::Impossible {
+                name: partition.name.clone(),
+                why: "starts inside the partition table itself",
+            });
+        }
+        let last = partition.first + partition.sectors - 1;
+        if last > last_usable {
+            return Err(Error::OutOfRange {
+                name: partition.name.clone(),
+                first: partition.first,
+                last,
+                usable: last_usable,
+            });
+        }
+        for (first, ends, name) in &placed {
+            if partition.first <= *ends && last >= *first {
+                return Err(Error::Overlap {
+                    first: (*name).to_owned(),
+                    second: partition.name.clone(),
+                });
+            }
+        }
+        placed.push((partition.first, last, &partition.name));
+    }
+    Ok(())
+}
+
+/// One header, ninety-two bytes of meaning in a sector of zeroes.
+fn header(table: &Table, layout: &Layout) -> Vec<u8> {
+    let mut sector = vec![0u8; SECTOR];
+    sector[0..8].copy_from_slice(SIGNATURE);
+    sector[8..12].copy_from_slice(&REVISION.to_le_bytes());
+    sector[12..16].copy_from_slice(&HEADER.to_le_bytes());
+    // 16..20 is the header's own CRC, computed last over these bytes with it
+    // zero -- which is why it is written after everything else.
+    sector[24..32].copy_from_slice(&layout.self_lba.to_le_bytes());
+    sector[32..40].copy_from_slice(&layout.other_lba.to_le_bytes());
+    sector[40..48].copy_from_slice(&FIRST_USABLE.to_le_bytes());
+    sector[48..56].copy_from_slice(&layout.last_usable.to_le_bytes());
+    sector[56..72].copy_from_slice(&table.guid.bytes());
+    sector[72..80].copy_from_slice(&layout.entries_lba.to_le_bytes());
+    let entries = u32::try_from(ENTRIES).unwrap_or(u32::MAX);
+    let entry = u32::try_from(ENTRY).unwrap_or(u32::MAX);
+    sector[80..84].copy_from_slice(&entries.to_le_bytes());
+    sector[84..88].copy_from_slice(&entry.to_le_bytes());
+    sector[88..92].copy_from_slice(&layout.entries_crc.to_le_bytes());
+
+    let crc = crc32(&sector[0..HEADER as usize]);
+    sector[16..20].copy_from_slice(&crc.to_le_bytes());
+    sector
+}
+
+/// The entry array: one entry per partition, then zeroes to the end.
+fn entry_array(partitions: &[Partition]) -> Result<Vec<u8>, Error> {
+    let mut array = vec![0u8; ENTRIES * ENTRY];
+
+    for (index, partition) in partitions.iter().enumerate() {
+        let at = index * ENTRY;
+        let entry = &mut array[at..at + ENTRY];
+        entry[0..16].copy_from_slice(&partition.kind.guid().bytes());
+        entry[16..32].copy_from_slice(&partition.guid.bytes());
+        entry[32..40].copy_from_slice(&partition.first.to_le_bytes());
+        let last = partition.first + partition.sectors - 1;
+        entry[40..48].copy_from_slice(&last.to_le_bytes());
+        // 48..56 are the attributes, and every one of them is off: nothing this
+        // project writes is required-to-function, read-only or hidden, and a bit
+        // set here is one somebody has to explain later.
+
+        // The name is UTF-16, little-endian, 36 units at most. Counted in units
+        // rather than characters, because that is what the entry holds.
+        let units: Vec<u16> = partition.name.encode_utf16().collect();
+        if units.len() > 36 {
+            return Err(Error::Name {
+                name: partition.name.clone(),
+                length: units.len(),
+            });
+        }
+        for (position, unit) in units.iter().enumerate() {
+            let to = 56 + position * 2;
+            entry[to..to + 2].copy_from_slice(&unit.to_le_bytes());
+        }
+    }
+
+    Ok(array)
+}
+
+/// The protective MBR: one entry of type `0xEE` covering the whole disk.
+///
+/// Its purpose is entirely defensive. A tool that understands only MBR sees a
+/// partition of an unknown type filling the disk, and therefore sees no free
+/// space to offer somebody — which is the difference between a disk that is left
+/// alone and one that gets helpfully repartitioned.
+fn protective_mbr(sectors: u64) -> Vec<u8> {
+    let mut sector = vec![0u8; SECTOR];
+
+    // The first entry, at the usual offset.
+    let entry = &mut sector[446..462];
+    // Not bootable: firmware that reads a GPT does not look here, and one that
+    // does not read a GPT has nothing here it could start.
+    entry[0] = 0x00;
+    // The CHS address of the first sector, in the form every tool writes for a
+    // disk nobody addresses that way any more: sector 2 of cylinder 0, head 0.
+    entry[1] = 0x00;
+    entry[2] = 0x02;
+    entry[3] = 0x00;
+    entry[4] = 0xEE;
+    // The CHS address of the last sector: the all-ones form, which means "more
+    // than this notation can say".
+    entry[5] = 0xFF;
+    entry[6] = 0xFF;
+    entry[7] = 0xFF;
+    entry[8..12].copy_from_slice(&1u32.to_le_bytes());
+    // Everything after LBA 0, or as much of it as thirty-two bits can hold: a
+    // disk larger than two tebibytes says 0xFFFFFFFF here, which is what the
+    // specification asks for.
+    let covered = u32::try_from(sectors - 1).unwrap_or(u32::MAX);
+    sector[458..462].copy_from_slice(&covered.to_le_bytes());
+
+    sector[510] = 0x55;
+    sector[511] = 0xAA;
+    sector
+}
+
+/// CRC-32 as every part of a GPT wants it: the reflected IEEE polynomial, which
+/// is the one `zlib` and Ethernet use.
+///
+/// Written here rather than depended on: it is one table and one loop, the
+/// standard has a published check value that the tests assert, and the
+/// alternative is a dependency in a crate whose whole point is that it writes
+/// bytes and nothing else (§4).
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            // The reflected polynomial, 0xEDB88320: shifted down rather than up,
+            // which is what "reflected" means and the thing to get wrong.
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_published_check_value_is_what_this_crc_produces() {
+        // The one number every CRC-32 implementation is measured against.
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+        // And the two ends of the range, which catch an implementation that
+        // forgot to invert.
+        assert_eq!(crc32(b""), 0);
+        assert_eq!(crc32(&[0u8; 4]), 0x2144_DF1C);
+    }
+
+    #[test]
+    fn the_esp_type_guid_is_the_bytes_a_real_disk_has() {
+        // The trap this test exists for: the first three groups are stored
+        // little-endian. A table with them the other way round is well-formed
+        // and identifies every partition as something nothing mounts.
+        assert_eq!(
+            Kind::EfiSystem.guid().bytes(),
+            [
+                0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E,
+                0xC9, 0x3B
+            ]
+        );
+    }
+
+    #[test]
+    fn derived_bytes_become_a_well_formed_guid() {
+        let guid = Guid::from_bytes([0xFF; 16]);
+        assert_eq!(guid.bytes()[6] & 0xF0, 0x40, "version four");
+        assert_eq!(guid.bytes()[8] & 0xC0, 0x80, "variant one");
+    }
+}

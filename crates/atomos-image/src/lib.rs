@@ -10,6 +10,7 @@
 #![warn(missing_docs)]
 
 pub mod fat;
+pub mod gpt;
 pub mod initramfs;
 pub mod squashfs;
 pub mod uki;
