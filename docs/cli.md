@@ -48,10 +48,22 @@ examples/office-gateway.atomos.yaml: valid
   packages:     2
   users:        1
   expectations: 109
+  decided:
+    resolver             this machine, on the loopback    because it serves private
+    forwarding           on                               because it serves private
+    first boot           remembered                       because `target: installation` has a disk to remember it on
   steps:        17
   note: 1 name(s) a secret and there is no vault at examples/office-gateway.atomos.vault
         the names would be checked against it without a passphrase; `atomos vault init` makes one
 ```
+
+The `decided:` lines are everything the configuration implies without saying
+so — a machine that serves a network asks its own resolver and forwards packets,
+an installation remembers its first boot — each with what it was derived from
+(§6a). They are always printed, by `validate` and by `build` alike, because a
+derived decision only somebody who asked for it can see is a silent one for
+everybody else. `build` adds one more: which Debian release `stable` meant for
+that build.
 
 The step count is the point. Every declaration in the file is a claim about the
 finished system, and validating tells you how many claims you just made — before

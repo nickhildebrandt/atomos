@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a configuration decides without saying so, said out loud (§6a).
+//!
+//! Every derivation here is one a person could get wrong by reading the file:
+//! nothing in `role: provider` says "and the machine now forwards packets".
+//! What is asserted is that each decision is there, that it says what it was
+//! derived from, and that it changes when what it was derived from does.
+
+use atomos_config::decisions::{Decision, derive};
+use atomos_config::parse;
+use indoc::indoc;
+
+fn decided(source: &str) -> Vec<Decision> {
+    derive(&parse("gw.yaml", source).expect("the fixture parses"))
+}
+
+fn about<'a>(decisions: &'a [Decision], what: &str) -> &'a Decision {
+    decisions
+        .iter()
+        .find(|decision| decision.about == what)
+        .unwrap_or_else(|| panic!("nothing was decided about {what}: {decisions:?}"))
+}
+
+#[test]
+fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
+    let decisions = decided(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 130
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+    "});
+    let resolver = about(&decisions, "resolver");
+    assert_eq!(resolver.decided, "this machine, on the loopback");
+    assert!(resolver.because.contains("private"), "{resolver:?}");
+    assert_eq!(about(&decisions, "forwarding").decided, "on");
+}
+
+#[test]
+fn a_machine_that_only_joins_takes_what_it_is_given_and_does_not_route() {
+    let decisions = decided(indoc! {"
+        schema: 2
+        name: laptop
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+    "});
+    assert_eq!(
+        about(&decisions, "resolver").decided,
+        "whatever the network hands out"
+    );
+    let forwarding = about(&decisions, "forwarding");
+    assert_eq!(forwarding.decided, "off");
+    assert!(forwarding.because.contains("consumer"), "{forwarding:?}");
+
+    // And a machine on no network of its own making says that instead, rather
+    // than blaming a role nobody wrote.
+    let alone = decided("schema: 2\nname: gw\n");
+    assert!(
+        about(&alone, "forwarding").because.contains("no network"),
+        "{alone:?}"
+    );
+}
+
+#[test]
+fn the_first_boot_follows_the_target_and_says_whether_the_target_was_written() {
+    // A default is a decision too, and it should read as one: "the default
+    // target" rather than a quotation of a line that is not in the file.
+    let default = decided("schema: 2\nname: gw\n");
+    let first_boot = about(&default, "first boot");
+    assert_eq!(first_boot.decided, "remembered");
+    assert!(first_boot.because.contains("default"), "{first_boot:?}");
+
+    let written = decided("schema: 2\nname: gw\ntarget: installation\n");
+    assert!(
+        about(&written, "first boot")
+            .because
+            .contains("`target: installation`")
+    );
+
+    let network = decided("schema: 2\nname: gw\ntarget: network_boot\n");
+    assert_eq!(about(&network, "first boot").decided, "every boot");
+}
+
+#[test]
+fn the_order_is_settled_so_two_runs_print_the_same_log() {
+    let source = "schema: 2\nname: gw\n";
+    assert_eq!(decided(source), decided(source));
+    let order: Vec<&str> = decided(source).iter().map(|d| d.about).collect();
+    assert_eq!(order, ["resolver", "forwarding", "first boot"]);
+}

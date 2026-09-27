@@ -349,6 +349,21 @@ struct Read {
     variables: atomos_engine::variables::Resolved,
 }
 
+/// Print every decision the configuration implies without saying so (§6a).
+///
+/// Always printed, never behind a flag: a derived decision that is only visible
+/// to somebody who asked for it is a silent one for everybody else.
+fn say_what_was_decided(config: &atomos_config::Config) {
+    let decided = atomos_config::decisions::derive(config);
+    println!("  decided:");
+    for decision in &decided {
+        println!(
+            "    {:<20} {:<32} because {}",
+            decision.about, decision.decided, decision.because
+        );
+    }
+}
+
 /// Print what the resolution phase did, when it did anything.
 fn say_what_was_resolved(resolved: &atomos_engine::variables::Resolved) {
     if resolved.how.is_empty() {
@@ -381,6 +396,7 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     println!("  users:        {}", config.users.len());
     println!("  expectations: {}", claims.len());
     say_what_was_resolved(&read.variables);
+    say_what_was_decided(config);
 
     // Derived here rather than only on request, because the count belongs
     // beside the others: a configuration that plans no steps builds nothing,
@@ -514,6 +530,13 @@ fn build(
 
     println!("{display}: built {}", target.display());
     println!("  base:         {}", built.base);
+    if !built.release.is_empty() {
+        println!(
+            "  debian:       stable, which is {} for this build",
+            built.release
+        );
+    }
+    say_what_was_decided(config);
     println!("  from base:    {} paths", built.from_base);
     println!(
         "  steps:        {} ran, {} from the cache",

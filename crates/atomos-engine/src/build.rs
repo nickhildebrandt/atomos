@@ -64,6 +64,14 @@ pub struct Built {
     pub from_base: usize,
     /// What the build did and did not have to do.
     pub report: run::Report,
+    /// Which Debian release `stable` meant for this build, as the image says.
+    ///
+    /// A derived decision like the ones the configuration implies (§6a): the
+    /// base image is always `debian:stable-slim`, and the day Debian releases a
+    /// new stable the same build is a different release. Empty when the image
+    /// does not say, which a build that installed packages cannot reach —
+    /// the package module refuses an image without a codename.
+    pub release: String,
     /// How many paths the finished root filesystem holds.
     pub entries: usize,
     /// How large the packed root filesystem is.
@@ -186,11 +194,25 @@ pub fn build<W: Write>(
         base: assembled.base,
         from_base: assembled.from_base,
         report: assembled.report,
+        release: codename(&assembled.rootfs),
         entries: assembled.rootfs.len(),
         root,
         bytes: bootable.len() as u64,
         material: assembled.material,
     })
+}
+
+/// The codename the image says it is, out of its own `os-release`.
+fn codename(rootfs: &Rootfs) -> String {
+    rootfs
+        .read("/usr/lib/os-release")
+        .map(String::from_utf8_lossy)
+        .and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("VERSION_CODENAME="))
+                .map(|codename| codename.trim().trim_matches('"').to_owned())
+        })
+        .unwrap_or_default()
 }
 
 /// Put the assertion daemon and the claims it answers into a test image.
