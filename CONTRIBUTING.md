@@ -956,6 +956,15 @@ how it behaves.
 | A user | `users` | A name |
 | A storage pool | `storage.pools` | A name |
 | A secret | The vault | `vault:<entry>` |
+| A variable | `variables` | `{{ name }}`, anywhere in the file |
+
+**A variable is the clearest case of the rule.** It is declared once, in the
+configuration's own `variables` block — not in the module that happens to want
+one first — and from there it may be used **anywhere**: in another block's
+field, in a file the operator ships as a template, in a value a third module
+reads. The block is the home zone; every `{{ name }}` in the file is a
+reference. A template module that owned the concept would be a module every
+other module had to know about.
 
 The rule removes a class of question rather than answering it. A block that
 could *either* reference an existing thing *or* create a new one has to say
@@ -1257,6 +1266,43 @@ existence (§5a), and a service account made through it has no shell, no home an
 a group of its own by construction. A test asserts each of the six, because a
 pattern nobody checks is a habit.
 
+## §12c The minimal standard, and only additions
+
+**Nothing is removed from what Debian gives us.** The image starts from the
+minimal standard and everything else is *added* — either because the
+configuration asked for it, or because something this project builds needs it.
+Every addition is opt-in and visible; no subtraction is hidden.
+
+That is the same rule §12a states for a package's own files, one level up: it
+is about the *system* rather than about one file. A project that improves an
+image by taking things out of it is a project whose images differ from a Debian
+machine in ways nobody wrote down, and every one of those differences is a
+surprise waiting for somebody debugging at three in the morning.
+
+Three consequences, and each of them is checkable:
+
+- **The kernel is Debian's, untouched.** The standard kernel, the standard
+  modules, all of them. No custom build, no module surgery, no `depmod` of our
+  own. A squashfs decompresses on demand, so modules nobody loads never reach
+  memory — and loading is locked after boot anyway (§12), so leaving them out
+  buys a few tens of megabytes on disk and a new class of boot failure.
+- **All four repository components are enabled, for every target**: `main`,
+  `contrib`, `non-free` and `non-free-firmware`. Hardware support matters more
+  than a purity argument nobody at a console cares about, and a machine that
+  cannot see its own wireless card is not a machine somebody keeps.
+  `non-free-firmware` exists as a component of its own only from Debian 12
+  onwards, so an older release gets the three that do exist rather than a
+  sources file `apt` refuses.
+- **Everything comes from official Debian**, one hundred per cent. No
+  third-party repository, no vendor installer, nothing fetched from the open
+  internet. What a package is, `apt` can say; what a downloaded blob is, nobody
+  can.
+
+**Enforcement:** the `contract` stage fails on a sources file that does not
+carry all four components where the release has them, and the package module is
+the only place a package is installed (§5a) — so "only additions" is a property
+of one module rather than a habit spread over twenty.
+
 ## §13 Reproducibility and cache
 
 **There is no snapshot pinning.** Builds run against fast Debian mirrors, with
@@ -1407,6 +1453,36 @@ to have, with the reason beside it, and a failure outside that list fails it.
 A target that boots unconfigured has no entries, which is how "deliberately
 unconfigured" is written down in a way a check can read.
 
+## §14b Everything is resolved once, at the start
+
+A build has a **resolution phase** before it has any steps at all. Every
+variable is resolved there — a literal, a file read, a command run on the build
+machine (§15.7) — and then the configuration is rendered with them. What comes
+out of that phase is a configuration with nothing left to look up, and
+everything after it only *executes*.
+
+Why it is a phase rather than a convenience: a value that is resolved late is a
+value that can be resolved differently twice in one build. Two modules reading
+the same variable would then write two different files, and nothing in the
+build would say which one the machine got.
+
+- **A changed variable invalidates everything it feeds**, not only the template
+  that mentions it. The variables are part of what the configuration *is*, so
+  they are in the cache key of every step derived from it — anything else is
+  the §13 defect of serving a file built from the previous value.
+- **Nothing is resolved on the target machine.** No command runs at boot to
+  find something out. A machine whose configuration depended on what the
+  network was doing that morning is a machine nobody can reason about, and the
+  cascade of failures it produces starts somewhere nobody is looking.
+- **The rendered configuration is what is checked and what is built.** The
+  check step, the plan, the cache key and the manifest all see the same text,
+  which is the one an operator can be shown.
+
+**Enforcement:** the `contract` stage fails on a module that resolves anything
+— no process, no file read outside the declared inputs — and the resolution
+phase is the only place the template library is called with values that came
+from outside (§15.7).
+
 ## §15 Exceptions
 
 There are exactly **seven** granted exceptions, and all seven are named here:
@@ -1454,26 +1530,39 @@ There are exactly **seven** granted exceptions, and all seven are named here:
    for the runtime, never for the directive — which is what keeps this an
    exception rather than a switch (§12).
 
-7. **The template module may run a command to fill a variable** — and only
-   that, under conditions that are the module's own contract:
+7. **A variable may be filled by running a command** — and only that, under
+   conditions that are its own contract:
 
-   - **Never through a shell.** A program and an explicit argument list, no
-     `sh -c`, no string that gets split, no `PATH` lookup. A template that could
-     reach a shell would reopen the one door §3 closes everywhere else, and it
-     would be the operator's own configuration holding it open.
-   - **Inside the build sandbox** (§15.4), from the image being built, like the
-     package module's grant.
+   - **Never through a shell.** A program and an explicit argument list, however
+     long, no `sh -c`, no string that gets split, no `PATH` lookup. A
+     configuration that could reach a shell would reopen the one door §3 closes
+     everywhere else, and it would be the operator's own file holding it open.
+   - **On the build machine**, not in the image: the values an operator wants
+   are
+     the revision the source tree is at, a file beside the configuration, the
+     name of a branch — none of which exist inside the image, and a command that
+     ran there would need the image finished before the variable that decides
+     what goes into it. The working directory is the configuration's own unless
+     the declaration names another.
    - **In the build log**, by name and arguments, because a value that came from
-     somewhere is a value somebody will want to trace.
+     somewhere is a value somebody will want to trace — and in the manifest,
+     which is what keeps §13 intact: a command's output is an *input*, recorded
+     like a package version, not a third exception to byte identity.
+   - **Never on the target machine.** Nothing this project builds runs a command
+     to find something out at boot. Resolution happens once, at the start
+     (§14b),
+     and a machine that re-resolved would be a machine whose configuration
+     depends on what the network was doing that morning.
    - **Nowhere in the library.** The pure rendering function — a template and a
      context, deterministic, no side effects — is a crate of its own that knows
-     no process and no filesystem. Gathering is the module's; rendering is the
+     no process and no filesystem. Gathering is a module's; rendering is the
      library's, and the split is what makes the interesting half testable.
 
    The justification is the same shape as the package module's: filling a
-   variable from the machine being described is the *declared work* of this
-   module, and the alternative is an operator who cannot express something real
-   and therefore writes a wrapper script we never see.
+   variable from the world the configuration describes is *declared work*, and
+   the alternative is an operator who cannot express something real and
+   therefore
+   writes a wrapper script we never see.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner
