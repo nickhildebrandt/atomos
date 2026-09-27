@@ -1419,6 +1419,7 @@ stage_mechanism() {
         # tzselect ships with tzdata, so its presence is how this knows the
         # tables the oracle compares against are on the machine.
         "atomos-config:tzselect:the_country_tables"
+        "atomos-config:/usr/sbin/mkfs.btrfs:the_smallest_pool"
         "atomos-image:partx:partx_reads_back_the_partitions"
         "atomos-image:qemu-img:qemu_img"
         "atomos-image:qemu-img partx mtype:the_whole_disk_reads_back"

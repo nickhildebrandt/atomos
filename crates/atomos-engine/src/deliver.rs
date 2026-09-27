@@ -118,6 +118,12 @@ const CMDLINE: &str = "atomos.upper_size=80% lockdown=integrity module.sig_enfor
 /// in the journal, which a harness cannot log in to read.
 const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1";
 
+/// Where a virtual machine's console is: the screen, if the hypervisor gives
+/// it one, and the serial line, which is where a pipeline reads it (§14a). The
+/// last one named is the one the kernel calls `/dev/console`, so what systemd
+/// says goes to the serial line.
+const VM_CONSOLE: &str = " console=tty0 console=ttyS0";
+
 /// Which of the two images this is (Q-021).
 ///
 /// **One build, one cache, two fittings.** The test image is the shipped image
@@ -138,11 +144,15 @@ pub enum Fitting<'a> {
 }
 
 impl Fitting<'_> {
-    /// The command line this fitting boots with.
-    fn cmdline(self) -> String {
-        match self {
-            Self::Shipped => CMDLINE.to_owned(),
-            Self::Test { .. } => format!("{CMDLINE}{TEST_FITTING}"),
+    /// The command line this fitting boots with, on hardware that is real or
+    /// virtual.
+    fn cmdline(self, virtual_machine: bool) -> String {
+        match (self, virtual_machine) {
+            (Self::Shipped, false) => CMDLINE.to_owned(),
+            (Self::Shipped, true) => format!("{CMDLINE}{VM_CONSOLE}"),
+            // A test image already has its console on the serial line, which
+            // is the one thing a virtual machine's adds.
+            (Self::Test { .. }, _) => format!("{CMDLINE}{TEST_FITTING}"),
         }
     }
 }
@@ -307,8 +317,9 @@ pub fn uki(
     squashfs: Vec<u8>,
     init: &[u8],
     fitting: Fitting<'_>,
+    virtual_machine: bool,
 ) -> Result<Vec<u8>, Error> {
-    let cmdline = fitting.cmdline();
+    let cmdline = fitting.cmdline(virtual_machine);
     let parts = gather(rootfs, &kernel.version)?;
 
     let mut archive = Initramfs::new();

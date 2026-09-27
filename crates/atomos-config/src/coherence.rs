@@ -72,6 +72,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 
     artefacts_are_asked_for_once(path, config)?;
     a_network_booted_system_has_no_installer(path, config)?;
+    a_vm_is_sized_by_its_image(path, config)?;
 
     // Last, because it is the one a file gets to only after everything else
     // about it holds: a configuration whose networks contradict each other has
@@ -1388,6 +1389,185 @@ fn a_network_booted_system_has_no_installer(
         .at());
     }
 
+    Ok(())
+}
+
+/// A virtual machine's disk is made by the build, so its pools are sized at the
+/// level of the image; every other target's pools are sized by real disks
+/// (Q-070). Everything that would contradict that is refused here.
+fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), ConfigError> {
+    the_vm_block_belongs_to_a_vm(path, config)?;
+    a_vm_is_built_as_its_disk(path, config)?;
+    if config.target_or_default() == Target::Vm {
+        every_vm_pool_is_one_sized_partition(path, config)?;
+    }
+    Ok(())
+}
+
+/// Where the target was written, for a message about it.
+fn target_anchor(config: &Config, note: &str) -> Anchor {
+    Anchor {
+        location: config
+            .target
+            .as_ref()
+            .map_or(Location { line: 1, column: 1 }, location),
+        field: "target".to_owned(),
+        note: note.to_owned(),
+    }
+}
+
+/// The `vm` block only means something for a virtual machine.
+fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let is_vm = config.target_or_default() == Target::Vm;
+
+    // The block only means something for a virtual machine.
+    if let Some(vm) = &config.vm
+        && !is_vm
+    {
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: "sizes for a virtual machine's disk, on a machine that is not one".to_owned(),
+            primary: Anchor {
+                location: location(vm),
+                field: "vm".to_owned(),
+                note: "how large each pool's partition is on a disk the build makes".to_owned(),
+            },
+            related: vec![target_anchor(
+                config,
+                &format!(
+                    "{}: a machine whose disks are real, and sized by what is in it",
+                    config.target_or_default().as_str()
+                ),
+            )],
+            remedy: "delete the block, or say `target: vm`. A real machine's pools are sized by \
+                     the disks the installer finds"
+                .to_owned(),
+        }
+        .at());
+    }
+
+    Ok(())
+}
+
+/// A qcow2 is a virtual machine's disk, and only a virtual machine has one.
+fn a_vm_is_built_as_its_disk(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let is_vm = config.target_or_default() == Target::Vm;
+    for artefact in &config.output {
+        let wrong = match artefact.value {
+            Artefact::Qcow2 => !is_vm,
+            Artefact::Uki | Artefact::LiveInstaller => is_vm,
+        };
+        if !wrong {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: if is_vm {
+                "a virtual machine asked for something that is not its disk".to_owned()
+            } else {
+                "a disk image asked for a machine that is not virtual".to_owned()
+            },
+            primary: Anchor {
+                location: location(artefact),
+                field: "output".to_owned(),
+                note: artefact.value.as_str().to_owned(),
+            },
+            related: vec![target_anchor(config, config.target_or_default().as_str())],
+            remedy: "a virtual machine is built as one qcow2 disk and nothing else; every other \
+                     target is a UKI or an installer medium. Leave `output` out and the target \
+                     decides"
+                .to_owned(),
+        }
+        .at());
+    }
+
+    Ok(())
+}
+
+/// One partition per pool, each with a size, and no size without a pool.
+fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let sizes = config.vm.as_ref().map(|vm| &vm.value.pools);
+    let pools: Vec<&crate::schema::Pool> = config
+        .storage
+        .iter()
+        .flat_map(|storage| &storage.pools)
+        .collect();
+
+    for pool in &pools {
+        // One partition per pool: two "disks" on one virtual disk would be two
+        // copies of the data on the same failing hardware.
+        if pool.disks.value != 1 {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: "a pool on a virtual machine asks for more than one disk".to_owned(),
+                primary: Anchor {
+                    location: location(&pool.disks),
+                    field: "storage.pools.disks".to_owned(),
+                    note: format!("{} disks", pool.disks.value),
+                },
+                related: vec![target_anchor(
+                    config,
+                    "vm: one disk, one partition per pool",
+                )],
+                remedy: "write `disks: 1`, and `enforce_integrity: false` with it: a second \
+                         copy on the same virtual disk would fail together with the first"
+                    .to_owned(),
+            }
+            .at());
+        }
+        if sizes.is_some_and(|sizes| sizes.contains_key(&pool.name.value)) {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: "a pool on a virtual machine has no size".to_owned(),
+            primary: Anchor {
+                location: location(&pool.name),
+                field: "storage.pools.name".to_owned(),
+                note: format!("pool {:?} becomes a partition on the disk", pool.name.value),
+            },
+            related: vec![target_anchor(
+                config,
+                "vm: the build makes the disk, so it needs the size",
+            )],
+            remedy: format!(
+                "add it under `vm.pools`: `{}: 8GiB`. The size belongs to the image, not the \
+                 pool (Q-070)",
+                pool.name.value
+            ),
+        }
+        .at());
+    }
+
+    // And a size for a pool nobody declared is a partition for nothing.
+    if let Some(sizes) = sizes
+        && let Some((name, size)) = sizes
+            .iter()
+            .find(|(name, _)| !pools.iter().any(|pool| &pool.name.value == *name))
+    {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: location(size),
+            field: format!("vm.pools.{name}"),
+            problem: "a size for a pool that does not exist".to_owned(),
+            expected: format!(
+                "one of the pools under `storage`: {}",
+                if pools.is_empty() {
+                    "there are none".to_owned()
+                } else {
+                    pools
+                        .iter()
+                        .map(|pool| pool.name.value.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }
+            ),
+            found: format!("{name:?}"),
+            remedy: "a partition is made for a pool; declare the pool, or delete the size"
+                .to_owned(),
+        }
+        .at());
+    }
     Ok(())
 }
 

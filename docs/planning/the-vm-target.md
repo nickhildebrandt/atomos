@@ -51,16 +51,14 @@ which is what makes the oracles real rather than aspirational.
 
 ## The steps
 
-### 1. The target itself
+### 1. The target itself · **done**
 
-`target: vm` in the schema, `/etc/atomos/target` saying `vm`, and the coherence
-rules that follow: no installer artefact (the same rule `network_boot` has), and
-the first-boot claim shaped like the network-booted one rather than the installed
-one.
-
-Deliberately **not** shipped on its own: a target that is declarable and produces
-a `.efi` like the others would be a half-feature somebody uses by accident.
-It lands with step 3.
+`target: vm` in the schema, `/etc/atomos/target` saying `vm`, and the rules that
+follow: a VM is built as one `qcow2` and nothing else, and a `qcow2` is asked of
+nothing but a VM. Pools are sized under `vm.pools`, at the level of the image
+(Q-070); each is one partition, so `disks: 1`. First-boot work is remembered
+when there is a pool and repeats when there is none (Q-071) — derived, printed,
+and claimed on the running machine.
 
 ### 2. The three encoders, in `atomos-image` · **done**
 
@@ -72,16 +70,25 @@ makes them testable without a machine — and each is read back by somebody else
 implementation: `mtools`, `partx`, and `qemu-img` for the last one, which also
 converts the file back to raw and finds the bytes that were written.
 
-What is **not** built is the piece above them: laying a disk out — which
-partitions, how large, in what order — because that is [Q-070](../QUESTIONS.md).
+Above them, [`disk`](../../crates/atomos-image/src/disk.rs) lays the disk out:
+the ESP at one mebibyte with a fixed gibibyte, then one partition per pool in
+declaration order, every one aligned to a mebibyte, the disk the sum plus the
+backup table. An acceptance test boots it through OVMF with nothing but the
+qcow2 on a `virtio` disk, and the kernel finds both partitions where the table
+put them.
 
-### 3. The module that optimises for a hypervisor
+### 3. What optimises it for a hypervisor · **done**
 
-`virtio` drivers into the initramfs, `console=ttyS0` on the command line, and the
-target's own claims — a machine that boots as a VM and says so.
+The console on the serial line (`console=tty0 console=ttyS0`, the second being
+`/dev/console`), no firmware blobs — virtual hardware needs none — and the
+target's own claims: the kernel was started with that console, and each pool's
+partition is on `vda` at the size the image gave it.
 
-**Needs first:** step 2, which is done, and the disk layout of
-[Q-070](../QUESTIONS.md) — because it ships with the output and not on its own.
+**No `virtio` drivers in the initramfs**, which the first version of this plan
+asked for and turned out not to need: the root filesystem is inside the UKI on
+every target, so the kernel never reads its own disk to start, and the `virtio`
+disk's driver loads after boot like any hardware's (module loading is open,
+§12).
 
 ### 4. Leaving the ballast out · **answered: it stays in**
 

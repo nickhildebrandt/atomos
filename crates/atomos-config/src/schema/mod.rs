@@ -22,8 +22,9 @@ mod system;
 mod users;
 pub mod variables;
 mod vault_ref;
+pub mod vm;
 
-pub use delivery::{Artefact, DEFAULT_OUTPUT, Target, artefacts};
+pub use delivery::{Artefact, DEFAULT_OUTPUT, DEFAULT_VM_OUTPUT, Target, artefacts};
 pub use dns::{Dns, RESILIENT};
 pub use drivers::Driver;
 pub use files::{FileCopy, parse_mode};
@@ -129,6 +130,11 @@ pub struct Config {
     #[serde(default)]
     pub target: Option<Spanned<Target>>,
 
+    /// What only a virtual machine's image says: how large each pool's
+    /// partition is. Meaningless for any other target, and refused there.
+    #[serde(default)]
+    pub vm: Option<Spanned<vm::Vm>>,
+
     /// What a build run produces. Defaults to the UKI alone, and sits last in
     /// the file because it is the last thing worth knowing.
     #[serde(default)]
@@ -142,6 +148,29 @@ impl Config {
         self.target
             .as_ref()
             .map_or(Target::Installation, |t| t.value)
+    }
+
+    /// Whether first-boot work is remembered, which follows from the target.
+    ///
+    /// An installation has a disk to remember it on and a network-booted
+    /// machine has none; a virtual machine has somewhere to remember it exactly
+    /// when its disk has a data partition, which is when it has a pool (§14a).
+    #[must_use]
+    pub fn remembers_its_first_boot(&self) -> bool {
+        match self.target_or_default() {
+            Target::Installation => true,
+            Target::NetworkBoot => false,
+            Target::Vm => self
+                .storage
+                .as_ref()
+                .is_some_and(|storage| !storage.pools.is_empty()),
+        }
+    }
+
+    /// The artefacts this configuration produces, declared or defaulted.
+    #[must_use]
+    pub fn artefacts(&self) -> Vec<Artefact> {
+        artefacts(&self.output, self.target_or_default())
     }
 }
 
@@ -185,6 +214,9 @@ impl Config {
         users::validate(path, &self.users)?;
         networks::validate(path, &self.networks)?;
         drivers::validate(path, &self.drivers)?;
+        if let Some(vm) = &self.vm {
+            vm::validate(path, &vm.value)?;
+        }
         variables::validate(path, &self.variables)?;
         if let Some(dns) = &self.dns {
             dns::validate(path, dns)?;

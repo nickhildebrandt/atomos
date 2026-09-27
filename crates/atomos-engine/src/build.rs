@@ -17,6 +17,8 @@ use std::io::{Cursor, Write};
 
 use atomos_config::Config;
 use atomos_config::expectations;
+use atomos_config::schema::Target;
+use atomos_image::disk;
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::rootfs;
 use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
@@ -118,6 +120,10 @@ pub enum Error {
     #[error("{0}")]
     Carries(#[from] audit::Carries),
 
+    /// A virtual machine's disk could not be written.
+    #[error("the virtual machine's disk: {0}")]
+    Disk(#[from] disk::Error),
+
     /// A test image could not be fitted out.
     #[error("fitting the image out for a test: {0}")]
     Fitting(Box<rootfs::PathError>),
@@ -181,14 +187,24 @@ pub fn build<W: Write>(
     let packed = packed.into_inner();
     let root = packed.len() as u64;
 
+    let virtual_machine = config.target_or_default() == Target::Vm;
     let bootable = deliver::uki(
         &assembled.rootfs,
         &kernel,
         packed,
         delivery.init,
         delivery.fitting,
+        virtual_machine,
     )?;
-    out.write_all(&bootable).map_err(squashfs::Error::from)?;
+
+    // A virtual machine is built as its disk: the UKI on an ESP, a partition
+    // per pool, one qcow2 file (Q-070). Everything else ships the UKI itself.
+    let bytes = if virtual_machine {
+        disk::write(&vm_disk(config, &bootable), out)?.bytes
+    } else {
+        out.write_all(&bootable).map_err(squashfs::Error::from)?;
+        bootable.len() as u64
+    };
 
     Ok(Built {
         base: assembled.base,
@@ -197,9 +213,47 @@ pub fn build<W: Write>(
         release: codename(&assembled.rootfs),
         entries: assembled.rootfs.len(),
         root,
-        bytes: bootable.len() as u64,
+        bytes,
         material: assembled.material,
     })
+}
+
+/// How a virtual machine's disk is laid out: the UKI, and a partition per pool
+/// in the order the configuration declares them, each the size `vm.pools`
+/// gives it — which the check step has already made sure exists.
+///
+/// The identifiers are **derived from the configuration**, never random: a
+/// fresh GUID per build would make two builds of one machine two different
+/// disks (§13). The name of the build and what the identifier is for go into a
+/// digest, and a partition keeps its identifier for as long as its pool keeps
+/// its name.
+fn vm_disk<'a>(config: &Config, uki: &'a [u8]) -> disk::Layout<'a> {
+    let guid = |role: &str| {
+        let digest = crate::keys::digest(format!("atomos:{}:{role}", config.name.value).as_bytes());
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        atomos_image::gpt::Guid::from_bytes(bytes)
+    };
+    let sizes = config.vm.as_ref().map(|vm| &vm.value.pools);
+    let data = config
+        .storage
+        .iter()
+        .flat_map(|storage| &storage.pools)
+        .map(|pool| disk::Data {
+            name: pool.name.value.clone(),
+            bytes: sizes
+                .and_then(|sizes| sizes.get(&pool.name.value))
+                .and_then(|size| atomos_config::schema::vm::size_of(&size.value))
+                .unwrap_or(atomos_config::schema::vm::MINIMUM_POOL),
+            guid: guid(&format!("pool:{}", pool.name.value)),
+        })
+        .collect();
+    disk::Layout {
+        guid: guid("disk"),
+        esp: guid("esp"),
+        uki,
+        data,
+    }
 }
 
 /// The codename the image says it is, out of its own `os-release`.
@@ -322,4 +376,77 @@ pub fn assemble(
         rootfs,
         material,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    //! How a virtual machine's disk is laid out: private, and the one part of a
+    //! build whose determinism is not already proved by the bytes of an image.
+
+    use super::vm_disk;
+
+    fn config(source: &str) -> atomos_config::Config {
+        atomos_config::parse("vm.yaml", source).expect("the fixture parses")
+    }
+
+    const TWO_POOLS: &str = "\
+schema: 2
+name: runner
+target: vm
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes: [{ name: work, mount: /srv/work }]
+    - name: cache
+      disks: 1
+      enforce_integrity: false
+      subvolumes: [{ name: cache, mount: /var/cache/runner }]
+vm:
+  pools:
+    cache: 1GiB
+    data: 8GiB
+";
+
+    #[test]
+    fn the_partitions_follow_the_pools_in_the_order_they_are_declared() {
+        let layout = vm_disk(&config(TWO_POOLS), b"a uki");
+        let names: Vec<&str> = layout.data.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["data", "cache"],
+            "declaration order, not name order"
+        );
+        assert_eq!(layout.data[0].bytes, 8 << 30);
+        assert_eq!(layout.data[1].bytes, 1 << 30);
+    }
+
+    #[test]
+    fn the_identifiers_are_the_configurations_and_not_the_moments() {
+        // §13: two builds of one machine are one disk, so no GUID is random --
+        // and two machines are two disks, so the name is in every one of them.
+        let once = vm_disk(&config(TWO_POOLS), b"a uki");
+        let again = vm_disk(&config(TWO_POOLS), b"a uki");
+        assert_eq!(once.guid, again.guid);
+        assert_eq!(once.esp, again.esp);
+        assert_eq!(once.data[0].guid, again.data[0].guid);
+
+        let other = vm_disk(
+            &config(&TWO_POOLS.replace("name: runner", "name: other")),
+            b"a uki",
+        );
+        assert_ne!(once.guid, other.guid);
+        assert_ne!(once.data[0].guid, other.data[0].guid);
+        assert_ne!(
+            once.data[0].guid, once.data[1].guid,
+            "and each partition has its own"
+        );
+    }
+
+    #[test]
+    fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp() {
+        let layout = vm_disk(&config("schema: 2\nname: runner\ntarget: vm\n"), b"a uki");
+        assert!(layout.data.is_empty());
+    }
 }

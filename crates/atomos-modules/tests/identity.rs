@@ -258,6 +258,7 @@ fn the_image_says_how_it_reaches_its_machine() {
             "schema: 2\nname: gw\ntarget: network_boot\n",
             "network_boot\n",
         ),
+        ("schema: 2\nname: gw\ntarget: vm\n", "vm\n"),
     ] {
         let image = build(source);
         assert_eq!(

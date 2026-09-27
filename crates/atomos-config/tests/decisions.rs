@@ -93,7 +93,7 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
     let source = "schema: 2\nname: gw\n";
     assert_eq!(decided(source), decided(source));
     let order: Vec<&str> = decided(source).iter().map(|d| d.about).collect();
-    assert_eq!(order, ["resolver", "forwarding", "first boot"]);
+    assert_eq!(order, ["resolver", "forwarding", "first boot", "output"]);
 }
 
 #[test]
@@ -112,4 +112,42 @@ fn a_wireless_card_says_which_country_it_was_given_and_why() {
     // A machine with no wireless card has no country to decide.
     let wired = decided("schema: 2\nname: gw\ndrivers: [audio]\n");
     assert!(!wired.iter().any(|d| d.about == "wireless country"));
+}
+
+#[test]
+fn a_virtual_machine_remembers_its_first_boot_exactly_when_it_has_a_pool() {
+    // Q-071: with a data partition it remembers like an installation, without
+    // one it repeats like a network boot -- derived, and said.
+    let stateless = decided("schema: 2\nname: runner\ntarget: vm\n");
+    let first_boot = about(&stateless, "first boot");
+    assert_eq!(first_boot.decided, "every boot");
+    assert!(first_boot.because.contains("no pool"), "{first_boot:?}");
+
+    let stateful = decided(indoc! {"
+        schema: 2
+        name: runner
+        target: vm
+        storage:
+          pools:
+            - name: data
+              disks: 1
+              enforce_integrity: false
+              subvolumes:
+                - name: work
+                  mount: /srv/work
+        vm:
+          pools:
+            data: 8GiB
+    "});
+    let first_boot = about(&stateful, "first boot");
+    assert_eq!(first_boot.decided, "remembered");
+    assert!(
+        first_boot.because.contains("data partition"),
+        "{first_boot:?}"
+    );
+
+    // And what it is built as, when the file does not say.
+    let output = about(&stateless, "output");
+    assert_eq!(output.decided, "qcow2");
+    assert!(output.because.contains("virtual machine"), "{output:?}");
 }

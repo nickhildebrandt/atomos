@@ -8,13 +8,13 @@
 //! checked offline against what the build wrote.
 
 use super::{Check, Expectation, Level, Origin};
-use crate::schema::{Config, Target, artefacts};
+use crate::schema::{Config, Target};
 
 /// One claim per artefact, plus two for the first-boot behaviour.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
 
-    for artefact in artefacts(&config.output) {
+    for artefact in config.artefacts() {
         out.push(Expectation {
             id: format!("output:built/{}", artefact.as_str()),
             level: Level::Two,
@@ -48,10 +48,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         origin: origin.clone(),
         check: Check::FileEquals {
             path: "/etc/atomos/target".to_owned(),
-            content: match target {
-                Target::Installation => "installation".to_owned(),
-                Target::NetworkBoot => "network_boot".to_owned(),
-            },
+            content: target.as_str().to_owned(),
         },
     });
 
@@ -62,20 +59,69 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(Expectation {
         id: "target:first_boot_runs_once".to_owned(),
         level: Level::Three,
-        origin,
-        check: match target {
-            Target::Installation => Check::CommandOutputContains {
+        origin: origin.clone(),
+        check: if config.remembers_its_first_boot() {
+            Check::CommandOutputContains {
                 argv: first_boot_condition(),
                 needle: "ConditionPathExists".to_owned(),
-            },
-            Target::NetworkBoot => Check::CommandOutputExcludes {
+            }
+        } else {
+            Check::CommandOutputExcludes {
                 argv: first_boot_condition(),
                 needle: "ConditionPathExists".to_owned(),
-            },
+            }
         },
     });
 
+    // A virtual machine's console is where a pipeline reads it: the serial
+    // line. Asked of the kernel's own command line on the running machine,
+    // because that is what the kernel was actually started with.
+    if target == Target::Vm {
+        out.push(Expectation {
+            id: "target:vm/serial_console".to_owned(),
+            level: Level::Two,
+            origin,
+            check: Check::FileContains {
+                path: "/proc/cmdline".to_owned(),
+                needle: "console=ttyS0".to_owned(),
+            },
+        });
+        out.extend(partitions(config));
+    }
+
     out
+}
+
+/// Each pool's partition, at the size the image gave it, as the running kernel
+/// sees it on its `virtio` disk (Q-070).
+///
+/// The first partition is the ESP, so a pool is the partition after it, in the
+/// order `storage` declares the pools. The kernel counts in 512-byte sectors
+/// whatever the disk's own block size, which is why the claim is in sectors.
+fn partitions(config: &Config) -> Vec<Expectation> {
+    let Some(vm) = &config.vm else {
+        return Vec::new();
+    };
+    config
+        .storage
+        .iter()
+        .flat_map(|storage| &storage.pools)
+        .enumerate()
+        .filter_map(|(index, pool)| {
+            let size = vm.value.pools.get(&pool.name.value)?;
+            let bytes = crate::schema::vm::size_of(&size.value)?;
+            let number = index + 2;
+            Some(Expectation {
+                id: format!("target:vm/partition/{}", pool.name.value),
+                level: Level::Two,
+                origin: Origin::declared("vm", size.defined.line()),
+                check: Check::FileEquals {
+                    path: format!("/sys/block/vda/vda{number}/size"),
+                    content: (bytes / 512).to_string(),
+                },
+            })
+        })
+        .collect()
 }
 
 fn first_boot_condition() -> Vec<String> {

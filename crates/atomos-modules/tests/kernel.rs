@@ -73,7 +73,11 @@ impl Sandbox for Packaging {
 }
 
 fn build(sandbox: &Packaging) -> Rootfs {
-    let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("the fixture parses");
+    build_from("schema: 2\nname: gw\n", sandbox)
+}
+
+fn build_from(source: &str, sandbox: &Packaging) -> Rootfs {
+    let config = parse("gw.yaml", source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -136,5 +140,35 @@ fn the_step_is_there_whatever_the_configuration_says() {
         let steps = plan::steps_of(&plan, "kernel");
         assert_eq!(steps.len(), 1, "{source}");
         assert_eq!(steps[0].step.summary, "install a kernel to boot");
+    }
+}
+
+#[test]
+fn every_image_gets_both_vendors_microcode_and_a_real_machine_the_firmware() {
+    // §12c, Q-068: microcode is basic protection on every image; the general
+    // firmware is for real hardware.
+    let sandbox = Packaging::new(false);
+    build(&sandbox);
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    for package in [
+        "intel-microcode",
+        "amd64-microcode",
+        "firmware-linux-nonfree",
+        "firmware-misc-nonfree",
+    ] {
+        assert!(asked.contains(&package.to_owned()), "{package}: {asked:?}");
+    }
+}
+
+#[test]
+fn a_virtual_machine_gets_the_microcode_and_no_firmware_blobs() {
+    // Virtual hardware needs no firmware (Q-068); the microcode still ships,
+    // because the image does not know what its host's processor will be.
+    let sandbox = Packaging::new(false);
+    build_from("schema: 2\nname: runner\ntarget: vm\n", &sandbox);
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    assert!(asked.contains(&"intel-microcode".to_owned()), "{asked:?}");
+    for package in ["firmware-linux-nonfree", "firmware-misc-nonfree"] {
+        assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");
     }
 }

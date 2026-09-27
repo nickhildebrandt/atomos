@@ -33,6 +33,7 @@
 //! changed under us and thirty-six silent megabytes.
 
 use atomos_config::Config;
+use atomos_config::schema::Target;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
@@ -67,8 +68,13 @@ const PACKAGES: &[&str] = &[
 /// driver category anybody thinks to name. `firmware-linux-nonfree` is Debian's
 /// own metapackage for it. A virtual machine does not get it — virtual hardware
 /// needs no firmware blobs — which is why this is its own list: the `vm` target
-/// leaves it out (it is not built yet; every target today is real hardware).
+/// leaves it out.
 const FIRMWARE: &[&str] = &["firmware-linux-nonfree", "firmware-misc-nonfree"];
+
+/// What the step says about hardware that is real, and about hardware that is
+/// not.
+const REAL: &str = "real";
+const VIRTUAL: &str = "virtual";
 
 /// What the distribution's initramfs is called, as the key of an entry in the
 /// image.
@@ -91,20 +97,35 @@ impl Module for Kernel {
         &[systemfile::ID, apt::ID, crate::packages::ID]
     }
 
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // One step, always, whatever the configuration says -- like the
         // firewall, and for the same kind of reason: a machine that cannot
-        // start is not a machine this project builds.
-        Ok(vec![Step::new(ID, "install a kernel to boot")])
+        // start is not a machine this project builds. What it installs depends
+        // on one thing, whether the hardware is real, and that is an input so a
+        // virtual machine's kernel step is not served a real machine's.
+        Ok(vec![Step::new(ID, "install a kernel to boot").with(
+            "hardware",
+            if config.target_or_default() == Target::Vm {
+                VIRTUAL
+            } else {
+                REAL
+            },
+        )])
     }
 
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let firmware: &[&str] = if step.inputs.get("hardware").map(String::as_str) == Some(VIRTUAL)
+        {
+            &[]
+        } else {
+            FIRMWARE
+        };
         apt::install(
             build,
             &Request {
                 packages: PACKAGES
                     .iter()
-                    .chain(FIRMWARE)
+                    .chain(firmware)
                     .map(|name| (*name).to_owned())
                     .collect(),
             },

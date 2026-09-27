@@ -61,7 +61,6 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_config::schema::Target;
 use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::apt;
@@ -164,13 +163,7 @@ impl Module for Identity {
             // changed how it reaches its machine is a different image, and one
             // served from the cache with the previous answer would tell the
             // first boot the wrong thing.
-            .with(
-                "target",
-                match config.target_or_default() {
-                    Target::Installation => "installation",
-                    Target::NetworkBoot => "network_boot",
-                },
-            );
+            .with("target", config.target_or_default().as_str());
         if let Some(description) = &config.description {
             step = step.with("description", description);
         }

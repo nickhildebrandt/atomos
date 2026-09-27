@@ -33,6 +33,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     let mut out = Vec::new();
     out.extend(resolver_and_forwarding(config));
     out.push(first_boot(config));
+    out.extend(output(config));
     out.extend(wireless_country(config));
     out
 }
@@ -105,21 +106,50 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
 
 /// Whether first-boot work is remembered or repeats.
 fn first_boot(config: &Config) -> Decision {
-    match config.target_or_default() {
-        Target::Installation => Decision {
-            about: "first boot",
-            decided: "remembered".to_owned(),
-            because: if config.target.is_some() {
-                "`target: installation` has a disk to remember it on".to_owned()
-            } else {
-                "an installation, which is the default target, has a disk to remember it on"
-                    .to_owned()
-            },
-        },
-        Target::NetworkBoot => Decision {
-            about: "first boot",
-            decided: "every boot".to_owned(),
-            because: "`target: network_boot` has nowhere to remember it".to_owned(),
-        },
+    let target = config.target_or_default();
+    let named = if config.target.is_some() {
+        format!("`target: {}`", target.as_str())
+    } else {
+        "an installation, which is the default target,".to_owned()
+    };
+    let remembered = config.remembers_its_first_boot();
+    let because = match (target, remembered) {
+        (Target::Vm, true) => {
+            format!("{named} has a data partition to remember it on")
+        }
+        (Target::Vm, false) => {
+            format!("{named} has no pool, so its disk has nowhere to remember it")
+        }
+        (_, true) => format!("{named} has a disk to remember it on"),
+        (_, false) => format!("{named} has nowhere to remember it"),
+    };
+    Decision {
+        about: "first boot",
+        decided: if remembered {
+            "remembered"
+        } else {
+            "every boot"
+        }
+        .to_owned(),
+        because,
     }
+}
+
+/// What a build produces, when the configuration does not say.
+fn output(config: &Config) -> Option<Decision> {
+    if !config.output.is_empty() {
+        return None;
+    }
+    let made: Vec<&str> = config.artefacts().iter().map(|a| a.as_str()).collect();
+    Some(Decision {
+        about: "output",
+        decided: made.join(", "),
+        because: format!(
+            "`output` is not written, and a {} is booted from that",
+            match config.target_or_default() {
+                Target::Vm => "virtual machine",
+                Target::Installation | Target::NetworkBoot => "machine",
+            }
+        ),
+    })
 }

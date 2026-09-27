@@ -62,8 +62,9 @@ accident — which is how ports get left open.
 | `services` | list | `name`, `description`, `command`, `isolated`, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `tests` | list | User-declared test modules, per step or global |
-| `target` | `installation` \| `network_boot` | Decides first-boot behaviour. Defaults to `installation` |
-| `output` | list | `uki`, `live_installer`, or both. Defaults to `uki`. Last in the file |
+| `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine, and so whether first-boot work is remembered. Defaults to `installation` |
+| `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
+| `output` | list | `uki`, `live_installer`, or both — or `qcow2`, for a `vm` and nothing else. Defaults from the target. Last in the file |
 
 Every block is optional except `schema` and `name`. A file with only those two
 builds a minimal, hardened Debian system that boots to a console.
@@ -255,6 +256,41 @@ read a language as a country would be the ambiguity it exists to remove. Whateve
 the answer, it is printed when the machine is built, with what it was derived
 from, and the running machine is asked which country its regulatory core is
 actually using.
+
+## A virtual machine is built as its disk
+
+```yaml
+target: vm
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: work
+          mount: /srv/work
+vm:
+  pools:
+    data: 8GiB
+```
+
+`target: vm` builds one `qcow2` file: a partition table, an EFI System Partition
+with the UKI on it, and **one partition per pool**, in the order `storage`
+declares them. The ESP has a fixed size of its own; the disk is the sum.
+
+The sizes are under `vm`, **at the level of the image and not on the pool**
+(Q-070): a real machine's pools are sized by disks the build never sees, so
+`storage` says how many disks a pool needs and nothing more; a virtual machine's
+disk is made by the build, and how large each partition is belongs to that one
+image. A size is a whole number and a binary unit — `512MiB`, `8GiB` — and at
+least 128 MiB, because btrfs makes no filesystem much smaller. `8G` and `8GB` are
+refused: one of them means a power of ten and the other might.
+
+A VM with no pools is a disk with only the ESP — stateless, for a pipeline runner
+that is thrown away — and **repeats its first-boot work every time**; with a pool
+it has somewhere to remember it, and does (Q-071). Both are printed when the
+machine is built. Its console is the serial line, where a pipeline reads it, and
+it carries no firmware blobs, because virtual hardware needs none.
 
 ## Why the output block sits last
 

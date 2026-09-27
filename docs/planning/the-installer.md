@@ -127,6 +127,16 @@ The hostname is one of the things it always asks for, and there is deliberately
 no option to take it from DHCP: only a PXE-booted machine, which has no
 installer, gets its name that way.
 
+**It refuses a disk that is too small** (Q-070), before it writes anything. Every
+disk in a pool gets an ESP (decision 0003), so a disk must hold the ESP and the
+UKI on it, and what a pool is for must have room after that: at least the
+128 MiB btrfs needs to make a filesystem (the same floor a VM's partition has,
+`MINIMUM_POOL`), and at least what the image says it needs. The check is the
+installer's because only it has the disks in front of it — a build does not know
+them — and the refusal names the disk, its size and what it would have to hold.
+It is a pure function of the sizes, so it is tested without a disk and reused by
+the command-line path that does the same work without the installer.
+
 **Needs first:** steps 1, 2 and 4.
 
 ### 6. Update — and the rule that it changes nothing

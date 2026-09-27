@@ -506,6 +506,38 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     Ok(())
 }
 
+/// What a machine boots is named for what it is: a UKI, or a virtual machine's
+/// disk.
+fn default_output(config: &atomos_config::Config) -> PathBuf {
+    PathBuf::from(format!(
+        "{}.{}",
+        config.name.value,
+        if config.target_or_default() == atomos_config::schema::Target::Vm {
+            "qcow2"
+        } else {
+            "efi"
+        }
+    ))
+}
+
+/// A sandbox of its own per build, beside the cache: what it materialises is a
+/// whole root filesystem, and that belongs where the operating system may clear
+/// it rather than in whatever directory somebody ran the build from.
+///
+/// With Debian's packages kept between builds and shared by all of them (§13) —
+/// but not for a build told to be fresh: that is a build that distrusts what is
+/// stored, and it fetches the base image again too.
+fn sandbox_for(cache: Option<&PathBuf>, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
+    let root = cache.cloned().unwrap_or_else(default_cache);
+    let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
+        .context("preparing the build sandbox")?;
+    Ok(if fresh {
+        sandbox
+    } else {
+        sandbox.with_packages(root.join("packages"))
+    })
+}
+
 fn build(
     path: &PathBuf,
     output: Option<&PathBuf>,
@@ -523,7 +555,7 @@ fn build(
         Wanted::WhatShips => None,
     };
 
-    let default = PathBuf::from(format!("{}.efi", config.name.value));
+    let default = default_output(config);
     let target = output.unwrap_or(&default);
     let registry = atomos_modules::registry().context("building the module registry")?;
 
@@ -545,20 +577,7 @@ fn build(
 
     let mut file = std::fs::File::create(target)
         .with_context(|| format!("cannot write {}", target.display()))?;
-    // A sandbox of its own per build, beside the cache: what it materialises is
-    // a whole root filesystem, and that belongs where the operating system may
-    // clear it rather than in whatever directory somebody ran the build from.
-    let root = cache.cloned().unwrap_or_else(default_cache);
-    let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
-        .context("preparing the build sandbox")?;
-    // Debian's packages, kept between builds and shared by all of them (§13).
-    // Not for a build told to be fresh: that is a build that distrusts what is
-    // stored, and it fetches the base image again too.
-    let sandbox = if fresh {
-        sandbox
-    } else {
-        sandbox.with_packages(root.join("packages"))
-    };
+    let sandbox = sandbox_for(cache, fresh)?;
 
     let built = atomos_engine::build::build(
         config,

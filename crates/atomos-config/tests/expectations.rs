@@ -1641,3 +1641,73 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
     let wired = derive(&config("schema: 2\nname: gw\ndrivers: [audio]\n"));
     assert!(!wired.iter().any(|e| e.id == "drivers:wifi/country"));
 }
+
+#[test]
+fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
+    let claims = derive(&config(indoc! {"
+        schema: 2
+        name: runner
+        target: vm
+        storage:
+          pools:
+            - name: data
+              disks: 1
+              enforce_integrity: false
+              subvolumes: [{ name: work, mount: /srv/work }]
+        vm:
+          pools:
+            data: 8GiB
+    "}));
+    let find = |id: &str| {
+        claims
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} is missing"))
+    };
+
+    assert!(matches!(
+        &find("output:built/qcow2").check,
+        Check::ArtefactExists { kind } if kind == "qcow2"
+    ));
+    let Check::FileContains { path, needle } = &find("target:vm/serial_console").check else {
+        panic!("a file claim");
+    };
+    assert_eq!(
+        (path.as_str(), needle.as_str()),
+        ("/proc/cmdline", "console=ttyS0")
+    );
+
+    // The pool's partition is the one after the ESP, at the size the image
+    // gave it, in the kernel's 512-byte sectors -- and the claim points at the
+    // line the size was written on.
+    let partition = find("target:vm/partition/data");
+    let Check::FileEquals { path, content } = &partition.check else {
+        panic!("a file claim");
+    };
+    assert_eq!(path, "/sys/block/vda/vda2/size");
+    assert_eq!(content, &(8_u64 * 1024 * 1024 * 1024 / 512).to_string());
+    assert_eq!(partition.origin.field, "vm");
+    assert_eq!(partition.origin.line, Some(12));
+
+    // With a data partition it remembers its first boot (Q-071).
+    assert!(matches!(
+        find("target:first_boot_runs_once").check,
+        Check::CommandOutputContains { .. }
+    ));
+
+    // A stateless one repeats it, and has no partitions to claim.
+    let stateless = derive(&config("schema: 2\nname: runner\ntarget: vm\n"));
+    let first_boot = stateless
+        .iter()
+        .find(|e| e.id == "target:first_boot_runs_once")
+        .expect("the claim");
+    assert!(matches!(
+        first_boot.check,
+        Check::CommandOutputExcludes { .. }
+    ));
+    assert!(
+        !stateless
+            .iter()
+            .any(|e| e.id.starts_with("target:vm/partition/"))
+    );
+}

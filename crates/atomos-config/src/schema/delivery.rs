@@ -22,6 +22,23 @@ pub enum Target {
     /// Booted over the network, with no local state. First-boot work runs on
     /// every boot, because there is nowhere to record that it did not need to.
     NetworkBoot,
+
+    /// A virtual machine: one qcow2 disk, `virtio` hardware, the console on
+    /// the serial line. First-boot work is remembered when the disk has a data
+    /// partition to remember it on, and repeats when it has none (§14a).
+    Vm,
+}
+
+impl Target {
+    /// The name as the configuration spells it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Installation => "installation",
+            Self::NetworkBoot => "network_boot",
+            Self::Vm => "vm",
+        }
+    }
 }
 
 /// An artefact a build run produces.
@@ -36,6 +53,10 @@ pub enum Artefact {
     /// The UKI inside it is bit-identical to the one shipped on its own: one
     /// build run, one cache tree, not two builds of the same thing.
     LiveInstaller,
+
+    /// A virtual machine's disk: a qcow2 file with the UKI on its ESP and a
+    /// partition per storage pool. What the `vm` target produces, and only it.
+    Qcow2,
 }
 
 impl Artefact {
@@ -45,18 +66,30 @@ impl Artefact {
         match self {
             Self::Uki => "uki",
             Self::LiveInstaller => "live_installer",
+            Self::Qcow2 => "qcow2",
         }
     }
 }
 
-/// The artefacts produced when `output` is not written.
+/// The artefacts produced when `output` is not written, for every target but
+/// a virtual machine.
 pub const DEFAULT_OUTPUT: &[Artefact] = &[Artefact::Uki];
 
+/// The artefacts produced for a virtual machine when `output` is not written.
+pub const DEFAULT_VM_OUTPUT: &[Artefact] = &[Artefact::Qcow2];
+
 /// The artefacts this configuration produces, declared or defaulted.
+///
+/// The default follows from the target — a machine is booted from a UKI, a
+/// virtual machine from its disk — and is one of the decisions printed when a
+/// machine is built (§6a).
 #[must_use]
-pub fn artefacts(output: &[Spanned<Artefact>]) -> Vec<Artefact> {
+pub fn artefacts(output: &[Spanned<Artefact>], target: Target) -> Vec<Artefact> {
     if output.is_empty() {
-        return DEFAULT_OUTPUT.to_vec();
+        return match target {
+            Target::Vm => DEFAULT_VM_OUTPUT.to_vec(),
+            Target::Installation | Target::NetworkBoot => DEFAULT_OUTPUT.to_vec(),
+        };
     }
     output.iter().map(|a| a.value).collect()
 }
