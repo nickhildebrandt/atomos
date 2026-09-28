@@ -251,10 +251,14 @@ proptest! {
 #[test]
 fn the_generator_actually_reaches_the_derivation() {
     use proptest::strategy::{Strategy, ValueTree};
-    use proptest::test_runner::{Config, TestRunner};
+    use proptest::test_runner::TestRunner;
 
     let strategy = plausible_source();
-    let mut runner = TestRunner::new(Config::default());
+    // A fixed seed. The generator lands between 50 and 61 per cent accepted, and
+    // with a fresh seed each run this test failed a few times in a hundred for
+    // nothing but the dice -- a test that fails sometimes is worse than none
+    // (§7). What it guards is the generator, and the generator is deterministic.
+    let mut runner = TestRunner::deterministic();
     let mut accepted = 0;
     let rounds = 400;
     for _ in 0..rounds {
