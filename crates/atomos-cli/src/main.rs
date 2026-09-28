@@ -521,9 +521,10 @@ fn default_output(config: &atomos_config::Config) -> PathBuf {
     ))
 }
 
-/// A sandbox of its own per build, beside the cache: what it materialises is a
-/// whole root filesystem, and that belongs where the operating system may clear
-/// it rather than in whatever directory somebody ran the build from.
+/// A sandbox of its own per build, in a directory beside the cache that every
+/// build's sandbox shares (Q-077): what it materialises is a whole root
+/// filesystem, and that belongs where the operating system may clear it rather
+/// than in whatever directory somebody ran the build from.
 ///
 /// With Debian's packages kept between builds and shared by all of them (§13) —
 /// but not for a build told to be fresh: that is a build that distrusts what is

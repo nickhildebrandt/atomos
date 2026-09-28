@@ -92,7 +92,8 @@ fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
         at.join("sandbox"),
         env!("CARGO_BIN_EXE_atomos"),
         "__sandbox",
-    );
+    )
+    .expect("a sandbox of its own");
 
     // A cache of its own, so this proves a build from nothing rather than a
     // build from whatever the last one left behind.

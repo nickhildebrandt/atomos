@@ -37,7 +37,7 @@ fn main() -> ExitCode {
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{error}");
+                eprintln!("{}", atomos_modulekit::said(&error));
                 ExitCode::FAILURE
             }
         };
@@ -274,6 +274,7 @@ fn through_the_cache(
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
+    .expect("a sandbox of its own")
     .with_packages(&packages);
 
     let first = install_of(entries.clone(), &cached, PACKAGES);
@@ -366,7 +367,8 @@ fn run() -> ExitCode {
         &work,
         std::env::current_exe().expect("this binary"),
         SENTINEL,
-    );
+    )
+    .expect("a sandbox of its own");
 
     // The real base image, because the question is whether apt is content with
     // a root filesystem this project produced.

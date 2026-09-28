@@ -65,6 +65,10 @@ const MANIFEST: &str = "manifest";
 const RESULT: &str = "result";
 const STATUS: &str = "status";
 const READY: &str = "ready";
+/// The lock a sandbox holds for as long as it exists, in its own directory;
+/// and the one beside them all that is held while a directory is claimed or
+/// cleared.
+const LOCK: &str = "lock";
 /// Where the package cache is, when there is one: a path on the host, written
 /// down for the inside the way the manifest is.
 const PACKAGES: &str = "packages";
@@ -160,6 +164,9 @@ pub struct Sandbox {
     sentinel: String,
     /// Where Debian's packages are kept between builds, if anywhere.
     packages: Option<PathBuf>,
+    /// Held for as long as this sandbox exists: what tells another build that
+    /// the directory is in use rather than left behind.
+    held: std::fs::File,
 }
 
 /// The argument the shipped binary answers to.
@@ -172,34 +179,105 @@ pub const SENTINEL: &str = "__sandbox";
 pub const SEPARATOR: &str = ";;";
 
 impl Sandbox {
-    /// A sandbox in a directory, run by this binary.
+    /// A sandbox of its own, among the others in a directory, run by this
+    /// binary.
     ///
     /// # Errors
     ///
-    /// [`Error::Unavailable`] if this program cannot say where it is, which is
-    /// the one thing it needs to know to start a copy of itself.
-    pub fn new(work: impl Into<PathBuf>) -> Result<Self, Error> {
+    /// As [`Self::with_helper`], and [`Error::Unavailable`] if this program
+    /// cannot say where it is, which is the one thing it needs to know to start
+    /// a copy of itself.
+    pub fn new(beside: impl Into<PathBuf>) -> Result<Self, Error> {
         let helper = std::env::current_exe().map_err(|error| Error::Unavailable {
             why: format!("this program cannot find its own path: {error}"),
         })?;
-        Ok(Self::with_helper(work, helper, SENTINEL))
+        Self::with_helper(beside, helper, SENTINEL)
     }
 
     /// The same, told what to run as the inside.
     ///
     /// For a test, whose binary is not the shipped one.
-    #[must_use]
+    ///
+    /// **A directory per build** (Q-077): the tree, the manifest, the result and
+    /// the status are this build's alone, so two builds of different
+    /// configurations can run on one machine at once without one taking the
+    /// other's tree away. The directory is made here, in `beside`, and held
+    /// locked until the sandbox is dropped, when it goes.
+    ///
+    /// **What a build that was killed left behind is cleared here too**: every
+    /// directory beside this one whose lock nobody holds belongs to a build
+    /// that no longer exists. Clearing it may take a namespace, because its
+    /// tree holds files owned by ids that only exist inside one — the same way
+    /// a run clears its own.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] if the directory cannot be made or locked, and whatever
+    /// clearing a leftover ran into — a build that cannot clear up after a
+    /// killed one would not get further with its own tree either.
     pub fn with_helper(
-        work: impl Into<PathBuf>,
+        beside: impl Into<PathBuf>,
         helper: impl Into<PathBuf>,
         sentinel: impl Into<String>,
-    ) -> Self {
-        Self {
-            work: work.into(),
+    ) -> Result<Self, Error> {
+        let beside = beside.into();
+        // Claiming and clearing happen under one lock, so that no build ever
+        // sees another's directory between being made and being locked, and
+        // takes it for left behind.
+        let door = lock_file(&beside.join(LOCK), &beside)?;
+        door.lock().map_err(|source| Error::Io {
+            path: beside.display().to_string(),
+            source,
+        })?;
+        let (work, held) = claim(&beside)?;
+        let sandbox = Self {
+            work,
             helper: helper.into(),
             sentinel: sentinel.into(),
             packages: None,
+            held,
+        };
+        let cleared = sandbox.clear_what_is_left(&beside);
+        // Released before a sandbox that failed is dropped: dropping one takes
+        // this same lock.
+        drop(door);
+        cleared.map(|()| sandbox)
+    }
+
+    /// Take away every directory beside this one that no build holds.
+    fn clear_what_is_left(&self, beside: &Path) -> Result<(), Error> {
+        let at = |source| Error::Io {
+            path: beside.display().to_string(),
+            source,
+        };
+        for entry in std::fs::read_dir(beside).map_err(at)? {
+            let entry = entry.map_err(at)?;
+            let path = entry.path();
+            if path == self.work || entry.file_name() == LOCK {
+                continue;
+            }
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                // A file the layout before Q-077 left here, when every build
+                // shared this directory.
+                let _ = std::fs::remove_file(&path);
+                continue;
+            }
+            if in_use(&path) {
+                continue;
+            }
+            if std::fs::remove_dir_all(&path).is_ok() {
+                continue;
+            }
+            // Files only a namespace can remove. Moved to where this sandbox
+            // keeps its own tree, and cleared the way it clears that.
+            let root = self.work.join(ROOT);
+            std::fs::rename(&path, &root).map_err(|source| Error::Io {
+                path: path.display().to_string(),
+                source,
+            })?;
+            self.clear(&root)?;
         }
+        Ok(())
     }
 
     /// The same, with Debian's packages kept in a directory every build shares.
@@ -380,6 +458,82 @@ impl Sandbox {
         image.take_changes();
         Ok(image)
     }
+}
+
+impl Drop for Sandbox {
+    /// The directory goes with the sandbox. Under the lock beside it, so that a
+    /// build starting now does not find it half gone and try to clear it too;
+    /// and best effort, because whatever is left is cleared by the next build
+    /// once this lock is released.
+    fn drop(&mut self) {
+        let Some(beside) = self.work.parent() else {
+            return;
+        };
+        let door = lock_file(&beside.join(LOCK), beside);
+        let _ = door.as_ref().map(std::fs::File::lock);
+        let _ = std::fs::remove_dir_all(&self.work);
+        let _ = self.held.unlock();
+    }
+}
+
+/// A directory of its own in `beside`, and the lock that says it is taken.
+fn claim(beside: &Path) -> Result<(PathBuf, std::fs::File), Error> {
+    let at = |source| Error::Io {
+        path: beside.display().to_string(),
+        source,
+    };
+    // Named by the process and a count: unique among the living because the
+    // process is, and a name a dead process left is simply skipped.
+    let pid = std::process::id();
+    let mut count = 0u32;
+    let work = loop {
+        let candidate = beside.join(format!("{pid}-{count}"));
+        match std::fs::create_dir(&candidate) {
+            Ok(()) => break candidate,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => count += 1,
+            Err(error) => return Err(at(error)),
+        }
+    };
+    let held = lock_file(&work.join(LOCK), &work)?;
+    held.try_lock().map_err(|error| {
+        at(std::io::Error::other(format!(
+            "{} was locked the moment it was made: {error}",
+            work.display()
+        )))
+    })?;
+    Ok((work, held))
+}
+
+/// Whether a build still holds a directory.
+///
+/// A directory with no lock file in it was never a live build's — the file is
+/// made under the lock beside them all, together with the directory — so it
+/// is not in use. One whose lock cannot be asked about is left alone: not
+/// knowing is not a reason to delete somebody's tree.
+fn in_use(directory: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(directory.join(LOCK)) else {
+        return false;
+    };
+    match file.try_lock() {
+        Ok(()) => false,
+        Err(std::fs::TryLockError::WouldBlock | std::fs::TryLockError::Error(_)) => true,
+    }
+}
+
+/// A file to lock, made if it is not there.
+fn lock_file(path: &Path, directory: &Path) -> Result<std::fs::File, Error> {
+    std::fs::create_dir_all(directory)
+        .and_then(|()| {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(path)
+        })
+        .map_err(|source| Error::Io {
+            path: path.display().to_string(),
+            source,
+        })
 }
 
 /// Wait for the sandbox to have a namespace, and give it its ids.
@@ -600,12 +754,23 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
 
     mount_the_system(&root)?;
     let cached = bind_the_package_cache(work, &root)?;
+    // Opened before the chroot, like the result: afterwards the cache's own
+    // directory is out of reach.
+    let queue = the_package_queue(work)?;
     give_it_a_way_to_resolve(&root);
     rustix::process::chroot(&root).map_err(|error| Error::Unavailable {
         why: format!("the tree could not become the root: {error}"),
     })?;
     std::env::set_current_dir("/").map_err(at)?;
 
+    // Builds share the package cache, and what two apts from two builds do when
+    // they meet at apt's own locks in it is not left to them. So one build's
+    // programs at a time run
+    // against it, and only its programs: the tree going in and out, the part
+    // that takes longest, is each build's own and does not wait (Q-077).
+    if let Some(queue) = &queue {
+        queue.lock().map_err(at)?;
+    }
     let ran = run_in_order(&commands, &mut status_file);
 
     // Whether the programs succeeded or not: what apt downloaded belongs to its
@@ -630,6 +795,7 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
             ),
         })?;
     }
+    drop(queue);
     ran?;
 
     // Taken away before the tree is read, so that what comes back is the image
@@ -726,6 +892,28 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<Vec<String>, Error
         bound.push((*place).to_owned());
     }
     Ok(bound)
+}
+
+/// The lock that puts one build's programs at a time in front of the package
+/// cache, when the build has one.
+///
+/// A file of its own at the top of the cache, beside the two parts that are
+/// bound into the tree, so nothing inside the tree can see or take it.
+fn the_package_queue(work: &Path) -> Result<Option<std::fs::File>, Error> {
+    let Ok(written) = std::fs::read(work.join(PACKAGES)) else {
+        return Ok(None);
+    };
+    let at = PathBuf::from(String::from_utf8_lossy(&written).into_owned()).join(LOCK);
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&at)
+        .map(Some)
+        .map_err(|source| Error::Io {
+            path: at.display().to_string(),
+            source,
+        })
 }
 
 /// Give everything under a directory back to root, which is the person

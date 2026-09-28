@@ -113,8 +113,28 @@ something only another sandbox could remove, as well as a root filesystem per
 build on somebody's disk.
 
 A build that was killed halfway leaves exactly that, and the answer is the same
-thing again: before materialising, the build tries to take the old tree away,
-and if it cannot, it starts a sandbox with nothing to run and lets that do it.
+thing again: the next build tries to take the old tree away, and if it cannot,
+it starts a sandbox with nothing to run and lets that do it.
+
+## One directory per build
+
+Every build works in a directory of its own under `<cache>/sandbox` — its tree,
+its manifest, its result and its status — so that builds of **different
+configurations can run on one machine at once** ([Q-077](../QUESTIONS.md)). When
+they shared one directory, the second to start cleared it and took the first's
+tree away.
+
+A build holds a lock on a file in its directory for as long as it lives. That is
+the whole rule for what a crashed build leaves behind: **a directory whose lock
+nobody holds belongs to a build that no longer exists**, and the next build to
+start clears it, entering a namespace when the tree holds files only one can
+remove. A kill is the only way to leave one, because a build takes its directory
+with it when it ends. Making a directory and locking it happen under one more
+lock, beside them all, so no build ever sees another's directory in between and
+mistakes it for left behind.
+
+Nothing else is per build. The downloads — the base image's layers and Debian's
+packages — are what builds are meant to share.
 
 ## Debian's packages are kept between builds
 
@@ -137,6 +157,11 @@ Two details that were decided rather than found:
   host is a subordinate id the person building cannot delete files as. Before
   the cache is unmounted, everything in it is given to root inside the
   namespace — who is that person outside — so the directory stays theirs.
+- **One build's programs at a time.** apt keeps locks of its own in the cache,
+  and what two apts from two builds do when they meet there is not something to
+  leave to them (Q-077). So the sandbox holds
+  a lock at the top of the cache while the programs run, and only then: the tree
+  going in and out, which takes longest, is each build's own and does not wait.
 - **A failed unmount stops the sandbox.** The tree is emptied at the end, and
   emptying it through a bind that is still there would empty the cache every
   build shares. The other unmounts are best effort; this one is not.

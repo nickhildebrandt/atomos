@@ -55,6 +55,15 @@ fn main() -> ExitCode {
             "what only root can set survives the round trip",
             what_only_root_can_set,
         ),
+        ("two builds at once keep their trees apart", side_by_side),
+        (
+            "what a killed build left is cleared, and a live one is not",
+            left_behind,
+        ),
+        (
+            "one build's programs at a time run against the package cache",
+            one_at_a_time,
+        ),
     ] {
         let work = workspace(name);
         let outcome = std::panic::catch_unwind(|| test(&work));
@@ -85,7 +94,7 @@ fn inside(arguments: &[String]) -> ExitCode {
     match sandbox::inside(&work, &arguments[3..]) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{}", atomos_modulekit::said(&error));
             ExitCode::FAILURE
         }
     }
@@ -143,7 +152,8 @@ fn run(work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
         work,
         std::env::current_exe().expect("this binary"),
         SENTINEL,
-    );
+    )
+    .expect("a sandbox of its own");
     let commands = vec![vec![
         "/usr/bin/busybox".to_owned(),
         "sh".to_owned(),
@@ -279,7 +289,8 @@ fn in_order(work: &Path) {
         work,
         std::env::current_exe().expect("this binary"),
         SENTINEL,
-    );
+    )
+    .expect("a sandbox of its own");
     let step = |script: &str| {
         vec![
             "/usr/bin/busybox".to_owned(),
@@ -313,4 +324,139 @@ fn in_order(work: &Path) {
         panic!("a program that fails should stop the sequence");
     };
     assert!(error.to_string().contains('4'), "{error}");
+}
+
+/// A sandbox of its own in `work`, beside any others there.
+fn sandbox_in(work: &Path) -> Sandbox {
+    Sandbox::with_helper(
+        work,
+        std::env::current_exe().expect("this binary"),
+        SENTINEL,
+    )
+    .expect("a sandbox of its own")
+}
+
+fn shell(script: &str) -> Vec<Vec<String>> {
+    vec![vec![
+        "/usr/bin/busybox".to_owned(),
+        "sh".to_owned(),
+        "-c".to_owned(),
+        script.to_owned(),
+    ]]
+}
+
+fn path_only() -> BTreeMap<String, String> {
+    [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into()
+}
+
+/// Two builds in one directory, at once, each with a tree of its own (Q-077).
+///
+/// Before each build had its own, the second to start took the first's tree
+/// away: both worked in the one directory, and each cleared it first.
+fn side_by_side(work: &Path) {
+    let run = |mine: &'static str, theirs: &'static str| {
+        let sandbox = sandbox_in(work);
+        // Long enough that the two overlap, whichever starts first.
+        let script = format!("echo {mine} > /{mine} && sleep 1 && test ! -e /{theirs}");
+        sandbox.run(&image(), &shell(&script), &path_only())
+    };
+    let (one, other) = std::thread::scope(|scope| {
+        let one = scope.spawn(|| run("one", "other"));
+        let other = scope.spawn(|| run("other", "one"));
+        (one.join(), other.join())
+    });
+    let one = one
+        .expect("a thread")
+        .unwrap_or_else(|error| panic!("{error}"));
+    let other = other
+        .expect("a thread")
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        one.exists("/one") && !one.exists("/other"),
+        "each sees only its own work"
+    );
+    assert!(
+        other.exists("/other") && !other.exists("/one"),
+        "each sees only its own work"
+    );
+}
+
+/// A build that was killed leaves a directory nobody holds; the next build
+/// takes it away, including files only a namespace can remove, and leaves a
+/// directory a live build holds where it is.
+fn left_behind(work: &Path) {
+    let live = sandbox_in(work);
+    let live_directory = directories(work);
+    assert_eq!(live_directory.len(), 1, "a sandbox makes one directory");
+
+    // What a kill leaves: a directory with an unheld lock and a tree in it
+    // that the person building cannot simply delete.
+    let killed = work.join("killed-0");
+    let stuck = killed.join("root").join("stuck");
+    std::fs::create_dir_all(&stuck).expect("a directory");
+    std::fs::write(stuck.join("file"), b"left").expect("a file");
+    std::fs::write(killed.join("lock"), b"").expect("a lock nobody holds");
+    set_mode(&stuck, 0o555);
+    assert!(
+        std::fs::remove_dir_all(&killed).is_err(),
+        "the leftover must be one the build cannot just delete, or this proves less"
+    );
+    // And a file the layout before Q-077 left here.
+    std::fs::write(work.join("manifest"), b"old").expect("a stray file");
+
+    let next = sandbox_in(work);
+    assert!(!killed.exists(), "the killed build's directory is gone");
+    assert!(!work.join("manifest").exists(), "and so is the stray file");
+    assert!(
+        live_directory.iter().all(|path| path.exists()),
+        "the live build's directory is untouched"
+    );
+
+    drop(live);
+    drop(next);
+    assert!(
+        directories(work).is_empty(),
+        "a sandbox takes its directory with it when it goes"
+    );
+}
+
+/// Two builds sharing a package cache: their programs run one after the
+/// other, and each build's tree still goes in and out on its own (Q-077).
+fn one_at_a_time(work: &Path) {
+    let packages = work.join("packages");
+    std::fs::create_dir_all(&packages).expect("a package cache");
+    let beside = work.join("sandboxes");
+    // Each marks the shared cache as busy for a second, and fails if it
+    // finds the other's mark.
+    let script = "cd /var/cache/apt/archives && test ! -e busy && touch busy \
+                  && sleep 1 && rm busy";
+    let run = || {
+        sandbox_in(&beside)
+            .with_packages(&packages)
+            .run(&image(), &shell(script), &path_only())
+    };
+    let (one, other) = std::thread::scope(|scope| {
+        let one = scope.spawn(run);
+        let other = scope.spawn(run);
+        (one.join(), other.join())
+    });
+    one.expect("a thread")
+        .unwrap_or_else(|error| panic!("{error}"));
+    other
+        .expect("a thread")
+        .unwrap_or_else(|error| panic!("{error}"));
+}
+
+fn directories(work: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(work)
+        .expect("readable")
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.path())
+        .collect()
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
 }
