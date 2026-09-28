@@ -49,6 +49,14 @@ fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::Manifest {
     let Document::Manifest(image) = document else {
         panic!("an index entry names a manifest");
     };
+
+    // The same manifest asked for by the digest the index named: the bytes a
+    // build keeps, checked against that digest on the way in.
+    let bytes = client.manifest(entry).expect("the manifest verifies");
+    let Ok(Document::Manifest(kept)) = atomos_oci::manifest::read(&entry.media_type, &bytes) else {
+        panic!("the bytes read back as the manifest the entry announced");
+    };
+    assert_eq!(kept.layers, image.layers);
     image
 }
 

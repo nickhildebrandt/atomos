@@ -27,7 +27,7 @@ use serde::Deserialize;
 
 use crate::challenge::Challenge;
 use crate::digest::{self, Digest};
-use crate::manifest::{self, Document};
+use crate::manifest::{self, Descriptor, Document};
 use crate::reference::{Reference, Version};
 
 /// The most a manifest or a token answer may be.
@@ -178,6 +178,31 @@ impl Client {
         let (media_type, body) = self.get(&url, &manifest::accepted(), &doing, MANIFEST_LIMIT)?;
         let rendered = render(&<sha2::Sha256 as sha2::Digest>::digest(&body));
         Ok((manifest::read(&media_type, &body)?, rendered))
+    }
+
+    /// Fetch the manifest an index entry names, as the bytes it was served as.
+    ///
+    /// Unlike [`Client::document`] this is asked by a digest the caller
+    /// already holds, so the answer is checked against it: an index names its
+    /// manifests by digest precisely so that what comes back can be held to
+    /// it. And because the bytes are then known to be the named ones, they can
+    /// be kept and read again later without asking — which is why they come
+    /// back unparsed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], including [`Error::Digest`] when the bytes are not the
+    /// manifest the entry named.
+    pub fn manifest(&mut self, entry: &Descriptor) -> Result<Vec<u8>, Error> {
+        let wanted = Digest::parse(&entry.digest)?;
+        let url = format!(
+            "https://{}/v2/{}/manifests/{wanted}",
+            self.registry, self.repository
+        );
+        let doing = format!("fetching the manifest {wanted}");
+        let limit = entry.size.saturating_add(1).min(MANIFEST_LIMIT);
+        let (_, body) = self.get(&url, &entry.media_type, &doing, limit)?;
+        Ok(digest::verified(&wanted, body)?)
     }
 
     /// Fetch one blob, verified against its digest and bounded by the size

@@ -34,3 +34,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0007](0007-the-initramfs-compressor.md) | What does compressing an initramfs that holds an already compressed squashfs buy? |
 | [0008](0008-the-vault-derivation-cost.md) | What does the vault's key derivation cost on the machines it runs on? |
 | [0009](0009-the-package-cache.md) | What is a package cache shared by every build worth, and does it change the image? |
+| [0010](0010-the-manifest-by-digest.md) | Where does a warm build's base image time go, and what may be kept of it? |

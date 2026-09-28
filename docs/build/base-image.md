@@ -74,6 +74,20 @@ the image, delivered over a connection somebody else terminates.
 The refusal deliberately says nothing about what the bytes *are*. Printing the
 digest of unverified bytes invites somebody to trust it.
 
+## What is kept between builds
+
+Everything addressed by a digest is kept in the build machine's store of blobs,
+because a digest names content and content does not move: **the layers, and the
+manifest an index names for this machine**. Each is checked against its digest
+on the way out of the store as well as on the way in from the registry, so a
+damaged entry is a miss and never an image.
+
+What a **tag** means is asked every time: the index `stable-slim` names today is
+not kept, because a tag can move and that is the question a build has to ask
+afresh ([§13](../../CONTRIBUTING.md)). A warm build is therefore three requests — the challenge, the
+token, the index — and nothing else when the tag has not moved
+([measurement 0010](../measurements/0010-the-manifest-by-digest.md)).
+
 ## A layer is read as data
 
 A layer is a gzip-compressed tar, and applying several in order is what makes a

@@ -133,6 +133,49 @@ commitment.
 
 ---
 
+## Q-076 — May the folded base image be kept, checked only against atomos's own hash?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-28 |
+| **Area** | `atomos-engine::bootstrap`; §13's two global caches |
+| **Status** | open — nothing built; the answer decides whether it can be |
+
+**What was measured.** A warm build spends about 250 ms turning the base image's
+kept layer into a tree: 222 ms of gzip and tar, 30 ms of folding
+([measurement 0010](measurements/0010-the-manifest-by-digest.md)). The result is
+the same every time the registry names the same manifest, so it could be kept —
+79 MB beside the 30 MB layer — and read back in about 40 ms.
+
+**Why it is not built.** §13 says a cached thing is *verified, not trusted*: "a
+layer by its digest, a package by the hash the signed index names". In both cases
+the hash comes from somebody other than the cache — the registry's index, Debian's
+signed index — so a copy that was **changed**, not just damaged, is caught. A
+folded tree has no such hash: the registry names the compressed layer, never what
+it unpacks to. A kept tree could only be checked against a hash atomos itself
+wrote next to it, which catches a damaged file but not one somebody rewrote
+together with its hash. That is weaker than what §13 asks, so it is the owner's
+call and not mine.
+
+**The ways it could go:**
+
+1. **Do not keep it.** 250 ms per warm build stays. The rule stays exactly as
+   written.
+2. **Keep it, checked against a hash atomos records** — in the store beside it,
+   the same trust as the step cache already has (a step layer is also atomos's own
+   output, read back without anyone else's hash). This treats the folded tree as a
+   *step result* rather than a *download*, which is arguably what it is.
+3. **Keep it, and re-derive its hash from the layer** now and then — which costs
+   the unpacking it was meant to save, so only on some builds. Not recommended:
+   a check that runs sometimes is a check that is off when it matters.
+
+**My leaning:** 2, filed under the step store and not the blob store, because the
+step store already holds atomos's own derived output under atomos's own key, and
+§13 does not ask that store for anyone else's hash. But that reading of §13 is
+exactly what needs confirming.
+
+---
+
 ## Proposed, not implemented — §12's blocklist sentence, after Q-074
 
 §12 says what the blocklist holds in one sentence, and after the owner's answer

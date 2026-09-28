@@ -19,7 +19,7 @@ use atomos_image::squashfs::{self, Attribute, Node};
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_oci::layer::{self, Kind, Present};
-use atomos_oci::{Client, Digest, Document, Reference};
+use atomos_oci::{Client, Digest, Document, Reference, manifest};
 
 /// The image every build starts from.
 ///
@@ -84,11 +84,14 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
     let (manifest, digest) = match document {
         Document::Manifest(manifest) => (manifest, digest),
         Document::Index(index) => {
+            // What the tag means now has just been asked; the manifest it
+            // names is addressed by digest like a layer, so it is kept like
+            // one and checked against the index that named it.
             let entry = index.for_this_machine()?;
-            let pinned = reference.pinned(&entry.digest);
-            let (document, digest) = client.document(&pinned.version)?;
-            match document {
-                Document::Manifest(manifest) => (manifest, digest),
+            let wanted = Digest::parse(&entry.digest)?;
+            let bytes = kept(cache, &wanted, || client.manifest(entry))?;
+            match manifest::read(&entry.media_type, &bytes)? {
+                Document::Manifest(manifest) => (manifest, entry.digest.clone()),
                 // An index whose entry names another index. The format allows
                 // writing it; nothing produces it, and following it forever is
                 // not a thing to do on a build path.
@@ -104,21 +107,13 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
 
     // A blob is addressed by the digest of its contents, so one that is
     // already here is the one the registry would serve: there is nothing for a
-    // tag to move under and nothing to go stale. What the manifest says is
-    // asked of the registry every time, because a tag *can* move and that is
-    // the question a build has to ask afresh.
+    // tag to move under and nothing to go stale. What the tag means is asked
+    // of the registry every time, because a tag *can* move and that is the
+    // question a build has to ask afresh (§13).
     let mut layers = Vec::with_capacity(manifest.layers.len());
     for descriptor in &manifest.layers {
         let wanted = Digest::parse(&descriptor.digest)?;
-        let bytes = if let Some(bytes) = cache.blob(&wanted) {
-            bytes
-        } else {
-            let fetched = client.blob(&wanted, descriptor.size)?;
-            // A cache that cannot be written does not stop a build that has
-            // the bytes in hand.
-            let _ = cache.keep_blob(&wanted, &fetched);
-            fetched
-        };
+        let bytes = kept(cache, &wanted, || client.blob(&wanted, descriptor.size))?;
         layers.push(layer::read(&bytes)?);
     }
 
@@ -126,6 +121,26 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
         digest,
         files: layer::flatten(&layers),
     })
+}
+
+/// What the store holds under a digest, or what `fetch` brings, which is then
+/// kept.
+///
+/// Both halves hand back only bytes already checked against the digest: the
+/// store verifies on the way out, and the client on the way in.
+fn kept(
+    cache: &crate::store::Cache,
+    wanted: &Digest,
+    fetch: impl FnOnce() -> Result<Vec<u8>, atomos_oci::client::Error>,
+) -> Result<Vec<u8>, Error> {
+    if let Some(bytes) = cache.blob(wanted) {
+        return Ok(bytes);
+    }
+    let fetched = fetch()?;
+    // A cache that cannot be written does not stop a build that has the
+    // bytes in hand.
+    let _ = cache.keep_blob(wanted, &fetched);
+    Ok(fetched)
 }
 
 impl Base {
