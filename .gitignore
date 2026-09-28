@@ -10,6 +10,10 @@
 
 # Local coverage and fuzzing output
 /coverage/
+# What an instrumented process writes where it stands when it has no
+# LLVM_PROFILE_FILE: the build sandbox's helper, which starts with an empty
+# environment on purpose, beside the crate whose tests ran it.
+*.profraw
 /fuzz/artifacts/
 /fuzz/target/
 /fuzz/target-afl/
