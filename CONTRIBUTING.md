@@ -1506,6 +1506,33 @@ the reason a build uses something old:
   by the hash the signed index names. A cache that hands over bytes nobody
   checked is a supply chain with a hole in it.
 
+The store of step results holds atomos's own derived output — a step's layer,
+and the base image folded into a tree — and is checked against nothing anyone
+else signed, because nobody else has seen those bytes. What it can check
+cheaply it does: a hash noted when an entry was kept, and every path back
+through the tree's own checks. Somebody who can rewrite an entry and its hash
+together is already on the build machine.
+
+### apt's own cache, and apt's own idea of fresh
+
+**We rely entirely on apt's own facilities for caching and freshness rather
+than rebuilding them**: an archive directory that persists across builds, and
+the state of its lists. apt knows from `InRelease` and `Packages` which version
+is current, and fetches a package only when it is missing or out of date.
+
+The division of labour is sharp. **atomos decides one thing alone: whether apt
+runs.** The digest of the signed `InRelease` files of the configured suites is an
+input of every step that installs packages, because the step cache sits outside
+apt and would otherwise skip it without a word — a pin nobody wrote down. A
+security update changes `InRelease`, so exactly the steps that install packages
+run again and nothing else does. **Once apt runs, apt decides everything else**,
+and atomos does not interfere.
+
+The two caches cover different holes, which is why both stay: the step cache the
+case "everything is the same", the package cache the case "a step runs after
+all, but little is new" — after the base image changed, or for one security
+update.
+
 ### Performance is a standing job
 
 Looking for speed is part of the work, not a phase after it: in generation, in
@@ -1528,6 +1555,12 @@ boundary.
 
 The build runs **linearly** to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
+
+Linearly within one build. **Builds of different configurations run on one
+machine at once**, sharing the downloads — the base image and Debian's
+packages — and nothing else: each build's working area is its own, and the
+one thing that queues is apt in front of the shared package cache. Two builds
+of the same configuration at once are not a case this has to serve.
 
 ### The build sandbox
 
