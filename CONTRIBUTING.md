@@ -549,6 +549,11 @@ asking is mandatory:
 | An SSH key pair | `ssh-keygen -y` derives the public half from ours and the two lines have to match; `ssh-keygen -l` says what it is |
 | A `NetworkManager` keyfile | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong |
 | A Debian package name this project can ask for | `apt-cache show` against a real package index — a name without a `Version:` record is a typo, and a typo in a package list is a build that fails after it has already fetched a base image and installed half a system |
+| The module blocklist | `modprobe --showconfig` and `--dry-run` with the file, against the kernel's own `modules.dep` — every line is read, a blocked module runs `/bin/false`, and nothing that depends on a blocked module was left out |
+| A GUID partition table | `partx --show` — the partitions are where the table says |
+| A qcow2 disk | `qemu-img check`, `info` and `convert` — no fault in the file, and the disk it describes holds exactly what was written |
+| A whole virtual machine's disk | `qemu-img`, `partx` and `mtype` together — firmware and a kernel would read it the way it was meant |
+| A reference table copied into the tree (tzdata's) | The build machine's own copy — the one in the tree has not drifted |
 
 The same rule applies to whatever comes next: if the target tool can be asked,
 it is asked. A misplaced brace ships otherwise, and the first thing that finds
