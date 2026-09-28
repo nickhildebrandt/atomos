@@ -19,12 +19,29 @@ use atomos_image::fat::{self, Error, File};
 /// which at four kilobytes each is a little over 256 MiB.
 const SECTORS: u32 = 768 * 1024 * 2;
 
-/// An image on disk, for the tools that read one.
-fn written(name: &str, image: &[u8]) -> PathBuf {
+/// An image on disk, for the tools that read one, removed when it goes out of
+/// scope — including when an assertion fails, because a volume is 768 MiB and
+/// a test that leaves one behind per failure fills a machine's `/tmp`.
+struct Written(PathBuf);
+
+impl std::ops::Deref for Written {
+    type Target = PathBuf;
+    fn deref(&self) -> &PathBuf {
+        &self.0
+    }
+}
+
+impl Drop for Written {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn written(name: &str, image: &[u8]) -> Written {
     let at = std::env::temp_dir().join(format!("atomos-fat-{name}-{}", std::process::id()));
     let mut file = std::fs::File::create(&at).expect("a writable file");
     file.write_all(image).expect("written");
-    at
+    Written(at)
 }
 
 fn mtools(arguments: &[&str]) -> String {
@@ -250,8 +267,6 @@ fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
         .expect("mtype");
     assert!(produced.status.success());
     assert_eq!(produced.stdout, uki);
-
-    let _ = std::fs::remove_file(&at);
 }
 
 #[test]
@@ -311,6 +326,4 @@ fn mtools_walks_a_tree_this_writer_made() {
         .output()
         .expect("mtype");
     assert_eq!(produced.stdout, vec![b'R'; 10 * 1024]);
-
-    let _ = std::fs::remove_file(&at);
 }

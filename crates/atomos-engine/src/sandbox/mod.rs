@@ -469,7 +469,11 @@ impl Drop for Sandbox {
         let Some(beside) = self.work.parent() else {
             return;
         };
-        let door = lock_file(&beside.join(LOCK), beside);
+        // Opened, never made: a directory somebody already removed is not one
+        // to bring back just to leave a lock file in it.
+        let door = std::fs::OpenOptions::new()
+            .write(true)
+            .open(beside.join(LOCK));
         let _ = door.as_ref().map(std::fs::File::lock);
         let _ = std::fs::remove_dir_all(&self.work);
         let _ = self.held.unlock();

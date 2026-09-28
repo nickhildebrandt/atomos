@@ -21,13 +21,29 @@ fn text(value: &str) -> Value {
     Value::Text(value.to_owned())
 }
 
-/// A directory of this test's own, so two tests cannot see each other's files.
-fn beside(named: &str) -> std::path::PathBuf {
+/// A directory of this test's own, so two tests cannot see each other's files,
+/// and gone when the test is: every run of the suite made two dozen more.
+struct Beside(std::path::PathBuf);
+
+impl std::ops::Deref for Beside {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Beside {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn beside(named: &str) -> Beside {
     let directory =
         std::env::temp_dir().join(format!("atomos-variables-{named}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).expect("a directory of its own");
-    directory
+    Beside(directory)
 }
 
 /// The block, as `block_of` would have read it.
