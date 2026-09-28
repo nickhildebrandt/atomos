@@ -33,7 +33,10 @@ impl Workspace {
     }
 
     fn cache(&self) -> Cache {
-        Cache::at(&self.0).expect("a usable cache")
+        // Every build here stands on the same stand-in base image.
+        Cache::at(&self.0)
+            .expect("a usable cache")
+            .on("sha256:the-stand-in-base")
     }
 }
 

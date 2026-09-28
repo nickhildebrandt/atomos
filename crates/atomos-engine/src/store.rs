@@ -45,7 +45,7 @@ use crate::layer;
 /// the keys would otherwise share a space: a step's key and a blob's digest
 /// are both sixty-four hexadecimal characters and mean entirely different
 /// things.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Cache {
     /// What steps produced. Absent means a build that neither reads nor
     /// writes — which is what every test and `--fresh` want, and is a real
@@ -53,6 +53,9 @@ pub struct Cache {
     steps: Option<Store>,
     /// What the registry served, by the digest it was served under.
     blobs: Option<Store>,
+    /// The manifest digest of the base image this build stands on, once it is
+    /// known — see [`Cache::on`].
+    base: Option<String>,
 }
 
 /// What happened to one step's result on the way into the cache.
@@ -71,6 +74,7 @@ impl Cache {
         Self {
             steps: None,
             blobs: None,
+            base: None,
         }
     }
 
@@ -87,24 +91,59 @@ impl Cache {
         Ok(Self {
             steps: Some(Store::open(root.join("steps"))?),
             blobs: Some(Store::open(root.join("blobs"))?),
+            base: None,
         })
+    }
+
+    /// The same cache, for steps built on one base image (Q-078).
+    ///
+    /// A step's key covers everything the configuration says, and nothing
+    /// about the base image: the plan is derived before the registry is asked,
+    /// so that `atomos validate --plan` needs no network. The base comes in
+    /// here instead, into **where** a result is kept: a layer is only ever
+    /// served on the base it was made on. When Debian rebuilds `stable-slim`
+    /// every step runs again, rather than laying the old packages over the new
+    /// image.
+    ///
+    /// A cache that was not told its base keeps no step result and serves
+    /// none — forgetting this fails towards doing the work, and says so in the
+    /// build report.
+    #[must_use]
+    pub fn on(&self, digest: &str) -> Self {
+        Self {
+            base: Some(digest.to_owned()),
+            ..self.clone()
+        }
+    }
+
+    /// Where a step's result is kept: its key, on this cache's base.
+    fn address(&self, key: &Key) -> Option<String> {
+        let base = self.base.as_ref()?;
+        Some(named(&[
+            b"atomos step on a base",
+            base.as_bytes(),
+            key.bytes(),
+        ]))
     }
 
     /// Put a step's stored result into the image, if there is one.
     ///
     /// Answers whether the step still has to be run.
     pub fn restore(&self, key: &Key, image: &mut Rootfs) -> bool {
-        let Some(store) = &self.steps else {
+        let (Some(store), Some(address)) = (&self.steps, self.address(key)) else {
             return false;
         };
-        let Ok(Some(bytes)) = store.get(&key.to_string()) else {
+        let Ok(Some(bytes)) = store.get(&address) else {
+            return false;
+        };
+        let Some(layer) = opened(&bytes) else {
             return false;
         };
         // A layer that cannot be applied is a miss like any other. It has
         // already changed part of the image by the time it fails, which is
         // why the step is run afterwards: running it over what the layer
         // managed to put there is what the step would do anyway.
-        if layer::apply(image, &bytes).is_err() {
+        if layer::apply(image, layer).is_err() {
             return false;
         }
         // The changes the layer made are the step's own, and the step is not
@@ -130,9 +169,15 @@ impl Cache {
         let Some(store) = &self.steps else {
             return Ok(());
         };
-        let bytes = layer::encode(image, changed);
+        let Some(address) = self.address(key) else {
+            return Err(
+                "the cache was not told which base image this step was built on, and \
+                        a result is only kept for the base it was made on (Q-078)"
+                    .to_owned(),
+            );
+        };
         store
-            .put(&key.to_string(), &bytes)
+            .put(&address, &sealed(&layer::encode(image, changed)))
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
@@ -158,10 +203,7 @@ impl Cache {
     #[must_use]
     pub fn base_tree(&self, digest: &str) -> Option<Rootfs> {
         let bytes = self.steps.as_ref()?.get(&base_key(digest)).ok()??;
-        let (noted, layer) = bytes.split_at_checked(NOTED)?;
-        if keys::digest(layer) != noted {
-            return None;
-        }
+        let layer = opened(&bytes)?;
         let mut tree = Rootfs::new();
         layer::apply(&mut tree, layer).ok()?;
         // Restoring it is not something a step did.
@@ -180,12 +222,11 @@ impl Cache {
             return Ok(());
         };
         let everything: BTreeSet<String> = tree.entries().keys().cloned().collect();
-        let layer = layer::encode(tree, &everything);
-        let mut bytes = Vec::with_capacity(NOTED + layer.len());
-        bytes.extend_from_slice(&keys::digest(&layer));
-        bytes.extend_from_slice(&layer);
         store
-            .put(&base_key(digest), &bytes)
+            .put(
+                &base_key(digest),
+                &sealed(&layer::encode(tree, &everything)),
+            )
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
@@ -217,21 +258,44 @@ impl Cache {
     }
 }
 
-/// How long the hash noted in front of a kept base tree is.
+/// How long the hash noted in front of every kept entry is.
 const NOTED: usize = 32;
+
+/// A layer with the hash atomos notes for it in front (Q-080): every entry,
+/// not only the large one, because a quiet bit flip in a layer that is served
+/// into an image is otherwise never found, and one check for all is simpler to
+/// justify than an exception.
+fn sealed(layer: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(NOTED + layer.len());
+    bytes.extend_from_slice(&keys::digest(layer));
+    bytes.extend_from_slice(layer);
+    bytes
+}
+
+/// The layer in an entry, if it still matches the hash noted for it.
+fn opened(bytes: &[u8]) -> Option<&[u8]> {
+    let (noted, layer) = bytes.split_at_checked(NOTED)?;
+    (keys::digest(layer) == noted).then_some(layer)
+}
 
 /// Where the folded base image is kept in the step store.
 ///
-/// Its own domain, so it can never be a step's key; the manifest's digest, so
-/// another image is another tree; and the epoch computed from the code that
+/// Its own domain, so it can never be a step's address; the manifest's digest,
+/// so another image is another tree; and the epoch computed from the code that
 /// folds it, so a change there does not serve a tree the old code made.
 fn base_key(digest: &str) -> String {
-    let mut hasher = Sha256::new();
-    for field in [
-        &b"atomos base tree"[..],
+    named(&[
+        b"atomos base tree",
         &crate::epoch::BASE_TREE.to_le_bytes(),
         digest.as_bytes(),
-    ] {
+    ])
+}
+
+/// A name in the store: the fields, each with its length in front so none can
+/// be written to look like the start of the next, hashed.
+fn named(fields: &[&[u8]]) -> String {
+    let mut hasher = Sha256::new();
+    for field in fields {
         hasher.update((field.len() as u64).to_le_bytes());
         hasher.update(field);
     }

@@ -93,7 +93,7 @@ pub enum Error {
 }
 
 /// A cache on a directory.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
     /// How much it may keep. Past it, what has gone longest unused goes first.

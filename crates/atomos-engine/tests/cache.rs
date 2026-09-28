@@ -37,6 +37,14 @@ impl Drop for Workspace {
     }
 }
 
+/// The base image a test's steps are built on.
+const BASE: &str = "sha256:00000000000000000000000000000000000000000000000000000000000000aa";
+
+/// A cache on a directory, for steps built on [`BASE`].
+fn on_base(workspace: &Workspace) -> Cache {
+    Cache::at(&workspace.0).expect("a usable cache").on(BASE)
+}
+
 /// A key that is a key, derived the way the planner derives one.
 fn key() -> Key {
     crate_key(b"a step")
@@ -68,7 +76,7 @@ fn stepped() -> (Rootfs, std::collections::BTreeSet<String>) {
 #[test]
 fn a_step_whose_result_was_kept_does_not_have_to_run() {
     let workspace = Workspace::new("hit");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = on_base(&workspace);
     let (image, changed) = stepped();
 
     cache.keep(&key(), &image, &changed).expect("kept");
@@ -96,22 +104,25 @@ fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
 #[test]
 fn a_key_nobody_stored_is_a_miss() {
     let workspace = Workspace::new("miss");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = on_base(&workspace);
     assert!(!cache.restore(&key(), &mut Rootfs::new()));
 }
 
 #[test]
-fn an_entry_that_is_not_a_layer_is_a_miss_rather_than_a_failure() {
-    // It is stored, it is readable, and it is not a layer this version wrote.
-    // Doing the work is always correct, so that is the answer.
-    let workspace = Workspace::new("garbage");
-    let store =
-        Store::open(workspace.0.join("steps")).expect("the step store, where a cache keeps them");
-    store
-        .put(&key().to_string(), b"not a layer at all")
-        .expect("stored");
+fn an_entry_that_is_not_what_was_kept_is_a_miss_rather_than_a_failure() {
+    // Q-080: every entry carries the hash noted when it was kept. A byte that
+    // changed on the disk since is a step that runs, never a layer served.
+    let workspace = Workspace::new("damaged");
+    let cache = on_base(&workspace);
+    let (image, changed) = stepped();
+    cache.keep(&key(), &image, &changed).expect("kept");
 
-    let cache = Cache::at(&workspace.0).expect("the same cache");
+    let entry = only_entry(&workspace);
+    let mut bytes = fs::read(&entry).expect("readable");
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    fs::write(&entry, bytes).expect("written back");
+
     assert!(!cache.restore(&key(), &mut Rootfs::new()));
 }
 
@@ -121,24 +132,19 @@ fn what_one_build_kept_another_build_finds() {
     let workspace = Workspace::new("shared");
     let (image, changed) = stepped();
 
-    Cache::at(&workspace.0)
-        .expect("a usable cache")
+    on_base(&workspace)
         .keep(&key(), &image, &changed)
         .expect("kept");
 
     let mut fresh = Rootfs::new();
-    assert!(
-        Cache::at(&workspace.0)
-            .expect("the same cache")
-            .restore(&key(), &mut fresh)
-    );
+    assert!(on_base(&workspace).restore(&key(), &mut fresh));
     assert_eq!(fresh.entries(), image.entries());
 }
 
 #[test]
 fn two_steps_are_two_entries_and_neither_answers_for_the_other() {
     let workspace = Workspace::new("distinct");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = on_base(&workspace);
     let (image, changed) = stepped();
 
     cache
@@ -149,22 +155,59 @@ fn two_steps_are_two_entries_and_neither_answers_for_the_other() {
 
 #[test]
 fn a_layer_that_cannot_be_applied_leaves_the_step_to_run() {
-    // A forged entry: readable as a stored payload, not readable as a layer.
-    // The step runs over whatever the layer managed to put there, which is
-    // what the step would have done anyway.
+    // Whole and matching its hash, and still not something this image can
+    // take: a path through a link, which a tree refuses. The step runs over
+    // whatever the layer managed to put there, which is what it would do anyway.
     let workspace = Workspace::new("unapplyable");
-    let store = Store::open(workspace.0.join("steps")).expect("the step store");
+    let cache = on_base(&workspace);
+    let mut image = Rootfs::new();
+    image.link("/opt", "/srv").expect("linked");
+    image.take_changes();
+    let changed = ["opt".to_owned(), "opt/thing".to_owned()].into();
+    cache.keep(&key(), &image, &changed).expect("kept");
 
-    let mut forged = Vec::new();
-    forged.extend_from_slice(b"atomosL1");
-    let path = b"etc/thing";
-    forged.extend_from_slice(&(path.len() as u64).to_le_bytes());
-    forged.extend_from_slice(path);
-    forged.push(99); // no such kind of thing
-    store.put(&key().to_string(), &forged).expect("stored");
-
-    let cache = Cache::at(&workspace.0).expect("the same cache");
     assert!(!cache.restore(&key(), &mut Rootfs::new()));
+}
+
+#[test]
+fn a_step_built_on_one_base_is_not_served_on_another() {
+    // Q-078: when Debian rebuilds the base image, every step runs again
+    // rather than laying what it did on the old image over the new one.
+    let workspace = Workspace::new("other-base");
+    let (image, changed) = stepped();
+    on_base(&workspace)
+        .keep(&key(), &image, &changed)
+        .expect("kept");
+
+    let moved = Cache::at(&workspace.0)
+        .expect("the same directory")
+        .on(&BASE.replace("aa", "bb"));
+    assert!(!moved.restore(&key(), &mut Rootfs::new()));
+    assert!(on_base(&workspace).restore(&key(), &mut Rootfs::new()));
+}
+
+#[test]
+fn a_cache_not_told_its_base_keeps_nothing_and_says_so() {
+    let workspace = Workspace::new("no-base");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let (image, changed) = stepped();
+
+    let why = cache
+        .keep(&key(), &image, &changed)
+        .expect_err("refused, and reported");
+    assert!(why.contains("base image"), "{why}");
+    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+}
+
+/// The one entry in the step store.
+fn only_entry(workspace: &Workspace) -> PathBuf {
+    let steps = workspace.0.join("steps");
+    let mut found: Vec<PathBuf> = files_under(&steps)
+        .into_iter()
+        .filter(|path| !path.starts_with(steps.join("staging")))
+        .collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    found.remove(0)
 }
 
 #[test]
@@ -238,7 +281,7 @@ fn steps_and_blobs_do_not_share_a_key_space() {
     // things; one answering for the other would put a compressed tar where an
     // image's changes should be.
     let workspace = Workspace::new("spaces");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = on_base(&workspace);
 
     let (image, changed) = stepped();
     cache.keep(&key(), &image, &changed).expect("kept");
@@ -304,10 +347,7 @@ fn a_kept_tree_that_does_not_match_the_hash_noted_for_it_is_folded_again() {
 
     // The one entry in the step store, with its last byte changed: what a
     // damaged disk or a half-finished copy leaves.
-    let entry = files_under(&workspace.0.join("steps"))
-        .into_iter()
-        .find(|path| !path.starts_with(workspace.0.join("steps").join("staging")))
-        .expect("the kept tree");
+    let entry = only_entry(&workspace);
     let mut bytes = fs::read(&entry).expect("readable");
     let last = bytes.len() - 1;
     bytes[last] ^= 0xff;

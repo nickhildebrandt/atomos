@@ -366,8 +366,10 @@ pub fn assemble(
     let mut rootfs = base.rootfs;
     let from_base = rootfs.len();
 
+    // Every step's result is kept and found on the base it was built on.
+    let cache = cache.on(&digest);
     let report =
-        run::run(&plan, registry, &mut rootfs, sources, sandbox, cache).map_err(Box::new)?;
+        run::run(&plan, registry, &mut rootfs, sources, sandbox, &cache).map_err(Box::new)?;
 
     Ok(Assembled {
         base: digest,

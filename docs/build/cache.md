@@ -34,6 +34,16 @@ touch it alone — and a release never serves a cache from another release. The
 number used to be raised by hand, and the one time it was forgotten the build
 served an image with the defect the change had just fixed.
 
+**And on the base image it was built on.** A key covers what the configuration
+says and nothing about the base image — the plan is derived before the registry
+is asked, so that `atomos validate --plan` needs no network. The manifest's
+digest goes into **where** the result is kept instead: the file is named by the
+digest and the key together ([Q-078](../QUESTIONS.md)). When Debian rebuilds
+`stable-slim`, every step runs again, rather than laying what apt did on the old
+image over the new one; the keys a plan prints stay what they were. A cache the
+build did not tell its base keeps nothing and serves nothing, and says so in the
+build report — forgetting it fails towards doing the work.
+
 That chain is what makes a hit safe in the middle of a build: whether the image
 reached this state by being restored or by doing the work, it is the same
 state. Hits and misses interleave without ceremony.
@@ -48,6 +58,7 @@ Every way of not having something is the same answer — **a miss**:
 | An entry a crash left behind | Entries are written to a temporary file and renamed, so this should not exist; if it does, it is a miss |
 | An entry from a version that wrote layers differently | The magic at the front says which version wrote it |
 | An entry whose length does not match what is there | A promise about what follows that the file does not keep |
+| An entry that does not match the hash noted for it | Every entry carries the hash atomos noted when it kept it ([Q-080](../QUESTIONS.md)), so a bit that flipped on the disk is a step that runs rather than a layer served |
 | A layer that cannot be applied to this image | Whatever it managed to put back, the step runs afterwards and does what it would have done |
 
 Doing the work is always correct. Serving the wrong bytes never is.
