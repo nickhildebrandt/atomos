@@ -95,6 +95,27 @@ impl Cache {
         })
     }
 
+    /// A build that shares what it downloads and keeps no step result.
+    ///
+    /// The base image's blobs are kept at `root`, and nothing else: every step
+    /// runs and the base image is folded again. What an acceptance test wants
+    /// (Q-081) — a build proved from nothing but its downloads, without
+    /// fetching the same bytes on every run — and nothing a person building
+    /// asks for, which is why the CLI has no flag for it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::at`].
+    pub fn downloads_only(
+        root: impl Into<std::path::PathBuf>,
+    ) -> Result<Self, atomos_cache::Error> {
+        Ok(Self {
+            steps: None,
+            blobs: Some(Store::open(root.into().join("blobs"))?),
+            base: None,
+        })
+    }
+
     /// The same cache, for steps built on one base image (Q-078).
     ///
     /// A step's key covers everything the configuration says, and nothing

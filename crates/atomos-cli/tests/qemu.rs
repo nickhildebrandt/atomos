@@ -88,22 +88,31 @@ fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
     // Told which program to re-enter as the inside of the sandbox: the one
     // this test builds, not the test binary, which would read `apt`'s
     // arguments as its own.
+    // The downloads are shared across runs and tests, under `target/`: the
+    // base image's blobs and Debian's packages (Q-081). Nothing in either can
+    // be stale -- a blob is checked against its digest, a package against the
+    // signed index -- and fetching them is proved by the network tests of
+    // `atomos-oci` and the apt cache test, not here.
+    let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
         at.join("sandbox"),
         env!("CARGO_BIN_EXE_atomos"),
         "__sandbox",
     )
-    .expect("a sandbox of its own");
+    .expect("a sandbox of its own")
+    .with_packages(downloads.join("packages"));
+    let cache = Cache::downloads_only(&downloads).expect("a place for the downloads");
 
-    // A cache of its own, so this proves a build from nothing rather than a
-    // build from whatever the last one left behind.
+    // No step result is kept or found: every step runs and the base image is
+    // folded again, so this still proves a build from nothing but its
+    // downloads, rather than from whatever the last one left behind.
     let mut image = Vec::new();
     let built = build::build(
         &config,
         &registry,
         &Sources::new(source.parent().expect("the example is in a directory")),
         &sandbox,
-        &Cache::none(),
+        &cache,
         Delivery {
             init: &shipped("atomos-init"),
             // The image that ships, with a serial console and the daemon that

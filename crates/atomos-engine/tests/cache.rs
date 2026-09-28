@@ -380,3 +380,27 @@ fn files_under(root: &std::path::Path) -> Vec<PathBuf> {
     }
     found
 }
+
+#[test]
+fn a_build_that_shares_only_its_downloads_keeps_blobs_and_no_step() {
+    // Q-081: what the acceptance tests use. The blobs are there for the next
+    // run; no step result and no folded tree is, so every step runs.
+    let workspace = Workspace::new("downloads");
+    let cache = Cache::downloads_only(&workspace.0)
+        .expect("a place for the downloads")
+        .on(BASE);
+    let bytes = b"a layer of a base image".to_vec();
+    let digest = digest_of(&bytes);
+    cache.keep_blob(&digest, &bytes).expect("kept");
+    assert_eq!(cache.blob(&digest), Some(bytes));
+
+    let (image, changed) = stepped();
+    cache
+        .keep(&key(), &image, &changed)
+        .expect("nowhere to keep it");
+    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+    cache
+        .keep_base_tree(MANIFEST, &folded())
+        .expect("nowhere to keep it");
+    assert!(cache.base_tree(MANIFEST).is_none());
+}
