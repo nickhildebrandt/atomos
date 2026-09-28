@@ -226,8 +226,41 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
         "udf",
         "gfs2",
         "vivid",
+        // Q-074: the rest of the exotic filesystems.
+        "adfs",
+        "affs",
+        "befs",
+        "bfs",
+        "efs",
+        "hpfs",
+        "minix",
+        "nilfs2",
+        "omfs",
+        "qnx4",
+        "qnx6",
+        "romfs",
+        "sysv",
+        "ufs",
     ] {
         assert!(every.contains(&named), "{named} is not blocked");
+    }
+    // And what the owner kept open, because each is also how a real device
+    // talks (Q-074): blocking them is the silent hardware failure §12 rules out.
+    for hardware in [
+        "can",
+        "can-raw",
+        "atm",
+        "ieee802154",
+        "6lowpan",
+        "nfc",
+        "phonet",
+        "l2tp_core",
+        "qrtr",
+    ] {
+        assert!(
+            !every.contains(&hardware),
+            "{hardware} is a device class somebody plugs in"
+        );
     }
     for kept in [
         "squashfs",

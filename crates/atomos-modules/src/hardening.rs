@@ -73,8 +73,9 @@ const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
 /// names are the Debian kernel's, each root with everything that depends on it.
 pub const BLOCKED: &[(&str, &[&str])] = &[
     (
-        "network protocols beyond TCP, UDP and ICMP -- the only three an atomos \
-         machine speaks -- and the drivers that exist only to carry them",
+        "network protocols no atomos machine speaks and no hardware needs, and \
+         the drivers that exist only to carry them. CAN, ATM, 802.15.4, NFC, \
+         Phonet, L2TP and qrtr are not here: each is also how a real device talks",
         &[
             // Transports nothing here uses, each a history of remote bugs.
             "dccp",
@@ -143,6 +144,9 @@ pub const BLOCKED: &[(&str, &[&str])] = &[
             // Not built in Debian's kernel today; listed so that it stays out
             // if it ever is.
             "cramfs", "freevxfs", "jffs2", "hfs", "hfsplus", "udf", "gfs2",
+            // And the rest of the exotic ones no atomos machine mounts (Q-074).
+            "adfs", "affs", "befs", "bfs", "efs", "hpfs", "minix", "nilfs2", "omfs", "qnx4", "qnx6",
+            "romfs", "sysv", "ufs",
         ],
     ),
     (
