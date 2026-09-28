@@ -82,6 +82,16 @@ manifest an index names for this machine**. Each is checked against its digest
 on the way out of the store as well as on the way in from the registry, so a
 damaged entry is a miss and never an image.
 
+The **folded tree** is kept too, once it has been made — in the store of step
+results rather than beside the layers, because it is atomos's own derived output
+and not a download ([Q-076](../QUESTIONS.md)). Nobody else names a digest for it,
+so it is checked against the hash atomos noted when it kept it, every path goes
+back in through the same checks as any restored layer, and an empty tree is a
+miss. Its key is the manifest's digest together with a number computed from the
+source that folds it, so neither a moved tag nor a change to the folding is
+served an old tree. A warm build therefore neither unpacks nor folds a layer
+([measurement 0011](../measurements/0011-the-kept-base-tree.md)).
+
 What a **tag** means is asked every time: the index `stable-slim` names today is
 not kept, because a tag can move and that is the question a build has to ask
 afresh ([§13](../../CONTRIBUTING.md)). A warm build is therefore three requests — the challenge, the

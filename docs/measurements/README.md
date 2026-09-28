@@ -35,3 +35,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0008](0008-the-vault-derivation-cost.md) | What does the vault's key derivation cost on the machines it runs on? |
 | [0009](0009-the-package-cache.md) | What is a package cache shared by every build worth, and does it change the image? |
 | [0010](0010-the-manifest-by-digest.md) | Where does a warm build's base image time go, and what may be kept of it? |
+| [0011](0011-the-kept-base-tree.md) | What does keeping the folded base image save, and is the image the same? |

@@ -67,11 +67,17 @@ pub struct Base {
     /// The digest the manifest was served under, which is what a lockfile
     /// pins to: a tag can be moved under a build and a digest cannot (§13).
     pub digest: String,
-    /// Every path in the image, with what the layers said about it.
-    pub files: BTreeMap<String, Present>,
+    /// The image as a tree a module can write into, carrying the layers'
+    /// ownership as data — which is the whole reason a build that is not
+    /// privileged can still produce a root filesystem that is root's.
+    pub rootfs: Rootfs,
 }
 
 /// Fetch the base image and fold its layers together.
+///
+/// What the tag means is asked every time. The folded tree for the manifest it
+/// names is kept in the step store once it has been made (Q-076), so a build
+/// whose base image has not moved neither unpacks nor folds a layer.
 ///
 /// # Errors
 ///
@@ -105,6 +111,10 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
         }
     };
 
+    if let Some(rootfs) = cache.base_tree(&digest) {
+        return Ok(Base { digest, rootfs });
+    }
+
     // A blob is addressed by the digest of its contents, so one that is
     // already here is the one the registry would serve: there is nothing for a
     // tag to move under and nothing to go stale. What the tag means is asked
@@ -117,10 +127,11 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
         layers.push(layer::read(&bytes)?);
     }
 
-    Ok(Base {
-        digest,
-        files: layer::flatten(&layers),
-    })
+    let rootfs = tree_of(layer::flatten(&layers));
+    // A cache that cannot be written does not stop a build that has the tree
+    // in hand.
+    let _ = cache.keep_base_tree(&digest, &rootfs);
+    Ok(Base { digest, rootfs })
 }
 
 /// What the store holds under a digest, or what `fetch` brings, which is then
@@ -143,65 +154,60 @@ fn kept(
     Ok(fetched)
 }
 
-impl Base {
-    /// What the base image brings that is not a description of a system.
-    ///
-    /// `debian:trixie-slim` ships an `/etc/resolv.conf` naming Cloudflare's
-    /// resolvers — a convenience for somebody running a container, and for an
-    /// image this project builds it is a third party's resolver on every
-    /// machine, asked for every name, with nothing in the configuration saying
-    /// so. Q-035 is explicit that where a machine asks is the operator's
-    /// decision and never a default.
-    ///
-    /// So the file is **emptied** rather than removed: emptied is what the build
-    /// sandbox binds the builder's own resolver over, and what glibc reads as
-    /// "ask the local machine". What finally belongs in it is the network
-    /// phase's (Q-053).
-    const NOT_A_DESCRIPTION: &'static [&'static str] = &["etc/resolv.conf"];
+/// What the base image brings that is not a description of a system.
+///
+/// `debian:trixie-slim` ships an `/etc/resolv.conf` naming Cloudflare's
+/// resolvers — a convenience for somebody running a container, and for an
+/// image this project builds it is a third party's resolver on every
+/// machine, asked for every name, with nothing in the configuration saying
+/// so. Q-035 is explicit that where a machine asks is the operator's
+/// decision and never a default.
+///
+/// So the file is **emptied** rather than removed: emptied is what the build
+/// sandbox binds the builder's own resolver over, and what glibc reads as
+/// "ask the local machine". What finally belongs in it is the network
+/// phase's (Q-053).
+const NOT_A_DESCRIPTION: &[&str] = &["etc/resolv.conf"];
 
-    /// The image as a tree a module can write into.
-    ///
-    /// Consumes: a Debian root filesystem is several hundred megabytes, and
-    /// copying it to change its shape would double that for nothing
-    /// ([Q-029](../../../docs/QUESTIONS.md)). What comes back carries the
-    /// layers' ownership as data — which is the whole reason a build that is
-    /// not privileged can still produce a root filesystem that is root's.
-    ///
-    /// One thing the base image brings is not a description of a system and is
-    /// emptied on the way through: the `resolv.conf` naming Cloudflare, which
-    /// would otherwise be every machine's resolver (Q-035). The reasoning is
-    /// beside the list, in the source.
-    #[must_use]
-    pub fn into_rootfs(self) -> Rootfs {
-        let entries = self
-            .files
-            .into_iter()
-            .map(|(path, present)| {
-                let entry = Entry {
-                    content: match present.kind {
-                        Kind::Directory => Content::Directory,
-                        Kind::File(_) if Self::NOT_A_DESCRIPTION.contains(&path.as_str()) => {
-                            Content::File(Vec::new())
-                        }
-                        Kind::File(bytes) => Content::File(bytes),
-                        Kind::Symlink(target) => Content::Symlink(target),
-                        Kind::HardLink(target) => Content::HardLink(target),
-                    },
-                    mode: present.mode,
-                    owner: Owner::user(present.uid, present.gid),
-                    xattrs: present.xattrs,
-                };
-                (path, entry)
-            })
-            .collect();
-        Rootfs::seeded(entries)
-    }
+/// The folded layers as a tree a module can write into.
+///
+/// Consumes: a Debian root filesystem is several hundred megabytes, and
+/// copying it to change its shape would double that for nothing
+/// ([Q-029](../../../docs/QUESTIONS.md)).
+///
+/// One thing the base image brings is not a description of a system and is
+/// emptied on the way through: the `resolv.conf` naming Cloudflare, which
+/// would otherwise be every machine's resolver (Q-035). The reasoning is
+/// beside the list.
+fn tree_of(files: BTreeMap<String, Present>) -> Rootfs {
+    let entries = files
+        .into_iter()
+        .map(|(path, present)| {
+            let entry = Entry {
+                content: match present.kind {
+                    Kind::Directory => Content::Directory,
+                    Kind::File(_) if NOT_A_DESCRIPTION.contains(&path.as_str()) => {
+                        Content::File(Vec::new())
+                    }
+                    Kind::File(bytes) => Content::File(bytes),
+                    Kind::Symlink(target) => Content::Symlink(target),
+                    Kind::HardLink(target) => Content::HardLink(target),
+                },
+                mode: present.mode,
+                owner: Owner::user(present.uid, present.gid),
+                xattrs: present.xattrs,
+            };
+            (path, entry)
+        })
+        .collect();
+    Rootfs::seeded(entries)
 }
 
 /// The image as a tree the packer can write.
 ///
-/// Borrows the contents rather than copying them, for the same reason
-/// [`Base::into_rootfs`] moves them.
+/// Borrows the contents rather than copying them, for the same reason the
+/// folded layers are moved into [`Base::rootfs`] rather than copied: a root
+/// filesystem is several hundred megabytes.
 ///
 /// # Errors
 ///

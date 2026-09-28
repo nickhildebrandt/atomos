@@ -34,7 +34,9 @@ use atomos_modulekit::Rootfs;
 use atomos_oci::Digest;
 use atomos_oci::digest;
 
-use crate::keys::Key;
+use sha2::{Digest as _, Sha256};
+
+use crate::keys::{self, Key};
 use crate::layer;
 
 /// Where a build looks first and leaves its results.
@@ -134,6 +136,59 @@ impl Cache {
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
+    /// The base image as a tree, if it was folded before (Q-076).
+    ///
+    /// Kept in the step store rather than beside the layers, because it is
+    /// what a step result is — atomos's own derived output — and not a
+    /// download: nobody else names a digest for it, so there is no one else's
+    /// hash to check it against. What *is* checked is what can be, cheaply:
+    ///
+    /// - **the hash atomos noted when it kept the tree**, which a damaged or
+    ///   half-written entry does not match;
+    /// - **every path in it**, which goes back into the tree through the same
+    ///   checks as any restored layer, so nothing in it can name a place
+    ///   outside the image;
+    /// - **that it is a tree at all** — an empty one is no base image.
+    ///
+    /// Somebody who rewrote the tree together with its hash would pass. The
+    /// owner has accepted that: whoever can do it is already on the machine,
+    /// with the step store and the build itself within reach.
+    ///
+    /// Anything that fails a check is a miss, and the layers are folded again.
+    #[must_use]
+    pub fn base_tree(&self, digest: &str) -> Option<Rootfs> {
+        let bytes = self.steps.as_ref()?.get(&base_key(digest)).ok()??;
+        let (noted, layer) = bytes.split_at_checked(NOTED)?;
+        if keys::digest(layer) != noted {
+            return None;
+        }
+        let mut tree = Rootfs::new();
+        layer::apply(&mut tree, layer).ok()?;
+        // Restoring it is not something a step did.
+        tree.take_changes();
+        (!tree.is_empty()).then_some(tree)
+    }
+
+    /// Keep the base image as a tree, so that the next build with the same
+    /// manifest does not unpack and fold its layers again.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal, like every other write to it.
+    pub fn keep_base_tree(&self, digest: &str, tree: &Rootfs) -> Result<(), String> {
+        let Some(store) = &self.steps else {
+            return Ok(());
+        };
+        let everything: BTreeSet<String> = tree.entries().keys().cloned().collect();
+        let layer = layer::encode(tree, &everything);
+        let mut bytes = Vec::with_capacity(NOTED + layer.len());
+        bytes.extend_from_slice(&keys::digest(&layer));
+        bytes.extend_from_slice(&layer);
+        store
+            .put(&base_key(digest), &bytes)
+            .map_err(|error| atomos_modulekit::said(&error))
+    }
+
     /// What the registry served under a digest, if it is still here.
     ///
     /// A blob is addressed by the digest of its contents, so an entry cannot
@@ -160,6 +215,34 @@ impl Cache {
             .put(&hex(digest), bytes)
             .map_err(|error| atomos_modulekit::said(&error))
     }
+}
+
+/// How long the hash noted in front of a kept base tree is.
+const NOTED: usize = 32;
+
+/// Where the folded base image is kept in the step store.
+///
+/// Its own domain, so it can never be a step's key; the manifest's digest, so
+/// another image is another tree; and the epoch computed from the code that
+/// folds it, so a change there does not serve a tree the old code made.
+fn base_key(digest: &str) -> String {
+    let mut hasher = Sha256::new();
+    for field in [
+        &b"atomos base tree"[..],
+        &crate::epoch::BASE_TREE.to_le_bytes(),
+        digest.as_bytes(),
+    ] {
+        hasher.update((field.len() as u64).to_le_bytes());
+        hasher.update(field);
+    }
+    hasher
+        .finalize()
+        .iter()
+        .fold(String::with_capacity(64), |mut out, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
 }
 
 /// A digest as the store spells a key: hexadecimal, without the algorithm.

@@ -377,7 +377,7 @@ fn run() -> ExitCode {
         &atomos_engine::store::Cache::none(),
     )
     .expect("the base image");
-    let mut image = base.into_rootfs();
+    let mut image = base.rootfs;
     let before = image.len();
     // Kept so that the second run below starts from the same tree rather than
     // from a second download.

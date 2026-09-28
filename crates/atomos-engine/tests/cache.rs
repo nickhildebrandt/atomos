@@ -251,3 +251,92 @@ fn steps_and_blobs_do_not_share_a_key_space() {
         "a step's key is not a blob's digest, whatever it looks like"
     );
 }
+
+// --- the folded base image (Q-076) ---------------------------------------
+
+/// A small stand-in for a folded base image: a directory, a file somebody
+/// other than root owns, and a link.
+fn folded() -> Rootfs {
+    let mut tree = Rootfs::new();
+    tree.put(
+        "/etc/owned",
+        Entry::file("theirs\n", 0o600).owned_by(atomos_modulekit::rootfs::Owner::user(42, 42)),
+    )
+    .expect("written");
+    tree.link("/bin/sh", "/usr/bin/dash").expect("linked");
+    tree.take_changes();
+    tree
+}
+
+const MANIFEST: &str = "sha256:0000000000000000000000000000000000000000000000000000000000000001";
+
+#[test]
+fn a_folded_base_image_comes_back_as_the_same_tree_and_no_step_s_work() {
+    let workspace = Workspace::new("base-tree");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let tree = folded();
+
+    cache.keep_base_tree(MANIFEST, &tree).expect("kept");
+    let back = cache.base_tree(MANIFEST).expect("found again");
+    assert_eq!(back.entries(), tree.entries());
+    assert!(
+        back.changes().is_empty(),
+        "the base image is not something the first step did"
+    );
+}
+
+#[test]
+fn another_manifest_is_another_tree() {
+    let workspace = Workspace::new("base-tree-other");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    cache.keep_base_tree(MANIFEST, &folded()).expect("kept");
+    assert!(
+        cache.base_tree(&MANIFEST.replace("01", "02")).is_none(),
+        "a base image that moved is folded again"
+    );
+}
+
+#[test]
+fn a_kept_tree_that_does_not_match_the_hash_noted_for_it_is_folded_again() {
+    let workspace = Workspace::new("base-tree-damaged");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    cache.keep_base_tree(MANIFEST, &folded()).expect("kept");
+
+    // The one entry in the step store, with its last byte changed: what a
+    // damaged disk or a half-finished copy leaves.
+    let entry = files_under(&workspace.0.join("steps"))
+        .into_iter()
+        .find(|path| !path.starts_with(workspace.0.join("steps").join("staging")))
+        .expect("the kept tree");
+    let mut bytes = fs::read(&entry).expect("readable");
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    fs::write(&entry, bytes).expect("written back");
+
+    assert!(cache.base_tree(MANIFEST).is_none());
+}
+
+#[test]
+fn a_build_with_no_cache_keeps_no_base_tree() {
+    let cache = Cache::none();
+    cache
+        .keep_base_tree(MANIFEST, &folded())
+        .expect("nowhere to keep it");
+    assert!(cache.base_tree(MANIFEST).is_none());
+}
+
+fn files_under(root: &std::path::Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut left = vec![root.to_path_buf()];
+    while let Some(directory) = left.pop() {
+        for entry in fs::read_dir(&directory).expect("readable").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                left.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found
+}

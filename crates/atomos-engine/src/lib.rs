@@ -21,6 +21,11 @@ pub mod sandbox;
 pub mod store;
 pub mod variables;
 
+/// Computed by the build script from the source that folds the base image.
+mod epoch {
+    include!(concat!(env!("OUT_DIR"), "/epoch.rs"));
+}
+
 pub use build::Built;
 pub use plan::{Plan, Planned};
 pub use run::Report;

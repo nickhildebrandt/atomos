@@ -363,7 +363,7 @@ pub fn assemble(
 
     let base = bootstrap::fetch(bootstrap::BASE_IMAGE, cache)?;
     let digest = base.digest.clone();
-    let mut rootfs = base.into_rootfs();
+    let mut rootfs = base.rootfs;
     let from_base = rootfs.len();
 
     let report =
