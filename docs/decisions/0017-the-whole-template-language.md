@@ -62,7 +62,8 @@ the file and quotes the line.
 ## Consequences
 
 A configuration can now describe twenty users from one list, or size a service
-from the machine a build runs on. What it cannot yet do is parse *structured*
-output — a command that prints JSON — which needs either a parser the template
-crate does not have or a way for a variable to say its output is YAML; that is a
-question rather than a guess (Q-073).
+from the machine a build runs on. Structured output — a command that prints
+JSON — is read with `parse: yaml` on the variable (Q-073): the parser the
+configuration itself is read with, in the resolution phase, so a broken answer
+is an error at the variable rather than somewhere inside a template, and the
+template crate still does nothing but render.

@@ -103,6 +103,38 @@ pub struct Variable {
     /// is theirs to lay out.
     #[serde(default)]
     pub working_directory: Option<Spanned<String>>,
+
+    /// How a command's output or a file's contents is read, when it is not
+    /// text: `yaml` reads it as YAML, and JSON with it, since JSON is a subset
+    /// of YAML (Q-073). The value is then a table or a list like a literal one,
+    /// and output that does not parse is an error at the variable, naming where
+    /// it came from.
+    #[serde(default)]
+    pub parse: Option<Spanned<Parse>>,
+}
+
+/// How structured output is read.
+///
+/// One variant, and a closed list rather than a string: a format this project
+/// does not read is a refusal at the check step, not a surprise at a build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Parse {
+    /// YAML, and therefore JSON.
+    Yaml,
+}
+
+/// Read structured output as a value.
+///
+/// With the parser the configuration itself is read with, so nothing new is
+/// trusted with it (Q-073).
+///
+/// # Errors
+///
+/// What the parser said, in its own words — including for output that is
+/// empty, which is no value a template could use.
+pub fn structured(text: &str) -> Result<Datum, String> {
+    serde_saphyr::from_str::<Datum>(text).map_err(|error| error.to_string())
 }
 
 /// Just the variables, for reading the block before the file is renderable.
@@ -311,6 +343,23 @@ fn validate_source(path: &str, name: &str, variable: &Variable) -> Result<(), Co
             found: format!("{sources} of them"),
             remedy: "one source per variable, so that what a value came from is one line \
                      rather than a precedence rule"
+                .to_owned(),
+        }
+        .at());
+    }
+
+    if let Some(parse) = &variable.parse
+        && variable.value.is_some()
+    {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(parse),
+            field: format!("variables.{name}.parse"),
+            problem: "a written value asked to be parsed".to_owned(),
+            expected: "`parse` only beside `command` or `file`".to_owned(),
+            found: "a variable that is a value".to_owned(),
+            remedy: "a `value` is already YAML, so it is a table or a list as written; \
+                     `parse: yaml` is for output that arrives as text"
                 .to_owned(),
         }
         .at());

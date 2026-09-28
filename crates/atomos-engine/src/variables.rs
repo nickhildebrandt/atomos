@@ -148,6 +148,20 @@ pub enum Error {
         said: String,
     },
 
+    /// Output that was asked to be read as YAML and is not.
+    #[error(
+        "the variable {name:?} reads what {from} gave as YAML, and it is not: {why}\n  \
+         `parse: yaml` reads YAML and JSON; for text, leave it out"
+    )]
+    Unparsable {
+        /// The variable.
+        name: String,
+        /// The command or the file, as the log names it.
+        from: String,
+        /// What the parser said.
+        why: String,
+    },
+
     /// A value that is not one a template can use.
     #[error("the variable {name:?} is {what}")]
     Unusable {
@@ -181,16 +195,32 @@ pub fn resolve(variables: &BTreeMap<String, Variable>, beside: &Path) -> Result<
             });
         };
 
+        let structured = variable.parse.is_some();
+        let read = |text: &str, from: &str| -> Result<Value, Error> {
+            if !structured {
+                return Ok(detected(text));
+            }
+            atomos_config::schema::variables::structured(text)
+                .map(|datum| value_of(&datum))
+                .map_err(|why| Error::Unparsable {
+                    name: name.clone(),
+                    from: from.to_owned(),
+                    why,
+                })
+        };
+
         let (value, from) = match source {
             Source::Literal(datum) => (value_of(&datum), "a literal".to_owned()),
             Source::File(path) => {
                 let whole = beside.join(&path);
-                let read = std::fs::read_to_string(&whole).map_err(|error| Error::Unreadable {
-                    name: name.clone(),
-                    path: whole.display().to_string(),
-                    because: error.to_string(),
-                })?;
-                (detected(&read), format!("the file {path}"))
+                let read_text =
+                    std::fs::read_to_string(&whole).map_err(|error| Error::Unreadable {
+                        name: name.clone(),
+                        path: whole.display().to_string(),
+                        because: error.to_string(),
+                    })?;
+                let from = format!("the file {path}");
+                (read(&read_text, &from)?, from)
             }
             Source::Command {
                 argv,
@@ -200,7 +230,8 @@ pub fn resolve(variables: &BTreeMap<String, Variable>, beside: &Path) -> Result<
                     .as_ref()
                     .map_or_else(|| beside.to_path_buf(), |named| beside.join(named));
                 let printed = ran(name, &argv, &directory)?;
-                (detected(&printed), argv.join(" "))
+                let from = argv.join(" ");
+                (read(&printed, &from)?, from)
             }
         };
 

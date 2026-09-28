@@ -1576,3 +1576,21 @@ fn a_statement_inside_the_variables_block_is_refused_like_a_reference() {
     .expect_err("a statement in the block");
     assert!(error.to_string().contains("resolved once"), "{error}");
 }
+
+#[test]
+fn only_output_is_parsed_and_only_as_yaml() {
+    // A written value is already YAML; parsing it again is a misunderstanding
+    // worth naming. And the format list is closed: a format nothing reads is a
+    // refusal here rather than a surprise at a build.
+    let error = expect_invalid("variables:\n  a:\n    value: { x: 1 }\n    parse: yaml\n");
+    assert_eq!(error.field, "variables.a.parse");
+
+    assert!(
+        parse(
+            "gw.yaml",
+            "schema: 2\nname: gw\nvariables:\n  a:\n    file: x.json\n    parse: json\n"
+        )
+        .is_err(),
+        "json is read as yaml, and has no key of its own"
+    );
+}

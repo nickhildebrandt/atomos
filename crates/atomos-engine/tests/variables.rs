@@ -506,6 +506,7 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
         file: None,
         command: None,
         working_directory: None,
+        parse: None,
     };
     let error = variables::resolve(
         &BTreeMap::from([("nothing".to_owned(), sourceless)]),
@@ -519,6 +520,7 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
         file: None,
         command: Some(Vec::new()),
         working_directory: None,
+        parse: None,
     };
     let error = variables::resolve(&BTreeMap::from([("empty".to_owned(), empty)]), &directory)
         .expect_err("a command with no program in it");
@@ -590,4 +592,55 @@ variables:
             ("ratio", "0.5"),
         ]
     );
+}
+
+#[test]
+fn structured_output_becomes_a_table_a_template_can_walk() {
+    // Q-073: `parse: yaml` reads what a command printed as YAML -- and JSON,
+    // which is YAML -- so machine-readable output is a value, not a string to
+    // cut up by hand.
+    let directory = beside("structured");
+    std::fs::write(directory.join("hosts.yaml"), "- alpha\n- beta\n").expect("a file");
+    let resolved = resolve(
+        "\
+variables:
+  release:
+    command: [/bin/echo, '{\"version\": \"1.2\", \"tags\": [\"stable\", \"lts\"], \"build\": 7}']
+    parse: yaml
+  hosts:
+    file: hosts.yaml
+    parse: yaml
+",
+        &directory,
+    );
+    let rendered = variables::rendered(
+        "gw.yaml",
+        "{{ release.version }} {{ release.tags | join(',') }} {{ release.build + 1 }} {{ hosts | length }}\n",
+        &resolved,
+    )
+    .expect("it renders");
+    assert_eq!(rendered, "1.2 stable,lts 8 2\n");
+    let logged: Vec<&str> = resolved.how.iter().map(|f| f.value.as_str()).collect();
+    assert_eq!(logged, ["a list of 2", "a table of build, tags, version"]);
+}
+
+#[test]
+fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
+    // A broken answer is an error where it happened, naming what gave it --
+    // not a mystery three templates later.
+    let directory = beside("unparsable");
+    for printed in ["{\"broken\":", ""] {
+        let source = format!(
+            "variables:\n  info:\n    command: [/usr/bin/printf, '{printed}']\n    parse: yaml\n"
+        );
+        let error =
+            variables::resolve(&block(&source), &directory).expect_err("not a value YAML can hold");
+        let said = error.to_string();
+        assert!(said.contains("info"), "{said}");
+        assert!(
+            said.contains("/usr/bin/printf"),
+            "names the command: {said}"
+        );
+        assert!(said.contains("parse: yaml"), "and what to do: {said}");
+    }
 }
