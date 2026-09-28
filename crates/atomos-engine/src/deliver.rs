@@ -221,11 +221,11 @@ pub enum Error {
     },
 
     /// The archive could not be built.
-    #[error("the initramfs: {0}")]
+    #[error("the initramfs")]
     Initramfs(#[from] initramfs::Error),
 
     /// The image could not be assembled.
-    #[error("the unified kernel image: {0}")]
+    #[error("the unified kernel image")]
     Uki(#[from] uki::Error),
 }
 

@@ -37,23 +37,23 @@ pub const BASE_IMAGE: &str = "debian:stable-slim";
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The reference cannot be read.
-    #[error("the base image {0}")]
+    #[error("the base image")]
     Reference(#[from] atomos_oci::reference::ParseError),
 
     /// The registry could not be talked to.
-    #[error("fetching the base image: {0}")]
+    #[error("fetching the base image")]
     Registry(#[from] atomos_oci::client::Error),
 
     /// What came back does not describe an image.
-    #[error("the base image: {0}")]
+    #[error("the base image")]
     Manifest(#[from] atomos_oci::manifest::Error),
 
     /// A digest in the manifest is not one.
-    #[error("the base image: {0}")]
+    #[error("the base image")]
     Digest(#[from] atomos_oci::digest::Error),
 
     /// A layer cannot be read.
-    #[error("the base image: {0}")]
+    #[error("the base image")]
     Layer(#[from] layer::Error),
 
     /// The image names something a tree cannot hold.
@@ -232,7 +232,7 @@ pub fn tree(rootfs: &Rootfs) -> Result<squashfs::Tree<'_>, Error> {
             },
         };
         tree.add(path, node)
-            .map_err(|error| Error::Unpackable(error.to_string()))?;
+            .map_err(|error| Error::Unpackable(atomos_modulekit::said(&error)))?;
     }
     Ok(tree)
 }

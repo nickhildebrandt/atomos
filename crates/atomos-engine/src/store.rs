@@ -131,7 +131,7 @@ impl Cache {
         let bytes = layer::encode(image, changed);
         store
             .put(&key.to_string(), &bytes)
-            .map_err(|error| error.to_string())
+            .map_err(|error| atomos_modulekit::said(&error))
     }
 
     /// What the registry served under a digest, if it is still here.
@@ -158,7 +158,7 @@ impl Cache {
         };
         store
             .put(&hex(digest), bytes)
-            .map_err(|error| error.to_string())
+            .map_err(|error| atomos_modulekit::said(&error))
     }
 }
 

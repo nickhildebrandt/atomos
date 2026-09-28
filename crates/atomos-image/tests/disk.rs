@@ -218,7 +218,12 @@ fn a_destination_that_cannot_be_written_says_it_was_the_disk_image() {
         &mut Full,
     )
     .expect_err("nowhere to write");
+    // Which part failed is the error's own; why is its cause (§6).
     let said = error.to_string();
     assert!(said.contains("disk image"), "{said}");
-    assert!(said.contains("no space left"), "{said}");
+    let why = std::iter::successors(std::error::Error::source(&error), |cause| cause.source())
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(": ");
+    assert!(why.contains("no space left"), "{said}: {why}");
 }

@@ -85,7 +85,7 @@ pub enum Kind {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The bytes are not a gzip stream, or the tar inside is malformed.
-    #[error("reading a layer: {0}")]
+    #[error("reading a layer")]
     Malformed(#[from] std::io::Error),
 
     /// Something the image format allows and atomos does not carry.

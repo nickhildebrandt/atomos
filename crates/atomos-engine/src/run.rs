@@ -58,7 +58,7 @@ pub enum Error {
     },
 
     /// A module failed.
-    #[error("step {position} of {total}, {summary:?}: {source}")]
+    #[error("step {position} of {total}, {summary:?}")]
     Step {
         /// Which step, counting from one.
         position: usize,

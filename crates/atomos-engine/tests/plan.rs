@@ -379,7 +379,10 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
     let Err(error) = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()) else {
         panic!("a module that refuses should stop the plan");
     };
-    assert!(error.to_string().contains("refuses:"), "{error}");
+    assert!(
+        atomos_modulekit::said(&error).contains("refuses:"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -393,7 +396,10 @@ fn an_order_that_cannot_exist_stops_the_plan_rather_than_producing_one() {
     let Err(error) = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()) else {
         panic!("a cycle has no plan");
     };
-    assert!(error.to_string().contains("no order"), "{error}");
+    assert!(
+        atomos_modulekit::said(&error).contains("no order"),
+        "{error}"
+    );
 }
 
 // --- reading a plan ----------------------------------------------------

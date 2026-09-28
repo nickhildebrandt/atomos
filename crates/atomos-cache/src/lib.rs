@@ -73,7 +73,7 @@ const LIMIT: u64 = 8 << 30;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The cache directory cannot be used.
-    #[error("the cache at {path}: {source}")]
+    #[error("the cache at {path}")]
     Unusable {
         /// Where it is.
         path: String,

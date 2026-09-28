@@ -178,30 +178,14 @@ fn main() -> ExitCode {
     match run(&cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("error: {}", said(&error));
+            // The chain is the message. Each layer added the context it had,
+            // and printing only the outermost would throw away the line number
+            // the parser worked to keep. Each cause is said once, by the layer
+            // that returns it (§6).
+            eprintln!("error: {error:#}");
             ExitCode::FAILURE
         }
     }
-}
-
-/// An error as one line: the chain, each cause said once.
-///
-/// The chain is the message. Each layer added the context it had, and printing
-/// only the outermost would throw away the line number the parser worked to
-/// keep. But many layers also write their cause into their own text, and a
-/// chain printed as it stands then says the innermost cause once per layer
-/// above it — four times, for a package step whose sandbox failed. A cause
-/// the line already ends with has been said.
-fn said(error: &anyhow::Error) -> String {
-    let mut line = error.to_string();
-    for cause in error.chain().skip(1) {
-        let cause = cause.to_string();
-        if !line.ends_with(&cause) {
-            line.push_str(": ");
-            line.push_str(&cause);
-        }
-    }
-    line
 }
 
 fn run(cli: &Cli) -> Result<()> {
@@ -864,71 +848,7 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{not_an_init, said};
-
-    use std::fmt;
-
-    /// The innermost cause.
-    #[derive(Debug)]
-    struct Inner;
-
-    impl fmt::Display for Inner {
-        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-            formatter.write_str("the sandbox could not be set up")
-        }
-    }
-
-    impl std::error::Error for Inner {}
-
-    /// A layer that writes its cause into its own text and also reports it as
-    /// its source — the shape that made a failed package step say its cause
-    /// four times — or, with `embeds` false, one that leaves it to the chain.
-    #[derive(Debug)]
-    struct Layer {
-        embeds: bool,
-        source: Inner,
-    }
-
-    impl fmt::Display for Layer {
-        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-            if self.embeds {
-                write!(formatter, "apt: installing vim: {}", self.source)
-            } else {
-                formatter.write_str("reading the configuration")
-            }
-        }
-    }
-
-    impl std::error::Error for Layer {
-        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-            Some(&self.source)
-        }
-    }
-
-    #[test]
-    fn a_cause_is_said_once_however_many_layers_repeat_it() {
-        let error = anyhow::Error::new(Layer {
-            embeds: true,
-            source: Inner,
-        })
-        .context("building the image");
-        assert_eq!(
-            said(&error),
-            "building the image: apt: installing vim: the sandbox could not be set up"
-        );
-    }
-
-    #[test]
-    fn a_cause_no_layer_repeats_is_still_said() {
-        let error = anyhow::Error::new(Layer {
-            embeds: false,
-            source: Inner,
-        });
-        assert_eq!(
-            said(&error),
-            "reading the configuration: the sandbox could not be set up"
-        );
-    }
+    use super::not_an_init;
 
     /// The first bytes of a 64-bit ELF, with room for one program header.
     fn elf(program_headers: &[u32]) -> Vec<u8> {

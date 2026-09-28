@@ -167,7 +167,7 @@ pub enum Error {
     },
 
     /// The output could not be written.
-    #[error("writing the disk image: {0}")]
+    #[error("writing the disk image")]
     Io(#[from] std::io::Error),
 }
 

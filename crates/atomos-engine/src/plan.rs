@@ -71,11 +71,11 @@ impl Plan {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The registry cannot be put in an order.
-    #[error("planning: {0}")]
+    #[error("planning")]
     Registry(#[from] atomos_modulekit::registry::Error),
 
     /// A module cannot serve this configuration.
-    #[error("planning: {0}")]
+    #[error("planning")]
     Module(#[from] atomos_modulekit::module::Error),
 
     /// Two steps that are the same work under the same name.
@@ -95,7 +95,7 @@ pub enum Error {
     },
 
     /// Something a step says it reads could not be read.
-    #[error("planning: {name:?}, which a step reads: {source}")]
+    #[error("planning: {name:?}, which a step reads")]
     Unreadable {
         /// The path as the configuration wrote it.
         name: String,

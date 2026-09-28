@@ -155,7 +155,7 @@ pub enum Error {
     Encoding(String),
 
     /// Writing out failed.
-    #[error("squashfs: writing the image: {0}")]
+    #[error("squashfs: writing the image")]
     Io(#[from] std::io::Error),
 }
 

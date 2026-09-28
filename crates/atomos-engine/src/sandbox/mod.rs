@@ -118,7 +118,7 @@ const RESOLVER: &str = "etc/resolv.conf";
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Something on the way in or out of the tree.
-    #[error("the sandbox at {path}: {source}")]
+    #[error("the sandbox at {path}")]
     Io {
         /// Where it was working.
         path: String,
@@ -810,6 +810,6 @@ impl atomos_modulekit::Sandbox for Sandbox {
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
         Self::run(self, image, commands, environment)
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(error.to_string()))
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error)))
     }
 }

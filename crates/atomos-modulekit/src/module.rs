@@ -39,7 +39,7 @@ pub enum Error {
     ///
     /// The check step resolves every path a configuration names, so this is
     /// almost always a file that moved between the check and the build (§6).
-    #[error("{module}: {doing}: {source}")]
+    #[error("{module}: {doing}")]
     Source {
         /// Which module.
         module: &'static str,
@@ -51,7 +51,7 @@ pub enum Error {
     },
 
     /// A program the module ran in the sandbox refused (§15.5).
-    #[error("{module}: {doing}: {source}")]
+    #[error("{module}: {doing}")]
     Sandboxed {
         /// Which module.
         module: &'static str,
@@ -67,7 +67,7 @@ pub enum Error {
     /// Always a mistake in the module rather than in the configuration: the
     /// paths a module writes are the module's own, so a refusal names the
     /// module that has to change.
-    #[error("{module}: {doing}: {source}")]
+    #[error("{module}: {doing}")]
     Tree {
         /// Which module.
         module: &'static str,

@@ -27,3 +27,21 @@ pub use sandbox::Sandbox;
 pub use sources::{Need, Sources};
 pub use step::Step;
 pub use written::Written;
+
+/// An error and every cause under it, as one line.
+///
+/// For the places an error stops being an error and becomes text — a sandbox's
+/// refusal, a cache's complaint in the build report. An error says its cause
+/// once, and in `source()` when the cause is an error (§6), so the error's own
+/// message alone leaves out why.
+#[must_use]
+pub fn said(error: &dyn std::error::Error) -> String {
+    let mut line = error.to_string();
+    let mut cause = error.source();
+    while let Some(next) = cause {
+        line.push_str(": ");
+        line.push_str(&next.to_string());
+        cause = next.source();
+    }
+    line
+}

@@ -353,7 +353,7 @@ fn a_build_with_no_sandbox_says_so_rather_than_installing_nothing() {
     ) else {
         panic!("a build with no sandbox cannot install packages");
     };
-    let rendered = error.to_string();
+    let rendered = atomos_modulekit::said(&error);
     assert!(rendered.contains("no sandbox"), "{rendered}");
     assert!(rendered.contains("tcpdump"), "{rendered}");
 }

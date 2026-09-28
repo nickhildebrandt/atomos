@@ -76,13 +76,13 @@ pub struct Layout<'a> {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The UKI does not fit the ESP, or a name does not fit FAT.
-    #[error("the EFI System Partition: {0}")]
+    #[error("the EFI System Partition")]
     Esp(#[from] fat::Error),
     /// The partition table refused the layout.
-    #[error("the partition table: {0}")]
+    #[error("the partition table")]
     Table(#[from] gpt::Error),
     /// The disk image could not be written.
-    #[error("the disk image: {0}")]
+    #[error("the disk image")]
     Image(#[from] qcow2::Error),
 }
 

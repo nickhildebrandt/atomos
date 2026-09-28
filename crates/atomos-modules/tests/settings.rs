@@ -110,7 +110,7 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
     ) else {
         panic!("a zone that is not in the image should be refused");
     };
-    let rendered = error.to_string();
+    let rendered = atomos_modulekit::said(&error);
     assert!(rendered.contains("Europe/Atlantis"), "{rendered}");
     assert!(rendered.contains("quietly run on UTC"), "{rendered}");
 }

@@ -47,7 +47,7 @@ const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The request could not be made or was not answered.
-    #[error("{doing}: {source}")]
+    #[error("{doing}")]
     Request {
         /// What was being asked for, in words.
         doing: String,

@@ -442,6 +442,13 @@ cannot express what they need*.
 genuinely a programming error, and there with a message that names the violated
 assumption.
 
+**An error says its cause once.** It either names the cause in its own message
+or returns it as `source()`, never both. Which one: `source()` when the cause is
+another error type a caller might inspect, the message when it is a string that
+exists only to be read. A layer that does both makes a printed chain repeat its
+innermost cause once per layer above it — a failed package step once said "the
+sandbox could not be set up" four times.
+
 ### Error messages are a product feature
 
 Every build error names:
@@ -1231,10 +1238,12 @@ by us:
   build such as NVIDIA's proprietary driver — loads only if it is signed with a
   key the kernel trusts. This is the main protection.
 - **A blocklist of what no atomos machine needs.** Signed is not the same as
-  wanted. Network protocols beyond TCP, UDP and ICMP (`dccp`, `sctp`, `rds`,
-  `tipc` and their relatives), FireWire, the old filesystems (`cramfs`,
-  `freevxfs`, `jffs2`, `hfs`, `hfsplus`, `udf`, `gfs2`) and the `vivid` test
-  driver cannot be loaded at all. `squashfs` is not on it — the image is one —
+  wanted. Network protocols no atomos machine speaks and no hardware needs
+  (`dccp`, `sctp`, `rds`, `tipc` and their relatives — but not CAN, ATM,
+  802.15.4, NFC, Phonet, L2TP or `qrtr`, each of which is also how a real device
+  talks), FireWire, the old and exotic filesystems (`cramfs`, `freevxfs`,
+  `jffs2`, `hfs`, `hfsplus`, `udf`, `gfs2`, and `adfs` to `ufs`) and the `vivid`
+  test driver cannot be loaded at all. `squashfs` is not on it — the image is one —
   and Thunderbolt is not on it, because docks and displays use it.
 
 The blocklist is written as `install <module> /bin/false` with every dependent

@@ -104,7 +104,7 @@ pub enum SourceError {
     },
 
     /// The filesystem said no.
-    #[error("{path:?}: {source}")]
+    #[error("{path:?}")]
     Io {
         /// The path as the configuration wrote it.
         path: String,

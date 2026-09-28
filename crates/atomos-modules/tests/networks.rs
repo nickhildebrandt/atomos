@@ -345,7 +345,10 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
     ) else {
         panic!("a resolver that could not be installed is not a resolver");
     };
-    assert!(error.to_string().contains("no sandbox"), "{error}");
+    assert!(
+        atomos_modulekit::said(&error).contains("no sandbox"),
+        "{error}"
+    );
     assert!(
         !image.exists("/etc/dnsmasq.d/00-upstream.conf"),
         "and nothing was written for it"

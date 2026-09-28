@@ -93,35 +93,35 @@ pub struct Built {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The base image could not be had.
-    #[error("{0}")]
+    #[error(transparent)]
     Base(#[from] bootstrap::Error),
 
     /// The configuration could not be turned into a plan.
-    #[error("{0}")]
+    #[error(transparent)]
     Plan(#[from] plan::Error),
 
     /// A step failed.
-    #[error("{0}")]
+    #[error(transparent)]
     Run(#[from] Box<run::Error>),
 
     /// The tree could not be packed.
-    #[error("packing the image: {0}")]
+    #[error("packing the image")]
     Pack(#[from] squashfs::Error),
 
     /// The packed tree could not be made bootable.
-    #[error("making it bootable: {0}")]
+    #[error("making it bootable")]
     Deliver(#[from] deliver::Error),
 
     /// The cryptographic material could not be produced.
-    #[error("{0}")]
+    #[error(transparent)]
     Material(#[from] material::Error),
 
     /// The image carries something no image may.
-    #[error("{0}")]
+    #[error(transparent)]
     Carries(#[from] audit::Carries),
 
     /// A virtual machine's disk could not be written.
-    #[error("the virtual machine's disk: {0}")]
+    #[error("the virtual machine's disk")]
     Disk(#[from] disk::Error),
 
     /// A test image could not be fitted out.

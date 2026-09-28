@@ -112,7 +112,7 @@ pub enum Error {
     },
 
     /// The document does not parse as what it said it was.
-    #[error("the registry answered with {media_type:?} that does not parse as one: {source}")]
+    #[error("the registry answered with {media_type:?} that does not parse as one")]
     Malformed {
         /// What it said it was.
         media_type: String,
