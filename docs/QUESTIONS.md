@@ -136,3 +136,80 @@ said so explicitly: this gets built once the more fundamental pieces stand, and
 it stays on the list until it does. It is not a "perhaps one day"; it is the
 advantage decision 0005 asked for, deferred with a date-less but definite
 commitment.
+
+---
+
+## Q-082 — Building Q-079: six points the answer leaves open
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-28 |
+| **Area** | §13 (apt's own cache and freshness); `atomos-engine::store`, `plan`; `atomos-modules::apt`; a new network request on the build path |
+| **Status** | open — nothing of Q-079 is built; each point below changes what gets built |
+
+Q-079 is settled: the digest of the signed `InRelease` files becomes an input of
+every step that installs packages, and apt decides everything once it runs.
+Building it runs into six things the answer does not say, and every one of them
+is a choice rather than a detail.
+
+**1. "Exactly this step runs again, and nothing else" cannot be true under §13's
+chain.** A step's key covers every step before it, so a package step that runs
+again produces a different tree, and every step after it must run again too — a
+layer made on top of the old packages is a layer made on another tree (the same
+reason as Q-078). Steps *before* the first package step are untouched. So a
+security update re-runs the first package step and everything after it. In the
+office gateway the first package step is fourth of seventeen. Keeping the chain is
+my assumption; confirm it, or say which steps may skip it.
+
+**2. Where the digest goes: the plan's key, or the store's address.** The suites
+are only known after the base image is fetched — the apt module reads the
+codename from the image's own `os-release` — and asking the mirror while planning
+would put `atomos validate --plan` on the network, which Q-078 ruled out. So I
+would do what Q-078 does: the mirror's state goes into the **address** of every
+step from the first package-installing one onward, and the plan's keys stay as
+they are. Confirm.
+
+**3. Which steps install packages.** The engine does not know; a module calls
+`apt::install` inside its `run`, and eleven modules do. Two ways:
+(a) each module **declares** it, with a method on the module trait; or
+(b) it is **computed** at compile time by the build script that already computes
+each module's epoch and already knows which modules reach `crate::apt`. A module
+that installs only sometimes would count as always — the safe direction. (b)
+follows §13's "computed, never maintained"; my leaning.
+
+**4. The whole `InRelease`, or what it says about the packages.** Measured today:
+`trixie-updates` and `trixie-security` both carry today's `Date:` and a
+`Valid-Until:` exactly seven days after it (`trixie-security`: Date 28 Sep 2026
+17:13 UTC, Valid-Until 5 Oct 17:13). They are signed afresh on the archive's
+schedule whether or not any package changed. A digest over the whole file would
+therefore re-run every package step every few hours — a warm build would almost
+never exist for a configuration with packages. The alternative: a digest over the
+**`SHA256:` lines** in `InRelease` for the indexes apt actually uses — the
+`Packages` files of the four configured components for `amd64` — which change
+exactly when a package does. My leaning, but it is not the literal answer.
+
+**5. Is the signature checked?** Without it, the digest is a hash of whatever
+came over plain HTTP (`deb.debian.org` is not TLS). Someone in the path could keep
+serving yesterday's `InRelease` to atomos; the key would not move, apt would
+never run, and the security update would never arrive — the silent pin Q-079
+exists to prevent, now forced from outside. apt defends itself against exactly
+this with the signature and `Valid-Until`, but apt is not asked. Checking it here
+means an OpenPGP implementation in the build: `gpgv` is an external command and
+§15 forbids one on a build path, so it would be a **new dependency** — `pgp`
+(rPGP, pure Rust) or `sequoia-openpgp` — checked against the archive keyring the
+base image already carries (`/usr/share/keyrings/debian-archive-keyring.gpg`) and
+refusing a file past its `Valid-Until`. My leaning: check it, with rPGP. A new
+dependency is yours to allow.
+
+**6. A mirror that cannot be reached.** Today a fully cached build works offline.
+With this, a configuration that installs packages cannot know whether apt has to
+run without asking the mirror. Either (a) the build fails and says why, or (b) it
+builds from the cache and prints — never silently (§6a) — that the mirror could
+not be asked and the packages are as of the cached steps. (b) keeps offline
+builds possible; (a) never ships a pin nobody saw. My leaning: (b), with the
+warning in the build report and the manifest.
+
+**Also, smaller:** the request is atomos's own, from the build machine, before
+the sandbox runs — the first network request outside `atomos-oci`. It would live
+in a crate of its own beside `atomos-oci` (ureq is already in the workspace),
+which adds a row to the dependency table in CI.
