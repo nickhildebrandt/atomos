@@ -208,7 +208,7 @@ this machine*, and what that means in packages is the
 | --- | --- |
 | `amd_graphics` | An AMD or ATI card: `amdgpu`, its firmware, the Mesa stack |
 | `intel_graphics` | Intel integrated graphics: `i915` or `xe`, its firmware, the Mesa stack |
-| `nvidia_graphics` | An NVIDIA card through **nouveau**, the open default. NVIDIA's own driver is to be offered as a deliberate alternative ([Q-072](../QUESTIONS.md)) |
+| `nvidia_graphics` | An NVIDIA card through **nouveau** — the only NVIDIA driver this project installs ([Q-072](../QUESTIONS.md)) |
 | `audio` | A sound card: the server, the ALSA configuration, the DSP firmware |
 | `wifi` | A wireless card: the firmware, what the backend authenticates with, and the country it may transmit in |
 

@@ -160,9 +160,10 @@ fn packages_for(driver: Driver) -> &'static [&'static str] {
         // nouveau, the open driver, which is the default: it is in the kernel,
         // and Mesa carries its OpenGL driver and NVK for Vulkan. The firmware
         // is the signed firmware nouveau needs on anything from Turing onwards
-        // -- without it a recent card does not come up at all. NVIDIA's own
-        // driver is a choice the owner wants offered and is not built yet:
-        // Q-072 says why.
+        // -- without it a recent card does not come up at all. It is the only
+        // NVIDIA driver (Q-072): Debian builds NVIDIA's own with DKMS on the
+        // machine, and the signing key and the per-machine firmware enrolment a
+        // module built there needs are not worth what it buys.
         Driver::NvidiaGraphics => &["firmware-nvidia-graphics"],
         // `alsa-ucm-conf` and `alsa-topology-conf` are named because they are
         // *recommends* of the sound library and recommends are never installed

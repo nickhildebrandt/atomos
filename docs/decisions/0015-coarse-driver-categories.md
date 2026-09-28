@@ -44,8 +44,9 @@ acceleration interfaces, and nothing that pulls in the X server.
 
 Three things this decides:
 
-- **NVIDIA means nouveau, by default.** NVIDIA's own driver from official Debian
-  is to be offered as a deliberate alternative; it is not built yet (Q-072).
+- **NVIDIA means nouveau, and only nouveau** (Q-072). NVIDIA's own driver is
+  neither built nor offered: Debian builds it with DKMS on the machine, and the
+  signing key and per-machine firmware enrolment it would need are not worth it.
 - **Everything central comes from official Debian**, with all four components
   active on every target — which is what makes `non-free-firmware` available
   without a decision per configuration.
@@ -110,9 +111,9 @@ above is the revised one:
 - **No binding to the X server (Q-066).** The first version installed the Xorg
   video drivers, which depend on the X server itself. They are gone; the display
   server is the operator's decision (§12c).
-- **The proprietary NVIDIA driver is no longer forbidden (Q-065).** The claim
-  that failed if `nvidia-driver` was in the image is gone, and the driver is to be
-  offered as a choice — Q-072 is what stands in the way.
+- **The proprietary NVIDIA driver is no longer forbidden (Q-065) — and not
+  offered either (Q-072).** The claim that failed if `nvidia-driver` was in the
+  image is gone; the owner then decided against building it as a choice.
 
 And one change from the stable-only decision (§12c): the first version chose
 firmware package names per Debian release, because trixie split

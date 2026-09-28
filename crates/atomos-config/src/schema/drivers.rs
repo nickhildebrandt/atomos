@@ -25,11 +25,12 @@
 //! whether the machine has a sound card at all, and the firmware for every
 //! wireless chipset Debian can distribute is a handful of packages.
 //!
-//! **NVIDIA means nouveau, by default.** The category installs the open-source
-//! driver. NVIDIA's own driver, from official Debian, is to be offered as a
-//! deliberate alternative — it is not yet, because Debian builds it on the
-//! machine with DKMS and a module built there has to be signed with a key the
-//! kernel trusts before it can load at all (§12, Q-072).
+//! **NVIDIA means nouveau, and only nouveau** (Q-072). NVIDIA's own driver is
+//! not built and not offered: Debian builds it on the machine with DKMS, and a
+//! module built there loads under §12's signature enforcement only with a
+//! signing key of its own and that key enrolled in each machine's firmware —
+//! which the owner judged not worth it. Nothing forbids the package either: the
+//! claim that failed if it was in an image is gone (Q-065).
 //!
 //! [the drivers module]: ../../../docs/modules/README.md
 
