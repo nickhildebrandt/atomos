@@ -176,6 +176,74 @@ exactly what needs confirming.
 
 ---
 
+## Q-077 — Two builds at once on one machine
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-09-28 |
+| **Area** | `atomos-cli` (`sandbox_for`), `atomos-engine::sandbox`; §13's shared caches; §14's linear build |
+| **Status** | open — a defect, found by trying it; not fixed, because the fix is a choice |
+
+**What happens.** Two `atomos build` runs of the example, started together
+against one `--cache`: one fails at its first package step (`E: Could not open
+file /var/lib/dpkg/status`, then "the package cache could not be taken out of
+the tree"), the other finishes. The one that finished was byte-identical to a
+build run alone — but both built the same configuration, so that proves only that
+it was lucky this time.
+
+**Why.** Every build's sandbox works in the one directory `<cache>/sandbox`:
+the tree it materialises, the manifest, the result, the status file. Each
+package step starts by removing what it finds there. A second build therefore
+pulls the tree out from under the first. With two *different* configurations the
+same race could hand one build the other's tree to read back, and that would be
+a wrong image rather than a failed build. That part is inferred from the code,
+not shown.
+
+The shared package cache has a second, smaller version of the problem: apt locks
+`archives/` and `lists/` for itself, and — as far as I know, not tested — gives
+up at once rather than waiting when another apt holds the lock.
+
+**The ways it could go:**
+
+1. **One build per cache at a time.** A lock on the cache directory for a
+   whole build (`File::lock`, in the standard library since Rust 1.89, no
+   `unsafe`); a second build says it is waiting for the first and then runs.
+   Smallest change, covers the step store, the sandbox and apt at once, and
+   matches §14's "the build runs linearly". Costs: no parallel builds on one
+   machine against one cache (`--cache` elsewhere still works).
+2. **A sandbox directory per build**, plus a lock held only around a package
+   step's apt run. Builds run in parallel and queue only for apt. Needs a rule
+   for directories a killed build leaves behind.
+3. **A sandbox per build and nothing else**, relying on apt's own locks. Not
+   recommended while apt's behaviour on a held lock is what I believe rather
+   than what I have tested.
+
+**My leaning:** 1 now; 2 only if parallel builds on one machine become a need.
+
+---
+
+## Proposed, not implemented — an error says its cause once
+
+A failed package step printed its cause four times, because most error types do
+two things with their cause: they write it into their own message (`"{module}:
+{doing}: {source}"`) *and* return it as `source()`, and the CLI prints the chain.
+The CLI now skips a cause the line already ends with (`said` in `atomos-cli`),
+which fixes what a person sees without touching any rule. The cause of the
+repetition is still there: 33 error variants in 15 files do both.
+
+**Proposed for §6 (error handling), for the owner to release or refuse:**
+
+> An error either names its cause in its own message or returns it as
+> `source()`, never both. Which one: `source()` when the cause is another
+> error type a caller might inspect, the message when it is a string that
+> exists only to be read.
+
+This is the Rust API guidelines' convention. If released, those 33 variants move to
+it and the CLI's de-duplication becomes a plain chain print again. Nothing in
+`CONTRIBUTING.md` has been changed.
+
+---
+
 ## Proposed, not implemented — §12's blocklist sentence, after Q-074
 
 §12 says what the blocklist holds in one sentence, and after the owner's answer
