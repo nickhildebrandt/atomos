@@ -24,29 +24,51 @@ const MAKES_THE_TREE: &[&str] = &[
     "../atomos-modulekit/src",
 ];
 
+/// The source that decides what a kept step holds besides its module: the
+/// sandbox a package step runs in — what goes into it, what comes back out of
+/// it — and how a step's result is written down. A module's own epoch cannot
+/// see this crate, and a change here (the setuid bits a tree lost on the way
+/// back, once) changes what every package step produces.
+const MAKES_A_STEP: &[&str] = &["src/sandbox", "src/layer.rs", "../atomos-modulekit/src"];
+
 fn main() {
-    for source in MAKES_THE_TREE {
+    for source in MAKES_THE_TREE.iter().chain(MAKES_A_STEP) {
         println!("cargo:rerun-if-changed={source}");
     }
-    let epoch = MAKES_THE_TREE
+    let generated = format!(
+        "/// What the kept base tree is keyed on besides the manifest's digest:\n\
+         /// the source that makes it, and the package version.\n\
+         pub(crate) const BASE_TREE: u64 = {};\n\
+         /// What every kept step is addressed by besides its key: the source\n\
+         /// that runs a step and writes its result down, and the package version.\n\
+         pub(crate) const STEPS: u64 = {};\n",
+        literal(epoch_of(MAKES_THE_TREE)),
+        literal(epoch_of(MAKES_A_STEP)),
+    );
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    std::fs::write(out.join("epoch.rs"), generated).expect("a writable output directory");
+}
+
+/// The hash of every file under these sources, and of the package version.
+fn epoch_of(sources: &[&str]) -> u64 {
+    sources
         .iter()
         .flat_map(|source| rust_files(Path::new(source)))
         .fold(
             hash(env!("CARGO_PKG_VERSION").as_bytes(), START),
             |carried, file| hash(&std::fs::read(&file).unwrap_or_default(), carried),
-        );
+        )
+}
 
-    let generated = format!(
-        "/// What the kept base tree is keyed on besides the manifest's digest:\n\
-         /// the source that makes it, and the package version.\n\
-         pub(crate) const BASE_TREE: u64 = 0x{:04x}_{:04x}_{:04x}_{:04x};\n",
+/// An epoch as a Rust literal, grouped so that it reads.
+fn literal(epoch: u64) -> String {
+    format!(
+        "0x{:04x}_{:04x}_{:04x}_{:04x}",
         epoch >> 48,
         (epoch >> 32) & 0xffff,
         (epoch >> 16) & 0xffff,
         epoch & 0xffff,
-    );
-    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
-    std::fs::write(out.join("epoch.rs"), generated).expect("a writable output directory");
+    )
 }
 
 /// A file, or every `.rs` file under a directory, in a fixed order — a hash

@@ -24,7 +24,8 @@ pub mod store;
 pub mod upstream;
 pub mod variables;
 
-/// Computed by the build script from the source that folds the base image.
+/// Computed by the build script from the source that folds the base image and
+/// the source that runs a step.
 mod epoch {
     include!(concat!(env!("OUT_DIR"), "/epoch.rs"));
 }

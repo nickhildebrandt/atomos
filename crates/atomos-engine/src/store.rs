@@ -263,11 +263,13 @@ impl Cache {
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
-    /// Where a step's result is kept: its key, on this cache's base.
+    /// Where a step's result is kept: its key, on this cache's base, by the
+    /// code that ran it.
     fn address(&self, key: &Key) -> Option<String> {
         let base = self.base.as_ref()?;
         Some(named(&[
             b"atomos step on a base",
+            &crate::epoch::STEPS.to_le_bytes(),
             base.as_bytes(),
             key.bytes(),
         ]))

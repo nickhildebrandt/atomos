@@ -34,6 +34,14 @@ touch it alone — and a release never serves a cache from another release. The
 number used to be raised by hand, and the one time it was forgotten the build
 served an image with the defect the change had just fixed.
 
+**And on the code that ran it.** A module's epoch sees the module's source and
+the crates it is built on, not the engine that runs a step: the sandbox a package
+step runs in, what goes into it and what comes back out, and how a step's result
+is written down. A change there changes what every package step produces — the
+setuid bits a tree once lost on the way back out of the sandbox were such a
+change — so that source gets an epoch of its own, computed the same way, and it
+is part of **where** every result is kept. Changing it runs every step once.
+
 **And on the base image it was built on.** A key covers what the configuration
 says and nothing about the base image — the plan is derived before the registry
 is asked, so that `atomos validate --plan` needs no network. The manifest's
