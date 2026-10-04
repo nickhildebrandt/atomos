@@ -18,25 +18,13 @@ use crate::schema::{Authentication, Config, Network, Role};
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
 
-    if let Some(domain) = &config.domain {
-        out.push(Expectation {
-            id: "domain:resolves".to_owned(),
-            level: Level::Three,
-            origin: Origin::declared("domain", domain.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: vec!["hostname".to_owned(), "--fqdn".to_owned()],
-                needle: domain.value.clone(),
-            },
-        });
-    }
-
     // One claim for the machine: the thing that owns the interfaces is
     // running. Without it every claim below is about a profile nobody read.
-    if !config.networks.is_empty() {
+    if let Some(first) = config.networks.first() {
         out.push(Expectation {
             id: "networks:backend".to_owned(),
             level: Level::Three,
-            origin: Origin::defaulted("networks"),
+            origin: Origin::declared("networks.name", first.name.defined.line()),
             // `ActiveState=active` rather than `is-active` and "active": the
             // word is inside "inactive", so a stopped unit would pass.
             check: Check::CommandOutputContains {
@@ -71,14 +59,18 @@ fn connection(network: &Network) -> Vec<Expectation> {
             id: format!("networks:configured/{name}"),
             level: Level::Two,
             origin,
+            // Asked for by name, so that the answer is that name alone and
+            // `private` cannot pass on a profile called `private2`.
             check: Check::CommandOutputContains {
-                argv: nmcli(&["-t", "-f", "NAME", "connection", "show"]),
-                needle: name.clone(),
+                argv: nmcli(&["-g", "connection.id", "connection", "show", name]),
+                needle: format!("{name}\n"),
             },
         },
         Expectation {
             id: format!("networks:address/{name}"),
-            level: Level::Three,
+            // What NetworkManager holds for the profile: adopted, and not yet
+            // the address the interface answers on.
+            level: Level::Two,
             origin: Origin::declared("networks.address", network.address.defined.line()),
             check: Check::CommandOutputContains {
                 argv: nmcli(&[
@@ -102,39 +94,49 @@ fn connection(network: &Network) -> Vec<Expectation> {
 fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
     let origin = Origin::declared("networks.role", network.role.defined.line());
-    let interfaces = dnsmasq_interfaces();
+    // The file dnsmasq reads for this network. Reading it back is level one;
+    // whether anything answers there is the services: claims' to ask.
+    let served = format!("/etc/dnsmasq.d/10-{name}.conf");
 
     let mut out = match network.role.value {
+        // Served: names, the clock, and addresses where there is a pool.
         Role::Provider => vec![Expectation {
-            id: format!("networks:serves_dhcp/{name}"),
-            level: Level::Three,
+            id: format!("networks:served/{name}"),
+            level: Level::One,
             origin,
-            check: Check::CommandOutputContains {
-                argv: interfaces,
-                needle: name.clone(),
+            check: Check::FileContains {
+                path: served.clone(),
+                needle: format!("interface={name}\n"),
             },
         }],
         // Serving DHCP on a network we only joined breaks somebody else's
         // network, and nothing on ours would notice.
         Role::Consumer => vec![Expectation {
             id: format!("networks:serves_nothing/{name}"),
-            level: Level::Three,
+            level: Level::One,
             origin,
             check: Check::CommandOutputExcludes {
-                argv: interfaces,
-                needle: name.clone(),
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "cat /etc/dnsmasq.d/*.conf 2>/dev/null | grep ^interface=".to_owned(),
+                ],
+                needle: format!("interface={name}\n"),
             },
         }],
     };
 
-    if let Some(dhcp) = &network.dhcp {
+    if let Some((dhcp, (first, last))) = network.dhcp.as_ref().and_then(|dhcp| {
+        let (first, last) = dhcp.range.value.split_once('-')?;
+        Some((dhcp, (first, last)))
+    }) {
         out.push(Expectation {
             id: format!("networks:dhcp_range/{name}"),
-            level: Level::Two,
+            level: Level::One,
             origin: Origin::declared("networks.dhcp.range", dhcp.range.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: dnsmasq_config(),
-                needle: dhcp.range.value.replace('-', ","),
+            check: Check::FileContains {
+                path: served.clone(),
+                needle: format!("dhcp-range={first},{last},"),
             },
         });
     }
@@ -146,11 +148,11 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         let fqdn = format!("{}.{}", subdomain.value, domain.value);
         out.push(Expectation {
             id: format!("networks:subdomain/{name}"),
-            level: Level::Three,
+            level: Level::One,
             origin: Origin::declared("networks.subdomain", subdomain.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: dnsmasq_config(),
-                needle: fqdn,
+            check: Check::FileContains {
+                path: served,
+                needle: format!("domain={fqdn}\n"),
             },
         });
     }
@@ -238,11 +240,19 @@ fn vlan(network: &Network) -> Vec<Expectation> {
     };
     vec![Expectation {
         id: format!("networks:vlan/{}", network.name.value),
-        level: Level::Three,
+        level: Level::Two,
         origin: Origin::declared("networks.vlan", vlan.defined.line()),
+        // With the field's name in front, so that 10 cannot pass on 110.
         check: Check::CommandOutputContains {
-            argv: nmcli(&["-g", "vlan.id", "connection", "show", &network.name.value]),
-            needle: vlan.value.to_string(),
+            argv: nmcli(&[
+                "-t",
+                "-f",
+                "vlan.id",
+                "connection",
+                "show",
+                &network.name.value,
+            ]),
+            needle: format!("vlan.id:{}\n", vlan.value),
         },
     }]
 }
@@ -250,13 +260,13 @@ fn vlan(network: &Network) -> Vec<Expectation> {
 /// The public address arrives on exactly one connection, and the claim is
 /// that the default route leaves through it.
 fn public(network: &Network) -> Vec<Expectation> {
-    if !network.public {
+    let Some(public) = network.marked_public() else {
         return Vec::new();
-    }
+    };
     vec![Expectation {
         id: format!("networks:public/{}", network.name.value),
         level: Level::Three,
-        origin: Origin::declared("networks.public", network.name.defined.line()),
+        origin: Origin::declared("networks.public", public.defined.line()),
         check: Check::CommandOutputContains {
             argv: vec![
                 "ip".to_owned(),
@@ -317,20 +327,4 @@ fn nmcli(args: &[&str]) -> Vec<String> {
     let mut command = vec!["nmcli".to_owned()];
     command.extend(args.iter().map(|a| (*a).to_owned()));
     command
-}
-
-fn dnsmasq_interfaces() -> Vec<String> {
-    vec![
-        "sh".to_owned(),
-        "-c".to_owned(),
-        "cat /etc/dnsmasq.d/*.conf 2>/dev/null | grep ^interface=".to_owned(),
-    ]
-}
-
-fn dnsmasq_config() -> Vec<String> {
-    vec![
-        "sh".to_owned(),
-        "-c".to_owned(),
-        "cat /etc/dnsmasq.d/*.conf 2>/dev/null".to_owned(),
-    ]
 }

@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use serde_saphyr::Spanned;
+
 use super::{Anchor, Contradiction, location};
 use crate::error::{ConfigError, Location};
 use crate::schema::{Config, Network, Role, networks::parse_cidr, networks::parse_range};
@@ -136,20 +138,25 @@ fn vlan_ids_are_unique(path: &str, config: &Config) -> Result<(), ConfigError> {
 }
 
 fn at_most_one_public(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let public: Vec<&Network> = config.networks.iter().filter(|n| n.public).collect();
-    let (Some(first), Some(second)) = (public.first(), public.get(1)) else {
+    let public: Vec<(&Network, &Spanned<bool>)> = config
+        .networks
+        .iter()
+        .filter_map(|n| Some((n, n.marked_public()?)))
+        .collect();
+    let (Some((first, first_at)), Some((second, second_at))) = (public.first(), public.get(1))
+    else {
         return Ok(());
     };
     Err(two_of_a_kind(
         path,
         "two networks are marked as the public one".to_owned(),
         (
-            location(&second.name),
+            location(second_at),
             "networks.public",
             format!("{:?}", second.name.value),
         ),
         (
-            location(&first.name),
+            location(first_at),
             "networks.public",
             format!("and {:?}", first.name.value),
         ),
@@ -162,7 +169,10 @@ fn at_most_one_public(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// one somebody else gives us, so it cannot come from there.
 fn the_public_network_is_one_we_join(path: &str, config: &Config) -> Result<(), ConfigError> {
     for network in &config.networks {
-        if !network.public || network.role.value == Role::Consumer {
+        let Some(public) = network.marked_public() else {
+            continue;
+        };
+        if network.role.value == Role::Consumer {
             continue;
         }
         return Err(Contradiction {
@@ -177,7 +187,7 @@ fn the_public_network_is_one_we_join(path: &str, config: &Config) -> Result<(), 
                 note: "provider: we hand out the addresses on this network".to_owned(),
             },
             related: vec![Anchor {
-                location: location(&network.name),
+                location: location(public),
                 field: "networks.public".to_owned(),
                 note: "and this is where the public address would come from".to_owned(),
             }],

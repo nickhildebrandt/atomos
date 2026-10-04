@@ -102,7 +102,7 @@ The claims every image makes about this, answered on the booted machine:
 | --- | --- | --- |
 | `base:microcode/intel`, `base:microcode/amd` | L2 | `dpkg-query` says each microcode package is installed |
 | `base:firmware` | L2 | The same for `firmware-linux-nonfree` — not derived for `target: vm` |
-| `base:microcode/revision` | L4 | `/proc/cpuinfo` reports a microcode revision. In a virtual machine the hypervisor decides the revision and refuses updates from the guest, so this says which revision the processor runs and not that *our* update was the one applied; that the update reaches the kernel early is proved by the delivery step's own test, which finds both files at the start of the initramfs |
+| `base:microcode/revision` | L2 | `/proc/cpuinfo` reports a microcode revision. In a virtual machine the hypervisor decides the revision and refuses updates from the guest, so this says which revision the processor runs and not that *our* update was the one applied; that the update reaches the kernel early is proved by the delivery step's own test, which finds both files at the start of the initramfs |
 
 And the one claim nothing else can make: the acceptance tests in
 `crates/atomos-cli/tests/qemu.rs` build the office gateway example and boot it

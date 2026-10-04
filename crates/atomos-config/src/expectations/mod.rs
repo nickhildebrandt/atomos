@@ -78,6 +78,17 @@ impl Origin {
             line: None,
         }
     }
+
+    /// An expectation derived from a declaration that is written when it has
+    /// a line — the first entry of a list, say — and a default when it does
+    /// not.
+    #[must_use]
+    pub fn written(field: &str, line: Option<u64>) -> Self {
+        Self {
+            field: field.to_owned(),
+            line,
+        }
+    }
 }
 
 /// What to verify against the system.
@@ -366,7 +377,9 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
 fn derive_identity(config: &Config) -> Vec<Expectation> {
     let mut out = vec![Expectation {
         id: "identity:image_id".to_owned(),
-        level: Level::Two,
+        // The file the module wrote, read back: nothing on the machine reports
+        // it any other way without a bus to ask.
+        level: Level::One,
         origin: Origin::declared("name", config.name.defined.line()),
         check: Check::FileContains {
             path: "/usr/lib/os-release".to_owned(),
@@ -377,7 +390,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
     if let Some(description) = &config.description {
         out.push(Expectation {
             id: "identity:pretty_name".to_owned(),
-            level: Level::Two,
+            level: Level::One,
             origin: Origin::declared("description", description.defined.line()),
             check: Check::FileContains {
                 path: "/usr/lib/os-release".to_owned(),

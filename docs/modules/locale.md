@@ -54,7 +54,7 @@ however the tree is mounted.
 | `system:locale/file` | L1 | `/etc/locale.conf` contains `LANG=<locale>` | That the file says it |
 | `system:locale/single` | L1 | `/etc/default/locale` is a link ending in `locale.conf` | That there is one place and not two |
 | `system:locale/live` | L3 | `sh -c 'echo $LANG'` prints the locale | The setting reached a process on the running machine |
-| `system:locale/compiled` | L3 | `locale -a` lists it, under the C library's spelling (`de_DE.utf8`) | The C library has the locale, rather than falling back from it to C |
+| `system:locale/compiled` | L2 | `locale -a` lists it, under the C library's spelling (`de_DE.utf8`) | The C library has the locale, rather than falling back from it to C |
 
 The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1:
 `locale.conf` says `LANG=…`, `/etc/default/locale` is the link `../locale.conf`,

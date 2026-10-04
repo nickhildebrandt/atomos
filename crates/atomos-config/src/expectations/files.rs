@@ -96,7 +96,7 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
         // is which is the difference between a default and a guess (§6a).
         out.push(Expectation {
             id: format!("files:mode{to}"),
-            level: Level::Two,
+            level: Level::One,
             origin: file.mode.as_ref().map_or_else(
                 || Origin::defaulted("files.mode"),
                 |m| Origin::declared("files.mode", m.defined.line()),

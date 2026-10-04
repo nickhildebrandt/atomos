@@ -264,10 +264,11 @@ fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), 
         return Ok(());
     };
     for wanted in &ssh.reachable_from {
-        let Some(network) = config
+        let Some(public) = config
             .networks
             .iter()
-            .find(|n| n.name.value == wanted.value && n.public)
+            .filter(|n| n.name.value == wanted.value)
+            .find_map(|n| n.marked_public())
         else {
             continue;
         };
@@ -283,7 +284,7 @@ fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), 
                 note: format!("makes ssh reachable from {:?}", wanted.value),
             },
             related: vec![Anchor {
-                location: location(&network.name),
+                location: location(public),
                 field: "networks.public".to_owned(),
                 note: "this network faces outward".to_owned(),
             }],
@@ -567,14 +568,10 @@ fn an_isolated_service_is_not_also_reachable(
                 "services.reachable_from",
                 "a network that may reach it",
             ))
-        } else if service.state {
-            Some((
-                location(&service.name),
-                "services.state",
-                "somewhere to write",
-            ))
         } else {
-            None
+            service
+                .keeps_state()
+                .map(|state| (location(state), "services.state", "somewhere to write"))
         };
 
         let Some((at, field, what)) = conflict else {
@@ -676,7 +673,7 @@ fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), C
                 .at());
             };
 
-            if network.public {
+            if let Some(public) = network.marked_public() {
                 return Err(Contradiction {
                     path: path.to_owned(),
                     problem: format!(
@@ -689,7 +686,7 @@ fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), C
                         note: "makes it reachable from outside".to_owned(),
                     },
                     related: vec![Anchor {
-                        location: location(&network.name),
+                        location: location(public),
                         field: "networks.public".to_owned(),
                         note: "this network faces outward".to_owned(),
                     }],

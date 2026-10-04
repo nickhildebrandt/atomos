@@ -20,6 +20,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         return out;
     };
     out.reserve(dns.upstream.len() * 2 + 2);
+    // The block as a whole has no line of its own; the list it holds does,
+    // and the block exists for it. Never empty: the check step asks for two.
+    let block = Origin::written(
+        "dns.upstream",
+        dns.upstream.first().map(|first| first.defined.line()),
+    );
 
     for resolver in &dns.upstream {
         let address = &resolver.value;
@@ -63,9 +69,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(Expectation {
         id: "dns:asks_nowhere_else".to_owned(),
         level: Level::One,
-        // The block as a whole rather than one line of it: what is claimed is
+        // The block as a whole rather than one resolver: what is claimed is
         // that this is the only place the machine's resolvers come from.
-        origin: Origin::defaulted("dns"),
+        origin: block.clone(),
         check: Check::FileContains {
             path: "/etc/dnsmasq.d/00-upstream.conf".to_owned(),
             needle: "no-resolv".to_owned(),
@@ -78,7 +84,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(Expectation {
         id: "dns:answers_for_the_world".to_owned(),
         level: Level::Four,
-        origin: Origin::defaulted("dns.upstream"),
+        origin: block,
         check: Check::CommandOutputContains {
             argv: vec![
                 "dig".to_owned(),
@@ -103,15 +109,19 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// lookup on the running machine, because a file that says where to ask proves
 /// nothing about whether anybody answers (§7).
 fn itself(config: &Config) -> Vec<Expectation> {
-    if config.networks.is_empty() {
-        return Vec::new();
-    }
-    let serves = config
+    // Decided by the roles: the first network this machine runs, when it runs
+    // one, and otherwise the first it joins.
+    let Some(decided_by) = config
         .networks
         .iter()
-        .any(|network| network.role.value == Role::Provider);
+        .find(|network| network.role.value == Role::Provider)
+        .or_else(|| config.networks.first())
+    else {
+        return Vec::new();
+    };
+    let origin = Origin::declared("networks.role", decided_by.role.defined.line());
 
-    if !serves {
+    if decided_by.role.value != Role::Provider {
         // A real resolution and nothing smaller: on a machine with no resolver
         // of its own there is nothing to look at but the answer. It needs the
         // network the machine joined, which is the whole point of the claim.
@@ -121,7 +131,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
         return vec![Expectation {
             id: "dns:the_machine_asks_whoever_answers".to_owned(),
             level: Level::Four,
-            origin: Origin::defaulted("networks.role"),
+            origin,
             check: Check::CommandOutputContains {
                 argv: vec![
                     "getent".to_owned(),
@@ -136,8 +146,10 @@ fn itself(config: &Config) -> Vec<Expectation> {
     vec![
         Expectation {
             id: "dns:the_machine_asks_itself".to_owned(),
-            level: Level::Two,
-            origin: Origin::defaulted("networks.role"),
+            // The file this module wrote, read back: what makes it true is
+            // the claim below.
+            level: Level::One,
+            origin: origin.clone(),
             check: Check::FileContains {
                 path: "/etc/resolv.conf".to_owned(),
                 needle: "nameserver 127.0.0.1".to_owned(),
@@ -146,7 +158,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
         Expectation {
             id: "dns:answers_on_the_loopback".to_owned(),
             level: Level::One,
-            origin: Origin::defaulted("networks.role"),
+            origin: origin.clone(),
             check: Check::FileContains {
                 path: "/etc/dnsmasq.d/01-the-machine-itself.conf".to_owned(),
                 needle: "interface=lo".to_owned(),
@@ -167,7 +179,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
         Expectation {
             id: "dns:resolves_through_itself".to_owned(),
             level: Level::Three,
-            origin: Origin::defaulted("networks.role"),
+            origin,
             check: Check::CommandOutputContains {
                 argv: vec![
                     "dig".to_owned(),

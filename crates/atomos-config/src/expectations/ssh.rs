@@ -64,6 +64,10 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
 
     // Every declared network that was *not* named. This is the half that turns
     // "reachable from private" into a statement with content.
+    let unnamed = Origin::written(
+        "ssh.reachable_from",
+        ssh.reachable_from.first().map(|first| first.defined.line()),
+    );
     for network in &config.networks {
         if ssh
             .reachable_from
@@ -75,7 +79,8 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         out.push(Expectation {
             id: format!("ssh:unreachable/{}", network.name.value),
             level: Level::Four,
-            origin: Origin::defaulted("ssh.reachable_from"),
+            // The list that left it out is what makes it closed.
+            origin: unnamed.clone(),
             check: Check::PortNotReachableFrom {
                 network: network.name.value.clone(),
                 on: network.name.value.clone(),
@@ -118,14 +123,19 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
 
     // Accounts that exist and were not granted access must not be able to log
     // in. Without this, adding an account quietly adds a way in.
+    let left_out = Origin::written(
+        "ssh.users",
+        ssh.users.first().map(|first| first.name.defined.line()),
+    );
     for account in &config.users {
         if ssh.users.iter().any(|u| u.name.value == account.name.value) {
             continue;
         }
         out.push(Expectation {
             id: format!("ssh:denied/{}", account.name.value),
-            level: Level::One,
-            origin: Origin::defaulted("ssh.users"),
+            // sshd's own reading of its configuration for that account.
+            level: Level::Two,
+            origin: left_out.clone(),
             check: Check::CommandOutputExcludes {
                 argv: vec![
                     "sshd".to_owned(),

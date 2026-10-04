@@ -82,9 +82,11 @@ pub struct Service {
     ///
     /// Yes gives it a directory of its own under `/var/lib`, made and owned by
     /// systemd. There is no field for *where*: a service that wrote somewhere
-    /// else would be a service the next one could read.
+    /// else would be a service the next one could read. Read it through
+    /// [`Service::keeps_state`]; kept with where it was written, so that a
+    /// claim about it can point there.
     #[serde(default)]
-    pub state: bool,
+    pub state: Option<Spanned<bool>>,
 
     /// The service user it runs as, by name.
     ///
@@ -97,6 +99,12 @@ pub struct Service {
 }
 
 impl Service {
+    /// Where `state: true` was written, when it was.
+    #[must_use]
+    pub fn keeps_state(&self) -> Option<&Spanned<bool>> {
+        self.state.as_ref().filter(|state| state.value)
+    }
+
     /// The program and its arguments, split the way a shell would split them
     /// on spaces — and no further. There is no quoting, because a command line
     /// that needs quoting is a command line that wants a wrapper script; the

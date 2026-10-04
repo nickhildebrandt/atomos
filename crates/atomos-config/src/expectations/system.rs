@@ -192,7 +192,7 @@ fn locale(system: &System) -> Vec<Expectation> {
         // compiled, under the C library's spelling of the name.
         Expectation {
             id: "system:locale/compiled".to_owned(),
-            level: Level::Three,
+            level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
                 argv: argv(&["locale", "-a"]),

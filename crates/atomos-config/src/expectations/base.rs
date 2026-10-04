@@ -46,7 +46,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         installed("microcode/amd", "amd64-microcode"),
         Expectation {
             id: "base:microcode/revision".to_owned(),
-            level: Level::Four,
+            // What the kernel reports: adopted, in the sense that it is what
+            // the processor runs; whether it is our update is said above.
+            level: Level::Two,
             origin: Origin::defaulted("base"),
             check: Check::FileContains {
                 path: "/proc/cpuinfo".to_owned(),

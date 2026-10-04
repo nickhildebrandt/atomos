@@ -83,7 +83,7 @@ For a single file:
 | --- | --- | --- | --- |
 | `files:present<to>` | L1 | Is `<to>` there? — asked of the filesystem | The file is there |
 | `files:content<to>` | L1 | The file matches its source | `from` reached the image: without it, a copy that took the wrong source would leave no trace |
-| `files:mode<to>` | L2 | The declared bits — or, with no `mode`, the source's | The filesystem holds the permissions asked for |
+| `files:mode<to>` | L1 | The declared bits — or, with no `mode`, the source's | The filesystem holds the permissions asked for |
 | `files:owner<to>` | L2 | The owner's name, looked up in the image's `/etc/passwd` | The copy belongs to who it should, by the image's own numbering |
 | `files:group<to>` | L2 | The group's name, in the image's `/etc/group` | The same, for the group |
 

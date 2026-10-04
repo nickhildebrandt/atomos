@@ -12,7 +12,7 @@ question from the one it was asked.
 
 ## Why it exists
 
-Every declaration in a configuration becomes a derived expectation — 118 of them
+Every declaration in a configuration becomes a derived expectation — 117 of them
 for `examples/office-gateway.atomos.yaml`, as `atomos validate` counts them. Until something evaluates them on a
 running machine they are a list, and [§7](../../CONTRIBUTING.md) is explicit
 that reading back the file a module just wrote proves nothing: *"assert that the

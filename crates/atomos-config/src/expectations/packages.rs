@@ -50,11 +50,11 @@ pub(super) fn derive(packages: &[Spanned<String>]) -> Vec<Expectation> {
     // finished its work. A package left unpacked-but-not-configured reports
     // success from apt and breaks at first boot, which is exactly the failure
     // nobody sees until the machine is in a rack.
-    if !packages.is_empty() {
+    if let Some(first) = packages.first() {
         out.push(Expectation {
             id: "packages:none_half_installed".to_owned(),
             level: Level::Two,
-            origin: Origin::defaulted("packages"),
+            origin: Origin::declared("packages", first.defined.line()),
             check: Check::CommandOutputExcludes {
                 argv: vec![
                     "dpkg-query".to_owned(),

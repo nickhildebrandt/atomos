@@ -1519,7 +1519,10 @@ fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
         c.related[0].field, "networks.public",
         "the line that makes it outward-facing must be named too"
     );
-    assert_eq!(c.related[0].location.line, 8);
+    assert_eq!(
+        c.related[0].location.line, 11,
+        "`public: true` itself, not the network's name"
+    );
 }
 
 #[test]

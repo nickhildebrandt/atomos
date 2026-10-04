@@ -917,7 +917,7 @@ fn translation(config: &Config) -> String {
     let outward: Vec<&str> = config
         .networks
         .iter()
-        .filter(|network| network.public)
+        .filter(|network| network.marked_public().is_some())
         .filter(|network| {
             config
                 .firewall

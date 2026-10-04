@@ -150,12 +150,13 @@ level is the one the code assigns:
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `networks:serves_dhcp/<network>` | L3 | An `interface=<network>` line exists under `/etc/dnsmasq.d/`, for each `provider` network |
-| `networks:serves_nothing/<network>` | L3 | No such line exists, for each `consumer` network — the negative that matters |
-| `networks:dhcp_range/<network>` | L2 | The files hold the range, as dnsmasq writes it |
-| `networks:subdomain/<network>` | L3 | The files hold the full subdomain |
+| `networks:served/<network>` | L1 | `10-<network>.conf` says `interface=<network>`, for each `provider` network |
+| `networks:serves_nothing/<network>` | L1 | No file under `/etc/dnsmasq.d/` has that line, for each `consumer` network — the negative that matters |
+| `networks:dhcp_range/<network>` | L1 | `10-<network>.conf` holds the range, as dnsmasq writes it |
+| `networks:subdomain/<network>` | L1 | `10-<network>.conf` says `domain=<the full subdomain>` |
 | `dns:upstream/<address>` | L1 | `00-upstream.conf` says `server=<address>` |
 | `dns:asks_nowhere_else` | L1 | `00-upstream.conf` says `no-resolv` |
+| `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `01-the-machine-itself.conf` says `interface=lo` |
 | `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf` reports `status: NOERROR` — the status line, not the address, because `dig` prints the address in its own failure message |
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` answers `198.41.0.4` |

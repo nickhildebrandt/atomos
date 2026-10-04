@@ -47,7 +47,7 @@ examples/office-gateway.atomos.yaml: valid
   description:  Gateway and app host for the Berlin office
   packages:     3
   users:        1
-  expectations: 118
+  expectations: 117
   decided:
     resolver             this machine, on the loopback    because it serves private
     forwarding           on                               because it serves private
@@ -82,8 +82,8 @@ answer it on a machine that could not run the build.
 
 ```
 $ atomos validate examples/office-gateway.atomos.yaml --expectations
-  identity:image_id                  level Two   from name:10
-  identity:pretty_name               level Two   from description:11
+  identity:image_id                  level One   from name:10
+  identity:pretty_name               level One   from description:11
   system:hostname/file               level One   from system.hostname:17
   system:hostname/live               level Three from system.hostname:17
   system:fqdn                        level Three from domain:14

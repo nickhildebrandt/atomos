@@ -50,8 +50,11 @@ pub struct Network {
     pub vlan: Option<Spanned<u16>>,
 
     /// Marks the network the public address comes from. At most one.
+    ///
+    /// Kept with where it was written, so that a refusal or a claim about it
+    /// can point at that line; read it through [`Network::marked_public`].
     #[serde(default)]
-    pub public: bool,
+    pub public: Option<Spanned<bool>>,
 
     /// The subdomain this network answers under, below the instance's domain.
     /// Only a network we serve has one, because only there do we run the DNS.
@@ -70,6 +73,14 @@ pub struct Network {
     /// `address: pppoe`.
     #[serde(default)]
     pub pppoe: Option<Pppoe>,
+}
+
+impl Network {
+    /// Where `public: true` was written, when it was.
+    #[must_use]
+    pub fn marked_public(&self) -> Option<&Spanned<bool>> {
+        self.public.as_ref().filter(|public| public.value)
+    }
 }
 
 /// What a `PPPoE` session logs in with.

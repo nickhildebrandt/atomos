@@ -17,7 +17,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     for artefact in config.artefacts() {
         out.push(Expectation {
             id: format!("output:built/{}", artefact.as_str()),
-            level: Level::Two,
+            level: Level::One,
             origin: if config.output.is_empty() {
                 Origin::defaulted("output")
             } else {

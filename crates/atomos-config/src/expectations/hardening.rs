@@ -76,10 +76,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // Forwarding is the one setting the configuration decides, and it decides
     // it without a field: a machine that runs a network of its own is a
     // router, and one that does not is not.
-    let routes = config
+    let router = config
         .networks
         .iter()
-        .any(|n| n.role.value == Role::Provider);
+        .find(|n| n.role.value == Role::Provider);
 
     // Not settings either: the periodic jobs a machine built rather than
     // administered cannot use. Asked of the machine, because a link removed
@@ -122,10 +122,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(Expectation {
         id: "hardening:ip_forward".to_owned(),
         level: Level::Three,
-        origin: Origin::defaulted("networks.role"),
+        origin: Origin::written(
+            "networks.role",
+            router.map(|network| network.role.defined.line()),
+        ),
         check: Check::CommandOutputContains {
             argv: sysctl("net.ipv4.ip_forward"),
-            needle: if routes { "1" } else { "0" }.to_owned(),
+            needle: if router.is_some() { "1" } else { "0" }.to_owned(),
         },
     });
 

@@ -1176,7 +1176,7 @@ fn a_service_is_four_things_and_no_more() {
     assert_eq!(service.name.value, "metrics");
     assert!(!service.isolated.value);
     assert_eq!(service.port.as_ref().expect("a port").value, 9100);
-    assert!(service.state);
+    assert!(service.keeps_state().is_some());
     assert_eq!(
         service.argv(),
         ["/usr/bin/node_exporter", "--web.listen-address=:9100"]

@@ -803,12 +803,24 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
 
 #[test]
 fn the_domain_is_claimed_to_be_the_machines_own_name() {
+    // One claim, the whole name: the machine's own name under the domain,
+    // which says the domain was adopted and says it of this machine.
     let expectations = derive(&config("schema: 2\nname: gw\ndomain: office.example.com\n"));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "domain:resolves")
+        .find(|e| e.id == "system:fqdn")
         .expect("the domain claim");
     assert_eq!(claim.level, Level::Three, "asking a file is not enough");
+    assert_eq!(claim.origin.field, "domain");
+    assert!(
+        matches!(&claim.check, Check::CommandOutputContains { needle, .. } if needle == "gw.office.example.com"),
+        "{:?}",
+        claim.check
+    );
+    assert!(
+        !expectations.iter().any(|e| e.id == "domain:resolves"),
+        "and not a second claim that asks the same and looks for less"
+    );
 }
 
 #[test]

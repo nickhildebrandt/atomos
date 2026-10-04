@@ -122,27 +122,26 @@ sandbox. Besides the served-network assertions listed on the
 | A machine that only joins gets `dns=default`, no `/etc/resolv.conf` of ours and no loopback file | The other right answer |
 | A machine that serves nothing writes no upstream file | The check refuses resolvers there; this is the same rule from the other side |
 
-**Derived claims** from `networks` and `domain`, asked on the running machine
+**Derived claims** from `networks`, asked on the running machine
 ([§7](../../CONTRIBUTING.md#expectations-derived-from-the-configuration)). The
 level is the one the code assigns:
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `networks:backend` | L3 | `systemctl is-active NetworkManager.service` |
-| `networks:configured/<network>` | L2 | `nmcli` lists a connection of that name |
-| `networks:address/<network>` | L3 | `nmcli` shows the address, or `auto` for `dhcp`, or `pppoe` |
-| `networks:serves_dhcp/<network>` | L3 | A `provider` network has an `interface=` line under `/etc/dnsmasq.d/` |
-| `networks:serves_nothing/<network>` | L3 | A `consumer` network has none — the negative that matters |
-| `networks:dhcp_range/<network>` | L2 | The range is in dnsmasq's files |
-| `networks:subdomain/<network>` | L3 | The full subdomain is in dnsmasq's files |
-| `networks:vlan/<network>` | L3 | `nmcli` shows the VLAN id |
+| `networks:configured/<network>` | L2 | `nmcli` knows a connection by exactly that name |
+| `networks:address/<network>` | L2 | `nmcli` shows the address, or `auto` for `dhcp`, or `pppoe` — what the profile holds, not yet what the interface answers on |
+| `networks:served/<network>` | L1 | A `provider` network has its `interface=` line in `/etc/dnsmasq.d/10-<network>.conf` |
+| `networks:serves_nothing/<network>` | L1 | A `consumer` network has none in any of dnsmasq's files — the negative that matters |
+| `networks:dhcp_range/<network>` | L1 | The range is in that file |
+| `networks:subdomain/<network>` | L1 | So is `domain=<the full subdomain>` |
+| `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:public/<network>` | L3 | `ip route show default` leaves through it |
 | `networks:wlan/<network>` | L2 | `nmcli` shows the SSID |
 | `networks:wlan_secret_not_in_image/<network>` | L2 | `nmcli -g 802-11-wireless-security.psk` does not print `psk=`: the passphrase did not become a literal on the way into the image |
 | `networks:pppoe_user/<network>` | L2 | `nmcli` shows the account name |
 | `networks:pppoe_secret_not_in_image/<network>` | L2 | `pppoe.password-flags` is `1`: an agent holds the secret, the profile does not |
 | `networks:pppoe_authentication/<network>` | L2 | The refused methods are the ones not chosen — `no:no:no` when nothing was chosen |
-| `domain:resolves` | L3 | `hostname --fqdn` carries the domain (the name itself is [`hostname`](hostname.md)'s) |
 
 The claims from the `dns` block and from the machine's own resolution are on
 the [`dnsmasq`](dnsmasq.md#tests) page; the port claims for what a `provider`

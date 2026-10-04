@@ -62,7 +62,7 @@ impl Module for Services {
                     .with("description", &service.description.value)
                     .with("command", service.command.value.trim())
                     .with("isolated", service.isolated.value.to_string())
-                    .with("state", service.state.to_string());
+                    .with("state", service.keeps_state().is_some().to_string());
                 // Who it runs as, where it was said. Absent is systemd's own
                 // invented user, which is a different unit and therefore a
                 // different step.

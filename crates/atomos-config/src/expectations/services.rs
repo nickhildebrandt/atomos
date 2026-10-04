@@ -112,11 +112,11 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         });
     }
 
-    if service.state {
+    if let Some(state) = service.keeps_state() {
         out.push(Expectation {
             id: format!("services:state/{name}"),
             level: Level::Two,
-            origin: Origin::declared("services.state", service.name.defined.line()),
+            origin: Origin::declared("services.state", state.defined.line()),
             check: Check::PathIs {
                 path: format!("/var/lib/{name}"),
                 kind: PathKind::Directory,
