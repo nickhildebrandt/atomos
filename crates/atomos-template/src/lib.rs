@@ -7,9 +7,9 @@
 //! is a crate rather than a function somewhere convenient
 //! ([§15.7](../../../CONTRIBUTING.md)).
 //!
-//! Gathering the values is the [template
-//! module](../../../docs/modules/README.md)'s work, and it is the half that runs
-//! a command and reads a file. Rendering with them is this crate's, and it is the
+//! Gathering the values is the resolution phase's work
+//! ([decision 0016](../../../docs/decisions/0016-the-resolution-phase.md), in
+//! `atomos-engine`), and it is the half that runs a command and reads a file. Rendering with them is this crate's, and it is the
 //! half worth testing exhaustively: every loop, every condition and every filter
 //! an operator can write ends up here.
 //!

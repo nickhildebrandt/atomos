@@ -74,9 +74,6 @@ const UNIT: &str = "NetworkManager.service";
 /// Where the settings that are about the machine go.
 const CONFIGURATION: &str = "/etc/NetworkManager/conf.d/90-atomos.conf";
 
-/// Where a network's own profile goes, for whatever comes to write them.
-pub const PROFILES: &str = "/etc/NetworkManager/system-connections";
-
 /// Who ends up writing `/etc/resolv.conf` on this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resolution {

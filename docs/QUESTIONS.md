@@ -330,3 +330,64 @@ disk bypasses the installer, which is what assigns disks to pools. For
 `target: installation` a raw image would carry only the ESP — a boot stick, not an
 installed system. Is that what you want from it, or is `raw` for virtual machines
 only?
+
+---
+
+## Q-086 — How long may a variable's command take, and may several run at once?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-04 |
+| **Area** | §14b, decision 0016 (the resolution phase); "Performance is a standing job: both paths" |
+| **Status** | open — nothing changed |
+
+A variable with `command:` runs that command once, before anything is built and
+on every `validate`. It runs with no deadline (`Command::output`), and the
+commands run one after another. Under the new principle — waits are bounded
+deliberately, independent work does not wait — both are worth deciding, and both
+are about configurations the operator writes:
+
+1. **A deadline.** A command that hangs today hangs `validate` and `build` with
+   it, for good. Ways: a fixed bound for every command (say 60 s, with a message
+   naming the variable and the command); or a field per variable (`timeout:`),
+   with that default. My leaning: the fixed bound first, the field when somebody
+   needs a longer one — a field nobody uses is a field to maintain.
+2. **At once.** The commands do not read each other's values, but they may read
+   each other's side effects — one writes a file another reads. Running them at
+   once would make that a race. Ways: keep them in order; or run them at once and
+   say in the schema that a command may not depend on another. My leaning: keep
+   them in order. A variable's command is usually `git describe` or `date`, and
+   milliseconds are not worth a rule that breaks somebody's configuration.
+
+---
+
+## Proposed, not implemented — four sentences of CONTRIBUTING that no longer describe the code
+
+Found by an audit of the code against CONTRIBUTING. Each is CONTRIBUTING lagging
+behind a decision already taken; none changes a rule's intent. **For the owner to
+release or refuse, one by one:**
+
+1. **§5 "Shipping"** says `atomos-init`, `atomos-testd` and `atomos-vault` are
+   embedded with `include_bytes!`. Q-042 decided they are separate files beside
+   the binary, found by `atomos build` and never through a shell — and that is
+   what the code does. Proposed: "`atomos-init` and `atomos-testd` are separate
+   files beside the `atomos` binary, found by it and never through a shell
+   (Q-042); embedding them is a convenience for later."
+2. **§3 and §15.7** speak of "the template module" running a command to fill a
+   variable. There is no such module: the resolution phase in `atomos-engine`
+   (decision 0016) gathers values and `atomos-template` renders with them.
+   Proposed: replace "the template module" with "the resolution phase
+   (decision 0016)" in both places.
+3. **§15's enforcement** says the stages carry exactly the listed allowlist
+   entries for external commands and no others. The `contract` stage also allows
+   `atomos-testkit/src/qemu.rs` (it starts QEMU for the acceptance tests) and
+   `atomos-testd/src/answer.rs` (it runs a command inside a test image when a
+   test asks it to). Both are test environment, which §3 already exempts in
+   prose. Proposed: name the two in §15's list as "test environment, never on a
+   build path".
+4. **§14** says "the one place with network load is fetching container images,
+   encapsulated in `atomos-oci`". Most of a build's traffic is now apt's, inside
+   the sandbox, and Q-079 will add atomos's own request for the archive's state.
+   Proposed: "atomos's own HTTP is encapsulated: container images in
+   `atomos-oci`, and nothing else speaks HTTP without the same treatment — no
+   async type crosses the crate boundary, and every wait is bounded on purpose."

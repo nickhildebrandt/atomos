@@ -82,7 +82,7 @@ Every way of not having something is the same answer — **a miss**:
 | An entry from a version that wrote layers differently | The magic at the front says which version wrote it |
 | An entry whose length does not match what is there | A promise about what follows that the file does not keep |
 | An entry that does not match the hash noted for it | Every entry carries the hash atomos noted when it kept it ([Q-080](../QUESTIONS.md)), so a bit that flipped on the disk is a step that runs rather than a layer served |
-| A layer that cannot be applied to this image | Whatever it managed to put back, the step runs afterwards and does what it would have done |
+| A layer that cannot be applied to this image | Whatever it managed to put back, the step runs afterwards. Not a case a build meets: the entry's address covers every step before it, the base image and the archive, so the tree it is applied to is the one it was made on — and its hash was checked before anything was put back |
 
 Doing the work is always correct. Serving the wrong bytes never is.
 
