@@ -81,8 +81,10 @@ provide. Both acceptance suites pass with it.
 
 Not in the compiler's options. In order of what a build pays:
 
-1. **Packing the squashfs**, 0.56 s on every build, warm or cold, on one core. Its
-   blocks are compressed independently, so they can be compressed at once.
+1. **Packing the squashfs**, 0.56 s on every build, warm or cold. It is already
+   spread over every core — 664 blocks at zstd level 15 are about 7 s of
+   processor time — so the lever is not compressing again a block whose bytes
+   did not change (Q-028).
 2. **Unpacking a new base image**, 0.17 s, on every new `stable-slim` — gzip in
    `miniz_oxide`, for which `flate2` offers a faster backend.
 3. When `atomos` ships static against musl (§5), **musl's allocator**, which is

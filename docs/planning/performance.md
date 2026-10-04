@@ -23,7 +23,7 @@ a gain (§13).
 
 | Where | What was noticed | Why it might pay |
 | --- | --- | --- |
-| Packing the image | The squashfs is compressed on one core: 0.56 s of every build, warm or cold ([0012](../measurements/0012-what-is-compiled.md)) | Its blocks are compressed independently, so they can be compressed at once on every core; the bytes must not change |
+| Packing the image | 0.55 s of every build, warm or cold. **Already on every core**: 664 blocks of 128 KiB at zstd level 15 are about 7 s of processor time, spread over 16 threads. A queue instead of equal shares was tried — 515 ms instead of 520, the same bytes — and is not a gain; the spread between threads is two threads sharing a core, not blocks costing different amounts | The lever is not compressing a block whose bytes did not change: [Q-028](../QUESTIONS.md) |
 | A new base image | Unpacking its layer is 0.17 s of `miniz_oxide` on every new `stable-slim` | `flate2`'s `zlib-rs` backend is reported faster; it would be a new transitive dependency |
 | Shipping static | When `atomos` ships against musl (§5), musl's allocator is slow for many small allocations, which is what folding a tree is | Measure when the binary is musl; today it is built against glibc |
 | Packing the image | The squashfs is packed from scratch on every build, even when every step was a cache hit | [Q-028](../QUESTIONS.md), planned: blocks that did not change compress to the same bytes |
