@@ -274,7 +274,8 @@ impl Cache {
 
     /// Put a step's stored result into the image, if there is one.
     ///
-    /// Answers whether the step still has to be run.
+    /// Answers whether it was put back — `true` means the step does not have to
+    /// run.
     pub fn restore(&self, key: &Key, image: &mut Rootfs) -> bool {
         let (Some(store), Some(address), true) = (&self.steps, self.address(key), self.serves)
         else {

@@ -172,8 +172,8 @@ pub fn run(
             // produced, so guarding them would guard `/etc/ld.so.cache`. The
             // guard is therefore complete on a build that does the work --
             // every release, every acceptance run -- and narrower on one that
-            // does not, which is the trade §12's rule is worth.
-            image.take_changes();
+            // does not, which is the trade §12's rule is worth. (What the layer
+            // changed is already forgotten: restoring takes it.)
             report.reused.push(step.summary.clone());
             report.from_cache.push(true);
             continue;

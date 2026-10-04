@@ -129,7 +129,7 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// [`Error`], which says which of the four things went wrong and, where it is
+/// [`Error`], which says which thing went wrong and, where it is
 /// a property of the stub rather than of the input, says that too.
 pub fn assemble(stub: &[u8], payloads: &[Payload<'_>]) -> Result<Vec<u8>, Error> {
     assemble_within(stub, payloads, MAX_IMAGE_SIZE)

@@ -5,7 +5,7 @@
 //! It reads the claims the build derived from the configuration, asks the
 //! machine about each of them, and says what it found. It is in **test images
 //! only**: a shipped image contains neither this binary nor anything that
-//! talks to it ([§5](../../CONTRIBUTING.md)).
+//! talks to it ([§5](../../../CONTRIBUTING.md)).
 //!
 //! That is also why it runs without the hardening baseline every other unit
 //! gets. A checker confined to what the hardening allows it to see would be

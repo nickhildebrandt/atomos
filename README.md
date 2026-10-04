@@ -21,13 +21,14 @@ What exists today, and is proven by booting it:
 | The configuration schema, its three-level check, and the expectations every declaration implies | Written. `atomos validate <file>` |
 | The three output encoders — [squashfs](docs/output/squashfs.md), [initramfs](docs/output/initramfs.md), [UKI](docs/output/uki.md) | Written, and an image built from them boots on real firmware ([measurement 0003](docs/measurements/0003-unprivileged-boot-harness.md)) |
 | [`atomos-init`](docs/boot/atomos-init.md), PID 1 inside the image | Written, and it brings a machine up |
-| [The plan](docs/build/plan.md) and its cache keys, and [what a module is](docs/build/modules.md) | Written. A plan is derived reproducibly from a configuration; no module exists to fill one yet |
+| [The plan](docs/build/plan.md) and its cache keys, and [what a module is](docs/build/modules.md) | Written. A plan is derived reproducibly from a configuration, and twenty-three modules fill it |
 | [The base image](docs/build/base-image.md): naming it, fetching it, verifying it, folding its layers | Written, and tested against a real registry |
-| The cache, the build sandbox, the module standard library | Not started. There is no `atomos build` yet |
+| [The cache](docs/build/cache.md), [the build sandbox](docs/build/sandbox.md), the module standard library, [the record of a build](docs/build/manifest.md) | Written. `atomos build <file>`, and an image it builds boots in the acceptance tests |
 
-So both ends exist and the middle does not: a configuration becomes a plan, a
-registry becomes a root filesystem, and a root filesystem becomes something a
-machine boots. What is missing is the part that runs the plan against the tree.
+The chain is whole: a configuration becomes a plan, the plan runs against
+Debian's base image — in a sandbox where somebody else's program has to run —
+and what comes out boots, checked by tests that boot it. What is still open, and
+why, is in [the questions](docs/QUESTIONS.md).
 
 ## Where to start
 

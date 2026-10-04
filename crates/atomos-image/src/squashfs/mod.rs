@@ -28,8 +28,8 @@
 //! `backhand` failed in [measurement 0001], and it is the reason this module
 //! exists at all.
 //!
-//! [decision 0005]: ../../../docs/decisions/0005-own-squashfs-writer.md
-//! [measurement 0001]: ../../../docs/measurements/0001-squashfs-backhand-vs-mksquashfs.md
+//! [decision 0005]: ../../../../docs/decisions/0005-own-squashfs-writer.md
+//! [measurement 0001]: ../../../../docs/measurements/0001-squashfs-backhand-vs-mksquashfs.md
 
 mod directory;
 mod inode;
@@ -53,8 +53,8 @@ mod write;
 /// that could only be used on one core, which is what that measurement says to
 /// stop doing.
 ///
-/// [decision 0005]: ../../../docs/decisions/0005-own-squashfs-writer.md
-/// [measurement 0004]: ../../../docs/measurements/0004-squashfs-writer-against-mksquashfs.md
+/// [decision 0005]: ../../../../docs/decisions/0005-own-squashfs-writer.md
+/// [measurement 0004]: ../../../../docs/measurements/0004-squashfs-writer-against-mksquashfs.md
 pub trait Compressor: Sync {
     /// Compress one block.
     ///
@@ -103,7 +103,7 @@ pub trait Decompressor {
 /// perfectly. So an image can pass every test on the build machine and be
 /// unmountable on the machine it was built for. Telling the compressor the
 /// size shrinks the declared window to fit the data
-/// ([measurement 0003](../../../docs/measurements/0003-unprivileged-boot-harness.md)).
+/// ([measurement 0003](../../../../docs/measurements/0003-unprivileged-boot-harness.md)).
 #[derive(Debug)]
 pub struct Zstd {
     level: i32,

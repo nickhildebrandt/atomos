@@ -8,10 +8,12 @@
 //! of those is somewhere else and testable on its own; what lives here is only
 //! the order they go in.
 //!
-//! **Nothing touches the disk** between the registry and the image
-//! ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)). The
-//! caller hands in something to write the image to, and that is the only
-//! output.
+//! **The tree is data** from the registry to the image
+//! ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)): modules
+//! write into it, not onto a disk. Two things put it on a disk, both on
+//! purpose — the sandbox, for the programs that need a filesystem (§15.5), and
+//! the cache, which keeps what the steps did. The caller hands in something to
+//! write the image to, and that is the only output.
 
 use std::io::{Cursor, Write};
 
@@ -104,7 +106,7 @@ pub struct Built {
 
 /// What can go wrong building.
 ///
-/// One variant per piece, so that a failure says which of the four it was
+/// One variant per piece, so that a failure says which piece it was
 /// before it says anything else (§6).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -168,7 +170,7 @@ pub struct Delivery<'a> {
 ///
 /// # Errors
 ///
-/// [`Error`], naming which of the four pieces failed and what it said.
+/// [`Error`], naming which piece failed and what it said.
 pub fn build<W: Write>(
     config: &Config,
     registry: &Registry,

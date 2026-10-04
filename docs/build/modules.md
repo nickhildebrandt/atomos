@@ -52,7 +52,9 @@ cannot give a file to `root`, so a tree on disk could not express the one thing
 almost every file in a root filesystem has. The tree says who owns what and the
 [packer](../output/squashfs.md) takes ownership as an argument, which is the
 same answer the [layer reader](base-image.md) gives one step earlier. Between
-the registry and the finished image, nothing touches the disk.
+the registry and the finished image, a module never writes to a disk; only the
+[sandbox](sandbox.md) puts the tree on one, for the programs that need a
+filesystem, and the [cache](cache.md) keeps what steps did.
 
 | The module says | The image gets |
 | --- | --- |

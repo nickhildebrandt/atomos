@@ -6,7 +6,7 @@
 //! modules** that several of them share. Nothing here is a helper: shared
 //! logic is a module, addressable from the configuration, with the project's
 //! standards built into it so that they apply without anybody remembering them
-//! ([§5a](../../CONTRIBUTING.md)).
+//! ([§5a](../../../CONTRIBUTING.md)).
 //!
 //! [`registry`] is how a build gets all of them. A module that is written and
 //! not registered there does nothing, which is why registering is one place

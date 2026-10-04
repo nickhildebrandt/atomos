@@ -13,7 +13,7 @@
 //! ## The shape, and why it is this one
 //!
 //! The tree a build writes into is data
-//! ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)), and
+//! ([decision 0010](../../../../docs/decisions/0010-the-tree-is-data.md)), and
 //! `dpkg` needs a filesystem. So the boundary is explicit: **materialise the
 //! tree, run, read the result back as entries.** It is the one place where
 //! something outside our code touches the image, and it costs a copy out and a
@@ -45,8 +45,11 @@
 //!   read the result         ◀───────   write it where the build can read it
 //! ```
 //!
-//! The one byte each way is the whole protocol. Everything else is a file in a
-//! directory both sides know.
+//! One byte on the sandbox's standard input — go on, or do not — is the only
+//! thing that passes through a pipe. Everything else is a file in a directory
+//! both sides know, the sandbox's "I have a namespace" included: its standard
+//! output is the program's, and a channel that shares a pipe with a program
+//! that prints is a channel that deadlocks when it prints enough.
 
 mod tree;
 
@@ -154,7 +157,8 @@ pub enum Error {
 /// A place to run somebody else's program.
 #[derive(Debug)]
 pub struct Sandbox {
-    /// Where the tree and the two files live.
+    /// This build's own directory: the tree, and the files the two halves
+    /// share.
     work: PathBuf,
     /// The program that becomes the inside of the sandbox — this binary, under
     /// another name, because only our own code can be trusted to be what runs
@@ -439,10 +443,6 @@ impl Sandbox {
             )
             .map_err(at)?;
         }
-        for leftover in [RESULT, STATUS, READY] {
-            let _ = std::fs::remove_file(self.work.join(leftover));
-        }
-
         self.enter(commands, environment)?;
 
         let result = std::fs::read(self.work.join(RESULT)).map_err(at)?;
@@ -687,8 +687,9 @@ fn range(path: &str, own: u32, name: Option<&str>) -> Result<Range, Error> {
 /// The inside of the sandbox: everything between `unshare` and the result.
 ///
 /// Called by the helper — this binary under another name — once it sees the
-/// sentinel. It talks to the build through its own standard input and output,
-/// one byte each way, and through the files in the work directory.
+/// sentinel. It is told to go on by one byte on its standard input, and
+/// everything else passes through files in the work directory — `ready` among
+/// them, because its standard output is the program's own.
 ///
 /// # Errors
 ///
@@ -849,9 +850,16 @@ fn run_in_order(commands: &[Vec<String>], status_file: &mut std::fs::File) -> Re
             // for one that is never coming.
             .stdin(Stdio::null())
             .status()
-            .map_err(|error| Error::Refused {
-                program: command[0].clone(),
-                status: format!("could not be started: {error}"),
+            .map_err(|error| {
+                // Written down like a status, so that the build says the
+                // program could not be started rather than that the sandbox
+                // never got as far as trying.
+                let status = format!("could not be started: {error}");
+                let _ = status_file.write_all(format!("{} {status}", command[0]).as_bytes());
+                Error::Refused {
+                    program: command[0].clone(),
+                    status,
+                }
             })?;
         if !status.success() {
             let _ = status_file.write_all(

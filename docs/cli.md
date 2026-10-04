@@ -291,11 +291,11 @@ boot, on somebody else's machine, with no shell and a kernel message that says
 only that `/init` could not be run. (§5 asks for them to be embedded in the
 `atomos` binary instead, which is [Q-042](QUESTIONS.md).)
 
-**What it does not need:** privilege. Nothing between the registry and the
-image touches the disk, and ownership is carried as data rather than applied to
-files ([decision 0010](decisions/0010-the-tree-is-data.md)) — so a build
-running as an ordinary user still produces a root filesystem that belongs to
-`root`.
+**What it does not need:** privilege. Ownership is carried as data rather than
+applied to files ([decision 0010](decisions/0010-the-tree-is-data.md)), and where
+a tree has to be a real filesystem — for apt — the sandbox gives the files their
+owners inside a user namespace, so a build running as an ordinary user still
+produces a root filesystem that belongs to `root`.
 
 A step that has been done before is not done again: its result is put back from
 the [cache](build/cache.md) and the module is never called. Such a step is
@@ -349,6 +349,6 @@ error: gw.yaml:7:3: unknown field `keybord`, expected one of hostname, timezone,
 
 ## Not yet implemented
 
-`build`, `test`, `install` and the version management commands are named in the
-[master prompt](planning/master-prompt.md) and arrive with their phases. The
-binary reports them as unimplemented rather than pretending.
+`install` and the version management commands are named in the [master
+prompt](planning/master-prompt.md) and arrive with their phases; a test image is
+`build --test`.

@@ -95,7 +95,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 }
 
 /// How **this machine** resolves a name, which follows from the roles and from
-/// nothing else ([Q-053](../../../docs/QUESTIONS.md)).
+/// nothing else ([Q-053](../../../../docs/QUESTIONS.md)).
 ///
 /// Two machines, two right answers. One that provides a network runs the
 /// resolver and asks it on the loopback; one that only joins takes what DHCP or

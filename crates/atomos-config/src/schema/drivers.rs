@@ -32,7 +32,7 @@
 //! which the owner judged not worth it. Nothing forbids the package either: the
 //! claim that failed if it was in an image is gone (Q-065).
 //!
-//! [the drivers module]: ../../../docs/modules/README.md
+//! [the drivers module]: ../../../../docs/modules/README.md
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;

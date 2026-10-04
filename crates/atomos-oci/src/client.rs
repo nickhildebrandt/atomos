@@ -402,7 +402,7 @@ fn finish(
     response: (u16, Vec<u8>, String, Option<String>),
     doing: &str,
 ) -> Result<(String, Vec<u8>), Error> {
-    let (status, body, media_type, challenge) = response;
+    let (status, body, media_type, _) = response;
     if status == 200 {
         // The media type may carry parameters; only the type itself decides
         // how the body is read.
@@ -414,7 +414,6 @@ fn finish(
             .to_owned();
         return Ok((media_type, body));
     }
-    let _ = challenge;
     Err(Error::Status {
         doing: doing.to_owned(),
         status,
@@ -429,9 +428,9 @@ fn detail_of(body: &[u8]) -> String {
     if trimmed.is_empty() {
         return String::new();
     }
-    // Registries answer errors as JSON with a `message`; anything else is
-    // shown as it came, truncated, because an error nobody can read is worse
-    // than one that is ugly.
+    // Shown as it came, truncated, rather than parsed: registries answer with
+    // JSON of several shapes, and an error nobody can read is worse than one
+    // that is ugly.
     let shown: String = trimmed.chars().take(200).collect();
     format!(": {shown}")
 }

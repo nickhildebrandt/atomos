@@ -55,6 +55,10 @@ fn main() -> ExitCode {
             "what only root can set survives the round trip",
             what_only_root_can_set,
         ),
+        (
+            "a program that is not there is said to be not there",
+            not_there,
+        ),
         ("two builds at once keep their trees apart", side_by_side),
         (
             "what a killed build left is cleared, and a live one is not",
@@ -459,4 +463,20 @@ fn directories(work: &Path) -> Vec<PathBuf> {
 fn set_mode(path: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+}
+
+/// A program the image does not have: the step says it could not be started,
+/// not that the sandbox stopped before it tried.
+fn not_there(work: &Path) {
+    let Err(error) = sandbox_in(work).run(
+        &image(),
+        &[vec!["/usr/bin/not-in-this-image".to_owned()]],
+        &path_only(),
+    ) else {
+        panic!("a program that is not there cannot have run");
+    };
+    let said = atomos_modulekit::said(&error);
+    assert!(said.contains("/usr/bin/not-in-this-image"), "{said}");
+    assert!(said.contains("could not be started"), "{said}");
+    assert!(!said.contains("stopped before"), "{said}");
 }

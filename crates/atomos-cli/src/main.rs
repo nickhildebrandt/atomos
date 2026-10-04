@@ -66,7 +66,7 @@ enum Command {
         command: Vec<String>,
     },
 
-    /// Build the root filesystem a configuration describes.
+    /// Build the bootable image a configuration describes.
     Build {
         /// The configuration file to read.
         config: PathBuf,

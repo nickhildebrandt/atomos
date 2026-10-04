@@ -21,9 +21,10 @@
 //! A global version number invalidates every cached layer in the world on
 //! every release, which makes the cache nearly worthless — and a worthless
 //! cache is one people work around. A per-module epoch invalidates what
-//! actually changed. The cost is that raising it is a decision somebody has to
-//! make, which is why the `contract` stage refuses a module whose behaviour
-//! changed and whose epoch did not.
+//! actually changed. It is computed rather than raised by hand — from the
+//! module's own source, what it calls, the crates underneath and the package
+//! version (`atomos-modules/build.rs`) — and the `contract` stage refuses a
+//! module that answers with anything else.
 
 use atomos_modulekit::Step;
 use sha2::{Digest as _, Sha256};
