@@ -203,3 +203,26 @@ departs from "rPGP", which is why it is your decision.
 **What is built in the meantime:** everything of Q-079 that does not depend on
 the verifier. Until the verifier is there, no module reports a state of the
 archive, so builds behave exactly as they do today.
+
+---
+
+## Proposed, not implemented — the processor, in §5
+
+The owner's instruction of 2026-10-04 is built — `.cargo/config.toml`, the release
+profile, `-cpu host` in the test harness ([measurement 0012](measurements/0012-what-is-compiled.md))
+— but it is a rule, and CONTRIBUTING does not say it. It was not marked as a
+principle, so it is proposed rather than written in. **Proposed, for §5 under
+"Shipping", for the owner to release or refuse:**
+
+> **What is compiled is optimised, not how long compiling takes.** Everything
+> this workspace compiles assumes **x86-64-v3** — AVX2, BMI1/2, FMA, MOVBE: `atomos`
+> itself, which runs on build machines and gets every optimisation that pays, and
+> what goes into an image. A processor without AVX2 is not one atomos supports.
+> Where loading costs more than computing — `atomos-init` — size is optimised
+> instead of speed. The settings live in `.cargo/config.toml` and the release
+> profile, and each one is measured before it stays.
+>
+> **Enforcement:** the `contract` stage fails when `.cargo/config.toml` does not
+> name `x86-64-v3` for both targets.
+
+The enforcement line is part of the proposal; nothing checks it yet.

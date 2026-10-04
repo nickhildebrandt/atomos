@@ -25,6 +25,15 @@ pub struct Firmware {
     pub variables: PathBuf,
 }
 
+/// How every test machine is started.
+///
+/// `-cpu host` because everything atomos compiles assumes x86-64-v3 (AVX2), and
+/// QEMU's default processor, `qemu64`, has none of it: without this the image's
+/// own init stops at its first AVX2 instruction and the kernel panics before a
+/// test has anything to read. With KVM the guest gets the build machine's
+/// processor, which is the one the binaries were built on.
+const MACHINE: [&str; 5] = ["-enable-kvm", "-cpu", "host", "-nographic", "-nodefaults"];
+
 impl Firmware {
     /// Where a Debian machine keeps OVMF.
     ///
@@ -98,7 +107,7 @@ impl Machine {
         // it is still running, and a pipe would have to be drained by
         // somebody.
         let guest = Command::new("qemu-system-x86_64")
-            .args(["-enable-kvm", "-nographic", "-nodefaults"])
+            .args(MACHINE)
             .args(["-m", &megabytes.to_string()])
             .arg("-serial")
             .arg(format!("file:{}", serial.display()))
@@ -140,7 +149,7 @@ impl Machine {
         let serial = workspace.join("serial.log");
 
         let guest = Command::new("qemu-system-x86_64")
-            .args(["-enable-kvm", "-nographic", "-nodefaults"])
+            .args(MACHINE)
             .args(["-m", &megabytes.to_string()])
             .arg("-serial")
             .arg(format!("file:{}", serial.display()))

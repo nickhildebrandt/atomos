@@ -1,0 +1,20 @@
+# What the compiled code may assume about the processor it runs on.
+#
+# x86-64-v3 -- AVX2, BMI1/2, FMA, MOVBE -- for everything this workspace
+# compiles: `atomos` itself, which runs on build machines, and what goes into an
+# image, which runs on the machines atomos builds for. Every x86 processor of the
+# last decade has it, and assuming it lets the compiler use it everywhere rather
+# than behind a check at run time. A machine without AVX2 is not one atomos
+# supports; one that boots an image anyway stops at its init (docs/boot/atomos-init.md).
+#
+# The same for the C that is compiled into the binary (libzstd, ring), through
+# the flags the `cc` crate reads for each target.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+[target.x86_64-unknown-linux-musl]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+[env]
+CFLAGS_x86_64_unknown_linux_gnu = "-march=x86-64-v3"
+CFLAGS_x86_64_unknown_linux_musl = "-march=x86-64-v3"

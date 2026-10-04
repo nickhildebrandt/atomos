@@ -65,9 +65,20 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+# What is compiled is what is optimised, not how long compiling takes. Fat LTO
+# rather than thin: no difference in speed measured, and `atomos` is seven per
+# cent smaller (docs/measurements/0012-what-is-compiled.md). The processor it
+# assumes is in .cargo/config.toml.
 [profile.release]
 opt-level = 3
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
+
+# atomos-init computes next to nothing -- it loads three modules, mounts and
+# hands over -- so what it costs at boot is what has to be loaded, and it is
+# optimised for size: the smallest of the three levels measured
+# (docs/measurements/0012-what-is-compiled.md).
+[profile.release.package.atomos-init]
+opt-level = "s"

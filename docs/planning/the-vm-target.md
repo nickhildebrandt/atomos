@@ -23,6 +23,12 @@ possible where it runs, and for a hypervisor that is three things:
 | **The console where a pipeline reads it** | `console=ttyS0`, so the boot log comes out of the serial port QEMU already captures. The test fitting does this today; for this target it is what ships |
 | **None of the ballast** | A physical machine keeps every kernel module, because its hardware can change and its disk can move (Q-041). A virtual machine's cannot: the hardware is what the build chose |
 
+One thing the hypervisor has to give it: **a processor with AVX2.** Everything
+atomos compiles assumes x86-64-v3, and QEMU's default processor, `qemu64`, has
+none of it — the image stops at its init with a kernel panic. The standard call
+therefore carries `-cpu host` with KVM, or names a model from the last decade
+([atomos-init](../boot/atomos-init.md#the-processor-it-needs)).
+
 ## The output, and the three encoders it needs
 
 A bootable disk image is a GPT with one EFI System Partition on it, and the UKI

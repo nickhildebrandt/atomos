@@ -63,6 +63,25 @@ If `atomos.rescue` was asked for and there is no shell in the initramfs either,
 that is said as well. A rescue shell that was requested and quietly did not
 appear is worse than one that was never offered.
 
+## The processor it needs
+
+Like everything atomos compiles, `atomos-init` assumes **x86-64-v3** — AVX2,
+BMI1/2, FMA, MOVBE (`.cargo/config.toml`). On a processor without it, it does
+not get as far as the message above: its first AVX2 instruction is an illegal
+instruction, PID 1 dies, and the kernel panics with
+`Attempted to kill init! exitcode=0x00000004`.
+
+That is the one failure this program cannot put into words, because the words
+would come from code that cannot run — and a check for AVX2 compiled for a
+processor that has AVX2 answers "yes" without looking. A virtual machine needs a
+processor model that has it: `-cpu host` with KVM, or a named model from the
+last decade. QEMU's default, `qemu64`, has none of it, which is why the test
+harness starts every machine with `-cpu host`.
+
+It is optimised for **size** rather than speed: it computes next to nothing, so
+what it costs at boot is what has to be loaded
+([measurement 0012](../measurements/0012-what-is-compiled.md)).
+
 ## The `unsafe`
 
 This is the only crate in the project that may say it, and `src/sys.rs` is the
