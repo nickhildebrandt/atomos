@@ -1,7 +1,22 @@
 # Fuzz targets
 
-One target per surface that takes input from outside the project. Today that
-is one surface: the configuration file.
+One target per surface that takes input from outside the project (§7: every
+parser boundary):
+
+| Target | What it reads | From |
+| --- | --- | --- |
+| `parse_config` | A configuration file | The person writing it |
+| `read_metadata` | A squashfs metadata block | An image on a disk |
+| `read_registry_answer` | An image index or manifest, under the media type it claims | A registry |
+| `read_layer` | A layer: gzip, then tar, then folded | A registry |
+| `read_names` | An image reference, a digest, a token challenge | A configuration, a registry |
+| `read_settings` | The settings file | The installer, on the target |
+| `apply_layer` | A step's result as the cache keeps it | A disk |
+
+The vault's file is not among them: a vault whose header parses goes on to
+derive a key with a gigabyte of memory, which no fuzzer can do millions of times
+an hour. Its reader is covered by property tests inside its own crate instead —
+the other tool §7 names — which reach it without making it an export.
 
 They are a cargo project of their own rather than workspace members, because
 AFL builds its targets with instrumentation the rest of the tree must not

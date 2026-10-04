@@ -416,3 +416,53 @@ mod tests {
         assert!(usable_name(&long).is_err());
     }
 }
+
+#[cfg(test)]
+mod properties {
+    //! The reader against text nobody wrote (§7: every parser boundary): it
+    //! reads or it refuses, and what was written is what is read.
+
+    use std::collections::BTreeMap;
+
+    use proptest::prelude::*;
+
+    use super::{MAGIC, header, read, write};
+    use crate::Cost;
+
+    /// One line of something that looks like a vault, often enough that the
+    /// reader gets past its first checks.
+    fn line() -> impl Strategy<Value = String> {
+        prop_oneof![
+            Just(MAGIC.to_owned()),
+            "\\$argon2id\\$v=19\\$m=[0-9]{1,7},t=[0-9]{1,2},p=[0-9]{1,2}\\$[A-Za-z0-9+/]{0,30}",
+            "[A-Za-z0-9+/=]{0,40}",
+            "[a-z0-9_-]{0,12}\t[A-Za-z0-9+/=]{0,40}",
+            ".{0,40}",
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn any_text_is_read_or_refused_and_nothing_else(
+            lines in prop::collection::vec(line(), 0..8)
+        ) {
+            let _ = read(&lines.join("\n"));
+        }
+
+        #[test]
+        fn what_is_written_is_what_is_read(
+            wrapped in prop::collection::vec(any::<u8>(), 0..64),
+            entries in prop::collection::btree_map(
+                "[a-z0-9_-]{1,12}",
+                prop::collection::vec(any::<u8>(), 0..64),
+                0..5,
+            ),
+        ) {
+            let written = header(Cost::FLOOR, &[7u8; 16]);
+            let file = read(&write(&written, &wrapped, &entries)).expect("it reads back");
+            prop_assert_eq!(file.header, written);
+            prop_assert_eq!(file.wrapped, wrapped);
+            prop_assert_eq!(file.entries, entries.into_iter().collect::<BTreeMap<_, _>>());
+        }
+    }
+}

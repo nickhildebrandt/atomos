@@ -1,0 +1,31 @@
+# Which machine this is. Written when it was installed, kept across every update.
+# No secret belongs in here: a passphrase, a key and a password are the vault's.
+settings: 1
+
+# What this machine is called. Asked for once, at installation.
+hostname: gw01
+
+# Which socket each network is on, by the hardware address of the interface.
+# Exactly one network per socket arrives untagged; any number arrive tagged on top.
+networks:
+  - name: wan
+    port: a4:bb:6d:00:1f:01
+    tagged: false
+  - name: guests
+    port: a4:bb:6d:00:1f:02
+    tagged: true
+
+# Which disks each pool is made of, by serial number -- never by /dev path,
+# which is where the kernel happened to find them this boot.
+storage:
+  - pool: data
+    disks: [S3Z8NB0KA12345, S3Z8NB0KA67890]
+    adopt: false
+
+# How the vault is opened here. The choice was made when the image was built.
+vault:
+  unlock: tpm
+
+# The storage layout this machine was installed against. An update that would
+# change it is a barrier, never a surprise.
+layout: 0e5c1d2b9a7f4e63

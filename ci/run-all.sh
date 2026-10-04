@@ -1772,20 +1772,34 @@ stage_fuzz() {
         return
     fi
 
+    # A smoke run only: enough to prove each target still runs under AFL and
+    # that nothing in the corpus has started crashing it. The long,
+    # coverage-guided campaigns run on a schedule, not per commit.
+    #
+    # All of them at once rather than one after another: each is thirty seconds
+    # of one core, they do not depend on each other, and a merge run that waits
+    # thirty seconds per target is the test suite slowing down every time a
+    # parser is added (§13: both paths, the tests included).
+    #
+    # AFL_SKIP_CPUFREQ because throughput is not what thirty seconds measures,
+    # and the alternative is refusing to run on any machine whose governor is
+    # on demand -- which is every laptop.
+    mkdir -p "$fuzz_dir/out"
+    local running=()
     for name in "${targets[@]}"; do
         local out="$fuzz_dir/out/$name"
         rm -rf "$out"
-        mkdir -p "$fuzz_dir/out"
-        # A smoke run only: enough to prove the target still runs under AFL and
-        # that nothing in the corpus has started crashing it. The long,
-        # coverage-guided campaigns run on a schedule, not per commit.
-        #
-        # AFL_SKIP_CPUFREQ because throughput is not what thirty seconds
-        # measures, and the alternative is refusing to run on any machine whose
-        # governor is on demand -- which is every laptop.
-        if ! AFL_SKIP_CPUFREQ=1 AFL_NO_AFFINITY=1 \
-             timeout 180 cargo afl fuzz -i "$fuzz_dir/corpus/$name" -o "$out" -V 30 \
-             "$fuzz_dir/target-afl/debug/$name" >"$out.log" 2>&1; then
+        ( AFL_SKIP_CPUFREQ=1 AFL_NO_AFFINITY=1 \
+              timeout 180 cargo afl fuzz -i "$fuzz_dir/corpus/$name" -o "$out" -V 30 \
+              "$fuzz_dir/target-afl/debug/$name" >"$out.log" 2>&1
+          echo $? >"$out.status" ) &
+        running+=("$!")
+    done
+    wait "${running[@]}"
+
+    for name in "${targets[@]}"; do
+        local out="$fuzz_dir/out/$name"
+        if [ "$(cat "$out.status" 2>/dev/null)" != "0" ]; then
             fail "fuzz target \"$name\" did not complete its smoke run (§7)"
             action "see ${out#"$REPO_ROOT"/}.log; if it names core_pattern or shared memory, run: cargo afl system-config"
             continue
