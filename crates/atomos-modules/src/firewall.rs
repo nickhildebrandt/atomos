@@ -221,6 +221,14 @@ table inet atomos {
 \t\t# The machine talking to itself, which is most of what a service does.
 \t\tiif lo accept
 
+\t\t# A packet for an address this machine does not have on the interface
+\t\t# it came in on. Linux answers for all its addresses on every
+\t\t# interface, so without this a guest could reach the resolver on the
+\t\t# private network's address through the guests' interface -- past every
+\t\t# opening below, which is written by interface. Broadcast stays, because
+\t\t# that is how a client without an address asks for one.
+\t\tfib daddr . iif type != { local, broadcast, multicast } drop
+
 \t\t# Nothing else. ICMP from outside is not accepted, and what an
 \t\t# existing conversation needs is already covered above.
 {{ openings }}\t}
