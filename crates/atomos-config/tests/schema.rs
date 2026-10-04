@@ -161,6 +161,21 @@ fn a_build_name_at_the_length_limit_is_accepted_and_one_over_is_not() {
     .expect_err("65 is not");
 }
 
+// --- description -------------------------------------------------------
+
+#[test]
+fn a_description_is_one_line() {
+    // It becomes a line of os-release: a newline in it would end that line and
+    // start another the file's readers take for a key of its own.
+    // As YAML spells them in double quotes.
+    for bad in [r#""two\nlines""#, r#""a\ttab""#, r#""a\x7fdelete""#] {
+        let invalid = expect_invalid(&format!("description: {bad}\n"));
+        assert_eq!(invalid.field, "description", "for {bad:?}");
+    }
+    let source = with_preamble("description: 'Ben''s \"lab\" box, $5 a `month` \\o/'\n");
+    parse("test.yaml", &source).expect("anything printable is fine: it is escaped, not refused");
+}
+
 // --- hostname ----------------------------------------------------------
 
 #[test]

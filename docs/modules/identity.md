@@ -17,7 +17,7 @@ reach this module, and what it does with each is decided here:
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
 | `name` | string | — | yes | Identifies the build. 1 to 64 characters of `a-z`, `0-9` and `_`, because it reaches `os-release` and the cache chain unquoted. Written as `IMAGE_ID=<name>` |
-| `description` | string | none | no | Free text for a human reader. Written as `PRETTY_NAME="<description>"`, in place of the distribution's. Absent, the distribution's `PRETTY_NAME` stays |
+| `description` | string | none | no | Free text for a human reader, on one line. Written as `PRETTY_NAME="<description>"`, in place of the distribution's, with `\`, `"`, `$` and the backtick escaped. Absent, the distribution's `PRETTY_NAME` stays |
 | `target` | `installation` \| `network_boot` \| `vm` | `installation` | no | How the image reaches its machine. Written as one word to `/etc/atomos/target` |
 
 What it decides without a field:
@@ -77,7 +77,7 @@ first boot, and the header a system file carries would be two thirds of it.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `identity:image_id` | L2 | `/usr/lib/os-release` contains `IMAGE_ID=<name>` | The operating system's own statement of what it is names this build — `os-release` is read as written by every tool that asks |
-| `identity:pretty_name` | L2 | `/usr/lib/os-release` contains `PRETTY_NAME="<description>"` | The name a person sees in a boot menu is this one. Derived only with a `description` |
+| `identity:pretty_name` | L2 | `/usr/lib/os-release` contains `PRETTY_NAME="<description>"`, escaped the way the module writes it | The name a person sees in a boot menu is this one. Derived only with a `description` |
 | `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
 | `target:first_boot_runs_once` | L3 | `systemctl show atomos-first-boot.service -p ConditionPathExists` names a condition (or, where the first boot is not remembered, does not) | Whether first-boot work happens once or every time. Derived today; the unit it asks about is not built yet, and the acceptance test lists the claim as known to fail |
 
@@ -107,11 +107,18 @@ name: Office-Gateway
 Renaming a build changes this step's inputs, so it runs again, and so does
 every step after it.
 
-**`description` is written between double quotes exactly as given.** Nothing
-escapes it and the check step does not refuse any character. `os-release` is
-read with shell-style quoting, so a description containing a double quote, a
-backslash, a `$` or a backtick produces a `PRETTY_NAME` line that does not say
-what was written. Keep it to plain words.
+**`description` is one line.** It becomes a line of `os-release`, so a line
+break, a tab or any other control character is refused rather than written;
+a line break would end the value and start a line its readers take for a key
+of its own. Everything printable is fine: the four characters a shell reads
+differently — `\`, `"`, `$` and the backtick — are escaped, as the file's
+specification asks, so the name a person sees is the one that was written.
+
+```yaml refused description
+schema: 2
+name: gw
+description: "Gateway\nsecond floor"
+```
 
 **No description, no name of your own in the boot menu.** Without one, the
 distribution's `PRETTY_NAME` stays — a boot menu with an empty entry would be

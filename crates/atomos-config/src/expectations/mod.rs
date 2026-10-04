@@ -378,10 +378,13 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         out.push(Expectation {
             id: "identity:pretty_name".to_owned(),
             level: Level::Two,
-            origin: Origin::defaulted("description"),
+            origin: Origin::declared("description", description.defined.line()),
             check: Check::FileContains {
                 path: "/usr/lib/os-release".to_owned(),
-                needle: format!("PRETTY_NAME=\"{description}\""),
+                needle: format!(
+                    "PRETTY_NAME={}",
+                    crate::schema::os_release_quoted(&description.value)
+                ),
             },
         });
     }

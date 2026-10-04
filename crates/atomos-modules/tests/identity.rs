@@ -83,6 +83,20 @@ fn a_description_becomes_the_name_a_person_sees() {
 }
 
 #[test]
+fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
+    // os-release is read by shells as well as by systemd: an unescaped quote
+    // would end the value early, and a `$` would be expanded.
+    let written = text(
+        &build("schema: 2\nname: gw\ndescription: 'Ben''s \"lab\", $5 a `month` \\o/'\n"),
+        OS_RELEASE,
+    );
+    assert!(
+        written.contains(r#"PRETTY_NAME="Ben's \"lab\", \$5 a \`month\` \\o/""#),
+        "{written}"
+    );
+}
+
+#[test]
 fn what_the_distribution_said_about_itself_is_kept() {
     // Still true, and still the answer to "whose packages am I holding".
     let written = text(&build("schema: 2\nname: gw\n"), OS_RELEASE);
@@ -103,7 +117,9 @@ fn every_claim_about_identity_is_a_line_something_writes() {
     // in a document.
     use atomos_config::expectations::Check;
 
-    let source = "schema: 2\nname: gw\ndescription: The one in the cupboard\n";
+    // With a quote in it, so that the claim has to spell it the way the
+    // module writes it.
+    let source = "schema: 2\nname: gw\ndescription: The \"one\" in the cupboard\n";
     let config = parse("gw.yaml", source).expect("it parses");
     let written = text(&build(source), OS_RELEASE);
 

@@ -373,7 +373,7 @@ description: \"{{ who }}\"
 
     let config = atomos_config::parse("gw.yaml", &rendered).expect("and parses");
     assert_eq!(
-        config.description.as_deref(),
+        config.description.as_ref().map(|d| d.value.as_str()),
         Some("the one in the cupboard")
     );
 }
@@ -404,7 +404,11 @@ impl atomos_modulekit::Module for Says {
         Ok(vec![
             atomos_modulekit::Step::new("says", "say what this is").with(
                 "description",
-                config.description.clone().unwrap_or_default(),
+                config
+                    .description
+                    .as_ref()
+                    .map(|d| d.value.clone())
+                    .unwrap_or_default(),
             ),
         ])
     }

@@ -64,9 +64,10 @@ pub struct Config {
     #[serde(default)]
     pub domain: Option<Spanned<String>>,
 
-    /// Free text for a human reader.
+    /// Free text for a human reader, on one line: it becomes `PRETTY_NAME` in
+    /// `os-release`.
     #[serde(default)]
-    pub description: Option<String>,
+    pub description: Option<Spanned<String>>,
 
     /// Values this configuration looks up once, before anything is built.
     ///
@@ -205,6 +206,9 @@ impl Config {
         }
 
         validate_name(path, &self.name)?;
+        if let Some(description) = &self.description {
+            validate_description(path, description)?;
+        }
         if self
             .system
             .as_ref()
@@ -246,6 +250,44 @@ impl Config {
 
         Ok(())
     }
+}
+
+/// A value as `os-release` carries it: in double quotes, with the four
+/// characters a shell would read — `\`, `"`, `$` and the backtick — escaped by
+/// a backslash, as the file's specification asks. One place for the writer
+/// and the claim that reads it back, so the two cannot spell it differently.
+#[must_use]
+pub fn os_release_quoted(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for c in value.chars() {
+        if matches!(c, '\\' | '"' | '$' | '`') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
+/// A description is a line of `os-release`, so it is one line: a newline in it
+/// would end the value and start a line nobody wrote.
+fn validate_description(path: &str, description: &Spanned<String>) -> Result<(), ConfigError> {
+    if !description.value.chars().any(char::is_control) {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(description),
+        field: "description".to_owned(),
+        problem: "more than one line".to_owned(),
+        expected: "one line of text, with no tab or other control character".to_owned(),
+        found: format!("{:?}", description.value),
+        remedy: "it becomes the name a person sees for this system, in os-release; write it on \
+                 one line"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// With no `system.hostname`, the build name is the hostname — so it has to be

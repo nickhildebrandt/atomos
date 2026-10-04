@@ -83,7 +83,7 @@ answer it on a machine that could not run the build.
 ```
 $ atomos validate examples/office-gateway.atomos.yaml --expectations
   identity:image_id                  level Two   from name:10
-  identity:pretty_name               level Two   from description (default)
+  identity:pretty_name               level Two   from description:11
   system:hostname/file               level One   from system.hostname:17
   system:hostname/live               level Three from system.hostname:17
   system:fqdn                        level Three from domain:14

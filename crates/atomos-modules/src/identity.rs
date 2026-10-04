@@ -169,7 +169,7 @@ impl Module for Identity {
             // first boot the wrong thing.
             .with("target", config.target_or_default().as_str());
         if let Some(description) = &config.description {
-            step = step.with("description", description);
+            step = step.with("description", &description.value);
         }
         Ok(vec![step])
     }
@@ -207,7 +207,11 @@ impl Module for Identity {
         }
 
         if let Some(description) = described {
-            let _ = writeln!(contents, "PRETTY_NAME=\"{description}\"");
+            let _ = writeln!(
+                contents,
+                "PRETTY_NAME={}",
+                atomos_config::schema::os_release_quoted(description)
+            );
         }
         let _ = writeln!(contents, "IMAGE_ID={name}");
 

@@ -436,7 +436,7 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
 
     println!("{display}: valid");
     println!("  name:         {}", config.name.value);
-    if let Some(description) = &config.description {
+    if let Some(description) = config.description.as_ref().map(|d| &d.value) {
         println!("  description:  {description}");
     }
     println!("  packages:     {}", config.packages.len());
