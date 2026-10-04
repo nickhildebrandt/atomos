@@ -388,6 +388,7 @@ $B mount | $B grep -q 'on / type overlay' && echo "PROBE root overlay"
 echo written > /etc/from-the-overlay && echo "PROBE writable"
 $B test -e /proc/self && echo "PROBE proc carried"
 $B test -c /dev/null && echo "PROBE dev carried"
+$B unshare -U $B true && echo "PROBE namespaces allowed"
 echo PROBE done
 $B poweroff -f
 "#;
@@ -546,6 +547,12 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
     assert!(
         probe.contains_key("dev"),
         "/dev did not come across:\n{said}"
+    );
+    assert!(
+        probe.contains_key("namespaces"),
+        "a user namespace was refused: the root was entered as a chroot rather than moved \
+         onto /, and the kernel refuses user namespaces to a chrooted process -- every \
+         rootless sandbox and PrivateUsers= with them:\n{said}"
     );
 }
 

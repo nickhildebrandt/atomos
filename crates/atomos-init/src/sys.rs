@@ -99,17 +99,37 @@ mod raw {
         Ok(returned)
     }
 
-    /// `chroot(2)` followed by `chdir(2)`, which is the only useful order.
+    /// `switch_root`'s order: into the new root, the new root moved onto `/`,
+    /// and only then `chroot(".")` and `chdir("/")`.
     ///
-    /// A `chroot` without the `chdir` leaves the working directory outside the
-    /// new root, which is the classic way to make one escapable.
+    /// A `chroot` alone leaves the initramfs as the root of the mount
+    /// namespace and every process on the machine chrooted below it — and the
+    /// kernel refuses a user namespace to a chrooted process, which is every
+    /// rootless sandbox, a browser's among them, and systemd's
+    /// `PrivateUsers=`. `pivot_root` is not the way either: the initramfs
+    /// cannot be pivoted away from, so the new root is moved over it instead.
+    /// A `chroot` without the last `chdir` would leave the working directory
+    /// outside the root, which is the classic way to make one escapable.
     pub(super) fn enter_root(path: &Path) -> io::Result<()> {
         let path = c_path(path)?;
-        let root = CString::new("/")?;
+        let (here, root) = (CString::new(".")?, CString::new("/")?);
         // SAFETY: a NUL-terminated path that outlives the call.
-        checked(unsafe { libc::chroot(path.as_ptr()) })?;
-        // SAFETY: the same, for a literal that cannot fail to be a directory
-        // once the chroot above has succeeded.
+        checked(unsafe { libc::chdir(path.as_ptr()) })?;
+        // SAFETY: two NUL-terminated literals that outlive the call; a move
+        // takes no filesystem type and no data, and the kernel reads neither.
+        checked(unsafe {
+            libc::mount(
+                here.as_ptr(),
+                root.as_ptr(),
+                std::ptr::null(),
+                libc::MS_MOVE,
+                std::ptr::null(),
+            )
+        })?;
+        // SAFETY: the same literal, now naming the root that was moved here.
+        checked(unsafe { libc::chroot(here.as_ptr()) })?;
+        // SAFETY: a literal that cannot fail to be a directory once the
+        // chroot above has succeeded.
         checked(unsafe { libc::chdir(root.as_ptr()) })
     }
 

@@ -15,7 +15,12 @@ finds this, and runs it. What it does is short and in one order:
 6. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
    them again there — mounting again would leave the old ones behind with
    everything that had opened them pointing at copies nobody can reach.
-7. `chroot` into the merged root and become `/sbin/init`.
+7. Move the merged root onto `/` and enter it, as `switch_root` does — into it,
+   `mount --move` onto `/`, `chroot .`, `chdir /` — and become `/sbin/init`. A
+   `chroot` alone would leave every process on the machine chrooted, and the
+   kernel refuses a user namespace to a chrooted process: every rootless
+   sandbox, a browser's among them, and systemd's `PrivateUsers=`. The boot test
+   asks for one after the handover.
 
 ## The two parameters
 
