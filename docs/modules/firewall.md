@@ -1,0 +1,404 @@
+# firewall
+
+## Summary
+
+Closed, on every machine, and then opened in single places. The firewall is
+**always on**: there is no field that turns it off and no way to ask for no
+firewall, because a switch is a thing somebody sets once at three in the
+morning and nobody sees again ([§12](../../CONTRIBUTING.md#12-the-hardening-maxim)).
+
+The module makes one build step on every image, whatever the configuration
+says. It installs `nftables` through [apt](apt.md), writes the whole ruleset into
+`/etc/nftables.conf` through [system-file](system-file.md), and enables the
+package's own `nftables.service` for `multi-user.target`, which loads the file
+at boot. One table, `inet atomos`, with three chains — and a fourth,
+`translation`, when a route leads to a public network:
+
+- **input** — `policy drop`. Replies to what this machine started come back,
+  the machine may talk to itself, and the openings below are accepted. Nothing
+  else.
+- **forward** — `policy drop`. Nothing crosses between networks until a route
+  in the configuration says so, and then only that route, in one direction.
+- **output** — `policy accept`. What this machine says is its own business; what
+  reaches it is not.
+
+Every opening is written with the reason it exists beside it, so somebody
+reading a running machine's ruleset finds out *why* a port is open rather than
+only that it is. And every opening has a per-client ceiling above it that
+nobody had to switch on.
+
+The ruleset is one file with one writer
+([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)), so the
+openings are derived here from the whole configuration rather than declared by
+each module.
+
+## Parameters
+
+The `firewall` block ([the schema](../schema/README.md#the-firewall-permits-nothing-denies)):
+`groups` naming clients, and `routes` saying what may cross. Every entry is a
+**permission** and nothing anywhere denies, so there is no precedence to get
+wrong: an entry naming `only`, `ports` or `rate` permits less than one that does
+not, and cannot permit more.
+
+| Field | Type | Default | Required | Meaning |
+| --- | --- | --- | --- | --- |
+| `firewall.groups` | list | empty | no | Named sets of clients, each on one network |
+| `groups[].name` | 1–32 of a-z, 0-9 and `_`, starting with a letter | — | yes | How a route refers to it, and the name of its set in the ruleset |
+| `groups[].network` | network name | — | yes | The declared network these clients are on. A group does not span networks |
+| `groups[].clients` | list | — | yes, not empty | The clients |
+| `clients[].ip` | IPv4 address | — | yes | Inside the network's own range, when the network has a static address |
+| `clients[].mac` | six lowercase hex octets, `aa:bb:cc:dd:ee:ff` | none | no | The client must also come from this hardware |
+| `clients[].rate` | rate | none | no | A limit on this client alone |
+| `groups[].rate` | rate | none | no | A limit on the group's traffic taken together |
+| `firewall.routes` | list | empty | no | What may cross between networks. Everything else is denied |
+| `routes[].from` | network name | — | yes | Where the traffic starts |
+| `routes[].to` | network name | — | yes | Where it may go — a different network |
+| `routes[].only` | list of group names | the whole source network | no | Narrows the route to these groups' clients |
+| `routes[].ports` | list of `tcp/<n>` or `udp/<n>` | any TCP or UDP port | no | Narrows the route to these ports |
+| `routes[].rate` | rate | none | no | A limit on the route as a whole |
+
+A **rate** is `<count>/<window>` in packets — `100/minute` — or, with a byte
+unit, in bytes: `10mbyte/second`. The units are `byte`, `kbyte` and `mbyte`; the
+windows are `second`, `minute` and `hour`, and a byte rate is per second or per
+minute only, because nftables counts no further. The three levels — route,
+group, client — each count on their own, and the strictest bites first. Nothing
+is summed, and a limit never widens anything.
+
+Fields elsewhere in the configuration reach the ruleset too:
+
+| Field | What it opens or decides |
+| --- | --- |
+| `networks[].name` | The interface name every rule matches on. The installer binds it to a device ([Q-034](../QUESTIONS.md)) |
+| `networks[].role: provider` | The resolver, DHCP and the clock are reachable from that network |
+| `networks[].public` | A route *to* this network masquerades on the way out |
+| `services[].port`, `services[].reachable_from` | That TCP port, from each network named |
+| `ssh.reachable_from` | Port 22, from each network named |
+
+## Prerequisites
+
+It runs after [apt](apt.md), [systemd-unit](systemd-unit.md) and
+[packages](packages.md): it installs a package of its own, and two package
+installs in one build should happen in an order somebody can predict. It needs
+nothing from the configuration — a file with only `schema` and `name` gets a
+firewall.
+
+Every reference in the block is checked before anything is built: a group or a
+route naming a network nobody declared, a route naming a group that does not
+exist, and a client outside its network's range are refused, naming the lines
+involved.
+
+## Declared ports
+
+What is opened, and from where. Nothing else is:
+
+| Opening | Protocol and port | From | Ceiling per client | Counted |
+| --- | --- | --- | --- | --- |
+| The resolver | `udp/53`, `tcp/53` | each `provider` network | 200 a second, by address | every packet |
+| DHCP | `udp/67` | each `provider` network | 60 a minute, **by hardware address** | every packet |
+| The clock | `udp/123` | each `provider` network | 60 a minute, by address | every packet |
+| SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
+| A declared service | `tcp/<port>` | each network in its `reachable_from` | 300 a second, by address | new connections |
+
+Why each number is what it is, as the module records it:
+
+- **The resolver**: a machine at work makes a handful of queries a second, and a
+  browser opening a page with fifty hosts on it a burst of perhaps fifty. Two
+  hundred is several times the worst honest burst and still two orders of
+  magnitude below what a reflection attack needs.
+- **DHCP** is counted by hardware address because a client asks before it has an
+  address: a discover comes from `0.0.0.0`, and counting by address would put
+  every client into one bucket. Sixty a minute is a machine rebooting in a loop
+  and still being served.
+- **The clock**: a client polls every sixty-four seconds at its most eager.
+- **SSH**: a person opens one connection, or a few. Thirty a minute leaves that
+  untouched and makes a password-guessing run pointless as well as slow — it
+  cannot succeed anyway, since there are no passwords.
+- **A declared service**: this project does not know what it is, so the number
+  is one that cannot plausibly be reached by using it. It counts connections
+  rather than packets, because the traffic inside a connection is the
+  operator's business.
+
+Each ceiling counts into a set keyed by the client — up to 65535 clients, an
+entry forgotten after ten idle minutes — so a client that shouts takes the
+service away from nobody else
+([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on)).
+The ceilings sit **above** the state check: below it, the second query of a
+client that reused its source port is already "established", and the limit would
+count first packets while calling itself a limit on requests.
+
+What a provider network opens is not optional: a served network whose clients
+cannot reach the server is a network that was configured and does not work.
+
+## Hardening
+
+The baseline, and why each line is in it:
+
+| Rule | Why |
+| --- | --- |
+| `policy drop` on input and forward | The default is closed, and opening something is an explicit act |
+| `ct state established,related accept` | A reply to something this machine asked for. nftables has to be told this; a system that does it invisibly is one where nobody knows it is happening |
+| `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
+| `iif lo accept` | The machine talking to itself, which is most of what a service does |
+| No ICMP rule | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already `related`, which is why this is an absence rather than a rule |
+
+And what the rest of the ruleset holds to:
+
+- **No rule names an address of this machine.** A rule that named its public
+  address would be stale the moment the address moved. Rules name interfaces;
+  only a client's address — the operator's own — is written down.
+- **A route carries TCP and UDP, and nothing else.** With no ports named it is
+  `meta l4proto { tcp, udp }`; there is no field for another protocol.
+- **A group is a named set**, so a rule reads `ip saddr @printers` rather than a
+  list of addresses somebody has to recognise. A client that gave a `mac` is in a
+  second set, `<group>_bound`, of hardware-and-address pairs, and has to match
+  both halves; one set for both kinds would let a bound client in from any
+  hardware.
+- **The operator's limits sit above the state check too**, so they count every
+  forwarded packet rather than the first of each conversation.
+- **Routing to a public network translates, and nothing else does.** A route to
+  a network marked `public: true` gets a `masquerade` rule that names the
+  interface, never an address. Between two networks this machine runs itself,
+  nothing is translated: hiding one side behind the other would only cost the
+  operator the ability to see which machine asked.
+- **The ruleset is a template rendered with a strict context**
+  ([decision 0014](../decisions/0014-minijinja-for-templates.md)): a slot nothing
+  filled stops the build with its name rather than leaving a word where a rule
+  belongs.
+
+## Tests
+
+`crates/atomos-modules/tests/firewall.rs` plans and runs whole configurations
+against a sandbox that records what it is asked, and reads the ruleset — level
+one, and organised by what can go wrong quietly:
+
+| Group | Tests prove |
+| --- | --- |
+| Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads |
+| Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`; no `icmp` anywhere; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
+| Opened | A provider network opens 53, 67 and 123, each with its reason; a service opens its port on the network it named and nothing on the others; two orderings of one configuration give the same ruleset |
+| Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @<group>_bound` |
+| Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window |
+| Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing |
+| Refusals | A step missing one of its six template slots is refused by name; a directory where the ruleset goes is refused naming the file |
+
+`nftables_accepts_every_ruleset_this_module_writes` is the
+[§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
+oracle: five rulesets — a machine that serves nothing, one that serves a
+network, a router with groups, limits and translation, the same with byte
+rates, and a group with no bound client — each put through `nft --check` in a
+user and network namespace of its own. The `mechanism` stage runs it.
+
+On a booted machine, the acceptance test of the office gateway example waits for
+`Finished nftables.service` — nftables saying the generated file is a ruleset it
+loads, which is the oracle that decides. The claims derived from the
+configuration:
+
+| Claim | Level | What it asks |
+| --- | --- | --- |
+| `firewall:routes/<from>-><to>` | L4 | Traffic crosses where a route permits it |
+| `firewall:closed/<from>-><to>` | L4 | Traffic does **not** cross, for every ordered pair of networks no route permits — the claims that catch a ruleset that grew a hole |
+| `firewall:port/<pair>/<port>` | L4 | A route's named port answers from its source network |
+| `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served |
+| `services:resolver_reachable/…`, `services:resolver_closed/…`, and the same for `ntp` | L4 | The resolver and the clock serving one network answer from another exactly when a route permits it |
+| `services:reachable/<name>/from/<net>`, `services:closed/…`, `ssh:reachable/…`, `ssh:unreachable/…` | L4 | A service and SSH answer from the networks named, and from no other |
+| `firewall:group/<name>`, `firewall:group_network/<name>`, `firewall:member/<name>/<ip>`, `firewall:member_mac/<name>/<ip>`, `firewall:only/<pair>/<group>` | L2 | `nft list ruleset` on the machine holds the set, the network, each client, each hardware address, and `@<group>` |
+| `firewall:rate/<pair>`, `firewall:group_rate/<name>`, `firewall:member_rate/<name>/<ip>` | L2 | `nft list ruleset` holds `limit rate` |
+
+The L4 claims are approached from the networks, not asked of the machine, so the
+daemon in the image reports them as **elsewhere**
+([what it can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)),
+and the acceptance boot runs without a network card. Until the harness drives
+them from simulated networks, the L1 tests and the oracle above are what pin the
+rules. The three rate claims ask only that `limit rate` appears, which the
+per-client ceilings satisfy on any machine with an opening; the rules themselves
+are what the L1 tests check.
+
+## Pitfalls
+
+- **Nothing is reachable that was not named — including ping.** ICMP from
+  outside has no rule and no field.
+- **A route is one direction.** `from: private, to: external` lets `private`
+  start conversations; `external` starting one towards `private` is a second
+  route.
+- **A group limits nothing until a route names it.** The group and client rates
+  are written into the forward chain for each route that lists the group in
+  `only`; a group no route uses is a set and nothing more.
+- **A group is usable only from its own network.** A route from another network
+  narrowed to it would permit nothing, and is refused — so is a group with no
+  clients, a route from a network to itself, and the same permission written
+  twice.
+- **A machine that runs no network cannot route.** A route on a machine whose
+  networks are all `consumer` is refused.
+- **A service's port is opened for TCP only.** The `services` block has no
+  protocol field.
+- **A port number is just a number.** Routing to `udp/53` on another network is
+  permitted — you may run your own resolver there. What is protected is this
+  machine's own resolver, DHCP server and clock, and their reachability follows
+  from the roles and the routes.
+- **`public: true` cannot be named in `reachable_from`.** Whether anything
+  outside reaches this machine is one decision for the whole machine, and that
+  block is not written yet ([Q-018](../QUESTIONS.md)).
+- **The rules match interface names**, which are the networks' names. Until the
+  installer binds a network to a device, nothing arrives on an interface of that
+  name.
+- **A copy under `files` to `/etc/nftables.conf` does not ship.** The check does
+  not refuse it, and the firewall step runs after the files step and writes the
+  ruleset to that path. The ruleset is the firewall's file.
+- **A byte rate per hour is refused** rather than quietly turned into another
+  number.
+
+## Example
+
+### Minimal
+
+No `firewall` block, and still a firewall: input and forward drop everything,
+output is open, and a machine that serves nothing opens nothing.
+
+```yaml
+schema: 2
+name: appliance
+```
+
+### Realistic
+
+A router with two networks of its own and an uplink. Each provider network is
+served its resolver, DHCP and clock; `private` reaches SSH and a metrics
+exporter; the printers group — one client bound to its hardware, limited on its
+own and together — may reach the guest network's print port; guests may browse,
+slowed to ten megabytes a second; and everything leaving through `external`
+leaves as this machine:
+
+```yaml
+schema: 2
+name: office_router
+
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    vlan: 10
+  - name: guests
+    role: provider
+    address: 192.168.20.1/24
+    vlan: 20
+  - name: external
+    role: consumer
+    address: dhcp
+    public: true
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+users:
+  - name: ada
+    ssh_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
+
+ssh:
+  reachable_from: [private]
+  users:
+    - name: ada
+      keys: declared
+
+services:
+  - name: metrics
+    description: Node exporter for the office dashboard
+    command: /usr/bin/prometheus-node-exporter
+    isolated: false
+    port: 9100
+    reachable_from: [private]
+
+firewall:
+  groups:
+    - name: printers
+      network: private
+      rate: 1000/minute
+      clients:
+        - ip: 192.168.10.50
+          mac: "aa:bb:cc:dd:ee:ff"
+          rate: 100/minute
+        - ip: 192.168.10.51
+
+  routes:
+    - from: private
+      to: external
+    - from: guests
+      to: external
+      ports: [tcp/80, tcp/443, udp/443]
+      rate: 10mbyte/second
+    - from: private
+      to: guests
+      only: [printers]
+      ports: [tcp/631]
+      rate: 500/hour
+```
+
+### Refused
+
+A group on `private` cannot narrow a route that starts on `guests`: none of its
+clients is ever the source of that traffic.
+
+```yaml refused
+schema: 2
+name: office_router
+
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    vlan: 10
+  - name: guests
+    role: provider
+    address: 192.168.20.1/24
+    vlan: 20
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  groups:
+    - name: printers
+      network: private
+      clients:
+        - ip: 192.168.10.50
+  routes:
+    - from: guests
+      to: private
+      only: [printers]
+```
+
+nftables counts bytes per second or per minute, and no further:
+
+```yaml refused
+schema: 2
+name: office_router
+
+networks:
+  - name: guests
+    role: provider
+    address: 192.168.20.1/24
+    vlan: 20
+  - name: external
+    role: consumer
+    address: dhcp
+    public: true
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  routes:
+    - from: guests
+      to: external
+      rate: 100mbyte/hour
+```
+
+## See also
+
+- [networks](networks.md) — the roles and names every rule is built from
+- [services](services.md) — `port` and `reachable_from`
+- [ssh](ssh.md) — the other opening a configuration asks for
+- [dnsmasq](dnsmasq.md) and [time](time.md) — what a provider network is served
+- [hardening](hardening.md) — the kernel's half of the network hardening
+- [apt](apt.md) — installs `nftables`
+- [systemd-unit](systemd-unit.md) — enables the unit that loads the ruleset

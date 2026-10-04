@@ -1,0 +1,236 @@
+# drivers
+
+## Summary
+
+The hardware a machine has, in five coarse categories, and what each category
+needs installed. Whoever writes the configuration does not have the machine in
+front of them, so a chipset is not something they can name — and the build
+cannot look, because there is nothing to look at. A category says *there is an
+AMD card in this machine*; what that means in packages is this module's to know
+([decision 0015](../decisions/0015-coarse-driver-categories.md)).
+
+It is [§12c](../../CONTRIBUTING.md#12c-the-minimal-standard-and-only-additions)
+in one module: **take the minimal standard and only add.** Nothing is on by
+default, nothing is removed, and a configuration that names no category gets a
+machine with exactly what Debian ships — a server image has no Mesa stack in it
+because nobody asked for one.
+
+"Configured" means installed and nothing written beside it, with one exception:
+for `wifi`, the country the radio may transmit in. The kernel's own device
+matching loads the right driver when the hardware is there, and module loading
+is open ([§12](../../CONTRIBUTING.md#module-loading-stays-open--a-guarantee-given-up-on-purpose)),
+so there is no list of modules to load early.
+
+All the categories a configuration names are **one build step**, for the reason
+[packages](packages.md) gives: apt resolves a set.
+
+## Parameters
+
+| Field | Type | Default | Required | Meaning |
+| --- | --- | --- | --- | --- |
+| `drivers` | list of categories | empty | no | The kinds of hardware this machine has. Each category at most once; the order does not matter |
+
+The categories, and what each one installs:
+
+| Category | Installs |
+| --- | --- |
+| `amd_graphics` | `firmware-amd-graphics`, and the graphics stack below. `amdgpu` and `radeon` are in the kernel; Mesa's `radeonsi` and RADV are in the stack |
+| `intel_graphics` | `firmware-intel-graphics`, `intel-media-va-driver` (Gen8 and later), `i965-va-driver` (everything before), and the graphics stack |
+| `nvidia_graphics` | `firmware-nvidia-graphics` — the signed firmware nouveau needs from Turing onwards — and the graphics stack. **nouveau only**: NVIDIA's own driver is neither built nor offered ([Q-072](../QUESTIONS.md)) |
+| `audio` | `pipewire`, `pipewire-alsa`, `pipewire-pulse`, `wireplumber`, `alsa-ucm-conf`, `alsa-topology-conf`, `alsa-utils`, `firmware-sof-signed`, `firmware-intel-sound` |
+| `wifi` | `firmware-iwlwifi`, `firmware-atheros`, `firmware-realtek`, `firmware-brcm80211`, `firmware-mediatek`, `firmware-ti-connectivity`, `firmware-libertas`, `wpasupplicant`, `wireless-regdb`, `iw`, `rfkill` |
+
+The **graphics stack**, installed once whichever and however many graphics
+categories are named: `libgl1-mesa-dri`, `libglx-mesa0`, `libegl-mesa0`,
+`libgbm1`, `libvulkan1`, `mesa-vulkan-drivers`, `mesa-va-drivers`,
+`mesa-vdpau-drivers`, and the four tools that answer "does any of this work" at
+a console — `mesa-utils`, `vainfo`, `vdpauinfo`, `vulkan-tools`.
+
+Three fields elsewhere reach this module, and only when `wifi` is named: the
+wireless country is derived from them ([Q-067](../QUESTIONS.md),
+[the schema](../schema/README.md#which-country-the-radio-is-in)) and written as
+`options cfg80211 ieee80211_regdom=<country>` into
+`/etc/modprobe.d/90-atomos-wireless.conf`.
+
+| Field | How it decides the country |
+| --- | --- |
+| `system.country` | When written, it is the answer: an ISO 3166 code in capitals |
+| `system.timezone` | Otherwise, the country tzdata places the zone in: `Europe/Vienna` is Austria |
+| `system.locale` | Otherwise, the locale's territory: `de_CH.UTF-8` is Switzerland |
+| — | When nothing says, `00`, the world domain: the most restrictive there is, and legal everywhere |
+
+The country is an input of the step only when `wifi` is named, so a machine with
+no wireless card is not rebuilt because its timezone moved.
+
+### The interface other modules call
+
+`support(build, &[Driver], country)` installs and configures a set of categories,
+and `packages(&[Driver])` answers which packages they mean. Nothing calls them
+yet: the hardware a machine has is something a configuration says, not
+something another module works out.
+
+## Prerequisites
+
+It runs after [system-file](system-file.md), which writes the wireless country,
+and after [apt](apt.md), which installs every package. The firmware lives in
+`non-free-firmware`, and all four components are active on every target, so
+nothing has to be enabled for it.
+
+## Declared ports
+
+None. A driver opens nothing.
+
+## Hardening
+
+What it holds to:
+
+- **No display server, and nothing that pulls one in**
+  ([§12c](../../CONTRIBUTING.md#the-display-server-is-not-ours-to-decide)). A
+  graphics category is the video path — firmware, OpenGL, Vulkan, both video
+  acceleration interfaces. The Xorg video drivers depend on the X server itself,
+  so they are not here, and a desktop that runs only Wayland does not arrive
+  with an X server it never asked for. Which display server a machine runs is
+  the business of whatever module provides one.
+- **Only additions.** No category removes anything; the Debian kernel keeps
+  every module it shipped.
+- **Only from Debian.** Every name is a package in the official archive, and an
+  oracle checks that against a real package index.
+- **No early-load list.** It existed only for the module lock, which is gone;
+  written down now, it would load `i915` on a machine with an AMD card. Only
+  signed modules load at all — that is the [hardening](hardening.md) module's
+  and the kernel command line's.
+- **The radio is legal by default.** With nothing to derive a country from, the
+  card is told `00`.
+
+## Tests
+
+`crates/atomos-modules/tests/drivers.rs`, planned and run against a sandbox that
+records what it is asked:
+
+| Test | Level | What it proves |
+| --- | --- | --- |
+| `a_configuration_that_names_no_hardware_gets_none_of_this` | L1 | No Mesa, no PipeWire, no wireless firmware, no X server, and nothing written |
+| `a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share` | L1 | AMD's firmware and the shared stack, and not another vendor's firmware |
+| `no_graphics_category_brings_a_display_server` | L1 | All three graphics categories together name no X server package, and the video path is whole |
+| `audio_names_what_recommends_would_have_brought`, `wifi_names_the_two_pieces_the_backend_only_recommends` | L1 | The packages that are only *recommends* elsewhere are named |
+| `the_same_categories_in_a_different_order_are_the_same_step` | L1 | Order does not change the key; a different set does |
+| `a_wireless_card_is_told_the_country_the_configuration_implies`, `nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card`, `the_country_reaches_the_key_only_where_it_decides_something`, `a_step_that_lost_its_country_falls_back_to_the_world_domain` | L1 | `Europe/Berlin` becomes `DE`; no file without `wifi`; `00` when nothing said |
+| `a_step_that_names_something_that_is_not_a_category_is_refused`, `a_step_with_nothing_in_it_says_so`, `a_tree_that_will_not_take_the_packages_says_so` | L1 | The refusals, each naming what was wrong |
+| `every_package_a_category_names_is_a_package_debian_has` | oracle | Every name has a `Version:` record in a real package index (`apt-cache show`), and none of them depends, recursively, on `xserver-xorg-core` — Debian's own dependency graph asked, so a Mesa package that started depending on the X server is found rather than shipped. Run by the `mechanism` stage |
+
+The claims, derived from the block and answered on the booted machine:
+
+| Claim | Level | What it asks |
+| --- | --- | --- |
+| `drivers:<category>/installed` | L2 | `dpkg-query` says the package the category would be useless without is installed: `firmware-amd-graphics`, `intel-media-va-driver`, `firmware-nvidia-graphics`, `pipewire`, `wpasupplicant` |
+| `drivers:audio/starts_for_a_user` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists — the decision `pipewire`'s own maintainer script makes, which the [apt](apt.md#tests) network test shows surviving the sandbox |
+| `drivers:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at `system.country` when that was written |
+
+**Deliberately not claimed: that any hardware works.** The test machine is a
+virtual one with one emulated display adapter, no sound card and no wireless
+card, and a claim that fails for the right reason on every run is a claim nobody
+reads. So what is claimed is what is in the image and settled about it. The
+acceptance boot uses the office gateway example, which names no category.
+
+## Pitfalls
+
+- **A graphics category is not a desktop.** It makes the card usable; it brings
+  no display server, no compositor and no session.
+- **`nvidia_graphics` is nouveau.** NVIDIA's own driver is built on the machine
+  with DKMS, and the signing key and per-machine firmware enrolment it would
+  need under signed-only module loading were judged not worth it.
+- **A wireless card on a machine whose clock is UTC transmits under `00`.** The
+  default timezone names no country; set `system.timezone`, or `system.country`
+  when the zone is not where the machine is.
+- **`system.country` is written in capitals.** `de` is refused, because it is
+  also a language.
+- **A category named twice is refused.** It installs nothing extra, so a repeat
+  is usually two lists merged where one of them said something else.
+- **There is no category for a chipset or a driver name.** `nvidia`, `gpu` or
+  `i915` are not categories; a package the categories do not cover goes under
+  [packages](packages.md).
+
+## Example
+
+### Minimal
+
+```yaml
+schema: 2
+name: render_node
+
+drivers: [amd_graphics]
+```
+
+### Realistic
+
+A laptop: Intel graphics, sound and a wireless card, in Berlin — so the radio is
+told `DE`:
+
+```yaml
+schema: 2
+name: laptop
+
+system:
+  timezone: Europe/Berlin
+  keyboard: de
+  locale: de_DE.UTF-8
+
+drivers: [intel_graphics, audio, wifi]
+```
+
+A workstation with an NVIDIA card, and a kiosk whose clock is kept for Zurich
+while the machine stands in Liechtenstein — the case `system.country` exists
+for:
+
+```yaml
+schema: 2
+name: workstation
+
+drivers: [nvidia_graphics, audio]
+```
+
+```yaml
+schema: 2
+name: lobby_kiosk
+
+system:
+  timezone: Europe/Zurich
+  country: LI
+
+drivers: [intel_graphics, wifi]
+```
+
+### Refused
+
+A category twice:
+
+```yaml refused
+schema: 2
+name: laptop
+
+drivers: [audio, wifi, audio]
+```
+
+A country written as a language:
+
+```yaml refused
+schema: 2
+name: laptop
+
+system:
+  country: de
+
+drivers: [wifi]
+```
+
+## See also
+
+- [apt](apt.md) — installs everything a category names
+- [packages](packages.md) — for software no category covers
+- [kernel](kernel.md) — the general firmware and the microcode every real machine
+  gets without naming a category
+- [hardening](hardening.md) — which modules may load, and which never can
+- [The schema](../schema/README.md#hardware-in-five-words) — the categories as
+  the configuration sees them
+- [Decision 0015](../decisions/0015-coarse-driver-categories.md) — why five, and
+  why coarse

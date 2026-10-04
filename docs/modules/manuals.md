@@ -1,0 +1,113 @@
+# manuals
+
+## Summary
+
+The documentation in the image is documentation somebody can read. The base
+image strips the manual pages out of every package it installs, and this project
+stopped inheriting that decision: **an atomos machine is one where `man nft`
+works** for somebody at the console at three in the morning, with no network and
+no second machine to look things up on ([Q-055](../QUESTIONS.md)).
+
+That takes two halves. The pages are kept by the [package module](apt.md)'s own
+`dpkg` configuration. This module provides the other half — the reader — by
+installing `man-db`, and turns off the nightly job that comes with it. It runs
+on every image, as one step.
+
+## Parameters
+
+None, and there will not be one. Nothing in the configuration addresses this
+module: a machine where the documentation cannot be read is not a machine this
+project builds, and a switch for it would be a switch somebody turns off to save
+a few megabytes and regrets at three in the morning
+([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)).
+
+What decides which pages are there is everything else the configuration
+installs: every package keeps its pages, so `packages`, `drivers` and the
+modules that install software on their own account each bring theirs.
+
+## Prerequisites
+
+[`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md),
+[`apt`](apt.md) and [`packages`](packages.md). `man-db` is installed through the
+package module like every other package
+([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)), and the
+timer is turned off through the unit module.
+
+## Declared ports
+
+None.
+
+## Hardening
+
+What it costs is `man-db` and `groff`, a few megabytes. What it does **not**
+pay for:
+
+- **The daily timer.** `man-db.timer` rebuilds the index of manual pages every
+  night. The pages in a read-only image do not change between boots, so the only
+  thing a nightly run could do is write a fresh copy of the same index into the
+  RAM overlay. The timer's link under `timers.target.wants` is removed; the unit
+  file itself is the package's and stays exactly as shipped — whether a shipped
+  unit starts is this project's decision, and what it says is not
+  ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
+- **The index built during the build.** `/var/cache/man` is made inside the build
+  sandbox. It is a database of inode numbers and timestamps of a tree that will
+  not exist again — the same shape as `ldconfig`'s cache, which made every image
+  differ from the last — and `man` finds a page without it. The package module
+  takes it out after every install, so it never reaches the image.
+
+## Tests
+
+| Claim | Level | What is asked | What it proves |
+| --- | --- | --- | --- |
+| `manuals:readable` | L3 | `man -w nft` prints a path under `/usr/share/man/` | A manual page can be found on the running machine — the pages are there *and* the reader is. `nft` because the [firewall](firewall.md) is on every machine, so its page always is too. `-w` asks where the page is rather than formatting it: the same question, with no pager in the way. The needle is the path rather than the name, because `man` says `No manual entry for nft` when it finds nothing |
+
+The claim is made about every image, from no field ("from manuals (default)").
+
+The module's own tests (`crates/atomos-modules/tests/manuals.rs`) are L1,
+against a sandbox that leaves behind what `man-db` leaves behind: the reader is
+asked for, the timer the package enabled is off, `/var/cache/man` does not reach
+the image, and the step says what it is for.
+
+## Pitfalls
+
+**There is no block to turn it off**, and writing one is an unknown field:
+
+```yaml refused
+schema: 2
+name: gw
+manuals: false
+```
+
+**`man` works; `apropos` starts empty.** `apropos` and `man -k` search the
+index, and the image carries none. `mandb` builds one on the running machine,
+into the RAM overlay, where it lasts until the next boot.
+
+**A page is only there if its package is.** `man tcpdump` works on a machine
+whose configuration installs `tcpdump`, and nowhere else.
+
+## Example
+
+Every image, including the smallest:
+
+```yaml
+schema: 2
+name: gw
+```
+
+A machine with tools somebody will want to read about at the console. Each
+package's pages come with it:
+
+```yaml
+schema: 2
+name: office_gateway
+packages:
+  - vim
+  - tcpdump
+```
+
+## See also
+
+- [apt](apt.md) — which keeps the pages, and takes the build's index out again
+- [packages](packages.md) — what decides which pages there are
+- [firewall](firewall.md) — whose page the claim asks for
+- [How a package is installed](../build/modules.md#how-a-package-is-installed-is-this-projects-decision)

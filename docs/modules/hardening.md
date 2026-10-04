@@ -1,0 +1,210 @@
+# hardening
+
+## Summary
+
+The kernel settings every image gets, the one the role decides, and the kernel
+modules no atomos machine may load. Two files: `/etc/sysctl.d/90-atomos.conf`
+and `/etc/modprobe.d/90-atomos-blocklist.conf`. There is no block for this in
+the configuration and there will not be one —
+[§12](../../CONTRIBUTING.md#12-the-hardening-maxim) says hardening is the
+default and not switchable — so every image gets one `hardening` step, and the
+configuration decides exactly one thing about it.
+
+Every setting here is a promise the derived expectations already make. That is
+the order this project works in: the claim exists, and this module is what
+makes it true.
+
+## Parameters
+
+None. Nothing in the configuration addresses this module.
+
+The one thing the configuration decides, it decides **without a field**:
+whether the machine forwards packets. A machine with at least one network of
+`role: provider` runs a network of its own and is a router, so it forwards; a
+machine whose networks are all `role: consumer` — or that has none — does not,
+because a consumer-only machine that forwards is a router nobody asked for
+([networks](networks.md)). The step's summary says which: `harden the kernel`,
+or `harden the kernel, and route`.
+
+### The kernel settings
+
+Written as `key = value`, after the distribution's own files, which is where a
+system's own answer belongs:
+
+| Setting | Value | Why | Claimed |
+| --- | --- | --- | --- |
+| `net.ipv4.tcp_syncookies` | `1` | Somebody flooding half-open connections does not get to fill the table | yes |
+| `net.ipv4.conf.all.rp_filter`, `.default.rp_filter` | `1` | Strict: a packet claiming to come from a direction it could not have come from is dropped | both |
+| `net.ipv4.conf.all.arp_filter`, `.default.arp_filter` | `1` | The same reasoning, for ARP | both |
+| `net.ipv4.conf.all.accept_redirects`, `.default.accept_redirects` | `0` | A redirect is being told where to send traffic by somebody who does not get to decide that | `all` |
+| `net.ipv4.conf.all.send_redirects`, `.default.send_redirects` | `0` | The same, the other way | `all` |
+| `net.ipv4.conf.all.accept_source_route`, `.default.accept_source_route` | `0` | Source routing lets the sender pick the path, which is a way around every rule that depends on where a packet arrived | `all` |
+| `net.ipv4.conf.all.log_martians` | `1` | Impossible addresses are the first sign of something misconfigured or somebody probing | yes |
+| `kernel.randomize_va_space` | `2` | Costs nothing | yes |
+| `kernel.kptr_restrict` | `2` | Costs nothing | yes |
+| `kernel.dmesg_restrict` | `1` | Costs nothing | yes |
+| `net.ipv6.conf.all.disable_ipv6`, `.default.disable_ipv6` | `1` | IPv6 is not partially supported: it is off, and "off" is checkable | both |
+| `net.ipv4.ip_forward` | `1` or `0` | The role, as above. Written either way: "forwarding is off" is a setting somebody can read, and an absent line is a default somebody has to look up | yes |
+
+### The blocklist
+
+Every module is written twice, `install <module> /bin/false` and
+`blacklist <module>`. A `blacklist` line alone only stops loading by alias —
+udev seeing a device — and anything that asks for the module by name still gets
+it; `install … /bin/false` replaces loading it with a program that fails. And
+every module that depends on a blocked one is named in its own right, so each
+is refused cleanly rather than halfway through, and a person reading the file
+sees everything it stops. Each category carries its reason as a comment in the
+file.
+
+| Category | Modules |
+| --- | --- |
+| Network protocols no atomos machine speaks and no hardware needs | `dccp`, `sctp`, `rds`, `tipc`, `kcm`, `smc`, `llc2`, AppleTalk with `psnap` and `p8022`, `rxrpc` with `kafs`, and amateur radio — `ax25`, `netrom`, `rose` and the drivers that exist only to carry them — each with its diagnostic and transport modules |
+| FireWire | `firewire-core` and everything built on it: `firewire-ohci`, `-sbp2`, `-net`, `sbp_target`, `firedtv`, and the FireWire sound drivers |
+| Old and exotic filesystems | `cramfs`, `freevxfs`, `jffs2`, `hfs`, `hfsplus`, `udf`, `gfs2`, and `adfs`, `affs`, `befs`, `bfs`, `efs`, `hpfs`, `minix`, `nilfs2`, `omfs`, `qnx4`, `qnx6`, `romfs`, `sysv`, `ufs` |
+| A test driver | `vivid`, a virtual video device that has been the way in for more than one privilege escalation |
+
+The names are the Debian kernel's own. The full list is
+`atomos_modules::hardening::BLOCKED`, in the crate documentation.
+
+## Prerequisites
+
+[`system-file`](system-file.md), through which both files are written.
+
+Three of the promises claimed under `hardening:` are kept elsewhere, because
+that is where the thing they are about is decided:
+
+| Promise | Kept by |
+| --- | --- |
+| Only signed modules load: `lockdown=integrity` and `module.sig_enforce=1` | The delivery step, because the kernel command line is part of the [UKI](../output/uki.md) |
+| No daily `apt` run and no daily `dpkg` backup | The [package module](apt.md), after every install ([what a package arranges](../build/modules.md#what-a-package-arranges-that-this-machine-cannot-do)) |
+| No private key material in the image | The look through the finished tree before anything is packed ([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)) |
+
+## Declared ports
+
+None. The firewall that closes every port is the [firewall](firewall.md)
+module's; this one is about the kernel.
+
+## Hardening
+
+This page is the hardening. What it deliberately does **not** do is as much a
+part of it:
+
+- **Module loading is not locked.** Images used to set
+  `kernel.modules_disabled=1` once the machine was up. That guarantee was given
+  up on purpose, because a locked kernel is one in which a USB network adapter,
+  a sound card or a dock plugged in after boot does nothing at all, with nothing
+  in the journal saying a policy is why. Signed modules only, and the blocklist,
+  replace it ([module loading stays open](../../CONTRIBUTING.md#module-loading-stays-open--a-guarantee-given-up-on-purpose),
+  [Q-064](../QUESTIONS.md)).
+- **What looks like a protocol and is also hardware stays loadable**: CAN, ATM,
+  802.15.4 with `6lowpan`, NFC, Phonet, L2TP and `qrtr`. Blocking them is the
+  silent hardware failure §12 rules out ([Q-074](../QUESTIONS.md)).
+- **What the machine itself needs stays loadable**: `squashfs`, because the
+  image is one; `overlay` and `loop`, which mount it; `llc`, which the bridge's
+  spanning tree needs; `bridge` and `8021q`; and `thunderbolt`, because docks and
+  displays use it.
+- **`rp_filter` is strict** even though asymmetric routing — what WireGuard
+  beside an ordinary network produces — needs the loose mode. That exception
+  belongs with WireGuard when it arrives, not as a weakening of this list.
+
+## Tests
+
+| Claim | Level | What is asked | What it proves |
+| --- | --- | --- | --- |
+| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/…`, `source_route`, `martians`, `aslr`, `kptr`, `dmesg`, `ipv6/…` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Fourteen claims, one per row marked claimed above |
+| `hardening:ip_forward` | L3 | `sysctl -n net.ipv4.ip_forward` is `1` with a provider network and `0` without | Forwarding follows the role — the negative half is the one that catches a router nobody asked for |
+| `hardening:modules/signed_only` | L2 | `/sys/module/module/parameters/sig_enforce` says `Y` | The kernel enforces module signatures |
+| `hardening:modules/lockdown` | L2 | `/sys/kernel/security/lockdown` brackets `[integrity]` | The kernel is in integrity lockdown |
+| `hardening:blocked/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | `modprobe --dry-run --verbose` for `dccp`, `firewire-core`, `hfsplus`, `vivid` says `install /bin/false` | Each category is closed. One module per category, because the claim is about the category; the oracle below checks every name |
+| `hardening:blocked/not_squashfs` | L2 | `modprobe --dry-run --verbose squashfs` does **not** mention `/bin/false` | The image stays mountable |
+| `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | `systemctl is-enabled <unit>` says `disabled` | Nothing periodic tries to administer a machine that is updated by being replaced |
+| `hardening:no_private_keys` | L2 | No file under `/` begins like a private key — the host keys `sshd` made for itself on the first boot excepted | Whoever put one there, it is not on every machine built from this configuration |
+
+The module's own tests (`crates/atomos-modules/tests/hardening.rs`) are L1 and
+tie the two halves together: every sysctl claim is a line the module writes, for
+a provider and for a consumer configuration; the empty configuration gets every
+setting; forwarding is `1` and `0` for the two roles and the line is never left
+out; neither `modules_disabled` nor the unit that used to apply it can come back;
+every blocked module is refused by name and by alias; and what the owner named is
+blocked while what the owner kept is not.
+
+The **oracle** — `modprobe_reads_the_blocklist_the_way_it_is_meant`, run by the
+`mechanism` stage on a Debian kernel — asks the three things a test of our own
+cannot: that `modprobe --showconfig` read every line, that every blocked module
+the kernel has would run `/bin/false`, and, from the kernel's own
+`modules.dep`, that nothing depending on a blocked module was left out. A driver
+Debian adds next year that needs `firewire-core` is found there
+([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)).
+
+## Pitfalls
+
+**There is no block**, and writing one is an unknown field rather than a switch:
+
+```yaml refused
+schema: 2
+name: gw
+hardening:
+  ip_forward: true
+```
+
+**A machine that joins two networks does not route between them.** Forwarding
+follows from running a network (`role: provider`), never from being on two.
+
+**IPv6 is off on every image.** A network that offers only IPv6 is a network
+this machine cannot use.
+
+**A blocked filesystem cannot be mounted.** A disc formatted `udf`, or a stick
+formatted `hfsplus`, cannot be mounted on an atomos machine: asking for the
+filesystem's module runs `/bin/false` instead of loading it. That is the point.
+
+**`dmesg` is root's.** `kernel.dmesg_restrict = 1` keeps the kernel log from
+every other account.
+
+**A module built on the machine loads only if it is signed** with a key the
+kernel trusts — a DKMS build is the usual case. Debian signs every module it
+ships, so the standard kernel loads everything it brings.
+
+## Example
+
+The minimum. Every setting above, the blocklist, and no forwarding:
+
+```yaml
+schema: 2
+name: gw
+```
+
+A machine on somebody else's network. Still no forwarding — it runs no network
+of its own:
+
+```yaml
+schema: 2
+name: laptop
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+```
+
+A router: the same settings, and `net.ipv4.ip_forward = 1`, because it runs a
+network of its own.
+
+```yaml
+schema: 2
+name: gw
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+```
+
+## See also
+
+- [firewall](firewall.md) — the other half of "closed on every machine"
+- [networks](networks.md) — the role that decides forwarding
+- [kernel](kernel.md) — the kernel these settings apply to
+- [apt](apt.md) — which keeps the periodic jobs off
+- [§12, the hardening maxim](../../CONTRIBUTING.md#12-the-hardening-maxim)

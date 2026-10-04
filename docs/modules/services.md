@@ -1,0 +1,271 @@
+# services
+
+## Summary
+
+A unit from a few lines of configuration. Each entry becomes
+`/etc/systemd/system/<name>.service`, written through the
+[systemd-unit](systemd-unit.md) module and enabled for `multi-user.target`.
+The block says what the service *is*; how it is hardened is not something it
+can say, because the answer is the same for every service
+([§12](../../CONTRIBUTING.md#12-the-hardening-maxim)). Each entry is one step,
+in the order the file lists them.
+
+This is [§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)
+in twenty lines: one `isolated: true` becomes a network namespace of its own,
+no state directory and no port, and none of those three appears in the
+configuration.
+
+## Parameters
+
+| Field | Type | Default | Required | Meaning |
+| --- | --- | --- | --- | --- |
+| `services[].name` | string | — | yes | The unit's name and its journal identifier. 1 to 64 characters of `a-z`, `0-9` and `-`, starting with a letter. Each name once |
+| `services[].description` | string | — | yes | One line, shown by `systemctl status` |
+| `services[].command` | string | — | yes | An absolute path and its arguments, split on whitespace. There is no shell: `\|`, `>`, `<`, `&`, `;`, `$` and backticks are refused |
+| `services[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
+| `services[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on, for the firewall to open |
+| `services[].reachable_from` | list of network names | `[]` | no | The networks that may reach it. Declared networks only, and never the one marked `public: true` |
+| `services[].state` | boolean | `false` | no | Whether it gets a directory of its own, `/var/lib/<name>` |
+| `services[].user` | string | none | no | A service user declared under `users` with `service: true`, by name. Absent, systemd invents a user for the life of the service |
+
+How the fields become the unit:
+
+| Configuration | In the unit |
+| --- | --- |
+| `description` | `Description=` |
+| `command` | `ExecStart=`, the words joined by single spaces |
+| `isolated: true` | `PrivateNetwork=yes` and `RestrictAddressFamilies=none` |
+| `isolated: false` | `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
+| `state: true` | `StateDirectory=<name>` |
+| `user` absent | `DynamicUser=yes` |
+| `user: <account>` | `User=<account>` and `Group=<account>` |
+| — | `Type=simple`, `Restart=on-failure`, `WantedBy=multi-user.target`, and the baseline below |
+
+`port` and `reachable_from` are not in the unit at all: the firewall opens a
+port, and the unit says nothing about it. So they are not inputs of this
+module's step either, and changing them does not rebuild the unit.
+
+## Prerequisites
+
+[`systemd-unit`](systemd-unit.md) and [`packages`](packages.md). Packages first,
+because a service usually runs something a package put there, and a unit
+pointing at a path nothing has installed fails at boot rather than at build.
+
+The account under `user` comes from [users](users.md). The check step refuses a
+name no account declares, and a name that belongs to a person.
+
+## Declared ports
+
+The module itself declares none. What `port` and `reachable_from` ask for is
+opened by the [firewall](firewall.md) module, which derives every opening from
+the configuration because a ruleset is one file with one writer:
+
+| | |
+| --- | --- |
+| What is opened | TCP `port`, from each network in `reachable_from`, and from nowhere else |
+| The reason in the ruleset | `the <name> service` |
+| The rate limit | 300 new connections a second from one client address, counted per connection rather than per packet — the traffic inside a connection is the operator's business. There whether or not anybody asked for it ([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on)) |
+| Which networks | Internal ones. A network marked `public: true` is refused here, because whether anything outside reaches this machine is one decision for the whole machine ([Q-018](../QUESTIONS.md)) |
+
+A `port` with no `reachable_from` opens nothing: reachable from nowhere is the
+default, and needs no rule.
+
+## Hardening
+
+Every unit carries the [§12](../../CONTRIBUTING.md#12-the-hardening-maxim)
+baseline, from [systemd-unit](systemd-unit.md), and there is no field that could
+take any of it away:
+
+| Directive | Value |
+| --- | --- |
+| `NoNewPrivileges` | `yes` |
+| `ProtectSystem` | `strict` |
+| `ProtectHome` | `yes` |
+| `PrivateTmp` | `yes` |
+| `ProtectProc`, `ProcSubset` | `invisible`, `pid` |
+| `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectKernelLogs` | `yes` |
+| `ProtectControlGroups`, `ProtectClock`, `ProtectHostname` | `yes` |
+| `RestrictSUIDSGID`, `RemoveIPC`, `RestrictRealtime`, `RestrictNamespaces`, `LockPersonality` | `yes` |
+| `SystemCallArchitectures` | `native` |
+| `SystemCallFilter`, `SystemCallErrorNumber` | `@system-service`, `EPERM` |
+| `MemoryDenyWriteExecute` | `yes` |
+| `UMask` | `0077` |
+| `CapabilityBoundingSet` | empty: no capability at all |
+
+And a user of its own, never `root` — invented by systemd, or the named service
+user ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)).
+
+What is **deliberately absent**: `PrivateDevices`. Taking every device away and
+handing some back is a blanket the caller then fights; device access is a
+positive grant in the unit module's internal interface, and this block grants
+none ([two directives, decided](../../CONTRIBUTING.md#two-directives-decided)).
+
+`MemoryDenyWriteExecute` has a named exception for the runtimes that compile
+while they run — a JVM, Node, .NET — under
+[§15.6](../../CONTRIBUTING.md#15-exceptions). It lives in the unit module's
+internal interface, and this block has no way to ask for it.
+
+## Tests
+
+| Claim | Level | What is asked | What it proves |
+| --- | --- | --- | --- |
+| `services:unit/<name>` | L1 | `test -f /etc/systemd/system/<name>.service` | Intended: the unit file is there |
+| `services:command/<name>` | L1 | The unit contains `ExecStart=<command>` | The unit runs what was written |
+| `services:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
+| `services:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
+| `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
+| `services:state/<name>` | L2 | `test -d /var/lib/<name>` | Intended: the directory exists. Only with `state: true` |
+| `services:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network | Reachable where it was declared. Only with `port` |
+| `services:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
+
+The two L4 claims are asked from the simulated networks by the harness, not by
+the daemon inside the image: whether a machine is listening and whether a port
+answers from a network are different questions
+([what the daemon can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)).
+
+Two of these claims are weaker than they read. The daemon judges a command by
+what it prints, and not by how it exits, and `test` prints nothing — so
+`services:unit` and `services:state` as derived today cannot fail.
+
+The module's own tests (`crates/atomos-modules/tests/build.rs` and
+`crates/atomos-modules/tests/users.rs`) are L1: a declared service becomes a
+unit with its command, its description, its state directory, `DynamicUser` and
+the baseline in it, and is enabled by the link `systemctl enable` would make;
+`isolated: true` gives `PrivateNetwork=yes`, `RestrictAddressFamilies=none` and
+no state directory; two services are two units and two steps in file order; a
+named user is `User=` and `Group=`.
+
+## Pitfalls
+
+**`isolated` decides three things, and contradicting any of them is refused**
+rather than resolved by picking one. An isolated service has no port, no
+network that may reach it, and no state:
+
+```yaml refused
+schema: 2
+name: gw
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+services:
+  - name: metrics
+    description: Node exporter
+    command: /usr/bin/prometheus-node-exporter
+    isolated: true
+    port: 9100
+    reachable_from: [office]
+```
+
+**Reachable, but on which port?** The firewall opens a port, not a service, so
+`reachable_from` without `port` is refused.
+
+**The command is run, not interpreted.** A pipe, a redirection, a `&&` or a
+variable is refused, because systemd runs the program directly and they would
+otherwise quietly do nothing. A command that needs one wants a small script in
+the image — copied with [files](files.md) or installed by a package — and the
+script is visible where the command line is not:
+
+```yaml refused
+schema: 2
+name: gw
+services:
+  - name: report
+    description: Writes the daily report
+    command: /usr/local/bin/report > /var/log/report.txt
+    isolated: true
+```
+
+**A relative command is refused.** systemd has no working directory and no
+`PATH` to search.
+
+**One space between words.** The command is split on whitespace and written
+back with single spaces, while `services:command` looks for it as it was
+written. Two spaces in a row, a tab, or a line break kept by a `|` block make a
+unit that runs the right thing and a claim that says it does not.
+
+**Nothing checks that the program is there.** Neither the check step nor the
+build looks for the command's path in the image. A typo is a unit that fails at
+boot — which `services:running` is there to notice.
+
+**A port below 1024 cannot be bound.** The service runs as a user of its own
+with an empty capability bounding set, and this block cannot grant the
+capability that binding a privileged port needs. The check step accepts
+`port: 80`; the service then fails to listen on it.
+
+**Writable means `/var/lib/<name>`, and only with `state: true`.** With
+`ProtectSystem=strict` and `ProtectHome=yes`, everything but that and a private
+`/tmp` is read-only to the service, and there is no field for another path: a
+service that wrote somewhere else would be a service the next one could read.
+
+**State outlives the service, not necessarily the machine.** `/var/lib/<name>`
+survives the service restarting. What survives a reboot is a question about
+storage: the writable layer of a running atomos machine is a tmpfs
+([atomos-init](../boot/atomos-init.md)).
+
+**A runtime with a just-in-time compiler** — a JVM, Node, .NET — runs under
+`MemoryDenyWriteExecute=yes` when it is declared here, because the exception
+for it is not reachable from this block.
+
+**One name, one unit.** Two services of the same name are refused: the second
+would overwrite the first and the machine would run one of them.
+
+## Example
+
+The minimum: something that computes and exits, with no network and nowhere to
+write.
+
+```yaml
+schema: 2
+name: gw
+services:
+  - name: tidy
+    description: Clears what yesterday left behind
+    command: /usr/local/bin/tidy --once
+    isolated: true
+```
+
+An exporter the office network may reach on one port and nothing else may, and
+a nightly job that keeps state as a named service user:
+
+```yaml
+schema: 2
+name: office_gateway
+packages:
+  - prometheus-node-exporter
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+  - name: lab
+    role: consumer
+    address: dhcp
+users:
+  - name: backups
+    service: true
+services:
+  - name: metrics
+    description: Node exporter for the office dashboard
+    command: /usr/bin/prometheus-node-exporter --web.listen-address=:9100
+    isolated: false
+    port: 9100
+    reachable_from: [office]
+  - name: nightly
+    description: Copies what matters somewhere else
+    command: /usr/local/bin/backup --once
+    isolated: false
+    state: true
+    user: backups
+```
+
+`metrics` brings `services:reachable/metrics/from/office` and
+`services:closed/metrics/from/lab`: the second is the claim that the port is
+not open where nobody asked for it.
+
+## See also
+
+- [systemd-unit](systemd-unit.md) — where everything this block cannot say is decided
+- [firewall](firewall.md) — what opens `port` from `reachable_from`
+- [users](users.md) — the service user a service may run as
+- [packages](packages.md) and [files](files.md) — where the program comes from
+- [The schema on services](../schema/README.md#services-say-what-they-are-not-how-they-are-hardened)

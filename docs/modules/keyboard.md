@@ -1,0 +1,137 @@
+# keyboard
+
+## Summary
+
+What the keys mean. A Linux system has two keyboards — the text console has a
+keymap, and everything else uses an X11 layout — and Debian settles that with
+one file under two names: `/etc/default/keyboard`, which `console-setup` reads,
+and `/etc/vconsole.conf`, which systemd reads and which is a link to the first.
+This module writes the file, makes the link exactly as Debian does, and
+installs `console-setup`, which is what actually loads the layout on the
+console.
+
+## Parameters
+
+| Field | Type | Default | Required | Meaning |
+| --- | --- | --- | --- | --- |
+| `system.keyboard` | string | `us` | no | An X keyboard layout code in lowercase letters — `de`, `ch`, `fr` — or a comma-separated list of them, `de,us` |
+
+There is no field for a model, a variant or options. What the file says for
+`keyboard: de`, below the header every system file carries:
+
+```
+XKBMODEL="pc105"
+XKBLAYOUT="de"
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"
+KEYMAP=de
+```
+
+The quotes are part of the format: `console-setup` sources the file as a shell
+fragment. `BACKSPACE="guess"` is what Debian's own installer writes. `KEYMAP` is
+systemd's spelling of the same fact, and it is in this file because this is the
+file systemd is pointed at.
+
+`/etc/vconsole.conf` is a relative link, `default/keyboard` — byte for byte what
+Debian's own `tmpfiles` rule writes, so the two agree and nothing has to win.
+
+## Prerequisites
+
+[`system-file`](system-file.md), [`apt`](apt.md) and [`packages`](packages.md).
+
+The order inside the step matters. The file is written **first** and
+`console-setup` installed **second**, through the package module
+([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)), so that
+`keyboard-configuration` preseeds itself from a layout that is already there
+rather than from a default. Nothing asks a question: every package is installed
+non-interactively with every question marked as seen.
+
+Why a package rather than a unit of our own: `systemd-vconsole-setup.service` is
+not in Debian's systemd package — Debian leaves the console keymap to
+`console-setup` — so without it the console keeps the kernel's built-in layout
+whatever the file says. A unit of our own running `loadkeys` would be smaller,
+and would need a capability grant and a supplementary group to reach
+`/dev/tty0`. `console-setup` is the path the distribution takes, and a great
+deal of other software is built on top of it.
+
+## Declared ports
+
+None.
+
+## Hardening
+
+No directive of its own. Installing `console-setup` brings `debconf` into an
+image that otherwise has nothing interactive; nothing in it is ever asked.
+
+What the module writes is **guarded**. It used to write a file at
+`/etc/vconsole.conf`, and Debian's `/usr/lib/tmpfiles.d/debian.conf` carries an
+`L+` rule that replaces whatever is there with the link on every package
+install — so the keymap survived until the next package and then quietly
+vanished. A build in which a package replaces a file a module wrote now
+**fails**, naming the file, the module and the package run ([what a package may not take](../build/modules.md#what-a-package-may-not-take)).
+
+## Tests
+
+| Claim | Level | What is asked | What it proves |
+| --- | --- | --- | --- |
+| `system:keyboard/file` | L1 | `/etc/default/keyboard` contains `XKBLAYOUT="<layout>"` | That the file says it, in the format `console-setup` reads |
+| `system:keyboard/console` | L1 | the same file contains `KEYMAP=<layout>` | That systemd's spelling is there too |
+| `system:keyboard/live` | L3 | The map the kernel is holding (`dumpkeys --keys-only --numeric`) against what the layout compiles to (`ckbcomp <layout>`), compared on every key that produces a character | The console types with this layout. True whichever service applied it, and false when nothing did — which is the state the image was in until somebody looked |
+
+The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1: the
+file carries the quoted XKB fields, `BACKSPACE="guess"` and `KEYMAP`;
+`/etc/vconsole.conf` is the link `default/keyboard` and not a file; and the
+default is `us`, with a header saying it came from `system.keyboard`.
+
+## Pitfalls
+
+**There is no variant.** A variant appended to the layout is refused, in either
+spelling, and so is an uppercase code:
+
+```yaml refused
+schema: 2
+name: gw
+system:
+  keyboard: de-nodeadkeys
+```
+
+`XKBVARIANT` is always empty, and `XKBMODEL` always `pc105`.
+
+**A list is written as it stands.** `de,us` is accepted, and the module writes
+it verbatim into both `XKBLAYOUT` and `KEYMAP`. No test in this repository
+builds an image with one, so nothing yet says what the console makes of it.
+
+**Do not write `/etc/vconsole.conf` yourself.** A file there is replaced by
+Debian's `tmpfiles` rule on the next package install. A `files` copy to
+`/etc/default/keyboard` is refused by the check step, because this module
+writes it. A copy to `/etc/vconsole.conf` is not on that list — and it is the
+very path Debian's rule replaces.
+
+## Example
+
+The minimum: a US layout.
+
+```yaml
+schema: 2
+name: gw
+```
+
+A machine somebody stands in front of in Germany:
+
+```yaml
+schema: 2
+name: office_gateway
+system:
+  hostname: gw01
+  timezone: Europe/Berlin
+  keyboard: de
+  locale: de_DE.UTF-8
+```
+
+## See also
+
+- [locale](locale.md) — the same arrangement, one file under two names, for the language
+- [timezone](timezone.md), [hostname](hostname.md) — the rest of the `system` block
+- [apt](apt.md) — how `console-setup` is installed
+- [system-file](system-file.md) — how the file and the link are written

@@ -1,0 +1,329 @@
+# systemd-unit
+
+## Summary
+
+The one place a systemd unit is written. Every service atomos runs goes through
+it, so the [§12](../../CONTRIBUTING.md#12-the-hardening-maxim) hardening baseline
+is applied to all of them without anybody remembering it: a module that wrote
+its own unit could forget `NoNewPrivileges`, and a module that calls this one
+cannot, because there is no argument for it.
+
+It is a base module with two faces of very different sizes
+([§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)). The
+configuration reaches it only through the [`services`](services.md) block, which
+says five or six things. Other modules reach it through Rust, where it can
+express what a service *is* — how it starts, what it may reach, what it needs to
+write, which capabilities and devices it was granted — but never how much of the
+baseline it may skip.
+
+It also owns the other two things a unit can have done to it: **enabling** a
+unit a package shipped, and **disabling** one a package enabled. Both are a
+symbolic link in a `.wants` directory, which is exactly what `systemctl enable`
+and `systemctl disable` write. It contributes no build step of its own.
+
+## Parameters
+
+None directly. The fields that lead here are the `services` block's
+([the schema](../schema/README.md#services-say-what-they-are-not-how-they-are-hardened)),
+and this is what each becomes in the unit:
+
+| Field | Type | Default | Required | In the unit |
+| --- | --- | --- | --- | --- |
+| `services.name` | string: a-z, 0-9 and hyphen, starting with a letter, at most 64 | — | yes | The file `/etc/systemd/system/<name>.service` |
+| `services.description` | string | — | yes | `Description=` |
+| `services.command` | an absolute path and its arguments | — | yes | `ExecStart=`, split on spaces; no shell, no quoting |
+| `services.isolated` | boolean | none — it must be written | yes | `true`: `PrivateNetwork=yes` and `RestrictAddressFamilies=none`. `false`: `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
+| `services.state` | boolean | `false` | no | `true`: `StateDirectory=<name>`, which is `/var/lib/<name>`, made and owned by systemd |
+| `services.user` | the name of a service user under `users` | none | no | Absent: `DynamicUser=yes`. Named: `User=` and `Group=` with that name |
+
+Every service the block declares is also `Type=simple`, `Restart=on-failure`,
+and wanted by `multi-user.target`, through a relative link
+`multi-user.target.wants/<name>.service -> ../<name>.service`.
+
+`services.port` and `services.reachable_from` do not reach the unit at all. The
+firewall opens a port, not a service, so those two go to [the firewall](firewall.md)
+and the unit says nothing about where it may be reached from.
+
+### The interface other modules call
+
+| Function | What it does |
+| --- | --- |
+| `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md) and links it into each target in `wanted_by` |
+| `render(&Service) -> String` | The unit's text, in a fixed order, so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)) |
+| `enable(rootfs, unit, target)` | Links a unit a package shipped, under `/usr/lib/systemd/system`, into `<target>.wants` |
+| `disable(rootfs, unit, target)` | Removes that link, and says whether there was one — a unit nothing enabled is not an error |
+
+`Service::new(name, description)` starts at the closed end of everything: it
+runs as a dynamic user, reaches no network, writes nowhere, is granted nothing
+and is pulled in by nothing. A caller then says what the service needs:
+
+| Field | What a caller can say |
+| --- | --- |
+| `start`, `start_before` | The program, and what runs to completion before it (`ExecStartPre=`) |
+| `kind` | `Simple`, `Exec`, `Oneshot` or `Notify` |
+| `user` | `Dynamic`, or `Fixed(name)` for an account another module created. There is no `root` |
+| `restart` | `Never`, `Always` or `OnFailure` |
+| `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
+| `network` | `None` (a namespace of its own), `Unix` (local sockets) or `Internet` |
+| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN` |
+| `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`) |
+| `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner |
+| `writable` | Further paths it may write: the escape from `ProtectSystem=strict`, as a list of exceptions visible in the unit |
+| `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=` |
+| `after`, `wants`, `requires`, `wanted_by` | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
+| `exception` | The one named case that cannot run under the baseline — see below |
+
+Today the `services` block is the only caller of `install`. `enable` is called
+by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
+[networkmanager](networkmanager.md) and [dnsmasq](dnsmasq.md) for the units their
+packages ship; `disable` by [apt](apt.md) and [manuals](manuals.md) for timers a
+package enabled.
+
+## Prerequisites
+
+It runs after [system-file](system-file.md), because every unit is a system file
+and is written through it. `services` runs after this module and after
+[packages](packages.md), because a service usually runs something a package put
+there, and a unit pointing at a path nothing installed fails at boot rather than
+at build.
+
+A unit names a user; it does not create one. A named `services.user` is created
+by [users](users.md) through [account](account.md). `enable` does not check that
+the packaged unit exists: the module that calls it installs the package first.
+
+## Declared ports
+
+None. A unit opens nothing and says nothing about ports. A service that should
+be reached says so with `services.port` and `services.reachable_from`, and the
+[firewall](firewall.md) opens that port, for TCP, on exactly the networks named.
+
+## Hardening
+
+Every unit gets these, whatever the caller asked for:
+
+| Directive | Value | Why |
+| --- | --- | --- |
+| `NoNewPrivileges` | `yes` | No child can gain rights the parent did not have; the one that makes the others hold |
+| `ProtectSystem` | `strict` | The filesystem is read-only except for what the service was given |
+| `ProtectHome` | `yes` | |
+| `PrivateTmp` | `yes` | |
+| `ProtectProc`, `ProcSubset` | `invisible`, `pid` | A process table with nothing else in it |
+| `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectKernelLogs` | `yes` | The kernel is not the service's business |
+| `ProtectControlGroups`, `ProtectClock`, `ProtectHostname` | `yes` | |
+| `RestrictSUIDSGID` | `yes` | No setuid binary it drops can be used to climb back out |
+| `RemoveIPC`, `RestrictRealtime`, `RestrictNamespaces`, `LockPersonality` | `yes` | |
+| `SystemCallArchitectures` | `native` | |
+| `SystemCallFilter` | `@system-service` | The set a well-behaved service uses, and nothing beyond it |
+| `SystemCallErrorNumber` | `EPERM` | |
+| `MemoryDenyWriteExecute` | `yes` | No page is both writable and executable, so nothing the service was talked into downloading becomes something it runs |
+| `UMask` | `0077` | What it creates is readable by nobody else |
+
+And these, decided from what the caller described rather than chosen by it,
+under a comment in the unit that says atomos decided them:
+
+- `RestrictAddressFamilies` is always written: `none` for a service that reaches
+  nothing — empty rather than absent, because an absent directive allows
+  everything — and `PrivateNetwork=yes` with it.
+- `CapabilityBoundingSet` is always written, and empty unless something was
+  granted; `AmbientCapabilities` appears only for what was. Grants are sorted
+  and deduplicated, so one set is never written two ways.
+- `DeviceAllow` appears once per device granted, and not at all otherwise:
+  systemd closes its device policy as soon as anything is listed.
+- A user of its own, always: `DynamicUser=yes`, or a named service account.
+
+What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-decided)):
+
+- **`PrivateDevices`.** It takes away `/dev/net/tun`, which a VPN needs, and the
+  block devices an installer needs. Taking every device away and handing some
+  back is a blanket the caller then fights; device access is a positive grant
+  instead, visible in the unit.
+- **A way to run as `root`.** There is no variant for it. A service that needs
+  root is a design conversation, not a field.
+- **A way to lift a directive.** The one exception is a closed list of *cases*:
+  `Exception::JustInTime(Runtime)` for a Java virtual machine, a JavaScript
+  engine or the .NET runtime, which lifts `MemoryDenyWriteExecute` and nothing
+  else, and writes into the unit what was lifted and why
+  ([§15](../../CONTRIBUTING.md#15-exceptions), item 6). A caller names the
+  runtime, never the directive.
+
+## Tests
+
+| Test | Level | What it proves |
+| --- | --- | --- |
+| `the_hardening_baseline_is_there_whatever_the_caller_asked_for` | L1 | A plain service, one reaching the network, and one with a capability, a writable path and a named user all carry the baseline |
+| `nothing_a_caller_can_say_turns_a_baseline_directive_off` | L1 | Granting paths, capabilities and the network leaves `ProtectSystem=strict` in place |
+| `a_service_runs_as_a_user_of_its_own`, `a_named_account_is_rendered_for_a_service_that_owns_files` | L1 | `DynamicUser=yes` by default; `User=` and `Group=` when named, and never both |
+| `a_service_that_reaches_nothing_gets_a_network_of_its_own`, `what_a_service_may_reach_decides_the_families_it_may_open` | L1 | The three network answers and the address families each one allows |
+| `a_capability_is_granted_positively_and_never_by_default`, `the_same_capabilities_written_two_ways_are_one_grant` | L1 | An empty bounding set written out; grants sorted and deduplicated |
+| `a_device_is_something_a_service_asks_for_and_nothing_else_reaches`, `the_same_devices_asked_for_twice_are_one_grant`, `every_device_in_the_list_names_a_path_the_kernel_has` | L1 | `DeviceAllow` only for what was asked |
+| `a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field` | L1 | Each runtime lifts `MemoryDenyWriteExecute` only, the unit says so, and every other line of the baseline stays |
+| `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses |
+| `the_same_description_renders_the_same_bytes` | L1 | Determinism |
+| `a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link`, `installing_twice_ends_in_the_same_state` | L1 | The unit carries the system-file header; the enabling link is relative; a second run is not refused |
+| `a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_error` | L1 | `enable` and `disable` make and remove the link |
+| `a_declared_service_becomes_a_unit_with_the_baseline_in_it`, `one_switch_in_the_configuration_decides_three_things_in_the_unit` | L1 | A `services` entry, planned and run, becomes this unit |
+
+The first group is in `crates/atomos-modules/tests/systemd.rs`, the last in
+`tests/build.rs`. They read the unit back, which is level one and proves only
+that the text is what was meant. What the machine does with it is claimed by the
+expectations the `services` block derives, answered on the booted machine:
+
+| Claim | Level | What it asks |
+| --- | --- | --- |
+| `services:unit/<name>`, `services:command/<name>` | L1 | The unit exists and carries the command that was written |
+| `services:state/<name>` | L2 | `/var/lib/<name>` exists |
+| `services:running/<name>` | L3 | systemd, asked on the machine, says the unit is active |
+| `services:runs_as/<name>` | L3 | `systemctl show --property=User` names the declared service user — a `User=` written and not applied would be a service running as root |
+| `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does not say `no` |
+| `services:reachable/…`, `services:closed/…` | L4 | The port answers from the networks named and from no other |
+
+For units that `enable` linked, the acceptance boot of the office gateway
+example (`crates/atomos-cli/tests/qemu.rs`) waits for `Started ssh.service`,
+`Started chrony.service` and `Finished nftables.service` — L4. For units
+`disable` unlinked, `hardening:not_periodic/<timer>` asks `systemctl is-enabled`
+on the machine (L3).
+
+Two things are not there yet. No test asks `systemd-analyze verify` about a
+rendered unit, which [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
+names as the oracle; a unit systemd refuses shows up as `services:running`
+failing. And the office gateway example declares no service, so the acceptance
+boot does not answer the `services:` claims.
+
+## Pitfalls
+
+- **`isolated` has no default.** Leaving it out is refused, and so is asking for
+  an isolated service with a `port`, a `reachable_from` or `state: true` — one
+  switch over several things contradicts each of them rather than quietly
+  winning.
+- **The command is not run by a shell.** It is split on spaces and nothing else:
+  a pipe, a redirection, `&&`, `;` or `$` is refused, and an argument containing
+  a space cannot be written. A command that needs either wants a small script in
+  the image.
+- **The command has to be an absolute path**, the one the image has. systemd has
+  no `PATH` to search here.
+- **A service writes nowhere but its state directory.** `ProtectSystem=strict`
+  makes the rest of the filesystem read-only and `ProtectHome=yes` hides `/home`;
+  `state: true` is the one place it may keep anything between boots.
+- **A runtime that compiles while it runs does not start from the `services`
+  block.** A JVM, Node or .NET under `MemoryDenyWriteExecute=yes` fails, and the
+  named exception exists only in the Rust interface — the block has no field
+  for it.
+- **The network a non-isolated service reaches is IPv4, IPv6 and local sockets.**
+  Anything that needs another address family — netlink, raw packets — is refused
+  by `RestrictAddressFamilies`.
+- **`services.user` is a reference, never a declaration.** It must name an
+  account under `users` with `service: true`; a person's account and a name
+  nothing declares are both refused.
+
+## Example
+
+### Minimal
+
+A service that computes and exits, with no network, no state and a user systemd
+makes up for it:
+
+```yaml
+schema: 2
+name: worker
+
+services:
+  - name: rotate
+    description: Rotates the reports nobody reads
+    command: /usr/local/bin/rotate --once
+    isolated: true
+```
+
+### Realistic
+
+A service that keeps state, runs as a named service user and is reachable from
+one network. The unit gets `User=metrics`, `StateDirectory=metrics` and the
+whole baseline; the firewall gets the port:
+
+```yaml
+schema: 2
+name: office_gateway
+
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    vlan: 10
+  - name: external
+    role: consumer
+    address: dhcp
+    public: true
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+packages:
+  - prometheus-node-exporter
+
+users:
+  - name: metrics
+    service: true
+
+services:
+  - name: metrics
+    description: Node exporter for the office dashboard
+    command: /usr/bin/prometheus-node-exporter --web.listen-address=:9100
+    isolated: false
+    state: true
+    user: metrics
+    port: 9100
+    reachable_from: [private]
+```
+
+### Refused
+
+An isolated service has no network to be reached on:
+
+```yaml refused
+schema: 2
+name: worker
+
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    vlan: 10
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+services:
+  - name: worker
+    description: Works
+    command: /usr/local/bin/worker
+    isolated: true
+    port: 8080
+    reachable_from: [private]
+```
+
+A service never runs as a person's account
+([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)):
+
+```yaml refused
+schema: 2
+name: worker
+
+users:
+  - name: ada
+
+services:
+  - name: worker
+    description: Works
+    command: /usr/local/bin/worker
+    isolated: false
+    user: ada
+```
+
+## See also
+
+- [services](services.md) — the small face on this module
+- [account](account.md) — where a named service user comes from
+- [firewall](firewall.md) — where a service's port is opened
+- [system-file](system-file.md) — how the unit file itself is written
+- [apt](apt.md) — what disables the timers Debian's packages enable
+- [Debian's units are Debian's](../build/modules.md#debians-units-are-debians) —
+  why a packaged unit is enabled or disabled and never edited

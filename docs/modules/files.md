@@ -1,0 +1,238 @@
+# files
+
+## Summary
+
+What the operator shipped beside the configuration, copied into the image byte
+for byte. It is the escape hatch for everything no module covers yet, and a
+deliberately narrow one: a path in, a path out, and the metadata the
+destination needs. No templating and no inline content, because a configuration
+that carries payload stops being readable at a glance. Each entry is one step.
+
+## Parameters
+
+| Field | Type | Default | Required | Meaning |
+| --- | --- | --- | --- | --- |
+| `files[].from` | path | — | yes | The source on the build machine, relative to the configuration file. No `..` component: a configuration and the files it ships travel together |
+| `files[].to` | absolute path | — | yes | Where it goes in the image. Absolute and normalised: no `.` or `..`, no doubled or trailing slash |
+| `files[].mode` | string | the source's | no | Octal, `"0644"`, or the absolute symbolic form `ls` prints, `"rw-r--r--"`, `"rwsr-xr-x"`, `"rwxrwxrwt"`. Relative forms such as `u+x` are refused |
+| `files[].owner` | name or numeric id | `root` | no | A name has to be `root` or an account declared under `users`. A number is taken as it is |
+| `files[].group` | name or numeric id | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is taken as it is |
+| `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
+| `files[].dot_files` | boolean | none | with `recursive` | Whether names beginning with a dot come along. Required with `recursive: true`, refused without it |
+
+What a copy carries:
+
+| | |
+| --- | --- |
+| Contents | Byte for byte, including a file nothing can read as text |
+| Mode | The declared one, or the source's — a filesystem keeps a mode, and so does this |
+| Owner and group | The declared ones, resolved against the **image's** accounts rather than the build machine's, or `root` |
+| Links | As links. Following one would let a tree pull in whatever it points at |
+
+In a tree, a declared `mode` applies to every **file**. Directories keep the
+mode their source has, because a directory that is not executable is one
+nothing can enter. Owner and group apply to files and directories alike.
+
+**This does not go through [system-file](system-file.md)**, and that is the
+point of the distinction. A system file is one atomos decided the contents of,
+so it carries a header and a mode nobody chooses. These are the operator's
+bytes: a header would corrupt a certificate, and a mode of our choosing would be
+us deciding something the operator already decided.
+
+## Prerequisites
+
+[`account`](account.md), [`users`](users.md) and [`packages`](packages.md).
+Accounts first, because a copy may belong to one the configuration declared,
+and an owner that does not exist yet is a copy owned by nobody. Packages first,
+because a file placed here may sit inside a path a package owns, and a package
+installed afterwards would win.
+
+The source is read twice. The check step's third level, which `atomos
+validate` and `atomos build` both run, looks at it before anything is built —
+it is there, it is a file or a directory as `recursive` says, and it
+carries no setuid or setgid bit nobody wrote down — and the step reads it into
+its cache key, so editing the file runs the step again rather than serving what
+the last build produced ([the cache key](../build/plan.md#the-cache-key)).
+
+## Declared ports
+
+None.
+
+## Hardening
+
+Nothing here loosens anything on its own, and three things are refused:
+
+- **An inherited privilege bit.** A source with setuid or setgid and no `mode`
+  is refused before anything is built — anywhere in a tree as well, where it is
+  worse, because nobody reading the configuration can see how many files the
+  copy covers. A mode that writes the bit, `"rwsr-xr-x"`, is allowed: it is
+  visible in the file and reviewable.
+- **Anything anybody may write to.** When every step has run, the build looks
+  through the finished tree and refuses a file or directory with the
+  world-write bit and no sticky bit
+  ([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)).
+- **Private key material.** The same look refuses a file that begins like a
+  private key, because a key in the image is the same key on every machine built
+  from the configuration. A secret the machine needs belongs in the vault.
+
+## Tests
+
+For a single file:
+
+| Claim | Level | What is asked | What it proves |
+| --- | --- | --- | --- |
+| `files:present<to>` | L1 | `test -e <to>` | Intended: the file is there |
+| `files:content<to>` | L1 | The file matches its source | `from` reached the image: without it, a copy that took the wrong source would leave no trace |
+| `files:mode<to>` | L2 | The declared bits — or, with no `mode`, the source's | The filesystem holds the permissions asked for |
+| `files:owner<to>` | L2 | The owner's name, looked up in the image's `/etc/passwd` | The copy belongs to who it should, by the image's own numbering |
+| `files:group<to>` | L2 | The group's name, in the image's `/etc/group` | The same, for the group |
+
+For a recursive copy, instead:
+
+| Claim | Level | What is asked | What it proves |
+| --- | --- | --- | --- |
+| `files:present<to>` | L1 | `test -e <to>` | As above |
+| `files:directory<to>` | L1 | `test -d <to>` | Intended: the destination is a directory, because `recursive` says so |
+| `files:tree<to>` | L1 | The tree matches its source, with the `dot_files` answer that was given | Which files arrived. One claim for the tree rather than one per file: naming the files would mean reading the tree while deriving, and the expectation set would then depend on the machine that derived it ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)) |
+
+A tree's mode, owner and group are not claimed. The destination is part of
+each claim's name: a copy to `/etc/motd` brings `files:present/etc/motd`,
+`files:content/etc/motd` and so on.
+
+Two limits are worth knowing. The comparisons with the source need the build
+tree, which a running machine does not have, so the daemon in the image reports
+them as answered **elsewhere** — never as passed
+([what it can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)).
+And a claim about a command is judged by what the command prints; `test` prints
+nothing, so `files:present` and `files:directory` as derived today cannot fail.
+The claims that look at the file are content, mode, owner and group.
+
+The module's own tests (`crates/atomos-modules/tests/files.rs`) are L1: the
+bytes are the bytes, a file that is not text survives, the source's mode is kept
+and a declared one wins, a copy belongs to `root` unless given to somebody, an
+owner is resolved in the image rather than on the build machine, a numeric id
+is taken as it is, a tree arrives with its shape and only the dot files it was
+told to bring, and an owner the image does not have is refused rather than
+guessed at.
+
+## Pitfalls
+
+Most of these succeed at build time and then do nothing, which is why the check
+step refuses them, naming every line involved:
+
+| Written | Why it is refused |
+| --- | --- |
+| Two copies to one `to` | The second wins, and the file does not say which is second |
+| A `to` at or under a subvolume's mount point | The copy succeeds and the mount covers it |
+| `/etc/hostname`, `/etc/localtime`, `/etc/default/keyboard`, `/etc/locale.conf` | A module writes it from the `system` block, and which one survives would depend on the order of the steps |
+| `/etc/ssh/sshd_config.d/10-atomos.conf`, with an `ssh` block | The same, for the [ssh](ssh.md) module |
+| Anything under `/proc`, `/sys`, `/dev`, `/run`, `/tmp` | The kernel mounts those fresh on every boot |
+| An owner or group name the configuration does not create | The file would belong to whatever the name resolved to, which is nobody |
+
+That list of generated paths is short. Other files a module writes — `/etc/hosts`,
+`/usr/lib/os-release` — are not on it, and a copy to one of them is a second
+writer the check step does not catch.
+
+**An account a package creates cannot be named as an owner.** `owner: www-data`
+is refused, because nothing in the configuration creates `www-data` — and
+declaring it under `users` does not help, because the image already has an
+account of that name and the account module refuses to make a second. A group
+has a way through: a declared account that joins it makes the name acceptable,
+as in the example below.
+
+```yaml refused
+schema: 2
+name: web
+files:
+  - from: ./site/index.html
+    to: /srv/site/index.html
+    owner: www-data
+```
+
+**A number passes the check and the build, and fails its own claim.** The daemon
+looks up the name that belongs to the file's id and compares it with what was
+written — which was a number. As derived today, `files:owner` and `files:group`
+hold only for a name.
+
+**A tree is asked for, and so is the answer about dot files.** `recursive` is
+never inferred from the source being a directory — a `from` that has quietly
+become one would turn one file into a thousand. And `dot_files` has no default,
+because both answers are wrong often enough: leaving them out drops an
+`.htaccess`, taking them along ships a `.git`. One without the other is refused:
+
+```yaml refused
+schema: 2
+name: web
+files:
+  - from: ./site
+    to: /srv/site
+    recursive: true
+```
+
+**A relative mode needs a starting value**, and here that would be whatever the
+source file happens to have:
+
+```yaml refused
+schema: 2
+name: gw
+files:
+  - from: ./bin/report
+    to: /usr/local/bin/report
+    mode: u+x
+```
+
+**World-writable passes the check and fails the build.** `mode: "0666"` has the
+right shape; the look through the finished tree is what refuses it.
+
+**An absolute `from` is accepted**, and makes the build depend on that path
+existing on whichever machine builds it.
+
+## Example
+
+The minimum: one file, root's, with the mode its source has.
+
+```yaml
+schema: 2
+name: gw
+files:
+  - from: ./motd
+    to: /etc/motd
+```
+
+A small web host: a banner, a configuration file the web server's group may
+read and nobody else, and a site copied whole, without its dot files, owned by
+the account that deploys it:
+
+```yaml
+schema: 2
+name: web
+users:
+  - name: deploy
+    groups: [www-data]
+files:
+  - from: ./motd
+    to: /etc/motd
+    mode: "0644"
+  - from: ./site.conf
+    to: /etc/site/site.conf
+    mode: rw-r-----
+    owner: root
+    group: www-data
+  - from: ./site
+    to: /srv/site
+    recursive: true
+    dot_files: false
+    owner: deploy
+    group: www-data
+```
+
+`group: www-data` is accepted because a declared account joins that group. The
+directory `/etc/site` is not in the image, so it is made on the way, owned by
+`root` at `0755` — as is any directory above a `to` that is not there yet.
+
+## See also
+
+- [system-file](system-file.md) — the other way a file reaches the image, for files atomos decides
+- [users](users.md) — the accounts a copy may belong to
+- [packages](packages.md) — what runs before, and why
+- [The schema on copied files](../schema/README.md#copied-files-are-the-narrow-escape-hatch)

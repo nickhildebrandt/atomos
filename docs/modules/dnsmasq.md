@@ -1,0 +1,313 @@
+# dnsmasq
+
+## Summary
+
+The one place a network this machine runs is served: addresses by DHCP, names
+by DNS, and the address of the clock, written as one file per network under
+`/etc/dnsmasq.d/`. It is a base module
+([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)): it
+contributes no steps of its own and the configuration cannot name it. The
+[`networks`](networks.md) module calls it for every network with
+`role: provider` and for the `dns` block, so that what a served network gets is
+decided once, here, and not again by whatever serves a network next.
+
+| File | Written when | What it says |
+| --- | --- | --- |
+| `/etc/dnsmasq.d/00-upstream.conf` | A `dns` block exists | `no-resolv`, one `server=` line per upstream resolver in the order written, `strict-order` |
+| `/etc/dnsmasq.d/01-the-machine-itself.conf` | The machine provides at least one network | `interface=lo` and `no-dhcp-interface=lo`: the machine asks its own resolver, and nothing is offered an address on the loopback |
+| `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`, `bind-interfaces`, `domain-needed`, `bogus-priv`; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one |
+
+The call that writes `00-upstream.conf` also installs `dnsmasq` and
+`bind9-dnsutils` through [`apt`](apt.md) and enables `dnsmasq.service` in
+`multi-user.target`. `bind9-dnsutils` is there because the derived claims ask
+with `dig` — whether a resolver answers is a question only a query settles — and
+because `dig` is the first thing anybody reaches for when a name does not
+resolve.
+
+## Parameters
+
+dnsmasq has no block of its own. What it writes follows from these fields,
+which are documented in full on the [`networks`](networks.md#parameters) page
+and in [the schema](../schema/README.md#networks-say-what-this-machine-is-not-which-socket):
+
+| Field | What it becomes here |
+| --- | --- |
+| `networks.name` of a `provider` network | `interface=<name>` and the file name `10-<name>.conf`. The name is also the interface name once the installer binds the network to a socket ([Q-034](../QUESTIONS.md#settled)) |
+| `networks.role` | Whether a network is served at all. A `consumer` network gets no file |
+| `networks.address` | This machine's address **without** its prefix length: what clients are told to use as their router, their resolver and their clock |
+| `networks.dhcp.range` | `dhcp-range=<first>,<last>,12h`, `dhcp-option=option:router`, `option:dns-server` and `option:ntp-server` pointing at this machine, and `dhcp-authoritative`. Without it the network is served names and no addresses |
+| `networks.subdomain`, with `domain` | `domain=<subdomain>.<domain>`, `local=/<subdomain>.<domain>/` and `expand-hosts` |
+| `dns.upstream` | One `server=` line each, in the order written |
+| `firewall.groups.clients.ip` with `mac`, in a group on that network | `dhcp-host=<mac>,<ip>`: an address written down in a firewall rule is kept for the machine it was written for. A client with only an `ip` gets no reservation |
+
+Four things are decided here and are not fields, because none of them has an
+answer a person would look up:
+
+- **A lease is twelve hours.** Long enough that a laptop keeps its address
+  across a lunch break, short enough that a renumbering is over within a
+  working day.
+- **A server binds to the interface it serves and to no other**
+  (`bind-interfaces` with one `interface=`). A DHCP server answering on
+  somebody else's uplink breaks *their* network, and nothing on ours would show
+  it.
+- **Where there is DHCP there is time.** Every pool tells its clients that the
+  clock is this machine, and [`time`](time.md) makes sure one is there.
+- **Our names are answered here.** A query under a served subdomain is answered
+  locally (`local=`) rather than forwarded, which is faster and is one fewer
+  place our names are visible.
+
+## Prerequisites
+
+- **Runs after** [`system-file`](system-file.md),
+  [`systemd-unit`](systemd-unit.md) and [`apt`](apt.md): every file goes through
+  the first, the unit is enabled through the second, and the package comes from
+  the third.
+- **Reached only through [`networks`](networks.md).** A machine with no
+  `provider` network and no `dns` block has no dnsmasq at all. The check step
+  refuses a `provider` network without a `dns` block, so a machine that serves a
+  network always gets the call that installs the package.
+- **A device with the network's name.** dnsmasq binds to `interface=<network>`,
+  and nothing in the image creates that device yet: which socket a network is
+  on comes from outside the configuration, and the keyfiles that would bring it
+  up are [the network phase](../planning/the-network-phase.md) (Q-052). See
+  [Pitfalls](#pitfalls).
+
+## Declared ports
+
+dnsmasq declares nothing itself. A ruleset is one file and has one writer
+([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)), so
+[`firewall`](firewall.md) derives these from `role: provider` and writes them
+into `/etc/nftables.conf`, each with the reason beside it:
+
+| Port | For | Opened on | Limit, per client |
+| --- | --- | --- | --- |
+| 53/udp | The resolver | The interface of each `provider` network | 200 a second, by source address, every packet counted |
+| 53/tcp | The resolver, for an answer too long for one packet | The same | 200 a second, by source address |
+| 67/udp | DHCP | The same | 60 a minute, **by hardware address**: a DHCP discover comes from `0.0.0.0`, and counting by address would put every client in one bucket |
+
+The machine reaching its own resolver on `127.0.0.1` needs no opening: the
+ruleset's baseline accepts what arrives on the loopback.
+
+None of these faces outward. They are opened only on networks the machine
+provides, and the check step refuses a `provider` network marked `public`. The
+limits are on by default and nobody has to switch them on
+([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on));
+why each number is what it is, is written beside it in the firewall module.
+
+The port for the clock, 123/udp, is [`time`](time.md)'s.
+
+## Hardening
+
+What the files apply:
+
+- **One interface per server, bound.** What a server is not on, it cannot
+  answer on.
+- **No DHCP where nobody should get an address**: never on a `consumer`
+  network, and switched off by name on the loopback.
+- **These resolvers and nothing else.** `no-resolv` stops dnsmasq adding
+  whatever `/etc/resolv.conf` says, which on a machine with a DHCP uplink is a
+  resolver somebody else chose. `strict-order` asks them in the order written,
+  so "the first one" means something and a slow second resolver is a fallback
+  rather than half the queries.
+- **`domain-needed` and `bogus-priv`.** A name without a dot, and a reverse
+  lookup of a private address, are answered here rather than sent out to be
+  logged by somebody else.
+- **A reserved address stays reserved.** A client a firewall group names with
+  its hardware address gets that address and nobody else does.
+
+What it does not do: `dnsmasq.service` is Debian's unit and runs as Debian
+ships it ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
+This module writes no drop-in for it, so the unit baseline that
+[`systemd-unit`](systemd-unit.md) builds into the units this project writes does
+not reach it. The rate limit is the firewall's, not dnsmasq's own.
+
+## Tests
+
+**Mechanism (L1).** `crates/atomos-modules/tests/networks.rs` runs the planner
+and the modules against an in-memory image, with a stand-in for the build
+sandbox. What it asserts:
+
+| Assertion | Why it is there |
+| --- | --- |
+| `10-private.conf` says `interface=private` and `bind-interfaces`, and does not mention `external` | Served on the network it serves and no other |
+| The pool is `dhcp-range=192.168.10.100,192.168.10.200,12h`, with `dhcp-authoritative` | The range written is the range handed out |
+| Router, resolver and clock options name `192.168.10.1`, never `192.168.10.1/24` | A client is told where to send packets, not how large the network is |
+| `domain=` and `local=/lan.office.example.com/` | Our names are answered here |
+| A `consumer` network gets no file; one `10-` file for one `provider` | A DHCP server on somebody else's uplink breaks their network |
+| A machine that provides nothing has no `/etc/dnsmasq.d` and no `00-upstream.conf` | Nothing is served, and nothing is asked |
+| `server=` for each resolver, `no-resolv`, no `resolv-file`, `strict-order`, in the written order | These resolvers, and nothing else |
+| `dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50`; a client with no `mac` is absent | A reservation needs something DHCP can recognise |
+| `interface=lo` and `no-dhcp-interface=lo` on a machine that provides a network | The machine asks itself, and offers nobody an address there |
+| When the sandbox refuses to install anything, the call fails and `00-upstream.conf` is not written | A configuration for a program that is not there is a file nothing reads |
+| A step that reaches this module is refused, naming `dnsmasq::serve` | It contributes no steps; one arriving is a defect |
+
+`crates/atomos-modules/tests/networkmanager.rs` asserts that a machine with a
+resolver asks for `dnsmasq` and `bind9-dnsutils`.
+
+**Derived claims.** Embedded in the image and asked on the running machine
+([§7](../../CONTRIBUTING.md#expectations-derived-from-the-configuration)). The
+level is the one the code assigns:
+
+| Claim | Level | What is asked |
+| --- | --- | --- |
+| `networks:serves_dhcp/<network>` | L3 | An `interface=<network>` line exists under `/etc/dnsmasq.d/`, for each `provider` network |
+| `networks:serves_nothing/<network>` | L3 | No such line exists, for each `consumer` network — the negative that matters |
+| `networks:dhcp_range/<network>` | L2 | The files hold the range, as dnsmasq writes it |
+| `networks:subdomain/<network>` | L3 | The files hold the full subdomain |
+| `dns:upstream/<address>` | L1 | `00-upstream.conf` says `server=<address>` |
+| `dns:asks_nowhere_else` | L1 | `00-upstream.conf` says `no-resolv` |
+| `dns:answers_on_the_loopback` | L1 | `01-the-machine-itself.conf` says `interface=lo` |
+| `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf` reports `status: NOERROR` — the status line, not the address, because `dig` prints the address in its own failure message |
+| `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` answers `198.41.0.4` |
+| `dns:answers_for_the_world` | L4 | The same question through this machine's resolver |
+| `services:dhcp/<network>`, `services:resolver/<network>` | L4 | Ports 67 and 53 reachable from the network served |
+| `services:resolver_reachable/…`, `services:resolver_closed/…` | L4 | The resolver reachable from another network exactly when a firewall route permits it, and not otherwise |
+
+**Where they stand today.** The QEMU acceptance test
+(`crates/atomos-cli/tests/qemu.rs`) boots
+[the office gateway](../../examples/office-gateway.atomos.yaml) and requires
+the claims about files to pass. `dns:reaches/…` and `dns:answers_for_the_world` are listed as
+not built, because the harness boots the machine with no network card;
+`dns:resolves_through_itself` is listed too, because dnsmasq does not start. The
+test asserts the shape of that failure — `dnsmasq: unknown interface private` —
+and that dnsmasq is the only unit that failed, so the day it is fixed the test
+says so. The port claims are answered from a network rather than from inside the
+machine, and the daemon in the image reports them as asked elsewhere.
+
+No tool is asked about the generated files: there is no test that hands them to
+dnsmasq's own parser ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)).
+
+## Pitfalls
+
+**On a machine booted today, dnsmasq does not start.** It is told to serve
+`interface=private`, and nothing gives a device that name: the keyfiles that
+would are [the network phase](../planning/the-network-phase.md). Because a
+machine that provides a network asks itself (`nameserver 127.0.0.1`), that
+machine resolves no names either until that phase is built.
+
+**A `provider` network without `dhcp` hands out no addresses.** It is served
+names, and its clients have to be configured by hand. The firewall still opens
+67/udp on it and the claim `services:dhcp/<network>` is still derived for it,
+because both follow from the role and not from the `dhcp` block.
+
+**A reservation needs a `mac`.** A firewall group client written with only an
+`ip` gets no `dhcp-host` line. If that address lies inside the `dhcp.range`,
+DHCP may hand it to another machine, and the rule written for the first one
+then protects the second. Nothing in the check step compares a client's address
+with the range.
+
+**A served network needs somewhere to forward to.** A `provider` network with
+no `dns` block is refused: its clients are told to ask this machine, and this
+machine would know only its own names.
+
+```yaml refused
+schema: 2
+name: no_upstream
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+```
+
+**And two different resolvers, never one.** One is a single point of failure
+whose failure looks like the internet being down. The same address twice is
+refused for the same reason, and so are `127.x`, `0.x` and multicast addresses.
+
+```yaml refused
+schema: 2
+name: one_upstream
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+dns:
+  upstream: [9.9.9.9]
+```
+
+## Example
+
+The smallest machine that is served: one network it runs, names and no
+addresses, and the two resolvers it forwards to.
+
+```yaml
+schema: 2
+name: names_only
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+```
+
+That writes `00-upstream.conf`, `01-the-machine-itself.conf` and
+`10-private.conf`, the last with `interface=private`, `bind-interfaces`,
+`domain-needed` and `bogus-priv` and nothing else.
+
+A gateway with two networks it runs, a subdomain on one, a printer that keeps
+its address and an uplink it only joins:
+
+```yaml
+schema: 2
+name: office_gateway
+domain: office.example.com
+
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    subdomain: lan
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+
+  - name: guest
+    role: provider
+    vlan: 20
+    address: 192.168.20.1/24
+    dhcp:
+      range: 192.168.20.100-192.168.20.250
+
+  - name: external
+    role: consumer
+    address: dhcp
+    public: true
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  groups:
+    - name: printers
+      network: private
+      clients:
+        - ip: 192.168.10.50
+          mac: "aa:bb:cc:dd:ee:ff"
+  routes:
+    - from: private
+      to: external
+    - from: guest
+      to: external
+```
+
+`10-private.conf` then reads, in order: the interface lines, the pool with a
+twelve-hour lease, the three options naming `192.168.10.1`,
+`dhcp-authoritative`, `dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50`, and
+`domain=lan.office.example.com` with `local=/lan.office.example.com/` and
+`expand-hosts`. `10-guest.conf` has the pool and no domain. `external` has no
+file.
+
+## See also
+
+- [`networks`](networks.md) — the module that calls this one, and every field
+  in the block
+- [`networkmanager`](networkmanager.md) — who writes `/etc/resolv.conf`, and
+  why it is not NetworkManager on a machine like this
+- [`time`](time.md) — the clock the DHCP option points at
+- [`firewall`](firewall.md) — the openings and the limits
+- [The schema: where this machine asks about everything else](../schema/README.md#where-this-machine-asks-about-everything-else)

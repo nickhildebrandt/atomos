@@ -1,0 +1,200 @@
+# system-file
+
+## Summary
+
+The one place a system configuration file is written. Every module that puts a
+file into `/etc` goes through it, and so does the one that writes
+`/usr/lib/os-release`, so that the conventions this project settled once apply
+everywhere without anybody remembering them
+([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)).
+
+It is a base module: other modules call it through Rust, and the configuration
+cannot address it. It contributes no build step of its own. It is registered so
+that a module declaring that it runs after `system-file` names something real.
+
+What it decides, for every file it writes:
+
+- **Mode `0644`, owner `root`.** Not defaults but the only values. A system file
+  that is group-writable is one somebody else can change; one that is not
+  world-readable is one a service running as its own user cannot read.
+- **A two-line header** saying that atomos wrote the file, why, and that changes
+  are replaced on the next build — so somebody finding the file on a running
+  machine knows that editing it is pointless and what to edit instead.
+- **A newline at the end**, added when the contents lack one.
+
+## Parameters
+
+None. Nothing in the configuration says "write this system file", and the schema
+has no field for it ([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)).
+The face other modules see is three functions
+([§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)):
+
+| Function | What it writes | For |
+| --- | --- | --- |
+| `install(rootfs, &SystemFile)` | The header, then the contents | Every configuration file |
+| `install_value(rootfs, &SystemFile)` | The contents and nothing else | A file whose whole content is one value. `/etc/hostname` is the machine's name; a header there is two comment lines that `hostname` and a shell script would read as part of the name |
+| `link(rootfs, &SystemLink)` | A symbolic link, its target stored exactly as written | A setting that is a link: `/etc/localtime`, `/etc/vconsole.conf`, `/etc/default/locale` |
+
+`SystemFile` has three fields: `path` (absolute, inside the image), `contents`,
+and `because` — one line saying why, which goes into the header, the build log
+and any error. `SystemLink` has `path`, `target` and `because`; a link has no
+contents, so its reason reaches the build log only.
+
+There is no argument for a mode, an owner or a group. A file that needs
+different permissions — a secret, above all — is not a system file and needs a
+different module.
+
+What the configuration says reaches this module through the module that owns
+each field:
+
+| Field | Module | What it writes here |
+| --- | --- | --- |
+| `name`, `description` | [identity](identity.md) | `/usr/lib/os-release` |
+| `system.hostname`, `domain` | [hostname](hostname.md) | `/etc/hostname` (a value), `/etc/hosts` |
+| `system.timezone` | [timezone](timezone.md) | `/etc/localtime` (a link) |
+| `system.keyboard` | [keyboard](keyboard.md) | `/etc/default/keyboard`, `/etc/vconsole.conf` (a link) |
+| `system.locale` | [locale](locale.md) | `/etc/locale.conf`, `/etc/default/locale` (a link), and `/etc/locale.gen` for any locale but `C.UTF-8` |
+| `drivers: [wifi]`, `system.country` | [drivers](drivers.md) | `/etc/modprobe.d/90-atomos-wireless.conf` |
+| `services` | [systemd-unit](systemd-unit.md) | `/etc/systemd/system/<name>.service` |
+| `networks`, `dns` | [networks](networks.md), [dnsmasq](dnsmasq.md), [networkmanager](networkmanager.md) | `/etc/resolv.conf` on a machine that runs a network, `/etc/dnsmasq.d/*.conf`, `/etc/NetworkManager/conf.d/90-atomos.conf` |
+| `ssh` | [ssh](ssh.md) | `/etc/ssh/sshd_config.d/10-atomos.conf`, and a drop-in for `sshd-keygen.service` |
+| `firewall`, and every image | [firewall](firewall.md) | `/etc/nftables.conf` |
+| every image, at each package install | [apt](apt.md) | `/etc/apt/sources.list.d/debian.sources`, `/etc/dpkg/dpkg.cfg.d/99-atomos`, `/etc/apt/apt.conf.d/99-atomos.conf` |
+| every image | [hardening](hardening.md), [time](time.md) | `/etc/sysctl.d/90-atomos.conf`, `/etc/modprobe.d/90-atomos-blocklist.conf`, `/etc/chrony/conf.d/atomos.conf` |
+
+## Prerequisites
+
+None. It declares no predecessor, and it is the module the others wait for:
+almost every module that writes a file — `systemd-unit`, `hostname`, `locale`,
+`timezone`, `keyboard`, `identity`, `hardening`, `drivers`, `kernel`, `ssh`,
+`time`, `dnsmasq`, `networkmanager`, `manuals` — declares that it runs after it
+([the plan](../build/plan.md#the-order-is-declared-by-the-modules)).
+
+What it needs from the image is a path it can write: every directory above the
+file has to be a directory, and the tree refuses rather than follows a symbolic
+link on the way.
+
+## Declared ports
+
+None. A file opens nothing; what a configuration file a service reads says
+about ports is the business of the module that wrote it, and every opening goes
+through [the firewall](firewall.md).
+
+## Hardening
+
+What it applies is the file convention of
+[§5a](../../CONTRIBUTING.md#the-standards-live-inside-the-shared-module): one
+mode, one owner, a header that says where the file came from. None of it can be
+switched off, because there is no argument for it — a module that wrote its own
+file could forget the mode, and a module that calls this one cannot.
+
+What it deliberately does not do:
+
+- **It does not hold secrets.** There is no way to ask for `0600`, so a key or a
+  password cannot be written through it by accident.
+- **It does not look up which package owns a path.** The convention that a
+  configuration file is not written on top of a file a package owns is kept by
+  the callers, which write fragments into the directories programs read
+  (`sshd_config.d`, `dnsmasq.d`, `sysctl.d`, `conf.d`), and by the package
+  module, which stops the build when a package replaces a file this project
+  wrote ([§12](../../CONTRIBUTING.md#the-build-notices-when-foreign-software-takes-one-of-our-files)).
+
+## Tests
+
+The module has no derived expectation of its own. Whether a file was written
+correctly shows only in whatever reads it, so the claims about it are made by
+the modules that call it, at the level where the system reads the file.
+
+| Test | Level | What it proves |
+| --- | --- | --- |
+| `a_system_file_says_where_it_came_from` | L1 | `/etc/hosts` starts with `# Written by atomos:`, names `system.hostname`, and says to change the configuration instead |
+| `a_file_that_is_a_value_is_the_value_and_nothing_else` | L1 | `/etc/hostname` is exactly the name and a newline — the defect it guards against was found by a daemon asking a machine whose name began with a hash mark |
+| `a_system_file_has_the_one_mode_a_system_file_has` | L1 | Both kinds of file are `0644` |
+| `building_twice_gives_the_same_tree` | L1 | A second run over the same tree writes the same bytes rather than appending |
+| `the_base_module_contributes_nothing_on_its_own` | L1 | A configuration produces no `system-file` step |
+| `the_base_module_says_so_if_a_step_ever_reaches_it` | L1 | A step that did reach it is refused, naming `systemfile::install`, rather than ignored ([§6a](../../CONTRIBUTING.md#6a-no-silent-behaviour)) |
+| `the_standard_library_has_an_order_that_can_be_satisfied` | L1 | Every module that names it as a predecessor is placed after it |
+
+All of these are in `crates/atomos-modules/tests/build.rs`. The claims that show
+the system read what this module wrote belong to its callers — for example
+`system:hostname/live` and `system:locale/live` (L3), `services:running/<name>`
+(L3), and the ruleset loading on the booted machine in the acceptance test (L4).
+
+## Pitfalls
+
+- **Editing a system file on a running machine changes nothing for long.** The
+  header says so: the next build replaces it. Change the configuration.
+- **A copy under `files` does not go through this module.** It keeps the mode,
+  owner and group the configuration gave it, and it is refused when it lands on
+  a path a module writes from a field: `/etc/hostname`, `/etc/localtime`,
+  `/etc/default/keyboard`, `/etc/locale.conf`, and the SSH configuration when
+  there is an `ssh` block. `/etc/hostname` is refused even without
+  `system.hostname`, because the hostname defaults to `name` and is always
+  written. Other paths a module writes are not on that list — see
+  [the firewall's pitfalls](firewall.md#pitfalls).
+- **The header is a `#` comment.** `install` is for files whose grammar reads
+  `#` as a comment; a file that is a value goes through `install_value`.
+- **The tree refuses rather than guesses.** A directory where a file goes, a file
+  where a link goes, and a symbolic link anywhere above the path are each an
+  error naming the path — a base image that made `/etc` a link would otherwise
+  have every file land somewhere else.
+
+## Example
+
+The module takes no parameters, so what the examples show is what leads to it.
+
+### Minimal
+
+Even a configuration that says nothing writes system files — the hostname from
+`name`, the identity, the locale, the clock, the hardening settings, the
+firewall's ruleset and the package sources:
+
+```yaml
+schema: 2
+name: appliance
+```
+
+### Realistic
+
+Every field of the `system` block, the domain and the description each become a
+file or a link written through this module:
+
+```yaml
+schema: 2
+name: office_gateway
+description: Gateway for the Berlin office
+domain: office.example.com
+
+system:
+  hostname: gw01
+  timezone: Europe/Berlin
+  keyboard: de
+  locale: de_DE.UTF-8
+```
+
+### Refused
+
+A copy onto a file a field already decides is refused before anything is built,
+because which of the two survived would depend on the order the builder ran
+them in:
+
+```yaml refused
+schema: 2
+name: appliance
+
+files:
+  - from: ./hostname
+    to: /etc/hostname
+```
+
+## See also
+
+- [systemd-unit](systemd-unit.md) — writes every unit through this module
+- [account](account.md) — the base module for the four account files, which are
+  a registry rather than configuration and have conventions of their own
+- [apt](apt.md) — the other half of the convention: it notices when a package
+  takes a file this module wrote
+- [files](files.md) — the escape hatch that copies a file byte for byte, with
+  its own metadata
+- [What a module is](../build/modules.md#what-a-package-may-not-take) — the
+  record of who wrote which path

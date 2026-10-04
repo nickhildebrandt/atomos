@@ -1,0 +1,330 @@
+# networks
+
+## Summary
+
+What this machine is on each network — the half of a network that needs no
+device. A network has two halves: what is served *on* it, which this module
+builds, and which socket it *is*, which comes from outside the configuration
+([Q-034](../QUESTIONS.md#settled)) and waits for the installer.
+
+What it builds, from the `networks`, `domain` and `dns` blocks:
+
+- **The backend, once per machine.** If any network is declared,
+  [`networkmanager`](networkmanager.md) is installed and settled.
+- **Who the machine itself asks about names** ([Q-053](../QUESTIONS.md#settled)).
+  A machine that provides a network runs the resolver, so `/etc/resolv.conf`
+  says `nameserver 127.0.0.1` and [`dnsmasq`](dnsmasq.md) also listens on the
+  loopback. A machine that only joins networks takes what DHCP or PPPoE names.
+- **Where the resolver forwards to** — the `dns` block, written by `dnsmasq`.
+- **Every `provider` network served**: a DHCP pool with a router, a resolver and
+  a clock, and the subdomain answered here. A `consumer` network gets nothing,
+  and that is the claim worth making: a DHCP server on somebody else's uplink
+  breaks their network and is invisible from ours.
+
+The build log shows it as these steps, in this order:
+
+| Step | When | Why it is a step of its own |
+| --- | --- | --- |
+| `let NetworkManager own the interfaces` | `networks` is not empty | One for the machine: a second network does not install the backend again |
+| `ask <a> and <b> about the rest` | A `dns` block exists | Where the machine asks is one fact about the machine |
+| `serve the <name> network` | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
+
+## Parameters
+
+Every field of the block, and which of them this module reads today. The
+fields it does not read yet are accepted, checked and claimed — each one is a
+statement about a connection profile, and the profiles are
+[the network phase](../planning/the-network-phase.md).
+
+| Field | Type | Default | Required | Meaning | Read here |
+| --- | --- | --- | --- | --- | --- |
+| `networks` | list | empty | no | The networks this machine is on. Empty means no backend at all | Yes |
+| `networks.name` | string, 1–15 of `a-z`, `0-9`, `_`, starting with a letter | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the dnsmasq file, which is why it is short; names are unique | Yes |
+| `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and we are on it. `provider`: we run it — we address it, serve DHCP, answer DNS | Yes |
+| `networks.address` | `dhcp`, `pppoe`, or IPv4 address with prefix length | — | yes | How this machine gets its address. A `provider` needs a fixed host address — not the network or broadcast address, and no `/31` or `/32` | Yes, for a `provider` |
+| `networks.vlan` | integer, 1–4094 | none | for a `provider` | The VLAN id the network is carried under. It belongs to the network, not to this machine's wiring; whether this machine's port carries it tagged or untagged is the installer's question. Unique across networks | Not yet |
+| `networks.public` | boolean | `false` | no | The network the public address comes from. At most one, and only a `consumer` | Not yet |
+| `networks.subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below `domain`. Only on a `provider`, only with a `domain`, unique | Yes |
+| `networks.dhcp.range` | `first-last`, two IPv4 addresses | none | no | The addresses handed out. Only on a `provider`; inside the network; not containing this machine's own address | Yes |
+| `networks.wlan.ssid` | string, 1–32 bytes, no control characters | — | with `wlan` | The wireless network to join, as it is broadcast. Only on a `consumer`: being the access point is refused | Not yet |
+| `networks.wlan.passphrase` | `vault:<entry>` | — | with `wlan` | Where the passphrase comes from. A literal is refused by the field's type | Not yet |
+| `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Not yet |
+| `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself | Not yet |
+| `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused | Not yet |
+| `domain` | fully qualified name | none | no | The one name this instance answers to. A subdomain sits under it | Yes, with `subdomain` |
+| `dns.upstream` | list of IPv4 addresses | — | with a `provider` | Where the resolver forwards what it cannot answer, in the order asked. At least two, all different, none of `127.x`, `0.x` or `224.0.0.0` upwards. Required when the machine provides a network, refused when it does not | Yes |
+
+One more input is not in this block, on purpose
+([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)): a client a
+[firewall](firewall.md) group names with both `ip` and `mac`, on a network this
+machine runs, keeps that address. The address is written once, in the group,
+and the DHCP reservation follows from it.
+
+What this module derives and does not let anybody set: who writes
+`/etc/resolv.conf` (from the roles), that a `consumer` network is never served,
+and everything [`dnsmasq`](dnsmasq.md#parameters) decides about a served
+network. The schema's own account is in
+[networks say what this machine is, not which socket](../schema/README.md#networks-say-what-this-machine-is-not-which-socket).
+
+## Prerequisites
+
+- **Runs after** [`dnsmasq`](dnsmasq.md), [`networkmanager`](networkmanager.md),
+  [`apt`](apt.md) and [`packages`](packages.md) — after the packages the
+  configuration asked for, because serving a network means installing the thing
+  that serves it.
+- **Calls** `networkmanager` for the backend, `dnsmasq` for the loopback, the
+  upstream and each served network, and [`system-file`](system-file.md) for
+  `/etc/resolv.conf`. It does not write a configuration file of either program
+  itself ([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)).
+- **Not yet: the device.** Nothing in the image makes a network's name into a
+  device. See [Pitfalls](#pitfalls).
+
+## Declared ports
+
+This module opens nothing itself. [`firewall`](firewall.md) reads the same
+block and opens, on the interface of each `provider` network and nowhere else:
+53/udp and 53/tcp for the resolver and 67/udp for DHCP
+(see [`dnsmasq`](dnsmasq.md#declared-ports)), and 123/udp for the clock
+(see [`time`](time.md#declared-ports)). A `consumer` network gets no opening.
+Each is rate limited per client without anybody asking.
+
+The same roles decide forwarding: a machine that provides a network routes, one
+that only joins does not ([`hardening`](hardening.md)).
+
+## Hardening
+
+- **A network we only joined is never served.** No dnsmasq file, no opening,
+  and a claim that nothing listens there.
+- **A network we run says which VLAN it is**, two networks never share one, and
+  no two networks overlap: one id is one broadcast domain, and one address must
+  belong to one network.
+- **Secrets are references.** A WLAN passphrase and a PPPoE password can only
+  be written as `vault:<entry>`; that is the field's type, not a check that
+  could be forgotten on the next secret-bearing field.
+- **IPv4 only.** An address is an IPv4 address with a prefix length. IPv6 is
+  off as a stack rather than partly supported.
+- **The public network is one we join.** At most one network is `public`, it is
+  a `consumer`, and [`ssh`](ssh.md) and services may not name it in
+  `reachable_from`.
+
+## Tests
+
+**Mechanism (L1).** `crates/atomos-modules/tests/networks.rs` runs the planner
+and the modules against an in-memory image, with a stand-in for the build
+sandbox. Besides the served-network assertions listed on the
+[`dnsmasq`](dnsmasq.md#tests) page:
+
+| Assertion | Why it is there |
+| --- | --- |
+| Two `provider` networks plan as the backend step, the upstream step and one step per network, in that order | Something owns the interfaces before anything is served, and a second network does not redo the first |
+| A step with no network, and a backend step with no resolution, are refused | A machine whose resolver file was picked by a default asks somewhere nobody chose |
+| A providing machine gets `nameserver 127.0.0.1`, the loopback file, and `dns=none` with `rc-manager=unmanaged` | It asks itself, and NetworkManager keeps its hands off |
+| A machine that only joins gets `dns=default`, no `/etc/resolv.conf` of ours and no loopback file | The other right answer |
+| A machine that serves nothing writes no upstream file | The check refuses resolvers there; this is the same rule from the other side |
+
+**Derived claims** from `networks` and `domain`, asked on the running machine
+([§7](../../CONTRIBUTING.md#expectations-derived-from-the-configuration)). The
+level is the one the code assigns:
+
+| Claim | Level | What is asked |
+| --- | --- | --- |
+| `networks:backend` | L3 | `systemctl is-active NetworkManager.service` |
+| `networks:configured/<network>` | L2 | `nmcli` lists a connection of that name |
+| `networks:address/<network>` | L3 | `nmcli` shows the address, or `auto` for `dhcp`, or `pppoe` |
+| `networks:serves_dhcp/<network>` | L3 | A `provider` network has an `interface=` line under `/etc/dnsmasq.d/` |
+| `networks:serves_nothing/<network>` | L3 | A `consumer` network has none — the negative that matters |
+| `networks:dhcp_range/<network>` | L2 | The range is in dnsmasq's files |
+| `networks:subdomain/<network>` | L3 | The full subdomain is in dnsmasq's files |
+| `networks:vlan/<network>` | L3 | `nmcli` shows the VLAN id |
+| `networks:public/<network>` | L3 | `ip route show default` leaves through it |
+| `networks:wlan/<network>` | L2 | `nmcli` shows the SSID |
+| `networks:wlan_secret_not_in_image/<network>` | L2 | `nmcli -g 802-11-wireless-security.psk` does not print `psk=`: the passphrase did not become a literal on the way into the image |
+| `networks:pppoe_user/<network>` | L2 | `nmcli` shows the account name |
+| `networks:pppoe_secret_not_in_image/<network>` | L2 | `pppoe.password-flags` is `1`: an agent holds the secret, the profile does not |
+| `networks:pppoe_authentication/<network>` | L2 | The refused methods are the ones not chosen — `no:no:no` when nothing was chosen |
+| `domain:resolves` | L3 | `hostname --fqdn` carries the domain (the name itself is [`hostname`](hostname.md)'s) |
+
+The claims from the `dns` block and from the machine's own resolution are on
+the [`dnsmasq`](dnsmasq.md#tests) page; the port claims for what a `provider`
+network serves are the [`firewall`](firewall.md)'s. `networks` itself is a
+container and is listed in
+[the unassertable fields](../unassertable-schema-fields.md): every claim comes
+from the networks in it.
+
+**Where they stand today.** The QEMU acceptance test
+(`crates/atomos-cli/tests/qemu.rs`) boots
+[the office gateway](../../examples/office-gateway.atomos.yaml) and excuses,
+by name, `networks:configured/`, `networks:address/`, `networks:vlan/`,
+`networks:public/` and `networks:pppoe_`: each asks `nmcli` about a profile,
+and there is none yet. Every other claim the example derives has to pass.
+
+## Pitfalls
+
+**A declared network is not yet a working network.** No module writes a
+keyfile, so nothing brings the interface up and nothing gives a device the
+network's name. On a machine booted today the `consumer` networks get no
+address, and dnsmasq fails to start with `unknown interface <name>`. The design
+and the decisions are in [the network phase](../planning/the-network-phase.md).
+
+**A network this machine runs needs a VLAN id, even when its port is untagged.**
+The id is what a second machine on the network has to agree on; untagged is a
+property of one port and is recorded by the installer.
+
+```yaml refused
+schema: 2
+name: no_vlan
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+```
+
+**DHCP and subdomains are for networks we run.** On a `consumer` network
+somebody else's DHCP server is already there, and two hand out conflicting
+addresses.
+
+```yaml refused
+schema: 2
+name: second_dhcp
+networks:
+  - name: office
+    role: consumer
+    address: 192.168.1.20/24
+    dhcp:
+      range: 192.168.1.100-192.168.1.200
+```
+
+**A subdomain needs a `domain`** to sit under; without one it is a name below
+nothing.
+
+```yaml refused
+schema: 2
+name: no_domain
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    subdomain: lan
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+```
+
+**`dns` is for a machine that serves.** A machine that only joins networks is
+told where to ask by whoever runs them, so a `dns` block there is refused as a
+field that does nothing.
+
+```yaml refused
+schema: 2
+name: laptop
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+```
+
+**The range has to leave room for the gateway.** A `dhcp.range` that contains
+this machine's own address is refused — some client would be handed it — and
+so is one outside the network.
+
+**The name is short.** At most fifteen characters, because it becomes an
+interface name; `private_lan_upstairs` is refused.
+
+## Example
+
+The smallest machine on a network: one it joins and does not run. It gets the
+backend and nothing served.
+
+```yaml
+schema: 2
+name: laptop
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+```
+
+A branch gateway that uses every field the block has: two networks it runs,
+a PPPoE uplink with the VLAN its provider insists on, a wireless network it
+joins as a fallback, and a printer that keeps its address.
+
+```yaml
+schema: 2
+name: branch_gateway
+description: Gateway for the Hamburg branch
+domain: branch.example.com
+
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    subdomain: lan
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+
+  - name: guest
+    role: provider
+    vlan: 20
+    address: 10.20.30.1/24
+    subdomain: guest
+    dhcp:
+      range: 10.20.30.50-10.20.30.250
+
+  - name: uplink
+    role: consumer
+    address: pppoe
+    vlan: 7
+    public: true
+    pppoe:
+      username: ISP-user-12345
+      password: vault:pppoe_isp
+      authentication: chap
+
+  - name: fallback
+    role: consumer
+    address: dhcp
+    wlan:
+      ssid: Shop Floor 5GHz
+      passphrase: vault:shop_wifi
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  groups:
+    - name: printers
+      network: private
+      clients:
+        - ip: 192.168.10.50
+          mac: "aa:bb:cc:dd:ee:ff"
+  routes:
+    - from: private
+      to: uplink
+    - from: guest
+      to: uplink
+```
+
+The plan for it has four `networks` steps: the backend with the resolver on
+this machine, `ask 9.9.9.9 and 149.112.112.112 about the rest`,
+`serve the private network` and `serve the guest network`. `uplink` and
+`fallback` are not served; `vlan`, `public`, `pppoe` and `wlan` become claims
+now and keyfiles when the network phase lands.
+
+## See also
+
+- [`dnsmasq`](dnsmasq.md) — what a served network gets
+- [`networkmanager`](networkmanager.md) — the backend, and who writes
+  `/etc/resolv.conf`
+- [`time`](time.md) — the clock a served network is told about
+- [`firewall`](firewall.md) — groups, routes, and the openings a `provider`
+  network implies
+- [`ssh`](ssh.md) — the first service whose `reachable_from` names these
+  networks
+- [The network phase](../planning/the-network-phase.md) — the other half
+- [The settings file](../settings.md) — where the installer records which socket
+  each network is

@@ -1,0 +1,210 @@
+# networkmanager
+
+## Summary
+
+The one place the network backend is installed and settled. It installs
+`network-manager`, enables `NetworkManager.service`, and writes one file of
+settings that are true of the machine rather than of any network:
+`/etc/NetworkManager/conf.d/90-atomos.conf`. It is a base module
+([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)) with no
+steps of its own; [`networks`](networks.md) calls it once per machine, so that
+what "the backend" means is decided once (D-31, master prompt section 11).
+
+What it does **not** write yet is the profiles — one keyfile per network under
+`/etc/NetworkManager/system-connections/`. A keyfile's connection type and a
+VLAN's parent both depend on which socket the cable is in, which is hardware and
+comes from outside the configuration
+([Q-034](../QUESTIONS.md#settled)). Who writes them is decided — the installer,
+and the build for a machine whose wiring is known at build time (Q-052) — and
+not built; the design is [the network phase](../planning/the-network-phase.md).
+
+## Parameters
+
+None: the configuration cannot address this module. Two facts about the
+`networks` block decide everything it does.
+
+| What decides | What follows |
+| --- | --- |
+| `networks` has at least one entry | The package is installed, the service is enabled and `90-atomos.conf` is written. With no networks there is nothing for a backend to own, and none of the three happens |
+| At least one network has `role: provider` | The machine runs the resolver and asks itself, so NetworkManager is told the file is not its to write: `dns=none` and `rc-manager=unmanaged`. [`networks`](networks.md) writes `/etc/resolv.conf` with `nameserver 127.0.0.1`, and [`dnsmasq`](dnsmasq.md) listens on the loopback |
+| Every network is `role: consumer` | The machine runs no resolver, so it takes what DHCP or PPPoE names, which is NetworkManager's own job: `dns=default`, and nothing of ours is written at `/etc/resolv.conf` |
+
+Neither is a field, because both are facts about the configuration — a
+provider network is a provider network ([Q-053](../QUESTIONS.md#settled)).
+`atomos validate` says which one was derived, and why, on the `resolver` line
+under `decided:`.
+
+The rest of the file is the same on every machine, and a field for any of it
+would be a field for undoing it ([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)):
+
+| Setting | Why |
+| --- | --- |
+| `[main] plugins=keyfile` | The keyfile plugin and nothing else. Debian's own configuration also lists `ifupdown`, which reads `/etc/network/interfaces`; there are no hand-written interface files on this machine, and a second source is a second place to look when an interface is wrong |
+| `[main] no-auto-default=*` | NetworkManager never invents a connection. Out of the box it makes a profile for any ethernet device nothing claims and asks DHCP for an address on it, which on a machine whose premise is declared addressing is the opposite of the point |
+| `[connectivity] enabled=false` | No connectivity check: it is an HTTP request to somebody else's server at every boot and every carrier change, answering a question this machine does not ask |
+
+The file is rendered from a template rather than assembled with string
+replacement, because one thing in it depends on the machine
+([decision 0014](../decisions/0014-minijinja-for-templates.md)).
+
+**Why `90-`.** NetworkManager reads `/usr/lib/NetworkManager/conf.d`, then its
+main file, then `/etc/NetworkManager/conf.d` in alphabetical order with later
+files overriding earlier ones. A low number would be outranked by the
+distribution's own snippets; 90 wins and leaves room for something that must be
+later still.
+
+## Prerequisites
+
+- **Runs after** [`system-file`](system-file.md),
+  [`systemd-unit`](systemd-unit.md) and [`apt`](apt.md): the settings go through
+  the first, the service is enabled through the second, the package comes from
+  the third.
+- **Reached only through [`networks`](networks.md)**, in the step the build log
+  calls `let NetworkManager own the interfaces`. It is the first of that
+  module's steps, because everything else on a network needs something to own
+  the interfaces.
+
+## Declared ports
+
+None. NetworkManager answers nothing from the network, and this module registers
+no opening with [`firewall`](firewall.md). The one thing it would otherwise send
+unasked — the connectivity check — is switched off.
+
+## Hardening
+
+What it applies is the table above: one source of interface configuration, no
+connection nobody declared, no request to an outside server, and on a machine
+that runs a resolver, no rewriting of `/etc/resolv.conf` by anybody but us.
+
+What it does not do: `NetworkManager.service` is Debian's unit and runs as
+Debian ships it ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
+This module writes no drop-in for it, so the unit baseline that
+[`systemd-unit`](systemd-unit.md) builds into the units this project writes does
+not reach it.
+
+## Tests
+
+**Mechanism (L1).** `crates/atomos-modules/tests/networkmanager.rs` runs the
+planner and the modules against an in-memory image, with a stand-in sandbox
+that records what it was asked to install:
+
+| Assertion | Why it is there |
+| --- | --- |
+| `network-manager` is asked for, and `multi-user.target.wants/NetworkManager.service` exists | A backend that is installed and not running owns nothing |
+| `no-auto-default=*` is in the file | The negative that matters: no connection for a socket nobody assigned |
+| Exactly one `plugins=` line, and it is `plugins=keyfile` | One place interfaces come from, not one of several |
+| `enabled=false` | The machine does not ask somebody else whether it is online |
+| A configuration with no networks has neither the file nor the service link | An image carries what it needs |
+| `90-atomos.conf` is the only file in `conf.d` | The number is part of the decision |
+| A step that reaches this module is refused, naming `own_the_interfaces` | It contributes no steps; one arriving is a defect |
+
+`crates/atomos-modules/tests/networks.rs` adds the two answers to who writes
+`/etc/resolv.conf`: `dns=none` and `rc-manager=unmanaged` on a machine that
+provides a network, and `dns=default` with no `/etc/resolv.conf` of ours on a
+machine that only joins one.
+
+**Derived claims**, asked on the running machine:
+
+| Claim | Level | What is asked |
+| --- | --- | --- |
+| `networks:backend` | L3 | `systemctl is-active NetworkManager.service` says `active`. One claim for the machine, made whenever `networks` is not empty: without it, every claim about a profile is about a profile nobody read |
+| `dns:the_machine_asks_whoever_answers` | L4 | On a machine that only joins networks and has a `domain`: `getent hosts <domain>` finds it, through whatever resolver the network handed out. A real lookup, because on such a machine there is nothing to look at but the answer |
+
+The claims about each profile — `networks:configured/…`, `networks:address/…`,
+`networks:vlan/…` and the rest — ask `nmcli` and are listed on the
+[`networks`](networks.md#tests) page. The QEMU acceptance test
+(`crates/atomos-cli/tests/qemu.rs`) excuses them by name as not built, because
+there is no keyfile yet; `networks:backend` is not excused and has to pass.
+
+No tool is asked about `90-atomos.conf`. The oracle
+[§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
+names for NetworkManager, `nmcli --offline`, reads keyfiles, and this module
+writes none yet.
+
+## Pitfalls
+
+**Today, nothing brings an interface up.** No module writes a keyfile yet, and
+`no-auto-default=*` stops NetworkManager making one of its own — so even a
+`consumer` network with `address: dhcp` gets no address on a machine booted from
+this build. That is deliberate in the settings and temporary in the build:
+the keyfiles are the installer's half of [the network phase](../planning/the-network-phase.md).
+
+**No `networks` block, no backend.** A configuration without one gets no
+NetworkManager and this project installs no other backend. A machine that only
+needs an address from somebody's DHCP server still declares that network:
+
+```yaml
+schema: 2
+name: laptop
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+```
+
+**On a machine that provides a network, `/etc/resolv.conf` is ours and fixed.**
+It says `nameserver 127.0.0.1`, and NetworkManager does not change it, whatever
+the uplink's DHCP server suggests. Where the machine's own resolver forwards to
+is the `dns` block; see [`dnsmasq`](dnsmasq.md).
+
+**`/etc/network/interfaces` is not read** by NetworkManager here: the keyfile
+plugin is the only one.
+
+## Example
+
+A machine that only joins a network: NetworkManager is installed and takes
+`/etc/resolv.conf` from whatever the network hands out (`dns=default`).
+
+```yaml
+schema: 2
+name: workstation
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+```
+
+A gateway: one network it runs, one it dials. Because `private` is a `provider`
+network, the file says `dns=none` and `rc-manager=unmanaged`, and the machine
+asks its own resolver.
+
+```yaml
+schema: 2
+name: gateway
+domain: office.example.com
+
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    subdomain: lan
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+
+  - name: external
+    role: consumer
+    address: pppoe
+    vlan: 7
+    public: true
+    pppoe:
+      username: ISP-user-12345
+      password: vault:pppoe_isp
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  routes:
+    - from: private
+      to: external
+```
+
+## See also
+
+- [`networks`](networks.md) — the module that calls this one, and the block
+  that decides it
+- [`dnsmasq`](dnsmasq.md) — the resolver a providing machine asks instead
+- [The network phase](../planning/the-network-phase.md) — the keyfiles, who
+  writes them, and the oracle that will check them
+- [The schema: and where the machine itself asks](../schema/README.md#and-where-the-machine-itself-asks)

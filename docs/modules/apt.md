@@ -1,0 +1,249 @@
+# apt
+
+## Summary
+
+The one place a Debian package is installed, and the only module that runs
+somebody else's program. [§3](../../CONTRIBUTING.md#3-unsafe-and-the-no-c-policy)
+bans invoking a command on a build path; installing packages means running
+`apt`, `dpkg` and the maintainer scripts the packages carry, and there is no
+version of that which does not. [§15](../../CONTRIBUTING.md#15-exceptions) grants
+it, as exception 5, under four conditions, and this module is where all four are
+kept:
+
+| Condition | How |
+| --- | --- |
+| **Where** | In the [build sandbox](../build/sandbox.md), never in the builder's own process |
+| **Which binary** | `/usr/bin/apt-get` from the image being built, by absolute path |
+| **Network** | One mirror, written by this module into the sources file |
+| **Environment** | Fixed here: non-interactive, no recommends, no prompts, one locale |
+
+It is a base module and contributes no build step of its own. Every module that
+needs software in the image calls it.
+
+What one install does, in order:
+
+1. Sorts the names and drops repeats. An empty request does nothing at all —
+   no sources file, no sandbox.
+2. Reads which Debian release the image is from `VERSION_CODENAME` in
+   `/usr/lib/os-release`, and refuses an image that does not say.
+3. Writes `/etc/apt/sources.list.d/debian.sources`: `deb.debian.org/debian` for
+   `<codename>` and `<codename>-updates`, `deb.debian.org/debian-security` for
+   `<codename>-security`, all four components, signed by the Debian archive
+   keyring.
+4. Removes the six files the base image ships that decide how `apt` and `dpkg`
+   behave, and writes this project's own two in their place
+   ([Q-055](../QUESTIONS.md)).
+5. Notes what the image holds at every path a module wrote.
+6. Runs, in the sandbox, `apt-get update`, `apt-get install` and
+   `apt-get autoclean`.
+7. Takes the tree as the sandbox handed it back, empties the machine identity a
+   maintainer script may have made, and removes what does not ship.
+8. Disables the periodic jobs Debian's packages enable.
+9. Refuses the result if a package replaced a file a module wrote.
+
+## Parameters
+
+None directly. Nothing in the configuration says "run apt"
+([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)); what
+leads here:
+
+| What | Module | Packages |
+| --- | --- | --- |
+| `packages` | [packages](packages.md) | The list, in one install |
+| `drivers` | [drivers](drivers.md) | What the named categories need, in one install |
+| every image | [kernel](kernel.md) | `linux-image-amd64`, `systemd-boot-efi`, both microcode packages, and on real hardware the general firmware |
+| every image | [firewall](firewall.md) | `nftables` |
+| every image | [manuals](manuals.md), [time](time.md), [keyboard](keyboard.md) | `man-db`, `chrony`, `console-setup` |
+| `networks` | [networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md) | `network-manager`; `dnsmasq` and `bind9-dnsutils` on a machine that runs a network |
+| `ssh` | [ssh](ssh.md) | `openssh-server` |
+
+### The interface other modules call
+
+`install(build, &Request) -> Result<(), Error>`. `Request` has one field today,
+`packages`, a list of names; it is the place where holding a version back or
+taking something out would be added, and nothing in it can ask for the
+standards below to be dropped.
+
+## Prerequisites
+
+None declared; every module that calls it declares that it runs after `apt`.
+What it needs:
+
+- **A sandbox.** A build with none stops with an error naming the packages,
+  rather than installing nothing.
+- **An image that says which release it is.** Every base image is
+  `debian:stable-slim`, which does; the refusal is for a tree that does not.
+- **The mirror, reachable from the build machine.** An index that cannot be
+  fetched stops the step: `--option=APT::Update::Error-Mode=any` turns what
+  `apt-get update` would report as a warning, and an exit code of 0, into a
+  failure, so an install never works from the lists an earlier build left in the
+  package cache.
+
+## Declared ports
+
+None. It opens nothing on the machine it builds. During the build it talks to
+one mirror; today that is enforced by the sources file rather than by the
+sandbox's network, which is the host's
+([what is not built yet](../build/sandbox.md#what-is-not-built-yet)).
+
+## Hardening
+
+What every install carries, and no caller can leave out
+([§5a](../../CONTRIBUTING.md#the-standards-live-inside-the-shared-module)):
+
+| Decision | How |
+| --- | --- |
+| No recommends, no suggests | `--no-install-recommends --no-install-suggests` on every install. Every package is attack surface, and under the RAM overlay model memory spent immediately |
+| Nothing interactive | `--assume-yes`, `DEBIAN_FRONTEND=noninteractive`, `DEBCONF_NONINTERACTIVE_SEEN=true`, `APT_LISTCHANGES_FRONTEND=none` |
+| Our configuration wins over a package's default | `Dpkg::Options::=--force-confold`: a configuration file written before the package arrived stays |
+| One locale | `LC_ALL` and `LANG` are `C.UTF-8`, so a script's output does not depend on the build machine |
+| No distribution initramfs | `INITRD=No`, which the kernel's hook reads and stops on |
+| Signed sources | `Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg` on both archives |
+| The base image's decisions are not ours | Its six `docker*` files go; `/etc/dpkg/dpkg.cfg.d/99-atomos` and `/etc/apt/apt.conf.d/99-atomos.conf` say, with the reasons in them, how this project installs: no `fsync`, no translations, compressed indexes, no archive cache |
+| Nothing periodic | `apt-daily.timer`, `apt-daily-upgrade.timer` and `dpkg-db-backup.timer` are disabled after every install, because installing anything may upgrade `apt` and enable them again. An image updates by being replaced |
+| Neutralised, not deleted | The cron scripts `apt` and `dpkg` ship stay ([§12a](../../CONTRIBUTING.md#neutralise-never-delete)); every `APT::Periodic` key is `0`, which is what both read as "never" |
+| No identity from the sandbox | `/etc/machine-id` is emptied, so the first boot makes one; D-Bus's copy becomes a link to it |
+| A package may not take our files | The anti-clobber check below |
+
+What is taken back out after every install, because a system with no package
+manager never reads it:
+
+| Path | Why it does not ship |
+| --- | --- |
+| `/var/lib/apt/lists`, `/var/cache/apt/archives` | The index and the downloaded packages — tens of megabytes read by nothing |
+| `/var/log/apt`, `/var/log/dpkg.log`, `/var/log/alternatives.log` | A record of the build, not of the machine |
+| `/var/cache/ldconfig` | Records inode numbers and times from a sandbox that will not exist again, which made two identical builds differ ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)) |
+| `/var/cache/man`, `/var/cache/debconf` | Indexes and answers nothing on the machine reads |
+| `/etc/passwd-`, `/etc/group-`, `/etc/shadow-`, `/etc/gshadow-` | What `useradd` left when a maintainer script made a service account |
+| `/var/log/journal` | A package's `tmpfiles.d` rule puts an ACL on it, and squashfs cannot store one. The same rule makes it on the target at boot ([Q-023](../QUESTIONS.md)) |
+
+What it **deliberately keeps**, against the base image's own answer: the manual
+pages and the documentation. An atomos machine is one where `man nft` works for
+somebody at the console with no network.
+
+### The anti-clobber check
+
+Before the sandbox runs, the module notes what the image holds at every path an
+earlier step wrote, and at every path this step wrote so far. Afterwards, a
+package that replaced one of them — different contents, or a link where a file
+was — **stops the build**, naming the path, the module that wrote it and the
+packages being installed
+([§12](../../CONTRIBUTING.md#the-build-notices-when-foreign-software-takes-one-of-our-files)).
+A module that genuinely expects to lose a path says so in its `replaceable`;
+today only [account](account.md) does, for the four account files.
+
+## Tests
+
+Without a network, `crates/atomos-modules/tests/packages.rs` hands the module a
+sandbox that writes down what it was asked and hands the tree back. Level one,
+and what it checks is what the module decides:
+
+| Test | What it proves |
+| --- | --- |
+| `the_index_is_updated_and_then_the_packages_are_installed` | `/usr/bin/apt-get update`, then `install` — commands, not a shell line |
+| `an_index_that_could_not_be_fetched_stops_the_step` | `APT::Update::Error-Mode=any` is on the update |
+| `what_no_caller_can_ask_for_is_on_every_command_line` | No recommends, no suggests, `--assume-yes` |
+| `nothing_may_ask_a_question` | The fixed environment |
+| `the_image_says_where_its_packages_came_from`, `the_sources_name_the_release_the_image_actually_is` | One mirror and its security archive, the codename read from the image, all four components, `Signed-By` |
+| `how_a_package_is_installed_is_this_projects_decision` | The base image's files are gone; ours are there; the manual pages are not excluded |
+| `what_a_system_with_no_package_manager_will_never_read_does_not_ship` | The index, the archives and the logs are gone |
+| `asking_for_nothing_installs_nothing_and_writes_nothing`, `an_image_that_does_not_say_what_it_is_gets_no_packages`, `a_build_with_no_sandbox_says_so_rather_than_installing_nothing` | The edges, each refused or skipped by name |
+| `the_base_module_says_so_if_a_step_ever_reaches_it` | A step that reached it is refused, naming `apt::install` |
+
+`tests/clobbering.rs` covers the anti-clobber check: a replaced file and a file
+turned into a link stop the build with the path, the module and `replaceable`
+in the message; a path declared replaceable, a file nobody wrote, and a file the
+same step wrote are each handled as they should be.
+
+With a network (the `network` feature), `tests/apt.rs` installs `tcpdump` into
+the real base image, in the real sandbox, from the real mirror — level two:
+Debian's own tools accept the tree they are handed. It checks that the package
+and the dependency nobody named arrived, that the binary belongs to root, that
+the setuid bits the base image had survived the sandbox, that the host's `/proc`
+and `/sys` are not in the image, that the resolver the build used is not the
+image's, that nothing listed above ships, that no periodic job is enabled and
+the cron scripts are neutralised, that installing `dbus` leaves no machine
+identity, that `pipewire`'s maintainer script keeps the user unit it enables,
+that the shared package cache works, and that the same request twice gives the
+same tree.
+
+On the booted machine, the claims are made by what installs: `packages:*` and
+`drivers:*/installed` ask `dpkg-query` (L2), and
+`hardening:not_periodic/<timer>` asks `systemctl is-enabled` whether each timer
+is disabled (L3).
+
+## Pitfalls
+
+- **A package that takes one of our files stops the build.** That is the point,
+  and the message names the file and who wrote it. Either write what the package
+  expects to find there, or — if losing the file is genuinely expected — declare
+  it in that module's `replaceable`, where the next reader will ask why.
+- **Recommends are never installed.** A package that does nothing useful
+  without one of its recommends needs that one named as well; the
+  [drivers](drivers.md) categories do exactly this for ALSA's routing
+  configuration and for `wpasupplicant`.
+- **Program messages are in English.** `/usr/share/locale/*` is excluded from
+  every package, whatever `system.locale` says.
+- **A cached package step is not asked about the archive yet.** A step that
+  installs packages and was kept is served again; the build says so as its last
+  line, and `--fresh` installs today's packages
+  ([the cache](../build/cache.md#what-it-is-stored-under)).
+- **There is no release to choose.** Every image is Debian stable, and the
+  sources name the codename the image turned out to be.
+
+## Example
+
+The module takes no parameters, so the examples show what leads to it.
+
+### Minimal
+
+A configuration that asks for no software still installs some — a kernel, the
+firewall, the clock, the manual pages — and each of those goes through this
+module:
+
+```yaml
+schema: 2
+name: appliance
+```
+
+### Realistic
+
+Packages the operator named and the packages a hardware category needs, each in
+one install, each under the same standards:
+
+```yaml
+schema: 2
+name: workstation
+
+system:
+  timezone: Europe/Berlin
+  locale: de_DE.UTF-8
+
+packages:
+  - vim
+  - tcpdump
+  - git
+
+drivers: [intel_graphics, audio]
+```
+
+### Refused
+
+Which Debian is not a field — a configuration that still says `release:` is
+refused rather than read and ignored:
+
+```yaml refused
+schema: 2
+name: appliance
+release: bookworm
+```
+
+## See also
+
+- [packages](packages.md) — the small face on this module
+- [drivers](drivers.md) — the other block that becomes an install
+- [kernel](kernel.md) — the install every image makes
+- [The build sandbox](../build/sandbox.md) — where the programs run, and the
+  package cache shared between builds
+- [What a module is](../build/modules.md#how-a-package-is-installed-is-this-projects-decision)
+  — the base image's decisions, and why they were replaced

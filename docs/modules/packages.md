@@ -1,0 +1,167 @@
+# packages
+
+## Summary
+
+What a system needs, written down as a list of Debian package names. It is
+[§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)'s small
+face on [apt](apt.md): a list and nothing else. There is no field for
+recommends, for a version or for a mirror, because what those would be is
+decided once, in the module this one calls, for every image.
+
+The whole list is **one build step**, not one per package. apt resolves a set,
+and installing the same set one package at a time is both slower and a different
+result; a step per package would also carry the tree in and out of the sandbox
+once each, which is the expensive part of the work. The names are sorted and
+repeats dropped before the step is made, so two configurations listing the same
+packages in a different order are the same step and the same cache key
+([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)).
+
+## Parameters
+
+| Field | Type | Default | Required | Meaning |
+| --- | --- | --- | --- | --- |
+| `packages` | list of strings | empty | no | Debian binary package names to install, from the official archive, without their recommends |
+
+Each name is checked against Debian policy before anything is built: at least
+two characters, lowercase letters, digits, `+`, `-` and `.`, starting with a
+letter or a digit. A version constraint (`nginx=1.22`), a path, or two names in
+one string is refused, naming the line.
+
+An empty or absent list produces no step.
+
+## Prerequisites
+
+It runs after [apt](apt.md), which it calls. Several modules declare that they
+run after this one — [kernel](kernel.md), [firewall](firewall.md),
+[files](files.md), [services](services.md), [ssh](ssh.md),
+[identity](identity.md), [keyboard](keyboard.md), [manuals](manuals.md),
+[networks](networks.md) and [time](time.md) — so that a file can be copied into
+a directory a package made, and a service can run a program a package
+installed.
+
+What it needs at build time is what apt needs: the Debian mirror, reachable from
+the build machine, and a sandbox to run in.
+
+## Declared ports
+
+None. Installing a package opens nothing. A package whose maintainer script
+enables its own service keeps that link — the package module removes only the
+three periodic jobs it knows about — so the service starts at boot, but its port
+stays closed: the firewall drops everything nobody named. Making something
+reachable is `services.port` and `services.reachable_from` on a service declared
+under [`services`](services.md).
+
+## Hardening
+
+Everything [apt](apt.md#hardening) carries, and nothing this block can change:
+no recommends and no suggests, nothing interactive, one mirror with its security
+archive, signed sources, the index and the downloaded archives taken out
+afterwards, the periodic update jobs disabled, and a build that stops if a
+package replaces a file a module wrote.
+
+What the block deliberately does not have:
+
+- **No version field.** Builds run against the mirror as it is today
+  ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)): a pinned version
+  is a pinned vulnerability.
+- **No recommends switch.** Every package is attack surface and, under the RAM
+  overlay model, memory spent immediately.
+- **No third-party source.** Everything comes from the official Debian archive,
+  all four components
+  ([§12c](../../CONTRIBUTING.md#12c-the-minimal-standard-and-only-additions)).
+
+## Tests
+
+`crates/atomos-modules/tests/packages.rs` runs the planned step against a
+sandbox that records what it is asked. Level one: what the module asks for.
+
+| Test | What it proves |
+| --- | --- |
+| `the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step` | `vim, tcpdump` and `tcpdump, vim` give the same step key |
+| `the_index_is_updated_and_then_the_packages_are_installed`, `what_no_caller_can_ask_for_is_on_every_command_line` | The list reaches `apt-get install` with the standards in front of it |
+| `a_configuration_with_no_packages_asks_for_none_of_its_own` | No list, no step |
+| `a_step_without_what_it_needs_is_refused_rather_than_guessed_at` | A step with no names in it is refused rather than run as "install nothing" |
+| `a_build_with_no_sandbox_says_so_rather_than_installing_nothing` | The error names the packages it could not install |
+
+The claims, derived from the block and answered on the booted machine:
+
+| Claim | Level | What it asks |
+| --- | --- | --- |
+| `packages:installed/<name>` | L2 | `dpkg-query -W -f='${Status}'` says `install ok installed` |
+| `packages:listed/<name>` | L1 | `/var/lib/dpkg/status` has an entry for it |
+| `packages:none_half_installed` | L2 | No package on the machine is left `unpacked` — the state in which apt reports success and the package breaks at first boot |
+
+The acceptance boot of the office gateway example answers them for `vim` and
+`tcpdump`. Nothing claims what a package *does*: a name says which software, not
+what it is for, and the network test of the [apt](apt.md#tests) module is where
+a real install is proved to resolve dependencies nobody named.
+
+## Pitfalls
+
+- **A misspelt name is found when apt runs, not when the file is checked.** The
+  check knows the shape of a package name and has no package index; a typo stops
+  the build after the base image has been fetched and other steps have run.
+- **Recommends are never installed.** A package that is useless without one of
+  its recommends needs that one written down too.
+- **A package that replaces a file a module wrote stops the build** — for
+  example one that ships its own version of a file under `/etc` this project
+  writes. The message names the file and the module.
+- **One kernel only.** A second `linux-image-*` package puts a second kernel
+  under `/boot`, and the build refuses an image with more than one
+  ([kernel](kernel.md#pitfalls)).
+- **A cached step is not asked about the archive yet.** A package step that was
+  kept is served again, and the build says so as its last line; `--fresh`
+  installs today's packages.
+- **The list is a set.** Order does not matter, and a name written twice is
+  installed once.
+
+## Example
+
+### Minimal
+
+```yaml
+schema: 2
+name: gateway
+
+packages:
+  - tcpdump
+```
+
+### Realistic
+
+A router's operator tools, and a few things for whoever sits at its console:
+
+```yaml
+schema: 2
+name: office_gateway
+description: Gateway for the Berlin office
+
+packages:
+  - vim
+  - tcpdump
+  - mtr-tiny
+  - ethtool
+  - iperf3
+```
+
+### Refused
+
+A version is not part of a name:
+
+```yaml refused
+schema: 2
+name: gateway
+
+packages:
+  - nginx=1.22
+```
+
+## See also
+
+- [apt](apt.md) — the base module underneath, and every standard it carries
+- [drivers](drivers.md) — packages for hardware, by category rather than by name
+- [services](services.md) — running what a package installed, and making it
+  reachable
+- [files](files.md) — what no package provides
+- [The schema](../schema/README.md#which-debian-and-how-much-of-it) — which
+  Debian, and why there is only one

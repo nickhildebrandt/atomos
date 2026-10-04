@@ -1,0 +1,165 @@
+# identity
+
+## Summary
+
+What the image says it is, to somebody who has only the image. A machine that
+somebody inherits, or finds in a rack, has no configuration file beside it;
+what it has is `/usr/lib/os-release`, which every tool on a Linux system reads
+and a boot menu shows. This module puts the build's `name` and `description`
+there, writes down how the image reaches its machine, and takes away the one
+identity an image must **not** have: a machine ID.
+
+## Parameters
+
+There is no `identity` block, and there will not be one. Three top-level fields
+reach this module, and what it does with each is decided here:
+
+| Field | Type | Default | Required | Meaning |
+| --- | --- | --- | --- | --- |
+| `name` | string | — | yes | Identifies the build. 1 to 64 characters of `a-z`, `0-9` and `_`, because it reaches `os-release` and the cache chain unquoted. Written as `IMAGE_ID=<name>` |
+| `description` | string | none | no | Free text for a human reader. Written as `PRETTY_NAME="<description>"`, in place of the distribution's. Absent, the distribution's `PRETTY_NAME` stays |
+| `target` | `installation` \| `network_boot` \| `vm` | `installation` | no | How the image reaches its machine. Written as one word to `/etc/atomos/target` |
+
+What it decides without a field:
+
+| Path | What it becomes | Why |
+| --- | --- | --- |
+| `/usr/lib/os-release` | The distribution's file, minus any `IMAGE_ID` line (and its `PRETTY_NAME` when there is a description), plus this build's lines. `ID`, `VERSION_ID` and the URLs are kept | What the distribution said about *itself* is still true, and a tool asking "whose packages am I holding" should still find the answer. `/etc/os-release` is a link to it, so both names say the same |
+| `/etc/atomos/target` | `installation`, `network_boot` or `vm` | The one thing about an image that changes what the **first boot** may assume. Its reader is the first boot, which does not exist yet — the claim about it does |
+| `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: empty is systemd's way of saying "make one on the first boot" |
+| `/var/lib/dbus/machine-id` | A link to `/etc/machine-id`, where something made the file | D-Bus's copy of the same identity, made by a maintainer script inside the build sandbox |
+
+`os-release` is the **one file this project writes on top of a package's**, and
+the exception is narrow enough to state whole. There is no fragment directory —
+the file is one file by specification. It is no longer the distribution's
+statement: it answers "what is this system", and this system is an atomos image
+assembled from Debian packages. And nothing upgrades in place: the image is
+replaced whole, so the fight [system-file](system-file.md)'s rule prevents
+cannot happen here.
+
+## Prerequisites
+
+[`system-file`](system-file.md), [`apt`](apt.md) and [`packages`](packages.md).
+After the packages, because a package could bring its own opinion about
+`os-release` and the last word should be this module's.
+
+Emptying the machine ID is not only this module's job. A maintainer script that
+runs `systemd-machine-id-setup` makes an identity for the sandbox, which is not
+a machine, so the package module calls the same function after every install.
+And when every step has run, the build looks through the finished tree and
+**refuses** an image whose machine ID is not empty
+([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)).
+
+## Declared ports
+
+None. Nothing here listens or is reached.
+
+## Hardening
+
+Not a hardening module, but the identity it removes is a security property.
+The base image ships a machine ID, and it is the same one in every copy: every
+machine built from one configuration would answer to the same name on a DHCP
+lease, in a journal, and to anything else that asks systemd who this machine is.
+
+An empty `/etc/machine-id` is also what makes the first boot *be* one.
+`ConditionFirstBoot=yes` is how a unit says "only on a machine that has never
+run", and the answer comes from this file. The unit that makes the machine's SSH
+host keys is one of those ([ssh](ssh.md)), so an image that inherited a machine
+ID would also be an image whose `sshd` could not start — which is how this was
+found.
+
+`/etc/atomos/target` is written directly rather than through
+[system-file](system-file.md): it is a single word read by this project's own
+first boot, and the header a system file carries would be two thirds of it.
+
+## Tests
+
+| Claim | Level | What is asked | What it proves |
+| --- | --- | --- | --- |
+| `identity:image_id` | L2 | `/usr/lib/os-release` contains `IMAGE_ID=<name>` | The operating system's own statement of what it is names this build — `os-release` is read as written by every tool that asks |
+| `identity:pretty_name` | L2 | `/usr/lib/os-release` contains `PRETTY_NAME="<description>"` | The name a person sees in a boot menu is this one. Derived only with a `description` |
+| `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
+| `target:first_boot_runs_once` | L3 | `systemctl show atomos-first-boot.service -p ConditionPathExists` names a condition (or, where the first boot is not remembered, does not) | Whether first-boot work happens once or every time. Derived today; the unit it asks about is not built yet, and the acceptance test lists the claim as known to fail |
+
+Whether the first boot is remembered follows from the target: an installation
+remembers it, a network-booted machine cannot, and a virtual machine does when
+it has a storage pool ([the schema](../schema/README.md#target-decides-what-the-first-boot-remembers)).
+
+The module's own tests (`crates/atomos-modules/tests/identity.rs`) are L1 and
+assert the parts no claim reaches: the distribution's lines are kept, a
+description replaces Debian's `PRETTY_NAME` rather than adding a second one,
+every `identity:` claim is a line the module actually writes, the machine ID the
+base image shipped is emptied and keeps mode `0444`, one a package made inside
+the sandbox does not survive, and changing `target` changes the step's cache
+key — a step served from the cache with the previous answer would tell the
+first boot the wrong thing.
+
+## Pitfalls
+
+**`name` is narrow on purpose.** It reaches `os-release` and the cache chain
+unquoted, so uppercase, hyphens, spaces and punctuation are refused:
+
+```yaml refused
+schema: 2
+name: Office-Gateway
+```
+
+Renaming a build changes this step's inputs, so it runs again, and so does
+every step after it.
+
+**`description` is written between double quotes exactly as given.** Nothing
+escapes it and the check step does not refuse any character. `os-release` is
+read with shell-style quoting, so a description containing a double quote, a
+backslash, a `$` or a backtick produces a `PRETTY_NAME` line that does not say
+what was written. Keep it to plain words.
+
+**No description, no name of your own in the boot menu.** Without one, the
+distribution's `PRETTY_NAME` stays — a boot menu with an empty entry would be
+worse than one naming Debian — and the image identifies itself only through
+`IMAGE_ID`.
+
+**`target` is a closed list.** `installation`, `network_boot` or `vm`; anything
+else is refused when the file is read:
+
+```yaml refused
+schema: 2
+name: lobby_kiosk
+target: live
+```
+
+## Example
+
+The minimum. `IMAGE_ID=gw`, Debian's `PRETTY_NAME`, and `installation` in
+`/etc/atomos/target`:
+
+```yaml
+schema: 2
+name: gw
+```
+
+An image fetched by the firmware on every boot, with a name a person can read:
+
+```yaml
+schema: 2
+name: lobby_kiosk
+description: Display in the entrance hall, booted over the network
+target: network_boot
+```
+
+A virtual machine built as its own disk. With no storage pool it has nowhere to
+remember its first boot, and says so when it is built:
+
+```yaml
+schema: 2
+name: runner
+description: A pipeline runner
+target: vm
+```
+
+## See also
+
+- [hostname](hostname.md) — the other name, defaulted from the same `name`
+- [ssh](ssh.md) — the host keys that depend on the machine ID being empty
+- [apt](apt.md) — which empties the machine ID again after every install
+- [system-file](system-file.md) — the rule `os-release` is the exception to
+- [The first boot](../planning/the-first-boot.md) — what `/etc/atomos/target` is written for

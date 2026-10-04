@@ -1,0 +1,262 @@
+# account
+
+## Summary
+
+The one place a user or a group comes into existence. Every module that needs
+somebody to own something calls this one, and nothing else writes
+`/etc/passwd`, `/etc/group`, `/etc/shadow` or `/etc/gshadow`
+([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)).
+
+The obvious tool is `useradd`, and it is not available:
+[§3](../../CONTRIBUTING.md#3-unsafe-and-the-no-c-policy) forbids invoking a
+command on a build path, and there is no machine to run it on — the image is
+being assembled as data. So the module writes the four files, which is what
+`useradd` does anyway, with the parts it gets right built in: a free id from the
+right range, a group of the account's own, a locked password, and a home
+directory with the permissions OpenSSH insists on.
+
+It is a base module and contributes no build step of its own. The configuration
+reaches it through [`users`](users.md).
+
+## Parameters
+
+None directly. The fields that lead here are the `users` block's, and this is
+what the module makes of each:
+
+| Field | Type | Default | Required | What the account gets |
+| --- | --- | --- | --- | --- |
+| `users.name` | login name: a lowercase letter or `_`, then lowercase letters, digits, `_` or `-`, at most 32 | — | yes | The login name, the comment field, a group of the same name, and `/home/<name>` for a person |
+| `users.groups` | list of group names | empty | no | Membership of each, beside its own group. Each group has to be in the image already |
+| `users.ssh_keys` | list of public keys | empty | no | One line each in `/home/<name>/.ssh/authorized_keys` |
+| `users.shell` | absolute path | `/bin/bash` | no | The login shell |
+| `users.service` | boolean | `false` | no | `true`: a service user — see below |
+
+A service user ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user))
+is one call, `Account::service`, and the same six things every time: an id from
+the system range, a group of its own containing only it, no password, the shell
+`/usr/sbin/nologin`, the home `/nonexistent` (which is not created), and no keys.
+The check step refuses a service user with a `shell`, with `ssh_keys`, or named
+in `ssh.users`.
+
+One field of another block reaches the account as well: `ssh.users[].keys:
+generate` makes a key pair at build time, and the public half is what goes into
+`authorized_keys` instead of the declared keys
+([decision 0013](../decisions/0013-generated-key-material.md)).
+
+### The interface other modules call
+
+`install(rootfs, &Account) -> Result<Ids, Error>`, which answers with the user
+and group ids, because the caller that asked for an account usually has
+something for it to own.
+
+| Part of `Account` | Meaning |
+| --- | --- |
+| `name`, `comment` | Login name, and the field every tool shows and nothing parses |
+| `realm` | `Person` (ids 1000–59999) or `Service` (ids 100–999). It decides the range and nothing else |
+| `shell` | `Login(path)`, or `None` for `/usr/sbin/nologin` |
+| `home` | `Own` (`/home/<name>`), `At(path)` for an account whose state lives elsewhere, or `None` (`/nonexistent`) |
+| `groups` | Groups it joins beside its own; each must exist |
+| `authorized_keys` | Public keys, in `authorized_keys` form |
+
+`Account::person(name)` and `Account::service(name)` start from the two usual
+shapes; `with_shell`, `in_groups`, `with_keys` and `at_home` change one thing
+each. Nothing in it can set a password, choose an id, or skip the account's own
+group.
+
+## Prerequisites
+
+None declared. [users](users.md) declares that it runs after this module, and so
+do [ssh](ssh.md) and [files](files.md) — a file may be owned by an account the
+configuration creates.
+
+What it needs from the image is the four files as the base image ships them,
+and every group an account joins. A group comes from the base image, from a
+package that was installed by an earlier step, or from an account created
+earlier, since every account brings a group of its own name.
+
+## Declared ports
+
+None. An account opens nothing. Whether a person may log in over the network is
+the [`ssh`](ssh.md) block's decision, and the port it needs is opened by
+[the firewall](firewall.md).
+
+## Hardening
+
+Decided here, and no caller can change it:
+
+- **No account has a password.** The shadow entry is `!` — not a hash nobody
+  knows, but a value no hash can produce, so `passwd -S` says `L` and every tool
+  that reads the file agrees. The group's `gshadow` entry is `!` too, and every
+  ageing field is empty, because an account with no password has nothing to
+  age. Authentication is by key pair.
+- **Every account gets a group of its own**, with the same number as its user id
+  where that number is free. A shared primary group makes every file a person
+  creates readable by people who were never mentioned.
+- **A home directory is `0700`**, `.ssh` is `0700` and `authorized_keys` is
+  `0600`, all owned by the account. These are the permissions OpenSSH refuses to
+  work without, and getting them wrong fails at the first login rather than at
+  the build. An account with no keys gets no `.ssh` at all.
+- **`/etc/skel` is not copied.** A home directory filled with files nobody wrote
+  down is the opposite of a declared root filesystem.
+- **An id is never reused.** The lowest free id in the range is taken, so the
+  same configuration on the same base image gives the same ids
+  ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)).
+- **The files keep the mode and owner the image gave them.** `/etc/shadow` is
+  `0640` and `root:shadow` in a Debian image; a module that rewrote it with a
+  mode of its own would be handing the password file to everybody. Lines are
+  appended, never rewritten, so the base image's own accounts stay as they were.
+
+What it deliberately allows: the four files are declared **replaceable**. They
+are a registry rather than a configuration file — a package's maintainer script
+adds the system account its service runs as — so a package touching one is not
+a package taking ours, and the
+[anti-clobber check](../build/modules.md#what-a-package-may-not-take) leaves
+them alone. The cost is written down in the module: a package *removing* an
+account this project created would not be noticed here. It would be noticed by
+that account's derived claims, which ask the running machine whether it exists.
+
+## Tests
+
+`crates/atomos-modules/tests/account.rs` reads the four files back by field, the
+way `getent` would, rather than asking the module what it wrote. All of it is
+level one:
+
+| Test | What it proves |
+| --- | --- |
+| `an_account_is_in_passwd_with_a_group_of_its_own` | The passwd line, and a group of the same id with no other members |
+| `a_person_gets_the_first_id_a_person_can_have` | 1000, then 1001; nothing reused |
+| `a_service_account_is_in_the_range_the_system_keeps_for_them`, `a_service_user_is_the_same_six_things_every_time` | The six properties of §12b, one by one |
+| `nothing_can_log_in_with_a_password_because_there_is_none_to_have` | `!` in `shadow` and `gshadow`, empty ageing fields |
+| `the_password_file_keeps_the_mode_and_owner_the_image_gave_it`, `what_was_in_the_files_is_still_in_them` | `0640 root:shadow` survives; the base image's accounts survive |
+| `a_home_directory_belongs_to_the_account_and_nobody_else_can_read_it`, `keys_land_where_openssh_looks_at_the_permissions_it_insists_on`, `several_keys_are_several_lines_and_no_keys_is_no_file`, `an_account_can_have_its_home_somewhere_else` | The home and the keys, with their modes and owners |
+| `joining_a_group_adds_the_account_to_the_group_that_is_there`, `a_second_member_joins_the_first_rather_than_replacing_them`, `a_group_id_that_is_taken_is_not_handed_out_twice` | Group membership and group ids |
+| `an_account_the_image_already_has_is_refused_by_name`, `a_group_that_is_not_in_the_image_is_a_spelling_mistake_and_says_so`, `a_range_with_nothing_left_in_it_says_which_range_and_how_far` | The refusals, each naming what was wrong |
+
+The claims that the running system reflects what was written are derived from
+the `users` block and answered on the booted machine:
+
+| Claim | Level | What it asks |
+| --- | --- | --- |
+| `users:exists/<name>` | L2 | `getent passwd` knows the account |
+| `users:shell/<name>` | L2 | `getent passwd` shows the declared shell — or, for a service user, `/usr/sbin/nologin` |
+| `users:service_id/<name>`, `users:service_home/<name>` | L2 | A service user's id is below 1000 and its home is `/nonexistent` |
+| `users:no_password/<name>` | L3 | `passwd -S` does not report a usable password. The negative claim, and the one that matters |
+| `users:group/<name>/<group>` | L3 | `id -nG` lists the group |
+| `users:ssh_key/<name>/<n>` | L1 | `authorized_keys` holds the key's body. Whether the key lets anybody in is the `ssh` block's claim |
+
+The acceptance boot of the office gateway example answers these for its one
+account, `nick`.
+
+## Pitfalls
+
+- **A name the image already has is refused at build time, not at check time.**
+  `root`, `daemon`, `nobody`, `_apt` and the rest of Debian's own accounts pass
+  `atomos validate` and stop the build, because two accounts of one name are
+  the same account only by coincidence. Pick a name of your own.
+- **A group nothing created is refused at build time too.** `groups: [developers]`
+  passes the check and stops the build: the configuration cannot see the image's
+  groups. A group that a package creates exists only if that package was
+  installed by an earlier step — `atomos validate --plan` shows the order.
+- **No password means no password, anywhere.** There is no field for one and no
+  console login with one; a person logs in with a key, through the `ssh` block.
+- **Keys on an account do not grant access.** An account whose keys no `ssh`
+  block serves is refused, rather than left looking as though it could log in.
+- **A service user is not a person.** A shell, a key or SSH access on it is
+  refused; a person who needs to reach what a service owns gets an account of
+  their own and joins its group.
+
+## Example
+
+### Minimal
+
+A person with a key, and the `ssh` block that lets the key in:
+
+```yaml
+schema: 2
+name: workstation
+
+users:
+  - name: ada
+    ssh_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
+
+ssh:
+  reachable_from: [private]
+  users:
+    - name: ada
+      keys: declared
+
+networks:
+  - name: private
+    role: consumer
+    address: dhcp
+```
+
+### Realistic
+
+Two people, one with a shell of their own and supplementary groups, one with no
+shell at all, and a service user a service runs as:
+
+```yaml
+schema: 2
+name: office_gateway
+
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    vlan: 10
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+users:
+  - name: ada
+    groups: [sudo, adm]
+    shell: /bin/bash
+    ssh_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
+  - name: kiosk
+    shell: /usr/sbin/nologin
+    groups: [video]
+  - name: backups
+    service: true
+
+services:
+  - name: nightly
+    description: Copies what matters somewhere else
+    command: /usr/local/bin/backup --once
+    isolated: false
+    state: true
+    user: backups
+
+ssh:
+  reachable_from: [private]
+  users:
+    - name: ada
+      keys: declared
+```
+
+### Refused
+
+A service user has no shell
+([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)):
+
+```yaml refused
+schema: 2
+name: office_gateway
+
+users:
+  - name: backups
+    service: true
+    shell: /bin/bash
+```
+
+## See also
+
+- [users](users.md) — the small face on this module
+- [ssh](ssh.md) — what decides whether an account may log in
+- [systemd-unit](systemd-unit.md) — runs a service as a dynamic user, or as a
+  service user from here
+- [files](files.md) — may give a copied file to an account created here
+- [system-file](system-file.md) — the base module for configuration files

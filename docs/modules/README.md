@@ -33,29 +33,29 @@ them.
 
 | Module | What it is | Asked for by |
 | --- | --- | --- |
-| `system-file` | The one place a system configuration file is written: where it goes, who owns it, which mode | Every module that writes into `/etc` |
-| `systemd-unit` | The one place a unit is written, with the §12 hardening baseline built in | `services`, and every module that runs something |
-| `account` | The one place a user or a group comes into existence: no password, a group of its own, a home nobody else can read | `users`, and every module that needs an owner |
-| `hostname` | What the machine calls itself, and what it answers to: `/etc/hostname` and `/etc/hosts` | `system.hostname`, `domain` |
-| `identity` | What the image says it is, to somebody who has only the image | `name`, `description` |
-| `timezone` | One link, to the zone the C library reads | `system.timezone` |
-| `keyboard` | One layout, written for the console and for everything else | `system.keyboard` |
-| `locale` | One file under two names, because systemd and PAM look in different places | `system.locale` |
-| `services` | A unit from four or five lines of configuration | `services` |
-| `users` | An account from a name, its groups and its keys | `users` |
-| `files` | What the operator shipped beside the configuration, copied byte for byte | `files` |
-| `apt` | The one place a Debian package is installed, and the only module that runs somebody else's program | Every module that needs software in the image |
-| `packages` | What a system needs, written down as a list of names | `packages` |
-| `drivers` | The hardware a machine has, in five coarse categories: the packages a category needs, and for graphics the video path without a display server | `drivers` |
-| `dnsmasq` | The one place a network this machine runs is served: DHCP, DNS, the clock, and where the machine asks about everything else | `networks`, and whatever serves a network later |
-| `manuals` | The documentation in the image is documentation somebody can read: the reader, and no nightly rebuild of an index nothing changes | Nothing — a machine where `man nft` does not work is not one this project builds |
-| `networkmanager` | The one place the network backend is installed and settled: the keyfile plugin, and never a connection nobody declared | `networks`, and whatever brings up a network later |
-| `networks` | What this machine is on each network — the half that needs no device yet | `networks`, `dns` |
-| `firewall` | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |
-| `kernel` | What the machine boots, the stub that starts it, both vendors' microcode, and the general firmware, installed into the image the UKI is made from | Nothing — a machine that cannot start is not one this project builds |
-| `ssh` | Remote access: keys only, nothing forwarded, and no host key that was made at build time | `ssh` |
-| `time` | The clock on every machine, and a time server on the networks it runs | Nothing — time is not a field |
-| `hardening` | The kernel settings every image gets, the one the role decides, and the modules no machine may load | Nothing — §12 is not a block |
+| [`system-file`](system-file.md) | The one place a system configuration file is written: where it goes, who owns it, which mode | Every module that writes into `/etc` |
+| [`systemd-unit`](systemd-unit.md) | The one place a unit is written, with the §12 hardening baseline built in | `services`, and every module that runs something |
+| [`account`](account.md) | The one place a user or a group comes into existence: no password, a group of its own, a home nobody else can read | `users`, and every module that needs an owner |
+| [`hostname`](hostname.md) | What the machine calls itself, and what it answers to: `/etc/hostname` and `/etc/hosts` | `system.hostname`, `domain` |
+| [`identity`](identity.md) | What the image says it is, to somebody who has only the image | `name`, `description` |
+| [`timezone`](timezone.md) | One link, to the zone the C library reads | `system.timezone` |
+| [`keyboard`](keyboard.md) | One layout, written for the console and for everything else | `system.keyboard` |
+| [`locale`](locale.md) | One file under two names, because systemd and PAM look in different places | `system.locale` |
+| [`services`](services.md) | A unit from four or five lines of configuration | `services` |
+| [`users`](users.md) | An account from a name, its groups and its keys | `users` |
+| [`files`](files.md) | What the operator shipped beside the configuration, copied byte for byte | `files` |
+| [`apt`](apt.md) | The one place a Debian package is installed, and the only module that runs somebody else's program | Every module that needs software in the image |
+| [`packages`](packages.md) | What a system needs, written down as a list of names | `packages` |
+| [`drivers`](drivers.md) | The hardware a machine has, in five coarse categories: the packages a category needs, and for graphics the video path without a display server | `drivers` |
+| [`dnsmasq`](dnsmasq.md) | The one place a network this machine runs is served: DHCP, DNS, the clock, and where the machine asks about everything else | `networks`, and whatever serves a network later |
+| [`manuals`](manuals.md) | The documentation in the image is documentation somebody can read: the reader, and no nightly rebuild of an index nothing changes | Nothing — a machine where `man nft` does not work is not one this project builds |
+| [`networkmanager`](networkmanager.md) | The one place the network backend is installed and settled: the keyfile plugin, and never a connection nobody declared | `networks`, and whatever brings up a network later |
+| [`networks`](networks.md) | What this machine is on each network — the half that needs no device yet | `networks`, `dns` |
+| [`firewall`](firewall.md) | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |
+| [`kernel`](kernel.md) | What the machine boots, the stub that starts it, both vendors' microcode, and the general firmware, installed into the image the UKI is made from | Nothing — a machine that cannot start is not one this project builds |
+| [`ssh`](ssh.md) | Remote access: keys only, nothing forwarded, and no host key that was made at build time | `ssh` |
+| [`time`](time.md) | The clock on every machine, and a time server on the networks it runs | Nothing — time is not a field |
+| [`hardening`](hardening.md) | The kernel settings every image gets, the one the role decides, and the modules no machine may load | Nothing — §12 is not a block |
 
 A base module has two faces and they are deliberately different sizes
 ([§5b](../../CONTRIBUTING.md)): what the configuration can say is small and what
