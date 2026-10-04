@@ -442,3 +442,48 @@ its DHCP reservation from it. Only the rate is.
 lists the group in `only`, naming the rate and saying that a group's rates apply
 to the routes narrowed to it. It refuses a file that is accepted today, so it is
 yours.
+
+## Q-090 — What the check step can know before a build: accounts a package brings, and package names
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | §6 (refuse early), the check step, `files.owner`/`files.group`, `users`, `packages` |
+| **Status** | open |
+
+The check step refuses `owner: www-data` on a copied file, because nothing in the
+configuration creates `www-data`. But every Debian image has it: `base-passwd`
+ships a fixed list of accounts with fixed ids (`www-data` is 33, `backup` 34,
+`_apt` 42, …), and the build, which resolves names in the image after packages
+are installed, would find it. The remedy the check step gives — "use a numeric
+id" — works for those, and the claim now compares a number as a number (fixed
+today; it used to fail its own claim). For an account a package creates at
+install time (`postgres`), there is no fixed number to give.
+
+The same question one level up: the check step accepts any package name, and a
+typo is found by apt after the base image was fetched and half a system
+installed. CONTRIBUTING already names `apt-cache show` against a real index as
+the oracle for the package names this project asks for, in tests.
+
+Three ways for accounts:
+
+1. **Know Debian's fixed accounts by name.** Embed `base-passwd`'s list (it
+   changes about once a decade, and a test against the build machine's own copy
+   keeps it honest, as the tzdata table is kept). `owner: www-data` is
+   accepted; any other unknown name is still refused at the check step.
+2. **Defer unknown names to the build when a package is installed.** The check
+   step refuses an unknown name only when the configuration installs nothing;
+   otherwise the build refuses it, after packages, with the message it already
+   has. Later, but it covers `postgres`.
+3. **Both**: 1 for the fixed accounts, 2 for the rest.
+
+For package names, either the check step asks a package index (which needs the
+network or a cached index, and makes `validate` depend on it), or it stays the
+build's refusal.
+
+**My leaning:** 3 for accounts — fixed names are known for certain, and a name a
+package brings is the build's to resolve, with the step that would refuse it
+named in the message. For package names, keep the build's refusal, but have the
+apt module run `apt-cache show` for every requested name before installing
+anything, so that a typo is refused with all the typos listed at once, before
+half a system is installed. Each loosens or moves a refusal, so it is yours.

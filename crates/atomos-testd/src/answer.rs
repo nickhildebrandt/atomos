@@ -243,8 +243,17 @@ fn owner_of(path: &str) -> Option<(u32, u32)> {
 ///
 /// The names are looked up in the file that holds them rather than through the
 /// C library: this binary is static and has no name service to ask, and the
-/// two files are the name service on a machine like this one.
+/// two files are the name service on a machine like this one. A configuration
+/// may give an owner as a number, and then the number is the answer: the build
+/// took it as it was, whether or not anything names it.
 fn named(id: u32, database: &str, wanted: &str, path: &str, relation: &str) -> Answer {
+    if let Ok(number) = wanted.parse::<u32>() {
+        return if number == id {
+            Answer::Ok
+        } else {
+            Answer::Failed(format!("{path} is {relation} {id}, not {number}"))
+        };
+    }
     let Some(contents) = read(database) else {
         return Answer::Failed(format!(
             "{database} is not readable, so {wanted:?} is a guess"
@@ -692,6 +701,24 @@ mod tests {
             why.contains("owned by") || why.contains("does not name"),
             "{why}"
         );
+    }
+
+    #[test]
+    fn an_owner_given_as_a_number_is_compared_as_one() {
+        // The build takes a numeric owner as it is, so the claim has to as
+        // well: looked up as a name, 33 would be "www-data" and never "33".
+        use std::os::unix::fs::MetadataExt as _;
+        let path = file("numeric", "x");
+        let metadata = std::fs::metadata(&path).expect("there");
+        let (uid, gid) = (metadata.uid().to_string(), metadata.gid().to_string());
+
+        assert_eq!(about(&claim("file-owner", &[&path, &uid])), Answer::Ok);
+        assert_eq!(about(&claim("file-group", &[&path, &gid])), Answer::Ok);
+        let other = (metadata.uid() + 1).to_string();
+        let Answer::Failed(why) = about(&claim("file-owner", &[&path, &other])) else {
+            panic!("it is not owned by {other}");
+        };
+        assert!(why.ends_with(&format!("{uid}, not {other}")), "{why}");
     }
 
     #[test]
