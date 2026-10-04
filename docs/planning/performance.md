@@ -25,6 +25,7 @@ a gain (§13).
 
 | Where | What was noticed | Why it might pay |
 | --- | --- | --- |
+| A package step against a mirror that does not answer | Measured with apt 3.0 against a black-holed mirror: 37 s before `apt-get update` gives up on one source — after the tree has already been written out for the sandbox | Bounding it would mean telling apt how long to wait (`Acquire::http::Timeout`, `Acquire::Retries`), and §13 says that once apt runs, apt decides. Q-079's own request to the archive, once it exists, notices an unreachable mirror before the sandbox is set up, which is the better place to fail fast |
 | Packing the image | 0.55 s of every build, warm or cold. **Already on every core**: 664 blocks of 128 KiB at zstd level 15 are about 7 s of processor time, spread over 16 threads. A queue instead of equal shares was tried — 515 ms instead of 520, the same bytes — and is not a gain; the spread between threads is two threads sharing a core, not blocks costing different amounts | The lever is not compressing a block whose bytes did not change: [Q-028](../QUESTIONS.md) |
 | A new base image | Unpacking its layer is 0.17 s of `miniz_oxide` on every new `stable-slim` | `flate2`'s `zlib-rs` backend is reported faster; it would be a new transitive dependency |
 | Shipping static | When `atomos` ships against musl (§5), musl's allocator is slow for many small allocations, which is what folding a tree is | Measure when the binary is musl; today it is built against glibc |
