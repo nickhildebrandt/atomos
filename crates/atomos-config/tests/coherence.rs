@@ -1269,6 +1269,40 @@ fn a_client_outside_its_own_network_is_refused() {
     assert!(c.remedy.contains("never matches"), "{}", c.remedy);
 }
 
+/// A served network with a pool, and a group of one client on it.
+fn pooled(client: &str) -> String {
+    format!(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         vlan: 170\n    address: 192.168.10.1/24\n    dhcp:\n      \
+         range: 192.168.10.100-192.168.10.200\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         firewall:\n  groups:\n    - name: printers\n      network: private\n      \
+         clients:\n{client}"
+    )
+}
+
+#[test]
+fn a_client_in_the_pool_that_nothing_reserves_is_refused() {
+    // DHCP may hand its address to another machine, and the rule written for
+    // this one then applies to that one.
+    for address in ["192.168.10.100", "192.168.10.150", "192.168.10.200"] {
+        let c = expect_contradiction(&pooled(&format!("        - ip: {address}\n")));
+        assert_eq!(c.primary.field, "firewall.groups.clients.ip", "{address}");
+        assert_eq!(c.related[0].field, "networks.dhcp.range");
+        assert!(c.remedy.contains("mac"), "{}", c.remedy);
+    }
+}
+
+#[test]
+fn a_client_outside_the_pool_or_reserved_in_it_is_accepted() {
+    // The edges just outside, and an address inside that a reservation keeps
+    // for the machine it was written for.
+    accepts(&pooled("        - ip: 192.168.10.99\n"));
+    accepts(&pooled("        - ip: 192.168.10.201\n"));
+    accepts(&pooled(
+        "        - ip: 192.168.10.150\n          mac: \"aa:bb:cc:dd:ee:ff\"\n",
+    ));
+}
+
 #[test]
 fn a_mac_rule_used_across_a_boundary_is_refused() {
     // Refused by the rule that a group is only usable from its own network,

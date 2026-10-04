@@ -23,7 +23,9 @@ use std::collections::BTreeMap;
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{ConfigError, Location};
-use crate::schema::{Config, Role, networks::parse_cidr, networks::parse_octets};
+use crate::schema::{
+    Config, Role, networks::parse_cidr, networks::parse_octets, networks::parse_range,
+};
 
 /// Every firewall check.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
@@ -31,6 +33,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     a_group_names_somebody(path, config)?;
     groups_sit_on_a_declared_network(path, config)?;
     clients_sit_inside_their_network(path, config)?;
+    a_client_nobody_reserved_is_outside_the_pool(path, config)?;
     routes_name_declared_networks(path, config)?;
     routes_have_two_ends(path, config)?;
     routes_name_declared_groups(path, config)?;
@@ -169,6 +172,66 @@ fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), C
         }
     }
     Ok(())
+}
+
+/// An address the pool may hand out is not one a rule can be about — unless it
+/// is reserved.
+///
+/// A client written with its `mac` gets a reservation, and dnsmasq hands a
+/// reserved address to nobody else. One written with only its address does
+/// not: inside the pool, DHCP may give that address to another machine, and
+/// the rule written for the first one then applies to the second.
+fn a_client_nobody_reserved_is_outside_the_pool(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    // Every client without a hardware address, with the pool of its network
+    // where there is one. That the network exists and that every address and
+    // range parses was settled by the checks before this one.
+    let unreserved = config.firewall.groups.iter().flat_map(|group| {
+        let pool = config
+            .networks
+            .iter()
+            .find(|n| n.name.value == group.network.value)
+            .and_then(|network| {
+                let dhcp = network.dhcp.as_ref()?;
+                Some((network, dhcp, parse_range(&dhcp.range.value)?))
+            });
+        group
+            .clients
+            .iter()
+            .filter(|client| client.mac.is_none())
+            .filter_map(move |client| Some((group, client, pool?, parse_octets(&client.ip.value)?)))
+    });
+    let mut inside = unreserved.filter(|(_, _, (_, _, (first, last)), address)| {
+        (*first..=*last).contains(&u32::from_be_bytes(*address))
+    });
+    let Some((group, client, (network, dhcp, _), _)) = inside.next() else {
+        return Ok(());
+    };
+    Err(pair(
+        path,
+        format!(
+            "{} is in the pool {:?} hands out, and nothing reserves it",
+            client.ip.value, network.name.value
+        ),
+        (
+            location(&client.ip),
+            "firewall.groups.clients.ip",
+            format!(
+                "{} in group {:?}, with no mac",
+                client.ip.value, group.name.value
+            ),
+        ),
+        Some((
+            location(&dhcp.range),
+            "networks.dhcp.range",
+            format!("hands out {}", dhcp.range.value),
+        )),
+        "DHCP may give this address to another machine, and the rule written for this one \
+         would then apply to that one. Write the client's mac as well, which reserves the \
+         address for it, or give it an address outside the range",
+    ))
 }
 
 fn routes_name_declared_networks(path: &str, config: &Config) -> Result<(), ConfigError> {

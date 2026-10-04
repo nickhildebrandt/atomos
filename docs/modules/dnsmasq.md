@@ -191,10 +191,30 @@ names and the clock, and its clients have to be configured by hand: 67/udp stays
 closed on it, and what is claimed is that it is.
 
 **A reservation needs a `mac`.** A firewall group client written with only an
-`ip` gets no `dhcp-host` line. If that address lies inside the `dhcp.range`,
-DHCP may hand it to another machine, and the rule written for the first one
-then protects the second. Nothing in the check step compares a client's address
-with the range.
+`ip` gets no `dhcp-host` line. Inside the `dhcp.range`, DHCP could hand that
+address to another machine, and the rule written for the first one would then
+apply to the second — so the check step refuses it. Give the client its `mac`,
+which reserves the address, or an address outside the range:
+
+```yaml refused firewall.groups.clients.ip
+schema: 2
+name: gw
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+firewall:
+  groups:
+    - name: printers
+      network: private
+      clients:
+        - ip: 192.168.10.150
+```
 
 **A served network needs somewhere to forward to.** A `provider` network with
 no `dns` block is refused: its clients are told to ask this machine, and this
