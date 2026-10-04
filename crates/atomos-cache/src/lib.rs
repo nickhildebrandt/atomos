@@ -59,13 +59,6 @@ const HEADER: usize = MAGIC.len() + 8;
 /// [measurement 0006]: ../../../docs/measurements/0006-the-package-step.md
 pub const CEILING: u64 = 8 << 30;
 
-/// The largest entry this will read back.
-///
-/// A whole root filesystem is a few hundred megabytes and an entry holding one
-/// is normal. What this stops is a file whose length field says something
-/// absurd turning into an allocation that ends the build.
-const LIMIT: u64 = 8 << 30;
-
 /// Something that went wrong with the store itself.
 ///
 /// Not "the entry is not there" — that is not an error, it is the normal
@@ -145,7 +138,7 @@ impl Store {
         let Ok(bytes) = std::fs::read(&path) else {
             return Ok(None);
         };
-        let payload = payload_of(&bytes);
+        let payload = payload_of(bytes);
         if payload.is_some() {
             // Used now, so it is the last to go: what is thrown away is what
             // has gone longest unused, and "used" means read as well as
@@ -155,15 +148,6 @@ impl Store {
                 .and_then(|file| file.set_modified(std::time::SystemTime::now()));
         }
         Ok(payload)
-    }
-
-    /// Whether a key is there and readable.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::get`].
-    pub fn contains(&self, key: &str) -> Result<bool, Error> {
-        Ok(self.get(key)?.is_some())
     }
 
     /// Store a payload under a key.
@@ -296,14 +280,22 @@ impl Store {
 }
 
 /// The payload inside a stored file, if this version can read it.
-fn payload_of(bytes: &[u8]) -> Option<Vec<u8>> {
+///
+/// Cut out of the bytes that were read rather than copied from them: an entry
+/// can be a whole folded root filesystem, and a second copy of it to drop a
+/// sixteen-byte header is time and memory spent on nothing. A length field
+/// that claims more than the file holds is a miss, however large it is —
+/// nothing is allocated from it.
+fn payload_of(mut bytes: Vec<u8>) -> Option<Vec<u8>> {
     if bytes.len() < HEADER || &bytes[..MAGIC.len()] != MAGIC {
         return None;
     }
     let length = u64::from_le_bytes(bytes[MAGIC.len()..HEADER].try_into().ok()?);
-    if length > LIMIT {
+    let end = HEADER.checked_add(usize::try_from(length).ok()?)?;
+    if end > bytes.len() {
         return None;
     }
-    let payload = bytes.get(HEADER..HEADER + usize::try_from(length).ok()?)?;
-    Some(payload.to_vec())
+    bytes.truncate(end);
+    bytes.drain(..HEADER);
+    Some(bytes)
 }

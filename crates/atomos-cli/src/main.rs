@@ -244,7 +244,9 @@ fn default_cache() -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
         .unwrap_or_else(std::env::temp_dir);
-    base.join("atomos").join("steps")
+    // The root of all four -- `steps`, `blobs`, `packages`, `sandbox` -- which
+    // the cache and the sandbox name for themselves.
+    base.join("atomos")
 }
 
 /// The directory the configuration lives in, which is where the files it

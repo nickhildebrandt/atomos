@@ -74,7 +74,7 @@ fn what_was_put_under_a_key_comes_back_under_it() {
 
     store.put(KEY, b"a layer").expect("it is written");
     assert_eq!(store.get(KEY).expect("readable"), Some(b"a layer".to_vec()));
-    assert!(store.contains(KEY).expect("readable"));
+    assert!(holds(&store, KEY));
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn nothing_is_left_behind_in_staging() {
 fn a_key_that_was_never_stored_is_a_miss() {
     let workspace = Workspace::new("absent");
     assert_eq!(workspace.store().get(KEY).expect("readable"), None);
-    assert!(!workspace.store().contains(KEY).expect("readable"));
+    assert!(!holds(&workspace.store(), KEY));
 }
 
 #[test]
@@ -290,8 +290,8 @@ fn a_store_that_is_full_throws_away_what_has_gone_longest_unused() {
 
     // The first one is the one that has gone longest unused.
     assert_eq!(store.get(keys[0]).expect("readable"), None);
-    assert!(store.contains(keys[1]).expect("readable"));
-    assert!(store.contains(keys[2]).expect("readable"));
+    assert!(holds(&store, keys[1]));
+    assert!(holds(&store, keys[2]));
 }
 
 #[test]
@@ -312,12 +312,12 @@ fn reading_an_entry_is_using_it() {
     std::thread::sleep(std::time::Duration::from_millis(20));
 
     // The oldest is read, which makes the other one the oldest.
-    assert!(store.contains(keys[0]).expect("readable"));
+    assert!(holds(&store, keys[0]));
     std::thread::sleep(std::time::Duration::from_millis(20));
 
     store.put(keys[2], &vec![b'x'; 1_000]).expect("written");
     assert!(
-        store.contains(keys[0]).expect("readable"),
+        holds(&store, keys[0]),
         "the one that was read is still here"
     );
     assert_eq!(
@@ -341,4 +341,10 @@ fn an_entry_larger_than_the_whole_ceiling_is_still_written_once() {
         None,
         "and then it is gone, because it does not fit"
     );
+}
+
+/// Whether something readable is stored under a key -- read, and so used,
+/// like any other read.
+fn holds(store: &Store, key: &str) -> bool {
+    store.get(key).expect("readable").is_some()
 }

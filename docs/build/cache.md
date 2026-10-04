@@ -93,9 +93,15 @@ is slow for a reason nobody can see.
 
 ## Where it is
 
-`$XDG_CACHE_HOME/atomos/steps`, or `~/.cache/atomos/steps`. A cache belongs
-where the operating system expects one, because that is what makes "the system
-may clear it" true rather than a claim.
+`$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`, and four directories in it:
+`steps` for what steps produced (and the folded base image), `blobs` for what
+the registry served, `packages` for Debian's packages, and `sandbox` for every
+running build's working area. A cache belongs where the operating system
+expects one, because that is what makes "the system may clear it" true rather
+than a claim.
+
+Until 2026-10-04 the four were one level deeper, in `atomos/steps/`; a cache
+from before then is not read and can be deleted.
 
 `atomos build --cache <dir>` puts it somewhere else; `--fresh` does every step
 again. Neither changes what the build produces: a build from a full cache and a
