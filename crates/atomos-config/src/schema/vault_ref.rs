@@ -15,56 +15,100 @@
 use std::fmt;
 
 use serde::{Deserialize, Deserializer};
+use serde_saphyr::Spanned;
+
+use super::at;
+use crate::error::ConfigError;
+
+/// The longest entry name the vault keeps.
+const LONGEST: usize = 64;
 
 /// The name of a vault entry.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Read as whatever was written, and checked by the check step rather than by
+/// the parser: a parse error quotes the line it is about, and when somebody
+/// typed the secret itself where the reference belongs, that line is the
+/// secret. The check step names the line and never repeats what is on it.
+#[derive(Clone, PartialEq, Eq)]
 pub struct VaultRef {
-    entry: String,
+    written: String,
+}
+
+/// The reference, never the value: a configuration printed for debugging is
+/// printed with whatever was written in it, and a passphrase typed where its
+/// reference belongs would be printed with it.
+impl fmt::Debug for VaultRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.written.starts_with("vault:") {
+            f.debug_tuple("VaultRef").field(&self.written).finish()
+        } else {
+            f.write_str("VaultRef(<not a reference, not shown>)")
+        }
+    }
 }
 
 impl VaultRef {
-    /// The entry name, without the `vault:` prefix.
+    /// The entry name, without the `vault:` prefix. Meaningful once the check
+    /// step has accepted the configuration.
     #[must_use]
     pub fn entry(&self) -> &str {
-        &self.entry
+        self.written.strip_prefix("vault:").unwrap_or_default()
     }
+}
 
-    /// Parse `vault:<entry>`.
-    ///
-    /// # Errors
-    ///
-    /// Returns a message suitable for a parse error when the value is not a
-    /// vault reference, or when the entry name is not usable.
-    pub fn parse(value: &str) -> Result<Self, String> {
-        let Some(entry) = value.strip_prefix("vault:") else {
-            return Err(format!(
-                "expected a vault reference such as `vault:wifi_passphrase`, found {value:?}. \
-                 Secrets are never written in the configuration -- put it in the vault and \
-                 name it here"
-            ));
-        };
-        if entry.is_empty() {
-            return Err("a vault reference with no entry name".to_owned());
+/// Refuse a value that is not a vault reference, or one whose entry name the
+/// vault would not keep.
+///
+/// # Errors
+///
+/// [`ConfigError::Invalid`] at the value, which it does not quote.
+pub(crate) fn validate(
+    path: &str,
+    field: &str,
+    reference: &Spanned<VaultRef>,
+) -> Result<(), ConfigError> {
+    let refuse = |problem: &str, found: String, remedy: &str| {
+        Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(reference),
+            field: field.to_owned(),
+            problem: problem.to_owned(),
+            expected: "vault:<entry>, such as vault:wifi_passphrase".to_owned(),
+            found,
+            remedy: remedy.to_owned(),
         }
-        let usable = entry.len() <= 64
-            && entry
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-        if !usable {
-            return Err(format!(
-                "{entry:?} is not a usable entry name: 1 to 64 characters of a-z, 0-9 and \
-                 underscore"
-            ));
-        }
-        Ok(Self {
-            entry: entry.to_owned(),
-        })
+        .at())
+    };
+    let Some(entry) = reference.value.written.strip_prefix("vault:") else {
+        return refuse(
+            "a value where a vault reference belongs",
+            "a value, not repeated here: written in this place, it is the secret itself".to_owned(),
+            "secrets are never written in the configuration. Put it in the vault with \
+             `atomos vault set <configuration> <entry>`, name the entry here, and take it out \
+             of the file -- and out of its history, if the file is in version control",
+        );
+    };
+    // The vault's own rule for a name, so that what `atomos vault set` keeps is
+    // what a reference can name.
+    let usable = !entry.is_empty()
+        && entry.len() <= LONGEST
+        && entry
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
+    if usable {
+        return Ok(());
     }
+    refuse(
+        "not a usable entry name",
+        format!("{entry:?}"),
+        "an entry name is 1 to 64 characters of a-z, 0-9, underscore and hyphen, as the vault \
+         keeps it",
+    )
 }
 
 impl fmt::Display for VaultRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "vault:{}", self.entry)
+        write!(f, "vault:{}", self.entry())
     }
 }
 
@@ -73,7 +117,23 @@ impl<'de> Deserialize<'de> for VaultRef {
     where
         D: Deserializer<'de>,
     {
-        let raw = String::deserialize(deserializer)?;
-        Self::parse(&raw).map_err(serde::de::Error::custom)
+        Ok(Self {
+            written: String::deserialize(deserializer)?,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::VaultRef;
+
+    #[test]
+    fn a_value_read_where_a_reference_belongs_is_not_printed_for_debugging() {
+        // Between reading and the check step, the value is whatever was typed;
+        // a configuration printed then must not carry the secret with it.
+        let typed: VaultRef = serde_saphyr::from_str("hunter2").expect("any text is read");
+        let printed = format!("{typed:?}");
+        assert!(!printed.contains("hunter2"), "{printed}");
+        assert_eq!(typed.entry(), "", "and it names no entry");
     }
 }

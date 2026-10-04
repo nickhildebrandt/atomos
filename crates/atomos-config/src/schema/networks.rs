@@ -156,6 +156,17 @@ pub struct Wlan {
 ///
 /// Returns the first [`ConfigError::Invalid`] found.
 pub(super) fn validate(path: &str, networks: &[Network]) -> Result<(), ConfigError> {
+    // The secrets first: a passphrase typed where its reference belongs is the
+    // one mistake whose error must not be preceded by anything that could have
+    // stopped earlier and left it in the file unnoticed.
+    for network in networks {
+        if let Some(wlan) = &network.wlan {
+            super::vault_ref::validate(path, "networks.wlan.passphrase", &wlan.passphrase)?;
+        }
+        if let Some(pppoe) = &network.pppoe {
+            super::vault_ref::validate(path, "networks.pppoe.password", &pppoe.password)?;
+        }
+    }
     for network in networks {
         validate_name(path, &network.name)?;
         validate_address(path, network)?;

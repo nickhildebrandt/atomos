@@ -959,9 +959,10 @@ fn an_ssid_has_to_be_something_an_access_point_could_broadcast() {
 // --- vault references --------------------------------------------------
 
 #[test]
-fn a_passphrase_written_out_is_refused_by_the_type() {
-    // Not a check that could be forgotten on the next secret-bearing field:
-    // the field's type will not hold anything else.
+fn a_passphrase_written_out_is_refused_and_never_repeated() {
+    // Refused at the field, which names the line -- and the error does not
+    // quote it, because what is on that line is the secret. Nor does a
+    // configuration printed for debugging.
     let source = with_preamble(indoc! {"
         networks:
           - name: office
@@ -971,22 +972,58 @@ fn a_passphrase_written_out_is_refused_by_the_type() {
               ssid: OfficeNet
               passphrase: hunter2
     "});
-    let err = parse("t.yaml", &source).expect_err("rejected");
-    let rendered = err.to_string();
-    assert!(rendered.contains("vault reference"), "{rendered}");
+    let ConfigError::Invalid(invalid) = parse("t.yaml", &source).expect_err("rejected") else {
+        panic!("expected a validation error, which quotes no source line");
+    };
+    assert_eq!(invalid.field, "networks.wlan.passphrase");
+    assert_eq!(invalid.location.line, 9);
+    let rendered = invalid.to_string();
     assert!(
-        rendered.contains("Secrets are never written in the configuration"),
-        "{rendered}"
+        !rendered.contains("hunter2"),
+        "the secret was repeated: {rendered}"
     );
+    assert!(rendered.contains("atomos vault set"), "{rendered}");
+
+    let lenient = source.replace("hunter2", "vault:office_wifi");
+    let config = parse("t.yaml", &lenient).expect("a reference is fine");
+    let passphrase = &config.networks[0]
+        .wlan
+        .as_ref()
+        .expect("wlan")
+        .passphrase
+        .value;
+    assert_eq!(format!("{passphrase:?}"), "VaultRef(\"vault:office_wifi\")");
 }
 
 #[test]
-fn a_vault_reference_with_an_unusable_entry_name_is_refused() {
-    for bad in ["vault:", "vault:Wifi", "vault:wifi-psk", "vault:wifi psk"] {
+fn a_vault_reference_names_what_the_vault_can_keep() {
+    // The vault's own rule for a name, hyphen included, so that what
+    // `atomos vault set` keeps can be named here.
+    for bad in [
+        "vault:",
+        "vault:Wifi",
+        "vault:wifi psk",
+        &format!("vault:{}", "a".repeat(65)),
+    ] {
         let source = with_preamble(&format!(
             "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {bad:?}\n"
         ));
-        parse("t.yaml", &source).expect_err(&format!("{bad:?} should be rejected"));
+        let ConfigError::Invalid(invalid) =
+            parse("t.yaml", &source).expect_err(&format!("{bad:?} should be rejected"))
+        else {
+            panic!("a validation error for {bad:?}");
+        };
+        assert!(
+            invalid.problem.contains("entry name"),
+            "{bad}: {}",
+            invalid.problem
+        );
+    }
+    for good in ["vault:wifi-psk", "vault:wifi_psk2"] {
+        let source = with_preamble(&format!(
+            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {good:?}\n"
+        ));
+        parse("t.yaml", &source).unwrap_or_else(|error| panic!("{good}: {error}"));
     }
 }
 
