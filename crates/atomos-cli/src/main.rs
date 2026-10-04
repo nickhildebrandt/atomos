@@ -581,28 +581,29 @@ fn build(
     let wanted = atomos_engine::material::Material::wanted(config);
     let given = material::given(&kept_in, &wanted)
         .with_context(|| format!("reading the material in {}", kept_in.display()))?;
+    material::ready(&kept_in, &wanted)
+        .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
 
-    let mut file = std::fs::File::create(target)
-        .with_context(|| format!("cannot write {}", target.display()))?;
     let sandbox = sandbox_for(cache, fresh)?;
-
-    let built = atomos_engine::build::build(
-        config,
-        &registry,
-        &sources_beside(path),
-        &sandbox,
-        &store,
-        atomos_engine::build::Delivery {
-            init: &init,
-            fitting: match &testd {
-                Some(testd) => atomos_engine::deliver::Fitting::Test { testd },
-                None => atomos_engine::deliver::Fitting::Shipped,
+    let built = into_place(target, |file| {
+        atomos_engine::build::build(
+            config,
+            &registry,
+            &sources_beside(path),
+            &sandbox,
+            &store,
+            atomos_engine::build::Delivery {
+                init: &init,
+                fitting: match &testd {
+                    Some(testd) => atomos_engine::deliver::Fitting::Test { testd },
+                    None => atomos_engine::deliver::Fitting::Shipped,
+                },
+                given: &given,
             },
-            given: &given,
-        },
-        &mut file,
-    )
-    .context("building the image")?;
+            file,
+        )
+        .context("building the image")
+    })?;
 
     say_what_was_built(&display, target, config, &built)?;
 
@@ -693,6 +694,32 @@ fn say_what_was_built(
         .with_context(|| format!("cannot write {}", record.display()))?;
     println!("  manifest:     {}", record.display());
     Ok(())
+}
+
+/// Write an image beside where it goes, and put it there only once it is whole.
+///
+/// The image a build replaces is somebody's last working one: truncating it
+/// before the build has succeeded would leave nothing at all when the build
+/// fails. So it is written as `<image>.partial` in the same directory — the
+/// same filesystem, so the rename is atomic — and renamed over the old one at
+/// the end, or removed if the build did not finish.
+fn into_place<T>(target: &Path, write: impl FnOnce(&mut std::fs::File) -> Result<T>) -> Result<T> {
+    let mut name = target.file_name().unwrap_or_default().to_os_string();
+    name.push(".partial");
+    let partial = target.with_file_name(name);
+    let mut file = std::fs::File::create(&partial)
+        .with_context(|| format!("cannot write {}", partial.display()))?;
+    match write(&mut file) {
+        Ok(done) => {
+            std::fs::rename(&partial, target)
+                .with_context(|| format!("putting {} in place", target.display()))?;
+            Ok(done)
+        }
+        Err(error) => {
+            let _ = std::fs::remove_file(&partial);
+            Err(error)
+        }
+    }
 }
 
 /// Where the record of an image goes: beside it, under its whole file name, so
@@ -894,7 +921,41 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{manifest_beside, not_an_init};
+    use super::{into_place, manifest_beside, not_an_init};
+
+    #[test]
+    fn a_build_that_fails_leaves_the_last_image_where_it_was() {
+        let directory =
+            std::env::temp_dir().join(format!("atomos-into-place-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("made");
+        let image = directory.join("gw.efi");
+        std::fs::write(&image, b"the last image that worked").expect("written");
+
+        let failed: anyhow::Result<()> = into_place(&image, |file| {
+            use std::io::Write as _;
+            file.write_all(b"half of a new one")?;
+            anyhow::bail!("the build stopped")
+        });
+        assert!(failed.is_err());
+        assert_eq!(
+            std::fs::read(&image).expect("there"),
+            b"the last image that worked"
+        );
+        assert!(
+            !directory.join("gw.efi.partial").exists(),
+            "nothing half-written left"
+        );
+
+        into_place(&image, |file| {
+            use std::io::Write as _;
+            Ok(file.write_all(b"a new one")?)
+        })
+        .expect("built");
+        assert_eq!(std::fs::read(&image).expect("there"), b"a new one");
+        assert!(!directory.join("gw.efi.partial").exists());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
 
     #[test]
     fn the_record_of_an_image_is_named_after_the_whole_image() {

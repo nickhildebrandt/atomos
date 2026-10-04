@@ -103,6 +103,28 @@ pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>
     Ok(written)
 }
 
+/// Make sure the material can be kept, before anything is built.
+///
+/// A key this build generates exists only in memory until it is written, and it
+/// is written after the image: a directory that turns out not to be writable
+/// then would lose the private half of a key the image already trusts. So the
+/// directory is made and written to first — and a build that cannot keep its
+/// material stops before it does anything else (§13: both paths).
+///
+/// # Errors
+///
+/// If the directory cannot be made or written to.
+pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<()> {
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    make(directory)?;
+    let probe = directory.join(format!(".atomos-probe-{}", std::process::id()));
+    std::fs::write(&probe, b"")
+        .with_context(|| format!("{} cannot be written to", directory.display()))?;
+    std::fs::remove_file(&probe).with_context(|| format!("removing {}", probe.display()))
+}
+
 /// The directory, at 0700, made if it is not there.
 fn make(directory: &Path) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt as _;
@@ -147,7 +169,7 @@ fn write(path: &Path, contents: &[u8], mode: u32) -> Result<bool> {
 mod tests {
     //! The directory, and the one thing that must never happen to it.
 
-    use super::{beside, given, keep};
+    use super::{beside, given, keep, ready};
     use atomos_engine::material::{Material, Want};
 
     /// A directory of its own per test, gone again afterwards.
@@ -185,6 +207,36 @@ mod tests {
             .permissions()
             .mode()
             & 0o777
+    }
+
+    #[test]
+    fn a_directory_that_cannot_keep_a_key_stops_the_build_before_it_starts() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = Directory::new("unwritable");
+        std::fs::create_dir_all(&directory.0).expect("made");
+        std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(0o500))
+            .expect("read-only");
+        let refused = ready(&directory.0, &wanted());
+        std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(0o700))
+            .expect("writable again, so it can be removed");
+        let said = format!("{:#}", refused.expect_err("refused"));
+        assert!(said.contains("cannot be written to"), "{said}");
+    }
+
+    #[test]
+    fn a_directory_is_made_ready_only_for_material_and_left_as_it_was() {
+        let none = Directory::new("not-needed");
+        ready(&none.0, &[]).expect("nothing wanted");
+        assert!(!none.0.exists(), "no material, no directory");
+
+        let some = Directory::new("needed");
+        ready(&some.0, &wanted()).expect("ready");
+        assert_eq!(mode(&some.0), 0o700);
+        assert_eq!(
+            std::fs::read_dir(&some.0).expect("readable").count(),
+            0,
+            "and nothing left in it by the check"
+        );
     }
 
     #[test]
