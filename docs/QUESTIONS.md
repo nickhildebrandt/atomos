@@ -91,9 +91,10 @@ the number meaningful, because code comments and documents refer to them.
 | Q-076 | The folded base image is kept — in the **step store**, not the blob store, checked against a hash atomos records. It is atomos's own derived output, so a step result's trust level; somebody rewriting tree and hash together is already on the machine — [the base image](build/base-image.md) |
 | Q-077 | **A sandbox per build**, and a lock only around a package step's apt run: different configurations must build at once on one machine; the downloads (base image, packages) stay shared, the working area does not. What a crashed build leaves behind is cleared — [the sandbox](build/sandbox.md) |
 | Q-078 | The manifest's digest goes into the **store's address**, not the plan's key: a layer is only served on the base it was made on, and `validate --plan` stays offline and unchanged — [the cache](build/cache.md) |
-| Q-079 | The digest of the signed `InRelease` files of the configured suites is an input of every step that installs packages; apt decides everything once it runs — §13. **Not built yet:** six open points, [Q-082](#q-082--building-q-079-six-points-the-answer-leaves-open) |
+| Q-079 | The state of Debian's archive — a digest over the `SHA256:` lines of the `Packages` indexes in the signed `InRelease` files — decides whether a package step can be served from the cache; apt decides everything once it runs — §13 |
 | Q-080 | Every step result carries a hash noted when it was kept, not only the base tree — §13 |
 | Q-081 | The acceptance tests share the downloads under `target/` and keep the step store empty: every step still runs |
+| Q-082 | The chain stays: a security update re-runs the first package step and everything after it. The archive's state goes into the store's address from the first package-installing step on; which modules install packages is computed at compile time; the digest is over the `Packages` lines, not the whole `InRelease`; the signature is always checked (§13); an archive that cannot be asked means building from the cache and saying so loudly, in the report and the manifest |
 | Q-061 | The mount unit is enabled with a **short device timeout** — loud and fast — because a missing pool is a broken machine and should look like one; the acceptance test gets a named entry that falls away when the installer creates a pool. Mechanism as described: the pool's label is its name, `btrfs-progs` in the image, one mount unit per subvolume with a path escaper. And the precision that goes with it: only targets that *need* configuration fail visibly, while PXE and the VM target are deliberately unconfigured and boot through — §14a |
 
 ---
@@ -139,77 +140,66 @@ commitment.
 
 ---
 
-## Q-082 — Building Q-079: six points the answer leaves open
+## Q-083 — rPGP does not pass the pipeline; which verifier?
 
 | Field | Content |
 | --- | --- |
-| **Date** | 2026-09-28 |
-| **Area** | §13 (apt's own cache and freshness); `atomos-engine::store`, `plan`; `atomos-modules::apt`; a new network request on the build path |
-| **Status** | open — nothing of Q-079 is built; each point below changes what gets built |
+| **Date** | 2026-10-04 |
+| **Area** | §4, §10 (`cargo deny`), §13 (a signature is always checked); Q-079 |
+| **Status** | open — **blocks** the last part of Q-079: without a verifier, no state of the archive may be used |
 
-Q-079 is settled: the digest of the signed `InRelease` files becomes an input of
-every step that installs packages, and apt decides everything once it runs.
-Building it runs into six things the answer does not say, and every one of them
-is a choice rather than a detail.
+Q-082's answer released rPGP (`pgp`) for checking `InRelease`. Added on a branch
+of the working tree and checked, then taken out again — nothing of it is
+committed:
 
-**1. "Exactly this step runs again, and nothing else" cannot be true under §13's
-chain.** A step's key covers every step before it, so a package step that runs
-again produces a different tree, and every step after it must run again too — a
-layer made on top of the old packages is a layer made on another tree (the same
-reason as Q-078). Steps *before* the first package step are untouched. So a
-security update re-runs the first package step and everything after it. In the
-office gateway the first package step is fourth of seventeen. Keeping the chain is
-my assumption; confirm it, or say which steps may skip it.
+- **§4, `multiple-versions = "deny"`: 18 duplicate crates.** `pgp` 0.21.0 — released
+  yesterday, the newest — is built on the previous generation of RustCrypto
+  (`digest` 0.10, `sha2` 0.10, `rsa` 0.9, `ed25519-dalek` 2, `elliptic-curve` 0.13,
+  and `k256`, `p256` and `cx448`, none of which can be switched off). The workspace
+  is on the current one (`sha2` 0.11, and `argon2` 0.6 and `blake2` 0.11 for the
+  vault). `cargo deny check bans` reports duplicates of `aead`, `argon2`, `base64`,
+  `blake2`, `block-buffer`, `cipher`, `const-oid`, `cpufeatures`, `crypto-common`,
+  `digest`, `inout`, `password-hash`, `pem-rfc7468`, `serdect`, `sha2`, `signature`,
+  `syn` and `universal-hash`. Some of them `pgp` brings in twice by itself.
+- **§10, advisories: RUSTSEC-2023-0071 (Marvin).** `rsa` 0.9.10, which `pgp`
+  needs, is reported, and so is `rsa` 0.10.0-rc.18: "still affected, `patched =
+  []` is intentional". The attack is on operations with the **private** key;
+  checking a signature uses only the public one, so it does not apply here — but
+  `cargo deny` fails all the same, and an exception is an entry in `deny.toml`.
+- The licences pass.
 
-**2. Where the digest goes: the plan's key, or the store's address.** The suites
-are only known after the base image is fetched — the apt module reads the
-codename from the image's own `os-release` — and asking the mirror while planning
-would put `atomos validate --plan` on the network, which Q-078 ruled out. So I
-would do what Q-078 does: the mirror's state goes into the **address** of every
-step from the first package-installing one onward, and the plan's keys stay as
-they are. Confirm.
+What the check actually needs, looked at on the build machine's own keyring
+(Debian 13, the same package the base image carries): the files that sign
+`InRelease` are the **Archive Automatic Signing Keys**, all **RSA 4096**. The
+Ed25519 keys in the keyring are the Stable Release Keys, which sign only the main
+suite, and only in addition.
 
-**3. Which steps install packages.** The engine does not know; a module calls
-`apt::install` inside its `run`, and eleven modules do. Two ways:
-(a) each module **declares** it, with a method on the module trait; or
-(b) it is **computed** at compile time by the build script that already computes
-each module's epoch and already knows which modules reach `crate::apt`. A module
-that installs only sometimes would count as always — the safe direction. (b)
-follows §13's "computed, never maintained"; my leaning.
+**The ways it could go:**
 
-**4. The whole `InRelease`, or what it says about the packages.** Measured today:
-`trixie-updates` and `trixie-security` both carry today's `Date:` and a
-`Valid-Until:` exactly seven days after it (`trixie-security`: Date 28 Sep 2026
-17:13 UTC, Valid-Until 5 Oct 17:13). They are signed afresh on the archive's
-schedule whether or not any package changed. A digest over the whole file would
-therefore re-run every package step every few hours — a warm build would almost
-never exist for a configuration with packages. The alternative: a digest over the
-**`SHA256:` lines** in `InRelease` for the indexes apt actually uses — the
-`Packages` files of the four configured components for `amd64` — which change
-exactly when a package does. My leaning, but it is not the literal answer.
+1. **rPGP, with two exceptions in `deny.toml`**: a `skip-tree` for `pgp`, so its
+   generation of RustCrypto may sit beside ours, and an `ignore` for
+   RUSTSEC-2023-0071 with the reason above. The established implementation, as
+   released. Costs: a second copy of the cryptography in the binary — what §4's
+   rule is there to prevent — and exceptions that stay until rPGP moves to
+   `digest` 0.11, for which there is no date.
+2. **A narrow verifier of our own, on `ring`.** `ring` is already in the build
+   (through `rustls`, and `atomos-engine` uses it directly) and checks RSA
+   PKCS#1 v1.5 with SHA-256 and SHA-512 — what Debian's archive keys produce — and
+   Ed25519 if it is ever needed. What would be ours is the OpenPGP framing around
+   it: the armour and its checksum, version-4 key and signature packets, the
+   signature's hashed subpackets (creation time, issuer, key expiry), and the
+   canonical form of a clear-signed text. No cryptography of our own, no new
+   crate and no exception. Costs: a few hundred lines of security-relevant parsing
+   that we own. They would be fuzzed in the `fuzz` stage and checked against
+   `gpgv` as an oracle in the tests (§7), which is allowed there and not on a
+   build path.
+3. **Wait** until rPGP is on `digest` 0.11 and `rsa` has a release that is not
+   reported. Q-079 stays without its last part until then.
 
-**5. Is the signature checked?** Without it, the digest is a hash of whatever
-came over plain HTTP (`deb.debian.org` is not TLS). Someone in the path could keep
-serving yesterday's `InRelease` to atomos; the key would not move, apt would
-never run, and the security update would never arrive — the silent pin Q-079
-exists to prevent, now forced from outside. apt defends itself against exactly
-this with the signature and `Valid-Until`, but apt is not asked. Checking it here
-means an OpenPGP implementation in the build: `gpgv` is an external command and
-§15 forbids one on a build path, so it would be a **new dependency** — `pgp`
-(rPGP, pure Rust) or `sequoia-openpgp` — checked against the archive keyring the
-base image already carries (`/usr/share/keyrings/debian-archive-keyring.gpg`) and
-refusing a file past its `Valid-Until`. My leaning: check it, with rPGP. A new
-dependency is yours to allow.
+**My leaning: 2.** It keeps §4 and §10 without exceptions and adds nothing to the
+binary, and the part we would write is small and testable against `gpgv`. It
+departs from "rPGP", which is why it is your decision.
 
-**6. A mirror that cannot be reached.** Today a fully cached build works offline.
-With this, a configuration that installs packages cannot know whether apt has to
-run without asking the mirror. Either (a) the build fails and says why, or (b) it
-builds from the cache and prints — never silently (§6a) — that the mirror could
-not be asked and the packages are as of the cached steps. (b) keeps offline
-builds possible; (a) never ships a pin nobody saw. My leaning: (b), with the
-warning in the build report and the manifest.
-
-**Also, smaller:** the request is atomos's own, from the build machine, before
-the sandbox runs — the first network request outside `atomos-oci`. It would live
-in a crate of its own beside `atomos-oci` (ureq is already in the workspace),
-which adds a row to the dependency table in CI.
+**What is built in the meantime:** everything of Q-079 that does not depend on
+the verifier. Until the verifier is there, no module reports a state of the
+archive, so builds behave exactly as they do today.

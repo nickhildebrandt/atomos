@@ -1513,6 +1513,16 @@ cheaply it does: a hash noted when an entry was kept, and every path back
 through the tree's own checks. Somebody who can rewrite an entry and its hash
 together is already on the build machine.
 
+### A signature that can be checked is checked
+
+**Whatever atomos takes from outside with a signature on it is verified before
+it is used — always, with no switch to skip it.** The key it is checked against
+is one the image already trusts — Debian's archive keyring from the base image,
+for Debian's archive — and never one that arrived with the thing being checked.
+A signed file past its `Valid-Until` is refused like a forged one: the signature
+says who said it, `Valid-Until` says they still say it, and an answer that was
+true last month is how a security update is kept away from a machine.
+
 ### apt's own cache, and apt's own idea of fresh
 
 **We rely entirely on apt's own facilities for caching and freshness rather
@@ -1540,6 +1550,15 @@ the build, in installation and in the tests, including in code that is already
 written. When every feature stands there is one large pass over all of it.
 Each gain is measured before and after — a change made for speed that nobody
 measured is a change made for a feeling.
+
+**Both paths, and the unhappy one especially.** Speed is looked for on the path
+where everything works and on the path where something does not: a registry or a
+mirror that does not answer, a cache miss, a refused signature, a step that
+fails. A failure that takes a minute to arrive is a minute somebody waits for
+nothing, every time it happens. So waits are bounded deliberately rather than by
+a library's default, requests that do not depend on each other do not wait for
+each other, and a build that is going to fail says so before it does work it
+will throw away.
 
 ## §14 Runtime model
 
