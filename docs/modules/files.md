@@ -81,7 +81,7 @@ For a single file:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `files:present<to>` | L1 | `test -e <to>` | Intended: the file is there |
+| `files:present<to>` | L1 | Is `<to>` there? — asked of the filesystem | The file is there |
 | `files:content<to>` | L1 | The file matches its source | `from` reached the image: without it, a copy that took the wrong source would leave no trace |
 | `files:mode<to>` | L2 | The declared bits — or, with no `mode`, the source's | The filesystem holds the permissions asked for |
 | `files:owner<to>` | L2 | The owner's name, looked up in the image's `/etc/passwd` | The copy belongs to who it should, by the image's own numbering |
@@ -91,8 +91,8 @@ For a recursive copy, instead:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `files:present<to>` | L1 | `test -e <to>` | As above |
-| `files:directory<to>` | L1 | `test -d <to>` | Intended: the destination is a directory, because `recursive` says so |
+| `files:present<to>` | L1 | As above | As above |
+| `files:directory<to>` | L1 | Is `<to>` a directory? — asked of the filesystem | The destination is a directory, because `recursive` says so |
 | `files:tree<to>` | L1 | The tree matches its source, with the `dot_files` answer that was given | Which files arrived. One claim for the tree rather than one per file: naming the files would mean reading the tree while deriving, and the expectation set would then depend on the machine that derived it ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)) |
 
 A tree's mode, owner and group are not claimed. The destination is part of
@@ -103,9 +103,8 @@ Two limits are worth knowing. The comparisons with the source need the build
 tree, which a running machine does not have, so the daemon in the image reports
 them as answered **elsewhere** — never as passed
 ([what it can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)).
-And a claim about a command is judged by what the command prints; `test` prints
-nothing, so `files:present` and `files:directory` as derived today cannot fail.
-The claims that look at the file are content, mode, owner and group.
+`files:present` and `files:directory` are asked of the filesystem itself rather
+than through `test`, whose silence would have read the same either way.
 
 The module's own tests (`crates/atomos-modules/tests/files.rs`) are L1: the
 bytes are the bytes, a file that is not text survives, the source's mode is kept

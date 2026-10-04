@@ -97,6 +97,17 @@ pub enum Check {
         /// The substring that must appear.
         needle: String,
     },
+    /// The path is there, and of this kind.
+    ///
+    /// Asked of the filesystem rather than of a command: `test -e` prints
+    /// nothing whether the path is there or not, and a claim judged by what a
+    /// command prints could not have failed.
+    PathIs {
+        /// Absolute path inside the image.
+        path: String,
+        /// What it has to be.
+        kind: PathKind,
+    },
     /// The path is a symlink whose target ends with this suffix.
     SymlinkTargetEndsWith {
         /// Absolute path inside the image.
@@ -269,6 +280,29 @@ pub enum Check {
         /// Absolute path inside the image to search.
         root: String,
     },
+}
+
+/// What a path has to be for a [`Check::PathIs`] to hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathKind {
+    /// Anything at all: a file, a directory, a link.
+    Anything,
+    /// A regular file.
+    File,
+    /// A directory.
+    Directory,
+}
+
+impl PathKind {
+    /// The word the claim is written with.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Anything => "anything",
+            Self::File => "file",
+            Self::Directory => "directory",
+        }
+    }
 }
 
 /// One checkable claim.

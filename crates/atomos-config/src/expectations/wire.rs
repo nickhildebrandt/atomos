@@ -62,6 +62,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::FileEquals { path, content } => two("file-equals", path, content),
         Check::FileContains { path, needle } => two("file-contains", path, needle),
         Check::SymlinkTargetEndsWith { path, suffix } => two("symlink-ends-with", path, suffix),
+        Check::PathIs { path, kind } => two("path-is", path, kind.as_str()),
         Check::FileMode { path, bits } => two("file-mode", path, &format!("{bits:o}")),
         Check::FileOwner { path, owner } => two("file-owner", path, owner),
         Check::FileGroup { path, group } => two("file-group", path, group),
@@ -130,7 +131,7 @@ fn escape(field: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Check, Expectation, Level, Origin};
+    use super::super::{Check, Expectation, Level, Origin, PathKind};
     use super::write;
 
     fn claim(check: Check) -> Expectation {
@@ -152,6 +153,24 @@ mod tests {
             written,
             "area:facet\t2\tsystem.hostname:17\tfile-contains\t/etc/hostname\tgw01\n"
         );
+    }
+
+    #[test]
+    fn a_path_claim_says_which_kind_of_thing_it_asks_for() {
+        for (kind, word) in [
+            (PathKind::Anything, "anything"),
+            (PathKind::File, "file"),
+            (PathKind::Directory, "directory"),
+        ] {
+            let written = write(&[claim(Check::PathIs {
+                path: "/srv/site".to_owned(),
+                kind,
+            })]);
+            assert_eq!(
+                written,
+                format!("area:facet\t2\tsystem.hostname:17\tpath-is\t/srv/site\t{word}\n")
+            );
+        }
     }
 
     #[test]
@@ -245,6 +264,10 @@ mod tests {
             Check::CommandOutputExcludes {
                 argv: Vec::new(),
                 needle: String::new(),
+            },
+            Check::PathIs {
+                path: String::new(),
+                kind: PathKind::Anything,
             },
             Check::PortReachableFrom {
                 network: String::new(),

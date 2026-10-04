@@ -18,7 +18,7 @@
 //! against an image on a machine without the build tree, it reports as not
 //! run rather than as passed.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Check, Expectation, Level, Origin, PathKind};
 use crate::schema::FileCopy;
 
 /// Four claims per declared copy.
@@ -33,9 +33,9 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
             id: format!("files:present{to}"),
             level: Level::One,
             origin: origin.clone(),
-            check: Check::CommandOutputContains {
-                argv: vec!["test".to_owned(), "-e".to_owned(), to.clone()],
-                needle: String::new(),
+            check: Check::PathIs {
+                path: to.clone(),
+                kind: PathKind::Anything,
             },
         });
 
@@ -60,9 +60,9 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
                 id: format!("files:directory{to}"),
                 level: Level::One,
                 origin: Origin::declared("files.recursive", file.to.defined.line()),
-                check: Check::CommandOutputContains {
-                    argv: vec!["test".to_owned(), "-d".to_owned(), to.clone()],
-                    needle: String::new(),
+                check: Check::PathIs {
+                    path: to.clone(),
+                    kind: PathKind::Directory,
                 },
             });
             out.push(Expectation {

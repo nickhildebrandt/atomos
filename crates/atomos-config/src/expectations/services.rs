@@ -8,7 +8,7 @@
 //! is reachable from exactly the networks named — and from no others — is the
 //! claim nothing else makes.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Check, Expectation, Level, Origin, PathKind};
 use crate::schema::{Config, Service};
 
 /// Everything the declared services claim.
@@ -30,9 +30,9 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
             id: format!("services:unit/{name}"),
             level: Level::One,
             origin: origin.clone(),
-            check: Check::CommandOutputContains {
-                argv: vec!["test".to_owned(), "-f".to_owned(), unit.clone()],
-                needle: String::new(),
+            check: Check::PathIs {
+                path: unit.clone(),
+                kind: PathKind::File,
             },
         },
         Expectation {
@@ -91,13 +91,9 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
             id: format!("services:state/{name}"),
             level: Level::Two,
             origin: Origin::declared("services.state", service.name.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "test".to_owned(),
-                    "-d".to_owned(),
-                    format!("/var/lib/{name}"),
-                ],
-                needle: String::new(),
+            check: Check::PathIs {
+                path: format!("/var/lib/{name}"),
+                kind: PathKind::Directory,
             },
         });
     }

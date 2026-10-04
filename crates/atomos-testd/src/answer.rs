@@ -96,6 +96,25 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
             }
         }
 
+        // Asked of the filesystem itself: a link is what it is, not what it
+        // points at.
+        ("path-is", [path, kind]) => match std::fs::symlink_metadata(path) {
+            Err(_) => missing(path),
+            Ok(found) => {
+                let is = match *kind {
+                    "anything" => true,
+                    "file" => found.is_file(),
+                    "directory" => found.is_dir(),
+                    _ => return None,
+                };
+                if is {
+                    Answer::Ok
+                } else {
+                    Answer::Failed(format!("{path} is there and is not a {kind}"))
+                }
+            }
+        },
+
         ("symlink-ends-with", [path, suffix]) => match std::fs::read_link(path) {
             Ok(target) => {
                 let target = target.to_string_lossy().into_owned();
@@ -510,6 +529,33 @@ mod tests {
         let path = std::env::temp_dir().join(format!("atomos-testd-{name}"));
         std::fs::write(&path, contents).expect("a writable temporary directory");
         path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn a_path_is_asked_of_the_filesystem_and_can_fail() {
+        // What `test -e` could not do: the claim fails when the path is not
+        // there, and when it is there as the wrong kind of thing.
+        let path = file("path-is", "x");
+        let directory = std::env::temp_dir().to_string_lossy().into_owned();
+        assert_eq!(about(&claim("path-is", &[&path, "anything"])), Answer::Ok);
+        assert_eq!(about(&claim("path-is", &[&path, "file"])), Answer::Ok);
+        assert_eq!(
+            about(&claim("path-is", &[&directory, "directory"])),
+            Answer::Ok
+        );
+
+        let Answer::Failed(why) = about(&claim("path-is", &[&path, "directory"])) else {
+            panic!("a file is not a directory");
+        };
+        assert!(why.contains("is not a directory"), "{why}");
+        let Answer::Failed(why) = about(&claim("path-is", &["/nonexistent/x", "anything"])) else {
+            panic!("nothing is not something");
+        };
+        assert!(why.contains("is not there"), "{why}");
+        assert!(
+            !matches!(about(&claim("path-is", &[&path, "socket"])), Answer::Ok),
+            "a kind this daemon does not know is not a pass"
+        );
     }
 
     #[test]

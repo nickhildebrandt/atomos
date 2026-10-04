@@ -109,12 +109,12 @@ internal interface, and this block has no way to ask for it.
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `services:unit/<name>` | L1 | `test -f /etc/systemd/system/<name>.service` | Intended: the unit file is there |
+| `services:unit/<name>` | L1 | Is `/etc/systemd/system/<name>.service` a file? — asked of the filesystem | The unit file is there |
 | `services:command/<name>` | L1 | The unit contains `ExecStart=<command>` | The unit runs what was written |
 | `services:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
 | `services:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
 | `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
-| `services:state/<name>` | L2 | `test -d /var/lib/<name>` | Intended: the directory exists. Only with `state: true` |
+| `services:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem | The directory exists. Only with `state: true` |
 | `services:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network | Reachable where it was declared. Only with `port` |
 | `services:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
 
@@ -123,9 +123,8 @@ the daemon inside the image: whether a machine is listening and whether a port
 answers from a network are different questions
 ([what the daemon can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)).
 
-Two of these claims are weaker than they read. The daemon judges a command by
-what it prints, and not by how it exits, and `test` prints nothing — so
-`services:unit` and `services:state` as derived today cannot fail.
+`services:unit` and `services:state` are asked of the filesystem itself: the
+daemon judges a command by what it prints, and `test` prints nothing.
 
 The module's own tests (`crates/atomos-modules/tests/build.rs` and
 `crates/atomos-modules/tests/users.rs`) are L1: a declared service becomes a
