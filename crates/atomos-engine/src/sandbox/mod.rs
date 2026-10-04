@@ -708,14 +708,19 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
 
     // A namespace of our own, and a mount table of our own so that what is
     // mounted for the program inside is unmounted by the kernel when this
-    // process ends, whatever happens in between.
+    // process ends, whatever happens in between. And a name of our own: a
+    // maintainer script that asks the machine for its name -- postfix writing
+    // its mail name, say -- would otherwise write the build machine's into
+    // the image.
     // `unshare` is deprecated in favour of an unsafe spelling, and the
     // unsoundness it is about is `UnshareFlags::FILES`: unsharing the
     // descriptor table can leave one thread holding a descriptor another
     // cannot use. Neither flag here is that one (decision 0011).
     #[allow(deprecated)] // only FILES is unsound, and this unshares neither
     rustix::thread::unshare(
-        rustix::thread::UnshareFlags::NEWUSER | rustix::thread::UnshareFlags::NEWNS,
+        rustix::thread::UnshareFlags::NEWUSER
+            | rustix::thread::UnshareFlags::NEWNS
+            | rustix::thread::UnshareFlags::NEWUTS,
     )
     .map_err(|error| Error::Unavailable {
         why: format!(
@@ -737,6 +742,15 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     }
 
     let root = work.join(ROOT);
+    // The name the image gives the machine, when it gives one: what is being
+    // installed is being installed onto that machine (§13).
+    let name = std::fs::read_to_string(root.join("etc/hostname"))
+        .ok()
+        .and_then(|written| written.split_whitespace().next().map(str::to_owned))
+        .unwrap_or_else(|| "localhost".to_owned());
+    rustix::system::sethostname(name.as_bytes()).map_err(|error| Error::Unavailable {
+        why: format!("this sandbox could not name its machine {name:?}: {error}"),
+    })?;
 
     // With nothing to run, this is a sandbox that exists to take away what a
     // previous one left: files owned by ids that only exist in here, which

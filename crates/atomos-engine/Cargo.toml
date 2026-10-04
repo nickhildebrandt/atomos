@@ -15,7 +15,7 @@ atomos-image = { version = "0.1.0", path = "../atomos-image" }
 atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
 atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
 ring = "0.17"
-rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand"] }
+rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand", "system"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.145"
 sha2 = "0.11.0"

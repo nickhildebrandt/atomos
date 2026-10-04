@@ -26,7 +26,10 @@ costs:
 2. **Run.** Inside a namespace where the build is `root`, the manifest is
    applied — ownership and extended attributes, the two things a build cannot
    put on a file any other way — and the program runs against a tree that looks
-   like a root filesystem because it is one.
+   like a root filesystem because it is one. The machine has the name the
+   image's own `/etc/hostname` gives it, or `localhost`: a maintainer script
+   that asks for the machine's name writes what it hears into the image, and it
+   must not hear the build machine's.
 3. **Read back.** The whole tree comes back as entries. The whole tree, not
    what changed: after a package installs, the tree is the new truth, and a
    diff would be a second opinion about it. It is read in path order, so that

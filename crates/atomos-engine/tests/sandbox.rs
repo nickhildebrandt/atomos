@@ -49,6 +49,7 @@ fn main() -> ExitCode {
         ),
         ("what the program did comes back", comes_back),
         ("the machine it ran on does not", not_the_machine),
+        ("nor does its name", not_the_machine_s_name),
         ("a program that fails is a step that fails", refused),
         ("several programs run in order", in_order),
         (
@@ -275,6 +276,17 @@ fn not_the_machine(work: &Path) {
     assert!(
         produced.exists("/proc") && produced.exists("/dev"),
         "but the mount points stay: a root filesystem needs somewhere to mount them"
+    );
+}
+
+/// A program that asks the machine for its name is told the image's, not the
+/// build machine's: a maintainer script writes what it is told into the image.
+fn not_the_machine_s_name(work: &Path) {
+    let produced = run(work, "hostname > /seen").expect("it ran");
+    assert_eq!(
+        produced.read("/seen").expect("written"),
+        b"sandboxed\n",
+        "the name in the image's /etc/hostname"
     );
 }
 
