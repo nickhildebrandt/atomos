@@ -126,6 +126,22 @@ fn the_index_is_updated_and_then_the_packages_are_installed() {
 }
 
 #[test]
+fn an_index_that_could_not_be_fetched_stops_the_step() {
+    // §13: the package cache is checked for freshness every time. apt-get update
+    // that cannot reach the mirror warns, exits 0 and leaves the cache's old
+    // lists in place -- so it has to be told that a failed fetch is a failure.
+    let sandbox = Recording::default();
+    build(TWO, &sandbox);
+
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    assert!(
+        asked[0].contains(&"--option=APT::Update::Error-Mode=any".to_owned()),
+        "{:?}",
+        asked[0]
+    );
+}
+
+#[test]
 fn what_no_caller_can_ask_for_is_on_every_command_line() {
     // §5a: the standards live in the module, so there is no argument for them
     // and no way to leave one out.

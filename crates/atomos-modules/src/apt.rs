@@ -570,7 +570,18 @@ fn commands(packages: &[String]) -> Vec<Vec<String>> {
     // nothing will ask for again -- and where it does not, it is an empty
     // directory being tidied.
     vec![
-        fixed(&["update", "--quiet"]),
+        fixed(&[
+            "update",
+            "--quiet",
+            // An index that could not be fetched is an error, not a warning.
+            // Without this, apt-get update says it "used old ones in their place"
+            // and exits 0, and the install that follows works from whatever lists
+            // the shared package cache kept from the last build -- an image older
+            // than the archive, built without a word (§13: the package cache is
+            // checked for freshness every time). Measured with apt 3.0: exit 0
+            // without it, 100 with it, against a mirror that cannot be reached.
+            "--option=APT::Update::Error-Mode=any",
+        ]),
         install,
         fixed(&["autoclean", "--quiet"]),
     ]
