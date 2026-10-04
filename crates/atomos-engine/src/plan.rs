@@ -18,7 +18,7 @@
 //! is handed to the modules for the same reason: what a module takes from it
 //! ends up in a step, and therefore in that step's key.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::Config;
 use atomos_modulekit::sources::{Kind, Need, Source, SourceError, Sources};
@@ -145,8 +145,10 @@ pub enum Error {
 /// produce the same plan anywhere (§13).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Auxiliary {
-    /// What each thing a step reads contains, by the name the step declared.
-    read: BTreeMap<String, [u8; 32]>,
+    /// What each thing a step reads contains, by what the step declared: the
+    /// name **and** what kind of thing it is, because one directory read with
+    /// its dot files and without them is two different inputs.
+    read: BTreeMap<Need, [u8; 32]>,
     /// What the build generated, as much of it as a module may see.
     generated: Generated,
 }
@@ -168,14 +170,14 @@ impl Auxiliary {
     }
 
     /// Record what something a step reads contains.
-    pub fn insert(&mut self, name: String, digest: [u8; 32]) {
-        self.read.insert(name, digest);
+    pub fn insert(&mut self, need: Need, digest: [u8; 32]) {
+        self.read.insert(need, digest);
     }
 
     /// What something a step reads contains, if it was gathered.
     #[must_use]
-    pub fn digest(&self, name: &str) -> Option<[u8; 32]> {
-        self.read.get(name).copied()
+    pub fn digest(&self, need: &Need) -> Option<[u8; 32]> {
+        self.read.get(need).copied()
     }
 
     /// What the build generated, which the modules plan against.
@@ -214,22 +216,20 @@ pub fn gather(
     sources: &Sources,
     generated: &Generated,
 ) -> Result<Auxiliary, Error> {
-    let mut wanted: BTreeMap<String, Need> = BTreeMap::new();
+    let mut wanted: BTreeSet<Need> = BTreeSet::new();
     for module in registry.ordered()? {
         for step in module.steps(config, generated)? {
-            for need in step.needs {
-                wanted.insert(need.name.clone(), need);
-            }
+            wanted.extend(step.needs);
         }
     }
 
     let mut out = Auxiliary::generating(generated.clone());
-    for (name, need) in wanted {
+    for need in wanted {
         let digest = fingerprint(sources, &need).map_err(|source| Error::Unreadable {
-            name: name.clone(),
+            name: need.name.clone(),
             source: Box::new(source),
         })?;
-        out.insert(name, digest);
+        out.insert(need, digest);
     }
     Ok(out)
 }
@@ -304,7 +304,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
             // prevent.
             let mut inputs = Vec::with_capacity(step.needs.len());
             for need in &step.needs {
-                let Some(digest) = aux.digest(&need.name) else {
+                let Some(digest) = aux.digest(need) else {
                     return Err(Error::Ungathered {
                         module: module.id(),
                         name: need.name.clone(),

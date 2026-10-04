@@ -89,7 +89,7 @@ fn registry(need: Need) -> Registry {
 
 /// The digest gathered for one need, from one directory.
 fn digest_of(workspace: &Workspace, need: Need) -> [u8; 32] {
-    let name = need.name.clone();
+    let (name, need_again) = (need.name.clone(), need.clone());
     let gathered = plan::gather(
         &config(),
         &registry(need),
@@ -98,7 +98,7 @@ fn digest_of(workspace: &Workspace, need: Need) -> [u8; 32] {
     )
     .unwrap_or_else(|error| panic!("{error}"));
     gathered
-        .digest(&name)
+        .digest(&need_again)
         .unwrap_or_else(|| panic!("{name} was not gathered"))
 }
 
@@ -234,4 +234,68 @@ fn where_a_link_in_a_tree_points_is_part_of_what_the_tree_is() {
 
     workspace.link("site/current.html", "other.html");
     assert_ne!(before, digest_of(&workspace, Need::tree("site", false)));
+}
+
+/// A second module, for a second step that reads the same source.
+struct AlsoReads(Need);
+
+impl Module for AlsoReads {
+    fn id(&self) -> &'static str {
+        "also-reads"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
+        Ok(vec![
+            Step::new("also-reads", "place it again, differently").reading(self.0.clone()),
+        ])
+    }
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn one_directory_read_with_and_without_its_dot_files_is_two_inputs() {
+    // Two copies of one tree, one bringing the dot files and one leaving them:
+    // an edit to a dot file changes what the first copies and not what the
+    // second does, so each has its own digest -- one digest for both would
+    // leave one of them served from the cache with the old file in it.
+    let workspace = Workspace::new("dot-files-twice");
+    workspace.file("site/index.html", "<p>hello</p>\n");
+    workspace.file("site/.htaccess", "Deny from all\n");
+    let (with, without) = (Need::tree("site", true), Need::tree("site", false));
+    let mut registry = Registry::new();
+    registry.add(Box::new(Reads(with.clone()))).expect("one");
+    registry
+        .add(Box::new(AlsoReads(without.clone())))
+        .expect("two");
+    let gathered = || {
+        plan::gather(
+            &config(),
+            &registry,
+            &Sources::new(&workspace.0),
+            &Generated::unknown(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"))
+    };
+
+    let before = gathered();
+    workspace.file("site/.htaccess", "Allow from all\n");
+    let after = gathered();
+    assert_ne!(
+        before.digest(&with),
+        after.digest(&with),
+        "the copy with dot files"
+    );
+    assert_eq!(
+        before.digest(&without),
+        after.digest(&without),
+        "and not the one without"
+    );
+    assert_eq!(after.len(), 2);
 }

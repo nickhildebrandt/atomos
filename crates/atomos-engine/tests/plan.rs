@@ -236,8 +236,8 @@ fn a_file_a_step_reads_reaches_its_key() {
     // and editing the file would leave the build serving the old contents.
     let plan_with = |contents: &[u8]| {
         let mut aux = Auxiliary::new();
-        aux.insert("./motd".to_owned(), digest(contents));
-        aux.insert("./issue".to_owned(), digest(b"static"));
+        aux.insert(Need::file("./motd"), digest(contents));
+        aux.insert(Need::file("./issue"), digest(b"static"));
 
         let mut registry = Registry::new();
         registry
@@ -266,8 +266,8 @@ fn the_order_a_module_names_what_it_reads_in_does_not_reach_the_key() {
     // were named in.
     let plan_with = |order: [&'static str; 2]| {
         let mut aux = Auxiliary::new();
-        aux.insert("./motd".to_owned(), digest(b"hello"));
-        aux.insert("./issue".to_owned(), digest(b"static"));
+        aux.insert(Need::file("./motd"), digest(b"hello"));
+        aux.insert(Need::file("./issue"), digest(b"static"));
 
         let mut registry = Registry::new();
         registry.add(Box::new(Reads { order })).expect("one module");
