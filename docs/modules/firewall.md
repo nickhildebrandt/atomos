@@ -69,7 +69,8 @@ Fields elsewhere in the configuration reach the ruleset too:
 | Field | What it opens or decides |
 | --- | --- |
 | `networks[].name` | The interface name every rule matches on. The installer binds it to a device ([Q-034](../QUESTIONS.md)) |
-| `networks[].role: provider` | The resolver, DHCP and the clock are reachable from that network |
+| `networks[].role: provider` | The resolver and the clock are reachable from that network |
+| `networks[].dhcp` | DHCP is reachable from that network as well — only where there is a pool to hand out |
 | `networks[].public` | A route *to* this network masquerades on the way out |
 | `services[].port`, `services[].reachable_from` | That TCP port, from each network named |
 | `ssh.reachable_from` | Port 22, from each network named |
@@ -94,7 +95,7 @@ What is opened, and from where. Nothing else is:
 | Opening | Protocol and port | From | Ceiling per client | Counted |
 | --- | --- | --- | --- | --- |
 | The resolver | `udp/53`, `tcp/53` | each `provider` network | 200 a second, by address | every packet |
-| DHCP | `udp/67` | each `provider` network | 60 a minute, **by hardware address** | every packet |
+| DHCP | `udp/67` | each `provider` network with a `dhcp` block | 60 a minute, **by hardware address** | every packet |
 | The clock | `udp/123` | each `provider` network | 60 a minute, by address | every packet |
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
 | A declared service | `tcp/<port>` | each network in its `reachable_from` | 300 a second, by address | new connections |
@@ -198,7 +199,8 @@ configuration:
 | `firewall:routes/<from>-><to>` | L4 | Traffic crosses where a route permits it |
 | `firewall:closed/<from>-><to>` | L4 | Traffic does **not** cross, for every ordered pair of networks no route permits — the claims that catch a ruleset that grew a hole |
 | `firewall:port/<pair>/<port>` | L4 | A route's named port answers from its source network |
-| `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served |
+| `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool |
+| `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
 | `services:resolver_reachable/…`, `services:resolver_closed/…`, and the same for `ntp` | L4 | The resolver and the clock serving one network answer from another exactly when a route permits it |
 | `services:reachable/<name>/from/<net>`, `services:closed/…`, `ssh:reachable/…`, `ssh:unreachable/…` | L4 | A service and SSH answer from the networks named, and from no other |
 | `firewall:group/<name>`, `firewall:group_network/<name>`, `firewall:member/<name>/<ip>`, `firewall:member_mac/<name>/<ip>`, `firewall:only/<pair>/<group>` | L2 | `nft list ruleset` on the machine holds the set, the network, each client, each hardware address, and `@<group>` |

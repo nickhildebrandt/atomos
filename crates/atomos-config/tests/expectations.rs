@@ -943,7 +943,30 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
 #[test]
 fn dhcp_is_only_claimed_where_it_serves() {
     // It is not routed by anybody, so "reachable from another network" is not
-    // a state it can be in and a claim about it would be noise.
+    // a state it can be in and a claim about it would be noise. Without a pool
+    // there is nothing to serve, and the claim turns round.
+    let without = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 110
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+    "}));
+    let ids: Vec<&str> = without.iter().map(|e| e.id.as_str()).collect();
+    assert!(!ids.contains(&"services:dhcp/private"), "{ids:?}");
+    let closed = without
+        .iter()
+        .find(|e| e.id == "services:dhcp_closed/private")
+        .expect("the closed half");
+    assert!(matches!(
+        closed.check,
+        Check::PortNotReachableFrom { port: 67, .. }
+    ));
+
     let expectations = derive(&config(indoc! {"
         schema: 2
         name: gw
@@ -952,6 +975,8 @@ fn dhcp_is_only_claimed_where_it_serves() {
             role: provider
             vlan: 110
             address: 192.168.10.1/24
+            dhcp:
+              range: 192.168.10.100-192.168.10.200
           - name: external
             role: consumer
             address: pppoe
@@ -964,6 +989,11 @@ fn dhcp_is_only_claimed_where_it_serves() {
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     assert!(ids.contains(&"services:dhcp/private"));
     assert!(!ids.iter().any(|i| i.starts_with("services:dhcp_")));
+    let served = expectations
+        .iter()
+        .find(|e| e.id == "services:dhcp/private")
+        .expect("claimed");
+    assert_eq!(served.origin.field, "networks.dhcp");
 }
 
 #[test]

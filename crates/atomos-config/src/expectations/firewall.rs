@@ -231,15 +231,28 @@ fn core_services(config: &Config) -> Vec<Expectation> {
         let target = &served.name.value;
 
         // DHCP is not routed by anyone, so the only claim worth making is
-        // that it answers on the network it serves.
-        out.push(Expectation {
-            id: format!("services:dhcp/{target}"),
-            level: Level::Four,
-            origin: Origin::declared("networks.role", served.role.defined.line()),
-            check: Check::PortReachableFrom {
-                network: target.clone(),
-                on: target.clone(),
-                port: 67,
+        // about the network it would serve: it answers there when there is a
+        // pool to hand out, and does not when there is none.
+        out.push(match &served.dhcp {
+            Some(dhcp) => Expectation {
+                id: format!("services:dhcp/{target}"),
+                level: Level::Four,
+                origin: Origin::declared("networks.dhcp", dhcp.range.defined.line()),
+                check: Check::PortReachableFrom {
+                    network: target.clone(),
+                    on: target.clone(),
+                    port: 67,
+                },
+            },
+            None => Expectation {
+                id: format!("services:dhcp_closed/{target}"),
+                level: Level::Four,
+                origin: Origin::defaulted("networks.dhcp"),
+                check: Check::PortNotReachableFrom {
+                    network: target.clone(),
+                    on: target.clone(),
+                    port: 67,
+                },
             },
         });
 

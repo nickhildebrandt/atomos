@@ -83,7 +83,7 @@ into `/etc/nftables.conf`, each with the reason beside it:
 | --- | --- | --- | --- |
 | 53/udp | The resolver | The interface of each `provider` network | 200 a second, by source address, every packet counted |
 | 53/tcp | The resolver, for an answer too long for one packet | The same | 200 a second, by source address |
-| 67/udp | DHCP | The same | 60 a minute, **by hardware address**: a DHCP discover comes from `0.0.0.0`, and counting by address would put every client in one bucket |
+| 67/udp | DHCP | The same, where the network has `dhcp` | 60 a minute, **by hardware address**: a DHCP discover comes from `0.0.0.0`, and counting by address would put every client in one bucket |
 
 The machine reaching its own resolver on `127.0.0.1` needs no opening: the
 ruleset's baseline accepts what arrives on the loopback.
@@ -160,7 +160,8 @@ level is the one the code assigns:
 | `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf` reports `status: NOERROR` — the status line, not the address, because `dig` prints the address in its own failure message |
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` answers `198.41.0.4` |
 | `dns:answers_for_the_world` | L4 | The same question through this machine's resolver |
-| `services:dhcp/<network>`, `services:resolver/<network>` | L4 | Ports 67 and 53 reachable from the network served |
+| `services:dhcp/<network>`, `services:resolver/<network>` | L4 | Ports 67 and 53 reachable from the network served — 67 only where it has `dhcp` |
+| `services:dhcp_closed/<network>` | L4 | Port 67 not reachable on a served network without `dhcp` |
 | `services:resolver_reachable/…`, `services:resolver_closed/…` | L4 | The resolver reachable from another network exactly when a firewall route permits it, and not otherwise |
 
 **Where they stand today.** The QEMU acceptance test
@@ -186,9 +187,8 @@ machine that provides a network asks itself (`nameserver 127.0.0.1`), that
 machine resolves no names either until that phase is built.
 
 **A `provider` network without `dhcp` hands out no addresses.** It is served
-names, and its clients have to be configured by hand. The firewall still opens
-67/udp on it and the claim `services:dhcp/<network>` is still derived for it,
-because both follow from the role and not from the `dhcp` block.
+names and the clock, and its clients have to be configured by hand: 67/udp stays
+closed on it, and what is claimed is that it is.
 
 **A reservation needs a `mac`.** A firewall group client written with only an
 `ip` gets no `dhcp-host` line. If that address lies inside the `dhcp.range`,

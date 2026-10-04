@@ -1435,7 +1435,9 @@ stage_mechanism() {
     # and a machine without nftables has no reason to stop asking that.
     local oracle_crates=(
         "atomos-image:unsquashfs mksquashfs mdir mtype minfo"
-        "atomos-modules:nft unshare"
+        # By full path, as the test calls it: /usr/sbin is not on every PATH,
+        # and a check skipped for that reason is one nobody notices losing.
+        "atomos-modules:/usr/sbin/nft unshare"
         "atomos-modules:apt-cache:every_package_a_category_names"
         # By its full path: modprobe lives in /usr/sbin, which a user's PATH
         # need not carry, and the test calls it the same way.

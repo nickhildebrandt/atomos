@@ -21,10 +21,12 @@
 //!   the same argument that makes the DNS resolvers a field makes *not*
 //!   choosing here the right default, because nothing in the configuration
 //!   asked for a time source.
-//! - **A machine serves time exactly where it serves addresses.** The DHCP
-//!   option says "the clock is here", so here is where the clock has to be.
-//!   `allow` is per served network and names no interface, so it needs nothing
-//!   the hardware has not told us yet
+//! - **A machine serves time on every network it runs**, as it serves names
+//!   there. Where it hands out addresses, the DHCP option says "the clock is
+//!   here", so here is where the clock has to be; where it does not, a client
+//!   with an address of its own is told the same thing by whoever configured
+//!   it. `allow` is per served network and names no interface, so it needs
+//!   nothing the hardware has not told us yet
 //!   ([Q-034](../../../docs/QUESTIONS.md)).
 //! - **Nothing else may ask.** A machine that serves no network answers no
 //!   query about the time, because `allow` is what opens it and it is written

@@ -371,7 +371,9 @@ fn ruleset(template: &str, context: &atomos_template::Context) -> Result<String,
 ///
 /// Nothing in the configuration asked for these: they are what "this machine
 /// serves that network" means, and a served network whose clients cannot reach
-/// the server is a network that was configured and does not work.
+/// the server is a network that was configured and does not work. DHCP is the
+/// one that needs more than the role — a pool to hand out — and a port opened
+/// where nothing hands anything out is an opening nobody asked for.
 fn served(config: &Config) -> Vec<Opening> {
     let mut out = Vec::new();
     for network in &config.networks {
@@ -379,6 +381,7 @@ fn served(config: &Config) -> Vec<Opening> {
             continue;
         }
         let name = &network.name.value;
+        let hands_out_addresses = network.dhcp.is_some();
         for (protocol, port, because, service, flood) in [
             (
                 Protocol::Udp,
@@ -418,6 +421,9 @@ fn served(config: &Config) -> Vec<Opening> {
                 ),
             ),
         ] {
+            if service == "dhcp" && !hands_out_addresses {
+                continue;
+            }
             let (by, rate, why) = flood;
             out.push(Opening {
                 from: name.clone(),

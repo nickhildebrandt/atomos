@@ -285,7 +285,8 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
 /// client bound to its hardware, ports, and a limit at each of the three
 /// levels.
 const ROUTER: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
-                      role: provider\n    vlan: 20\n    address: 192.168.10.1/24\n  - name: external\n    \
+                      role: provider\n    vlan: 20\n    address: 192.168.10.1/24\n    dhcp:\n      \
+                      range: 192.168.10.100-192.168.10.200\n  - name: external\n    \
                       role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
                       upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
                       - name: printers\n      network: private\n      rate: 100/minute\n      \
@@ -567,7 +568,8 @@ fn a_network_this_machine_serves_can_reach_what_it_serves() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 80\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
 
@@ -582,13 +584,35 @@ fn a_network_this_machine_serves_can_reach_what_it_serves() {
 }
 
 #[test]
+fn a_network_served_without_a_pool_is_not_offered_addresses() {
+    // Names and the clock follow from running the network; handing out
+    // addresses needs a pool as well, and a port opened where nothing hands
+    // anything out is an opening nobody asked for.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 85\n    \
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        &sandbox,
+    ));
+    assert!(!baseline.contains("dport 67"), "{baseline}");
+    assert!(!baseline.contains("dhcp_private"), "{baseline}");
+    for rule in [
+        "iifname \"private\" udp dport 53 accept",
+        "iifname \"private\" udp dport 123 accept",
+    ] {
+        assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
+    }
+}
+
+#[test]
 fn every_opening_says_why_it_is_there() {
     // Somebody reading a running machine's firewall finds out why a port is
     // open, not only that it is.
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 90\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
     assert!(
@@ -710,7 +734,8 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 130\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
 
@@ -866,7 +891,15 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         std::fs::write(&path, &written).expect("a writable temporary directory");
 
         let asked = std::process::Command::new("unshare")
-            .args(["--map-root-user", "--net", "nft", "--check", "--file"])
+            // By its full path: nft lives in /usr/sbin, which a user's PATH
+            // need not carry.
+            .args([
+                "--map-root-user",
+                "--net",
+                "/usr/sbin/nft",
+                "--check",
+                "--file",
+            ])
             .arg(&path)
             .output()
             .expect("unshare and nft are installed; the mechanism stage checks for them");
