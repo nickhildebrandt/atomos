@@ -106,10 +106,11 @@ pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>
 /// Make sure the material can be kept, before anything is built.
 ///
 /// A key this build generates exists only in memory until it is written, and it
-/// is written after the image: a directory that turns out not to be writable
-/// then would lose the private half of a key the image already trusts. So the
-/// directory is made and written to first — and a build that cannot keep its
-/// material stops before it does anything else (§13: both paths).
+/// is written once the image is built, before the image is put in place: a
+/// directory that turned out not to be writable then would cost the whole
+/// build. So the directory is made and written to first — and a build that
+/// cannot keep its material stops before it does anything else (§13: both
+/// paths).
 ///
 /// # Errors
 ///
@@ -160,7 +161,11 @@ fn write(path: &Path, contents: &[u8], mode: u32) -> Result<bool> {
             return Err(error).with_context(|| format!("writing {}", path.display()));
         }
     };
+    // On the disk, not only handed to it: the image that trusts this key is
+    // put in place right after, and a crash between the two must not leave
+    // the image and lose the key.
     file.write_all(contents)
+        .and_then(|()| file.sync_all())
         .with_context(|| format!("writing {}", path.display()))?;
     Ok(true)
 }

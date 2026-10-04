@@ -585,8 +585,13 @@ fn build(
         .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
 
     let sandbox = sandbox_for(cache, fresh)?;
-    let built = into_place(target, |file| {
-        atomos_engine::build::build(
+    // The material is kept before the image takes the place of the last one:
+    // an image that trusts a key whose private half was never written is a
+    // machine nobody can reach, and whatever is said or written about the
+    // build afterwards -- a report into a closed pipe, a full disk for the
+    // manifest -- must not be able to come between the two (§13).
+    let (built, written) = into_place(target, |file| {
+        let built = atomos_engine::build::build(
             config,
             &registry,
             &sources_beside(path),
@@ -602,17 +607,18 @@ fn build(
             },
             file,
         )
-        .context("building the image")
+        .context("building the image")?;
+        let written = material::keep(&kept_in, &built.material)
+            .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
+        Ok((built, written))
     })?;
 
     say_what_was_built(&display, target, config, &built)?;
 
-    // The second half of what this build delivers. Said last and said plainly:
+    // The second half of what this build delivers, said last and said plainly:
     // this is the only moment the private half exists anywhere the operator can
     // reach, and a build that wrote it silently is a build after which somebody
     // deletes a directory they needed (§6a, §13).
-    let written = material::keep(&kept_in, &built.material)
-        .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
     if !built.material.is_empty() {
         println!("  keys:         {}", kept_in.display());
         for (name, _) in built.material.pairs() {
@@ -709,7 +715,15 @@ fn into_place<T>(target: &Path, write: impl FnOnce(&mut std::fs::File) -> Result
     let partial = target.with_file_name(name);
     let mut file = std::fs::File::create(&partial)
         .with_context(|| format!("cannot write {}", partial.display()))?;
-    match write(&mut file) {
+    // On the disk before it has the name: a crash after the rename would
+    // otherwise leave an image of the right name and no content where the last
+    // working one was.
+    let written = write(&mut file).and_then(|done| {
+        file.sync_all()
+            .with_context(|| format!("writing {} to the disk", partial.display()))?;
+        Ok(done)
+    });
+    match written {
         Ok(done) => {
             std::fs::rename(&partial, target)
                 .with_context(|| format!("putting {} in place", target.display()))?;
