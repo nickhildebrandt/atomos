@@ -18,7 +18,7 @@ picks which ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)
 | --- | --- | --- | --- | --- |
 | `users[].name` | string | — | yes | The login name. 1 to 32 characters: a lowercase letter or `_`, then lowercase letters, digits, `_` and `-`. Each name once per file |
 | `users[].groups` | list of strings | `[]` | no | Groups it joins besides its own. Each has the shape of a login name, and has to exist in the image when the account is made |
-| `users[].ssh_keys` | list of strings | `[]` | no | Public keys, one `authorized_keys` line each: `ssh-ed25519`, `ssh-rsa`, `ecdsa-sha2-nistp256`, `-nistp384`, `-nistp521`, `sk-ssh-ed25519@openssh.com` or `sk-ecdsa-sha2-nistp256@openssh.com`, then the base64 body. Allowed only when the `ssh` block names the account |
+| `users[].ssh_keys` | list of strings | `[]` | no | Public keys, one `authorized_keys` line each: `ssh-ed25519` or `ssh-rsa`, then the base64 body — the two key types `sshd` here accepts ([ssh](ssh.md)). Allowed only when the `ssh` block names the account |
 | `users[].shell` | absolute path | `/bin/bash` | no | The login shell of a person's account. Refused on a service user |
 | `users[].service` | boolean | `false` | no | `true` makes this a service user rather than a person's account |
 

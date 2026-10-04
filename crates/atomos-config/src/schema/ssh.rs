@@ -86,6 +86,25 @@ pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), ConfigError> {
         .at());
     }
 
+    if ssh.users.is_empty() {
+        // The same shape the other way round: a server on, and nobody it lets
+        // in. Worse than it looks, because the list is what becomes
+        // `AllowUsers` -- with no names there is no such line, and sshd then
+        // restricts no account by name at all.
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(&ssh.reachable_from[0]),
+            field: "ssh.users".to_owned(),
+            problem: "no account named".to_owned(),
+            expected: "at least one account that may log in".to_owned(),
+            found: "an empty list".to_owned(),
+            remedy: "name the accounts that may log in, or remove the ssh block to turn the \
+                     service off; with no names, sshd would restrict no account at all"
+                .to_owned(),
+        }
+        .at());
+    }
+
     let mut seen: Vec<&str> = Vec::with_capacity(ssh.users.len());
     for user in &ssh.users {
         if seen.contains(&user.name.value.as_str()) {

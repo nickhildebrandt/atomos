@@ -387,9 +387,13 @@ fn an_empty_file_says_so_rather_than_listing_nothing() {
     let c = expect_contradiction(indoc! {"
         schema: 2
         name: gw
+        users:
+          - name: nick
         ssh:
           reachable_from: [private]
-          users: []
+          users:
+            - name: nick
+              keys: generate
     "});
     assert!(
         c.remedy.contains("no networks are declared at all"),

@@ -388,6 +388,47 @@ fn keys_that_are_not_keys_are_rejected() {
 }
 
 #[test]
+fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
+    // The server accepts Ed25519 and RSA with SHA-2. A key the check passed
+    // and sshd then refused would be a login that fails on the machine, with
+    // nothing at build time saying why.
+    for refused in [
+        "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY=",
+        "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29t",
+    ] {
+        let invalid = expect_invalid(&format!(
+            "users:\n  - name: nick\n    ssh_keys:\n      - {refused:?}\n"
+        ));
+        assert!(
+            invalid.problem.contains("told not to accept"),
+            "for {refused}: {}",
+            invalid.problem
+        );
+        assert!(
+            invalid.remedy.contains("ssh-keygen -t ed25519"),
+            "{}",
+            invalid.remedy
+        );
+    }
+}
+
+#[test]
+fn an_ssh_block_that_lets_nobody_in_is_refused() {
+    // The names become AllowUsers; with none, sshd would restrict nobody.
+    let invalid = expect_invalid(
+        "networks:\n  - name: private\n    role: provider\n    vlan: 140\n    address: \
+         192.168.10.1/24\n\
+         ssh:\n  reachable_from: [private]\n  users: []\n",
+    );
+    assert_eq!(invalid.field, "ssh.users");
+    assert!(
+        invalid.remedy.contains("restrict no account"),
+        "{}",
+        invalid.remedy
+    );
+}
+
+#[test]
 fn a_relative_shell_is_rejected() {
     let invalid = expect_invalid("users:\n  - name: nick\n    shell: bash\n");
     assert_eq!(invalid.field, "users.shell");

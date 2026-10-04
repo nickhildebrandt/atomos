@@ -351,3 +351,29 @@ release or refuse, one by one:**
    Proposed: "atomos's own HTTP is encapsulated: container images in
    `atomos-oci`, and nothing else speaks HTTP without the same treatment — no
    async type crosses the crate boundary, and every wait is bounded on purpose."
+
+---
+
+## Q-087 — Security keys (`sk-ssh-ed25519`) for SSH?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-04 |
+| **Area** | §12 (hardening), the `ssh` module's `PubkeyAcceptedAlgorithms`, `users.ssh_keys` |
+| **Status** | open — the mismatch is fixed by refusing; whether to allow is yours |
+
+`sshd` here accepts Ed25519 and RSA with SHA-2. The check used to accept ECDSA
+and security-key (`sk-`) public keys as well, which `sshd` then refused at login;
+it now refuses them with a message saying to use Ed25519, so nothing changed in
+what the machine accepts.
+
+A security key — `sk-ssh-ed25519@openssh.com`, a FIDO2 token — is the strongest
+of these: the private key never leaves the hardware, and every login needs the
+token touched. Allowing it would add `sk-ssh-ed25519@openssh.com` (and its
+certificate type) to `PubkeyAcceptedAlgorithms` and to the accepted list, and
+nothing else. ECDSA on the NIST curves is what the list leaves out on purpose,
+and should stay out.
+
+**My leaning:** allow `sk-ssh-ed25519@openssh.com`, keep ECDSA and
+`sk-ecdsa-sha2-nistp256@openssh.com` out. It loosens what the server accepts, so
+it is yours to release.

@@ -182,12 +182,30 @@ changed. Why that is preferred over a key made at build time, and what a
 machine with no vault does, is
 [the first boot](../planning/the-first-boot.md#the-fallback-a-machine-with-no-runtime-vault).
 
-**Some keys pass the check and are refused at login.** `users.ssh_keys` accepts
-`ecdsa-sha2-nistp256`, `-nistp384`, `-nistp521`, `sk-ssh-ed25519@openssh.com`
-and `sk-ecdsa-sha2-nistp256@openssh.com` keys, but `PubkeyAcceptedAlgorithms`
-here allows only `ssh-ed25519` (and its certificate) and RSA with SHA-2. An
-ECDSA or security-key key is let through by the check and refused by `sshd`.
-Use an ed25519 key; an `ssh-rsa` key still works, signed with SHA-2.
+**Only Ed25519 and RSA keys.** `PubkeyAcceptedAlgorithms` allows `ssh-ed25519`
+(and its certificate) and RSA with SHA-2, and the check refuses any other key
+type — an ECDSA or a security-key (`sk-`) key — rather than writing a key the
+server would then refuse at login. Use an Ed25519 key; an `ssh-rsa` key still
+works, signed with SHA-2. Whether security keys should be allowed is
+[Q-087](../QUESTIONS.md).
+
+```yaml refused
+schema: 2
+name: an_ecdsa_key
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+users:
+  - name: nick
+    ssh_keys:
+      - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY= nick@laptop
+ssh:
+  reachable_from: [office]
+  users:
+    - name: nick
+      keys: declared
+```
 
 **Three attempts.** `MaxAuthTries 3` counts every key a client offers. An agent
 holding several keys can be disconnected before it reaches the right one;
@@ -197,10 +215,22 @@ holding several keys can be disconnected before it reaches the right one;
 there is no field to change it. A forwarded port is a way into a network for
 something that was only allowed a shell.
 
-**An empty `users` list is accepted, and it is not "nobody".** The check refuses
-an empty `reachable_from` but not an empty `users`; the fragment then has no
-`AllowUsers` line at all, so `sshd` restricts no account by name. Name at least
-one account, or remove the block.
+**An empty `users` list is refused.** It would not mean "nobody": the names
+become `AllowUsers`, and with none the fragment has no such line, so `sshd`
+would restrict no account by name. Name at least one account, or remove the
+block.
+
+```yaml refused
+schema: 2
+name: nobody_in
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+ssh:
+  reachable_from: [office]
+  users: []
+```
 
 **Keep the key directory.** With `keys: generate`, `<configuration>.keys/` holds
 the only copy of the private key. A second build uses what it finds there, so

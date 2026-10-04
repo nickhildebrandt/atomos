@@ -173,17 +173,24 @@ fn is_login_name(value: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
 }
 
-/// Key types OpenSSH still accepts. Deliberately not exhaustive: ed25519 first
-/// because it is what people should use, RSA because it is what they have, and
-/// the security-key variants because they are in real use.
-const ACCEPTED_KEY_TYPES: &[&str] = &[
-    "ssh-ed25519",
-    "ssh-rsa",
+/// Key types the `sshd` this project configures accepts: Ed25519, and RSA
+/// signed with SHA-2 (the ssh module's `PubkeyAcceptedAlgorithms`). Ed25519
+/// first because it is what people should use, RSA because it is what they
+/// have.
+const ACCEPTED_KEY_TYPES: &[&str] = &["ssh-ed25519", "ssh-rsa"];
+
+/// Key types OpenSSH knows and that `sshd` on this machine is told to refuse.
+///
+/// Refused here rather than accepted and written: a key the check passed and
+/// the server then refuses is a login that fails on the machine, with nothing
+/// at build time saying why.
+const REFUSED_BY_SSHD: &[&str] = &[
     "ecdsa-sha2-nistp256",
     "ecdsa-sha2-nistp384",
     "ecdsa-sha2-nistp521",
     "sk-ssh-ed25519@openssh.com",
     "sk-ecdsa-sha2-nistp256@openssh.com",
+    "ssh-dss",
 ];
 
 /// `<type> <base64> [comment]`, with a type OpenSSH still accepts.
@@ -229,6 +236,8 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
         field: "users.ssh_keys".to_owned(),
         problem: if type_ok {
             "the key body is not base64".to_owned()
+        } else if REFUSED_BY_SSHD.contains(&key_type) {
+            format!("a {key_type} key, which sshd on this machine is told not to accept")
         } else {
             format!("unknown key type {key_type:?}")
         },
@@ -237,8 +246,12 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
             ACCEPTED_KEY_TYPES.join(", ")
         ),
         found: format!("{:?}", truncate(value, 40)),
-        remedy: "paste the whole single line from the .pub file, including the type prefix"
-            .to_owned(),
+        remedy: if !type_ok && REFUSED_BY_SSHD.contains(&key_type) {
+            "only Ed25519 and RSA keys are accepted; make one with `ssh-keygen -t ed25519`"
+                .to_owned()
+        } else {
+            "paste the whole single line from the .pub file, including the type prefix".to_owned()
+        },
     }
     .at())
 }
