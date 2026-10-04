@@ -448,3 +448,59 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     };
     assert!(error.to_string().contains("no accounts"), "{error}");
 }
+
+// --- what sshd itself says (§7) ------------------------------------------
+
+/// sshd's own reading of the file this build writes for it.
+///
+/// `-t` checks the configuration and starts nothing, as any user; `-T` prints
+/// what sshd would then do for a given connection, which is the part a typo in
+/// a keyword's *value* would change without `-t` minding. It wants a host key
+/// to start from, and one is made for the occasion.
+#[test]
+#[ignore = "an oracle: needs sshd and ssh-keygen, and the mechanism stage runs it"]
+fn sshd_reads_the_file_this_build_writes_for_it() {
+    use std::process::Command;
+
+    let directory = std::env::temp_dir().join(format!("atomos-sshd-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory for the files");
+    let key = directory.join("host_key");
+    let made = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key)
+        .output()
+        .expect("ssh-keygen is installed; the mechanism stage checks for it");
+    assert!(made.status.success(), "a host key for the occasion");
+
+    let image = build(GRANTED, &Packaging::default());
+    let file = directory.join("10-atomos.conf");
+    std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
+
+    let sshd = |arguments: &[&str]| {
+        Command::new("/usr/sbin/sshd")
+            .args(arguments)
+            .arg("-f")
+            .arg(&file)
+            .arg("-h")
+            .arg(&key)
+            .output()
+            .expect("sshd is installed; the mechanism stage checks for it")
+    };
+    let checked = sshd(&["-t"]);
+    assert!(
+        checked.status.success(),
+        "sshd refused what this build wrote for it:\n{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+
+    let effective = sshd(&["-T", "-C", "user=nick,host=client,addr=192.168.10.20"]);
+    let said = String::from_utf8_lossy(&effective.stdout).to_lowercase();
+    for line in [
+        "allowusers nick",
+        "passwordauthentication no",
+        "permitrootlogin no",
+    ] {
+        assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}

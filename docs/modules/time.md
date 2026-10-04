@@ -117,8 +117,15 @@ network rather than from inside the machine; the daemon in the image reports
 them as asked elsewhere, and the harness boots with no network card.
 
 What is not asked: no claim says the clock is synchronised, or that chrony
-answers a query, and no tool is asked whether the generated file is one chrony
-accepts.
+answers a query.
+
+chrony itself is asked about the file, by
+`chronyd_reads_the_file_this_build_writes_for_it`
+([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
+`chronyd -p` parses it and prints what it read, for a machine serving two
+networks and for one serving none. A copy of the program is what is asked,
+because Debian's `AppArmor` profile confines the installed one to its own
+directories. The `mechanism` stage runs it.
 
 ## Pitfalls
 

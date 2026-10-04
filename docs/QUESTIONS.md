@@ -321,7 +321,7 @@ are about configurations the operator writes:
 
 ---
 
-## Proposed, not implemented — four sentences of CONTRIBUTING that no longer describe the code
+## Proposed, not implemented — five places where CONTRIBUTING no longer describes the code
 
 Found by an audit of the code against CONTRIBUTING. Each is CONTRIBUTING lagging
 behind a decision already taken; none changes a rule's intent. **For the owner to
@@ -351,6 +351,17 @@ release or refuse, one by one:**
    Proposed: "atomos's own HTTP is encapsulated: container images in
    `atomos-oci`, and nothing else speaks HTTP without the same treatment — no
    async type crosses the crate boundary, and every wait is bounded on purpose."
+5. **§7's oracle table** names `systemd-analyze verify` for a unit and nothing
+   for dnsmasq, chrony, sshd or NetworkManager's own settings — and the rule
+   below the table ("if the target tool can be asked, it is asked") now has an
+   answer for each. Proposed rows: "A systemd unit — `systemd --test`, which
+   loads it unprivileged and prints how it split every command line, and
+   `systemd-analyze verify`"; "dnsmasq's fragments — `dnsmasq --test`"; "chrony's
+   fragment — `chronyd -p`, from a copy of the program, which Debian's
+   `AppArmor` profile would otherwise keep from reading it"; "sshd's fragment —
+   `sshd -t`, and `sshd -T` for what it would do for a declared account";
+   "NetworkManager's settings — `NetworkManager --print-config` against empty
+   directories". All five run in the `mechanism` stage now.
 
 ---
 

@@ -170,8 +170,13 @@ on the machine, and a server that started with them. The port claims are
 answered from a network, not from inside the machine; the daemon in the image
 reports them as asked elsewhere, and the harness boots with no network card.
 
-No tool is asked about the fragment itself: there is no test that hands it to
-`sshd -t`.
+sshd itself is asked about the fragment, by
+`sshd_reads_the_file_this_build_writes_for_it`
+([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
+`sshd -t` checks it with a host key made for the occasion, and `sshd -T` says
+what it would then do for `nick` — `allowusers nick`, no password, no root. The
+`mechanism` stage runs it where `sshd` is installed and reports a named skip
+where it is not.
 
 ## Pitfalls
 

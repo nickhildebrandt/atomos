@@ -116,10 +116,13 @@ The claims about each profile — `networks:configured/…`, `networks:address/�
 (`crates/atomos-cli/tests/qemu.rs`) excuses them by name as not built, because
 there is no keyfile yet; `networks:backend` is not excused and has to pass.
 
-No tool is asked about `90-atomos.conf`. The oracle
-[§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-names for NetworkManager, `nmcli --offline`, reads keyfiles, and this module
-writes none yet.
+NetworkManager itself is asked about `90-atomos.conf`, by
+`networkmanager_reads_the_settings_this_build_writes_for_it`
+([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
+`NetworkManager --print-config`, pointed at the file and at empty directories,
+reads it without complaint and says `plugins=keyfile`. The oracle §7 names for
+keyfiles, `nmcli --offline`, waits for the keyfiles. The `mechanism` stage runs
+it.
 
 ## Pitfalls
 

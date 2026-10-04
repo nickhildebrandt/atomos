@@ -401,3 +401,56 @@ fn a_machine_that_only_joins_networks_takes_what_it_is_offered() {
         "and there is no resolver here to listen on the loopback"
     );
 }
+
+// --- what dnsmasq itself says (§7) ---------------------------------------
+
+/// dnsmasq's own reading of every file this build writes for it.
+///
+/// `--test` parses every line and starts nothing, as any user. It does not ask
+/// whether the interfaces exist -- that is the machine's to say, and the
+/// network phase's (Q-052) -- only whether dnsmasq understands what it was
+/// told: a misspelt option is a resolver that does not start, and the first
+/// to find out would be every client of the network.
+#[test]
+#[ignore = "an oracle: needs dnsmasq, and the mechanism stage runs it"]
+fn dnsmasq_reads_every_file_this_build_writes_for_it() {
+    // Every shape a served network takes: a pool with a subdomain, a network
+    // served without a pool, and a client whose address is reserved.
+    let source = GATEWAY.replace(
+        "  - name: external\n",
+        "  - name: guests\n    role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n  \
+         - name: external\n",
+    ) + "firewall:\n  groups:\n    - name: printers\n      network: private\n      clients:\n        \
+         - ip: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n";
+    let image = build(&source);
+
+    let directory = std::env::temp_dir().join(format!("atomos-dnsmasq-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory for the files");
+    let mut written = 0;
+    for path in image.entries().keys() {
+        let Some(name) = path.strip_prefix("etc/dnsmasq.d/") else {
+            continue;
+        };
+        let contents = image.read(&format!("/{path}")).expect("a file");
+        std::fs::write(directory.join(name), contents).expect("written");
+        written += 1;
+    }
+    assert!(
+        written >= 4,
+        "the upstream, the machine and two networks: {written}"
+    );
+    let main = directory.join("dnsmasq.conf");
+    std::fs::write(&main, format!("conf-dir={},*.conf\n", directory.display())).expect("written");
+
+    let asked = std::process::Command::new("/usr/sbin/dnsmasq")
+        .arg("--test")
+        .arg(format!("--conf-file={}", main.display()))
+        .output()
+        .expect("dnsmasq is installed; the mechanism stage checks for it");
+    let _ = std::fs::remove_dir_all(&directory);
+    assert!(
+        asked.status.success(),
+        "dnsmasq refused what this build wrote for it:\n{}",
+        String::from_utf8_lossy(&asked.stderr)
+    );
+}

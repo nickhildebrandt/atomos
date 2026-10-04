@@ -189,3 +189,43 @@ fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
     };
     assert!(error.to_string().contains("own_the_interfaces"), "{error}");
 }
+
+// --- what NetworkManager itself says (§7) --------------------------------
+
+/// `NetworkManager`'s own reading of the settings this build writes for it.
+///
+/// `--print-config` reads the configuration, says what it understood and
+/// exits; pointed at this file and at empty directories, it reads nothing of
+/// the build machine's own. A line it cannot read is reported, and a value it
+/// read differently shows in what it prints.
+#[test]
+#[ignore = "an oracle: needs NetworkManager, and the mechanism stage runs it"]
+fn networkmanager_reads_the_settings_this_build_writes_for_it() {
+    let directory = std::env::temp_dir().join(format!("atomos-nm-{}", std::process::id()));
+    let empty = directory.join("empty");
+    std::fs::create_dir_all(&empty).expect("a directory for the files");
+    let file = directory.join("90-atomos.conf");
+    std::fs::write(&file, settings(&build(MACHINE, &Installing::default()))).expect("written");
+
+    let asked = std::process::Command::new("/usr/sbin/NetworkManager")
+        .arg("--print-config")
+        .arg(format!("--config={}", file.display()))
+        .arg(format!("--config-dir={}", empty.display()))
+        .arg(format!("--system-config-dir={}", empty.display()))
+        .arg(format!(
+            "--intern-config={}",
+            empty.join("intern").display()
+        ))
+        .output()
+        .expect("NetworkManager is installed; the mechanism stage checks for it");
+    let _ = std::fs::remove_dir_all(&directory);
+    let (said, complained) = (
+        String::from_utf8_lossy(&asked.stdout),
+        String::from_utf8_lossy(&asked.stderr),
+    );
+    assert!(
+        asked.status.success() && complained.trim().is_empty(),
+        "NetworkManager could not read what this build wrote for it:\n{complained}"
+    );
+    assert!(said.contains("\nplugins=keyfile\n"), "it read:\n{said}");
+}

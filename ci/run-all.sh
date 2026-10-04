@@ -485,35 +485,44 @@ check_test_levels() {
 }
 
 check_hardening() {
-    # §12: a generated unit that loses a baseline directive is a regression.
+    # §12: every service atomos writes carries the baseline. Units are rendered
+    # in Rust, by one module (§5a), so that is what is held here: no other
+    # source writes a [Service] section, and the one that does names every
+    # directive of the baseline. Whether systemd then reads each of them is the
+    # systemd oracle's question, in the mechanism stage.
     local modules="$REPO_ROOT/crates/atomos-modules"
     [ -d "$modules" ] || { note "no modules yet"; return; }
+    local writer="crates/atomos-modules/src/systemd.rs"
+    # The one other: the test daemon's unit, written only into a --test image,
+    # which the baseline would stop from answering what it is asked.
+    local excepted="crates/atomos-engine/src/build.rs"
     local service_baseline=(NoNewPrivileges ProtectSystem PrivateTmp ProtectHome RestrictSUIDSGID SystemCallFilter)
-    local container_baseline=(NoNewPrivileges DropCapability ReadOnly UserNS)
-    local units=0
 
+    local file relpath
     while IFS= read -r file; do
-        units=$((units + 1))
-        local relpath; relpath="$(rel "$file")"
-        if grep -q '\[Service\]' "$file"; then
-            for directive in "${service_baseline[@]}"; do
-                grep -q "$directive" "$file" && continue
-                fail "$relpath renders a [Service] unit without $directive (§12)"
-                action "hardening is the default; a service that genuinely needs it relaxed is a documented trade-off, not a missing line"
-            done
+        relpath="$(rel "$file")"
+        if [ "$relpath" = "$writer" ] || [ "$relpath" = "$excepted" ]; then
+            continue
         fi
-        if grep -q '\[Container\]' "$file"; then
-            for directive in "${container_baseline[@]}"; do
-                grep -q "$directive" "$file" && continue
-                fail "$relpath renders a [Container] unit without $directive (§12)"
-            done
-        fi
-    done < <(find "$modules" -type f \( -name '*.template' -o -name '*.service' -o -name '*.container' \))
-    if [ "$units" -eq 0 ]; then
-        note "no unit templates to inspect yet"
-    else
-        note "$units unit template(s) carry the §12 baseline"
+        fail "$relpath writes a [Service] section itself (§5a, §12)"
+        action "a unit goes through systemd::install, which is where the baseline cannot be forgotten"
+    # Unit text, not the Rust type `&[Service]`: the section header beside a
+    # quote or a written-out line break.
+    done < <(tracked_files 'crates/*/src/*.rs' \
+        | xargs -r grep -lF -e '"[Service]' -e '\n[Service]' -e '[Service]\n' 2>/dev/null)
+
+    if [ ! -f "$REPO_ROOT/$writer" ]; then
+        fail "$writer is gone, and with it the one place the §12 baseline is written"
+        return
     fi
+    local directive missing=0
+    for directive in "${service_baseline[@]}"; do
+        grep -q "(\"$directive\"," "$REPO_ROOT/$writer" && continue
+        fail "$writer's baseline does not name $directive (§12)"
+        action "hardening is the default; a service that genuinely needs it relaxed is a named exception, not a missing line"
+        missing=$((missing + 1))
+    done
+    [ "$missing" -eq 0 ] && note "one unit writer, and its baseline names all ${#service_baseline[@]} required directives"
 
     if grep -rnE '(disable|skip|no)_hardening|hardening[[:space:]]*[:=][[:space:]]*(false|off)' "$modules" 2>/dev/null \
         | grep -vE '^\s*//' >/dev/null; then
@@ -1445,6 +1454,13 @@ stage_mechanism() {
         # systemd in test mode loads units as any user and starts nothing; it
         # is how a unit's words are asked of the program that reads them.
         "atomos-modules:/usr/lib/systemd/systemd systemd-analyze:systemd_reads"
+        # The programs that read the other files a build writes, each asked
+        # about its own (§7). sshd also wants a host key to start from, which
+        # ssh-keygen makes for the occasion.
+        "atomos-modules:/usr/sbin/dnsmasq:dnsmasq_reads"
+        "atomos-modules:/usr/sbin/chronyd:chronyd_reads"
+        "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
+        "atomos-modules:/usr/sbin/NetworkManager:networkmanager_reads"
         # tzselect ships with tzdata, so its presence is how this knows the
         # tables the oracle compares against are on the machine.
         "atomos-config:tzselect:the_country_tables"

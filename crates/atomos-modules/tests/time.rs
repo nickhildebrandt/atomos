@@ -226,3 +226,46 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
         "{error}"
     );
 }
+
+// --- what chronyd itself says (§7) ---------------------------------------
+
+/// chronyd's own reading of the file this build writes for it, for a machine
+/// that serves two networks and one that serves none.
+///
+/// `-p` parses the configuration, prints it and exits. A copy of the program
+/// is what is asked, not the installed one: Debian confines `/usr/sbin/chronyd`
+/// with an `AppArmor` profile to reading its own directories, which would turn
+/// every answer into "permission denied". The program is the same either way.
+#[test]
+#[ignore = "an oracle: needs chronyd, and the mechanism stage runs it"]
+fn chronyd_reads_the_file_this_build_writes_for_it() {
+    let directory = std::env::temp_dir().join(format!("atomos-chrony-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory for the files");
+    let chronyd = directory.join("chronyd");
+    std::fs::copy("/usr/sbin/chronyd", &chronyd)
+        .expect("chronyd is installed; the mechanism stage checks for it");
+
+    for (what, source, expected) in [
+        ("two served networks", GATEWAY, "allow 10.20.16.0/20"),
+        ("none", LAPTOP, ""),
+    ] {
+        let image = build(source, &Recording::default());
+        let file = directory.join("atomos.conf");
+        std::fs::write(&file, text(&image, "/etc/chrony/conf.d/atomos.conf")).expect("written");
+
+        let asked = std::process::Command::new(&chronyd)
+            .arg("-p")
+            .arg("-f")
+            .arg(&file)
+            .output()
+            .expect("the copy runs");
+        let said = String::from_utf8_lossy(&asked.stdout);
+        assert!(
+            asked.status.success(),
+            "chronyd refused the file for {what}:\n{}",
+            String::from_utf8_lossy(&asked.stderr)
+        );
+        assert!(said.contains(expected), "for {what}, chronyd read:\n{said}");
+    }
+    let _ = std::fs::remove_dir_all(&directory);
+}

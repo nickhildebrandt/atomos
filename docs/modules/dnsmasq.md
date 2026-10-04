@@ -176,8 +176,12 @@ and that dnsmasq is the only unit that failed, so the day it is fixed the test
 says so. The port claims are answered from a network rather than from inside the
 machine, and the daemon in the image reports them as asked elsewhere.
 
-No tool is asked about the generated files: there is no test that hands them to
-dnsmasq's own parser ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)).
+dnsmasq itself is asked about every file this build writes for it, by
+`dnsmasq_reads_every_file_this_build_writes_for_it`
+([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
+`dnsmasq --test` parses a network with a pool and a subdomain, one without a
+pool, a reservation and the upstream list, and starts nothing. Whether the
+interfaces exist is not its question. The `mechanism` stage runs it.
 
 ## Pitfalls
 
