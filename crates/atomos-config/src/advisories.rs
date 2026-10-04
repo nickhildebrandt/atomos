@@ -56,11 +56,36 @@ pub fn gather(config: &Config) -> Vec<Advisory> {
         return Vec::new();
     };
 
+    // All of them at once: each one that does not answer costs the whole of
+    // its patience, and they do not depend on each other (§13: both paths).
+    // Joined in the order they are written, so what is said is in that order.
+    let answered: Vec<bool> = std::thread::scope(|scope| {
+        let asking: Vec<_> = dns
+            .upstream
+            .iter()
+            .map(|resolver| {
+                scope.spawn(move || {
+                    resolver
+                        .value
+                        .parse::<IpAddr>()
+                        .is_ok_and(|address| answers(SocketAddr::new(address, PORT)))
+                })
+            })
+            .collect();
+        asking
+            .into_iter()
+            .map(|asked| asked.join().unwrap_or(false))
+            .collect()
+    });
+
     dns.upstream
         .iter()
-        .filter_map(|resolver| {
-            let address: IpAddr = resolver.value.parse().ok()?;
-            if answers(SocketAddr::new(address, PORT)) {
+        .zip(answered)
+        .filter_map(|(resolver, answered)| {
+            // An address that does not parse is the check step's to refuse, not
+            // this one's to report.
+            resolver.value.parse::<IpAddr>().ok()?;
+            if answered {
                 return None;
             }
             Some(Advisory {
