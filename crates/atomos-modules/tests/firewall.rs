@@ -458,10 +458,11 @@ fn the_three_levels_of_limit_are_three_rules_that_each_count_on_their_own() {
     let baseline = rules(&build(ROUTER, &sandbox));
 
     for rule in [
-        "iifname \"private\" ip saddr 192.168.10.51 limit rate over 10/second drop",
+        "iifname \"private\" ip saddr 192.168.10.51 limit rate over 10/second burst 5 packets drop",
         "iifname \"private\" ip saddr { 192.168.10.50, 192.168.10.51 } \
-         limit rate over 100/minute drop",
-        "iifname \"private\" oifname \"external\" limit rate over 1000/second drop",
+         limit rate over 100/minute burst 5 packets drop",
+        "iifname \"private\" oifname \"external\" limit rate over 1000/second burst 5 packets \
+         drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -825,7 +826,9 @@ fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
 #[test]
 fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
     // One word in the configuration, a unit in the ruleset: this is what
-    // somebody means by "slow this guest network down".
+    // somebody means by "slow this guest network down". Written the way
+    // nftables lists it once loaded -- in the largest unit that divides it,
+    // 1024 to the next -- so that the file and the running ruleset agree.
     let sandbox = Recording::default();
     let baseline = rules(&build(
         &ROUTER
@@ -838,7 +841,7 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
     for rule in [
         "limit rate over 10 mbytes/second drop",
         "limit rate over 500 kbytes/minute drop",
-        "limit rate over 4096 bytes/second drop",
+        "limit rate over 4 kbytes/second drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -939,7 +942,112 @@ fn an_hour_is_a_window_like_the_other_two() {
         &sandbox,
     ));
     assert!(
-        baseline.contains("limit rate over 500/hour drop"),
+        baseline.contains("limit rate over 500/hour burst 5 packets drop"),
         "{baseline}"
     );
+}
+
+/// What nftables answers, once it has loaded a ruleset, to each of the
+/// commands a claim would run on the machine — in the form the claims are
+/// answered against, which is not the form the file is written in: nftables
+/// drops the comments, sorts, and keeps what it understood.
+///
+/// One namespace for all of them, because within one batch nftables lists
+/// what it had before the batch was committed.
+fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<String> {
+    let path = std::env::temp_dir().join(format!("atomos-nft-{name}-{}.conf", std::process::id()));
+    std::fs::write(&path, written).expect("a writable temporary directory");
+
+    // Each argument in single quotes, so that a set's braces reach nft as
+    // one argument, the way the daemon in the image passes it.
+    let quoted = |argument: &str| format!("'{}'", argument.replace('\'', r"'\''"));
+    let mut script = String::from("/usr/sbin/nft --file \"$1\" || exit 1\n");
+    for argv in commands {
+        let (program, arguments) = argv.split_first().expect("a command has a program");
+        assert_eq!(program, "nft", "only nftables is asked here");
+        script.push_str("echo '@@@'\n/usr/sbin/nft");
+        for argument in arguments {
+            script.push(' ');
+            script.push_str(&quoted(argument));
+        }
+        script.push_str(" 2>&1\n");
+    }
+
+    let asked = std::process::Command::new("unshare")
+        .args(["--map-root-user", "--net", "/bin/sh", "-c", &script, "sh"])
+        .arg(&path)
+        .output()
+        .expect("unshare and nft are installed; the mechanism stage checks for them");
+    let _ = std::fs::remove_file(&path);
+    assert!(
+        asked.status.success(),
+        "nftables refused the ruleset:\n{}",
+        String::from_utf8_lossy(&asked.stderr)
+    );
+    String::from_utf8_lossy(&asked.stdout)
+        .split("@@@\n")
+        .skip(1)
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
+fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
+    // A claim about the firewall runs nft on the machine and looks for a needle
+    // in what it says. Matched against the file instead, a needle can pass for
+    // the wrong reason or fail on nftables' spelling; this asks nftables, and
+    // each claim has to come out the way it would on a machine that did what
+    // the configuration says.
+    use atomos_config::expectations::{self, Check};
+
+    let fixtures = [
+        ROUTER.to_owned(),
+        ROUTER
+            .replace("rate: 100/minute", "rate: 10mbyte/second")
+            .replace("rate: 10/second", "rate: 2048kbyte/minute")
+            .replace("rate: 1000/second", "rate: 5mbyte/minute"),
+        // Every client bound to its hardware, so the group is one set.
+        ROUTER.replace(
+            "        - ip: 192.168.10.50\n",
+            "        - ip: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:01\"\n",
+        ),
+        // A route that names no port, so its narrowing is over any protocol.
+        ROUTER.replace("      ports: [tcp/443, udp/123]\n", ""),
+    ];
+    for (n, source) in fixtures.iter().enumerate() {
+        let sandbox = Recording::default();
+        let written = rules(&build(source, &sandbox));
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+
+        let claims: Vec<_> = expectations::derive(&config)
+            .into_iter()
+            .filter_map(|claim| {
+                let (argv, needle, present) = match &claim.check {
+                    Check::CommandOutputContains { argv, needle } => (argv, needle, true),
+                    Check::CommandOutputExcludes { argv, needle } => (argv, needle, false),
+                    _ => return None,
+                };
+                (argv.first().map(String::as_str) == Some("nft"))
+                    .then(|| (claim.id.clone(), argv.clone(), needle.clone(), present))
+            })
+            .collect();
+        assert!(
+            claims.len() >= 8,
+            "fixture {n}: too few claims to mean anything"
+        );
+
+        let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| argv.as_slice()).collect();
+        let answers = answered(&written, &format!("claims{n}"), &commands);
+        for ((id, argv, needle, present), said) in claims.iter().zip(&answers) {
+            assert_eq!(
+                said.contains(needle.as_str()),
+                *present,
+                "fixture {n}: {id} looks for {needle:?} {} what `{}` says:\n{said}\n\
+                 --- the ruleset ---\n{written}",
+                if *present { "in" } else { "outside" },
+                argv.join(" ")
+            );
+        }
+    }
 }

@@ -22,7 +22,9 @@
 //! service — a user is free to run their own on 53.
 
 use super::{Check, Expectation, Level, Origin};
-use crate::schema::{Config, Role, Route, firewall::parse_port};
+use crate::schema::{
+    Config, Group, Protocol, Role, Route, firewall::parse_port, nft_limit, nft_saddr,
+};
 
 /// The services atomos runs on a network it provides.
 ///
@@ -45,7 +47,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
 
     for route in &config.firewall.routes {
-        out.extend(narrowing(route));
+        out.extend(narrowing(config, route));
     }
     out.extend(groups(config));
     out.extend(core_services(config));
@@ -88,7 +90,7 @@ fn routing(config: &Config, from: &str, to: &str) -> Expectation {
 }
 
 /// What a route restricts itself to, when it restricts itself.
-fn narrowing(route: &Route) -> Vec<Expectation> {
+fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
     let mut out = Vec::new();
     let pair = format!("{}->{}", route.from.value, route.to.value);
 
@@ -112,26 +114,73 @@ fn narrowing(route: &Route) -> Vec<Expectation> {
         });
     }
 
-    for named in &route.only {
+    // The pair, as every rule about it begins in what nftables lists.
+    let between = format!(
+        "iifname \"{}\" oifname \"{}\"",
+        route.from.value, route.to.value
+    );
+
+    // Every group a route names exists: the check step refused the rest.
+    let named = route.only.iter().filter_map(|named| {
+        let group = config
+            .firewall
+            .groups
+            .iter()
+            .find(|group| group.name.value == named.value)?;
+        Some((named, group))
+    });
+    for (named, group) in named {
         out.push(Expectation {
             id: format!("firewall:only/{pair}/{}", named.value),
             level: Level::Two,
             origin: Origin::declared("firewall.routes.only", named.defined.line()),
             check: Check::CommandOutputContains {
                 argv: nft_ruleset(),
-                needle: format!("@{}", named.value),
+                needle: format!("{between} {} ", matched(group)),
+            },
+        });
+    }
+    // And the half that makes it a narrowing: nothing crosses the pair without
+    // a group. Asked of the first thing the route carries -- TCP before UDP,
+    // and any protocol when it names no port -- which every one of its rules
+    // carries in the same shape.
+    if let Some(first) = route.only.first() {
+        let protocols: Vec<Protocol> = route
+            .ports
+            .iter()
+            .filter_map(|declared| parse_port(&declared.value))
+            .map(|port| port.protocol)
+            .collect();
+        let carried = if protocols.contains(&Protocol::Tcp) {
+            "tcp dport"
+        } else if protocols.contains(&Protocol::Udp) {
+            "udp dport"
+        } else {
+            "meta l4proto"
+        };
+        out.push(Expectation {
+            id: format!("firewall:narrowed/{pair}"),
+            level: Level::Two,
+            origin: Origin::declared("firewall.routes.only", first.defined.line()),
+            check: Check::CommandOutputExcludes {
+                argv: nft_ruleset(),
+                needle: format!("{between} {carried}"),
             },
         });
     }
 
-    if let Some(rate) = &route.rate {
+    if let Some((rate, limit)) = route
+        .rate
+        .as_ref()
+        .and_then(|rate| Some((rate, nft_limit(&rate.value)?)))
+    {
         out.push(Expectation {
             id: format!("firewall:rate/{pair}"),
             level: Level::Two,
             origin: Origin::declared("firewall.routes.rate", rate.defined.line()),
             check: Check::CommandOutputContains {
                 argv: nft_ruleset(),
-                needle: "limit rate".to_owned(),
+                needle: format!("{between} {limit} drop"),
             },
         });
     }
@@ -140,10 +189,26 @@ fn narrowing(route: &Route) -> Vec<Expectation> {
 }
 
 /// A group becomes a named set in the ruleset; its members become entries.
+///
+/// Membership is asked with `nft get element`, which answers for the one
+/// element asked about: a needle in the listed set would let `192.168.10.5`
+/// pass on `192.168.10.50`, and nftables wraps a long list over several lines.
 fn groups(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for group in &config.firewall.groups {
         let name = &group.name.value;
+        let network = &group.network.value;
+        // A limit is written into the rules of the routes that narrow to the
+        // group; a group no route uses has none to claim.
+        let routed = config
+            .firewall
+            .routes
+            .iter()
+            .any(|route| route.only.iter().any(|named| named.value == *name));
+        let served = config
+            .networks
+            .iter()
+            .any(|n| n.name.value == *network && n.role.value == Role::Provider);
 
         out.push(Expectation {
             id: format!("firewall:group/{name}"),
@@ -151,69 +216,114 @@ fn groups(config: &Config) -> Vec<Expectation> {
             origin: Origin::declared("firewall.groups.name", group.name.defined.line()),
             check: Check::CommandOutputContains {
                 argv: nft_ruleset(),
-                needle: format!("set {name}"),
-            },
-        });
-
-        out.push(Expectation {
-            id: format!("firewall:group_network/{name}"),
-            level: Level::Two,
-            origin: Origin::declared("firewall.groups.network", group.network.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: nft_ruleset(),
-                needle: group.network.value.clone(),
+                needle: format!("set {} {{", set_of(group)),
             },
         });
 
         for client in &group.clients {
+            let ip = &client.ip.value;
+            let (set, element) = match &client.mac {
+                None => (name.clone(), ip.clone()),
+                Some(mac) => (format!("{name}_bound"), format!("{} . {ip}", mac.value)),
+            };
             out.push(Expectation {
-                id: format!("firewall:member/{name}/{}", client.ip.value),
+                id: format!("firewall:member/{name}/{ip}"),
                 level: Level::Two,
                 origin: Origin::declared("firewall.groups.clients.ip", client.ip.defined.line()),
                 check: Check::CommandOutputContains {
-                    argv: nft_ruleset(),
-                    needle: client.ip.value.clone(),
+                    argv: nft_element(&set, &element),
+                    needle: format!("elements = {{ {element} }}"),
                 },
             });
 
-            if let Some(rate) = &client.rate {
+            if let Some(mac) = &client.mac {
+                // Bound means only from that hardware: the address is not
+                // also in the set that does not ask.
                 out.push(Expectation {
-                    id: format!("firewall:member_rate/{name}/{}", client.ip.value),
+                    id: format!("firewall:member_mac/{name}/{ip}"),
+                    level: Level::Two,
+                    origin: Origin::declared("firewall.groups.clients.mac", mac.defined.line()),
+                    check: Check::CommandOutputExcludes {
+                        argv: nft_element(name, ip),
+                        needle: format!("elements = {{ {ip} }}"),
+                    },
+                });
+                // And the address is kept for it on the network the group is
+                // on, where this machine hands addresses out.
+                if served {
+                    out.push(Expectation {
+                        id: format!("firewall:reserved/{name}/{ip}"),
+                        level: Level::One,
+                        origin: Origin::declared(
+                            "firewall.groups.network",
+                            group.network.defined.line(),
+                        ),
+                        check: Check::FileContains {
+                            path: format!("/etc/dnsmasq.d/10-{network}.conf"),
+                            needle: format!("dhcp-host={},{ip}\n", mac.value),
+                        },
+                    });
+                }
+            }
+
+            if let Some((rate, limit)) = client
+                .rate
+                .as_ref()
+                .filter(|_| routed)
+                .and_then(|rate| Some((rate, nft_limit(&rate.value)?)))
+            {
+                out.push(Expectation {
+                    id: format!("firewall:member_rate/{name}/{ip}"),
                     level: Level::Two,
                     origin: Origin::declared("firewall.groups.clients.rate", rate.defined.line()),
                     check: Check::CommandOutputContains {
                         argv: nft_ruleset(),
-                        needle: "limit rate".to_owned(),
-                    },
-                });
-            }
-
-            if let Some(mac) = &client.mac {
-                out.push(Expectation {
-                    id: format!("firewall:member_mac/{name}/{}", client.ip.value),
-                    level: Level::Two,
-                    origin: Origin::declared("firewall.groups.clients.mac", mac.defined.line()),
-                    check: Check::CommandOutputContains {
-                        argv: nft_ruleset(),
-                        needle: mac.value.clone(),
+                        needle: format!("iifname \"{network}\" ip saddr {ip} {limit} drop"),
                     },
                 });
             }
         }
 
-        if let Some(rate) = &group.rate {
+        if let Some((rate, limit)) = group
+            .rate
+            .as_ref()
+            .filter(|_| routed)
+            .and_then(|rate| Some((rate, nft_limit(&rate.value)?)))
+        {
             out.push(Expectation {
                 id: format!("firewall:group_rate/{name}"),
                 level: Level::Two,
                 origin: Origin::declared("firewall.groups.rate", rate.defined.line()),
                 check: Check::CommandOutputContains {
                     argv: nft_ruleset(),
-                    needle: "limit rate".to_owned(),
+                    needle: format!(
+                        "iifname \"{network}\" {} {limit} drop",
+                        nft_saddr(group.clients.iter().map(|client| client.ip.value.as_str()))
+                    ),
                 },
             });
         }
     }
     out
+}
+
+/// The set a rule names for a group: the plain one when any client is named
+/// by address alone, the hardware-bound one when every client is bound.
+fn set_of(group: &Group) -> String {
+    if group.clients.iter().any(|client| client.mac.is_none()) {
+        group.name.value.clone()
+    } else {
+        format!("{}_bound", group.name.value)
+    }
+}
+
+/// How a rule matches a group's clients, as nftables lists it.
+fn matched(group: &Group) -> String {
+    if group.clients.iter().any(|client| client.mac.is_none()) {
+        format!("ip saddr @{}", group.name.value)
+    } else {
+        format!("ether saddr . ip saddr @{}_bound", group.name.value)
+    }
 }
 
 /// atomos's own services, claimed in whichever direction the matrix decided.
@@ -315,4 +425,13 @@ fn core_services(config: &Config) -> Vec<Expectation> {
 
 fn nft_ruleset() -> Vec<String> {
     vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()]
+}
+
+/// Ask nftables about one element of one of atomos's sets.
+fn nft_element(set: &str, element: &str) -> Vec<String> {
+    ["nft", "get", "element", "inet", "atomos", set]
+        .map(str::to_owned)
+        .into_iter()
+        .chain([format!("{{ {element} }}")])
+        .collect()
 }

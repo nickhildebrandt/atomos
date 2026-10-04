@@ -58,7 +58,9 @@ not, and cannot permit more.
 | `routes[].rate` | rate | none | no | A limit on the route as a whole |
 
 A **rate** is `<count>/<window>` in packets — `100/minute` — or, with a byte
-unit, in bytes: `10mbyte/second`. The units are `byte`, `kbyte` and `mbyte`; the
+unit, in bytes: `10mbyte/second`. The units are `byte`, `kbyte` and `mbyte`, as
+nftables counts them — a `kbyte` is 1024 bytes, and `1024kbyte` is written and
+listed as `1 mbytes`; the
 windows are `second`, `minute` and `hour`, and a byte rate is per second or per
 minute only, because nftables counts no further. The three levels — route,
 group, client — each count on their own, and the strictest bites first. Nothing
@@ -176,7 +178,7 @@ one, and organised by what can go wrong quietly:
 | --- | --- |
 | Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads |
 | Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`; no `icmp` anywhere; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
-| Opened | A provider network opens 53, 67 and 123, each with its reason; a service opens its port on the network it named and nothing on the others; two orderings of one configuration give the same ruleset |
+| Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; a service opens its port on the network it named and nothing on the others; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @<group>_bound` |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window |
 | Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing |
@@ -187,7 +189,8 @@ one, and organised by what can go wrong quietly:
 oracle: five rulesets — a machine that serves nothing, one that serves a
 network, a router with groups, limits and translation, the same with byte
 rates, and a group with no bound client — each put through `nft --check` in a
-user and network namespace of its own. The `mechanism` stage runs it.
+user and network namespace of its own. The `mechanism` stage runs it, together
+with the claims oracle below.
 
 On a booted machine, the acceptance test of the office gateway example waits for
 `Finished nftables.service` — nftables saying the generated file is a ruleset it
@@ -203,17 +206,30 @@ configuration:
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
 | `services:resolver_reachable/…`, `services:resolver_closed/…`, and the same for `ntp` | L4 | The resolver and the clock serving one network answer from another exactly when a route permits it |
 | `services:reachable/<name>/from/<net>`, `services:closed/…`, `ssh:reachable/…`, `ssh:unreachable/…` | L4 | A service and SSH answer from the networks named, and from no other |
-| `firewall:group/<name>`, `firewall:group_network/<name>`, `firewall:member/<name>/<ip>`, `firewall:member_mac/<name>/<ip>`, `firewall:only/<pair>/<group>` | L2 | `nft list ruleset` on the machine holds the set, the network, each client, each hardware address, and `@<group>` |
-| `firewall:rate/<pair>`, `firewall:group_rate/<name>`, `firewall:member_rate/<name>/<ip>` | L2 | `nft list ruleset` holds `limit rate` |
+| `firewall:group/<name>` | L2 | `nft list ruleset` on the machine declares the group's set |
+| `firewall:member/<name>/<ip>` | L2 | `nft get element` finds the client in it — with its hardware address, for a bound client |
+| `firewall:member_mac/<name>/<ip>` | L2 | A bound client's address is **not** also in the set that ignores hardware |
+| `firewall:reserved/<name>/<ip>` | L1 | A bound client on a network this machine serves has its `dhcp-host` reservation in that network's dnsmasq file |
+| `firewall:only/<pair>/<group>` | L2 | The pair's rule matches on the group's set |
+| `firewall:narrowed/<pair>` | L2 | No rule lets the pair cross **without** a group |
+| `firewall:rate/<pair>`, `firewall:group_rate/<name>`, `firewall:member_rate/<name>/<ip>` | L2 | The whole limit rule, as nftables lists it — the pair, or the client's or the group's addresses, and the ceiling. The group and client rates only where a route narrows to the group |
 
 The L4 claims are approached from the networks, not asked of the machine, so the
 daemon in the image reports them as **elsewhere**
 ([what it can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)),
 and the acceptance boot runs without a network card. Until the harness drives
 them from simulated networks, the L1 tests and the oracle above are what pin the
-rules. The three rate claims ask only that `limit rate` appears, which the
-per-client ceilings satisfy on any machine with an opening; the rules themselves
-are what the L1 tests check.
+rules.
+
+Every L2 claim looks for a needle in what `nft` says on the machine, and a
+needle can be wrong in two ways: too loose, so that it passes on something every
+ruleset has, or spelled differently from nftables, so that it can never pass.
+`every_claim_about_the_ruleset_is_answered_by_nftables_itself` loads each
+fixture's ruleset into nftables, runs every claim's own command against it, and
+requires each to come out as it would on a machine that did what the
+configuration says. That is why the ruleset is written in the form nftables
+lists — a packet limit with its burst, a byte limit in the largest unit that
+divides it, a set's addresses in ascending order.
 
 ## Pitfalls
 
@@ -224,7 +240,9 @@ are what the L1 tests check.
   route.
 - **A group limits nothing until a route names it.** The group and client rates
   are written into the forward chain for each route that lists the group in
-  `only`; a group no route uses is a set and nothing more.
+  `only`; a group no route uses is a set and nothing more, and its rates are
+  neither enforced nor claimed. Whether such a rate should be refused is
+  [Q-089](../QUESTIONS.md).
 - **A group is usable only from its own network.** A route from another network
   narrowed to it would permit nothing, and is refused — so is a group with no
   clients, a route from a network to itself, and the same permission written

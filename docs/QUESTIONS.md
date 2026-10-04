@@ -414,3 +414,31 @@ Three ways:
 kiosk or a runner; the one that has a person typing at a desktop is not among
 them yet, and when it is, option 2 can be added as a decision then. Refusing
 removes an accepted input, so it is yours.
+
+## Q-089 — A rate on a group that no route uses
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `firewall.groups.rate`, `firewall.groups.clients.rate`, the check step |
+| **Status** | open — the claims no longer pretend; whether to refuse is yours |
+
+A group's rate and its clients' rates are written into the forward chain, once
+for each route that narrows itself to the group with `only`. A group no route
+names gets no such rule, so its rates limit nothing. Until today the rate claims
+looked for `limit rate` anywhere in the ruleset, which every opening has, so they
+passed for these as well. They now look for the rule itself, and are derived
+only where a route narrows to the group — so a rate on an unused group is a line
+in the file that neither does nor claims anything.
+
+That is the shape the check step refuses elsewhere: a group with no clients is
+refused because a route narrowed to it would permit nothing while looking as if
+it did. A rate nothing applies is the same kind of sentence.
+
+A group without a route is not pointless in itself: a client with a `mac` gets
+its DHCP reservation from it. Only the rate is.
+
+**My leaning:** refuse a `rate` on a group, or on a client in it, when no route
+lists the group in `only`, naming the rate and saying that a group's rates apply
+to the routes narrowed to it. It refuses a file that is accepted today, so it is
+yours.

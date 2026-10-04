@@ -849,14 +849,112 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
         "firewall:port/private->external/tcp/443",
         "firewall:only/private->external/printers",
         "firewall:rate/private->external",
+        "firewall:narrowed/private->external",
         "firewall:group/printers",
-        "firewall:group_network/printers",
+        "firewall:reserved/printers/192.168.10.50",
         "firewall:member/printers/192.168.10.50",
         "firewall:member_mac/printers/192.168.10.50",
         "firewall:group_rate/printers",
     ] {
         assert!(ids.contains(&expected), "missing {expected}");
     }
+
+    // Each one names the rule it is about rather than something every
+    // ruleset has: the nftables oracle in the module's tests asks nftables
+    // itself whether these are what it lists.
+    let needle = |id: &str| match &expectations.iter().find(|e| e.id == id).expect(id).check {
+        Check::CommandOutputContains { needle, .. }
+        | Check::CommandOutputExcludes { needle, .. }
+        | Check::FileContains { needle, .. } => needle.clone(),
+        other => panic!("{id} is {other:?}"),
+    };
+    assert_eq!(
+        needle("firewall:rate/private->external"),
+        "iifname \"private\" oifname \"external\" limit rate over 1000/second burst 5 packets drop"
+    );
+    assert_eq!(
+        needle("firewall:group_rate/printers"),
+        "iifname \"private\" ip saddr 192.168.10.50 limit rate over 100/minute burst 5 packets drop"
+    );
+    assert_eq!(
+        needle("firewall:only/private->external/printers"),
+        "iifname \"private\" oifname \"external\" ether saddr . ip saddr @printers_bound "
+    );
+    assert_eq!(
+        needle("firewall:narrowed/private->external"),
+        "iifname \"private\" oifname \"external\" tcp dport"
+    );
+    assert_eq!(
+        needle("firewall:member/printers/192.168.10.50"),
+        "elements = { aa:bb:cc:dd:ee:ff . 192.168.10.50 }"
+    );
+    assert_eq!(
+        needle("firewall:reserved/printers/192.168.10.50"),
+        "dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50\n"
+    );
+}
+
+#[test]
+fn a_narrowing_is_asked_of_what_the_route_carries() {
+    // TCP before UDP, and any protocol when no port is named: the shape every
+    // rule of the route has, so the one an unnarrowed rule would have too.
+    for (ports, carried) in [
+        ("[tcp/443, udp/123]", "tcp dport"),
+        ("[udp/123]", "udp dport"),
+        ("[]", "meta l4proto"),
+    ] {
+        let expectations = derive(&config(&format!(
+            "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+             vlan: 80\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
+             address: dhcp\nfirewall:\n  groups:\n    - name: printers\n      network: private\n      \
+             clients:\n        - ip: 192.168.10.50\n  routes:\n    - from: private\n      \
+             to: external\n      only: [printers]\n      ports: {ports}\n\
+             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        )));
+        let narrowed = expectations
+            .iter()
+            .find(|e| e.id == "firewall:narrowed/private->external")
+            .expect("claimed");
+        assert_eq!(
+            narrowed.check,
+            Check::CommandOutputExcludes {
+                argv: ["nft", "list", "ruleset"].map(str::to_owned).to_vec(),
+                needle: format!("iifname \"private\" oifname \"external\" {carried}"),
+            },
+            "for {ports}"
+        );
+    }
+}
+
+#[test]
+fn a_rate_on_a_group_no_route_uses_claims_nothing() {
+    // The limit is written into the rules of the routes that narrow to the
+    // group, so without one there is nothing to claim (Q-089).
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 80
+            address: 192.168.10.1/24
+        firewall:
+          groups:
+            - name: printers
+              network: private
+              rate: 100/minute
+              clients:
+                - ip: 192.168.10.50
+                  rate: 10/second
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+    "}));
+    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    assert!(
+        ids.contains(&"firewall:member/printers/192.168.10.50"),
+        "{ids:?}"
+    );
+    assert!(!ids.iter().any(|id| id.contains("rate/")), "{ids:?}");
 }
 
 #[test]

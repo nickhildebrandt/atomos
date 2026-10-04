@@ -163,31 +163,31 @@ pub fn parse_port(value: &str) -> Option<Port> {
 /// shouting; a byte rate is what somebody means by "slow this guest network
 /// down".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Rate {
+struct Rate {
     /// The number in front of the unit.
-    pub count: u32,
+    count: u32,
     /// What is being counted.
-    pub counted: Counted,
+    counted: Counted,
     /// The window it is counted over.
-    pub window: Window,
+    window: Window,
 }
 
 /// What a rate counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Counted {
+enum Counted {
     /// Packets, which is what a unit-less rate means.
     Packets,
     /// Bytes.
     Bytes,
-    /// Thousands of bytes.
+    /// Kilobytes as nftables counts them: 1024 bytes.
     Kilobytes,
-    /// Millions of bytes.
+    /// Megabytes as nftables counts them: 1024 kilobytes.
     Megabytes,
 }
 
 /// The window a rate is counted over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Window {
+enum Window {
     /// Per second.
     Second,
     /// Per minute.
@@ -203,7 +203,7 @@ pub enum Window {
 /// nftables has no unit above `mbyte`, and it counts bytes per second or
 /// minute but not per hour.
 #[must_use]
-pub fn parse_rate(value: &str) -> Option<Rate> {
+fn parse_rate(value: &str) -> Option<Rate> {
     let (amount, window) = value.split_once('/')?;
 
     let digits = amount
@@ -234,6 +234,62 @@ pub fn parse_rate(value: &str) -> Option<Rate> {
         counted,
         window,
     })
+}
+
+/// A limit as `nft list ruleset` prints it once nftables has loaded it.
+///
+/// nftables keeps what it understood rather than what it was told: a packet
+/// rate gets the burst it defaults to, five packets, and a byte rate is put in
+/// the largest unit that divides it — `1024kbyte` comes back as `1 mbytes`. The
+/// ruleset is written in this form, so that the file and the running ruleset
+/// say the same, and a claim about a limit looks for this form, so that what
+/// it is matched against on the machine can contain it. Level one accepted
+/// every rate; `None` only for one it did not.
+#[must_use]
+pub fn nft_limit(written: &str) -> Option<String> {
+    const KILO: u64 = 1024;
+    let rate = parse_rate(written)?;
+    let window = match rate.window {
+        Window::Second => "second",
+        Window::Minute => "minute",
+        Window::Hour => "hour",
+    };
+    let bytes = u64::from(rate.count)
+        * match rate.counted {
+            Counted::Packets => {
+                return Some(format!(
+                    "limit rate over {}/{window} burst 5 packets",
+                    rate.count
+                ));
+            }
+            Counted::Bytes => 1,
+            Counted::Kilobytes => KILO,
+            Counted::Megabytes => KILO * KILO,
+        };
+    let (count, unit) = if bytes % (KILO * KILO) == 0 {
+        (bytes / (KILO * KILO), "mbytes")
+    } else if bytes % KILO == 0 {
+        (bytes / KILO, "kbytes")
+    } else {
+        (bytes, "bytes")
+    };
+    Some(format!("limit rate over {count} {unit}/{window}"))
+}
+
+/// Source addresses as `nft list ruleset` prints a match on them: one bare,
+/// several as a set in ascending order. Every address is one level one
+/// accepted; one that does not parse sorts first rather than being dropped.
+#[must_use]
+pub fn nft_saddr<'a>(addresses: impl IntoIterator<Item = &'a str>) -> String {
+    let mut sorted: Vec<&str> = addresses.into_iter().collect();
+    sorted.sort_by_key(|address| {
+        crate::schema::networks::parse_octets(address).map(u32::from_be_bytes)
+    });
+    sorted.dedup();
+    match sorted.as_slice() {
+        [one] => format!("ip saddr {one}"),
+        several => format!("ip saddr {{ {} }}", several.join(", ")),
+    }
 }
 
 /// Six colon-separated hex octets, lowercase.

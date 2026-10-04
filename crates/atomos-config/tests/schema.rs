@@ -161,6 +161,27 @@ fn a_build_name_at_the_length_limit_is_accepted_and_one_over_is_not() {
     .expect_err("65 is not");
 }
 
+// --- firewall rates, as nftables lists them -------------------------------
+
+#[test]
+fn a_rate_is_spelled_the_way_nftables_lists_it() {
+    // Confirmed against nftables by the module's oracle; written down here so
+    // that every spelling is held on every machine.
+    use atomos_config::schema::nft_limit;
+    for (written, listed) in [
+        ("100/minute", "limit rate over 100/minute burst 5 packets"),
+        ("7/hour", "limit rate over 7/hour burst 5 packets"),
+        ("1500byte/second", "limit rate over 1500 bytes/second"),
+        ("4096byte/second", "limit rate over 4 kbytes/second"),
+        ("2048kbyte/minute", "limit rate over 2 mbytes/minute"),
+        ("500kbyte/minute", "limit rate over 500 kbytes/minute"),
+        ("10mbyte/second", "limit rate over 10 mbytes/second"),
+    ] {
+        assert_eq!(nft_limit(written).as_deref(), Some(listed), "{written}");
+    }
+    assert_eq!(nft_limit("fast"), None);
+}
+
 // --- description -------------------------------------------------------
 
 #[test]

@@ -81,7 +81,7 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::{
-    Client, Counted, Group, Protocol as SchemaProtocol, Role, Route, Window, parse_port, parse_rate,
+    Client, Group, Protocol as SchemaProtocol, Role, Route, nft_limit, nft_saddr, parse_port,
 };
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
@@ -759,33 +759,31 @@ fn limits(config: &Config) -> String {
         let from = &route.from.value;
         for group in groups_of(config, route) {
             for client in &group.clients {
-                let Some(rate) = client.rate.as_ref().and_then(|rate| ceiling(&rate.value)) else {
+                let Some(limit) = client.rate.as_ref().and_then(|rate| nft_limit(&rate.value))
+                else {
                     continue;
                 };
                 let _ = writeln!(
                     out,
-                    "\t\tiifname \"{from}\" ip saddr {} limit rate over {rate} drop\t\
-                     # one client in {}",
+                    "\t\tiifname \"{from}\" ip saddr {} {limit} drop\t# one client in {}",
                     client.ip.value, group.name.value
                 );
             }
-            let Some(rate) = group.rate.as_ref().and_then(|rate| ceiling(&rate.value)) else {
+            let Some(limit) = group.rate.as_ref().and_then(|rate| nft_limit(&rate.value)) else {
                 continue;
             };
             let _ = writeln!(
                 out,
-                "\t\tiifname \"{from}\" ip saddr {{ {} }} limit rate over {rate} drop\t\
-                 # {} together",
-                addresses(group),
+                "\t\tiifname \"{from}\" {} {limit} drop\t# {} together",
+                nft_saddr(group.clients.iter().map(|client| client.ip.value.as_str())),
                 group.name.value
             );
         }
 
-        if let Some(rate) = route.rate.as_ref().and_then(|rate| ceiling(&rate.value)) {
+        if let Some(limit) = route.rate.as_ref().and_then(|rate| nft_limit(&rate.value)) {
             let _ = writeln!(
                 out,
-                "\t\tiifname \"{from}\" oifname \"{}\" limit rate over {rate} drop\t\
-                 # {from} to {} as a whole",
+                "\t\tiifname \"{from}\" oifname \"{}\" {limit} drop\t# {from} to {} as a whole",
                 route.to.value, route.to.value
             );
         }
@@ -799,29 +797,6 @@ fn limits(config: &Config) -> String {
          \t\t# that a limit counts every packet rather than the first of each\n\
          \t\t# conversation. Each counts on its own; the strictest bites first.\n{out}"
     )
-}
-
-/// A rate as nftables writes it.
-///
-/// The two spellings differ by one word in the configuration and by a unit in
-/// the ruleset: `100/minute` is packets and stays as it is, `10mbyte/second`
-/// becomes `10 mbytes/second`. Level one accepted every rate, so each one
-/// parses; a caller skips what does not rather than inventing a ceiling.
-fn ceiling(written: &str) -> Option<String> {
-    let rate = parse_rate(written)?;
-    let window = match rate.window {
-        Window::Second => "second",
-        Window::Minute => "minute",
-        Window::Hour => "hour",
-    };
-    // nftables spells the unit in the plural and wants a space in front of it;
-    // a packet rate has no unit at all.
-    Some(match rate.counted {
-        Counted::Packets => format!("{}/{window}", rate.count),
-        Counted::Bytes => format!("{} bytes/{window}", rate.count),
-        Counted::Kilobytes => format!("{} kbytes/{window}", rate.count),
-        Counted::Megabytes => format!("{} mbytes/{window}", rate.count),
-    })
 }
 
 /// What may cross between networks, as the forward chain says it.
@@ -928,20 +903,6 @@ fn groups_of<'a>(config: &'a Config, route: &Route) -> Vec<&'a Group> {
                 .find(|group| group.name.value == named.value)
         })
         .collect()
-}
-
-/// A group's clients, as an nftables set: what a limit counts together.
-///
-/// By address, whether or not the client was bound to a piece of hardware: a
-/// limit is about how much crosses, and a packet claiming an address it is not
-/// entitled to has already been refused by the permission below.
-fn addresses(group: &Group) -> String {
-    group
-        .clients
-        .iter()
-        .map(|client| client.ip.value.clone())
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 /// The address translation a route to the outside needs.
