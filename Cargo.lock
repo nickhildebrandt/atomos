@@ -186,6 +186,8 @@ dependencies = [
  "atomos-template",
  "ring",
  "rustix",
+ "serde",
+ "serde_json",
  "sha2",
  "ssh-key",
  "thiserror",

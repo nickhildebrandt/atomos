@@ -226,3 +226,63 @@ principle, so it is proposed rather than written in. **Proposed, for §5 under
 > name `x86-64-v3` for both targets.
 
 The enforcement line is part of the proposal; nothing checks it yet.
+
+---
+
+## Q-084 — Each package's checksum, and the SBOM
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-04 |
+| **Area** | §13 (recording obligations), §12 (SBOM mandatory); [the manifest](build/manifest.md) |
+| **Status** | open — the manifest is built without these two; the rest of it stands |
+
+§13 says every installed package lands in the manifest **and in the SBOM**, **with
+its version and checksum**. The manifest now exists and lists every package `dpkg`
+says is installed, with version and architecture. Two things are missing, and
+neither has an obvious answer.
+
+**1. Which checksum, and from where.** The meaningful one is the SHA-256 of the
+`.deb`, as Debian's signed `Packages` index names it: anyone can check it against
+the archive or `snapshot.debian.org`. But a build does not keep that index where
+it can be read afterwards:
+
+- with the package cache, apt's lists are bound into the sandbox from
+  `<cache>/packages/lists` and taken out again before the tree is read back, so
+  the module that ran apt never sees them;
+- with `--fresh`, they are in the tree during the run and removed afterwards,
+  because they do not ship.
+
+The ways it could go:
+
+1. **atomos fetches the `Packages` indexes itself**, once Q-079's archive check
+   exists (it waits on Q-083): the signed `InRelease` it already verifies names
+   each index by hash, so the index can be fetched by that hash, checked, and
+   kept like a layer — and looking up each installed package's SHA-256 in it is
+   a few milliseconds. One download of a few megabytes per suite when the archive
+   changed, none otherwise. **My leaning.**
+2. Read `<cache>/packages/lists` after the build. Nothing to download, but
+   nothing at all for `--fresh`, and two sources of truth for one field.
+3. Record the per-file MD5 sums `dpkg` keeps in the image. Always there, and not
+   a package checksum: nobody outside can check it against anything.
+
+**2. Which SBOM format.** The two in use are **SPDX 2.3** (JSON; an ISO standard,
+ISO/IEC 5962) and **CycloneDX 1.6** (JSON; an OWASP standard). Both can carry a
+Debian package as a `purl` (`pkg:deb/debian/<name>@<version>?arch=amd64`) with
+its checksum, and both are accepted by the tools that read SBOMs. My leaning:
+**SPDX**, because it is the ISO standard and §12 orients on ISO 27001 — but which
+tools the people receiving these images use is the better argument, and that is
+yours to know.
+
+---
+
+## Proposed, not implemented — the manifest's name, in §13
+
+§13 says every installed package lands in `build.manifest.json`. A fixed name
+means a second image built into the same directory overwrites the first one's
+record, so the manifest is written as `<image>.manifest.json` beside the image
+instead (`gw.efi.manifest.json`). **Proposed, for §13's first recording
+obligation, for the owner to release or refuse:**
+
+> - Every installed package lands in the build's manifest — `<image>.manifest.json`,
+>   beside the image — and in the SBOM, with its version and checksum.

@@ -23,6 +23,7 @@ use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::rootfs;
 use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
 
+use crate::manifest::{self, Manifest};
 use crate::material::{self, Material};
 use crate::store::Cache;
 use crate::upstream::{self, Asked};
@@ -45,6 +46,8 @@ pub struct Assembled {
     pub report: run::Report,
     /// What the build found out about the archive it installs from (Q-079).
     pub upstream: Asked,
+    /// What the steps were, for the record (§13).
+    pub plan: plan::Plan,
     /// The system itself.
     pub rootfs: Rootfs,
     /// The cryptographic material this build produced, which the caller has to
@@ -90,6 +93,9 @@ pub struct Built {
     /// writes beside the image (§13). Empty for a configuration that asks for
     /// none, which is most of them.
     pub material: Material,
+    /// The record of this build, which the caller writes beside the image
+    /// (§13).
+    pub manifest: Manifest,
 }
 
 /// What can go wrong building.
@@ -169,6 +175,9 @@ pub fn build<W: Write>(
     out: &mut W,
 ) -> Result<Built, Error> {
     let assembled = assemble(config, registry, sources, sandbox, cache, delivery.given)?;
+    // What the image's digest is, without reading it back: the record names the
+    // file it is about.
+    let mut out = manifest::Hashing::new(out);
 
     let mut assembled = assembled;
     // Before anything is packed: the kernel travels in the UKI's own section,
@@ -206,10 +215,42 @@ pub fn build<W: Write>(
     // A virtual machine is built as its disk: the UKI on an ESP, a partition
     // per pool, one qcow2 file (Q-070). Everything else ships the UKI itself.
     let bytes = if virtual_machine {
-        disk::write(&vm_disk(config, &bootable), out)?.bytes
+        disk::write(&vm_disk(config, &bootable), &mut out)?.bytes
     } else {
         out.write_all(&bootable).map_err(squashfs::Error::from)?;
         bootable.len() as u64
+    };
+
+    let release = codename(&assembled.rootfs);
+    let manifest = Manifest {
+        manifest: manifest::VERSION,
+        atomos: env!("CARGO_PKG_VERSION"),
+        configuration: config.name.value.clone(),
+        built: manifest::now(),
+        image: manifest::Image {
+            bytes,
+            sha256: out.sha256(),
+        },
+        base: manifest::Base {
+            reference: bootstrap::BASE_IMAGE,
+            digest: assembled.base.clone(),
+            release: release.clone(),
+        },
+        archive: manifest::Archive::of(&assembled.upstream),
+        steps: assembled
+            .plan
+            .steps
+            .iter()
+            .zip(&assembled.report.from_cache)
+            .map(|(planned, from_cache)| manifest::Step {
+                module: planned.module,
+                summary: planned.step.summary.clone(),
+                key: planned.key.to_string(),
+                from_cache: *from_cache,
+            })
+            .collect(),
+        packages: manifest::installed(&assembled.rootfs),
+        warnings: assembled.upstream.warning().into_iter().collect(),
     };
 
     Ok(Built {
@@ -217,11 +258,12 @@ pub fn build<W: Write>(
         from_base: assembled.from_base,
         report: assembled.report,
         upstream: assembled.upstream,
-        release: codename(&assembled.rootfs),
+        release,
         entries: assembled.rootfs.len(),
         root,
         bytes,
         material: assembled.material,
+        manifest,
     })
 }
 
@@ -390,6 +432,7 @@ pub fn assemble(
         from_base,
         report,
         upstream,
+        plan,
         rootfs,
         material,
     })

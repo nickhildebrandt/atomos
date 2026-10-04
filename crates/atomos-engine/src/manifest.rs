@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The record of a build (§13).
+//!
+//! The same configuration a week later is a different image — packages come
+//! from outside, on somebody else's schedule — so an image is not
+//! reproducible bit for bit. It has to be **explainable** instead: which base
+//! image it was built on, what state the archive was in, which steps ran and
+//! which came from the cache, and every package it carries. That is this
+//! record, written beside the image by whoever writes the image.
+//!
+//! Nothing in it is read back by atomos; it is for a person, and for whatever
+//! that person feeds it to. So it is plain JSON, with a version of its own.
+
+use std::io::Write;
+use std::time::SystemTime;
+
+use atomos_modulekit::Rootfs;
+use serde::Serialize;
+use sha2::{Digest as _, Sha256};
+
+use crate::upstream::Asked;
+
+/// Which shape of record this is. Raised when a field changes meaning or goes;
+/// adding one does not.
+pub(crate) const VERSION: u32 = 1;
+
+/// Where `dpkg` keeps what is installed.
+const DPKG_STATUS: &str = "/var/lib/dpkg/status";
+
+/// The record of one build.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Manifest {
+    /// Which shape of record this is.
+    pub manifest: u32,
+    /// The atomos that built it.
+    pub atomos: &'static str,
+    /// The configuration's `name`.
+    pub configuration: String,
+    /// When the build finished, RFC 3339 in UTC.
+    pub built: String,
+    /// The file a machine boots.
+    pub image: Image,
+    /// What it was built on.
+    pub base: Base,
+    /// The archive its packages came from, when a step installed any.
+    pub archive: Option<Archive>,
+    /// Every step of the plan, in order.
+    pub steps: Vec<Step>,
+    /// Every package installed in it.
+    pub packages: Vec<Package>,
+    /// What a person had to be told about this build — the same lines the
+    /// build printed (§6a).
+    pub warnings: Vec<String>,
+}
+
+/// The file a machine boots.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Image {
+    /// How large it is.
+    pub bytes: u64,
+    /// Its SHA-256, which is what says that this record is about that file.
+    pub sha256: String,
+}
+
+/// What a build stood on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Base {
+    /// The image as a build names it.
+    pub reference: &'static str,
+    /// The digest its manifest was served under.
+    pub digest: String,
+    /// Which Debian release `stable` meant, as the image says.
+    pub release: String,
+}
+
+/// What a build knew about the archive (Q-079).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Archive {
+    /// What was asked, in words.
+    pub source: String,
+    /// Whether this build got an answer.
+    pub answered: bool,
+    /// The state it was in, as hexadecimal; absent when none is known.
+    pub state: Option<String>,
+    /// When a state that was not this build's answer was the answer.
+    pub as_of: Option<String>,
+}
+
+/// One step of the plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Step {
+    /// The module that did it.
+    pub module: &'static str,
+    /// What it did, in the module's words.
+    pub summary: String,
+    /// Its key, whole: what the cache keeps its result under.
+    pub key: String,
+    /// Whether its result came from the cache rather than from running it.
+    pub from_cache: bool,
+}
+
+/// One installed package.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Package {
+    /// Its name.
+    pub name: String,
+    /// The version installed.
+    pub version: String,
+    /// The architecture it was built for.
+    pub architecture: String,
+}
+
+impl Manifest {
+    /// The record as JSON, the way it is written down.
+    #[must_use]
+    pub fn json(&self) -> String {
+        // Every field is a string, a number, a boolean or a list of them:
+        // nothing here can fail to serialise.
+        let mut text = serde_json::to_string_pretty(self).unwrap_or_default();
+        text.push('\n');
+        text
+    }
+}
+
+impl Archive {
+    /// What a manifest says about what was asked, if anything was.
+    #[must_use]
+    pub fn of(asked: &Asked) -> Option<Self> {
+        match asked {
+            Asked::Nothing => None,
+            Asked::Answered { source, state } => Some(Self {
+                source: source.clone(),
+                answered: true,
+                state: Some(hex(state)),
+                as_of: None,
+            }),
+            Asked::Remembered {
+                source,
+                state,
+                since,
+                ..
+            } => Some(Self {
+                source: source.clone(),
+                answered: false,
+                state: Some(hex(state)),
+                as_of: Some(crate::moment::recorded(*since)),
+            }),
+            Asked::Unknown { source, .. } => Some(Self {
+                source: source.clone(),
+                answered: false,
+                state: None,
+                as_of: None,
+            }),
+        }
+    }
+}
+
+/// When a build finished, as the record keeps it.
+#[must_use]
+pub(crate) fn now() -> String {
+    crate::moment::recorded(SystemTime::now())
+}
+
+/// Every package `dpkg` says is installed, by name.
+///
+/// Read from the image rather than from what was asked for: what was asked for
+/// is a list of names, and what is installed is those and everything they
+/// depend on, at the versions the archive had that day. An image with no
+/// `dpkg` database has no packages to record.
+#[must_use]
+pub fn installed(image: &Rootfs) -> Vec<Package> {
+    let Some(status) = image.read(DPKG_STATUS) else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(status);
+    let mut packages: Vec<Package> = text
+        .split("\n\n")
+        .filter_map(|paragraph| {
+            let field = |name: &str| {
+                paragraph
+                    .lines()
+                    .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
+                    .map(|value| value.trim().to_owned())
+            };
+            // `install ok installed`: what dpkg finished installing, not what
+            // was removed and left its configuration behind.
+            if !field("Status")?.ends_with(" installed") {
+                return None;
+            }
+            Some(Package {
+                name: field("Package")?,
+                version: field("Version")?,
+                architecture: field("Architecture")?,
+            })
+        })
+        .collect();
+    packages.sort();
+    packages
+}
+
+/// A writer that hashes what goes through it, so that the image's digest is
+/// known without reading the image back.
+pub(crate) struct Hashing<'w, W: Write> {
+    inner: &'w mut W,
+    hasher: Sha256,
+}
+
+impl<'w, W: Write> Hashing<'w, W> {
+    pub(crate) fn new(inner: &'w mut W) -> Self {
+        Self {
+            inner,
+            hasher: Sha256::new(),
+        }
+    }
+
+    /// The SHA-256 of everything written, as hexadecimal.
+    pub(crate) fn sha256(self) -> String {
+        hex(&self.hasher.finalize().into())
+    }
+}
+
+impl<W: Write> Write for Hashing<'_, W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let written = self.inner.write(bytes)?;
+        self.hasher.update(&bytes[..written]);
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn hex(bytes: &[u8; 32]) -> String {
+    use std::fmt::Write as _;
+    bytes
+        .iter()
+        .fold(String::with_capacity(64), |mut out, byte| {
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+}

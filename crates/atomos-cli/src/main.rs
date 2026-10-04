@@ -600,6 +600,45 @@ fn build(
     )
     .context("building the image")?;
 
+    say_what_was_built(&display, target, config, &built)?;
+
+    // The second half of what this build delivers. Said last and said plainly:
+    // this is the only moment the private half exists anywhere the operator can
+    // reach, and a build that wrote it silently is a build after which somebody
+    // deletes a directory they needed (§6a, §13).
+    let written = material::keep(&kept_in, &built.material)
+        .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
+    if !built.material.is_empty() {
+        println!("  keys:         {}", kept_in.display());
+        for (name, _) in built.material.pairs() {
+            let how = if built.material.fresh().iter().any(|made| made == name) {
+                "made now -- this is the only copy of the private half"
+            } else {
+                "kept from an earlier build"
+            };
+            println!("    - {name}: {how}");
+        }
+        for path in &written {
+            println!("    + {}", path.display());
+        }
+    }
+
+    // Last, so that it is the line a person sees: an image whose packages are
+    // older than the archive is an image somebody has to know about (Q-082).
+    if let Some(warning) = built.upstream.warning() {
+        eprintln!("warning: {warning}");
+    }
+    Ok(())
+}
+
+/// What a build says when it is done: what it stood on, what it did, what it
+/// made, and the record of it beside the image.
+fn say_what_was_built(
+    display: &str,
+    target: &Path,
+    config: &atomos_config::Config,
+    built: &atomos_engine::Built,
+) -> Result<()> {
     println!("{display}: built {}", target.display());
     println!("  base:         {}", built.base);
     if !built.release.is_empty() {
@@ -643,33 +682,21 @@ fn build(
     );
     println!("  bootable:     {} bytes", built.bytes);
 
-    // The second half of what this build delivers. Said last and said plainly:
-    // this is the only moment the private half exists anywhere the operator can
-    // reach, and a build that wrote it silently is a build after which somebody
-    // deletes a directory they needed (§6a, §13).
-    let written = material::keep(&kept_in, &built.material)
-        .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
-    if !built.material.is_empty() {
-        println!("  keys:         {}", kept_in.display());
-        for (name, _) in built.material.pairs() {
-            let how = if built.material.fresh().iter().any(|made| made == name) {
-                "made now -- this is the only copy of the private half"
-            } else {
-                "kept from an earlier build"
-            };
-            println!("    - {name}: {how}");
-        }
-        for path in &written {
-            println!("    + {}", path.display());
-        }
-    }
-
-    // Last, so that it is the line a person sees: an image whose packages are
-    // older than the archive is an image somebody has to know about (Q-082).
-    if let Some(warning) = built.upstream.warning() {
-        eprintln!("warning: {warning}");
-    }
+    // The record of this build, beside the image and named after it, so that
+    // two images built into one directory each keep their own (§13).
+    let record = manifest_beside(target);
+    std::fs::write(&record, built.manifest.json())
+        .with_context(|| format!("cannot write {}", record.display()))?;
+    println!("  manifest:     {}", record.display());
     Ok(())
+}
+
+/// Where the record of an image goes: beside it, under its whole file name, so
+/// that `gw.efi` and `gw.qcow2` in one directory do not share one.
+fn manifest_beside(image: &Path) -> PathBuf {
+    let mut name = image.file_name().unwrap_or_default().to_os_string();
+    name.push(".manifest.json");
+    image.with_file_name(name)
 }
 
 /// Read a settings file and say what it binds.
@@ -863,7 +890,20 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::not_an_init;
+    use super::{manifest_beside, not_an_init};
+
+    #[test]
+    fn the_record_of_an_image_is_named_after_the_whole_image() {
+        // gw.efi and gw.qcow2 in one directory are two images, and two records.
+        assert_eq!(
+            manifest_beside(std::path::Path::new("out/gw.efi")),
+            std::path::Path::new("out/gw.efi.manifest.json")
+        );
+        assert_eq!(
+            manifest_beside(std::path::Path::new("gw.qcow2")),
+            std::path::Path::new("gw.qcow2.manifest.json")
+        );
+    }
 
     /// The first bytes of a 64-bit ELF, with room for one program header.
     fn elf(program_headers: &[u32]) -> Vec<u8> {

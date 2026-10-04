@@ -99,6 +99,10 @@ pub struct Report {
     /// The steps that did not have to, because the cache had their result.
     pub reused: Vec<String>,
 
+    /// For every step of the plan, in its order: whether its result came from
+    /// the cache. What a manifest records beside each step's key (§13).
+    pub from_cache: Vec<bool>,
+
     /// The steps whose result could not be kept, and why.
     ///
     /// Not a failure: a build that produced an image and could not write it
@@ -171,6 +175,7 @@ pub fn run(
             // does not, which is the trade §12's rule is worth.
             image.take_changes();
             report.reused.push(step.summary.clone());
+            report.from_cache.push(true);
             continue;
         }
 
@@ -219,6 +224,7 @@ pub fn run(
             });
         }
         report.ran.push(step.summary.clone());
+        report.from_cache.push(false);
     }
     Ok(report)
 }

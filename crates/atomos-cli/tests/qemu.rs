@@ -140,7 +140,50 @@ fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
         built.root,
         built.bytes
     );
+    the_record_is_of_this_build(&built, &image);
     image
+}
+
+/// The record a build writes beside the image (§13) is about that image and
+/// what is in it, rather than about some build.
+fn the_record_is_of_this_build(built: &atomos_engine::Built, image: &[u8]) {
+    let record = &built.manifest;
+    let digest = atomos_engine::keys::digest(image)
+        .iter()
+        .fold(String::new(), |mut out, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(out, "{byte:02x}");
+            out
+        });
+    assert_eq!(
+        record.image.sha256, digest,
+        "the file it names is the file written"
+    );
+    assert_eq!(record.image.bytes, image.len() as u64);
+    assert_eq!(record.base.digest, built.base);
+    assert_eq!(
+        record.steps.len(),
+        built.report.ran.len() + built.report.reused.len(),
+        "every step of the plan, once"
+    );
+    assert!(
+        record.steps.iter().all(|step| !step.from_cache),
+        "nothing was kept, so nothing came from the cache"
+    );
+    for package in ["base-files", "systemd", "linux-image-amd64"] {
+        assert!(
+            record
+                .packages
+                .iter()
+                .any(|installed| installed.name == package),
+            "{package} is installed, so it is recorded"
+        );
+    }
+    assert!(record.warnings.is_empty(), "{:?}", record.warnings);
+    assert!(
+        record.json().contains(&format!("\"sha256\": \"{digest}\"")),
+        "and it says so in what is written down"
+    );
 }
 
 /// The handover, which is `atomos-init`'s whole job.

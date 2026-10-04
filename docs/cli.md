@@ -210,6 +210,7 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - keep the clock, and serve it on 192.168.10.0/24
   root:         16313 paths, 180752384 bytes
   bootable:     193592320 bytes
+  manifest:     gw.efi.manifest.json
 ```
 
 Two sizes, because there are two things: the **root filesystem**, packed as a
@@ -221,6 +222,16 @@ as `EFI/BOOT/BOOTX64.EFI` and the machine boots it.
 It checks the configuration first, exactly as `validate` does — a build that
 checked less than the check step would be a build that succeeds on a
 configuration the check refuses.
+
+Beside the image, named after it, is **the record of the build**: which base
+image and which release, the state of the archive, every step with its key and
+whether it ran, and every package installed — what makes an image that cannot be
+rebuilt bit for bit explainable afterwards ([the manifest](build/manifest.md),
+§13).
+
+When a step installs packages and the archive could not be asked, the build uses
+the last answer it had and says so **as its last line**, and the record says it
+too ([the cache](build/cache.md)).
 
 ### A build delivers two things
 
