@@ -127,7 +127,7 @@ fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
         },
         &mut image,
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_modulekit::said(&error)));
 
     assert_eq!(
         built.bytes,

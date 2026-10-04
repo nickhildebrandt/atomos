@@ -186,6 +186,19 @@ fn locale(system: &System) -> Vec<Expectation> {
                 needle: value,
             },
         },
+        // The one that says the machine can speak it: a locale that was written
+        // down and never compiled is one the C library quietly falls back from,
+        // and `echo $LANG` says the name either way. `locale -a` lists what is
+        // compiled, under the C library's spelling of the name.
+        Expectation {
+            id: "system:locale/compiled".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::CommandOutputContains {
+                argv: argv(&["locale", "-a"]),
+                needle: as_compiled(system.locale_or_default()),
+            },
+        },
         // The other half: there is one file, under two names. systemd reads
         // /etc/locale.conf and PAM reads /etc/default/locale, and a system
         // with both as files has a locale for its services and another for its
@@ -201,6 +214,22 @@ fn locale(system: &System) -> Vec<Expectation> {
             },
         },
     ]
+}
+
+/// A locale as `locale -a` spells it: the codeset in lower case and without
+/// its hyphen — `de_DE.UTF-8` is listed as `de_DE.utf8`.
+fn as_compiled(locale: &str) -> String {
+    let Some((language, rest)) = locale.split_once('.') else {
+        return locale.to_owned();
+    };
+    let (codeset, modifier) = rest
+        .split_once('@')
+        .map_or((rest, None), |(c, m)| (c, Some(m)));
+    let codeset = codeset.to_ascii_lowercase().replace('-', "");
+    match modifier {
+        Some(modifier) => format!("{language}.{codeset}@{modifier}"),
+        None => format!("{language}.{codeset}"),
+    }
 }
 
 fn origin_of<T>(field: Option<&Spanned<T>>, name: &str) -> Origin {

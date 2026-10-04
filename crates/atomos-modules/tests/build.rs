@@ -386,7 +386,7 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
     for installs in ["apt", "packages", "kernel"] {
         assert!(installing.contains(&installs), "{installs}: {installing:?}");
     }
-    for writes_a_file in ["hostname", "timezone", "locale", "files", "system-file"] {
+    for writes_a_file in ["hostname", "timezone", "files", "system-file"] {
         assert!(
             !installing.contains(&writes_a_file),
             "{writes_a_file} only writes a file: {installing:?}"

@@ -8,7 +8,8 @@ service inherits. Debian has a second place, `/etc/default/locale`, which PAM
 reads when somebody logs in — so the module makes it a **link to the first**:
 one file, two names. For any locale other than `C.UTF-8` it also writes
 `/etc/locale.gen`, the declaration that the image should have that locale
-compiled.
+compiled, and installs the `locales` package, whose maintainer script compiles
+what that file lists.
 
 ## Parameters
 
@@ -22,7 +23,7 @@ What it writes, for `locale: de_DE.UTF-8`:
 | --- | --- | --- |
 | `/etc/locale.conf` | `LANG=de_DE.UTF-8`, below the system-file header | systemd, and so every service |
 | `/etc/default/locale` | A relative link, `../locale.conf` | PAM, at login |
-| `/etc/locale.gen` | `de_DE.UTF-8 UTF-8` | `locale-gen` — the locale and its charset separately, which is the format it wants |
+| `/etc/locale.gen` | `de_DE.UTF-8 UTF-8` | `locale-gen`, run by the `locales` package when it is installed — the locale and its charset separately, which is the format it wants. The package rewrites the file in its own layout afterwards, which the module declares as expected |
 
 `C.UTF-8` gets no `locale.gen`. It is built into the C library and has nothing
 to generate, and asking for it there would be asking for a locale that is not
@@ -52,21 +53,21 @@ however the tree is mounted.
 | --- | --- | --- | --- |
 | `system:locale/file` | L1 | `/etc/locale.conf` contains `LANG=<locale>` | That the file says it |
 | `system:locale/single` | L1 | `/etc/default/locale` is a link ending in `locale.conf` | That there is one place and not two |
-| `system:locale/live` | L3 | `sh -c 'echo $LANG'` prints the locale | The setting reached a process on the running machine. It asks the environment, not the C library: it says nothing about whether the locale is compiled |
+| `system:locale/live` | L3 | `sh -c 'echo $LANG'` prints the locale | The setting reached a process on the running machine |
+| `system:locale/compiled` | L3 | `locale -a` lists it, under the C library's spelling (`de_DE.utf8`) | The C library has the locale, rather than falling back from it to C |
 
 The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1:
 `locale.conf` says `LANG=…`, `/etc/default/locale` is the link `../locale.conf`,
 a locale that has to be compiled is declared in `locale.gen` as
-`<locale> UTF-8`, and `C.UTF-8` is not declared there at all.
+`<locale> UTF-8` and brings the `locales` package, and `C.UTF-8` brings neither.
 
 ## Pitfalls
 
-**Declared is not compiled.** `/etc/locale.gen` says which locale the image
-should have; compiling it is `locale-gen`'s work, and that is a program this
-module does not run. Nothing in the standard library installs `locales` or runs
-`locale-gen` today. So for any locale other than `C.UTF-8`, `LANG` names a
-locale the C library may not have — and `system:locale/live` still holds,
-because it reads the variable rather than the locale.
+**A locale other than `C.UTF-8` is a package.** Compiling it is `locale-gen`'s
+work, which this module may not run itself (Q-031); the `locales` package runs
+it from its maintainer script when the package module installs it. So such a
+locale costs the `locales` package and the compiled archive in the image, and a
+build needs the sandbox for it.
 
 **UTF-8 or nothing.** A codeset is required and it has to be UTF-8:
 

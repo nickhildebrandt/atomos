@@ -14,9 +14,11 @@
 //!
 //! `/etc/locale.gen` is written as well, and it is a different kind of thing:
 //! not where the setting is, but the declaration that this locale is one the
-//! image should have compiled. Compiling it is `locale-gen`'s work, which is a
-//! program, which is [Q-031](../../../docs/QUESTIONS.md)'s question rather than
-//! this module's.
+//! image should have compiled. Compiling it is `locale-gen`'s work, and that is
+//! a program this module may not run ([Q-031](../../../docs/QUESTIONS.md)) —
+//! but the `locales` package runs it from its own maintainer script, for what
+//! `/etc/locale.gen` lists, when the package module installs it. So a locale
+//! other than `C.UTF-8`, which the C library carries built in, is a package.
 //!
 //! [§11c]: ../../../CONTRIBUTING.md
 
@@ -24,6 +26,7 @@ use atomos_config::Config;
 use atomos_config::schema::System;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
+use crate::apt::{self, Request};
 use crate::systemfile::{self, SystemFile, SystemLink};
 
 /// The name the configuration and the build log use.
@@ -37,6 +40,9 @@ const DEFAULT_LOCALE: &str = "/etc/default/locale";
 
 /// Which locales the image should have compiled.
 const LOCALE_GEN: &str = "/etc/locale.gen";
+
+/// The package that compiles them, from its maintainer script.
+const PACKAGE: &str = "locales";
 
 /// The module.
 #[derive(Debug)]
@@ -57,6 +63,13 @@ impl Module for Locale {
 
     fn after(&self) -> &'static [&'static str] {
         &[systemfile::ID]
+    }
+
+    fn replaceable(&self) -> &'static [&'static str] {
+        // The `locales` package's maintainer script rewrites the file with
+        // what it compiled -- the same locales, in its own layout. That is the
+        // package doing what it was installed for, not taking a file of ours.
+        &["etc/locale.gen"]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -120,6 +133,19 @@ impl Module for Locale {
                 target: "../locale.conf".to_owned(),
                 because: "system.locale, where PAM looks for it".to_owned(),
             },
-        )
+        )?;
+
+        // Last, because its maintainer script compiles what /etc/locale.gen
+        // lists: a locale that is written down and not compiled is one the
+        // machine falls back from, quietly, to C.
+        if locale != atomos_config::schema::DEFAULT_LOCALE {
+            apt::install(
+                build,
+                &Request {
+                    packages: vec![PACKAGE.to_owned()],
+                },
+            )?;
+        }
+        Ok(())
     }
 }

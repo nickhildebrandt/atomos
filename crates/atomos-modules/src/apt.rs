@@ -415,6 +415,9 @@ fn guarded(build: &Build<'_>) -> BTreeMap<String, Entry> {
                 .changes()
                 .iter()
                 .filter(|_| !build.image.came_from_outside())
+                // A path its module declared replaceable is expected to go,
+                // whether an earlier step wrote it or this one did.
+                .filter(|path| build.written.permitted_by(path).is_none())
                 .cloned(),
         )
         .filter_map(|path| {

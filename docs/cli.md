@@ -47,7 +47,7 @@ examples/office-gateway.atomos.yaml: valid
   description:  Gateway and app host for the Berlin office
   packages:     2
   users:        1
-  expectations: 109
+  expectations: 110
   decided:
     resolver             this machine, on the loopback    because it serves private
     forwarding           on                               because it serves private

@@ -179,12 +179,57 @@ fn the_locale_is_one_file_under_two_names() {
 #[test]
 fn a_locale_that_has_to_be_compiled_is_declared_as_one() {
     // locale.gen is not where the setting is -- it is the declaration that
-    // this locale should be built. Compiling it is a program's work, which is
-    // Q-031's question.
+    // this locale should be built, and what the `locales` package compiles.
     let rootfs = build("schema: 2\nname: gw\nsystem:\n  locale: de_DE.UTF-8\n");
     assert!(
         text(&rootfs, "/etc/locale.gen").contains("de_DE.UTF-8 UTF-8"),
         "the file wants the locale and its charset separately"
+    );
+}
+
+#[test]
+fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
+    // Written down and not compiled, a locale is one the C library quietly
+    // falls back from to C. The `locales` package compiles what locale.gen
+    // lists, from its own maintainer script -- the one way a program runs in
+    // the sandbox here (Q-031).
+    struct Recording(std::sync::Mutex<Vec<String>>);
+    impl atomos_modulekit::Sandbox for Recording {
+        fn run(
+            &self,
+            image: &Rootfs,
+            commands: &[Vec<String>],
+            _: &std::collections::BTreeMap<String, String>,
+        ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
+            let mut asked = self.0.lock().expect("nothing else holds it");
+            asked.extend(commands.iter().flatten().cloned());
+            Ok(Rootfs::seeded(image.entries().clone()))
+        }
+    }
+    let installed = |source: &str| {
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        let recording = Recording(std::sync::Mutex::default());
+        let mut rootfs = base::image();
+        run::run(
+            &plan,
+            &registry,
+            &mut rootfs,
+            &base::nothing_to_read(),
+            &recording,
+            &Cache::none(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+        let asked = recording.0.lock().expect("nothing else holds it").clone();
+        asked.contains(&"locales".to_owned())
+    };
+    assert!(installed(
+        "schema: 2\nname: gw\nsystem:\n  locale: de_DE.UTF-8\n"
+    ));
+    assert!(
+        !installed("schema: 2\nname: gw\n"),
+        "C.UTF-8 is built into the C library and needs nothing"
     );
 }
 

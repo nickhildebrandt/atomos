@@ -1764,3 +1764,21 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
             .any(|e| e.id.starts_with("target:vm/partition/"))
     );
 }
+
+#[test]
+fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
+    for (written, listed) in [("de_DE.UTF-8", "de_DE.utf8"), ("C.UTF-8", "C.utf8")] {
+        let source = format!("schema: 2\nname: gw\nsystem:\n  locale: {written}\n");
+        let compiled = derive(&config(&source))
+            .into_iter()
+            .find(|e| e.id == "system:locale/compiled")
+            .expect("claimed");
+        assert_eq!(
+            compiled.check,
+            Check::CommandOutputContains {
+                argv: vec!["locale".to_owned(), "-a".to_owned()],
+                needle: listed.to_owned(),
+            }
+        );
+    }
+}
