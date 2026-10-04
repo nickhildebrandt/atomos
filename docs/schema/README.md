@@ -42,7 +42,7 @@ accident — which is how ports get left open.
 | Block | Shape | What it says |
 | --- | --- | --- |
 | `schema` | `2` | Version. Anything else is a clear error, including `1` |
-| `name` | string | Identifies the build. Mixed into the cache chain, so renaming forks a fresh one |
+| `name` | string | Identifies the build, and is written into the image's identity — so renaming re-runs that step and every one after it |
 | `description` | string | For a human reader |
 | `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
 | `system` | map | `hostname`, `timezone`, `keyboard`, `locale`, and — rarely — `country` |
@@ -55,7 +55,6 @@ accident — which is how ports get left open.
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve. Needed once it serves a network |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
-| `domains` | list | `name`, `challenge`, and the DynDNS fields |
 | `postgres` | map | `version`, `databases` |
 | `web_apps` | list | `name`, `framework`, `source`, `domain`, `reachable_from` |
 | `containers` | list | `name`, `image`, `pod`, `reachable_from` |

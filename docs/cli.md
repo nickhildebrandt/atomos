@@ -188,9 +188,15 @@ machine can be started from: a Unified Kernel Image.
 ```
 $ atomos build examples/office-gateway.atomos.yaml --output gw.efi
 examples/office-gateway.atomos.yaml: built gw.efi
-  base:         sha256:
+  base:         sha256:520c7157b4b1c3c46fa56bac0e748ea21d60956c0512b300e3b16d8757f68e2d
+  debian:       stable, which is trixie for this build
+  decided:
+    resolver             this machine, on the loopback    because it serves private
+    forwarding           on                               because it serves private
+    first boot           remembered                       because `target: installation` has a disk to remember it on
   from base:    3268 paths
   steps:        17 ran, 0 from the cache
+    - harden the kernel, and route
     - call the machine gw01
     - speak de_DE.UTF-8
     - install tcpdump, vim
@@ -198,7 +204,6 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - create the account nick
     - copy ./motd to /etc/motd
     - close everything but 5 opening(s) and 1 route(s)
-    - harden the kernel, and route
     - say this image is office_gateway
     - install a kernel to boot
     - lay the keyboard out as de
@@ -208,8 +213,8 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - ask 9.9.9.9 and 149.112.112.112 about the rest
     - serve the private network
     - keep the clock, and serve it on 192.168.10.0/24
-  root:         16313 paths, 180752384 bytes
-  bootable:     193592320 bytes
+  root:         17953 paths, 240001024 bytes
+  bootable:     274353664 bytes
   manifest:     gw.efi.manifest.json
 ```
 

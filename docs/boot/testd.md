@@ -12,8 +12,8 @@ question from the one it was asked.
 
 ## Why it exists
 
-Every declaration in a configuration becomes a derived expectation — 86 of them
-for `examples/office-gateway.atomos.yaml`. Until something evaluates them on a
+Every declaration in a configuration becomes a derived expectation — 109 of them
+for `examples/office-gateway.atomos.yaml`, as `atomos validate` counts them. Until something evaluates them on a
 running machine they are a list, and [§7](../../CONTRIBUTING.md) is explicit
 that reading back the file a module just wrote proves nothing: *"assert that the
 system reflects the intent — run the live `hostname`, ask the service."* This is

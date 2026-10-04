@@ -41,9 +41,9 @@ layout: 0e5c1d2b9a7f4e63
 ## Why it is a crate of its own
 
 Three sides read it and they do not know each other: the
-[installer](planning/the-installer.md) writes it, `atomos build` reads it for a
-machine whose wiring is known in advance (the PXE case of Q-034), and the target
-reads it at every boot. A format read in several places belongs in exactly one,
+[installer](planning/the-installer.md) writes it, `atomos build` is to read it for
+a machine whose wiring is known in advance (the PXE case of Q-034 — not built
+yet), and the target reads it at every boot. A format read in several places belongs in exactly one,
 or two parsers drift and the difference is a machine that does not come up
 (§5, Q-054).
 

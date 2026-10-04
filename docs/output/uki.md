@@ -30,8 +30,8 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | Section | Where it comes from |
 | --- | --- |
 | `.linux` | `/boot/vmlinuz-<version>`, **taken out of** the image being built |
-| `.initrd` | Built here: `atomos-init`, the three drivers that mount the root, and the squashfs |
-| `.cmdline` | `atomos.upper_size=80%`, and a serial console when the build was told this one is for a test |
+| `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the drivers that mount the root, and the squashfs |
+| `.cmdline` | `atomos.upper_size=80% lockdown=integrity module.sig_enforce=1`; for a virtual machine the console on `tty0` and `ttyS0`; and a serial console when the build was told this one is for a test |
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/README.md) wrote |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
 
