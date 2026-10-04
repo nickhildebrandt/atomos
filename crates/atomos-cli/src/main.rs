@@ -564,11 +564,13 @@ fn build(
 
     // A build that is told to be fresh still keeps what it produces: the point
     // of it is to distrust what is stored, not to stop storing.
+    let root = cache.cloned().unwrap_or_else(default_cache);
     let store = if fresh {
-        Cache::none()
+        Cache::fresh(root)
     } else {
-        Cache::at(cache.cloned().unwrap_or_else(default_cache)).context("opening the cache")?
-    };
+        Cache::at(root)
+    }
+    .context("opening the cache")?;
 
     // What the operator already has, before anything is built: a second image
     // of one machine is an update, and an update that rotates the identity

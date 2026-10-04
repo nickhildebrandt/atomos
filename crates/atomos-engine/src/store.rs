@@ -59,6 +59,10 @@ pub struct Cache {
     /// What the results of the steps from the first one that installs packages
     /// are kept under besides their key — see [`Cache::beyond`].
     beyond: Beyond,
+    /// Whether anything kept is handed out again. Off for a build told to be
+    /// fresh, which keeps what it produces and trusts nothing it finds — see
+    /// [`Cache::fresh`].
+    serves: bool,
 }
 
 /// The state of the outside a build installs from, as far as the cache needs
@@ -103,6 +107,7 @@ impl Cache {
             blobs: None,
             base: None,
             beyond: Beyond::Nothing,
+            serves: false,
         }
     }
 
@@ -121,6 +126,23 @@ impl Cache {
             blobs: Some(Store::open(root.join("blobs"))?),
             base: None,
             beyond: Beyond::Nothing,
+            serves: true,
+        })
+    }
+
+    /// The cache at a directory, for a build told to be fresh: everything it
+    /// produces is kept, and nothing that is there is handed out — no step's
+    /// result, no blob, no folded base image, no remembered answer about the
+    /// archive. A fresh build distrusts what is stored; it does not stop
+    /// storing, so the build after it is warm again.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::at`].
+    pub fn fresh(root: impl Into<std::path::PathBuf>) -> Result<Self, atomos_cache::Error> {
+        Ok(Self {
+            serves: false,
+            ..Self::at(root)?
         })
     }
 
@@ -143,6 +165,7 @@ impl Cache {
             blobs: Some(Store::open(root.into().join("blobs"))?),
             base: None,
             beyond: Beyond::Nothing,
+            serves: true,
         })
     }
 
@@ -204,6 +227,9 @@ impl Cache {
     /// entry; and nothing at all for a build with no cache.
     #[must_use]
     pub fn remembered(&self, source: &str) -> Option<Remembered> {
+        if !self.serves {
+            return None;
+        }
         let bytes = self.steps.as_ref()?.get(&remembered_under(source)).ok()??;
         let record = opened(&bytes)?;
         let (state, seconds) = record.split_at_checked(NOTED)?;
@@ -250,7 +276,8 @@ impl Cache {
     ///
     /// Answers whether the step still has to be run.
     pub fn restore(&self, key: &Key, image: &mut Rootfs) -> bool {
-        let (Some(store), Some(address)) = (&self.steps, self.address(key)) else {
+        let (Some(store), Some(address), true) = (&self.steps, self.address(key), self.serves)
+        else {
             return false;
         };
         let Ok(Some(bytes)) = store.get(&address) else {
@@ -322,6 +349,9 @@ impl Cache {
     /// Anything that fails a check is a miss, and the layers are folded again.
     #[must_use]
     pub fn base_tree(&self, digest: &str) -> Option<Rootfs> {
+        if !self.serves {
+            return None;
+        }
         let bytes = self.steps.as_ref()?.get(&base_key(digest)).ok()??;
         let layer = opened(&bytes)?;
         let mut tree = Rootfs::new();
@@ -359,6 +389,9 @@ impl Cache {
     /// code in the image.
     #[must_use]
     pub fn blob(&self, digest: &Digest) -> Option<Vec<u8>> {
+        if !self.serves {
+            return None;
+        }
         let bytes = self.blobs.as_ref()?.get(&hex(digest)).ok()??;
         digest::verified(digest, bytes).ok()
     }

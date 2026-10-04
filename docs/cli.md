@@ -265,7 +265,7 @@ allowed to hold one.
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to the user cache |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |
-| `--fresh` | Do every step again, and keep what they produce |
+| `--fresh` | Do every step again and fetch everything again — the base image and every package — and keep what they produce, so the next build is warm |
 | `--test` | The same image with a serial console, the journal on it, and the [daemon](boot/testd.md) that answers this image's own claims |
 | `--testd` | Where that daemon is. Defaults to `atomos-testd` beside this program |
 

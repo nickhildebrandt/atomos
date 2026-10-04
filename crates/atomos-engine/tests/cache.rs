@@ -404,3 +404,40 @@ fn a_build_that_shares_only_its_downloads_keeps_blobs_and_no_step() {
         .expect("nowhere to keep it");
     assert!(cache.base_tree(MANIFEST).is_none());
 }
+
+#[test]
+fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
+    // `--fresh` distrusts what is stored; it does not stop storing, so the
+    // build after it is warm again.
+    let workspace = Workspace::new("fresh");
+    let fresh = Cache::fresh(&workspace.0).expect("a usable cache").on(BASE);
+    let (image, changed) = stepped();
+    fresh.keep(&key(), &image, &changed).expect("kept");
+    let bytes = b"a layer of a base image".to_vec();
+    let digest = digest_of(&bytes);
+    fresh.keep_blob(&digest, &bytes).expect("kept");
+    fresh.keep_base_tree(MANIFEST, &folded()).expect("kept");
+    let answer = atomos_engine::store::Remembered {
+        state: [7; 32],
+        since: std::time::UNIX_EPOCH,
+    };
+    fresh.remember("the archive", answer).expect("kept");
+
+    assert!(
+        !fresh.restore(&key(), &mut Rootfs::new()),
+        "no step's result"
+    );
+    assert_eq!(fresh.blob(&digest), None, "no blob");
+    assert!(fresh.base_tree(MANIFEST).is_none(), "no folded base image");
+    assert_eq!(
+        fresh.remembered("the archive"),
+        None,
+        "no remembered answer"
+    );
+
+    let next = on_base(&workspace);
+    assert!(next.restore(&key(), &mut Rootfs::new()));
+    assert_eq!(next.blob(&digest), Some(bytes));
+    assert!(next.base_tree(MANIFEST).is_some());
+    assert_eq!(next.remembered("the archive"), Some(answer));
+}
