@@ -266,6 +266,10 @@ impl Module for Dnsmasq {
         crate::epochs::of(ID)
     }
 
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
     fn after(&self) -> &'static [&'static str] {
         &[systemfile::ID, systemd::ID, apt::ID]
     }

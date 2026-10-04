@@ -40,6 +40,9 @@ impl Module for Sentinel {
     fn cache_epoch(&self) -> u64 {
         1
     }
+    fn installs_packages(&self) -> bool {
+        false
+    }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![

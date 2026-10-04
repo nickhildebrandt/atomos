@@ -23,6 +23,9 @@ impl Module for Fixture {
     fn cache_epoch(&self) -> u64 {
         1
     }
+    fn installs_packages(&self) -> bool {
+        false
+    }
     fn after(&self) -> &'static [&'static str] {
         self.after
     }

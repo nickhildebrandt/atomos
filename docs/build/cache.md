@@ -44,6 +44,21 @@ image over the new one; the keys a plan prints stay what they were. A cache the
 build did not tell its base keeps nothing and serves nothing, and says so in the
 build report — forgetting it fails towards doing the work.
 
+**And, from the first step that installs packages, on the state of the
+archive** ([Q-079](../QUESTIONS.md), [§13](../../CONTRIBUTING.md)). A step that
+installs packages and was kept yesterday would otherwise be served today, apt
+would never be asked, and this morning's security update would never arrive. So
+the module that installs packages says what the archive looks like now — a
+digest made from Debian's signed index files — and the results of that step and
+of every step after it are kept under that state as well. When the archive
+changes, those steps run again; the ones before the first package step do not,
+and apt, once it runs, decides everything else.
+
+Asked only when a step installs packages. When it cannot be answered, the last
+checked answer stands in and the build **says so as its last line**, with the
+date of that answer; when there never was one, those steps neither come from the
+cache nor go into it, and apt runs and asks for itself.
+
 That chain is what makes a hit safe in the middle of a build: whether the image
 reached this state by being restored or by doing the work, it is the same
 state. Hits and misses interleave without ceremony.

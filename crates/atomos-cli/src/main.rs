@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result};
 use atomos_config::{advisories, expectations, inputs};
 use atomos_engine::store::Cache;
+use atomos_engine::upstream::Asked;
 use atomos_modulekit::Sources;
 use clap::{Parser, Subcommand};
 
@@ -607,6 +608,13 @@ fn build(
             built.release
         );
     }
+    match &built.upstream {
+        Asked::Nothing => {}
+        Asked::Answered { source, .. } => println!("  archive:      {source}, asked now"),
+        Asked::Remembered { source, .. } | Asked::Unknown { source, .. } => {
+            println!("  archive:      {source}, NOT ANSWERED -- see the warning below");
+        }
+    }
     say_what_was_decided(config);
     println!("  from base:    {} paths", built.from_base);
     println!(
@@ -654,6 +662,12 @@ fn build(
         for path in &written {
             println!("    + {}", path.display());
         }
+    }
+
+    // Last, so that it is the line a person sees: an image whose packages are
+    // older than the archive is an image somebody has to know about (Q-082).
+    if let Some(warning) = built.upstream.warning() {
+        eprintln!("warning: {warning}");
     }
     Ok(())
 }

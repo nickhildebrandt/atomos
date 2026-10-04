@@ -52,6 +52,10 @@ impl Module for Files {
         crate::epochs::of(ID)
     }
 
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
     fn after(&self) -> &'static [&'static str] {
         // Accounts first, because a copy may be owned by one the configuration
         // declared, and an owner that does not exist yet is a copy owned by

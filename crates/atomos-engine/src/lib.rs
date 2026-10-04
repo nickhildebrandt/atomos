@@ -19,6 +19,7 @@ pub mod plan;
 pub mod run;
 pub mod sandbox;
 pub mod store;
+pub mod upstream;
 pub mod variables;
 
 /// Computed by the build script from the source that folds the base image.

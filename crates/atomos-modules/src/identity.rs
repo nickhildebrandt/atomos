@@ -150,6 +150,10 @@ impl Module for Identity {
         crate::epochs::of(ID)
     }
 
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
     fn after(&self) -> &'static [&'static str] {
         // After the packages, because a package could in principle bring its
         // own opinion about this file and the last word should be ours.

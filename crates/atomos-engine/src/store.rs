@@ -56,6 +56,33 @@ pub struct Cache {
     /// The manifest digest of the base image this build stands on, once it is
     /// known — see [`Cache::on`].
     base: Option<String>,
+    /// What the results of the steps from the first one that installs packages
+    /// are kept under besides their key — see [`Cache::beyond`].
+    beyond: Beyond,
+}
+
+/// The state of the outside a build installs from, as far as the cache needs
+/// it (Q-079).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Beyond {
+    /// Nothing was asked: nothing in this build installs from anywhere, or no
+    /// module says where from. Every result is kept under its key alone.
+    #[default]
+    Nothing,
+    /// The state it was in, from an answer that was checked — or the last such
+    /// answer, when this build's question was not answered.
+    State([u8; 32]),
+    /// Asked, and no state is known, now or from before.
+    Unknown,
+}
+
+/// The last checked answer about an outside, kept for a build that cannot ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Remembered {
+    /// The state it was in.
+    pub state: [u8; 32],
+    /// When that was the answer.
+    pub since: std::time::SystemTime,
 }
 
 /// What happened to one step's result on the way into the cache.
@@ -75,6 +102,7 @@ impl Cache {
             steps: None,
             blobs: None,
             base: None,
+            beyond: Beyond::Nothing,
         }
     }
 
@@ -92,6 +120,7 @@ impl Cache {
             steps: Some(Store::open(root.join("steps"))?),
             blobs: Some(Store::open(root.join("blobs"))?),
             base: None,
+            beyond: Beyond::Nothing,
         })
     }
 
@@ -113,6 +142,7 @@ impl Cache {
             steps: None,
             blobs: Some(Store::open(root.into().join("blobs"))?),
             base: None,
+            beyond: Beyond::Nothing,
         })
     }
 
@@ -135,6 +165,75 @@ impl Cache {
             base: Some(digest.to_owned()),
             ..self.clone()
         }
+    }
+
+    /// The same cache, for a build whose steps from the first one that installs
+    /// packages depend on the state of the archive (Q-079).
+    ///
+    /// `None` when that state is not known, now or from an earlier answer:
+    /// those steps then neither come from the cache nor go into it, because a
+    /// result kept without its state would be served whatever the state became.
+    /// Steps before the first one that installs are not affected either way —
+    /// their results do not depend on the archive.
+    #[must_use]
+    pub fn beyond(&self, state: Option<[u8; 32]>) -> Self {
+        Self {
+            beyond: state.map_or(Beyond::Unknown, Beyond::State),
+            ..self.clone()
+        }
+    }
+
+    /// The name a step's result is kept under, or `None` if it may not be kept
+    /// or served at all.
+    ///
+    /// `past_packages` is whether this step is the first one that installs
+    /// packages or comes after it — the chain of keys means everything after a
+    /// step that installed different packages is built on a different tree.
+    #[must_use]
+    pub fn stored_under(&self, key: &Key, past_packages: bool) -> Option<Key> {
+        match (past_packages, self.beyond) {
+            (false, _) | (true, Beyond::Nothing) => Some(*key),
+            (true, Beyond::State(state)) => Some(key.beyond(&state)),
+            (true, Beyond::Unknown) => None,
+        }
+    }
+
+    /// The last checked answer about an outside, if there was one.
+    ///
+    /// A miss for anything that is not a whole, sealed record, like every other
+    /// entry; and nothing at all for a build with no cache.
+    #[must_use]
+    pub fn remembered(&self, source: &str) -> Option<Remembered> {
+        let bytes = self.steps.as_ref()?.get(&remembered_under(source)).ok()??;
+        let record = opened(&bytes)?;
+        let (state, seconds) = record.split_at_checked(NOTED)?;
+        let seconds = u64::from_le_bytes(seconds.try_into().ok()?);
+        Some(Remembered {
+            state: state.try_into().ok()?,
+            since: std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds),
+        })
+    }
+
+    /// Keep a checked answer about an outside, for a later build that cannot
+    /// ask.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal: the build that has the answer
+    /// in hand does not need it kept.
+    pub fn remember(&self, source: &str, answer: Remembered) -> Result<(), String> {
+        let Some(store) = &self.steps else {
+            return Ok(());
+        };
+        let seconds = answer
+            .since
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        let mut record = answer.state.to_vec();
+        record.extend_from_slice(&seconds.to_le_bytes());
+        store
+            .put(&remembered_under(source), &sealed(&record))
+            .map_err(|error| atomos_modulekit::said(&error))
     }
 
     /// Where a step's result is kept: its key, on this cache's base.
@@ -310,6 +409,12 @@ fn base_key(digest: &str) -> String {
         &crate::epoch::BASE_TREE.to_le_bytes(),
         digest.as_bytes(),
     ])
+}
+
+/// Where the last answer about an outside is kept: its own domain, and the
+/// outside as its module names it.
+fn remembered_under(source: &str) -> String {
+    named(&[b"atomos upstream last answered", source.as_bytes()])
 }
 
 /// A name in the store: the fields, each with its length in front so none can

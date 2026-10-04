@@ -17,6 +17,7 @@ use atomos_config::Config;
 
 use crate::build::Build;
 use crate::material::Generated;
+use crate::rootfs::Rootfs;
 use crate::step::Step;
 
 /// What went wrong inside a module.
@@ -141,6 +142,30 @@ pub trait Module: Sync {
     /// A module outside this project can return whatever it likes; what it
     /// must not do is return a constant it then has to remember to change.
     fn cache_epoch(&self) -> u64;
+
+    /// Whether this module's steps can install packages (Q-082).
+    ///
+    /// The results of every step from the first one that does are kept under
+    /// the state of the archive as well as under their key, so that a security
+    /// update reaches them (§13). **Not written by hand** either: the standard
+    /// library works it out at compile time from whether a module reaches the
+    /// package module, the same way it works out the epoch. A module that
+    /// installs only sometimes answers yes — answering no for a module that
+    /// does install is the silent pin this exists to prevent.
+    fn installs_packages(&self) -> bool;
+
+    /// The state of the outside this module installs from, if it installs
+    /// from one (Q-079).
+    ///
+    /// Asked once per build, after the base image is fetched and before any
+    /// step runs, and only when some step installs packages. Given the base
+    /// image, because what is asked depends on it — which release it is, and
+    /// the keys it trusts. Nothing for almost every module; the one that
+    /// talks to the archive answers.
+    fn upstream(&self, base: &Rootfs) -> Option<crate::Upstream> {
+        let _ = base;
+        None
+    }
 
     /// Paths this module writes and expects somebody else to replace.
     ///

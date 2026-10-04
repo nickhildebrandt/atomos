@@ -45,6 +45,22 @@ impl Key {
         Self(Sha256::digest(b"atomos layer 0").into())
     }
 
+    /// The same key, for a step whose result also depends on the state of
+    /// something outside the build (Q-079).
+    ///
+    /// Not part of the plan: the plan is derived before anything outside is
+    /// asked, so that `atomos validate --plan` needs no network. This is the
+    /// name the result is *kept* under, and a different state is a different
+    /// name.
+    #[must_use]
+    pub fn beyond(&self, state: &[u8; 32]) -> Self {
+        let mut hasher = Sha256::new();
+        hasher.update(b"atomos step beyond the build");
+        hasher.update(self.0);
+        hasher.update(state);
+        Self(hasher.finalize().into())
+    }
+
     /// The bytes, for a caller that needs them rather than the rendering.
     #[must_use]
     pub fn bytes(&self) -> &[u8; 32] {

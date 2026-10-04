@@ -36,6 +36,10 @@ impl Module for Services {
         crate::epochs::of(ID)
     }
 
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
     fn after(&self) -> &'static [&'static str] {
         // The unit module has to be registered, or "this service is written
         // through it" is only a comment. Packages come first because a service

@@ -443,9 +443,16 @@ check_cache_epoch() {
             fail "$relpath answers cache_epoch with something other than its generated number (§13)"
             action "return crate::epochs::of(ID); a literal is a number somebody has to remember to change"
         fi
+        # The same for whether a module installs packages (Q-082): a literal
+        # "false" on a module that does install is the silent pin the state of
+        # the archive exists to prevent.
+        if ! grep -A 1 'fn installs_packages' "$module" | grep -q 'crate::epochs::installs(ID)'; then
+            fail "$relpath does not answer installs_packages with the generated answer (Q-082)"
+            action "return crate::epochs::installs(ID); whether a module installs is worked out from what it reaches"
+        fi
     done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
 
-    note "$checked module(s) take their cache epoch from their own sources"
+    note "$checked module(s) take their cache epoch and whether they install from their own sources"
 }
 
 check_test_levels() {

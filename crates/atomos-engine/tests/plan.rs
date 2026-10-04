@@ -26,6 +26,9 @@ impl Module for Users {
     fn cache_epoch(&self) -> u64 {
         self.epoch
     }
+    fn installs_packages(&self) -> bool {
+        false
+    }
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(config
             .users
@@ -55,6 +58,9 @@ impl Module for Always {
     fn cache_epoch(&self) -> u64 {
         1
     }
+    fn installs_packages(&self) -> bool {
+        false
+    }
     fn after(&self) -> &'static [&'static str] {
         self.after
     }
@@ -80,6 +86,9 @@ impl Module for Reads {
     }
     fn cache_epoch(&self) -> u64 {
         1
+    }
+    fn installs_packages(&self) -> bool {
+        false
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
@@ -324,6 +333,9 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
         fn cache_epoch(&self) -> u64 {
             1
         }
+        fn installs_packages(&self) -> bool {
+            false
+        }
         fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Ok(vec![
                 Step::new("twice", "the one thing").with("to", "/etc/motd"),
@@ -362,6 +374,9 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
         }
         fn cache_epoch(&self) -> u64 {
             1
+        }
+        fn installs_packages(&self) -> bool {
+            false
         }
         fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Err(ModuleError::Unsupported {

@@ -26,6 +26,9 @@ impl Module for Reads {
     fn cache_epoch(&self) -> u64 {
         1
     }
+    fn installs_packages(&self) -> bool {
+        false
+    }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new("reads", "place what the configuration shipped").reading(self.0.clone()),

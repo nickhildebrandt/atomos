@@ -35,6 +35,9 @@ pub struct Planned {
     pub module: &'static str,
     /// Where its result is stored.
     pub key: Key,
+    /// Whether the module can install packages, which decides whether this
+    /// step's result depends on the state of the archive as well (Q-079).
+    pub installs: bool,
 }
 
 /// Everything a build will do, in order.
@@ -55,6 +58,14 @@ impl Plan {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.steps.is_empty()
+    }
+
+    /// Whether any step can install packages, which is what makes the state of
+    /// the archive worth asking for (Q-079). A configuration that installs
+    /// nothing never asks.
+    #[must_use]
+    pub fn installs(&self) -> bool {
+        self.steps.iter().any(|step| step.installs)
     }
 
     /// The key of the last step, which names the finished tree.
@@ -309,6 +320,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
                 module: module.id(),
                 step,
                 key,
+                installs: module.installs_packages(),
             });
         }
     }

@@ -137,9 +137,20 @@ pub fn run(
                 .map(|path| ((*path).to_owned(), module.id()))
         }));
 
+    // From the first step that installs packages on, a result depends on the
+    // archive as well as on its key: everything after it is built on whatever
+    // that step installed (Q-082).
+    let mut past_packages = false;
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
-        let Planned { step, module, key } = planned;
+        let Planned {
+            step,
+            module,
+            key,
+            installs,
+        } = planned;
+        past_packages |= *installs;
+        let stored = cache.stored_under(key, past_packages);
 
         let Some(implementation) = registry.get(module) else {
             return Err(Error::Unknown {
@@ -151,7 +162,7 @@ pub fn run(
 
         // Asked before the module is, because a step whose result is known is
         // a step whose module is never called at all.
-        if cache.restore(key, image) {
+        if stored.is_some_and(|stored| cache.restore(&stored, image)) {
             // Nothing recorded: a layer is a set of paths with no memory of
             // which of them a module decided to write and which a package
             // produced, so guarding them would guard `/etc/ld.so.cache`. The
@@ -191,7 +202,17 @@ pub fn run(
             }
             written.wrote(module, &changed);
         }
-        if let Err(why) = cache.keep(key, image, &changed) {
+        let kept = stored.map_or_else(
+            || {
+                Err(
+                    "it depends on the state of the archive, which this build could not learn \
+                     (Q-079)"
+                        .to_owned(),
+                )
+            },
+            |stored| cache.keep(&stored, image, &changed),
+        );
+        if let Err(why) = kept {
             report.unstored.push(Unstored {
                 summary: step.summary.clone(),
                 why,

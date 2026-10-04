@@ -98,6 +98,19 @@ configuration must not leave a private key on the disk. A module tells that
 apart from a build that generated nothing for it: the first is a plan nobody
 builds from, the second is a defect and stops.
 
+### What is deliberately not in the key
+
+Two things a result depends on are **not** in the plan's keys, because the plan
+is derived before anything outside is asked and `atomos validate --plan` needs
+no network: the base image's manifest digest ([Q-078](../QUESTIONS.md)) and the
+state of the archive packages come from ([Q-079](../QUESTIONS.md)). Both go into
+**where** a result is kept instead ([the cache](cache.md)).
+
+Which steps the archive's state reaches is decided per module and, like the
+epoch, **computed rather than declared**: a module whose source reaches the
+package module installs packages, and the `contract` stage refuses one that
+answers by hand.
+
 ## What a hit is worth, and what it costs
 
 A step whose key is in the [cache](cache.md) does not run: its stored result is

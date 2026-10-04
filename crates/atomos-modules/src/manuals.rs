@@ -73,6 +73,10 @@ impl Module for Manuals {
         crate::epochs::of(ID)
     }
 
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
     fn after(&self) -> &'static [&'static str] {
         // After everything that installs software, so that the pages of every
         // package in the image are there before anything would index them --

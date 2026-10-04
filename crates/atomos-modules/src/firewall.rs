@@ -270,6 +270,10 @@ impl Module for Firewall {
         crate::epochs::of(ID)
     }
 
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
     fn after(&self) -> &'static [&'static str] {
         // After the packages the configuration asked for, because this module
         // asks for one of its own and two apt runs in one build should be in

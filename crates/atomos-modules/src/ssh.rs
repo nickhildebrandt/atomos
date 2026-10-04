@@ -166,6 +166,10 @@ impl Module for Ssh {
         crate::epochs::of(ID)
     }
 
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
     fn after(&self) -> &'static [&'static str] {
         // After the accounts, because the accounts are what this lets in, and
         // after the packages so that two apt runs in one build happen in an

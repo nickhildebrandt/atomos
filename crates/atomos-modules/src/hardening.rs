@@ -211,6 +211,10 @@ impl Module for Hardening {
         crate::epochs::of(ID)
     }
 
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
     fn after(&self) -> &'static [&'static str] {
         &[systemfile::ID]
     }

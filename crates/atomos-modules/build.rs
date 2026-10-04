@@ -78,9 +78,17 @@ fn main() {
     }
 
     let mut arms = String::new();
+    let mut installing = Vec::new();
     for (stem, id) in &identifiers {
         let mut carried = foundation;
         let reached_by_it = closure(stem, &reaches);
+        // Whether its steps can install packages: whether it reaches the one
+        // module that does (§5a). Reaching it for anything at all counts — a
+        // module that installs only sometimes is one that installs, which is
+        // the safe direction (Q-082).
+        if reached_by_it.contains(PACKAGE_MODULE) {
+            installing.push(format!("{id:?}"));
+        }
         // In the generated file, because the first question about a number
         // like this is always "what went into it".
         let _ = writeln!(
@@ -116,8 +124,16 @@ fn main() {
          /// A module that is not in the table gets the foundation's own number,\n\
          /// which is still a number that changes when anything under it does.\n\
          pub(crate) fn of(module: &str) -> u64 {{\n\
-         \x20   match module {{\n{arms}        _ => {},\n    }}\n}}\n",
-        separated(foundation)
+         \x20   match module {{\n{arms}        _ => {},\n    }}\n}}\n\
+         \n\
+         /// Whether a module's steps can install packages (Q-082): whether it\n\
+         /// reaches the package module, worked out here from the same graph as\n\
+         /// the epochs. A module that is not in the table is taken to install:\n\
+         /// not knowing is not a reason to skip the question.\n\
+         pub(crate) fn installs(module: &str) -> bool {{\n\
+         \x20   !matches!(module, {not_installing})\n}}\n",
+        separated(foundation),
+        not_installing = not_installing(&identifiers, &installing),
     );
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     std::fs::write(out.join("epochs.rs"), generated).expect("a writable output directory");
@@ -201,6 +217,27 @@ fn closure(start: &str, reaches: &BTreeMap<String, BTreeSet<String>>) -> BTreeSe
         }
     }
     seen
+}
+
+/// The module every other one installs packages through (§5a), by its file.
+const PACKAGE_MODULE: &str = "apt";
+
+/// The modules that do **not** install, as a match pattern.
+///
+/// Written as the exception rather than the rule, so that a module the table
+/// does not know falls on the side of asking the archive.
+fn not_installing(identifiers: &BTreeMap<String, String>, installing: &[String]) -> String {
+    let others: Vec<String> = identifiers
+        .values()
+        .map(|id| format!("{id:?}"))
+        .filter(|id| !installing.contains(id))
+        .collect();
+    if others.is_empty() {
+        // A pattern that matches nothing, so that every module installs.
+        "\"\" if false".to_owned()
+    } else {
+        others.join(" | ")
+    }
 }
 
 /// The `ID` a module declares, which is the name the cache key uses.

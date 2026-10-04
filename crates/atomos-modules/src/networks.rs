@@ -64,6 +64,10 @@ impl Module for Networks {
         crate::epochs::of(ID)
     }
 
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
     fn after(&self) -> &'static [&'static str] {
         // After the packages the configuration asked for, because serving a
         // network means installing the thing that serves it.

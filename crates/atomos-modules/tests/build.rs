@@ -370,6 +370,30 @@ fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
     );
 }
 
+#[test]
+fn what_installs_packages_is_what_reaches_the_package_module() {
+    // Q-082: worked out from the source, so this checks the working-out rather
+    // than a table. The package module and the one that installs a list of
+    // packages install; a module that only writes a file in /etc does not --
+    // and every module answers, because the engine asks every one.
+    let registry = atomos_modules::registry().expect("registers");
+    let modules = registry.ordered().unwrap_or_else(|error| panic!("{error}"));
+    let installing: Vec<&str> = modules
+        .iter()
+        .filter(|module| module.installs_packages())
+        .map(|module| module.id())
+        .collect();
+    for installs in ["apt", "packages", "kernel"] {
+        assert!(installing.contains(&installs), "{installs}: {installing:?}");
+    }
+    for writes_a_file in ["hostname", "timezone", "locale", "files", "system-file"] {
+        assert!(
+            !installing.contains(&writes_a_file),
+            "{writes_a_file} only writes a file: {installing:?}"
+        );
+    }
+}
+
 // --- services ----------------------------------------------------------
 
 #[test]

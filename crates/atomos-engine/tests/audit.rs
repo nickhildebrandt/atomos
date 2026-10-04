@@ -251,6 +251,9 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
         fn cache_epoch(&self) -> u64 {
             1
         }
+        fn installs_packages(&self) -> bool {
+            false
+        }
         fn steps(
             &self,
             _: &atomos_config::Config,

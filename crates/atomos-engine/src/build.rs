@@ -25,6 +25,7 @@ use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
 
 use crate::material::{self, Material};
 use crate::store::Cache;
+use crate::upstream::{self, Asked};
 use crate::{audit, bootstrap, deliver, plan, run};
 
 /// What the steps produced, before anything is made of it.
@@ -42,6 +43,8 @@ pub struct Assembled {
     pub from_base: usize,
     /// What the build did and did not have to do.
     pub report: run::Report,
+    /// What the build found out about the archive it installs from (Q-079).
+    pub upstream: Asked,
     /// The system itself.
     pub rootfs: Rootfs,
     /// The cryptographic material this build produced, which the caller has to
@@ -66,6 +69,9 @@ pub struct Built {
     pub from_base: usize,
     /// What the build did and did not have to do.
     pub report: run::Report,
+    /// What the build found out about the archive it installs from, and the
+    /// warning a person has to read when it was not answered (Q-082).
+    pub upstream: Asked,
     /// Which Debian release `stable` meant for this build, as the image says.
     ///
     /// A derived decision like the ones the configuration implies (§6a): the
@@ -210,6 +216,7 @@ pub fn build<W: Write>(
         base: assembled.base,
         from_base: assembled.from_base,
         report: assembled.report,
+        upstream: assembled.upstream,
         release: codename(&assembled.rootfs),
         entries: assembled.rootfs.len(),
         root,
@@ -366,8 +373,15 @@ pub fn assemble(
     let mut rootfs = base.rootfs;
     let from_base = rootfs.len();
 
-    // Every step's result is kept and found on the base it was built on.
+    // Every step's result is kept and found on the base it was built on, and
+    // from the first step that installs packages on, on the state of the archive
+    // too — asked only when some step does install (Q-079).
     let cache = cache.on(&digest);
+    let upstream = upstream::ask(registry, &rootfs, &cache, plan.installs());
+    let cache = match upstream {
+        Asked::Nothing => cache,
+        _ => cache.beyond(upstream.state()),
+    };
     let report =
         run::run(&plan, registry, &mut rootfs, sources, sandbox, &cache).map_err(Box::new)?;
 
@@ -375,6 +389,7 @@ pub fn assemble(
         base: digest,
         from_base,
         report,
+        upstream,
         rootfs,
         material,
     })

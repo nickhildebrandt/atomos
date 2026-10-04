@@ -393,6 +393,9 @@ impl atomos_modulekit::Module for Says {
     fn cache_epoch(&self) -> u64 {
         1
     }
+    fn installs_packages(&self) -> bool {
+        false
+    }
     fn steps(
         &self,
         config: &atomos_config::Config,
