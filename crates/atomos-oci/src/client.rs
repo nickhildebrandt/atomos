@@ -23,6 +23,8 @@
 //! credential for one repository with pull rights; writing it anywhere would
 //! turn a thing that expires in minutes into a thing on a disk.
 
+use std::time::Duration;
+
 use serde::Deserialize;
 
 use crate::challenge::Challenge;
@@ -37,15 +39,52 @@ use crate::reference::{Reference, Version};
 /// something nobody wants.
 const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
 
-/// How long to wait before deciding a registry is not going to answer.
+/// How long a name may take to resolve, and a connection — TLS included — to
+/// be made.
 ///
-/// Generous, because a slow mirror is common and a failed build is expensive;
-/// bounded, because a build that hangs is worse than one that fails.
-const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// A registry that answers at all does this in well under a second. Ten is for a
+/// slow network; past it, the registry is not slow but unreachable, and a
+/// firewall that drops rather than refuses would otherwise hold the build for as
+/// long as anything is willing to wait (§13: both paths).
+const CONNECT: Duration = Duration::from_secs(10);
+
+/// How long a registry may think before it starts to answer.
+const ANSWER: Duration = Duration::from_secs(30);
+
+/// The slowest download a build still waits out: 128 KiB a second.
+///
+/// A body is bounded by how much may come rather than by one number for all of
+/// them: thirty megabytes of a layer over a slow line take minutes and are worth
+/// waiting for, and a four-megabyte manifest that has not arrived in half a
+/// minute is not coming.
+const SLOWEST: u64 = 128 * 1024;
+
+/// And never less than this for a body, however small.
+const BODY_AT_LEAST: Duration = Duration::from_secs(30);
+
+/// How long the body of an answer of at most `limit` bytes may take.
+fn body_budget(limit: u64) -> Duration {
+    Duration::from_secs(limit / SLOWEST).max(BODY_AT_LEAST)
+}
 
 /// What can go wrong talking to a registry.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Nothing came back in time.
+    #[error(
+        "{doing}: nothing came back in {waited:?} while {during}. The registry is not \
+         reachable from here, or not answering; a firewall that drops connections rather \
+         than refusing them looks exactly like this"
+    )]
+    Unanswered {
+        /// What was being asked for, in words.
+        doing: String,
+        /// Which part of the conversation it stopped in.
+        during: &'static str,
+        /// How long that part was given.
+        waited: Duration,
+    },
+
     /// The request could not be made or was not answered.
     #[error("{doing}")]
     Request {
@@ -127,7 +166,10 @@ impl Client {
     #[must_use]
     pub fn new(reference: &Reference) -> Self {
         let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(TIMEOUT))
+            .timeout_resolve(Some(CONNECT))
+            .timeout_connect(Some(CONNECT))
+            .timeout_send_request(Some(CONNECT))
+            .timeout_recv_response(Some(ANSWER))
             .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
             // A 401 is the first half of the conversation, not a failure. With
             // the default the headers naming where to get a token never reach
@@ -298,15 +340,19 @@ impl Client {
         doing: &str,
         limit: u64,
     ) -> Result<(u16, Vec<u8>, String, Option<String>), Error> {
-        let mut request = self.agent.get(url).header("Accept", accept);
+        let mut request = self
+            .agent
+            .get(url)
+            .config()
+            .timeout_recv_body(Some(body_budget(limit)))
+            .build()
+            .header("Accept", accept);
         if let Some(token) = &self.token {
             request = request.header("Authorization", &format!("Bearer {token}"));
         }
 
-        let mut response = request.call().map_err(|source| Error::Request {
-            doing: doing.to_owned(),
-            source: Box::new(source),
-        })?;
+        let failed = |source| failure(doing, limit, source);
+        let mut response = request.call().map_err(failed)?;
 
         let status = response.status().as_u16();
         let media_type = header(&response, "content-type");
@@ -321,11 +367,32 @@ impl Client {
             .with_config()
             .limit(limit)
             .read_to_vec()
-            .map_err(|source| Error::Request {
+            .map_err(failed)?;
+        Ok((status, body, media_type, challenge))
+    }
+}
+
+/// What the HTTP client said, as this crate says it: a timeout names the part
+/// of the conversation that stopped and how long it was given, because
+/// "timeout" alone tells nobody what to do.
+fn failure(doing: &str, limit: u64, source: ureq::Error) -> Error {
+    let (during, waited) = match &source {
+        ureq::Error::Timeout(ureq::Timeout::Resolve) => ("looking up its name", CONNECT),
+        ureq::Error::Timeout(ureq::Timeout::Connect) => ("connecting", CONNECT),
+        ureq::Error::Timeout(ureq::Timeout::SendRequest) => ("asking", CONNECT),
+        ureq::Error::Timeout(ureq::Timeout::RecvResponse) => ("waiting for an answer", ANSWER),
+        ureq::Error::Timeout(ureq::Timeout::RecvBody) => ("receiving it", body_budget(limit)),
+        _ => {
+            return Error::Request {
                 doing: doing.to_owned(),
                 source: Box::new(source),
-            })?;
-        Ok((status, body, media_type, challenge))
+            };
+        }
+    };
+    Error::Unanswered {
+        doing: doing.to_owned(),
+        during,
+        waited,
     }
 }
 
@@ -386,4 +453,66 @@ fn render(bytes: &[u8]) -> String {
         let _ = write!(out, "{byte:02x}");
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    //! The bounds a conversation with a registry runs under, and what a person
+    //! is told when one of them is reached. The conversation itself is in the
+    //! network tests.
+
+    use std::time::Duration;
+
+    use super::{Error, body_budget, failure};
+
+    #[test]
+    fn a_body_is_given_time_by_how_much_of_it_may_come() {
+        assert_eq!(
+            body_budget(1024),
+            Duration::from_secs(30),
+            "never less than half a minute"
+        );
+        assert_eq!(
+            body_budget(4 * 1024 * 1024),
+            Duration::from_secs(32),
+            "a manifest at its limit"
+        );
+        assert_eq!(
+            body_budget(30 * 1024 * 1024),
+            Duration::from_secs(240),
+            "thirty megabytes of a layer over a slow line are worth four minutes"
+        );
+    }
+
+    #[test]
+    fn a_registry_that_does_not_answer_is_named_as_one_and_how_long_it_had() {
+        let said = failure(
+            "fetching the manifest for library/debian:stable-slim",
+            0,
+            ureq::Error::Timeout(ureq::Timeout::Connect),
+        )
+        .to_string();
+        assert!(said.contains("library/debian:stable-slim"), "{said}");
+        assert!(said.contains("10s while connecting"), "{said}");
+        assert!(
+            said.contains("firewall"),
+            "what it looks like, so a person can tell: {said}"
+        );
+
+        for (timeout, during) in [
+            (ureq::Timeout::Resolve, "looking up its name"),
+            (ureq::Timeout::SendRequest, "asking"),
+            (ureq::Timeout::RecvResponse, "waiting for an answer"),
+            (ureq::Timeout::RecvBody, "receiving it"),
+        ] {
+            let said = failure("fetching", 1024, ureq::Error::Timeout(timeout)).to_string();
+            assert!(said.contains(during), "{said}");
+        }
+    }
+
+    #[test]
+    fn anything_else_the_client_says_is_passed_on_as_it_said_it() {
+        let failed = failure("fetching", 0, ureq::Error::HostNotFound);
+        assert!(matches!(failed, Error::Request { .. }), "{failed:?}");
+    }
 }

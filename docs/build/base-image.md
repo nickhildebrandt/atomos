@@ -46,6 +46,17 @@ The token is kept for the life of the pull and written nowhere — including out
 of the debug rendering, because a debug line ends up in a log and a log ends up
 somewhere.
 
+## When the registry does not answer
+
+Each part of the conversation has a bound of its own, chosen rather than
+inherited from a library: ten seconds to look up a name and to connect (TLS
+included), thirty for the registry to start answering, and for the body as long
+as it takes at 128 KiB a second for as much as may come — never less than
+thirty seconds. A layer of thirty megabytes over a slow line gets four minutes;
+a registry behind a firewall that drops connections fails the build after ten
+seconds rather than sixty, and the message says which part stopped, after how
+long, and what that usually means.
+
 ## Index, then manifest
 
 Asking for an image gives back one of two documents, and which one is not the
