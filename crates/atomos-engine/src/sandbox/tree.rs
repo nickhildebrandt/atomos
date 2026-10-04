@@ -247,14 +247,13 @@ pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
 ///
 /// [`io::Error`] from the first path that could not be read.
 pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
-    let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
+    // Every path first, and then read in path order -- the order the image
+    // keeps them in -- so that of two names for one inode the file is the one
+    // that sorts first, and the hard link never names something that comes
+    // after it (§13).
+    let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
     let mut pending = vec![(String::new(), root.to_path_buf())];
-    // Two names for one inode: the first one read is the file and the rest are
-    // hard links to it, which is what the packer wants to be told.
-    let mut inodes: BTreeMap<(u64, u64), String> = BTreeMap::new();
-
     while let Some((prefix, directory)) = pending.pop() {
-        let mut children: Vec<(String, PathBuf)> = Vec::new();
         for child in fs::read_dir(&directory)? {
             let child = child?;
             let name = child.file_name().to_string_lossy().into_owned();
@@ -263,18 +262,19 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
             } else {
                 format!("{prefix}/{name}")
             };
-            children.push((relative, child.path()));
-        }
-        children.sort_by(|(a, _), (b, _)| a.cmp(b));
-
-        for (relative, path) in children {
-            let entry = read_entry(&path, &relative, &mut inodes)?;
             // A mount point is kept and not descended into.
-            if matches!(entry.content, Content::Directory) && !skip.contains(&relative.as_str()) {
-                pending.push((relative.clone(), path));
+            if child.file_type()?.is_dir() && !skip.contains(&relative.as_str()) {
+                pending.push((relative.clone(), child.path()));
             }
-            entries.insert(relative, entry);
+            found.insert(relative, child.path());
         }
+    }
+
+    let mut inodes: BTreeMap<(u64, u64), String> = BTreeMap::new();
+    let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
+    for (relative, path) in found {
+        let entry = read_entry(&path, &relative, &mut inodes)?;
+        entries.insert(relative, entry);
     }
     Ok(Rootfs::seeded(entries))
 }
@@ -312,8 +312,8 @@ fn read_entry(
     }
 
     // A file with more than one name is a hard link, and which name is the
-    // file is decided by which one was read first -- the tree is walked in
-    // path order, so that is stable (§13).
+    // file is decided by which one was read first -- the tree is read in path
+    // order, so that is the first in it (§13).
     if metadata.nlink() > 1 {
         let key = (metadata.dev(), metadata.ino());
         if let Some(first) = inodes.get(&key) {
@@ -335,7 +335,19 @@ fn read_entry(
     })
 }
 
-/// The extended attributes on a path, by name.
+/// The extended attributes an image carries: a file's capabilities, which a
+/// maintainer script sets with `setcap`, and the `user.` namespace, which is
+/// anybody's to set.
+///
+/// Everything else on a path out here is the build machine's rather than the
+/// image's — an `SELinux` label the host's policy gave every file it saw made,
+/// an IMA hash, a default ACL inherited from the cache directory — and taken
+/// along it would make the image depend on where it was built (§13).
+fn carried(name: &str) -> bool {
+    name == "security.capability" || name.starts_with("user.")
+}
+
+/// The extended attributes on a path, by name, the ones an image carries.
 ///
 /// Asked how long each answer is before it is read, rather than read into a
 /// buffer that might be too small: nothing else is running against this tree,
@@ -351,11 +363,12 @@ fn attributes(path: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
     let length = rustix::fs::listxattr(path, &mut names)?;
     let mut out = BTreeMap::new();
 
-    for name in names[..length].split(|byte| *byte == 0) {
-        if name.is_empty() {
-            continue;
-        }
-        let name = String::from_utf8_lossy(name).into_owned();
+    let kept = names[..length]
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .filter(|name| carried(name));
+    for name in kept {
         let wanted = rustix::fs::getxattr(path, name.as_str(), &mut [0u8; 0])?;
         let mut value = vec![0u8; wanted];
         let length = rustix::fs::getxattr(path, name.as_str(), &mut value)?;
@@ -363,4 +376,27 @@ fn attributes(path: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
         out.insert(name, value);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::carried;
+
+    #[test]
+    fn an_image_carries_capabilities_and_user_attributes_and_nothing_of_the_host() {
+        // The host's are not settable without privileges, so this is where
+        // the choice itself is held: a label or an ACL the build machine gave
+        // a file it saw made is not the image's.
+        assert!(carried("security.capability"));
+        assert!(carried("user.atomos"));
+        for host in [
+            "security.selinux",
+            "security.ima",
+            "system.posix_acl_access",
+            "system.posix_acl_default",
+            "trusted.overlay.opaque",
+        ] {
+            assert!(!carried(host), "{host}");
+        }
+    }
 }

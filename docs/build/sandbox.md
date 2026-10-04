@@ -29,7 +29,11 @@ costs:
    like a root filesystem because it is one.
 3. **Read back.** The whole tree comes back as entries. The whole tree, not
    what changed: after a package installs, the tree is the new truth, and a
-   diff would be a second opinion about it.
+   diff would be a second opinion about it. It is read in path order, so that
+   of two names for one file the first is the file. Of the extended attributes
+   only the ones an image carries come back — a file's capabilities and the
+   `user.` namespace; an `SELinux` label or an ACL the build machine gave a file
+   it saw made is the build machine's, not the image's.
 
 ## Two processes, because one cannot map itself
 

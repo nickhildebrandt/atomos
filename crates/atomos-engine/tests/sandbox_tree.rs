@@ -212,6 +212,29 @@ fn what_is_on_disk_comes_back_as_the_image_it_was() {
 }
 
 #[test]
+fn two_names_in_two_directories_are_decided_by_path_order_too() {
+    // The walk goes directory by directory; which name is the file is still
+    // the first in path order, so that the second name never points at
+    // something that sorts after it.
+    let workspace = Workspace::new("links-apart");
+    let root = workspace.root();
+    fs::create_dir_all(root.join("a")).expect("a directory");
+    fs::create_dir_all(root.join("z")).expect("another");
+    fs::write(root.join("z/file"), b"ELF").expect("written");
+    fs::hard_link(root.join("z/file"), root.join("a/link")).expect("a second name");
+
+    let read = collect(&root, &[]).expect("read back");
+    assert_eq!(
+        read.entry("/a/link").expect("there").content,
+        Content::File(b"ELF".to_vec())
+    );
+    assert_eq!(
+        read.entry("/z/file").expect("there").content,
+        Content::HardLink("a/link".to_owned())
+    );
+}
+
+#[test]
 fn what_was_mounted_into_the_tree_is_not_part_of_it() {
     let workspace = Workspace::new("skip");
     materialise(&image(), &workspace.root()).expect("written out");
