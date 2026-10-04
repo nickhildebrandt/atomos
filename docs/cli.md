@@ -229,9 +229,11 @@ whether it ran, and every package installed — what makes an image that cannot 
 rebuilt bit for bit explainable afterwards ([the manifest](build/manifest.md),
 §13).
 
-When a step installs packages and the archive could not be asked, the build uses
-the last answer it had and says so **as its last line**, and the record says it
-too ([the cache](build/cache.md)).
+When a step that installs packages comes from the cache without the archive
+having been checked — which is every such step until the archive check is
+active ([Q-083](QUESTIONS.md)) — or when the archive could not be asked, the
+build says so **as its last line**, and the record says it too ([the
+cache](build/cache.md)).
 
 ### A build delivers two things
 

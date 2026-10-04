@@ -59,6 +59,14 @@ checked answer stands in and the build **says so as its last line**, with the
 date of that answer; when there never was one, those steps neither come from the
 cache nor go into it, and apt runs and asks for itself.
 
+**Built, and not yet asking.** The engine side is in place; the module that
+installs packages answers only once what Debian's archive says can be checked
+against its signature, and the verifier for that is [Q-083](../QUESTIONS.md).
+Until then a package step is kept under its key alone, as before — and when one
+is served from the cache, the build says so as its last line, because a package
+step as old as the build that kept it is not something to serve quietly.
+`--fresh` installs today's packages.
+
 That chain is what makes a hit safe in the middle of a build: whether the image
 reached this state by being restored or by doing the work, it is the same
 state. Hits and misses interleave without ceremony.

@@ -625,7 +625,7 @@ fn build(
 
     // Last, so that it is the line a person sees: an image whose packages are
     // older than the archive is an image somebody has to know about (Q-082).
-    if let Some(warning) = built.upstream.warning() {
+    for warning in &built.warnings {
         eprintln!("warning: {warning}");
     }
     Ok(())

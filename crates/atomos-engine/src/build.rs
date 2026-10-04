@@ -46,6 +46,8 @@ pub struct Assembled {
     pub report: run::Report,
     /// What the build found out about the archive it installs from (Q-079).
     pub upstream: Asked,
+    /// What a person has to be told about how this build came about (§6a).
+    pub warnings: Vec<String>,
     /// What the steps were, for the record (§13).
     pub plan: plan::Plan,
     /// The system itself.
@@ -72,9 +74,11 @@ pub struct Built {
     pub from_base: usize,
     /// What the build did and did not have to do.
     pub report: run::Report,
-    /// What the build found out about the archive it installs from, and the
-    /// warning a person has to read when it was not answered (Q-082).
+    /// What the build found out about the archive it installs from (Q-082).
     pub upstream: Asked,
+    /// What a person has to be told about how this build came about — said
+    /// last, and written into the record (§6a).
+    pub warnings: Vec<String>,
     /// Which Debian release `stable` meant for this build, as the image says.
     ///
     /// A derived decision like the ones the configuration implies (§6a): the
@@ -250,7 +254,7 @@ pub fn build<W: Write>(
             })
             .collect(),
         packages: manifest::installed(&assembled.rootfs),
-        warnings: assembled.upstream.warning().into_iter().collect(),
+        warnings: assembled.warnings.clone(),
     };
 
     Ok(Built {
@@ -258,6 +262,7 @@ pub fn build<W: Write>(
         from_base: assembled.from_base,
         report: assembled.report,
         upstream: assembled.upstream,
+        warnings: assembled.warnings,
         release,
         entries: assembled.rootfs.len(),
         root,
@@ -376,6 +381,28 @@ fn fit_for_a_test(config: &Config, rootfs: &mut Rootfs, testd: &[u8]) -> Result<
     Ok(())
 }
 
+/// What has to be said when a step that installs packages came from the cache
+/// and nothing checked whether the archive has moved since.
+///
+/// The state of the archive is asked of the module that installs from it, and
+/// until that module can check what the archive says — a signature verifier,
+/// Q-083 — it answers nothing. A package step served from the cache is then
+/// as old as the build that kept it, and that is not something to do quietly
+/// (§6a, §13).
+fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Option<String> {
+    let served = plan
+        .steps
+        .iter()
+        .zip(&report.from_cache)
+        .any(|(planned, from_cache)| planned.installs && *from_cache);
+    (served && *upstream == Asked::Nothing).then(|| {
+        "a step that installs packages was taken from the cache, and whether Debian's archive \
+         has changed since was not checked: that check waits on a signature verifier (Q-083). \
+         The packages are as of the build that kept the step; `--fresh` installs today's"
+            .to_owned()
+    })
+}
+
 /// Where the assertion daemon goes in a test image.
 const DAEMON: &str = "/usr/lib/atomos/atomos-testd";
 
@@ -427,15 +454,92 @@ pub fn assemble(
     let report =
         run::run(&plan, registry, &mut rootfs, sources, sandbox, &cache).map_err(Box::new)?;
 
+    let warnings = upstream
+        .warning()
+        .into_iter()
+        .chain(unchecked(&plan, &report, &upstream))
+        .collect();
+
     Ok(Assembled {
         base: digest,
         from_base,
         report,
         upstream,
+        warnings,
         plan,
         rootfs,
         material,
     })
+}
+
+#[cfg(test)]
+mod unchecked {
+    //! What a build says when a package step came from the cache unchecked.
+
+    use atomos_modulekit::Step;
+
+    use super::unchecked;
+    use crate::keys::Key;
+    use crate::plan::{Plan, Planned};
+    use crate::run::Report;
+    use crate::upstream::Asked;
+
+    fn plan(installs: &[bool]) -> Plan {
+        Plan {
+            steps: installs
+                .iter()
+                .map(|installs| Planned {
+                    step: Step::new("m", "a step"),
+                    module: "m",
+                    key: Key::root(),
+                    installs: *installs,
+                })
+                .collect(),
+        }
+    }
+
+    fn report(from_cache: &[bool]) -> Report {
+        Report {
+            from_cache: from_cache.to_vec(),
+            ..Report::default()
+        }
+    }
+
+    #[test]
+    fn a_package_step_from_the_cache_that_nothing_checked_is_said() {
+        let said = unchecked(
+            &plan(&[false, true]),
+            &report(&[true, true]),
+            &Asked::Nothing,
+        )
+        .expect("said");
+        assert!(said.contains("Q-083"), "{said}");
+        assert!(said.contains("--fresh"), "what to do about it: {said}");
+    }
+
+    #[test]
+    fn nothing_is_said_when_nothing_was_served_unchecked() {
+        // The package step ran: apt asked the archive itself.
+        assert_eq!(
+            unchecked(
+                &plan(&[false, true]),
+                &report(&[true, false]),
+                &Asked::Nothing
+            ),
+            None
+        );
+        // Nothing installs.
+        assert_eq!(
+            unchecked(&plan(&[false]), &report(&[true]), &Asked::Nothing),
+            None
+        );
+        // The archive was asked, and its answer is what the step was kept under.
+        let answered = Asked::Answered {
+            source: "the archive".to_owned(),
+            state: [1; 32],
+        };
+        assert_eq!(unchecked(&plan(&[true]), &report(&[true]), &answered), None);
+    }
 }
 
 #[cfg(test)]
