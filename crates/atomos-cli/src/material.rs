@@ -262,10 +262,9 @@ mod tests {
         // a thing to explain, and there is nothing to keep in it.
         let directory = Directory::new("none");
         let nothing = Material::produced(&[], &super::Given::new()).expect("nothing to make");
-        assert!(
-            keep(&directory.0, &nothing)
-                .expect("nothing to write")
-                .is_empty()
+        assert_eq!(
+            keep(&directory.0, &nothing).expect("nothing to write"),
+            Vec::<std::path::PathBuf>::new()
         );
         assert!(!directory.0.exists());
     }

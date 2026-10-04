@@ -150,7 +150,7 @@ fn a_block_that_does_not_shrink_is_stored_as_it_is() {
 #[test]
 fn an_empty_stream_is_empty_rather_than_one_empty_block() {
     let zstd = Zstd::default();
-    assert!(Writer::new().finish(&zstd).unwrap().is_empty());
+    assert_eq!(Writer::new().finish(&zstd).unwrap(), b"");
 }
 
 #[test]

@@ -1298,7 +1298,10 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
 #[test]
 fn a_configuration_that_names_no_secret_names_none() {
     let config = parse("t.yaml", &with_preamble("")).expect("it parses");
-    assert!(config.references().is_empty());
+    assert_eq!(
+        config.references(),
+        Vec::<atomos_config::schema::Reference<'_>>::new()
+    );
 }
 
 // --- which Debian release -------------------------------------------

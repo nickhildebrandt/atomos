@@ -82,8 +82,8 @@ fn what_it_writes_says_what_each_line_is_for() {
 fn a_machine_with_nothing_bound_yet_is_still_settings() {
     let settings = Settings::read(BARE).expect("a name and a vault is enough");
     assert_eq!(settings.hostname, "box");
-    assert!(settings.networks.is_empty());
-    assert!(settings.storage.is_empty());
+    assert_eq!(settings.networks, Vec::<atomos_settings::Wiring>::new());
+    assert_eq!(settings.storage, Vec::<atomos_settings::Pool>::new());
     assert_eq!(settings.vault.by, Key::Passphrase);
     assert_eq!(settings.layout, None);
     // And it round-trips without inventing the sections it has nothing to say

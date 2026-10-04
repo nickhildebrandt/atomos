@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn a_configuration_with_no_resolvers_has_nothing_to_notice() {
         let config = crate::parse("t.yaml", "schema: 2\nname: gw\n").expect("it parses");
-        assert!(gather(&config).is_empty());
+        assert_eq!(gather(&config), Vec::new());
     }
 
     #[test]

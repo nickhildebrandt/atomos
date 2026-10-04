@@ -51,7 +51,10 @@ fn only_an_account_that_asks_for_a_generated_key_gets_one() {
         wanted(DECLARED).is_empty(),
         "a declared key is in the file; there is nothing for a build to make"
     );
-    assert!(wanted("schema: 2\nname: gw\n").is_empty());
+    assert_eq!(
+        wanted("schema: 2\nname: gw\n"),
+        Vec::<atomos_engine::material::Want>::new()
+    );
 }
 
 #[test]

@@ -105,7 +105,7 @@ fn a_directory_carries_no_data() {
     });
     let directory = &parse(&archive)["dev"];
     assert_eq!(directory.mode, 0o040_755);
-    assert!(directory.data.is_empty());
+    assert_eq!(directory.data, b"");
 }
 
 #[test]

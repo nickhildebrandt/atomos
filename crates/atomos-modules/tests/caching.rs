@@ -90,8 +90,8 @@ fn a_build_from_the_cache_is_the_build_that_was_not_done() {
 #[test]
 fn nothing_is_reused_when_nothing_was_stored() {
     let (_, report) = build(GATEWAY, &Cache::none());
-    assert!(report.reused.is_empty());
-    assert!(!report.ran.is_empty());
+    assert_eq!(report.reused, Vec::<String>::new());
+    assert_ne!(report.ran, Vec::<String>::new());
     assert!(report.unstored.is_empty(), "there was nowhere to store it");
 }
 

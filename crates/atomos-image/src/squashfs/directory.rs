@@ -243,7 +243,7 @@ mod tests {
     fn an_empty_directory_encodes_to_nothing_at_all() {
         // Not to a header with no entries: the count field cannot express
         // zero, and the inode records the size, which is then three.
-        assert!(encode(&mut []).unwrap().is_empty());
+        assert_eq!(encode(&mut []).unwrap(), b"");
     }
 
     #[test]

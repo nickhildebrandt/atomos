@@ -59,7 +59,7 @@ fn everything_starts_on_a_mebibyte_and_the_disk_is_the_sum() {
 fn a_machine_with_no_pools_is_a_disk_with_only_the_esp() {
     // The stateless VM (Q-063): nothing but the ESP.
     let placed = disk::place(&[]);
-    assert!(placed.data.is_empty());
+    assert_eq!(placed.data, Vec::<(u64, u64)>::new());
     assert_eq!(
         placed.sectors,
         (2048 + ESP / 512 + 33).next_multiple_of(2048)

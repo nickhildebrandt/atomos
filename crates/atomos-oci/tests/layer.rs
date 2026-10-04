@@ -449,7 +449,10 @@ fn a_path_put_back_after_a_deletion_is_there_again() {
 fn deleting_something_that_was_never_there_is_not_an_error() {
     // Images contain these: a layer built from a Dockerfile that removed a
     // file an earlier build had, and no longer does.
-    assert!(flatten(&[&[("etc/nothing", "removed")]]).is_empty());
+    assert_eq!(
+        flatten(&[&[("etc/nothing", "removed")]]),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

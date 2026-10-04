@@ -199,8 +199,14 @@ fn the_base_module_contributes_nothing_on_its_own() {
         &Auxiliary::new(),
     )
     .expect("a plan");
-    assert!(plan::steps_of(&plan, "system-file").is_empty());
-    assert!(plan::steps_of(&plan, "account").is_empty());
+    assert_eq!(
+        plan::steps_of(&plan, "system-file"),
+        Vec::<&atomos_engine::Planned>::new()
+    );
+    assert_eq!(
+        plan::steps_of(&plan, "account"),
+        Vec::<&atomos_engine::Planned>::new()
+    );
     // What a configuration with nothing in it still asks for: the four
     // settings every machine has, each defaulted and each from its own module,
     // plus the hardening no configuration asks for and every image gets.

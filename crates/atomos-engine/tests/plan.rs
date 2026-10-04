@@ -408,6 +408,9 @@ fn an_order_that_cannot_exist_stops_the_plan_rather_than_producing_one() {
 fn the_steps_one_module_contributed_can_be_asked_for() {
     let plan = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
     assert_eq!(plan::steps_of(&plan, "users").len(), 2);
-    assert!(plan::steps_of(&plan, "apt").is_empty());
+    assert_eq!(
+        plan::steps_of(&plan, "apt"),
+        Vec::<&atomos_engine::Planned>::new()
+    );
     assert!(plan::uses(&plan, &Users { epoch: 1 }));
 }

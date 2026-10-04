@@ -376,7 +376,10 @@ fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
     let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    assert!(plan::steps_of(&plan, "packages").is_empty());
+    assert_eq!(
+        plan::steps_of(&plan, "packages"),
+        Vec::<&atomos_engine::Planned>::new()
+    );
 }
 
 #[test]

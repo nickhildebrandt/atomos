@@ -142,7 +142,10 @@ fn a_machine_that_did_not_ask_for_ssh_does_not_get_it() {
     let config = parse("gw.yaml", WITHOUT).expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    assert!(plan::steps_of(&plan, "ssh").is_empty());
+    assert_eq!(
+        plan::steps_of(&plan, "ssh"),
+        Vec::<&atomos_engine::Planned>::new()
+    );
 }
 
 #[test]

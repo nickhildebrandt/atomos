@@ -174,7 +174,7 @@ mod tests {
     #[test]
     fn a_line_that_is_not_a_claim_is_reported_rather_than_skipped() {
         let (claims, unreadable) = read("i\t2\tf:-\nsomething else entirely\n");
-        assert!(claims.is_empty());
+        assert_eq!(claims, Vec::new());
         assert_eq!(unreadable.len(), 2);
         assert_eq!(unreadable[0].line, 1);
         assert!(unreadable[0].why.contains("3 field(s)"), "{unreadable:?}");
@@ -194,6 +194,6 @@ mod tests {
     fn blank_lines_are_nothing_at_all() {
         let (claims, unreadable) = read("\n\ni\t1\tf:-\tartefact\tuki\n\n");
         assert_eq!(claims.len(), 1);
-        assert!(unreadable.is_empty());
+        assert_eq!(unreadable, Vec::new());
     }
 }
