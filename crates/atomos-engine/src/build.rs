@@ -208,7 +208,17 @@ pub fn build<W: Write>(
     // is in the tree it was packed from.
     let tree = bootstrap::tree(&assembled.rootfs)?;
     let mut packed = Cursor::new(Vec::new());
-    squashfs::write(&tree, &mut packed, &Zstd::default())?;
+    // Every block found in the cache rather than compressed again when the
+    // tree is the one packed last time — most of a warm build (Q-028).
+    let zstd = Zstd::default();
+    let compressor = cache.remembering(&zstd, zstd.described());
+    squashfs::write(&tree, &mut packed, &compressor)?;
+    if let Err(why) = compressor.finish() {
+        assembled.report.unstored.push(crate::store::Unstored {
+            summary: "the packed image".to_owned(),
+            why,
+        });
+    }
     let packed = packed.into_inner();
     let root = packed.len() as u64;
 

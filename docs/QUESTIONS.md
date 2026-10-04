@@ -41,7 +41,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-025 | Measure against `mksquashfs`, baseline 7.0 s and 1.07 GiB, with the writer deliberately built to exploit caching and layer structure. If it loses and nothing is left to win, a conscious §3 exception for build time only |
 | Q-026 | `atomos-testkit` owns every acceptance test and may depend on what it boots. §5 |
 | Q-027 | All three confirmed: `execv` as a handover, a multi-line `SAFETY` block, `unsafe_code` at each crate root |
-| Q-028 | Measured: [0004](measurements/0004-squashfs-writer-against-mksquashfs.md) against `mksquashfs` and [0005](measurements/0005-block-size.md) for the block size. What is left is the package step's own numbers, which the apt module unblocks |
+| Q-028 | Built: every compressed block is kept by the hash of what it holds, so a warm build finds what it packed last time — 5.2 s to 1.9 s for the example, byte-identical ([measurement 0013](measurements/0013-packing-the-image.md)). Measured before: [0004](measurements/0004-squashfs-writer-against-mksquashfs.md) against `mksquashfs` and [0005](measurements/0005-block-size.md) for the block size. What is left is the package step's own numbers, which the apt module unblocks |
 | Q-029 | The memory approach stays, and its ceiling is measured: 262 MiB for a 75 MiB tree |
 | Q-030 | `MemoryDenyWriteExecute` into the baseline with a named §15 exception for the JIT runtimes; `PrivateDevices` out of it, replaced by a positive `devices:` grant — §12, §15.6 |
 | Q-031 | Option A: the package module may invoke `apt` and `dpkg`, under four conditions that are also its own contract — §3, §15.5. No lockfile, no snapshot pinning; packages are the named permanent exception to byte identity — §13 |
@@ -99,46 +99,6 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
-## Q-028 — Repacking an image that did not change
-
-> The rest of this entry is measured.
-> [0004](measurements/0004-squashfs-writer-against-mksquashfs.md) settled the
-> writer against `mksquashfs`, [0005](measurements/0005-block-size.md) the
-> block size, and [0006](measurements/0006-the-package-step.md) the package
-> step and the sandbox boundary it runs behind.
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-09-24 |
-| **Area** | `atomos-image::squashfs`; the cache; decision 0005's second advantage |
-| **Status** | open — a measurement with a prerequisite, and the prerequisite is a writer that can be told what did not change |
-
-Decision 0005 said the writer should be able to exploit what `mksquashfs`
-cannot: **the cache and the layer structure**. One of the two is how a build
-works now — registry to image without touching the disk
-([decision 0010](decisions/0010-the-tree-is-data.md)). The other is not built:
-the image is packed from scratch on every build, even when every step was a
-cache hit and the tree is byte for byte what it was last time.
-
-[Measurement 0006](measurements/0006-the-package-step.md) puts a number on what
-that is worth: a warm build takes 2.3 seconds, of which about a second is
-packing an image nothing changed.
-
-**What it would take:** blocks are compressed independently, so a block whose
-bytes did not change compresses to the same bytes — the compressed output could
-be kept beside the step layer it came from and written straight through. What
-makes it more than an afternoon is knowing *which* blocks did not change, which
-means knowing where each file's blocks were, which is a second index over the
-image.
-
-**When:** not next — a second of a warm build is worth less than a boot path
-that does not exist yet — but **planned rather than possible**. The owner has
-said so explicitly: this gets built once the more fundamental pieces stand, and
-it stays on the list until it does. It is not a "perhaps one day"; it is the
-advantage decision 0005 asked for, deferred with a date-less but definite
-commitment.
-
----
 
 ## Q-083 — rPGP does not pass the pipeline; which verifier?
 

@@ -30,6 +30,7 @@
 use std::collections::BTreeSet;
 
 use atomos_cache::Store;
+use atomos_image::squashfs::Compressor;
 use atomos_modulekit::Rootfs;
 use atomos_oci::Digest;
 use atomos_oci::digest;
@@ -409,6 +410,115 @@ impl Cache {
         store
             .put(&hex(digest), bytes)
             .map_err(|error| atomos_modulekit::said(&error))
+    }
+}
+
+/// A compressor that remembers what it compressed (Q-028).
+///
+/// A warm build whose steps all came from the cache packs the same tree it
+/// packed last time, and compressing it is most of what that build does —
+/// 3.5 of 5.2 seconds for the example. Blocks are compressed one by one and
+/// independently, so a block whose bytes are the same compresses to the same
+/// bytes: this looks each one up by the hash of what it holds, and compresses
+/// only what it has not seen. Which blocks changed nobody has to know — a
+/// changed file is a changed block and every other block is found.
+///
+/// Kept in the step store, as atomos's own derived output (§13), each sealed
+/// with its hash like every other entry. The name carries the compressor's
+/// description — the library's version and the level — so a block another
+/// libzstd made is never mixed into an image this one would have written
+/// differently: a warm image is byte for byte the cold one.
+pub struct Remembering<'c> {
+    inner: &'c dyn Compressor,
+    described: String,
+    store: Option<&'c Store>,
+    serves: bool,
+    /// Blocks that could not be kept. Counted rather than reported one by one:
+    /// a cache that cannot keep a block costs the next build time, not this one
+    /// anything.
+    unkept: std::sync::atomic::AtomicUsize,
+}
+
+impl std::fmt::Debug for Remembering<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Remembering")
+            .field("described", &self.described)
+            .field("keeps", &self.store.is_some())
+            .field("serves", &self.serves)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Compressor for Remembering<'_> {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+        let Some(store) = self.store else {
+            return self.inner.compress(data);
+        };
+        let name = named(&[
+            b"atomos compressed block",
+            self.described.as_bytes(),
+            &keys::digest(data),
+        ]);
+        if self.serves
+            && let Ok(Some(bytes)) = store.get(&name)
+            && let Some(block) = opened(&bytes)
+        {
+            return Ok(block.to_vec());
+        }
+        let compressed = self.inner.compress(data)?;
+        // Not synced and not tidied one by one: every block is checked against
+        // its hash when it is read, and the store is tidied once at the end.
+        if store.put_unsynced(&name, &sealed(&compressed)).is_err() {
+            self.unkept
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        Ok(compressed)
+    }
+
+    fn id(&self) -> u16 {
+        self.inner.id()
+    }
+}
+
+impl Remembering<'_> {
+    /// Tidy the store once, now that every block is in it.
+    ///
+    /// # Errors
+    ///
+    /// How many blocks could not be kept, for the build report. Never fatal:
+    /// the image was written either way.
+    pub fn finish(self) -> Result<(), String> {
+        if let Some(store) = self.store {
+            store.tidy();
+        }
+        match self.unkept.into_inner() {
+            0 => Ok(()),
+            unkept => Err(format!(
+                "{unkept} compressed block(s) could not be kept, so the next build compresses \
+                 them again"
+            )),
+        }
+    }
+}
+
+impl Cache {
+    /// A compressor that finds what it compressed before in this cache, and
+    /// keeps what it compresses now (Q-028). With no cache, or for a build
+    /// told to be fresh, it finds nothing — and a fresh build still keeps.
+    #[must_use]
+    pub fn remembering<'c>(
+        &'c self,
+        inner: &'c dyn Compressor,
+        described: String,
+    ) -> Remembering<'c> {
+        Remembering {
+            inner,
+            described,
+            store: self.steps.as_ref(),
+            serves: self.serves,
+            unkept: std::sync::atomic::AtomicUsize::new(0),
+        }
     }
 }
 

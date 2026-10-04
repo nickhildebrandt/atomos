@@ -441,3 +441,122 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     assert!(next.base_tree(MANIFEST).is_some());
     assert_eq!(next.remembered("the archive"), Some(answer));
 }
+
+// --- compressed blocks (Q-028) -------------------------------------------
+
+/// A compressor that counts how often it is asked, so that a test can tell a
+/// block that was found from one that was compressed again.
+#[derive(Default)]
+struct Counting(std::sync::atomic::AtomicUsize);
+
+impl atomos_image::squashfs::Compressor for Counting {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(data.iter().rev().copied().collect())
+    }
+    fn id(&self) -> u16 {
+        6
+    }
+}
+
+fn asked(counting: &Counting) -> usize {
+    counting.0.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[test]
+fn a_block_compressed_once_is_found_the_next_time_as_the_same_bytes() {
+    use atomos_image::squashfs::Compressor as _;
+    let workspace = Workspace::new("blocks");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let counting = Counting::default();
+
+    let first = cache.remembering(&counting, "test 1".to_owned());
+    let made = first.compress(b"a block of a file").expect("compressed");
+    first.finish().expect("kept");
+    assert_eq!(asked(&counting), 1);
+
+    let second = cache.remembering(&counting, "test 1".to_owned());
+    assert_eq!(second.compress(b"a block of a file").expect("found"), made);
+    assert_eq!(asked(&counting), 1, "found, not compressed again");
+
+    // Another block is another block, and another compressor another name.
+    second.compress(b"another block").expect("compressed");
+    let other = cache.remembering(&counting, "test 2".to_owned());
+    other.compress(b"a block of a file").expect("compressed");
+    assert_eq!(asked(&counting), 3);
+}
+
+#[test]
+fn a_fresh_build_keeps_blocks_and_finds_none_and_no_cache_keeps_nothing() {
+    use atomos_image::squashfs::Compressor as _;
+    let workspace = Workspace::new("blocks-fresh");
+    let counting = Counting::default();
+
+    let fresh = Cache::fresh(&workspace.0).expect("a usable cache");
+    let first = fresh.remembering(&counting, "test".to_owned());
+    first.compress(b"a block").expect("compressed");
+    first.compress(b"a block").expect("compressed again");
+    assert_eq!(asked(&counting), 2, "a fresh build trusts nothing it finds");
+    first.finish().expect("kept");
+
+    let warm = Cache::at(&workspace.0).expect("the same cache");
+    warm.remembering(&counting, "test".to_owned())
+        .compress(b"a block")
+        .expect("found");
+    assert_eq!(
+        asked(&counting),
+        2,
+        "but what it made is there for the next"
+    );
+
+    let none = Cache::none();
+    let passing = none.remembering(&counting, "test".to_owned());
+    passing.compress(b"a block").expect("compressed");
+    assert_eq!(asked(&counting), 3);
+    passing.finish().expect("nothing to keep");
+}
+
+#[test]
+fn a_damaged_block_is_compressed_again_rather_than_served() {
+    use atomos_image::squashfs::Compressor as _;
+    let workspace = Workspace::new("blocks-damaged");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let counting = Counting::default();
+    let first = cache.remembering(&counting, "test".to_owned());
+    let made = first.compress(b"a block").expect("compressed");
+    first.finish().expect("kept");
+
+    let entry = only_entry(&workspace);
+    let mut bytes = fs::read(&entry).expect("readable");
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    fs::write(&entry, bytes).expect("written back");
+
+    let again = cache.remembering(&counting, "test".to_owned());
+    assert_eq!(again.compress(b"a block").expect("compressed"), made);
+    assert_eq!(asked(&counting), 2);
+}
+
+#[test]
+fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
+    use atomos_image::squashfs::Compressor as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    let workspace = Workspace::new("blocks-unkept");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let steps = workspace.0.join("steps");
+    fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("read-only");
+
+    let counting = Counting::default();
+    let remembering = cache.remembering(&counting, "test".to_owned());
+    assert!(
+        format!("{remembering:?}").contains("test"),
+        "{remembering:?}"
+    );
+    assert_eq!(remembering.id(), 6, "the compressor it stands in for");
+    remembering
+        .compress(b"a block")
+        .expect("compressed all the same");
+    let said = remembering.finish().expect_err("said");
+    fs::set_permissions(&steps, fs::Permissions::from_mode(0o700)).expect("writable again");
+    assert!(said.contains("1 compressed block"), "{said}");
+}

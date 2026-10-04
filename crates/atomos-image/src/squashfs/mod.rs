@@ -115,6 +115,22 @@ impl Default for Zstd {
     }
 }
 
+impl Zstd {
+    /// What this compressor is, precisely enough that two compressors with the
+    /// same description turn the same bytes into the same bytes: the library's
+    /// own version, and the level. A cache of compressed blocks keys on it, so
+    /// that a block compressed by another libzstd is never mixed into an image
+    /// this one would have written differently (§13).
+    #[must_use]
+    pub fn described(&self) -> String {
+        format!(
+            "zstd {} at level {}",
+            zstd::zstd_safe::version_string(),
+            self.level
+        )
+    }
+}
+
 impl Compressor for Zstd {
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
         zstd::bulk::compress(data, self.level).map_err(|error| error.to_string())
@@ -142,5 +158,20 @@ impl Decompressor for Zstd {
             return Err(format!("decompresses to more than {limit} bytes"));
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod described {
+    use super::Zstd;
+
+    #[test]
+    fn a_compressor_says_what_decides_its_bytes() {
+        let said = Zstd::default().described();
+        assert!(
+            said.starts_with("zstd 1."),
+            "the library's own version: {said}"
+        );
+        assert!(said.ends_with("at level 15"), "{said}");
     }
 }

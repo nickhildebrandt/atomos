@@ -71,6 +71,18 @@ That chain is what makes a hit safe in the middle of a build: whether the image
 reached this state by being restored or by doing the work, it is the same
 state. Hits and misses interleave without ceremony.
 
+## And the image it was packed into
+
+Packing the tree is most of a warm build — compressing 240 MB at zstd level 15
+again, block by block ([measurement 0013](../measurements/0013-packing-the-image.md)).
+So the compressed blocks are kept too, each under the hash of what it holds and
+the compressor's description (libzstd's version and the level), sealed like
+every other entry. A block whose bytes are the same is found rather than
+compressed; a changed file is a changed block and nothing else moves; and the
+image is byte for byte what a cold build writes, because a block another libzstd
+made has another name. A build told to be fresh compresses everything and keeps
+it ([Q-028](../QUESTIONS.md)).
+
 ## A cache never fails a build
 
 Every way of not having something is the same answer — **a miss**:

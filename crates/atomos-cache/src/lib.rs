@@ -161,6 +161,33 @@ impl Store {
     ///
     /// [`Error`], naming the cache and what the system said.
     pub fn put(&self, key: &str, payload: &[u8]) -> Result<(), Error> {
+        self.write(key, payload, true)?;
+        // After the write rather than before it, so that an entry is never
+        // refused for being the one that would not fit: what is kept is
+        // decided by what has been used, not by what happens to arrive last.
+        self.tidy();
+        Ok(())
+    }
+
+    /// Store one of many payloads, quickly, and leave tidying to the caller.
+    ///
+    /// For thousands of small entries at once — every compressed block of an
+    /// image — where [`Self::put`] would sync each one to the disk and walk the
+    /// whole store after each: thousands of waits for the disk, and a walk per
+    /// entry. Two things make leaving both out safe, and the caller has to
+    /// provide both: **whoever reads these entries checks each one** against a
+    /// hash, so an entry a crash left half-written is a miss rather than wrong
+    /// bytes; and **the caller calls [`Self::tidy`] once** when it is done.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], naming the cache and what the system said.
+    pub fn put_unsynced(&self, key: &str, payload: &[u8]) -> Result<(), Error> {
+        self.write(key, payload, false)
+    }
+
+    /// Write one entry, synced to the disk or not.
+    fn write(&self, key: &str, payload: &[u8], synced: bool) -> Result<(), Error> {
         let (directory, path) = self.entry(key)?;
         // Keys are spread by their first two characters, because a cache with
         // one directory and a hundred thousand files in it is slow on every
@@ -179,27 +206,23 @@ impl Store {
             file.write_all(payload)?;
             // Flushed before the rename, so that what the rename makes visible
             // is the whole of it.
-            file.sync_all()?;
+            if synced {
+                file.sync_all()?;
+            }
             std::fs::rename(&temporary, &path)
         };
 
         write().map_err(|source| {
             let _ = std::fs::remove_file(&temporary);
             self.unusable(source)
-        })?;
-
-        // After the write rather than before it, so that an entry is never
-        // refused for being the one that would not fit: what is kept is
-        // decided by what has been used, not by what happens to arrive last.
-        self.tidy();
-        Ok(())
+        })
     }
 
     /// Throw away what has gone longest unused, until what is left fits.
     ///
     /// Quiet, and deliberately so: a cache that could not tidy itself is a
     /// cache that is too large, which is worth nobody's build failing over.
-    fn tidy(&self) {
+    pub fn tidy(&self) {
         let mut kept: Vec<(std::time::SystemTime, u64, PathBuf)> = Vec::new();
         let mut total = 0u64;
 

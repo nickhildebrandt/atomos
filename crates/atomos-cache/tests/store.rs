@@ -348,3 +348,21 @@ fn an_entry_larger_than_the_whole_ceiling_is_still_written_once() {
 fn holds(store: &Store, key: &str) -> bool {
     store.get(key).expect("readable").is_some()
 }
+
+#[test]
+fn many_entries_at_once_are_readable_and_tidied_once() {
+    // For the blocks of an image: written without a sync each, read back like
+    // any other entry, and kept under the ceiling by one tidy at the end.
+    let workspace = Workspace::new("unsynced");
+    let store = Store::with_ceiling(&workspace.0, 64).expect("opened");
+    for key in ["aa01", "aa02", "aa03"] {
+        store.put_unsynced(key, &[1u8; 30]).expect("written");
+    }
+    assert!(holds(&store, "aa01") && holds(&store, "aa02") && holds(&store, "aa03"));
+    store.tidy();
+    let left = ["aa01", "aa02", "aa03"]
+        .into_iter()
+        .filter(|key| holds(&store, key))
+        .count();
+    assert!(left < 3, "the ceiling holds once tidied: {left} left");
+}
