@@ -22,6 +22,7 @@ system:
 packages:
   - vim
   - tcpdump
+  - busybox
 
 files:
   - from: ./motd
@@ -79,6 +80,16 @@ ssh:
   users:
     - name: nick
       keys: declared
+
+# What it runs besides being a gateway. The hardening is the same for every
+# service and so is not written here; what is written is what differs.
+services:
+  - name: intranet
+    description: The office's intranet pages
+    command: /usr/bin/busybox httpd -f -p 8080 -h /srv
+    isolated: false
+    port: 8080
+    reachable_from: [private]
 
 # No device paths and no serial numbers: the pool says what it needs, and the
 # installer decides which disks those are against the machine in front of it.

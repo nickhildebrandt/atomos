@@ -1257,29 +1257,60 @@ fn a_service_claims_that_it_is_running_and_not_only_that_a_file_exists() {
 }
 
 #[test]
-fn the_command_that_was_written_is_the_command_the_unit_carries() {
+fn the_command_that_was_written_is_the_command_systemd_runs() {
     // Without this a service could be declared and started with something
-    // else, and nothing in the image would show it.
+    // else, and nothing in the image would show it. Asked of systemd, word
+    // for word: two spaces in the configuration are one word boundary, and a
+    // `%` is a `%` and not a specifier.
     let source = indoc! {"
         schema: 2
         name: gw
         services:
           - name: metrics
-            description: A thing
-            command: /usr/bin/thing --flag
+            description: Done 100%
+            command: /usr/bin/thing  --share=50%
             isolated: true
     "};
-    let claim = derive(&config(source))
-        .into_iter()
+    let claims = derive(&config(source));
+    let claim = claims
+        .iter()
         .find(|e| e.id == "services:command/metrics")
         .expect("the command claim");
+    assert_eq!(claim.level, Level::Two);
     assert_eq!(
         claim.check,
-        Check::FileContains {
-            path: "/etc/systemd/system/metrics.service".to_owned(),
-            needle: "ExecStart=/usr/bin/thing --flag".to_owned(),
+        Check::CommandOutputContains {
+            argv: [
+                "systemctl",
+                "show",
+                "--property=ExecStart",
+                "metrics.service"
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "argv[]=/usr/bin/thing --share=50% ;".to_owned(),
         }
     );
+
+    let described = claims
+        .iter()
+        .find(|e| e.id == "services:description/metrics")
+        .expect("the description claim");
+    assert_eq!(
+        described.check,
+        Check::CommandOutputContains {
+            argv: [
+                "systemctl",
+                "show",
+                "--property=Description",
+                "metrics.service"
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "Description=Done 100%\n".to_owned(),
+        }
+    );
+    assert_eq!(described.origin.field, "services.description");
 }
 
 #[test]

@@ -50,6 +50,10 @@ pub struct Service {
     pub name: Spanned<String>,
 
     /// One line, shown by `systemctl status`.
+    ///
+    /// Anything printable, `%` included; a line break, another control
+    /// character, or a backslash at the end — which systemd reads as "continued
+    /// on the next line" — is refused.
     pub description: Spanned<String>,
 
     /// The program and its arguments, as it would be typed.
@@ -95,7 +99,9 @@ pub struct Service {
 impl Service {
     /// The program and its arguments, split the way a shell would split them
     /// on spaces — and no further. There is no quoting, because a command line
-    /// that needs quoting is a command line that wants a wrapper script.
+    /// that needs quoting is a command line that wants a wrapper script; the
+    /// check step refuses a quote or a backslash rather than guess which was
+    /// meant.
     #[must_use]
     pub fn argv(&self) -> Vec<&str> {
         self.command.value.split_ascii_whitespace().collect()
@@ -110,6 +116,7 @@ impl Service {
 pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), ConfigError> {
     for service in services {
         validate_name(path, &service.name)?;
+        validate_description(path, &service.description)?;
         validate_command(path, &service.command)?;
         if let Some(port) = &service.port {
             validate_port(path, port)?;
@@ -144,6 +151,31 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
     .at())
 }
 
+/// One line of a unit file, and one that stays one line.
+fn validate_description(path: &str, description: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &description.value;
+    let problem = if value.chars().any(char::is_control) {
+        "more than one line"
+    } else if value.ends_with('\\') {
+        "a backslash at the end"
+    } else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(description),
+        field: "services.description".to_owned(),
+        problem: problem.to_owned(),
+        expected: "one line of text, with no control character and no backslash at the end"
+            .to_owned(),
+        found: format!("{value:?}"),
+        remedy: "it becomes the unit's Description= line, and systemd reads a line break as \
+                 the end of it and a final backslash as \"continued on the next line\""
+            .to_owned(),
+    }
+    .at())
+}
+
 /// A command: an absolute path and its arguments.
 fn validate_command(path: &str, command: &Spanned<String>) -> Result<(), ConfigError> {
     let value = command.value.trim();
@@ -171,6 +203,21 @@ fn validate_command(path: &str, command: &Spanned<String>) -> Result<(), ConfigE
             "a command that is not an absolute path",
             "systemd has no working directory and no PATH to search; write the path the \
              image has",
+        );
+    }
+    if value.contains(['"', '\'', '\\']) {
+        return refuse(
+            "quoting in a command",
+            "a command is split on spaces and nothing else, so a quote or a backslash would \
+             reach the program as one -- which is not what a shell would have done with it. \
+             A command that needs quoting wants a small script in the image instead",
+        );
+    }
+    if value.chars().any(|c| c.is_control() && c != '\t') {
+        return refuse(
+            "a control character in a command",
+            "a line break ends a command in a shell and in a unit alike; write the command on \
+             one line, and anything that is two commands as a small script in the image",
         );
     }
     if value.contains(['|', '>', '<', '&', ';', '$', '`']) {

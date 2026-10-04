@@ -45,14 +45,14 @@ $ atomos validate examples/office-gateway.atomos.yaml
 examples/office-gateway.atomos.yaml: valid
   name:         office_gateway
   description:  Gateway and app host for the Berlin office
-  packages:     2
+  packages:     3
   users:        1
-  expectations: 110
+  expectations: 118
   decided:
     resolver             this machine, on the loopback    because it serves private
     forwarding           on                               because it serves private
     first boot           remembered                       because `target: installation` has a disk to remember it on
-  steps:        17
+  steps:        18
   note: 1 name(s) a secret and there is no vault at examples/office-gateway.atomos.vault
         the names would be checked against it without a passphrase; `atomos vault init` makes one
 ```

@@ -1182,7 +1182,8 @@ fn a_command_has_to_be_something_systemd_can_run() {
         ("node_exporter", "not an absolute path"),
         ("/usr/bin/thing | tee /var/log/thing", "shell punctuation"),
         ("/usr/bin/thing > /var/log/thing", "shell punctuation"),
-        ("/bin/sh -c 'a && b'", "shell punctuation"),
+        ("/bin/sh -c 'a && b'", "quoting"),
+        ("/bin/sh -c a && b", "shell punctuation"),
     ] {
         let source = format!(
             "schema: 2\nname: gw\nservices:\n  - name: thing\n    description: A thing\n    \
@@ -1220,6 +1221,61 @@ fn a_command_that_needs_a_shell_is_told_where_the_shell_went() {
         "{}",
         invalid.remedy
     );
+}
+
+#[test]
+fn a_command_is_split_on_spaces_and_nothing_else_so_quoting_is_refused() {
+    // Passed on, a quote would reach the program as a quote, which is not what
+    // a shell would have done with it; read as quoting, it would be a shell the
+    // configuration says is not there. Neither is a guess worth making (§6a).
+    // As YAML spells them: in single quotes, a backslash is a backslash.
+    for (command, expected) in [
+        (r#"'/usr/bin/echo "two words"'"#, "quoting"),
+        (r"'/usr/bin/echo it\s'", "quoting"),
+        (r"'/usr/bin/grep \d+'", "quoting"),
+        (r#""/usr/bin/thing\nsecond""#, "control character"),
+    ] {
+        let source = format!(
+            "schema: 2\nname: gw\nservices:\n  - name: thing\n    description: A thing\n    \
+             command: {command}\n    isolated: true\n"
+        );
+        let ConfigError::Invalid(invalid) = parse("gw.yaml", &source).expect_err("refused") else {
+            panic!("expected a validation error for {command}");
+        };
+        assert_eq!(invalid.field, "services.command");
+        assert!(
+            invalid.problem.contains(expected),
+            "{command}: {}",
+            invalid.problem
+        );
+    }
+    // What has no meaning to a shell is not refused, and reaches the program as
+    // written: systemd's own `%` included.
+    let source = with_preamble(
+        "services:\n  - name: thing\n    description: A thing\n    \
+         command: /usr/bin/thing --share=50% --glob=*.log\n    isolated: true\n",
+    );
+    parse("test.yaml", &source).expect("nothing here means anything to a shell's quoting");
+}
+
+#[test]
+fn a_service_description_is_one_line_of_a_unit() {
+    for (description, expected) in [
+        (r#""two\nlines""#, "more than one line"),
+        (r"'ends in a backslash\'", "backslash at the end"),
+    ] {
+        let invalid = expect_invalid(&format!(
+            "services:\n  - name: thing\n    description: {description}\n    \
+             command: /usr/bin/thing\n    isolated: true\n"
+        ));
+        assert_eq!(invalid.field, "services.description", "for {description}");
+        assert!(invalid.problem.contains(expected), "{}", invalid.problem);
+    }
+    let source = with_preamble(
+        "services:\n  - name: thing\n    description: Done 100% for $HOME\n    \
+         command: /usr/bin/thing\n    isolated: true\n",
+    );
+    parse("test.yaml", &source).expect("anything printable is written so systemd shows it");
 }
 
 #[test]

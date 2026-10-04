@@ -131,7 +131,7 @@ find.
 The tests above boot `atomos-init` with a root filesystem built for the
 occasion. There is a second acceptance test that boots an image this tool
 built from `examples/office-gateway.atomos.yaml` — packages, firewall,
-accounts, SSH and all — and asks the only question an operator has: does the
+accounts, SSH, a service and all — and asks the only question an operator has: does the
 file start a computer. It reaches a login prompt in under three seconds of
 guest time, and then [`atomos-testd`](testd.md) answers the claims the
 configuration produced, on the machine, one by one.

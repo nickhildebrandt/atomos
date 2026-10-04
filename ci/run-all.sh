@@ -697,7 +697,9 @@ schema_dir, derivation_dir, exempt_file = sys.argv[1], sys.argv[2], sys.argv[3]
 # appearing anywhere, which a `use` path or a comment would satisfy.
 FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*[^=]")
 RENAME = re.compile(r'#\[serde\([^)]*rename\s*=\s*"([^"]+)"')
-LITERAL = re.compile(r'"([^"\\]*)"')
+# An escape is stepped over rather than stopped at: a literal with `\n` in it
+# would otherwise end the match early and pair every quote after it wrongly.
+LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 fields = set()
 for dirpath, _, names in os.walk(schema_dir):
@@ -1438,6 +1440,9 @@ stage_mechanism() {
         # By its full path: modprobe lives in /usr/sbin, which a user's PATH
         # need not carry, and the test calls it the same way.
         "atomos-modules:/usr/sbin/modprobe:modprobe_reads_the_blocklist"
+        # systemd in test mode loads units as any user and starts nothing; it
+        # is how a unit's words are asked of the program that reads them.
+        "atomos-modules:/usr/lib/systemd/systemd systemd-analyze:systemd_reads"
         # tzselect ships with tzdata, so its presence is how this knows the
         # tables the oracle compares against are on the machine.
         "atomos-config:tzselect:the_country_tables"

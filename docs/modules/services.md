@@ -20,8 +20,8 @@ configuration.
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
 | `services[].name` | string | — | yes | The unit's name and its journal identifier. 1 to 64 characters of `a-z`, `0-9` and `-`, starting with a letter. Each name once |
-| `services[].description` | string | — | yes | One line, shown by `systemctl status` |
-| `services[].command` | string | — | yes | An absolute path and its arguments, split on whitespace. There is no shell: `\|`, `>`, `<`, `&`, `;`, `$` and backticks are refused |
+| `services[].description` | string | — | yes | One line, shown by `systemctl status`. Anything printable; a line break, another control character or a backslash at the end is refused |
+| `services[].command` | string | — | yes | An absolute path and its arguments, split on whitespace and nothing else. There is no shell and no quoting: `\|`, `>`, `<`, `&`, `;`, `$`, backticks, quotes, backslashes and control characters are refused |
 | `services[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
 | `services[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on, for the firewall to open |
 | `services[].reachable_from` | list of network names | `[]` | no | The networks that may reach it. Declared networks only, and never the one marked `public: true` |
@@ -32,8 +32,8 @@ How the fields become the unit:
 
 | Configuration | In the unit |
 | --- | --- |
-| `description` | `Description=` |
-| `command` | `ExecStart=`, the words joined by single spaces |
+| `description` | `Description=`, with `%` escaped |
+| `command` | `ExecStart=`, one word at a time, each escaped so that systemd hands the program exactly that word — `%` is not a specifier |
 | `isolated: true` | `PrivateNetwork=yes` and `RestrictAddressFamilies=none` |
 | `isolated: false` | `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
 | `state: true` | `StateDirectory=<name>` |
@@ -110,7 +110,8 @@ internal interface, and this block has no way to ask for it.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `services:unit/<name>` | L1 | Is `/etc/systemd/system/<name>.service` a file? — asked of the filesystem | The unit file is there |
-| `services:command/<name>` | L1 | The unit contains `ExecStart=<command>` | The unit runs what was written |
+| `services:command/<name>` | L2 | `systemctl show --property=ExecStart` says `argv[]=<the words, one space apart> ;` | systemd runs what was written, word for word, as it read the unit — not only that the file says so |
+| `services:description/<name>` | L2 | `systemctl show --property=Description` says `Description=<description>` as a whole line | The name `systemctl status` shows is the one written, `%` and all |
 | `services:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
 | `services:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
 | `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
@@ -178,10 +179,25 @@ services:
 **A relative command is refused.** systemd has no working directory and no
 `PATH` to search.
 
-**One space between words.** The command is split on whitespace and written
-back with single spaces, while `services:command` looks for it as it was
-written. Two spaces in a row, a tab, or a line break kept by a `|` block make a
-unit that runs the right thing and a claim that says it does not.
+**No quoting.** The command is split on spaces and nothing else, so a quote
+or a backslash would reach the program as a quote or a backslash — not what a
+shell would have done with it. Both are refused rather than guessed at, and so
+is a line break, which ends a command in a shell and in a unit alike. An
+argument with a space in it wants a script:
+
+```yaml refused services.command
+schema: 2
+name: gw
+services:
+  - name: greeter
+    description: Says hello
+    command: /usr/bin/logger "hello world"
+    isolated: true
+```
+
+What means nothing to a shell's quoting reaches the program as written, `%`
+included: systemd would read `%h` as the home directory, and the unit says
+`%%h` so that it does not.
 
 **Nothing checks that the program is there.** Neither the check step nor the
 build looks for the command's path in the image. A typo is a unit that fails at

@@ -35,13 +35,39 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
                 kind: PathKind::File,
             },
         },
+        // What systemd made of the command, word for word, rather than the
+        // line in the file: a word it read as something else -- a specifier,
+        // a quote -- shows here and nowhere else. Its words are joined by one
+        // space, which is why the needle is built from the words and not
+        // from the command as written.
         Expectation {
             id: format!("services:command/{name}"),
-            level: Level::One,
+            level: Level::Two,
             origin: Origin::declared("services.command", service.command.defined.line()),
-            check: Check::FileContains {
-                path: unit,
-                needle: format!("ExecStart={}", service.command.value.trim()),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "show".to_owned(),
+                    "--property=ExecStart".to_owned(),
+                    format!("{name}.service"),
+                ],
+                needle: format!("argv[]={} ;", service.argv().join(" ")),
+            },
+        },
+        Expectation {
+            id: format!("services:description/{name}"),
+            level: Level::Two,
+            origin: Origin::declared("services.description", service.description.defined.line()),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "show".to_owned(),
+                    "--property=Description".to_owned(),
+                    format!("{name}.service"),
+                ],
+                // The whole line, so that a description cut short at a `%`
+                // does not pass as its own beginning.
+                needle: format!("Description={}\n", service.description.value.trim()),
             },
         },
         // The one that says the machine did it rather than that we wrote a

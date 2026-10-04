@@ -517,3 +517,321 @@ fn a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_e
         "what `systemctl disable` does is remove the link, and so does this"
     );
 }
+
+// --- what systemd reads back (§7) ----------------------------------------
+
+/// Command lines whose words systemd would read as something else if they were
+/// written as they are: a specifier, a variable, a space, a quote, a
+/// backslash, a separator, a control character, nothing at all.
+const AWKWARD: &[&[&str]] = &[
+    &["/usr/bin/env", "SHARE=50%", "HOME=%h", "100%%"],
+    &["/usr/bin/env", "PRICE=$5", "$HOME", "${HOME}", "$$"],
+    &["/usr/bin/printf", "two words", "", " "],
+    &[
+        "/usr/bin/printf",
+        "\"quoted\"",
+        "it's",
+        "back\\slash",
+        "end\\",
+    ],
+    &["/usr/bin/printf", ";", "a;b", r"\;"],
+    &[
+        "/usr/bin/printf",
+        "tab\there",
+        "line\nbreak",
+        "\u{1}",
+        "\u{7f}",
+        "\u{85}",
+    ],
+    &[
+        "/usr/bin/printf",
+        "plain",
+        "--flag=value",
+        "/a/path",
+        "caf\u{e9}",
+    ],
+];
+
+#[test]
+fn every_awkward_word_is_written_so_that_systemd_cannot_misread_it() {
+    // What the oracle below confirmed, written down where it runs on every
+    // machine: the escaping is the one systemd undoes, and a word that needs
+    // none is left alone.
+    let unit = systemd::render(&plain().running(AWKWARD[0]));
+    assert!(unit.contains("ExecStart=/usr/bin/env SHARE=50%% HOME=%%h 100%%%%\n"));
+    let unit = systemd::render(&plain().running(AWKWARD[1]));
+    assert!(unit.contains("ExecStart=/usr/bin/env PRICE=$$5 $$HOME $${HOME} $$$$\n"));
+    let unit = systemd::render(&plain().running(AWKWARD[2]));
+    assert!(unit.contains(r#"ExecStart=/usr/bin/printf "two words" "" " ""#));
+    let unit = systemd::render(&plain().running(AWKWARD[3]));
+    assert!(unit.contains(r#"ExecStart=/usr/bin/printf \"quoted\" it\'s back\\slash end\\"#));
+    let unit = systemd::render(&plain().running(AWKWARD[4]));
+    assert!(unit.contains(r"ExecStart=/usr/bin/printf \; a;b \\;"));
+    let unit = systemd::render(&plain().running(AWKWARD[5]));
+    assert!(unit.contains(r"ExecStart=/usr/bin/printf tab\x09here line\x0abreak \x01 \x7f \u0085"));
+    let unit = systemd::render(&plain().running(AWKWARD[6]));
+    assert!(unit.contains("ExecStart=/usr/bin/printf plain --flag=value /a/path caf\u{e9}\n"));
+
+    let unit = systemd::render(&Service::new("thing", "Done 100%").running(&["/usr/bin/thing"]));
+    assert!(unit.contains("Description=Done 100%%\n"), "{unit}");
+}
+
+/// Ask the build machine's systemd what it makes of units, without starting
+/// anything: `systemd --test` loads them, as any user, and prints every unit
+/// as it understood it. The same systemd as the one in the image, which is
+/// Debian stable's (§12c).
+///
+/// Answers what it printed, and its complaints about the units' own files.
+/// `test` names the directory, since the tests of one process run side by side.
+fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
+    use std::process::Command;
+
+    let directory = std::env::temp_dir().join(format!("atomos-{test}-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory for the units");
+    let mut wanted = Vec::new();
+    for service in services {
+        std::fs::write(
+            directory.join(format!("{}.service", service.name)),
+            systemd::render(service),
+        )
+        .expect("the unit is written");
+        wanted.push(format!("{}.service", service.name));
+    }
+    // One target that wants them all, so that one run loads every unit.
+    std::fs::write(
+        directory.join("atomos-test.target"),
+        format!(
+            "[Unit]\nDescription=Every unit\nWants={}\n",
+            wanted.join(" ")
+        ),
+    )
+    .expect("the target is written");
+
+    let out = Command::new("/usr/lib/systemd/systemd")
+        .args([
+            "--test",
+            "--system",
+            "--unit=atomos-test.target",
+            "--no-pager",
+        ])
+        .env("SYSTEMD_UNIT_PATH", &directory)
+        .output()
+        .expect("systemd runs in test mode");
+    let _ = std::fs::remove_dir_all(&directory);
+    let printed = String::from_utf8_lossy(&out.stdout).into_owned();
+    let complaints = String::from_utf8_lossy(&out.stderr)
+        .lines()
+        .filter(|line| line.contains(&*directory.to_string_lossy()))
+        .map(str::to_owned)
+        .collect();
+    (printed, complaints)
+}
+
+/// The words of a `Command Line:` as systemd prints it: quoted the way a shell
+/// would read them, with C escapes inside the quotes.
+fn printed_words(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut chars = line.chars().peekable();
+    while chars.peek().is_some() {
+        while chars.next_if_eq(&' ').is_some() {}
+        if chars.peek().is_none() {
+            break;
+        }
+        let mut word = Vec::new();
+        let mut quoted = false;
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => quoted = !quoted,
+                ' ' if !quoted => break,
+                '\\' => {
+                    let escaped = chars.next().expect("an escape has a character after it");
+                    let byte = match escaped {
+                        'a' => 0x07,
+                        'b' => 0x08,
+                        'f' => 0x0c,
+                        'n' => b'\n',
+                        'r' => b'\r',
+                        't' => b'\t',
+                        'v' => 0x0b,
+                        '0'..='7' => {
+                            let digits: String = [Some(escaped), chars.next(), chars.next()]
+                                .into_iter()
+                                .flatten()
+                                .collect();
+                            u8::from_str_radix(&digits, 8).expect("three octal digits")
+                        }
+                        other => {
+                            word.extend_from_slice(other.to_string().as_bytes());
+                            continue;
+                        }
+                    };
+                    word.push(byte);
+                }
+                other => word.extend_from_slice(other.to_string().as_bytes()),
+            }
+        }
+        words.push(String::from_utf8(word).expect("systemd printed UTF-8"));
+    }
+    words
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_reads_every_word_the_way_it_was_written() {
+    let services: Vec<Service> = AWKWARD
+        .iter()
+        .enumerate()
+        .map(|(n, argv)| Service::new(format!("awkward{n}"), "Done 100% $HOME").running(argv))
+        .collect();
+    let (printed, complaints) = systemd_reads("words", &services);
+    assert!(
+        complaints.is_empty(),
+        "systemd complained:\n{}",
+        complaints.join("\n")
+    );
+
+    for (n, argv) in AWKWARD.iter().enumerate() {
+        let unit = printed
+            .split(&format!("→ Unit awkward{n}.service:"))
+            .nth(1)
+            .unwrap_or_else(|| panic!("systemd did not load awkward{n}:\n{printed}"));
+        assert!(
+            unit.lines()
+                .any(|line| line.trim() == "Description: Done 100% $HOME"),
+            "awkward{n}'s description"
+        );
+        let line = unit
+            .lines()
+            // Only the indentation goes: a word may end in a character Rust
+            // counts as whitespace and systemd does not.
+            .find_map(|line| line.trim_start_matches('\t').strip_prefix("Command Line: "))
+            .unwrap_or_else(|| panic!("systemd kept no command for awkward{n}"));
+        // `$` is the one thing systemd resolves when it starts the program
+        // rather than when it reads the unit, and `$$` is what it resolves
+        // into one `$`.
+        let expected: Vec<String> = argv.iter().map(|w| w.replace('$', "$$")).collect();
+        assert_eq!(printed_words(line), expected, "awkward{n}: {line}");
+    }
+}
+
+/// Every shape a unit can take: each kind, each restart, every capability and
+/// device, each named exception, both kinds of user and network, and the
+/// richest caller. A program that exists, because `systemd-analyze verify`
+/// asks whether it does.
+fn every_shape() -> Vec<Service> {
+    let program = |name: &str| Service::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
+    let mut shapes = vec![
+        Service {
+            kind: Kind::Notify,
+            restart: Restart::Always,
+            user: User::Fixed("app".to_owned()),
+            working_directory: Some("/srv/app".to_owned()),
+            environment: [("PORT".to_owned(), "8080".to_owned())].into(),
+            start_before: vec![vec!["/usr/bin/true".to_owned(), "migrate".to_owned()]],
+            directories: Directories {
+                state: vec!["app".to_owned()],
+                cache: vec!["app".to_owned()],
+                logs: vec!["app".to_owned()],
+                runtime: vec!["app".to_owned()],
+                configuration: vec!["app".to_owned()],
+            },
+            writable: vec!["/srv/app".to_owned()],
+            limits: Limits {
+                memory: Some("512M".to_owned()),
+                tasks: Some(64),
+                cpu: Some("50%".to_owned()),
+            },
+            after: vec!["network-online.target".to_owned()],
+            wants: vec!["network-online.target".to_owned()],
+            requires: vec!["dbus.socket".to_owned()],
+            capabilities: vec![
+                Capability::BindPrivilegedPort,
+                Capability::ManageNetwork,
+                Capability::RawSocket,
+                Capability::ChangeOwner,
+            ],
+            devices: vec![
+                Device::Tunnel,
+                Device::Virtualisation,
+                Device::Tpm,
+                Device::GraphicsCompute,
+            ],
+            network: Network::Internet,
+            ..program("rich")
+        }
+        .wanted_by("multi-user.target"),
+        program("unix").reaching(Network::Unix),
+    ];
+    for (n, kind) in [Kind::Simple, Kind::Exec, Kind::Oneshot]
+        .into_iter()
+        .enumerate()
+    {
+        shapes.push(Service {
+            kind,
+            ..program(&format!("kind{n}"))
+        });
+    }
+    for (n, restart) in [Restart::Never, Restart::OnFailure].into_iter().enumerate() {
+        shapes.push(Service {
+            restart,
+            ..program(&format!("restart{n}"))
+        });
+    }
+    for (n, runtime) in [Runtime::Java, Runtime::Node, Runtime::Dotnet]
+        .into_iter()
+        .enumerate()
+    {
+        shapes.push(program(&format!("runtime{n}")).excepted(Exception::JustInTime(runtime)));
+    }
+    shapes
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_reads_every_unit_shape_without_a_complaint() {
+    // §7's oracle for a unit: a directive systemd does not know, or a value it
+    // cannot parse, is a line it ignores with a warning -- and an ignored
+    // hardening directive is a service running without it.
+    let shapes = every_shape();
+    let (printed, complaints) = systemd_reads("shapes", &shapes);
+    assert!(
+        complaints.is_empty(),
+        "systemd complained:\n{}",
+        complaints.join("\n")
+    );
+    for shape in &shapes {
+        assert!(
+            printed.contains(&format!("→ Unit {}.service:", shape.name)),
+            "systemd did not load {}",
+            shape.name
+        );
+    }
+
+    // And `systemd-analyze verify`, which asks more of a unit than loading it:
+    // that what it runs is there, and that what it depends on exists.
+    let directory = std::env::temp_dir().join(format!("atomos-verify-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory for the units");
+    let files: Vec<std::path::PathBuf> = shapes
+        .iter()
+        .map(|shape| {
+            let file = directory.join(format!("{}.service", shape.name));
+            std::fs::write(&file, systemd::render(shape)).expect("the unit is written");
+            file
+        })
+        .collect();
+    let out = std::process::Command::new("systemd-analyze")
+        .args(["verify", "--man=no"])
+        .args(&files)
+        .output()
+        .expect("systemd-analyze runs");
+    let _ = std::fs::remove_dir_all(&directory);
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success() && said.trim().is_empty(),
+        "systemd-analyze verify:\n{said}"
+    );
+}

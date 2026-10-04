@@ -31,7 +31,7 @@ and this is what each becomes in the unit:
 | --- | --- | --- | --- | --- |
 | `services.name` | string: a-z, 0-9 and hyphen, starting with a letter, at most 64 | — | yes | The file `/etc/systemd/system/<name>.service` |
 | `services.description` | string | — | yes | `Description=` |
-| `services.command` | an absolute path and its arguments | — | yes | `ExecStart=`, split on spaces; no shell, no quoting |
+| `services.command` | an absolute path and its arguments | — | yes | `ExecStart=`, split on spaces, each word escaped so systemd reads it back as itself; no shell, no quoting |
 | `services.isolated` | boolean | none — it must be written | yes | `true`: `PrivateNetwork=yes` and `RestrictAddressFamilies=none`. `false`: `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
 | `services.state` | boolean | `false` | no | `true`: `StateDirectory=<name>`, which is `/var/lib/<name>`, made and owned by systemd |
 | `services.user` | the name of a service user under `users` | none | no | Absent: `DynamicUser=yes`. Named: `User=` and `Group=` with that name |
@@ -161,16 +161,22 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `the_same_description_renders_the_same_bytes` | L1 | Determinism |
 | `a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link`, `installing_twice_ends_in_the_same_state` | L1 | The unit carries the system-file header; the enabling link is relative; a second run is not refused |
 | `a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_error` | L1 | `enable` and `disable` make and remove the link |
+| `every_awkward_word_is_written_so_that_systemd_cannot_misread_it` | L1 | A specifier, a variable, a space, a quote, a backslash, a lone `;`, a control character and an empty word are each escaped, and a word that needs nothing is left alone |
+| `systemd_reads_every_word_the_way_it_was_written` | oracle | The build machine's systemd (`systemd --test`, which loads units without starting anything) reads each of those words back as the word it was |
+| `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user and network loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
 | `a_declared_service_becomes_a_unit_with_the_baseline_in_it`, `one_switch_in_the_configuration_decides_three_things_in_the_unit` | L1 | A `services` entry, planned and run, becomes this unit |
 
 The first group is in `crates/atomos-modules/tests/systemd.rs`, the last in
 `tests/build.rs`. They read the unit back, which is level one and proves only
-that the text is what was meant. What the machine does with it is claimed by the
-expectations the `services` block derives, answered on the booted machine:
+that the text is what was meant — except the two oracles, which ask systemd
+itself (§7) and run in the mechanism stage. What the machine does with it is
+claimed by the expectations the `services` block derives, answered on the booted
+machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `services:unit/<name>`, `services:command/<name>` | L1 | The unit exists and carries the command that was written |
+| `services:unit/<name>` | L1 | The unit exists |
+| `services:command/<name>`, `services:description/<name>` | L2 | systemd read the command word for word, and the description, as they were written |
 | `services:state/<name>` | L2 | `/var/lib/<name>` exists |
 | `services:running/<name>` | L3 | systemd, asked on the machine, says the unit is active |
 | `services:runs_as/<name>` | L3 | `systemctl show --property=User` names the declared service user — a `User=` written and not applied would be a service running as root |
@@ -196,9 +202,11 @@ boot does not answer the `services:` claims.
   switch over several things contradicts each of them rather than quietly
   winning.
 - **The command is not run by a shell.** It is split on spaces and nothing else:
-  a pipe, a redirection, `&&`, `;` or `$` is refused, and an argument containing
-  a space cannot be written. A command that needs either wants a small script in
-  the image.
+  a pipe, a redirection, `&&`, `;`, `$`, a quote or a backslash is refused, and
+  an argument containing a space cannot be written. A command that needs either
+  wants a small script in the image. The internal interface takes words rather
+  than a line, so a module can pass any word at all; each is escaped on its way
+  into `ExecStart=`.
 - **The command has to be an absolute path**, the one the image has. systemd has
   no `PATH` to search here.
 - **A service writes nowhere but its state directory.** `ProtectSystem=strict`

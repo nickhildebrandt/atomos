@@ -56,8 +56,18 @@ pub struct Service {
     /// The unit's name, without `.service`.
     pub name: String,
     /// One line, shown by `systemctl status`.
+    ///
+    /// Written as it is, with `%` escaped. A line break or a backslash at the
+    /// end would make it more than one line, and nothing here can write
+    /// that: the check step refuses such a description (`services.description`),
+    /// and every other caller writes its own literal.
     pub description: String,
-    /// The program and its arguments.
+    /// The program and its arguments, as the program is to receive them.
+    ///
+    /// Each word is escaped on the way into the unit, so whatever a word says
+    /// reaches the program as that word. The program is an
+    /// absolute path, because a first word that began with `-`, `@`, `+`, `:`
+    /// or `!` would be read as a prefix rather than as the program.
     pub start: Vec<String>,
     /// What to run before it, in order. Each runs to completion first.
     pub start_before: Vec<Vec<String>>,
@@ -507,7 +517,11 @@ pub fn render(service: &Service) -> String {
 /// The `[Unit]` half: what it is and what it waits for.
 fn what_it_is(out: &mut String, service: &Service) {
     let _ = writeln!(out, "[Unit]");
-    let _ = writeln!(out, "Description={}", service.description);
+    let _ = writeln!(
+        out,
+        "Description={}",
+        service.description.replace('%', "%%")
+    );
     for (directive, units) in [
         ("Requires", &service.requires),
         ("Wants", &service.wants),
@@ -524,10 +538,10 @@ fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
     for before in &service.start_before {
-        let _ = writeln!(out, "ExecStartPre={}", before.join(" "));
+        let _ = writeln!(out, "ExecStartPre={}", command_line(before));
     }
     if !service.start.is_empty() {
-        let _ = writeln!(out, "ExecStart={}", service.start.join(" "));
+        let _ = writeln!(out, "ExecStart={}", command_line(&service.start));
     }
     let _ = writeln!(out, "Restart={}", service.restart.directive());
 
@@ -574,6 +588,58 @@ fn what_it_does(out: &mut String, service: &Service) {
     if let Some(tasks) = service.limits.tasks {
         let _ = writeln!(out, "TasksMax={tasks}");
     }
+}
+
+/// A command as systemd reads it back: the same words, in the same order.
+fn command_line(argv: &[String]) -> String {
+    argv.iter()
+        .map(|part| word(part))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// One word of a command line, escaped so that systemd hands the program
+/// exactly this word.
+///
+/// systemd does five things to a command line that a list of words does not
+/// want: it splits it on whitespace, takes quotes away, resolves C escapes,
+/// replaces `%` specifiers when it loads the unit and `$` variables when it
+/// starts it, and reads a `;` on its own as the end of one command and the
+/// start of the next. Each of them is undone here, and nothing else is
+/// changed, so a word nobody would have to escape is written as it is.
+fn word(text: &str) -> String {
+    if text == ";" {
+        return "\\;".to_owned();
+    }
+    let quoted = text.is_empty() || text.contains(' ');
+    let mut out = String::with_capacity(text.len() + 2);
+    if quoted {
+        out.push('"');
+    }
+    for c in text.chars() {
+        match c {
+            '\\' | '"' | '\'' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '%' => out.push_str("%%"),
+            '$' => out.push_str("$$"),
+            // A line break would end the directive; any control character is
+            // written as the escape systemd resolves back into it. `\x` names
+            // a byte, so the ones beyond ASCII are named as characters.
+            c if c.is_ascii_control() => {
+                let _ = write!(out, "\\x{:02x}", u32::from(c));
+            }
+            c if c.is_control() => {
+                let _ = write!(out, "\\u{:04x}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    if quoted {
+        out.push('"');
+    }
+    out
 }
 
 /// The part of `[Service]` this project decided, and the caller did not.
