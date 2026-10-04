@@ -122,6 +122,10 @@ pub enum Error {
     #[error(transparent)]
     Run(#[from] Box<run::Error>),
 
+    /// A step installs packages and the sandbox it needs cannot be made.
+    #[error("the build sandbox, which a step that installs packages needs")]
+    Sandbox(#[source] atomos_modulekit::sandbox::Refusal),
+
     /// The tree could not be packed.
     #[error("packing the image")]
     Pack(#[from] squashfs::Error),
@@ -438,6 +442,12 @@ pub fn assemble(
     // without knowing what went into it.
     let aux = plan::gather(config, registry, sources, &generated)?;
     let plan = plan::derive(config, registry, &aux)?;
+
+    // Before the base image is fetched: a build whose first package step cannot
+    // run should say so before anything is downloaded (§13: both paths).
+    if plan.installs() {
+        sandbox.ready().map_err(Error::Sandbox)?;
+    }
 
     let base = bootstrap::fetch(bootstrap::BASE_IMAGE, cache)?;
     let digest = base.digest.clone();

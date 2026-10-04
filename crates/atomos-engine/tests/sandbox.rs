@@ -59,6 +59,7 @@ fn main() -> ExitCode {
             "a program that is not there is said to be not there",
             not_there,
         ),
+        ("a machine that can run it says it is ready", ready),
         ("two builds at once keep their trees apart", side_by_side),
         (
             "what a killed build left is cleared, and a live one is not",
@@ -479,4 +480,17 @@ fn not_there(work: &Path) {
     assert!(said.contains("/usr/bin/not-in-this-image"), "{said}");
     assert!(said.contains("could not be started"), "{said}");
     assert!(!said.contains("stopped before"), "{said}");
+}
+
+/// This machine runs the sandbox (the harness skips otherwise), so it says it
+/// is ready -- and the sandbox a build has when it has none says it is not.
+fn ready(work: &Path) {
+    use atomos_modulekit::Sandbox as _;
+    sandbox_in(work)
+        .ready()
+        .unwrap_or_else(|refusal| panic!("{refusal}"));
+    let refusal = atomos_modulekit::sandbox::Refusing
+        .ready()
+        .expect_err("no sandbox is not ready");
+    assert!(refusal.0.contains("installs packages"), "{refusal}");
 }

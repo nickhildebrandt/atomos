@@ -50,6 +50,22 @@ pub trait Sandbox: Sync {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, Refusal>;
+
+    /// Whether this sandbox could run anything at all, asked before a build
+    /// that needs one starts.
+    ///
+    /// A sandbox that cannot be made is otherwise found at the first step that
+    /// installs packages — after the base image was fetched and the steps
+    /// before it ran — and a build that is going to fail should say so before
+    /// it does work it will throw away (§13: both paths). What it cannot tell
+    /// without running something, it does not claim: ready is not a promise.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`], saying what is missing and how to get it.
+    fn ready(&self) -> Result<(), Refusal> {
+        Ok(())
+    }
 }
 
 /// The sandbox a build has when it has none.
@@ -75,5 +91,13 @@ impl Sandbox for Refusing {
                 .and_then(|command| command.first())
                 .map_or("a program", String::as_str)
         )))
+    }
+
+    fn ready(&self) -> Result<(), Refusal> {
+        Err(Refusal(
+            "this build has no sandbox, and a step installs packages: a build that installs \
+             packages needs one"
+                .to_owned(),
+        ))
     }
 }

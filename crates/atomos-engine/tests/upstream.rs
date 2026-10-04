@@ -415,3 +415,30 @@ fn a_plan_knows_whether_any_of_its_steps_installs() {
         "a build that installs nothing asks nothing"
     );
 }
+
+#[test]
+fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
+    // §13, both paths: the first package step is where a missing sandbox used
+    // to be found -- after the base image was fetched and the steps before it
+    // ran. Asked first now, so this test needs no network: it never gets as far
+    // as asking a registry.
+    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let started = std::time::Instant::now();
+    let Err(error) = atomos_engine::build::assemble(
+        &config,
+        &three(),
+        &Sources::new("/nonexistent"),
+        &atomos_modulekit::sandbox::Refusing,
+        &Cache::none(),
+        &atomos_engine::material::Given::new(),
+    ) else {
+        panic!("a build that installs packages with no sandbox cannot succeed");
+    };
+    let said = atomos_modulekit::said(&error);
+    assert!(said.contains("sandbox"), "{said}");
+    assert!(said.contains("installs packages"), "{said}");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "and it took no registry's time to say so"
+    );
+}

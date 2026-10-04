@@ -1012,4 +1012,52 @@ impl atomos_modulekit::Sandbox for Sandbox {
         Self::run(self, image, commands, environment)
             .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error)))
     }
+
+    /// What can be checked without starting anything: a range of ids for this
+    /// user, the two programs that map them, and a kernel that has not turned
+    /// unprivileged user namespaces off. Each is the usual reason a first
+    /// package step fails on a new build machine.
+    fn ready(&self) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        let refused =
+            |error: Error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error));
+        Ranges::of_this_user().map_err(refused)?;
+        for program in ["newuidmap", "newgidmap"] {
+            if !on_the_path(program) {
+                return Err(refused(Error::Unavailable {
+                    why: format!(
+                        "{program} is not installed, and it is what gives the sandbox its range \
+                         of ids (§15.4). Debian has it in the `uidmap` package"
+                    ),
+                }));
+            }
+        }
+        for (switch, means) in [
+            (
+                "/proc/sys/kernel/unprivileged_userns_clone",
+                "unprivileged user namespaces are turned off",
+            ),
+            (
+                "/proc/sys/user/max_user_namespaces",
+                "no user namespaces may be made",
+            ),
+        ] {
+            if std::fs::read_to_string(switch).is_ok_and(|value| value.trim() == "0") {
+                return Err(refused(Error::Unavailable {
+                    why: format!(
+                        "{switch} is 0: {means}, and the sandbox is one. It is a setting of the \
+                         build machine's kernel (sysctl)"
+                    ),
+                }));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether a program is somewhere `PATH` names, which is where starting it
+/// would look.
+fn on_the_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path).any(|directory| directory.join(program).is_file())
+    })
 }
