@@ -125,12 +125,12 @@ step refuses them, naming every line involved:
 | A `to` at or under a subvolume's mount point | The copy succeeds and the mount covers it |
 | `/etc/hostname`, `/etc/localtime`, `/etc/default/keyboard`, `/etc/locale.conf` | A module writes it from the `system` block, and which one survives would depend on the order of the steps |
 | `/etc/ssh/sshd_config.d/10-atomos.conf`, with an `ssh` block | The same, for the [ssh](ssh.md) module |
+| `/etc/hosts`, `/etc/vconsole.conf`, `/usr/lib/os-release`, `/etc/machine-id`, `/etc/nftables.conf`, the hardening's sysctl and modprobe files | Every image has them, written by a module |
 | Anything under `/proc`, `/sys`, `/dev`, `/run`, `/tmp` | The kernel mounts those fresh on every boot |
 | An owner or group name the configuration does not create | The file would belong to whatever the name resolved to, which is nobody |
 
-That list of generated paths is short. Other files a module writes — `/etc/hosts`,
-`/usr/lib/os-release` — are not on it, and a copy to one of them is a second
-writer the check step does not catch.
+A copy onto any other file a module writes is stopped by the build: one file has
+one writer (§11c), and the build names both.
 
 **An account a package creates cannot be named as an owner.** `owner: www-data`
 is refused, because nothing in the configuration creates `www-data` — and

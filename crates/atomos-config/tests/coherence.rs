@@ -2121,3 +2121,20 @@ fn a_size_on_a_virtual_machine_with_no_pools_says_there_are_none() {
         invalid.expected
     );
 }
+
+#[test]
+fn a_copy_onto_what_every_image_generates_is_refused_before_the_build() {
+    for (to, owner) in [
+        ("/etc/nftables.conf", "firewall"),
+        ("/etc/hosts", "system.hostname"),
+        ("/usr/lib/os-release", "name"),
+        ("/etc/vconsole.conf", "system.keyboard"),
+        ("/etc/sysctl.d/90-atomos.conf", "hardening"),
+    ] {
+        let c = expect_contradiction(&format!(
+            "schema: 2\nname: gw\nfiles:\n  - from: ./x\n    to: {to}\n"
+        ));
+        assert!(c.problem.contains(to), "{}", c.problem);
+        assert!(c.problem.contains(owner), "{to}: {}", c.problem);
+    }
+}

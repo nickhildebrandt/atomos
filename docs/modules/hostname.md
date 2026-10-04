@@ -112,10 +112,9 @@ system:
   hostname: gw_01
 ```
 
-**Copying `/etc/hostname` in with `files`.** Refused: two writers for one file,
-and which one survives would depend on the order of the steps. `/etc/hosts` is
-not on the check step's list of generated paths, so a copy to it is not
-refused — and it is still a second writer for a file this module writes.
+**Copying `/etc/hostname` or `/etc/hosts` in with `files`.** Refused: two
+writers for one file, and which one survives would depend on the order of the
+steps.
 
 ## Example
 

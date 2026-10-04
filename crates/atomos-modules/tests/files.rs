@@ -50,6 +50,27 @@ impl Shipped {
         self
     }
 
+    /// Build a configuration that ships these files, and say what went wrong.
+    fn try_build(&self, source: &str) -> Result<Rootfs, run::Error> {
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let sources = Sources::new(&self.0);
+        let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
+            .unwrap_or_else(|e| panic!("{e}"));
+        let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+
+        let mut image = base::image();
+        run::run(
+            &plan,
+            &registry,
+            &mut image,
+            &sources,
+            &base::Nothing,
+            &Cache::none(),
+        )
+        .map(|_| image)
+    }
+
     /// Build a configuration that ships these files.
     fn build(&self, source: &str) -> Rootfs {
         let config = parse("gw.yaml", source).expect("the fixture parses");
@@ -351,4 +372,24 @@ fn a_source_that_moved_since_the_check_says_which_one() {
         panic!("a source that is gone cannot be copied");
     };
     assert!(error.to_string().contains("motd"), "{error}");
+}
+
+#[test]
+fn a_copy_onto_a_file_a_module_writes_stops_the_build() {
+    // One file, one writer (§11c). A copy onto a path a module generates would
+    // otherwise be won by whichever step ran last -- silently. The check step
+    // knows the common paths; this is the build catching all the others.
+    let shipped = Shipped::new("onto-a-module");
+    shipped.file("target", b"vm\n", 0o644);
+    let Err(error) = shipped
+        .try_build("schema: 2\nname: gw\nfiles:\n  - from: ./target\n    to: /etc/atomos/target\n")
+    else {
+        panic!("two writers for one file is not a build");
+    };
+    let said = atomos_modulekit::said(&error);
+    assert!(said.contains("/etc/atomos/target"), "{said}");
+    assert!(
+        said.contains("files") && said.contains("identity"),
+        "both writers named: {said}"
+    );
 }

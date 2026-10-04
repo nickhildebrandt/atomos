@@ -1260,7 +1260,25 @@ fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64
             "system.locale",
             line(system.and_then(|s| s.locale.as_ref())),
         )),
+        "/etc/hosts" => Some((
+            "system.hostname",
+            line(system.and_then(|s| s.hostname.as_ref())),
+        )),
+        "/etc/vconsole.conf" => Some((
+            "system.keyboard",
+            line(system.and_then(|s| s.keyboard.as_ref())),
+        )),
+        "/usr/lib/os-release" | "/etc/os-release" | "/etc/machine-id" => {
+            Some(("name", Some(config.name.defined.line())))
+        }
         "/etc/ssh/sshd_config.d/10-atomos.conf" => config.ssh.as_ref().map(|_| ("ssh", None)),
+        // What every image has whatever the configuration says. The build
+        // refuses any other path two steps both write; these are the ones worth
+        // refusing before anything is built.
+        "/etc/nftables.conf" => Some(("firewall", None)),
+        "/etc/sysctl.d/90-atomos.conf" | "/etc/modprobe.d/90-atomos-blocklist.conf" => {
+            Some(("hardening", None))
+        }
         _ => None,
     }
 }

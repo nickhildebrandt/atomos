@@ -241,9 +241,9 @@ are what the L1 tests check.
 - **The rules match interface names**, which are the networks' names. Until the
   installer binds a network to a device, nothing arrives on an interface of that
   name.
-- **A copy under `files` to `/etc/nftables.conf` does not ship.** The check does
-  not refuse it, and the firewall step runs after the files step and writes the
-  ruleset to that path. The ruleset is the firewall's file.
+- **A copy under `files` to `/etc/nftables.conf` is refused.** The ruleset is the
+  firewall's file, and two writers for it would leave the machine with whichever
+  ran last.
 - **A byte rate per hour is refused** rather than quietly turned into another
   number.
 

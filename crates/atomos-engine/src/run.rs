@@ -12,6 +12,7 @@
 //! measurement shows it pays; a build that is hard to follow is a build nobody
 //! can debug, and that cost comes first.
 
+use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::{Build, Registry, Rootfs, Sandbox, Sources, Written};
 
 use crate::plan::{Plan, Planned};
@@ -55,6 +56,21 @@ pub enum Error {
         module: &'static str,
         /// The path, as the image keys it.
         path: String,
+    },
+
+    /// A module wrote over a file another module wrote.
+    #[error(
+        "{module} writes /{path}, which {first} wrote first. One file has one writer (§11c): \
+         which of the two the machine got would depend on the order the steps ran in. If one \
+         of them is a `files` copy, leave the path to the module that generates it"
+    )]
+    Overwrites {
+        /// The module that wrote second.
+        module: &'static str,
+        /// The path, as the image keys it.
+        path: String,
+        /// The module that wrote it first.
+        first: &'static str,
     },
 
     /// A module failed.
@@ -141,6 +157,10 @@ pub fn run(
                 .map(|path| ((*path).to_owned(), module.id()))
         }));
 
+    // What was in the image before the first step is nobody's work: a step's
+    // changes start here.
+    image.take_changes();
+
     // From the first step that installs packages on, a result depends on the
     // archive as well as on its key: everything after it is built on whatever
     // that step installed (Q-082).
@@ -204,6 +224,23 @@ pub fn run(
             // changes are the packages' and nothing is recorded.
             if let Some(path) = a_packaged_unit(&changed) {
                 return Err(Error::PackagedUnit { module, path });
+            }
+            // One place per thing (§11c): a file another module wrote is that
+            // module's, and writing over it decides silently which of the two
+            // the machine gets -- by the order the steps happen to run in.
+            if let Some((path, first)) = changed.iter().find_map(|path| {
+                let first = written.guards(path)?;
+                let is_a_file = image
+                    .entries()
+                    .get(path)
+                    .is_some_and(|entry| !matches!(entry.content, Content::Directory));
+                (first != *module && is_a_file).then(|| (path.clone(), first))
+            }) {
+                return Err(Error::Overwrites {
+                    module,
+                    path,
+                    first,
+                });
             }
             written.wrote(module, &changed);
         }
