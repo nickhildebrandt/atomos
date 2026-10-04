@@ -286,3 +286,47 @@ obligation, for the owner to release or refuse:**
 
 > - Every installed package lands in the build's manifest — `<image>.manifest.json`,
 >   beside the image — and in the SBOM, with its version and checksum.
+
+---
+
+## Q-085 — One build, several output formats: which formats?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-04 |
+| **Area** | `output` in the schema, the coherence rule from Q-075, `atomos-image`, the CLI's `--output`, the manifest |
+| **Status** | open — the owner asked for it (2026-10-04); what is missing is which formats |
+
+**What is there.** The schema already has a list, `output:`, with three values:
+`uki`, `live_installer` (not built yet) and `qcow2`. A coherence rule, confirmed in
+Q-075, allows a virtual machine `qcow2` and nothing else, and every other target
+`uki` and `live_installer`. So today no target has two formats that can be built,
+and the engine writes exactly one file, chosen from `target`.
+
+**What the request needs**, whatever the formats: the engine builds the system
+once — one tree, one squashfs, one UKI — and wraps it in every format the list
+names; the CLI writes each as `<name>.<extension>` (with `--output` naming the
+directory, or the stem); the manifest names every file with its own SHA-256.
+None of that is in question. Which formats are is.
+
+**Proposed formats**, each a wrapper around what is already built — the GPT disk
+with the ESP and a partition per pool, which `qcow2` already wraps:
+
+| Format | For | Cost |
+| --- | --- | --- |
+| `raw` (`.img`) | Every hypervisor imports it; written with `dd` onto a USB stick or a disk, a real machine boots it | Trivial: the disk the qcow2 writer already lays out, written sparse |
+| `vhd` (fixed, `.vhd`) | Hyper-V, and Azure, which takes only fixed VHD | Trivial: `raw` plus a 512-byte footer |
+| `vmdk` (stream-optimised) | VMware, VirtualBox, and the cloud imports that take it | A real encoder: grain tables and deflate, like the qcow2 one |
+| `uki` alongside a disk | The bare file, for a hypervisor that boots a kernel directly | Nothing: it is built anyway |
+
+**My leaning:** `raw` for every target and `vhd` for `vm`, now — together a few
+hundred lines, both checkable with `qemu-img` as an oracle (§7). `vmdk` when
+somebody needs VMware. And Q-075's rule becomes: a virtual machine is built as a
+disk — `qcow2`, `raw`, `vhd`, any of them, at once — and `uki` may be listed
+beside a disk for any target.
+
+**And the question that follows from `raw` for a real machine:** `raw` written to a
+disk bypasses the installer, which is what assigns disks to pools. For
+`target: installation` a raw image would carry only the ESP — a boot stick, not an
+installed system. Is that what you want from it, or is `raw` for virtual machines
+only?
