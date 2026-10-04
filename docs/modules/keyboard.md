@@ -76,8 +76,8 @@ vanished. A build in which a package replaces a file a module wrote now
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `system:keyboard/file` | L1 | `/etc/default/keyboard` contains `XKBLAYOUT="<layout>"` | That the file says it, in the format `console-setup` reads |
-| `system:keyboard/console` | L1 | the same file contains `KEYMAP=<layout>` | That systemd's spelling is there too |
-| `system:keyboard/live` | L3 | The map the kernel is holding (`dumpkeys --keys-only --numeric`) against what the layout compiles to (`ckbcomp <layout>`), compared on every key that produces a character | The console types with this layout. True whichever service applied it, and false when nothing did — which is the state the image was in until somebody looked |
+| `system:keyboard/console` | L1 | the same file contains the line `KEYMAP=<first layout>` | That systemd's spelling is there too, naming one keymap |
+| `system:keyboard/live` | L3 | The map the kernel is holding (`dumpkeys --keys-only --numeric`) against what the first layout compiles to (`ckbcomp <layout>`), compared on every key that produces a character | The console types with this layout. True whichever service applied it, and false when nothing did — which is the state the image was in until somebody looked |
 
 The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1: the
 file carries the quoted XKB fields, `BACKSPACE="guess"` and `KEYMAP`;
@@ -87,7 +87,7 @@ default is `us`, with a header saying it came from `system.keyboard`.
 ## Pitfalls
 
 **There is no variant.** A variant appended to the layout is refused, in either
-spelling, and so is an uppercase code:
+spelling, and so is an uppercase code — there is no field to put it in instead:
 
 ```yaml refused system.keyboard
 schema: 2
@@ -98,9 +98,12 @@ system:
 
 `XKBVARIANT` is always empty, and `XKBMODEL` always `pc105`.
 
-**A list is written as it stands.** `de,us` is accepted, and the module writes
-it verbatim into both `XKBLAYOUT` and `KEYMAP`. No test in this repository
-builds an image with one, so nothing yet says what the console makes of it.
+**A list reaches the console as its first layout.** `de,us` is accepted and
+written as it stands into `XKBLAYOUT`; `KEYMAP` names one console keymap, so it
+gets `de`, and the claims about the console ask for `de`. There is no field for
+an option that switches between the layouts, so on the console, and anywhere
+nothing else offers a switch, the second one is not reachable
+([Q-088](../QUESTIONS.md)).
 
 **Do not write `/etc/vconsole.conf` yourself.** A file there is replaced by
 Debian's `tmpfiles` rule on the next package install. A `files` copy to

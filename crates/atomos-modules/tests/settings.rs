@@ -136,6 +136,27 @@ fn the_keyboard_is_written_for_the_console_and_for_everything_else() {
 }
 
 #[test]
+fn a_list_of_layouts_gives_the_console_the_first() {
+    // XKBLAYOUT names several; KEYMAP names one keymap, and `de,us` is not
+    // one -- the console's loader would look for a file of that name.
+    let source = "schema: 2\nname: gw\nsystem:\n  keyboard: de,us\n";
+    let rootfs = build(source);
+    let keyboard = text(&rootfs, "/etc/default/keyboard");
+    assert!(keyboard.contains("XKBLAYOUT=\"de,us\"\n"), "{keyboard}");
+    assert!(keyboard.contains("KEYMAP=de\n"), "{keyboard}");
+
+    // And what is claimed about it is what was written.
+    let config = atomos_config::parse("gw.yaml", source).expect("it parses");
+    for claim in atomos_config::expectations::derive(&config) {
+        if let atomos_config::expectations::Check::FileContains { path, needle } = &claim.check
+            && path == "/etc/default/keyboard"
+        {
+            assert!(keyboard.contains(needle), "{} claims {needle:?}", claim.id);
+        }
+    }
+}
+
+#[test]
 fn the_name_systemd_reads_it_under_is_the_link_debian_writes() {
     // A *file* there survives until the next package install and then quietly
     // becomes this link, taking the keymap with it: an `L+` tmpfiles rule

@@ -232,6 +232,12 @@ fn keyboard_layouts_must_be_layout_codes() {
     for bad in ["DE", "de,", "", "de nodeadkeys"] {
         let invalid = expect_invalid(&format!("system:\n  keyboard: {bad:?}\n"));
         assert_eq!(invalid.field, "system.keyboard", "for {bad:?}");
+        // The remedy may not send anybody to a field that is not there.
+        assert!(
+            invalid.remedy.contains("no field for a variant"),
+            "{}",
+            invalid.remedy
+        );
     }
 }
 

@@ -94,6 +94,15 @@ impl System {
             .map_or(DEFAULT_KEYBOARD, |k| &k.value)
     }
 
+    /// The layout the text console holds: the first of a list, because a
+    /// console keymap is one layout and nothing on the console switches
+    /// between several.
+    #[must_use]
+    pub fn console_keymap(&self) -> &str {
+        let layouts = self.keyboard_or_default();
+        layouts.split(',').next().unwrap_or(layouts)
+    }
+
     /// The locale this system will have, declared or defaulted.
     #[must_use]
     pub fn locale_or_default(&self) -> &str {
@@ -196,7 +205,9 @@ fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), Confi
         expected: "a lowercase layout code such as de, or a comma-separated list such as de,us"
             .to_owned(),
         found: format!("{value:?}"),
-        remedy: "the variant belongs in its own field, not appended to the layout".to_owned(),
+        remedy: "write the layout code alone: there is no field for a variant or an option, \
+                 and the layout is written with none"
+            .to_owned(),
     }
     .at())
 }

@@ -91,19 +91,20 @@ impl Module for Keyboard {
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let default = System::default();
-        let layout = config
-            .system
-            .as_ref()
-            .unwrap_or(&default)
-            .keyboard_or_default();
+        let system = config.system.as_ref().unwrap_or(&default);
+        let layout = system.keyboard_or_default();
 
         Ok(vec![
-            Step::new(ID, format!("lay the keyboard out as {layout}")).with("keyboard", layout),
+            Step::new(ID, format!("lay the keyboard out as {layout}"))
+                .with("keyboard", layout)
+                .with("console", system.console_keymap()),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let Some(layout) = step.inputs.get("keyboard") else {
+        let (Some(layout), Some(console)) =
+            (step.inputs.get("keyboard"), step.inputs.get("console"))
+        else {
             return Err(Error::Unsupported {
                 module: ID,
                 problem: "a step with no keyboard in it, which the planner does not produce"
@@ -115,14 +116,15 @@ impl Module for Keyboard {
         // as a shell fragment. BACKSPACE=guess is what Debian's own installer
         // writes and what makes the key do what the terminal expects. KEYMAP
         // is systemd's spelling of the same fact, and it is in this file
-        // because this is the file systemd is pointed at.
+        // because this is the file systemd is pointed at. It names one keymap,
+        // where XKBLAYOUT may name several, so it is the first of them.
         systemfile::install(
             build.image,
             &SystemFile {
                 path: KEYBOARD.to_owned(),
                 contents: format!(
                     "XKBMODEL=\"pc105\"\nXKBLAYOUT=\"{layout}\"\nXKBVARIANT=\"\"\n\
-                     XKBOPTIONS=\"\"\nBACKSPACE=\"guess\"\nKEYMAP={layout}"
+                     XKBOPTIONS=\"\"\nBACKSPACE=\"guess\"\nKEYMAP={console}\n"
                 ),
                 because: "system.keyboard".to_owned(),
             },

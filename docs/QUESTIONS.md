@@ -377,3 +377,40 @@ and should stay out.
 **My leaning:** allow `sk-ssh-ed25519@openssh.com`, keep ECDSA and
 `sk-ecdsa-sha2-nistp256@openssh.com` out. It loosens what the server accepts, so
 it is yours to release.
+
+## Q-088 — A list of keyboard layouts, with nothing to switch between them
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-04 |
+| **Area** | `system.keyboard`, the `keyboard` module, the schema's "one spelling per thing" |
+| **Status** | open — the defect is fixed; whether a list stays is yours |
+
+`system.keyboard` accepts `de,us`. It used to be written into `KEYMAP=` as it
+stood, which names one console keymap, so the console's loader would have looked
+for a file called `de,us`. That is fixed: `XKBLAYOUT` gets the list, `KEYMAP`
+gets the first layout, and the claims ask the console for the first.
+
+What is left is whether a list means anything. Several XKB layouts are switched
+between by an option (`grp:alt_shift_toggle` and the like), and there is no field
+for options, by decision: `XKBOPTIONS` is always empty. So on the console the
+second layout is unreachable, and in a graphical session it is reachable only if
+the desktop offers its own switch — which a kiosk running one browser does not.
+A list is then a field that accepts something it cannot deliver.
+
+Three ways:
+
+1. **Refuse a list.** One layout, one spelling; the schema README's "one
+   spelling per thing" already leans this way. A file that has `de,us` today is
+   refused with a message saying to write one layout.
+2. **Keep the list and add a switch** — one fixed toggle (`grp:alt_shift_toggle`)
+   written whenever there is more than one layout, still no field. The console
+   would hold only the first either way, because the console's keymap is one
+   layout.
+3. **Leave it as it is now**: the list reaches XKB, the console takes the first,
+   and the page says the second needs a desktop's own switch.
+
+**My leaning:** 1. A machine this project builds is a server, a gateway, a
+kiosk or a runner; the one that has a person typing at a desktop is not among
+them yet, and when it is, option 2 can be added as a decision then. Refusing
+removes an accepted input, so it is yours.
