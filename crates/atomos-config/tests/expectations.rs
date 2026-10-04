@@ -1938,7 +1938,14 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
 
 #[test]
 fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
-    for (written, listed) in [("de_DE.UTF-8", "de_DE.utf8"), ("C.UTF-8", "C.utf8")] {
+    // A modifier after the codeset, as the archive lists it: locale-gen
+    // compiled sr_RS.UTF-8@latin into the build machine's own as
+    // sr_RS.utf8@latin.
+    for (written, listed) in [
+        ("de_DE.UTF-8", "de_DE.utf8"),
+        ("C.UTF-8", "C.utf8"),
+        ("sr_RS.UTF-8@latin", "sr_RS.utf8@latin"),
+    ] {
         let source = format!("schema: 2\nname: gw\nsystem:\n  locale: {written}\n");
         let compiled = derive(&config(&source))
             .into_iter()

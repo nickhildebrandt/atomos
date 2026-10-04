@@ -217,13 +217,17 @@ fn locale(system: &System) -> Vec<Expectation> {
 }
 
 /// A locale as `locale -a` spells it: the codeset in lower case and without
-/// its hyphen. The check step has made sure the codeset is UTF-8 and nothing
-/// follows it, so `de_DE.UTF-8` is listed as `de_DE.utf8`.
+/// its hyphen, and a modifier after it. The check step has made sure the
+/// codeset is UTF-8, so `de_DE.UTF-8` is listed as `de_DE.utf8` and
+/// `sr_RS.UTF-8@latin` as `sr_RS.utf8@latin`.
 fn as_compiled(locale: &str) -> String {
     let language = locale
         .split_once('.')
         .map_or(locale, |(language, _)| language);
-    format!("{language}.utf8")
+    let modifier = locale
+        .split_once('@')
+        .map_or(String::new(), |(_, modifier)| format!("@{modifier}"));
+    format!("{language}.utf8{modifier}")
 }
 
 fn origin_of<T>(field: Option<&Spanned<T>>, name: &str) -> Origin {

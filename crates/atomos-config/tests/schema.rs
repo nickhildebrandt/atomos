@@ -291,6 +291,36 @@ fn utf8_is_accepted_in_either_case() {
     }
 }
 
+#[test]
+fn a_modifier_comes_last_as_glibc_writes_it() {
+    // In the other order the name is a locale nobody has, and glibc falls back
+    // to C without a word -- which is what the build machine's own glibc did
+    // when this was tried.
+    let source = with_preamble("system:\n  locale: sr_RS.UTF-8@latin\n");
+    parse("test.yaml", &source).expect("glibc's own spelling");
+
+    let invalid = expect_invalid("system:\n  locale: sr_RS@latin.UTF-8\n");
+    assert_eq!(invalid.field, "system.locale");
+    assert!(
+        invalid.problem.contains("before the codeset"),
+        "{}",
+        invalid.problem
+    );
+    assert!(
+        invalid.remedy.contains("sr_RS.UTF-8@latin"),
+        "the remedy spells it the right way round: {}",
+        invalid.remedy
+    );
+    for bad in ["sr_RS.UTF-8@", "sr_RS.UTF-8@lat-in"] {
+        let invalid = expect_invalid(&format!("system:\n  locale: {bad:?}\n"));
+        assert!(
+            invalid.problem.contains("not a modifier"),
+            "{bad}: {}",
+            invalid.problem
+        );
+    }
+}
+
 // --- error quality -----------------------------------------------------
 
 #[test]

@@ -215,7 +215,35 @@ fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), Confi
 /// `language_TERRITORY.CODESET`, and the codeset must be UTF-8: a system that
 /// is not UTF-8 in 2026 is a bug waiting to be filed.
 fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), ConfigError> {
-    let value = &locale.value;
+    // glibc's order: language_TERRITORY, then the codeset, then a modifier --
+    // sr_RS.UTF-8@latin. The other order reads as a locale nobody has, and
+    // glibc falls back to C without a word.
+    let (value, modifier) = match locale.value.split_once('@') {
+        Some((value, modifier)) => (value, Some(modifier)),
+        None => (locale.value.as_str(), None),
+    };
+    if let Some(modifier) = modifier {
+        if let Some((modifier, codeset)) = modifier.split_once('.') {
+            return Err(invalid_locale(
+                path,
+                locale,
+                "the modifier is before the codeset",
+                &format!(
+                    "glibc writes the modifier last: {value}.{codeset}@{modifier}. In this \
+                     order it names a locale that does not exist, and the system would \
+                     quietly fall back to C"
+                ),
+            ));
+        }
+        if modifier.is_empty() || !modifier.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err(invalid_locale(
+                path,
+                locale,
+                "not a modifier",
+                "a modifier is a word such as latin or valencia, after an @",
+            ));
+        }
+    }
     let Some((lang, codeset)) = value.split_once('.') else {
         return Err(invalid_locale(
             path,
@@ -232,10 +260,7 @@ fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), ConfigErr
             "only UTF-8 is supported; a non-UTF-8 system is a defect report waiting to happen",
         ));
     }
-    let lang_ok = !lang.is_empty()
-        && lang
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '@');
+    let lang_ok = !lang.is_empty() && lang.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     if !lang_ok {
         return Err(invalid_locale(
             path,
@@ -258,7 +283,9 @@ fn invalid_locale(
         location: at(locale),
         field: "system.locale".to_owned(),
         problem: problem.to_owned(),
-        expected: "language_TERRITORY.UTF-8, such as de_DE.UTF-8, or C.UTF-8".to_owned(),
+        expected: "language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier \
+                   last, such as sr_RS.UTF-8@latin; or C.UTF-8"
+            .to_owned(),
         found: format!("{:?}", locale.value),
         remedy: remedy.to_owned(),
     }
