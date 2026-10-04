@@ -50,13 +50,16 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
             id: format!("services:running/{name}"),
             level: Level::Three,
             origin: origin.clone(),
+            // `ActiveState=active` rather than `is-active` and "active": the
+            // word is inside "inactive", so a stopped unit would pass.
             check: Check::CommandOutputContains {
                 argv: vec![
                     "systemctl".to_owned(),
-                    "is-active".to_owned(),
+                    "show".to_owned(),
+                    "--property=ActiveState".to_owned(),
                     format!("{name}.service"),
                 ],
-                needle: "active".to_owned(),
+                needle: "ActiveState=active".to_owned(),
             },
         },
     ];
@@ -99,41 +102,7 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         });
     }
 
-    // Reachability, from both sides. The negative half is derived as
-    // systematically as the positive one, which is where most of these come
-    // from: a service is reachable from the networks it named and from no
-    // others, and only the second half catches an opening nobody asked for.
-    if let Some(port) = &service.port {
-        let named: Vec<&str> = service
-            .reachable_from
-            .iter()
-            .map(|network| network.value.as_str())
-            .collect();
-
-        for network in &config.networks {
-            let from = &network.name.value;
-            let permitted = named.contains(&from.as_str());
-            out.push(Expectation {
-                id: format!(
-                    "services:{}/{name}/from/{from}",
-                    if permitted { "reachable" } else { "closed" }
-                ),
-                level: Level::Four,
-                origin: Origin::declared("services.port", port.defined.line()),
-                check: if permitted {
-                    Check::PortReachableFrom {
-                        network: from.clone(),
-                        port: port.value,
-                    }
-                } else {
-                    Check::PortNotReachableFrom {
-                        network: from.clone(),
-                        port: port.value,
-                    }
-                },
-            });
-        }
-    }
+    out.extend(reachability(config, service, name));
     out
 }
 
@@ -161,4 +130,51 @@ fn runs_as(service: &crate::schema::Service) -> Vec<Expectation> {
             needle: format!("User={}", user.value),
         },
     }]
+}
+
+/// Reachability, from both sides. The negative half is derived as
+/// systematically as the positive one, which is where most of these come from:
+/// a service is reachable from the networks it named and from no others, and
+/// only the second half catches an opening nobody asked for.
+fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectation> {
+    let Some(port) = &service.port else {
+        return Vec::new();
+    };
+    let named: Vec<&str> = service
+        .reachable_from
+        .iter()
+        .map(|network| network.value.as_str())
+        .collect();
+
+    config
+        .networks
+        .iter()
+        .map(|network| {
+            let from = &network.name.value;
+            let permitted = named.contains(&from.as_str());
+            Expectation {
+                id: format!(
+                    "services:{}/{name}/from/{from}",
+                    if permitted { "reachable" } else { "closed" }
+                ),
+                level: Level::Four,
+                origin: Origin::declared("services.port", port.defined.line()),
+                // Approached on the address the service is asked on from that
+                // network: its own.
+                check: if permitted {
+                    Check::PortReachableFrom {
+                        network: from.clone(),
+                        on: from.clone(),
+                        port: port.value,
+                    }
+                } else {
+                    Check::PortNotReachableFrom {
+                        network: from.clone(),
+                        on: from.clone(),
+                        port: port.value,
+                    }
+                },
+            }
+        })
+        .collect()
 }

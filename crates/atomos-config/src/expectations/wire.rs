@@ -80,9 +80,15 @@ fn check(check: &Check) -> Vec<String> {
             fields.extend(argv.iter().cloned());
             fields
         }
-        Check::PortReachableFrom { network, port } => two("port-open", network, &port.to_string()),
-        Check::PortNotReachableFrom { network, port } => {
-            two("port-closed", network, &port.to_string())
+        Check::PortReachableFrom { network, on, port } => {
+            let mut fields = two("port-open", network, &port.to_string());
+            fields.push(on.clone());
+            fields
+        }
+        Check::PortNotReachableFrom { network, on, port } => {
+            let mut fields = two("port-closed", network, &port.to_string());
+            fields.push(on.clone());
+            fields
         }
         Check::RoutesFrom { from, to } => two("routes", from, to),
         Check::DoesNotRouteFrom { from, to } => two("no-route", from, to),
@@ -242,10 +248,12 @@ mod tests {
             },
             Check::PortReachableFrom {
                 network: String::new(),
+                on: String::new(),
                 port: 0,
             },
             Check::PortNotReachableFrom {
                 network: String::new(),
+                on: String::new(),
                 port: 0,
             },
             Check::RoutesFrom {

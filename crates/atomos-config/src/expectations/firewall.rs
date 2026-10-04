@@ -103,8 +103,10 @@ fn narrowing(route: &Route) -> Vec<Expectation> {
             id: format!("firewall:port/{pair}/{}", declared.value),
             level: Level::Four,
             origin: Origin::declared("firewall.routes.ports", declared.defined.line()),
+            // Forwarded: approached from one network, answered on the other.
             check: Check::PortReachableFrom {
                 network: route.from.value.clone(),
+                on: route.to.value.clone(),
                 port: port.number,
             },
         });
@@ -236,6 +238,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
             origin: Origin::declared("networks.role", served.role.defined.line()),
             check: Check::PortReachableFrom {
                 network: target.clone(),
+                on: target.clone(),
                 port: 67,
             },
         });
@@ -250,6 +253,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                         origin: Origin::declared("networks.role", served.role.defined.line()),
                         check: Check::PortReachableFrom {
                             network: target.clone(),
+                            on: target.clone(),
                             port: *port,
                         },
                     });
@@ -274,14 +278,18 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                     } else {
                         Origin::defaulted("firewall.routes")
                     },
+                    // On the served network's address, from the other one:
+                    // what a client there would have to reach to use it.
                     check: if permitted {
                         Check::PortReachableFrom {
                             network: from.name.value.clone(),
+                            on: target.clone(),
                             port: *port,
                         }
                     } else {
                         Check::PortNotReachableFrom {
                             network: from.name.value.clone(),
+                            on: target.clone(),
                             port: *port,
                         }
                     },

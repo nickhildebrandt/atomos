@@ -126,6 +126,11 @@ pub enum Check {
     PortReachableFrom {
         /// The logical network to approach from.
         network: String,
+        /// The network whose address of this machine is approached. Not
+        /// always the one approached from: a resolver serving one network and
+        /// closed to another is the same port on two addresses, and a claim
+        /// that did not say which would contradict its sibling.
+        on: String,
         /// The TCP port.
         port: u16,
     },
@@ -137,6 +142,8 @@ pub enum Check {
     PortNotReachableFrom {
         /// The logical network to approach from.
         network: String,
+        /// The network whose address of this machine is approached.
+        on: String,
         /// The TCP port.
         port: u16,
     },

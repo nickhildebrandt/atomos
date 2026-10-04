@@ -37,13 +37,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             id: "networks:backend".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("networks"),
+            // `ActiveState=active` rather than `is-active` and "active": the
+            // word is inside "inactive", so a stopped unit would pass.
             check: Check::CommandOutputContains {
                 argv: vec![
                     "systemctl".to_owned(),
-                    "is-active".to_owned(),
+                    "show".to_owned(),
+                    "--property=ActiveState".to_owned(),
                     "NetworkManager.service".to_owned(),
                 ],
-                needle: "active".to_owned(),
+                needle: "ActiveState=active".to_owned(),
             },
         });
     }
@@ -293,14 +296,17 @@ fn wlan(network: &Network) -> Vec<Expectation> {
             id: format!("networks:wlan_secret_not_in_image/{}", network.name.value),
             level: Level::Two,
             origin: Origin::declared("networks.wlan.passphrase", wlan.passphrase.defined.line()),
+            // The keyfile itself, which is where a secret would be written down:
+            // `nmcli` never prints a secret without `--show-secrets`, so asking
+            // it for the field could not have failed, whatever the profile held.
             check: Check::CommandOutputExcludes {
-                argv: nmcli(&[
-                    "-g",
-                    "802-11-wireless-security.psk",
-                    "connection",
-                    "show",
-                    &network.name.value,
-                ]),
+                argv: vec![
+                    "cat".to_owned(),
+                    format!(
+                        "/etc/NetworkManager/system-connections/{}.nmconnection",
+                        network.name.value
+                    ),
+                ],
                 needle: "psk=".to_owned(),
             },
         },

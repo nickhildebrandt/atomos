@@ -33,6 +33,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 origin: Origin::defaulted("ssh"),
                 check: Check::PortNotReachableFrom {
                     network: network.name.value.clone(),
+                    on: network.name.value.clone(),
                     port: SSH_PORT,
                 },
             })
@@ -55,6 +56,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             origin: Origin::declared("ssh.reachable_from", wanted.defined.line()),
             check: Check::PortReachableFrom {
                 network: wanted.value.clone(),
+                on: wanted.value.clone(),
                 port: SSH_PORT,
             },
         });
@@ -76,6 +78,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             origin: Origin::defaulted("ssh.reachable_from"),
             check: Check::PortNotReachableFrom {
                 network: network.name.value.clone(),
+                on: network.name.value.clone(),
                 port: SSH_PORT,
             },
         });

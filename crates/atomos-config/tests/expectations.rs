@@ -1318,6 +1318,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
         reachable.check,
         Check::PortReachableFrom {
             network: "private".to_owned(),
+            on: "private".to_owned(),
             port: 9100,
         }
     );
@@ -1330,8 +1331,52 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
         closed.check,
         Check::PortNotReachableFrom {
             network: "guests".to_owned(),
+            on: "guests".to_owned(),
             port: 9100,
         }
+    );
+}
+
+#[test]
+fn no_port_is_claimed_open_and_closed_at_the_same_address() {
+    // Two networks this machine serves, each with its resolver and clock: the
+    // same port on two addresses. A claim that did not say which address it
+    // approached would say "53 answers from guests" for the guests' resolver
+    // and "53 does not answer from guests" for the private one -- and one of
+    // the two would fail whatever the machine did.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 140
+            address: 192.168.10.1/24
+          - name: guests
+            role: provider
+            vlan: 150
+            address: 192.168.20.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+    "};
+    let mut open = std::collections::BTreeSet::new();
+    let mut closed = std::collections::BTreeSet::new();
+    for expectation in derive(&config(source)) {
+        match expectation.check {
+            Check::PortReachableFrom { network, on, port } => {
+                open.insert((network, on, port));
+            }
+            Check::PortNotReachableFrom { network, on, port } => {
+                closed.insert((network, on, port));
+            }
+            _ => {}
+        }
+    }
+    let both: Vec<_> = open.intersection(&closed).collect();
+    assert!(both.is_empty(), "claimed both ways: {both:?}");
+    assert!(
+        closed.contains(&("guests".to_owned(), "private".to_owned(), 53)),
+        "and the resolver on the private network is still closed to the guests"
     );
 }
 
