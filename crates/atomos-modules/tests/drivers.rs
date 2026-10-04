@@ -2,11 +2,13 @@
 
 //! The hardware a machine has, and what an image gets for saying so.
 //!
-//! Three things are worth asserting and one of them is an omission. The
-//! categories add packages, the graphics categories write their kernel modules
-//! down where the boot will read them before anything locks the kernel, and a
+//! Four things are worth asserting, and two of them are omissions. The
+//! categories add packages; a wireless card is told the country the
+//! configuration implies; no graphics category brings a display server; and a
 //! configuration that names **no** category gets none of it — which is the whole
-//! of §12c and the reason a server image is a server image.
+//! of §12c and the reason a server image is a server image. Nothing is written
+//! about which kernel modules to load: the kernel's own device matching does
+//! that, and module loading is open (§12).
 
 mod base;
 

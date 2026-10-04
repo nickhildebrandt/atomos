@@ -10,8 +10,9 @@
 //!
 //! There is no password field and there will not be one (master prompt section
 //! 20). Keys go into the image at build time, because the root filesystem is
-//! immutable — which is not a limitation to work around but the thing that
-//! makes slipping a key in afterwards impossible.
+//! read-only and what is written on top of it lives in memory — which is not a
+//! limitation to work around but the thing that makes a key slipped in
+//! afterwards gone at the next boot.
 //!
 //! ## Two kinds of account, one call each
 //!

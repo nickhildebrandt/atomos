@@ -41,15 +41,8 @@ const PACKAGE: &str = "man-db";
 /// The timer that rebuilds an index nothing changes.
 const REFRESH: (&str, &str) = ("man-db.timer", "timers.target");
 
-/// Make the documentation readable.
-///
-/// The interface other modules call (§5a), though nothing needs to today: this
-/// module's own step is the whole of it.
-///
-/// # Errors
-///
-/// Whatever the package step said.
-pub fn readable(build: &mut Build<'_>) -> Result<(), Error> {
+/// Make the documentation readable: the reader, and its timer off.
+fn readable(build: &mut Build<'_>) -> Result<(), Error> {
     apt::install(
         build,
         &Request {
@@ -78,9 +71,10 @@ impl Module for Manuals {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After everything that installs software, so that the pages of every
-        // package in the image are there before anything would index them --
-        // and after the package module for the ordinary reason.
+        // After the package module, like everything that installs through apt,
+        // and after the unit module, whose links it changes. Nothing else
+        // about the order matters: the index man-db would build from the pages
+        // does not ship (`crate::apt`), so nothing has to see every package.
         &[systemfile::ID, systemd::ID, apt::ID, packages::ID]
     }
 

@@ -20,7 +20,9 @@
 //!
 //! Three graphics vendors, because that is how the free drivers are organised in
 //! Debian: `amdgpu`, `i915`/`xe` and `nouveau` are three kernel drivers with
-//! three firmware packages and three Xorg drivers behind them. Audio and wireless
+//! three firmware packages behind them. (Each also has an Xorg driver, which is
+//! not installed: it would bring an X server with it, and which display server
+//! a machine runs is not a hardware question.) Audio and wireless
 //! are one each, because there the vendor is not the question — the question is
 //! whether the machine has a sound card at all, and the firmware for every
 //! wireless chipset Debian can distribute is a handful of packages.
@@ -85,7 +87,7 @@ impl Driver {
     ///
     /// The Mesa libraries, the Vulkan loader and the video acceleration drivers
     /// are the same packages for all three vendors — the vendor decides which
-    /// kernel driver, which firmware and which Xorg driver, and nothing else.
+    /// kernel driver and which firmware, and nothing else.
     #[must_use]
     pub fn is_graphics(self) -> bool {
         matches!(

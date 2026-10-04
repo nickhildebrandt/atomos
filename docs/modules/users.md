@@ -78,7 +78,8 @@ All of it is decided in [account](account.md), and none of it is a parameter:
   name are the same person only by coincidence.
 
 Keys go into the image at build time, because the root filesystem is
-immutable: that is what makes slipping a key in afterwards impossible.
+read-only and what is written on top of it lives in memory: a key slipped in
+afterwards is gone at the next boot.
 
 A service user is six decisions in one line — a system id, a group of its own,
 no password, no shell, no home, and nothing that could log in — and the check
