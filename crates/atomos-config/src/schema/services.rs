@@ -78,10 +78,12 @@ pub struct Service {
     #[serde(default)]
     pub reachable_from: Vec<Spanned<String>>,
 
-    /// Whether it keeps anything between boots.
+    /// Whether it has somewhere of its own to write.
     ///
     /// Yes gives it a directory of its own under `/var/lib`, made and owned by
-    /// systemd. There is no field for *where*: a service that wrote somewhere
+    /// systemd, which outlives the service restarting. Whether it outlives a
+    /// boot is a question about storage: the writable layer is in memory
+    /// (Q-093). There is no field for *where*: a service that wrote somewhere
     /// else would be a service the next one could read. Read it through
     /// [`Service::keeps_state`]; kept with where it was written, so that a
     /// claim about it can point there.

@@ -498,3 +498,107 @@ named in the message. For package names, keep the build's refusal, but have the
 apt module run `apt-cache show` for every requested name before installing
 anything, so that a typo is refused with all the typos listed at once, before
 half a system is installed. Each loosens or moves a refusal, so it is yours.
+
+## Q-091 — Debian's own services run without the hardening baseline
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | §12 (the baseline) against §12a (Debian's packages stay Debian's); `dnsmasq`, `ssh`, `networkmanager`, `firewall`, `time` |
+| **Status** | open |
+
+Every unit atomos **writes** carries the §12 baseline, and nothing can take it
+off. The services atomos **enables** from a package run with whatever the
+package shipped. Measured with `systemd-analyze security --offline` against
+Debian stable's own units:
+
+| Unit | Exposure | What the package does about it |
+| --- | --- | --- |
+| `chrony.service` | 3.5 (OK) | A dedicated user, `ProtectSystem=strict`, a system call filter — already close to the baseline |
+| `NetworkManager.service` | 7.8 | A capability bounding set, `ProtectSystem=true`, nothing else |
+| `dnsmasq.service` | 9.4 | Nothing. It starts as root and drops to its own user itself; it answers DNS and DHCP to every client of every network this machine serves |
+| `ssh.service` | 9.4 | Nothing — and `sshd` has to be root to start a session; its own privilege separation is its hardening |
+| `nftables.service` | 9.4 | A oneshot that loads the ruleset and exits; nothing runs to be exposed |
+
+§12a already says how a change would be made: a **drop-in** is ours, the
+package's unit stays untouched. Its first sentence also says this project does
+not change the behaviour of software that comes from Debian — and a hardening
+drop-in that takes a capability away is exactly a change of behaviour, made on
+purpose. That tension is the question.
+
+1. **Hardening drop-ins for the network-facing daemons atomos enables**, one
+   curated set per unit — what that daemon can live with, named and argued like
+   §15.6's exceptions — with an exposure ceiling per unit held by a test against
+   `systemd-analyze security`, and the boot test proving the daemon still starts
+   and answers. `sshd` and the oneshots stay as shipped, with the reason written
+   down.
+2. **Leave every packaged unit as shipped**, and say in §12 that the baseline is
+   the baseline of the units atomos writes.
+3. **Run the daemon from a unit of atomos's own** (`systemd::install`, the full
+   baseline) and keep the package's unit disabled. Untouched, as §12a asks, but
+   it duplicates what the package maintains — `dnsmasq`'s helper script, for one.
+
+**My leaning:** 1, starting with `dnsmasq`: it is the one that answers strangers
+on every served network and starts as root, and it has had remotely reachable
+vulnerabilities before. It can only be proven once `dnsmasq` starts in the boot
+test, which waits for the network phase (Q-052). It reads §12a's first sentence
+more narrowly than it is written, so it is yours.
+
+## Q-092 — A service that compiles while it runs
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `services`, §12 (`MemoryDenyWriteExecute`), §15.6 (named exceptions) |
+| **Status** | open |
+
+Every service the `services` block declares runs with
+`MemoryDenyWriteExecute=yes`, and a Java, Node or .NET program does not survive
+it: its just-in-time compiler writes the code it then runs. The unit module has
+the answer already — §15.6's named exception, `Exception::JustInTime(runtime)`,
+which lifts that one directive, says so in the unit, and leaves everything else
+— but only the Rust interface can ask for it. A `services` entry running
+`/usr/bin/node` builds, starts, and fails at its first compiled function.
+
+1. **A `runtime` field on a service** — `java`, `node` or `dotnet` — naming the
+   case rather than the directive, which is the shape §15.6 asks for. No guess
+   from the command's path; the field says it, and a claim asks systemd that
+   `MemoryDenyWriteExecute` is off for that unit and nothing else moved.
+2. **Wait for `web_apps`**, the block the schema plans for applications, which
+   names a framework and would carry the exception from it; `services` stays for
+   native programs, and the pitfall stays documented.
+3. **Refuse a command whose program is a known runtime**, pointing at 1 or 2 —
+   which is a guess from a path, and a list to keep.
+
+**My leaning:** 1. It is small, it keeps the form §15.6 already chose, and
+`web_apps` can use the same field when it arrives. It adds a field that relaxes
+the baseline, so it is yours.
+
+## Q-093 — `state: true` on a machine whose writable layer is in memory
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `services.state`, `storage`, the `network_boot` target |
+| **Status** | open |
+
+The schema said `state` is "whether it keeps anything between boots". What it
+does is `StateDirectory=<name>`: systemd makes `/var/lib/<name>` when the service
+starts, and that directory is on the writable layer — a tmpfs. It survives the
+service restarting and is gone at the next boot, unless a storage subvolume is
+mounted at `/var/lib/<name>` or above it, which the storage module does not do
+yet. The services page says so as a pitfall; the field's own description
+promised the opposite, and now says what happens (fixed with this entry).
+
+1. **Ask for the storage explicitly.** The check step refuses `state: true`
+   unless a declared subvolume's mount covers `/var/lib/<name>`, and the remedy
+   spells the subvolume to add. A `network_boot` machine, which has nothing to
+   persist on, refuses `state: true` outright. The path stays fixed — there is
+   still no field for *where*.
+2. **Give every stateful service its own subvolume automatically**, on the first
+   pool, and refuse only where there is no pool. Less to write, and a mount
+   nobody wrote down.
+3. **Redefine the field** as "between restarts of the service" and leave
+   persistence to whoever declares storage.
+
+**My leaning:** 1. It refuses files that are accepted now, so it is yours.

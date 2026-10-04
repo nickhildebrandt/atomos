@@ -7,11 +7,15 @@
 //! this project settled once apply everywhere without anybody remembering
 //! them:
 //!
-//! - **A configuration file is not written into a path a package owns.** A
-//!   file dropped on top of `/etc/ssh/sshd_config` is a file the next package
-//!   upgrade fights over, silently, on somebody else's machine. Where a
-//!   program reads a directory of fragments, the fragment is what gets
-//!   written.
+//! - **Where a program reads a directory of fragments, the fragment is what
+//!   gets written**, and the package's own file stays as it was:
+//!   `/etc/ssh/sshd_config.d/`, `/etc/dnsmasq.d/`, `/etc/chrony/conf.d/`.
+//!   Where it reads one file and nothing beside it — `/etc/nftables.conf`,
+//!   `/etc/locale.gen` — that file is configuration, and §12a makes it ours to
+//!   rewrite entirely. An image is rebuilt rather than upgraded, so no package
+//!   upgrade fights over it later, and a package step later in the same build
+//!   that rewrote it stops the build — unless the module that wrote it said
+//!   it expects that, in its `replaceable` list.
 //! - **A file that describes the system is `0644`, owned by `root`.** Not
 //!   because those are safe defaults but because they are the *only* ones
 //!   here: a system file that is group-writable is a system file somebody else
