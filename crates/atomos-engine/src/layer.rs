@@ -63,6 +63,18 @@ pub enum Error {
         /// What is wrong with it.
         why: String,
     },
+
+    /// A layer that read back whole and could not be put back: the image has
+    /// been changed part of the way. Unlike the others, this is not a miss —
+    /// running the step over a tree that is half one state and half another is
+    /// not what the step would do anyway.
+    #[error("the layer could not be put back at {path:?}, part of the way through: {why}")]
+    Midway {
+        /// The path, as the layer spells it.
+        path: String,
+        /// What is wrong with it.
+        why: String,
+    },
 }
 
 /// Everything a step did, in the order the image keeps it.
@@ -110,12 +122,49 @@ pub fn encode(image: &Rootfs, changed: &BTreeSet<String>) -> Vec<u8> {
 
 /// Put a layer back into an image.
 ///
+/// The whole layer is read before the image is touched, so that a layer that
+/// does not read back leaves the image as it was. Then what the step removed
+/// goes first, the deepest paths first, and what it left goes after, in path
+/// order: a step that replaced a directory with a link recorded the link
+/// before the directory's contents had gone, and putting the link back first
+/// would leave those contents with no way to reach them.
+///
 /// # Errors
 ///
-/// [`Error`] if the bytes are not a layer this version reads. The caller's
-/// answer to all of them is the same — run the step — so this is for the
-/// message.
+/// [`Error::Midway`] if the image could not take what read back, which leaves
+/// it changed part of the way; any other [`Error`] if the bytes are not a
+/// layer this version reads, which leaves it untouched.
 pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<(), Error> {
+    let Said { gone, kept } = read(bytes)?;
+    let midway = |path: &str, why: &atomos_modulekit::rootfs::PathError| Error::Midway {
+        path: path.to_owned(),
+        why: why.to_string(),
+    };
+    for path in gone.iter().rev() {
+        image
+            .remove(&absolute(path))
+            .map_err(|why| midway(path, &why))?;
+    }
+    for (path, entry) in kept {
+        // Restored rather than written: this is a state that already existed,
+        // and the checks a module's write goes through are about deciding
+        // where to write, which nothing is deciding here.
+        image
+            .restore(&absolute(&path), entry)
+            .map_err(|why| midway(&path, &why))?;
+    }
+    Ok(())
+}
+
+/// Everything a layer says, in the order it says it.
+struct Said {
+    /// The paths a step removed.
+    gone: Vec<String>,
+    /// The entries it left, with their paths.
+    kept: Vec<(String, Entry)>,
+}
+
+fn read(bytes: &[u8]) -> Result<Said, Error> {
     if bytes.len() < MAGIC.len() || &bytes[..MAGIC.len()] != MAGIC {
         return Err(Error::Foreign);
     }
@@ -123,14 +172,21 @@ pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<(), Error> {
         bytes,
         at: MAGIC.len(),
     };
+    let (mut gone, mut kept) = (Vec::new(), Vec::new());
 
     while !reader.done() {
         let path = reader.string("a path")?;
+        // Asked now, of the image's own rule, so that nothing is put back
+        // before every path is known to be one the image can take.
+        if let Err(why) = atomos_modulekit::rootfs::key_of(&absolute(&path)) {
+            return Err(Error::Unusable {
+                path,
+                why: why.to_string(),
+            });
+        }
         let kind = reader.byte("a kind")?;
         if kind == GONE {
-            image
-                .remove(&absolute(&path))
-                .map_err(|why| unusable(&path, &why))?;
+            gone.push(path);
             continue;
         }
 
@@ -152,35 +208,23 @@ pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<(), Error> {
             xattrs.insert(name, reader.bytes("an attribute's value")?);
         }
 
-        // Restored rather than written: this is a state that already existed,
-        // and the checks a module's write goes through are about deciding
-        // where to write, which nothing is deciding here.
-        image
-            .restore(
-                &absolute(&path),
-                Entry {
-                    content,
-                    mode,
-                    owner: Owner::user(uid, gid),
-                    xattrs,
-                },
-            )
-            .map_err(|why| unusable(&path, &why))?;
+        kept.push((
+            path,
+            Entry {
+                content,
+                mode,
+                owner: Owner::user(uid, gid),
+                xattrs,
+            },
+        ));
     }
-    Ok(())
+    Ok(Said { gone, kept })
 }
 
 /// A layer names paths the way the image keeps them; the image is written
 /// through absolute ones.
 fn absolute(path: &str) -> String {
     format!("/{path}")
-}
-
-fn unusable(path: &str, why: &atomos_modulekit::rootfs::PathError) -> Error {
-    Error::Unusable {
-        path: path.to_owned(),
-        why: why.to_string(),
-    }
 }
 
 /// One length-prefixed field.

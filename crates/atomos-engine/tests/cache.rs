@@ -16,6 +16,15 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Entry;
 
+/// Whether a step's result was put back. Every result in these tests either
+/// goes back whole or is a miss; one that stopped part of the way is a failure
+/// of the test.
+fn restored(cache: &Cache, key: &Key, image: &mut Rootfs) -> bool {
+    cache
+        .restore(key, image)
+        .unwrap_or_else(|error| panic!("{error}"))
+}
+
 /// A cache directory of its own per test.
 struct Workspace(PathBuf);
 
@@ -82,7 +91,7 @@ fn a_step_whose_result_was_kept_does_not_have_to_run() {
     cache.keep(&key(), &image, &changed).expect("kept");
 
     let mut fresh = Rootfs::new();
-    assert!(cache.restore(&key(), &mut fresh));
+    assert!(restored(&cache, &key(), &mut fresh));
     assert_eq!(fresh.read("/etc/hostname").expect("read"), b"gw01\n");
     assert!(
         fresh.take_changes().is_empty(),
@@ -98,14 +107,14 @@ fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
     cache
         .keep(&key(), &image, &changed)
         .expect("nowhere to keep it");
-    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+    assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
 
 #[test]
 fn a_key_nobody_stored_is_a_miss() {
     let workspace = Workspace::new("miss");
     let cache = on_base(&workspace);
-    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+    assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
 
 #[test]
@@ -123,7 +132,7 @@ fn an_entry_that_is_not_what_was_kept_is_a_miss_rather_than_a_failure() {
     bytes[last] ^= 0xff;
     fs::write(&entry, bytes).expect("written back");
 
-    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+    assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
 
 #[test]
@@ -137,7 +146,7 @@ fn what_one_build_kept_another_build_finds() {
         .expect("kept");
 
     let mut fresh = Rootfs::new();
-    assert!(on_base(&workspace).restore(&key(), &mut fresh));
+    assert!(restored(&on_base(&workspace), &key(), &mut fresh));
     assert_eq!(fresh.entries(), image.entries());
 }
 
@@ -150,23 +159,65 @@ fn two_steps_are_two_entries_and_neither_answers_for_the_other() {
     cache
         .keep(&crate_key(b"one"), &image, &changed)
         .expect("kept");
-    assert!(!cache.restore(&crate_key(b"two"), &mut Rootfs::new()));
+    assert!(!restored(&cache, &crate_key(b"two"), &mut Rootfs::new()));
 }
 
 #[test]
-fn a_layer_that_cannot_be_applied_leaves_the_step_to_run() {
-    // Whole and matching its hash, and still not something this image can
-    // take: a path through a link, which a tree refuses. The step runs over
-    // whatever the layer managed to put there, which is what it would do anyway.
-    let workspace = Workspace::new("unapplyable");
+fn a_directory_that_became_a_link_comes_back_as_one() {
+    // The layer records the link before the directory's contents, because it
+    // is in path order. Put back in that order, the link would arrive first
+    // and the contents would be left with no way to reach them -- which is
+    // what a package that turns a directory into a link would hit on every
+    // warm build.
+    let workspace = Workspace::new("dir-to-link");
     let cache = on_base(&workspace);
-    let mut image = Rootfs::new();
+    let base = || {
+        let mut image = Rootfs::new();
+        image.write("/opt/thing", b"x", 0o644).expect("written");
+        image
+            .write("/opt/deeper/other", b"y", 0o644)
+            .expect("written");
+        image.take_changes();
+        image
+    };
+
+    let mut image = base();
+    image.remove("/opt").expect("removed");
     image.link("/opt", "/srv").expect("linked");
-    image.take_changes();
-    let changed = ["opt".to_owned(), "opt/thing".to_owned()].into();
+    let changed = image.take_changes();
     cache.keep(&key(), &image, &changed).expect("kept");
 
-    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+    let mut warm = base();
+    assert!(restored(&cache, &key(), &mut warm));
+    assert_eq!(
+        warm.entries(),
+        image.entries(),
+        "the same tree as the step left"
+    );
+}
+
+#[test]
+fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
+    // Whole and matching its hash, and not something this image can take: a
+    // removal through a link the image has where the layer expected a
+    // directory. Part of the image may have changed by then, and running the
+    // step over a tree that is half one state and half another is not what
+    // the step would do anyway.
+    let workspace = Workspace::new("midway");
+    let cache = on_base(&workspace);
+    let mut image = Rootfs::new();
+    image.write("/opt/thing", b"x", 0o644).expect("written");
+    image.take_changes();
+    image.remove("/opt/thing").expect("removed");
+    let changed = image.take_changes();
+    cache.keep(&key(), &image, &changed).expect("kept");
+
+    let mut elsewhere = Rootfs::new();
+    elsewhere.link("/opt", "/srv").expect("linked");
+    let error = cache
+        .restore(&key(), &mut elsewhere)
+        .expect_err("it stops rather than missing");
+    assert!(matches!(error, layer::Error::Midway { .. }), "{error}");
 }
 
 #[test]
@@ -182,8 +233,8 @@ fn a_step_built_on_one_base_is_not_served_on_another() {
     let moved = Cache::at(&workspace.0)
         .expect("the same directory")
         .on(&BASE.replace("aa", "bb"));
-    assert!(!moved.restore(&key(), &mut Rootfs::new()));
-    assert!(on_base(&workspace).restore(&key(), &mut Rootfs::new()));
+    assert!(!restored(&moved, &key(), &mut Rootfs::new()));
+    assert!(restored(&on_base(&workspace), &key(), &mut Rootfs::new()));
 }
 
 #[test]
@@ -196,7 +247,7 @@ fn a_cache_not_told_its_base_keeps_nothing_and_says_so() {
         .keep(&key(), &image, &changed)
         .expect_err("refused, and reported");
     assert!(why.contains("base image"), "{why}");
-    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+    assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
 
 /// The one entry in the step store.
@@ -398,7 +449,7 @@ fn a_build_that_shares_only_its_downloads_keeps_blobs_and_no_step() {
     cache
         .keep(&key(), &image, &changed)
         .expect("nowhere to keep it");
-    assert!(!cache.restore(&key(), &mut Rootfs::new()));
+    assert!(!restored(&cache, &key(), &mut Rootfs::new()));
     cache
         .keep_base_tree(MANIFEST, &folded())
         .expect("nowhere to keep it");
@@ -424,7 +475,7 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     fresh.remember("the archive", answer).expect("kept");
 
     assert!(
-        !fresh.restore(&key(), &mut Rootfs::new()),
+        !restored(&fresh, &key(), &mut Rootfs::new()),
         "no step's result"
     );
     assert_eq!(fresh.blob(&digest), None, "no blob");
@@ -436,7 +487,7 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     );
 
     let next = on_base(&workspace);
-    assert!(next.restore(&key(), &mut Rootfs::new()));
+    assert!(restored(&next, &key(), &mut Rootfs::new()));
     assert_eq!(next.blob(&digest), Some(bytes));
     assert!(next.base_tree(MANIFEST).is_some());
     assert_eq!(next.remembered("the archive"), Some(answer));
@@ -559,4 +610,101 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
     let said = remembering.finish().expect_err("said");
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o700)).expect("writable again");
     assert!(said.contains("1 compressed block"), "{said}");
+}
+
+// --- a result that cannot go back, in a build ---------------------------
+
+/// A module whose step writes one file.
+struct Writes;
+
+impl atomos_modulekit::Module for Writes {
+    fn id(&self) -> &'static str {
+        "writes"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::Config,
+        _: &atomos_modulekit::Generated,
+    ) -> Result<Vec<atomos_modulekit::Step>, atomos_modulekit::Error> {
+        Ok(vec![atomos_modulekit::Step::new("writes", "write a file")])
+    }
+    fn run(
+        &self,
+        _: &atomos_modulekit::Step,
+        build: &mut atomos_modulekit::Build<'_>,
+    ) -> Result<(), atomos_modulekit::Error> {
+        build
+            .image
+            .write("/etc/written", b"x", 0o644)
+            .map_err(|source| atomos_modulekit::Error::tree("writes", "writing", source))
+    }
+}
+
+#[test]
+fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
+    use atomos_engine::{plan, run};
+
+    let workspace = Workspace::new("midway-build");
+    let cache = on_base(&workspace);
+    let mut registry = atomos_modulekit::Registry::new();
+    registry.add(Box::new(Writes)).expect("registers");
+    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
+
+    // What the step is kept as: a file under /opt removed. Put back into an
+    // image where /opt is a link, it stops at the removal.
+    let mut kept = Rootfs::new();
+    kept.write("/opt/thing", b"x", 0o644).expect("written");
+    kept.take_changes();
+    kept.remove("/opt/thing").expect("removed");
+    let changed = kept.take_changes();
+    cache
+        .keep(&plan.steps[0].key, &kept, &changed)
+        .expect("kept");
+
+    let mut image = Rootfs::new();
+    image.link("/opt", "/srv").expect("linked");
+    let error = run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &atomos_modulekit::Sources::new("/nonexistent"),
+        &atomos_modulekit::sandbox::Refusing,
+        &cache,
+    )
+    .expect_err("it stops");
+    let said = error.to_string();
+    assert!(matches!(error, run::Error::Restore { .. }), "{said}");
+    assert!(
+        said.contains("write a file") && said.contains("--fresh"),
+        "{said}"
+    );
+}
+
+#[test]
+fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
+    // Its hash matches, so nothing changed on the disk -- and what was kept is
+    // not something this version reads, which is a step that runs.
+    let workspace = Workspace::new("foreign");
+    let cache = on_base(&workspace);
+    let (image, changed) = stepped();
+    cache.keep(&key(), &image, &changed).expect("kept");
+
+    // Framed the way the store frames an entry, sealed the way the engine
+    // seals a layer: only what is inside is foreign.
+    let foreign = b"not a layer";
+    let mut sealed = digest(foreign).to_vec();
+    sealed.extend_from_slice(foreign);
+    let mut entry = b"atomosC1".to_vec();
+    entry.extend_from_slice(&(sealed.len() as u64).to_le_bytes());
+    entry.extend_from_slice(&sealed);
+    fs::write(only_entry(&workspace), entry).expect("written over");
+
+    assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }

@@ -569,7 +569,15 @@ impl Rootfs {
 }
 
 /// The map key for a path a module wrote: absolute in, no leading slash out.
-fn key_of(path: &str) -> Result<String, PathError> {
+///
+/// Public for whatever has to know before it changes an image that every path
+/// it is about to hand over is one the image can hold — a cached layer, read
+/// whole before any of it is put back.
+///
+/// # Errors
+///
+/// [`PathError::Unusable`], saying why.
+pub fn key_of(path: &str) -> Result<String, PathError> {
     let refuse = |why| {
         Err(PathError::Unusable {
             path: path.to_owned(),

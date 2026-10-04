@@ -73,6 +73,25 @@ pub enum Error {
         first: &'static str,
     },
 
+    /// A step's result read back from the cache and could not be put back,
+    /// part of the way through.
+    #[error(
+        "step {position} of {total}, {summary:?}, could not be taken from the cache: {source}. \
+         The image is changed part of the way, so the build stops rather than run the step \
+         over it. Build again with --fresh to do the step's work instead -- and report it: a \
+         result that reads back whole should go back whole"
+    )]
+    Restore {
+        /// Which step, counting from one.
+        position: usize,
+        /// How many there are.
+        total: usize,
+        /// What it was doing, in the module's own words.
+        summary: String,
+        /// Where it stopped.
+        source: crate::layer::Error,
+    },
+
     /// A module failed.
     #[error("step {position} of {total}, {summary:?}")]
     Step {
@@ -186,7 +205,18 @@ pub fn run(
 
         // Asked before the module is, because a step whose result is known is
         // a step whose module is never called at all.
-        if stored.is_some_and(|stored| cache.restore(&stored, image)) {
+        let restored = match &stored {
+            Some(stored) => cache
+                .restore(stored, image)
+                .map_err(|source| Error::Restore {
+                    position,
+                    total,
+                    summary: step.summary.clone(),
+                    source,
+                })?,
+            None => false,
+        };
+        if restored {
             // Nothing recorded: a layer is a set of paths with no memory of
             // which of them a module decided to write and which a package
             // produced, so guarding them would guard `/etc/ld.so.cache`. The

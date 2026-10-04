@@ -277,29 +277,34 @@ impl Cache {
     ///
     /// Answers whether it was put back — `true` means the step does not have to
     /// run.
-    pub fn restore(&self, key: &Key, image: &mut Rootfs) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// [`layer::Error::Midway`]: the layer read back whole and the image could
+    /// not take it, so the image is changed part of the way. Every other way a
+    /// stored result can be unusable is a miss, and leaves the image as it was.
+    pub fn restore(&self, key: &Key, image: &mut Rootfs) -> Result<bool, layer::Error> {
         let (Some(store), Some(address), true) = (&self.steps, self.address(key), self.serves)
         else {
-            return false;
+            return Ok(false);
         };
         let Ok(Some(bytes)) = store.get(&address) else {
-            return false;
+            return Ok(false);
         };
         let Some(layer) = opened(&bytes) else {
-            return false;
+            return Ok(false);
         };
-        // A layer that cannot be applied is a miss like any other. It has
-        // already changed part of the image by the time it fails, which is
-        // why the step is run afterwards: running it over what the layer
-        // managed to put there is what the step would do anyway.
-        if layer::apply(image, layer).is_err() {
-            return false;
+        match layer::apply(image, layer) {
+            Ok(()) => {}
+            Err(midway @ layer::Error::Midway { .. }) => return Err(midway),
+            // Read before anything was put back: a miss like any other.
+            Err(_) => return Ok(false),
         }
         // The changes the layer made are the step's own, and the step is not
         // going to run; dropping them keeps the next step's layer to what the
         // next step did.
         image.take_changes();
-        true
+        Ok(true)
     }
 
     /// Keep what a step did, so the next build does not have to do it.
