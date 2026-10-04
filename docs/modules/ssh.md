@@ -189,9 +189,9 @@ server would then refuse at login. Use an Ed25519 key; an `ssh-rsa` key still
 works, signed with SHA-2. Whether security keys should be allowed is
 [Q-087](../QUESTIONS.md).
 
-```yaml refused
+```yaml refused users.ssh_keys
 schema: 2
-name: an_ecdsa_key
+name: gw
 networks:
   - name: office
     role: consumer
@@ -220,9 +220,9 @@ become `AllowUsers`, and with none the fragment has no such line, so `sshd`
 would restrict no account by name. Name at least one account, or remove the
 block.
 
-```yaml refused
+```yaml refused ssh.users
 schema: 2
-name: nobody_in
+name: gw
 networks:
   - name: office
     role: consumer
@@ -244,9 +244,9 @@ writer.
 block does not name are refused — the file would look as if it granted access
 and would not.
 
-```yaml refused
+```yaml refused users.ssh_keys
 schema: 2
-name: keys_without_a_grant
+name: gw
 networks:
   - name: office
     role: consumer
@@ -261,9 +261,9 @@ users:
 ways in, only one of which the file describes; `declared` with no keys would let
 the account in with nothing to get in with. Both are refused.
 
-```yaml refused
+```yaml refused ssh.users.keys
 schema: 2
-name: two_key_sources
+name: gw
 networks:
   - name: office
     role: consumer
@@ -282,7 +282,7 @@ ssh:
 **Not from the public network.** Naming the network marked `public: true` is
 refused until the global exposure decision exists.
 
-```yaml refused
+```yaml refused ssh.reachable_from
 schema: 2
 name: exposed
 networks:
@@ -330,6 +330,8 @@ account that exists and is not let in:
 ```yaml
 schema: 2
 name: office_gateway
+system:
+  hostname: gw01
 domain: office.example.com
 
 networks:

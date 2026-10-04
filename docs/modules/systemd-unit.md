@@ -242,6 +242,8 @@ whole baseline; the firewall gets the port:
 ```yaml
 schema: 2
 name: office_gateway
+system:
+  hostname: gw01
 
 networks:
   - name: private
@@ -278,7 +280,7 @@ services:
 
 An isolated service has no network to be reached on:
 
-```yaml refused
+```yaml refused services.port
 schema: 2
 name: worker
 
@@ -303,7 +305,7 @@ services:
 A service never runs as a person's account
 ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)):
 
-```yaml refused
+```yaml refused services.user
 schema: 2
 name: worker
 

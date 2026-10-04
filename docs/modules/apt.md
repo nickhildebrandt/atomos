@@ -232,7 +232,7 @@ drivers: [intel_graphics, audio]
 Which Debian is not a field — a configuration that still says `release:` is
 refused rather than read and ignored:
 
-```yaml refused
+```yaml refused syntax
 schema: 2
 name: appliance
 release: bookworm

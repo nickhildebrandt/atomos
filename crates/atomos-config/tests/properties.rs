@@ -128,7 +128,10 @@ fn plausible_source() -> impl Strategy<Value = String> {
     );
 
     (
-        "[a-z][a-z0-9_]{0,12}",
+        // No underscore: a build name with one needs `system.hostname` beside
+        // it, a pairing the hostname tests own, and generating the unpaired
+        // half here would only exercise the rejection.
+        "[a-z][a-z0-9]{0,12}",
         proptest::option::of("[a-z][a-z0-9]{0,8}(\\.[a-z][a-z0-9]{0,8}){1,2}"),
         system,
         networks,

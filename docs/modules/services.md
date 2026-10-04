@@ -140,7 +140,7 @@ named user is `User=` and `Group=`.
 rather than resolved by picking one. An isolated service has no port, no
 network that may reach it, and no state:
 
-```yaml refused
+```yaml refused services.port
 schema: 2
 name: gw
 networks:
@@ -165,7 +165,7 @@ otherwise quietly do nothing. A command that needs one wants a small script in
 the image — copied with [files](files.md) or installed by a package — and the
 script is visible where the command line is not:
 
-```yaml refused
+```yaml refused services.command
 schema: 2
 name: gw
 services:
@@ -230,6 +230,8 @@ a nightly job that keeps state as a named service user:
 ```yaml
 schema: 2
 name: office_gateway
+system:
+  hostname: gw01
 packages:
   - prometheus-node-exporter
 networks:

@@ -170,9 +170,9 @@ and the decisions are in [the network phase](../planning/the-network-phase.md).
 The id is what a second machine on the network has to agree on; untagged is a
 property of one port and is recorded by the installer.
 
-```yaml refused
+```yaml refused networks.vlan
 schema: 2
-name: no_vlan
+name: gw
 networks:
   - name: private
     role: provider
@@ -185,9 +185,9 @@ dns:
 somebody else's DHCP server is already there, and two hand out conflicting
 addresses.
 
-```yaml refused
+```yaml refused networks.dhcp.range
 schema: 2
-name: second_dhcp
+name: gw
 networks:
   - name: office
     role: consumer
@@ -199,9 +199,9 @@ networks:
 **A subdomain needs a `domain`** to sit under; without one it is a name below
 nothing.
 
-```yaml refused
+```yaml refused networks.subdomain
 schema: 2
-name: no_domain
+name: gw
 networks:
   - name: private
     role: provider
@@ -216,7 +216,7 @@ dns:
 told where to ask by whoever runs them, so a `dns` block there is refused as a
 field that does nothing.
 
-```yaml refused
+```yaml refused dns.upstream
 schema: 2
 name: laptop
 networks:
@@ -255,6 +255,8 @@ joins as a fallback, and a printer that keeps its address.
 ```yaml
 schema: 2
 name: branch_gateway
+system:
+  hostname: gw02
 description: Gateway for the Hamburg branch
 domain: branch.example.com
 

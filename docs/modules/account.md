@@ -200,6 +200,8 @@ shell at all, and a service user a service runs as:
 ```yaml
 schema: 2
 name: office_gateway
+system:
+  hostname: gw01
 
 networks:
   - name: private
@@ -242,9 +244,9 @@ ssh:
 A service user has no shell
 ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)):
 
-```yaml refused
+```yaml refused users.service
 schema: 2
-name: office_gateway
+name: gw
 
 users:
   - name: backups

@@ -71,14 +71,14 @@ build needs the sandbox for it.
 
 **UTF-8 or nothing.** A codeset is required and it has to be UTF-8:
 
-```yaml refused
+```yaml refused system.locale
 schema: 2
 name: gw
 system:
   locale: de_DE.ISO-8859-1
 ```
 
-```yaml refused
+```yaml refused system.locale
 schema: 2
 name: gw
 system:

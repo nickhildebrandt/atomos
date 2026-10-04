@@ -205,6 +205,13 @@ impl Config {
         }
 
         validate_name(path, &self.name)?;
+        if self
+            .system
+            .as_ref()
+            .is_none_or(|system| system.hostname.is_none())
+        {
+            name_as_hostname(path, &self.name)?;
+        }
         if let Some(system) = &self.system {
             system.validate(path)?;
         }
@@ -239,6 +246,29 @@ impl Config {
 
         Ok(())
     }
+}
+
+/// With no `system.hostname`, the build name is the hostname — so it has to be
+/// one. A name may carry an underscore and a hostname may not (RFC 1123), and
+/// changing it on the way would be a guess nobody wrote down (§6a).
+fn name_as_hostname(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &name.value;
+    if !value.contains('_') && value.len() <= 63 {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(name),
+        field: "name".to_owned(),
+        problem: "becomes the hostname, and is not one".to_owned(),
+        expected: "a hostname: letters, digits and hyphens, at most 63 characters (RFC 1123)"
+            .to_owned(),
+        found: format!("{value:?}"),
+        remedy: "write `system.hostname`, which the name is only the default for -- or give the \
+                 build a name without an underscore"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// The build name reaches `os-release` and the cache chain, so it is restricted

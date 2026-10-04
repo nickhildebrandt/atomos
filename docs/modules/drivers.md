@@ -157,6 +157,8 @@ acceptance boot uses the office gateway example, which names no category.
 ```yaml
 schema: 2
 name: render_node
+system:
+  hostname: render01
 
 drivers: [amd_graphics]
 ```
@@ -194,6 +196,7 @@ schema: 2
 name: lobby_kiosk
 
 system:
+  hostname: kiosk01
   timezone: Europe/Zurich
   country: LI
 
@@ -204,7 +207,7 @@ drivers: [intel_graphics, wifi]
 
 A category twice:
 
-```yaml refused
+```yaml refused drivers
 schema: 2
 name: laptop
 
@@ -213,7 +216,7 @@ drivers: [audio, wifi, audio]
 
 A country written as a language:
 
-```yaml refused
+```yaml refused system.country
 schema: 2
 name: laptop
 

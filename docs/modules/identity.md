@@ -99,7 +99,7 @@ first boot the wrong thing.
 **`name` is narrow on purpose.** It reaches `os-release` and the cache chain
 unquoted, so uppercase, hyphens, spaces and punctuation are refused:
 
-```yaml refused
+```yaml refused name
 schema: 2
 name: Office-Gateway
 ```
@@ -121,9 +121,9 @@ worse than one naming Debian — and the image identifies itself only through
 **`target` is a closed list.** `installation`, `network_boot` or `vm`; anything
 else is refused when the file is read:
 
-```yaml refused
+```yaml refused syntax
 schema: 2
-name: lobby_kiosk
+name: gw
 target: live
 ```
 
@@ -142,6 +142,8 @@ An image fetched by the firmware on every boot, with a name a person can read:
 ```yaml
 schema: 2
 name: lobby_kiosk
+system:
+  hostname: kiosk01
 description: Display in the entrance hall, booted over the network
 target: network_boot
 ```

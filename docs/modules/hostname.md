@@ -88,7 +88,7 @@ fine — a machine outside any atomos-managed domain may well carry its full nam
 in `system.hostname`. Together they are two answers to one question, and the
 check step refuses the pair, naming both lines:
 
-```yaml refused
+```yaml refused system.hostname
 schema: 2
 name: office_gateway
 domain: office.example.com
@@ -98,18 +98,15 @@ system:
 
 Write `hostname: gw01` and let `domain` say the rest.
 
-**The default is not checked the way the field is.** `system.hostname` refuses
-an underscore, because RFC 1123 does. The build `name` allows one — it is
-restricted to `a-z`, `0-9` and `_` — and when no hostname is written, `name` is
-what reaches `/etc/hostname`, with nothing checking it against RFC 1123. A
-build called `office_gateway` with no `system.hostname` is a machine whose name
-has an underscore in it. Write the hostname whenever the build name has one.
+**A build name with an underscore needs a hostname of its own.** The build
+`name` may contain `_`; a hostname may not (RFC 1123). With no
+`system.hostname`, the name is the hostname, so such a name is refused rather
+than changed on the way — `office-gateway` and `officegateway` are both
+plausible, and picking one would be a guess (§6a). Write `system.hostname`:
 
-```yaml refused
+```yaml refused name
 schema: 2
 name: office_gateway
-system:
-  hostname: gw_01
 ```
 
 **Copying `/etc/hostname` or `/etc/hosts` in with `files`.** Refused: two

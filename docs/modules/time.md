@@ -155,6 +155,8 @@ A gateway with two networks it runs and one it joins. chrony allows
 ```yaml
 schema: 2
 name: office_gateway
+system:
+  hostname: gw01
 
 networks:
   - name: private

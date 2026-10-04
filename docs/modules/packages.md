@@ -134,6 +134,8 @@ A router's operator tools, and a few things for whoever sits at its console:
 ```yaml
 schema: 2
 name: office_gateway
+system:
+  hostname: gw01
 description: Gateway for the Berlin office
 
 packages:
@@ -148,7 +150,7 @@ packages:
 
 A version is not part of a name:
 
-```yaml refused
+```yaml refused packages
 schema: 2
 name: gateway
 

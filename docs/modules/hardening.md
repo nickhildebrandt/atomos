@@ -141,7 +141,7 @@ Debian adds next year that needs `firewire-core` is found there
 
 **There is no block**, and writing one is an unknown field rather than a switch:
 
-```yaml refused
+```yaml refused syntax
 schema: 2
 name: gw
 hardening:

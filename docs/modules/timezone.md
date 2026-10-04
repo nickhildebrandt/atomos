@@ -66,7 +66,7 @@ is case-sensitive, so `europe/berlin` is a different, missing zone.
 
 **A path is not a zone name.**
 
-```yaml refused
+```yaml refused system.timezone
 schema: 2
 name: gw
 system:

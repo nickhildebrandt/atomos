@@ -237,7 +237,7 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
         problem: if type_ok {
             "the key body is not base64".to_owned()
         } else if REFUSED_BY_SSHD.contains(&key_type) {
-            format!("a {key_type} key, which sshd on this machine is told not to accept")
+            format!("{key_type}, a key type sshd on this machine is told not to accept")
         } else {
             format!("unknown key type {key_type:?}")
         },

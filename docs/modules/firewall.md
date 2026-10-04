@@ -271,6 +271,8 @@ leaves as this machine:
 ```yaml
 schema: 2
 name: office_router
+system:
+  hostname: router01
 
 networks:
   - name: private
@@ -338,9 +340,9 @@ firewall:
 A group on `private` cannot narrow a route that starts on `guests`: none of its
 clients is ever the source of that traffic.
 
-```yaml refused
+```yaml refused firewall.routes.only
 schema: 2
-name: office_router
+name: gw
 
 networks:
   - name: private
@@ -369,9 +371,9 @@ firewall:
 
 nftables counts bytes per second or per minute, and no further:
 
-```yaml refused
+```yaml refused firewall.routes.rate
 schema: 2
-name: office_router
+name: gw
 
 networks:
   - name: guests

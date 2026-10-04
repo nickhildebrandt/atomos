@@ -200,9 +200,9 @@ with the range.
 no `dns` block is refused: its clients are told to ask this machine, and this
 machine would know only its own names.
 
-```yaml refused
+```yaml refused networks.role
 schema: 2
-name: no_upstream
+name: gw
 networks:
   - name: private
     role: provider
@@ -216,9 +216,9 @@ networks:
 whose failure looks like the internet being down. The same address twice is
 refused for the same reason, and so are `127.x`, `0.x` and multicast addresses.
 
-```yaml refused
+```yaml refused dns.upstream
 schema: 2
-name: one_upstream
+name: gw
 networks:
   - name: private
     role: provider
@@ -236,6 +236,8 @@ addresses, and the two resolvers it forwards to.
 ```yaml
 schema: 2
 name: names_only
+system:
+  hostname: names
 networks:
   - name: private
     role: provider
@@ -255,6 +257,8 @@ its address and an uplink it only joins:
 ```yaml
 schema: 2
 name: office_gateway
+system:
+  hostname: gw01
 domain: office.example.com
 
 networks:

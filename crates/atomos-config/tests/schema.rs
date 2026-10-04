@@ -13,7 +13,7 @@ use indoc::indoc;
 /// Every test file needs these two lines, and repeating them obscures the case
 /// under test.
 fn with_preamble(body: &str) -> String {
-    format!("schema: 2\nname: test_build\n{body}")
+    format!("schema: 2\nname: testbuild\n{body}")
 }
 
 fn expect_invalid(body: &str) -> atomos_config::error::Invalid {
@@ -145,13 +145,46 @@ fn build_names_that_cannot_work_are_rejected() {
 
 #[test]
 fn a_build_name_at_the_length_limit_is_accepted_and_one_over_is_not() {
+    // With a hostname of its own: a name that long would not be one, and the
+    // limit tested here is the build name's.
     let at_limit = "a".repeat(64);
-    parse("t.yaml", &format!("schema: 2\nname: {at_limit}\n")).expect("64 is allowed");
+    parse(
+        "t.yaml",
+        &format!("schema: 2\nname: {at_limit}\nsystem:\n  hostname: gw\n"),
+    )
+    .expect("64 is allowed");
     let over = "a".repeat(65);
-    parse("t.yaml", &format!("schema: 2\nname: {over}\n")).expect_err("65 is not");
+    parse(
+        "t.yaml",
+        &format!("schema: 2\nname: {over}\nsystem:\n  hostname: gw\n"),
+    )
+    .expect_err("65 is not");
 }
 
 // --- hostname ----------------------------------------------------------
+
+#[test]
+fn a_name_that_would_be_an_invalid_hostname_needs_one_of_its_own() {
+    // With no system.hostname the build name is the hostname, and a name may
+    // carry an underscore that a hostname may not. Refused rather than
+    // changed: picking office-gateway or officegateway would be a guess (§6a).
+    let ConfigError::Invalid(invalid) =
+        parse("t.yaml", "schema: 2\nname: office_gateway\n").expect_err("refused")
+    else {
+        panic!("expected a validation error");
+    };
+    assert_eq!(invalid.field, "name");
+    assert!(
+        invalid.remedy.contains("system.hostname"),
+        "{}",
+        invalid.remedy
+    );
+    parse(
+        "t.yaml",
+        "schema: 2\nname: office_gateway\nsystem:\n  hostname: gw01\n",
+    )
+    .expect("with a hostname of its own, the name may keep its underscore");
+}
 
 #[test]
 fn hostnames_that_violate_rfc_1123_are_rejected() {
@@ -294,7 +327,7 @@ fn real_package_names_are_accepted() {
 fn a_bad_package_name_names_the_line_it_is_on() {
     let source = indoc! {"
         schema: 2
-        name: test_build
+        name: testbuild
         packages:
           - vim
           - Nope
@@ -400,7 +433,9 @@ fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
             "users:\n  - name: nick\n    ssh_keys:\n      - {refused:?}\n"
         ));
         assert!(
-            invalid.problem.contains("told not to accept"),
+            invalid
+                .problem
+                .contains("a key type sshd on this machine is told not to accept"),
             "for {refused}: {}",
             invalid.problem
         );

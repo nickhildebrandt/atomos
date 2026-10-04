@@ -178,7 +178,7 @@ A copy onto a file a field already decides is refused before anything is built,
 because which of the two survived would depend on the order the builder ran
 them in:
 
-```yaml refused
+```yaml refused files.to
 schema: 2
 name: appliance
 

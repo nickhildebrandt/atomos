@@ -72,7 +72,7 @@ the image, and the step says what it is for.
 
 **There is no block to turn it off**, and writing one is an unknown field:
 
-```yaml refused
+```yaml refused syntax
 schema: 2
 name: gw
 manuals: false
@@ -100,6 +100,8 @@ package's pages come with it:
 ```yaml
 schema: 2
 name: office_gateway
+system:
+  hostname: gw01
 packages:
   - vim
   - tcpdump

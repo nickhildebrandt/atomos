@@ -145,6 +145,8 @@ kernel, the stub, both vendors' microcode and the general firmware:
 ```yaml
 schema: 2
 name: office_gateway
+system:
+  hostname: gw01
 description: Gateway for the Berlin office
 target: installation
 ```
@@ -164,7 +166,7 @@ target: vm
 There is no field for the kernel, and an unknown field is refused rather than
 ignored:
 
-```yaml refused
+```yaml refused syntax
 schema: 2
 name: appliance
 kernel: linux-image-rt-amd64

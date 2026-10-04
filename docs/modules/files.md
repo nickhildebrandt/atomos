@@ -139,7 +139,7 @@ account of that name and the account module refuses to make a second. A group
 has a way through: a declared account that joins it makes the name acceptable,
 as in the example below.
 
-```yaml refused
+```yaml refused files.owner
 schema: 2
 name: web
 files:
@@ -159,7 +159,7 @@ become one would turn one file into a thousand. And `dot_files` has no default,
 because both answers are wrong often enough: leaving them out drops an
 `.htaccess`, taking them along ships a `.git`. One without the other is refused:
 
-```yaml refused
+```yaml refused files.dot_files
 schema: 2
 name: web
 files:
@@ -171,7 +171,7 @@ files:
 **A relative mode needs a starting value**, and here that would be whatever the
 source file happens to have:
 
-```yaml refused
+```yaml refused files.mode
 schema: 2
 name: gw
 files:

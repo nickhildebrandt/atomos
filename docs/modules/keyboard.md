@@ -89,7 +89,7 @@ default is `us`, with a header saying it came from `system.keyboard`.
 **There is no variant.** A variant appended to the layout is refused, in either
 spelling, and so is an uppercase code:
 
-```yaml refused
+```yaml refused system.keyboard
 schema: 2
 name: gw
 system:
