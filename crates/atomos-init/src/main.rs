@@ -164,14 +164,16 @@ fn run() -> Result<(), Failure> {
 /// created by hand is a node whose major and minor numbers are written down
 /// somewhere they can go stale.
 fn mount_pseudo_filesystems() -> Result<(), Failure> {
-    for (source, target, filesystem) in [
-        ("proc", "/proc", "proc"),
-        ("sysfs", "/sys", "sysfs"),
-        ("devtmpfs", "/dev", "devtmpfs"),
+    // With the flags systemd gives them, because these are the mounts the
+    // running system keeps: systemd does not mount what is already mounted.
+    for (source, target, filesystem, pseudo) in [
+        ("proc", "/proc", "proc", sys::Pseudo::Inert),
+        ("sysfs", "/sys", "sysfs", sys::Pseudo::Inert),
+        ("devtmpfs", "/dev", "devtmpfs", sys::Pseudo::Devices),
     ] {
         std::fs::create_dir_all(target)
             .map_err(|error| Failure::new(format!("making {target}"), error))?;
-        sys::mount(source, Path::new(target), filesystem, "")
+        sys::mount_pseudo(source, Path::new(target), filesystem, pseudo)
             .map_err(|error| Failure::new(format!("mounting {filesystem} at {target}"), error))?;
     }
     Ok(())

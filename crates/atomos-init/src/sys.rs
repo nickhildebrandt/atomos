@@ -185,6 +185,36 @@ pub(crate) fn mount(
     raw::mount(source, target, filesystem, 0, options)
 }
 
+/// The flags a pseudo-filesystem is mounted with: no setuid, no device nodes
+/// where none belong, and nothing to execute — the ones systemd would have
+/// given them, which it does not when it finds them already mounted.
+#[derive(Clone, Copy)]
+pub(crate) enum Pseudo {
+    /// `/proc` and `/sys`: none of the three.
+    Inert,
+    /// `/dev`: device nodes are what it is for, so only no setuid; and access
+    /// times kept exactly, as systemd keeps them.
+    Devices,
+}
+
+/// Mount a pseudo-filesystem with the flags it is given.
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn mount_pseudo(
+    source: &str,
+    target: &Path,
+    filesystem: &str,
+    pseudo: Pseudo,
+) -> io::Result<()> {
+    let (flags, data) = match pseudo {
+        Pseudo::Inert => (libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, ""),
+        Pseudo::Devices => (libc::MS_NOSUID | libc::MS_STRICTATIME, "mode=0755"),
+    };
+    raw::mount(source, target, filesystem, flags, data)
+}
+
 /// Mount something read-only.
 ///
 /// # Errors

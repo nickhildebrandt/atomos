@@ -389,6 +389,9 @@ echo written > /etc/from-the-overlay && echo "PROBE writable"
 $B test -e /proc/self && echo "PROBE proc carried"
 $B test -c /dev/null && echo "PROBE dev carried"
 $B unshare -U $B true && echo "PROBE namespaces allowed"
+$B grep ' /proc proc ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "PROBE proc_flags inert"
+$B grep ' /sys sysfs ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "PROBE sys_flags inert"
+$B grep ' /dev devtmpfs ' /proc/mounts | $B grep -q 'nosuid' && echo "PROBE dev_flags nosuid"
 echo PROBE done
 $B poweroff -f
 "#;
@@ -455,11 +458,9 @@ fn root_with_an_init(busybox: &Path) -> Vec<u8> {
     buffer.into_inner()
 }
 
-#[test]
-fn atomos_init_brings_up_the_overlay_and_hands_over() {
-    let host = Host::find();
-    let at = workspace("init");
-
+/// An image whose initramfs holds the init the way it ships and a root
+/// filesystem with a shell for an init, on the ESP of a workspace.
+fn image_with_the_shipped_init(host: &Host, at: &Path) {
     let mut fs = Initramfs::new();
     fs.add(
         "init",
@@ -519,6 +520,14 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
     )
     .expect("a usable stub");
     std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
+}
+
+#[test]
+fn atomos_init_brings_up_the_overlay_and_hands_over() {
+    let host = Host::find();
+    let at = workspace("init");
+
+    image_with_the_shipped_init(&host, &at);
 
     let said = boot(&host, &at);
     let probe = reported(&said);
@@ -548,6 +557,16 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
         probe.contains_key("dev"),
         "/dev did not come across:\n{said}"
     );
+    for (flags, what) in [
+        ("proc_flags", "/proc without nosuid, nodev and noexec"),
+        ("sys_flags", "/sys without nosuid, nodev and noexec"),
+        ("dev_flags", "/dev without nosuid"),
+    ] {
+        assert!(
+            probe.contains_key(flags),
+            "{what}: systemd keeps what it finds mounted:\n{said}"
+        );
+    }
     assert!(
         probe.contains_key("namespaces"),
         "a user namespace was refused: the root was entered as a chroot rather than moved \

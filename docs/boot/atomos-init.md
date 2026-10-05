@@ -14,7 +14,10 @@ finds this, and runs it. What it does is short and in one order:
 5. Mount a tmpfs over it and stack an overlay, which is the writable layer.
 6. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
    them again there — mounting again would leave the old ones behind with
-   everything that had opened them pointing at copies nobody can reach.
+   everything that had opened them pointing at copies nobody can reach. They
+   were mounted with the flags systemd gives them — `nosuid,nodev,noexec` for
+   `/proc` and `/sys`, `nosuid` for `/dev` — because systemd does not mount what
+   it finds mounted, and these are the mounts the running system keeps.
 7. Move the merged root onto `/` and enter it, as `switch_root` does — into it,
    `mount --move` onto `/`, `chroot .`, `chdir /` — and become `/sbin/init`. A
    `chroot` alone would leave every process on the machine chrooted, and the
