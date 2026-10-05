@@ -28,9 +28,11 @@ ever served to a step that would have produced it.
 The **epoch is computed, not maintained**: at compile time, from the module's
 own source, every module in the standard library it calls, the crates
 underneath and the package version. So a change to a base module invalidates
-every module that calls it — `apt` gaining one line of environment re-runs
-twelve of the office gateway's fifteen steps and leaves the three that never
-touch it alone — and a release never serves a cache from another release. The
+every module that calls it — `apt` gaining one line re-runs sixteen of the
+office gateway's eighteen steps: the first one that installs a package, and
+every step after it, because each key covers its parent's. The two before it
+are served from the cache. And a release never serves a cache from another
+release. The
 number used to be raised by hand, and the one time it was forgotten the build
 served an image with the defect the change had just fixed.
 

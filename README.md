@@ -19,7 +19,7 @@ What exists today, and is proven by booting it:
 | | State |
 | --- | --- |
 | The configuration schema, its three-level check, and the expectations every declaration implies | Written. `atomos validate <file>` |
-| The three output encoders — [squashfs](docs/output/squashfs.md), [initramfs](docs/output/initramfs.md), [UKI](docs/output/uki.md) | Written, and an image built from them boots on real firmware ([measurement 0003](docs/measurements/0003-unprivileged-boot-harness.md)) |
+| The output encoders — [squashfs](docs/output/squashfs.md), [initramfs](docs/output/initramfs.md), [UKI](docs/output/uki.md), and for a disk [FAT](docs/output/fat.md), [GPT](docs/output/gpt.md) and [qcow2](docs/output/qcow2.md) | Written, and an image built from them boots on real firmware ([measurement 0003](docs/measurements/0003-unprivileged-boot-harness.md)); a `vm` disk boots in the acceptance tests |
 | [`atomos-init`](docs/boot/atomos-init.md), PID 1 inside the image | Written, and it brings a machine up |
 | [The plan](docs/build/plan.md) and its cache keys, and [what a module is](docs/build/modules.md) | Written. A plan is derived reproducibly from a configuration, and twenty-three modules fill it |
 | [The base image](docs/build/base-image.md): naming it, fetching it, verifying it, folding its layers | Written, and tested against a real registry |

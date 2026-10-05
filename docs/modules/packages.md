@@ -34,8 +34,8 @@ An empty or absent list produces no step.
 It runs after [apt](apt.md), which it calls. Several modules declare that they
 run after this one — [kernel](kernel.md), [firewall](firewall.md),
 [files](files.md), [services](services.md), [ssh](ssh.md),
-[identity](identity.md), [keyboard](keyboard.md), [manuals](manuals.md),
-[networks](networks.md) and [time](time.md) — so that a file can be copied into
+[identity](identity.md), [keyboard](keyboard.md), [locale](locale.md),
+[manuals](manuals.md), [networks](networks.md) and [time](time.md) — so that a file can be copied into
 a directory a package made, and a service can run a program a package
 installed.
 

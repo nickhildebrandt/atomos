@@ -126,8 +126,9 @@ process: every shape of the size parameter, every way of getting it wrong, that
 a later value wins over an earlier one, and that the rescue shell is off unless
 named.
 
-The rest is proven by booting it. A QEMU acceptance test builds `atomos-init`
-the way it ships — static, against musl — puts it in an initramfs with a
+The rest is proven by booting it. A QEMU acceptance test takes `atomos-init`
+the way it ships — static, against musl, built by the `effect` stage before the
+test runs — puts it in an initramfs with a
 squashfs that has a real `/sbin/init` in it, and boots the result under OVMF.
 It then asks the guest: is the handover process PID 1, is the root the one from
 the image, is it an overlay, is it writable, and did `/proc` and `/dev` come

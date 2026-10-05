@@ -107,7 +107,6 @@ networks:
 | --- | --- | --- |
 | `services:ntp/<network>` | L4 | Port 123 reachable from each `provider` network |
 | `services:ntp_closed/<network>/from/<other>` | L4 | The clock on one network's address does not answer from another network, whatever the routes |
-| `services:ntp_closed/<network>/from/<other>` | L4 | Not reachable from another declared network where no route permits it |
 
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots

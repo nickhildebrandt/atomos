@@ -143,8 +143,9 @@ What is recorded is what a module **wrote itself**, through the tree:
 
 An expected replacement is declared by the module that wrote the file, in
 `Module::replaceable`, because that is where somebody reading the code asks why
-that path is special. There is exactly one today: the four account files, which
-are a registry rather than a configuration file.
+that path is special. There are two today: the four account files, which are a
+registry rather than a configuration file, and `/etc/locale.gen`, which the
+`locales` package rewrites in its own layout with the same locales in it.
 
 ## How a package is installed is this project's decision
 

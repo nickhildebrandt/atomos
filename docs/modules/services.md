@@ -127,13 +127,16 @@ answers from a network are different questions
 `services:unit` and `services:state` are asked of the filesystem itself: the
 daemon judges a command by what it prints, and `test` prints nothing.
 
-The module's own tests (`crates/atomos-modules/tests/build.rs` and
-`crates/atomos-modules/tests/users.rs`) are L1: a declared service becomes a
+The module's own tests (`crates/atomos-modules/tests/build.rs`,
+`crates/atomos-modules/tests/users.rs` and
+`crates/atomos-modules/tests/services.rs`) are L1: a declared service becomes a
 unit with its command, its description, its state directory, `DynamicUser` and
 the baseline in it, and is enabled by the link `systemctl enable` would make;
 `isolated: true` gives `PrivateNetwork=yes`, `RestrictAddressFamilies=none` and
 no state directory; two services are two units and two steps in file order; a
-named user is `User=` and `Group=`.
+named user is `User=` and `Group=`; and a service named like a unit the image
+already runs — one a module enables, or one a package installed — is refused
+rather than allowed to take its place.
 
 ## Pitfalls
 

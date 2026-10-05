@@ -56,6 +56,7 @@ leads here:
 | every image | [manuals](manuals.md), [time](time.md), [keyboard](keyboard.md) | `man-db`, `chrony`, `console-setup` |
 | `networks` | [networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md) | `network-manager`; `dnsmasq` and `bind9-dnsutils` on a machine that runs a network |
 | `ssh` | [ssh](ssh.md) | `openssh-server` |
+| `system.locale` | [locale](locale.md) | `locales`, when the locale is anything but `C.UTF-8` |
 
 ### The interface other modules call
 
@@ -133,7 +134,9 @@ was — **stops the build**, naming the path, the module that wrote it and the
 packages being installed
 ([§12](../../CONTRIBUTING.md#the-build-notices-when-foreign-software-takes-one-of-our-files)).
 A module that genuinely expects to lose a path says so in its `replaceable`;
-today only [account](account.md) does, for the four account files.
+today [account](account.md) does, for the four account files, and
+[locale](locale.md) for `/etc/locale.gen`, which the `locales` package rewrites
+in its own layout.
 
 ## Tests
 
