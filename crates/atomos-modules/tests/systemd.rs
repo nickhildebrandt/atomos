@@ -26,6 +26,15 @@ fn directives(unit: &str) -> std::collections::BTreeMap<String, String> {
         .collect()
 }
 
+/// The unit `install` writes for a service.
+fn unit_of(service: &Service) -> String {
+    let mut rootfs = Rootfs::new();
+    systemd::install(&mut rootfs, service).unwrap_or_else(|error| panic!("{error}"));
+    let file = format!("/etc/systemd/system/{}.service", service.name);
+    String::from_utf8(rootfs.read(&file).expect("the unit is written").to_vec())
+        .expect("a unit is text")
+}
+
 fn plain_service() -> Service {
     plain()
 }
@@ -50,7 +59,7 @@ fn the_hardening_baseline_is_there_whatever_the_caller_asked_for() {
             ..plain()
         },
     ] {
-        let rendered = directives(&systemd::render(&service));
+        let rendered = directives(&unit_of(&service));
         for (directive, value) in [
             ("NoNewPrivileges", "yes"),
             ("ProtectSystem", "strict"),
@@ -82,7 +91,7 @@ fn nothing_a_caller_can_say_turns_a_baseline_directive_off() {
         network: Network::Internet,
         ..plain()
     };
-    let rendered = systemd::render(&permissive);
+    let rendered = unit_of(&permissive);
     assert!(rendered.contains("ProtectSystem=strict"));
     assert!(rendered.contains("ReadWritePaths=/var/lib/thing"));
     assert!(!rendered.contains("ProtectSystem=no"));
@@ -92,7 +101,7 @@ fn nothing_a_caller_can_say_turns_a_baseline_directive_off() {
 fn a_service_runs_as_a_user_of_its_own() {
     // The decision that makes every other hardening decision smaller. There is
     // no `root` variant to choose.
-    let rendered = directives(&systemd::render(&plain()));
+    let rendered = directives(&unit_of(&plain()));
     assert_eq!(rendered.get("DynamicUser").map(String::as_str), Some("yes"));
     assert!(!rendered.contains_key("User"), "nothing names an account");
 }
@@ -103,7 +112,7 @@ fn a_named_account_is_rendered_for_a_service_that_owns_files() {
         user: User::Fixed("caddy".to_owned()),
         ..plain()
     };
-    let rendered = directives(&systemd::render(&service));
+    let rendered = directives(&unit_of(&service));
     assert_eq!(rendered.get("User").map(String::as_str), Some("caddy"));
     assert_eq!(rendered.get("Group").map(String::as_str), Some("caddy"));
     assert!(!rendered.contains_key("DynamicUser"));
@@ -113,7 +122,7 @@ fn a_named_account_is_rendered_for_a_service_that_owns_files() {
 
 #[test]
 fn a_service_that_reaches_nothing_gets_a_network_of_its_own() {
-    let rendered = directives(&systemd::render(&plain()));
+    let rendered = directives(&unit_of(&plain()));
     assert_eq!(
         rendered.get("PrivateNetwork").map(String::as_str),
         Some("yes")
@@ -132,7 +141,7 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
         (Network::Unix, "AF_UNIX", false),
         (Network::Internet, "AF_UNIX AF_INET AF_INET6", false),
     ] {
-        let rendered = directives(&systemd::render(&plain().reaching(network)));
+        let rendered = directives(&unit_of(&plain().reaching(network)));
         assert_eq!(
             rendered.get("RestrictAddressFamilies").map(String::as_str),
             Some(families)
@@ -147,7 +156,7 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
 
 #[test]
 fn a_capability_is_granted_positively_and_never_by_default() {
-    let none = directives(&systemd::render(&plain()));
+    let none = directives(&unit_of(&plain()));
     assert_eq!(
         none.get("CapabilityBoundingSet").map(String::as_str),
         Some(""),
@@ -159,7 +168,7 @@ fn a_capability_is_granted_positively_and_never_by_default() {
         capabilities: vec![Capability::BindPrivilegedPort],
         ..plain()
     };
-    let rendered = directives(&systemd::render(&granted));
+    let rendered = directives(&unit_of(&granted));
     assert_eq!(
         rendered.get("CapabilityBoundingSet").map(String::as_str),
         Some("CAP_NET_BIND_SERVICE")
@@ -172,11 +181,11 @@ fn a_capability_is_granted_positively_and_never_by_default() {
 
 #[test]
 fn the_same_capabilities_written_two_ways_are_one_grant() {
-    let one = systemd::render(&Service {
+    let one = unit_of(&Service {
         capabilities: vec![Capability::RawSocket, Capability::ManageNetwork],
         ..plain()
     });
-    let other = systemd::render(&Service {
+    let other = unit_of(&Service {
         capabilities: vec![
             Capability::ManageNetwork,
             Capability::RawSocket,
@@ -201,7 +210,7 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
         },
         ..plain()
     };
-    let rendered = directives(&systemd::render(&service));
+    let rendered = directives(&unit_of(&service));
     for directive in [
         "StateDirectory",
         "CacheDirectory",
@@ -237,7 +246,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     }
     .wanted_by("multi-user.target");
 
-    let rendered = directives(&systemd::render(&service));
+    let rendered = directives(&unit_of(&service));
     assert_eq!(rendered["Type"], "notify");
     assert_eq!(rendered["Restart"], "always");
     assert_eq!(rendered["WorkingDirectory"], "/srv/app");
@@ -256,8 +265,8 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
 fn a_unit_nothing_pulls_in_has_no_install_section() {
     // Right for a service a timer or a socket activates: an [Install] section
     // would make it start on its own as well.
-    assert!(!systemd::render(&plain()).contains("[Install]"));
-    assert!(systemd::render(&plain().wanted_by("multi-user.target")).contains("[Install]"));
+    assert!(!unit_of(&plain()).contains("[Install]"));
+    assert!(unit_of(&plain().wanted_by("multi-user.target")).contains("[Install]"));
 }
 
 #[test]
@@ -265,7 +274,7 @@ fn the_same_description_renders_the_same_bytes() {
     // §13 reaches into the unit file: a build that differed only in the order
     // of its directives would still be a build that differed.
     let build = || {
-        systemd::render(&Service {
+        unit_of(&Service {
             environment: [
                 ("B".to_owned(), "2".to_owned()),
                 ("A".to_owned(), "1".to_owned()),
@@ -335,7 +344,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Kind::Oneshot, "oneshot"),
         (Kind::Notify, "notify"),
     ] {
-        let rendered = directives(&systemd::render(&Service { kind, ..plain() }));
+        let rendered = directives(&unit_of(&Service { kind, ..plain() }));
         assert_eq!(rendered["Type"], expected);
     }
 
@@ -344,7 +353,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Restart::Always, "always"),
         (Restart::OnFailure, "on-failure"),
     ] {
-        let rendered = directives(&systemd::render(&Service { restart, ..plain() }));
+        let rendered = directives(&unit_of(&Service { restart, ..plain() }));
         assert_eq!(rendered["Restart"], expected);
     }
 
@@ -354,7 +363,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Capability::RawSocket, "CAP_NET_RAW"),
         (Capability::ChangeOwner, "CAP_CHOWN"),
     ] {
-        let rendered = directives(&systemd::render(&Service {
+        let rendered = directives(&unit_of(&Service {
             capabilities: vec![capability],
             ..plain()
         }));
@@ -405,7 +414,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
 fn nothing_may_make_a_page_writable_and_then_executable() {
     // The directive that stops a service running what it was talked into
     // downloading. It is in the baseline, so every unit has it.
-    let rendered = directives(&systemd::render(&plain()));
+    let rendered = directives(&unit_of(&plain()));
     assert_eq!(rendered["MemoryDenyWriteExecute"], "yes");
 }
 
@@ -414,7 +423,7 @@ fn a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field() {
     // §15.6: the caller says what it is running, never which directive to
     // drop, and what that costs is decided here.
     for runtime in [Runtime::Java, Runtime::Node, Runtime::Dotnet] {
-        let unit = systemd::render(&plain().excepted(Exception::JustInTime(runtime)));
+        let unit = unit_of(&plain().excepted(Exception::JustInTime(runtime)));
         assert!(
             !unit.contains("MemoryDenyWriteExecute=yes"),
             "the one directive it cannot live under is gone: {unit}"
@@ -439,13 +448,13 @@ fn a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field() {
 fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     // The other half of Q-030's answer: not a blanket the caller fights, but a
     // positive grant that is visible in the unit.
-    let plain = systemd::render(&plain());
+    let plain = unit_of(&plain());
     assert!(
         !plain.contains("DeviceAllow"),
         "a service that asked for no device says nothing about devices: {plain}"
     );
 
-    let vpn = systemd::render(&Service {
+    let vpn = unit_of(&Service {
         devices: vec![Device::Tunnel],
         ..plain_service()
     });
@@ -467,7 +476,7 @@ fn every_device_in_the_list_names_a_path_the_kernel_has() {
         (Device::Tpm, "/dev/tpmrm0 rw"),
         (Device::GraphicsCompute, "/dev/dri/renderD128 rw"),
     ] {
-        let unit = systemd::render(&Service {
+        let unit = unit_of(&Service {
             devices: vec![device],
             ..plain_service()
         });
@@ -482,11 +491,11 @@ fn every_device_in_the_list_names_a_path_the_kernel_has() {
 fn the_same_devices_asked_for_twice_are_one_grant() {
     // A granted device is reviewed, and one set written two ways would read as
     // two different grants.
-    let once = systemd::render(&Service {
+    let once = unit_of(&Service {
         devices: vec![Device::Tunnel, Device::Tpm],
         ..plain_service()
     });
-    let twice = systemd::render(&Service {
+    let twice = unit_of(&Service {
         devices: vec![Device::Tpm, Device::Tunnel, Device::Tpm],
         ..plain_service()
     });
@@ -558,23 +567,159 @@ fn every_awkward_word_is_written_so_that_systemd_cannot_misread_it() {
     // What the oracle below confirmed, written down where it runs on every
     // machine: the escaping is the one systemd undoes, and a word that needs
     // none is left alone.
-    let unit = systemd::render(&plain().running(AWKWARD[0]));
+    let unit = unit_of(&plain().running(AWKWARD[0]));
     assert!(unit.contains("ExecStart=/usr/bin/env SHARE=50%% HOME=%%h 100%%%%\n"));
-    let unit = systemd::render(&plain().running(AWKWARD[1]));
+    let unit = unit_of(&plain().running(AWKWARD[1]));
     assert!(unit.contains("ExecStart=/usr/bin/env PRICE=$$5 $$HOME $${HOME} $$$$\n"));
-    let unit = systemd::render(&plain().running(AWKWARD[2]));
+    let unit = unit_of(&plain().running(AWKWARD[2]));
     assert!(unit.contains(r#"ExecStart=/usr/bin/printf "two words" "" " ""#));
-    let unit = systemd::render(&plain().running(AWKWARD[3]));
+    let unit = unit_of(&plain().running(AWKWARD[3]));
     assert!(unit.contains(r#"ExecStart=/usr/bin/printf \"quoted\" it\'s back\\slash end\\"#));
-    let unit = systemd::render(&plain().running(AWKWARD[4]));
+    let unit = unit_of(&plain().running(AWKWARD[4]));
     assert!(unit.contains(r"ExecStart=/usr/bin/printf \; a;b \\;"));
-    let unit = systemd::render(&plain().running(AWKWARD[5]));
+    let unit = unit_of(&plain().running(AWKWARD[5]));
     assert!(unit.contains(r"ExecStart=/usr/bin/printf tab\x09here line\x0abreak \x01 \x7f \u0085"));
-    let unit = systemd::render(&plain().running(AWKWARD[6]));
+    let unit = unit_of(&plain().running(AWKWARD[6]));
     assert!(unit.contains("ExecStart=/usr/bin/printf plain --flag=value /a/path caf\u{e9}\n"));
 
-    let unit = systemd::render(&Service::new("thing", "Done 100%").running(&["/usr/bin/thing"]));
+    let unit = unit_of(&Service::new("thing", "Done 100%").running(&["/usr/bin/thing"]));
     assert!(unit.contains("Description=Done 100%%\n"), "{unit}");
+}
+
+/// The other fields systemd reads as something else if they are written as
+/// they are, one service each: a working directory, an environment variable,
+/// two paths it may write and two directories of its own.
+fn awkward_fields() -> Vec<Service> {
+    let named = |n: usize| Service::new(format!("field{n}"), "Awkward").running(&["/usr/bin/true"]);
+    let state = |name: &str| Directories {
+        state: vec![name.to_owned()],
+        ..Directories::default()
+    };
+    vec![
+        Service {
+            working_directory: Some(r#"/srv/100% sure/it's "q"\x"#.to_owned()),
+            ..named(0)
+        },
+        Service {
+            environment: [(
+                "OPTS".to_owned(),
+                "-Xmx512m -Dprice=$5 100% \"q\" it's \\ tab\there\nline".to_owned(),
+            )]
+            .into(),
+            ..named(1)
+        },
+        Service {
+            writable: vec!["/srv/a b".to_owned()],
+            ..named(2)
+        },
+        Service {
+            writable: vec![r#"/srv/c:d"e'f\g%"#.to_owned()],
+            ..named(3)
+        },
+        Service {
+            directories: state("a b"),
+            ..named(4)
+        },
+        Service {
+            directories: state(r"c:d'e\f%"),
+            ..named(5)
+        },
+    ]
+}
+
+#[test]
+fn every_awkward_field_is_written_so_that_systemd_cannot_misread_it() {
+    // What the oracle below confirmed. Each directive reads its value its own
+    // way: the working directory takes the rest of the line and only `%`
+    // means anything there; an assignment is a command's word in which `$`
+    // means nothing; a path is unquoted with no C escapes, and a directory's
+    // name is split again at a colon.
+    let expected = [
+        r#"WorkingDirectory=/srv/100%% sure/it's "q"\x"#,
+        r#"Environment="OPTS=-Xmx512m -Dprice=$5 100%% \"q\" it\'s \\ tab\x09here\x0aline""#,
+        r#"ReadWritePaths="/srv/a b""#,
+        r#"ReadWritePaths="/srv/c\:d\"e\'f\\g%%""#,
+        r#"StateDirectory="a b""#,
+        r#"StateDirectory="c\:d\'e\\f%%""#,
+    ];
+    for (service, line) in awkward_fields().iter().zip(expected) {
+        let unit = unit_of(service);
+        assert!(
+            unit.lines().any(|written| written == line),
+            "{line}\n{unit}"
+        );
+    }
+
+    // More than one, each its own word.
+    let unit = unit_of(&Service {
+        writable: vec!["/srv/a".to_owned(), "/srv/b c".to_owned()],
+        ..plain()
+    });
+    assert!(
+        unit.contains("\nReadWritePaths=/srv/a \"/srv/b c\"\n"),
+        "{unit}"
+    );
+}
+
+#[test]
+fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
+    // Each of these would be a unit that loads and does something else: a
+    // line systemd drops with a warning at boot, or a value cut short.
+    let environment = |name: &str, value: &str| Service {
+        environment: [(name.to_owned(), value.to_owned())].into(),
+        ..plain()
+    };
+    for (service, named) in [
+        (plain().running(&["/usr/bin/printf", "a\0b"]), "NUL"),
+        (
+            Service {
+                start_before: vec![vec!["/usr/bin/true".to_owned(), "\0".to_owned()]],
+                ..plain()
+            },
+            "NUL",
+        ),
+        (environment("1ST", "x"), "\"1ST\""),
+        (environment("A-B", "x"), "\"A-B\""),
+        (environment("", "x"), "variable \"\""),
+        (environment("A", "x\0"), "value of A"),
+        (
+            Service {
+                working_directory: Some("/srv/x ".to_owned()),
+                ..plain()
+            },
+            "working directory",
+        ),
+        (
+            Service {
+                working_directory: Some("/srv/x\ny".to_owned()),
+                ..plain()
+            },
+            "working directory",
+        ),
+        (
+            Service {
+                writable: vec!["/srv/x\ny".to_owned()],
+                ..plain()
+            },
+            "the path",
+        ),
+        (
+            Service {
+                directories: Directories {
+                    cache: vec!["a\"b".to_owned()],
+                    ..Directories::default()
+                },
+                ..plain()
+            },
+            "the directory",
+        ),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let error = systemd::install(&mut rootfs, &service).expect_err("it cannot be said");
+        let said = error.to_string();
+        assert!(said.contains("thing") && said.contains(named), "{said}");
+        assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
+    }
 }
 
 /// Ask the build machine's systemd what it makes of units, without starting
@@ -593,7 +738,7 @@ fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
     for service in services {
         std::fs::write(
             directory.join(format!("{}.service", service.name)),
-            systemd::render(service),
+            unit_of(service),
         )
         .expect("the unit is written");
         wanted.push(format!("{}.service", service.name));
@@ -715,6 +860,52 @@ fn systemd_reads_every_word_the_way_it_was_written() {
     }
 }
 
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_reads_every_field_the_way_it_was_written() {
+    let services = awkward_fields();
+    let (printed, complaints) = systemd_reads("fields", &services);
+    assert!(
+        complaints.is_empty(),
+        "systemd complained:\n{}",
+        complaints.join("\n")
+    );
+
+    for service in &services {
+        let unit = printed
+            .split(&format!("→ Unit {}.service:", service.name))
+            .nth(1)
+            .and_then(|rest| rest.split("\t→ Unit ").next())
+            .unwrap_or_else(|| panic!("systemd did not load {}:\n{printed}", service.name));
+        // systemd prints each value as it holds it, one per line.
+        let mut read = Vec::new();
+        if let Some(directory) = &service.working_directory {
+            read.push(format!("WorkingDirectory: {directory}"));
+        }
+        for (name, value) in &service.environment {
+            read.push(format!("Environment: {name}={value}"));
+        }
+        for path in &service.writable {
+            read.push(format!("ReadWritePaths: {path}"));
+        }
+        for name in &service.directories.state {
+            read.push(format!("StateDirectory: {name}"));
+        }
+        for line in read {
+            assert!(
+                unit.contains(&format!("\t\t{line}\n")),
+                "{}: systemd did not read {line:?}:\n{unit}",
+                service.name
+            );
+        }
+        assert!(
+            !unit.contains("StateDirectorySymlink"),
+            "{}: a colon was read as a link",
+            service.name
+        );
+    }
+}
+
 /// Every shape a unit can take: each kind, each restart, every capability and
 /// device, each named exception, both kinds of user and network, and the
 /// richest caller. A program that exists, because `systemd-analyze verify`
@@ -816,7 +1007,7 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
         .iter()
         .map(|shape| {
             let file = directory.join(format!("{}.service", shape.name));
-            std::fs::write(&file, systemd::render(shape)).expect("the unit is written");
+            std::fs::write(&file, unit_of(shape)).expect("the unit is written");
             file
         })
         .collect();

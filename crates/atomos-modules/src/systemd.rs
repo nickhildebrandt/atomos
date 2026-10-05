@@ -498,12 +498,12 @@ impl Network {
     }
 }
 
-/// Render a service as a unit file.
+/// Render a service as a unit file, once [`unsayable`] has found nothing in
+/// it.
 ///
 /// Everything is in a fixed order, so that the same description produces the
 /// same bytes and a unit can be compared between builds (§13).
-#[must_use]
-pub fn render(service: &Service) -> String {
+fn render(service: &Service) -> String {
     let mut out = String::new();
     what_it_is(&mut out, service);
     what_it_does(&mut out, service);
@@ -558,10 +558,16 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
 
     if let Some(directory) = &service.working_directory {
-        let _ = writeln!(out, "WorkingDirectory={directory}");
+        // The rest of the line as it stands, quotes and backslashes included:
+        // a specifier is the one thing systemd reads into it.
+        let _ = writeln!(out, "WorkingDirectory={}", directory.replace('%', "%%"));
     }
     for (name, value) in &service.environment {
-        let _ = writeln!(out, "Environment={name}={value}");
+        let _ = writeln!(
+            out,
+            "Environment={}",
+            quoted(&format!("{name}={value}"), false)
+        );
     }
 
     for (directive, paths) in [
@@ -572,11 +578,11 @@ fn what_it_does(out: &mut String, service: &Service) {
         ("ConfigurationDirectory", &service.directories.configuration),
     ] {
         if !paths.is_empty() {
-            let _ = writeln!(out, "{directive}={}", paths.join(" "));
+            let _ = writeln!(out, "{directive}={}", listed(paths));
         }
     }
     if !service.writable.is_empty() {
-        let _ = writeln!(out, "ReadWritePaths={}", service.writable.join(" "));
+        let _ = writeln!(out, "ReadWritePaths={}", listed(&service.writable));
     }
 
     for (directive, value) in [
@@ -613,6 +619,16 @@ fn word(text: &str) -> String {
     if text == ";" {
         return "\\;".to_owned();
     }
+    quoted(text, true)
+}
+
+/// A word as systemd reads one that it unquotes and resolves C escapes in: a
+/// command's, and an `Environment=` assignment.
+///
+/// Quoted when it holds a space or is empty, with every quote, backslash and
+/// control character escaped and `%` doubled. `$` is doubled only where
+/// systemd expands variables, which is a command line and not an assignment.
+fn quoted(text: &str, expanded: bool) -> String {
     let quoted = text.is_empty() || text.contains(' ');
     let mut out = String::with_capacity(text.len() + 2);
     if quoted {
@@ -625,7 +641,7 @@ fn word(text: &str) -> String {
                 out.push(c);
             }
             '%' => out.push_str("%%"),
-            '$' => out.push_str("$$"),
+            '$' if expanded => out.push_str("$$"),
             // A line break would end the directive; any control character is
             // written as the escape systemd resolves back into it. `\x` names
             // a byte, so the ones beyond ASCII are named as characters.
@@ -642,6 +658,110 @@ fn word(text: &str) -> String {
         out.push('"');
     }
     out
+}
+
+/// Paths, or the names of directories, as `ReadWritePaths=` and
+/// `StateDirectory=` and its siblings read them.
+///
+/// Each is unquoted, and a backslash takes the meaning away from the
+/// character after it, so a quote, a backslash or a colon -- which separates a
+/// directory from its link -- is escaped. Quoted whenever it holds a space or
+/// anything escaped: a directory's name is read a second time, and there an
+/// escaped single quote is refused unless it was inside double ones. Neither
+/// resolves C escapes the way a command does, so a control character cannot be
+/// written at all, and [`unsayable`] refuses it.
+fn listed(paths: &[String]) -> String {
+    let mut out = String::new();
+    for (n, path) in paths.iter().enumerate() {
+        if n > 0 {
+            out.push(' ');
+        }
+        let quoted = path.contains([' ', '\\', '"', '\'', ':']);
+        if quoted {
+            out.push('"');
+        }
+        for c in path.chars() {
+            match c {
+                '\\' | '"' | '\'' | ':' => {
+                    out.push('\\');
+                    out.push(c);
+                }
+                '%' => out.push_str("%%"),
+                c => out.push(c),
+            }
+        }
+        if quoted {
+            out.push('"');
+        }
+    }
+    out
+}
+
+/// What in a service a unit file cannot say so that systemd reads it back as
+/// it was given, if anything.
+///
+/// Each would otherwise be a unit that loads and does something else: a line
+/// systemd ignores with a warning nobody reads at boot, a word that is not the
+/// word, a working directory with its last space gone.
+fn unsayable(service: &Service) -> Option<String> {
+    let commands = service.start_before.iter().chain([&service.start]);
+    if let Some(word) = commands.flatten().find(|word| word.contains('\0')) {
+        return Some(format!(
+            "the command word {word:?} holds a NUL byte, where a program's argument ends"
+        ));
+    }
+    for (name, value) in &service.environment {
+        let mut characters = name.chars();
+        let first = characters.next();
+        if !first.is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            || !characters.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Some(format!(
+                "the environment variable {name:?} is not a name systemd sets: letters, \
+                 digits and `_`, not starting with a digit"
+            ));
+        }
+        if value.contains('\0') {
+            return Some(format!(
+                "the value of {name} holds a NUL byte, where an environment variable ends"
+            ));
+        }
+    }
+    if let Some(directory) = &service.working_directory
+        && (directory.contains(char::is_control) || directory.trim() != directory)
+    {
+        return Some(format!(
+            "the working directory {directory:?} cannot be written: `WorkingDirectory=` takes \
+             the rest of its line as it stands, which has no way to say a control character \
+             or a space at either end"
+        ));
+    }
+    let directories = &service.directories;
+    let named = [
+        &directories.state,
+        &directories.cache,
+        &directories.logs,
+        &directories.runtime,
+        &directories.configuration,
+    ];
+    if let Some(name) = named.into_iter().flatten().find(|name| name.contains('"')) {
+        return Some(format!(
+            "the directory {name:?} cannot be written: systemd reads a directory's name a \
+             second time, and there a double quote cannot be escaped"
+        ));
+    }
+    if let Some(path) = named
+        .into_iter()
+        .chain([&service.writable])
+        .flatten()
+        .find(|path| path.contains(char::is_control))
+    {
+        return Some(format!(
+            "the path {path:?} cannot be written: a unit's list of paths resolves no escapes, \
+             so it has no way to say a control character"
+        ));
+    }
+    None
 }
 
 /// The part of `[Service]` this project decided, and the caller did not.
@@ -755,8 +875,15 @@ pub fn disable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<bool, Er
 ///
 /// # Errors
 ///
-/// [`Error::Tree`], naming the unit.
+/// [`Error::Unsupported`] for what a unit file cannot say so that systemd
+/// reads it as it was given, and [`Error::Tree`], naming the unit.
 pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
+    if let Some(problem) = unsayable(service) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("the {} service: {problem}", service.name),
+        });
+    }
     let file = format!("{}.service", service.name);
 
     systemfile::install(

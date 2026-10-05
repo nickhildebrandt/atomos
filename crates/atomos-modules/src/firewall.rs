@@ -104,25 +104,25 @@ const PACKAGE: &str = "nftables";
 
 /// One port, on one network, for one reason.
 ///
-/// The rich face (§5b), and the shape every later opening takes: a service
-/// that wants to be reachable says from where, and the reason travels with it
-/// into the ruleset.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Opening {
+/// Derived here from the whole configuration rather than declared by the
+/// module that wants the port, because the ruleset has one writer (§11c); the
+/// reason travels with it into the ruleset.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Opening {
     /// The logical network it may be reached from, which is also the interface
     /// name once the hardware is assigned.
-    pub from: String,
+    from: String,
     /// `tcp` or `udp`. Nothing else: §12's "everything else is forbidden in
     /// principle" is kept by there being no way to write anything else.
-    pub protocol: Protocol,
+    protocol: Protocol,
     /// The port.
-    pub port: u16,
+    port: u16,
     /// Why it is open, in a few words, for whoever reads the ruleset on a
     /// running machine.
-    pub because: String,
+    because: String,
     /// How much of it one client may have. There is no `None` here: §12 says
     /// every service is rate limited and that nobody has to switch it on.
-    pub flood: Flood,
+    flood: Flood,
 }
 
 /// How much one client may have of one opening.
@@ -131,24 +131,24 @@ pub struct Opening {
 /// one machine can exhaust is a denial of service with extra steps: the client
 /// that shouts would take the service away from everybody else, which is the
 /// thing a rate limit exists to prevent (§12).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Flood {
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Flood {
     /// The set that remembers who has been asking, as it is named in the
     /// ruleset.
-    pub set: String,
+    set: String,
     /// What counts as one client.
-    pub by: Who,
+    by: Who,
     /// The ceiling, as nftables writes it.
-    pub rate: &'static str,
+    rate: &'static str,
     /// What is counted.
-    pub counting: Counting,
+    counting: Counting,
     /// Why this number and not another, for whoever reads the ruleset.
-    pub because: &'static str,
+    because: &'static str,
 }
 
 /// What identifies one client.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Who {
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Who {
     /// Its address. What almost everything is counted by.
     Address,
     /// Its hardware address.
@@ -161,8 +161,8 @@ pub enum Who {
 }
 
 /// Whether a limit counts packets or conversations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Counting {
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Counting {
     /// Every packet. Right for a service with no connections, where a packet
     /// *is* a request.
     EveryPacket,
@@ -173,8 +173,8 @@ pub enum Counting {
 }
 
 /// TCP or UDP, and nothing else.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Protocol {
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Protocol {
     /// TCP.
     Tcp,
     /// UDP.

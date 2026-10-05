@@ -48,8 +48,7 @@ and the unit says nothing about where it may be reached from.
 
 | Function | What it does |
 | --- | --- |
-| `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md) and links it into each target in `wanted_by` |
-| `render(&Service) -> String` | The unit's text, in a fixed order, so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)) |
+| `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md), in a fixed order so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)), and links it into each target in `wanted_by` |
 | `enable(rootfs, unit, target)` | Links a unit a package shipped, under `/usr/lib/systemd/system`, into `<target>.wants` |
 | `disable(rootfs, unit, target)` | Removes that link, and says whether there was one — a unit nothing enabled is not an error |
 
@@ -72,6 +71,17 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=` |
 | `after`, `wants`, `requires`, `wanted_by` | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
 | `exception` | The one named case that cannot run under the baseline — see below |
+
+Every value a caller gives is written so that systemd reads it back as it was
+given, and each directive reads its value its own way: a command's words and an
+`Environment=` assignment are unquoted with C escapes resolved, though `$` means
+something only in the first; `WorkingDirectory=` takes the rest of its line and
+only `%` means anything there; `ReadWritePaths=` and the directories are
+unquoted with no C escapes, and a directory's name is split again at a colon.
+What a unit file cannot say at all is refused by `install`, naming the service:
+a NUL byte in a word or a value, an environment variable that is not a name, a
+working directory with a control character or a space at either end, a path
+with a control character, a directory's name with a double quote.
 
 Today the `services` block is the only caller of `install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
@@ -163,15 +173,19 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_error` | L1 | `enable` and `disable` make and remove the link |
 | `every_awkward_word_is_written_so_that_systemd_cannot_misread_it` | L1 | A specifier, a variable, a space, a quote, a backslash, a lone `;`, a control character and an empty word are each escaped, and a word that needs nothing is left alone |
 | `systemd_reads_every_word_the_way_it_was_written` | oracle | The build machine's systemd (`systemd --test`, which loads units without starting anything) reads each of those words back as the word it was |
+| `every_awkward_field_is_written_so_that_systemd_cannot_misread_it` | L1 | A working directory, an environment variable, writable paths and directories holding a specifier, a variable, a space, a quote, a backslash, a colon and a control character are each written the way their directive reads them |
+| `systemd_reads_every_field_the_way_it_was_written` | oracle | systemd reads each of those back as the value it was, without a warning and without taking a colon for a link |
+| `what_a_unit_cannot_say_is_refused_rather_than_misread` | L1 | Each value a unit file has no way to say is refused, and nothing is written |
 | `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user and network loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
 | `a_declared_service_becomes_a_unit_with_the_baseline_in_it`, `one_switch_in_the_configuration_decides_three_things_in_the_unit` | L1 | A `services` entry, planned and run, becomes this unit |
 
 The first group is in `crates/atomos-modules/tests/systemd.rs`, the last in
 `tests/build.rs`. They read the unit back, which is level one and proves only
-that the text is what was meant — except the two oracles, which ask systemd
+that the text is what was meant — except the three oracles, which ask systemd
 itself (§7) and run in the mechanism stage. What the machine does with it is
 claimed by the expectations the `services` block derives, answered on the booted
-machine:
+machine; the office gateway example declares a service, so the acceptance boot
+answers them:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
@@ -188,12 +202,6 @@ example (`crates/atomos-cli/tests/qemu.rs`) waits for `Started ssh.service`,
 `Started chrony.service` and `Finished nftables.service` — L4. For units
 `disable` unlinked, `hardening:not_periodic/<timer>` asks `systemctl is-enabled`
 on the machine (L3).
-
-Two things are not there yet. No test asks `systemd-analyze verify` about a
-rendered unit, which [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-names as the oracle; a unit systemd refuses shows up as `services:running`
-failing. And the office gateway example declares no service, so the acceptance
-boot does not answer the `services:` claims.
 
 ## Pitfalls
 
