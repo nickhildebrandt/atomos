@@ -28,7 +28,8 @@ pub struct Reference {
 pub enum Version {
     /// A name somebody can move. What a person writes.
     Tag(String),
-    /// A digest. What a lockfile holds, because it cannot be moved.
+    /// A digest: what a build's record names its base by, because it cannot
+    /// be moved.
     Digest(String),
 }
 

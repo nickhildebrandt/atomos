@@ -86,12 +86,6 @@ impl Digest {
             bytes,
         })
     }
-
-    /// The digest as a registry writes it.
-    #[must_use]
-    pub fn rendered(&self) -> &str {
-        &self.rendered
-    }
 }
 
 /// One hexadecimal character.
@@ -152,7 +146,7 @@ mod tests {
         // blob twice, under two names.
         let upper = Digest::parse(&EMPTY.to_ascii_uppercase().replace("SHA256", "sha256"))
             .expect("a digest");
-        assert_eq!(upper.rendered(), EMPTY);
+        assert_eq!(upper.to_string(), EMPTY);
         assert_eq!(upper, Digest::parse(EMPTY).expect("a digest"));
     }
 

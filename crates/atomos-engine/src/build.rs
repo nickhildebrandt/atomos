@@ -68,9 +68,9 @@ pub struct Assembled {
 /// to keep.
 #[derive(Debug)]
 pub struct Built {
-    /// The digest the base image's manifest was served under — what a lockfile
-    /// pins to, because a tag can be moved under a build and a digest cannot
-    /// (§13).
+    /// The digest the base image's manifest was served under — what the
+    /// build's record names, because a tag can be moved under a build and a
+    /// digest cannot (§13).
     pub base: String,
     /// What the base image brought, before any step ran.
     pub from_base: usize,

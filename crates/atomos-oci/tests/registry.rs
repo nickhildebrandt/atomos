@@ -22,7 +22,7 @@ use atomos_oci::{Client, Reference};
 /// The base image atomos builds on. Not configurable (§11b): which
 /// distribution the image is built from is a decision the project made, and a
 /// field for it would be a field for a combination nobody has tested.
-const BASE: &str = "debian:trixie-slim";
+const BASE: &str = "debian:stable-slim";
 
 /// Walk from a tag to the manifest for this machine, once.
 ///
@@ -36,7 +36,7 @@ fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::Manifest {
         .expect("the registry answers");
     assert!(
         digest.starts_with("sha256:") && digest.len() == 71,
-        "the digest a lockfile would pin to: {digest}"
+        "the digest a build's record names: {digest}"
     );
 
     let Document::Index(index) = document else {

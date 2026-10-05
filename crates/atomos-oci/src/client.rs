@@ -233,8 +233,9 @@ impl Client {
     /// Fetch the manifest or index a reference names.
     ///
     /// Returns what came back together with its digest, because that digest is
-    /// what a lockfile pins to (§13) and is not otherwise recoverable — a
-    /// registry may serve a different manifest for one tag tomorrow.
+    /// what a build's record names its base by (§13) and is not otherwise
+    /// recoverable — a registry may serve a different manifest for one tag
+    /// tomorrow.
     ///
     /// # Errors
     ///

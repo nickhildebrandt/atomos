@@ -40,7 +40,14 @@ const THE_READER_IS_GONE: i32 = 141;
 
 /// Build a bootable system image from one declarative file.
 #[derive(Debug, Parser)]
-#[command(name = "atomos", version, about, long_about = None)]
+// The crate's description is written for a reader of the workspace; the line
+// under `atomos --help` is for whoever runs it.
+#[command(
+    name = "atomos",
+    version,
+    about = "Turn a short YAML file into one bootable image",
+    long_about = None
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
