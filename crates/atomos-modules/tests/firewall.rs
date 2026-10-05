@@ -723,7 +723,9 @@ fn every_service_this_machine_offers_has_a_ceiling() {
 
     for rule in [
         "iifname \"private\" udp dport 53 add @served.dns.private { ip saddr limit rate over 200/second } drop",
-        "iifname \"private\" tcp dport 53 add @served.dns_tcp.private { ip saddr limit rate over 200/second } drop",
+        // Over TCP by new conversation, as every TCP ceiling: a question is
+        // a handshake and several packets.
+        "iifname \"private\" tcp dport 53 ct state new add @served.dns_tcp.private { ip saddr limit rate over 200/second } drop",
         "iifname \"private\" udp dport 123 add @served.ntp.private { ip saddr limit rate over 60/minute } drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");

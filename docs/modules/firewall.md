@@ -151,7 +151,7 @@ And what the rest of the ruleset holds to:
   only a client's address — the operator's own — is written down.
 - **A route carries TCP and UDP, and nothing else.** With no ports named it is
   `meta l4proto { tcp, udp }`; there is no field for another protocol.
-- **A group is a named set**, so a rule reads `ip saddr @printers` rather than a
+- **A group is a named set**, so a rule reads `ip saddr @group.printers` rather than a
   list of addresses somebody has to recognise. A client that gave a `mac` is in a
   second set, `group.<group>.bound`, of hardware-and-address pairs, and has to match
   both halves; one set for both kinds would let a bound client in from any
@@ -186,9 +186,10 @@ one, and organised by what can go wrong quietly:
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-oracle: five rulesets — a machine that serves nothing, one that serves a
+oracle: six rulesets — a machine that serves nothing, one that serves a
 network, a router with groups, limits and translation, the same with byte
-rates, and a group with no bound client — each put through `nft --check` in a
+rates, a group with no bound client, and groups named like the ruleset's own
+sets — each put through `nft --check` in a
 user and network namespace of its own. The `mechanism` stage runs it, together
 with the claims oracle below.
 

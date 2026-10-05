@@ -440,7 +440,13 @@ fn served(config: &Config) -> Vec<Opening> {
                     set: format!("served.{service}.{name}"),
                     by,
                     rate,
-                    counting: Counting::EveryPacket,
+                    // By the protocol, as everywhere: a question over TCP is
+                    // a handshake and several packets, and counting them all
+                    // would hold a client to a fraction of the rate.
+                    counting: match protocol {
+                        Protocol::Tcp => Counting::NewConnection,
+                        Protocol::Udp => Counting::EveryPacket,
+                    },
                     because: why,
                 },
             });
@@ -585,8 +591,8 @@ fn written(openings: &[Opening]) -> String {
 ///
 /// A group is **one set, or two**. A client the configuration bound to a piece
 /// of hardware has to match on both halves, and nftables says that with a
-/// concatenated type — so the bound clients are a set of their own, `<name>_bound`,
-/// and the rest are the plain `<name>`. Splitting them is what makes the
+/// concatenated type — so the bound clients are a set of their own,
+/// `group.<name>.bound`, and the rest are `group.<name>`. Splitting them is what makes the
 /// binding real: one set of addresses would permit a bound client whatever
 /// hardware it came from, which is the thing the `mac` field exists to refuse.
 fn sets(config: &Config, openings: &[Opening]) -> String {
