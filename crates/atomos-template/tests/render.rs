@@ -245,23 +245,37 @@ fn a_name_nobody_set_is_said_beside_the_names_there_are() {
 }
 
 #[test]
-fn any_other_failure_says_the_expression_it_was_in() {
+fn any_other_failure_says_where_and_quotes_nothing_of_the_file() {
     let said = render("join.j2", "{{ [1, 2] | join(1, 2, 3) }}", &Context::new())
         .expect_err("too many")
         .to_string();
-    assert_eq!(said, "join.j2:1:13: too many arguments, in `join(1, 2, 3)`");
+    assert_eq!(said, "join.j2:1:13: too many arguments");
 
-    // On one line, with nothing a terminal would act on, and not at any
-    // length.
+    // What the engine marks can be any expression, and an expression can hold
+    // a literal: the text of the file, which no error quotes.
     let said = render(
-        "colour.j2",
-        &format!("{{{{ 'a\x1b[31m{}' + 1 }}}}", "b".repeat(80)),
+        "gw.yaml",
+        "password: {{ 'hunter2' + 1 }}\n",
         &Context::new(),
     )
     .expect_err("text and a number")
     .to_string();
-    assert!(!said.contains('\x1b'), "{said:?}");
-    assert!(said.ends_with("bbbb...`"), "{said}");
+    assert!(
+        said.starts_with("gw.yaml:1:14: invalid operation"),
+        "{said}"
+    );
+    assert!(!said.contains("hunter2"), "{said}");
+
+    // Nor as a name nobody set: a key looked up in a table is an expression.
+    let said = render(
+        "gw.yaml",
+        "{{ who['hunter2'] }}",
+        &Context::new().with("who", Value::Table(std::collections::BTreeMap::new())),
+    )
+    .expect_err("no such key")
+    .to_string();
+    assert!(!said.contains("hunter2"), "{said}");
+    assert!(said.contains("a name here is not set"), "{said}");
 }
 
 #[test]

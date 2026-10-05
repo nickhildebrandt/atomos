@@ -254,15 +254,20 @@ pub fn render(what: &str, template: &str, context: &Context) -> Result<String, E
             let (at, there) = place(what, template, &error);
             // The engine says "undefined value", and the place it gives is the
             // name: said as the name, beside the names there are, it is a
-            // misspelling found at a glance.
-            let why = match (error.kind(), there.map(shown)) {
-                (minijinja::ErrorKind::UndefinedError, name) => format!(
+            // misspelling found at a glance. Only a name, though: what the
+            // engine marks can be any expression, and an expression can hold a
+            // literal -- the text of the file, which [`place`] says why no
+            // error quotes.
+            let why = if error.kind() == minijinja::ErrorKind::UndefinedError {
+                format!(
                     "{} is not set{}",
-                    name.map_or_else(|| "a name here".to_owned(), |name| format!("`{name}`")),
+                    there
+                        .filter(|marked| is_a_name(marked))
+                        .map_or_else(|| "a name here".to_owned(), |name| format!("`{name}`")),
                     the_names_there_are(context)
-                ),
-                (_, Some(expression)) => format!("{}, in `{expression}`", engine_said(&error)),
-                (_, None) => engine_said(&error),
+                )
+            } else {
+                engine_said(&error)
             };
             Error::Unrenderable { at, why }
         })
@@ -306,7 +311,7 @@ impl std::io::Write for Capped {
 }
 
 /// Where the engine stopped: the template's name, the line and the column, and
-/// the text there -- a name, an expression -- when the engine marks one.
+/// the text it marks there, when it marks one.
 ///
 /// Not the lines around it, which the engine can draw. The template is a file
 /// the person has open, and for the configuration it is one in which a secret
@@ -349,28 +354,14 @@ fn engine_said(error: &minijinja::Error) -> String {
     }
 }
 
-/// Text from the template as an error shows it: on one line, nothing a
-/// terminal would act on, and not past a width anybody reads.
-fn shown(text: &str) -> String {
-    const WIDEST: usize = 60;
-    let line: String = text
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .map(|character| {
-            if character.is_control() {
-                char::REPLACEMENT_CHARACTER
-            } else {
-                character
-            }
-        })
-        .collect();
-    if line.chars().count() > WIDEST {
-        format!("{}...", line.chars().take(WIDEST).collect::<String>())
-    } else {
-        line
-    }
+/// Whether what the engine marked is a name -- `who`, `who.name` -- and so
+/// something a person may be shown, rather than an expression that may hold a
+/// literal. Bounded, because a name is.
+fn is_a_name(marked: &str) -> bool {
+    (1..=64).contains(&marked.len())
+        && marked
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '.'))
 }
 
 /// The names a template could have used, for the one it used and nobody set.

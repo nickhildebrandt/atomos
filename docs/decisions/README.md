@@ -58,4 +58,5 @@ write two sentences.
 | [0014](0014-minijinja-for-templates.md) | MiniJinja renders templates, in a crate that can reach no process and no file |
 | [0015](0015-coarse-driver-categories.md) | Five coarse driver categories, opt-in, all from official Debian, nouveau for NVIDIA |
 | [0016](0016-the-resolution-phase.md) | Variables are a block of the central schema, resolved once before anything is parsed *(the name-only tag superseded by 0017)* |
-| [0017](0017-the-whole-template-language.md) | The configuration is rendered with the whole template language; a variable holds any YAML value; output is text unless it prints as a number |
+| [0017](0017-the-whole-template-language.md) | The configuration is rendered with the whole template language; a variable holds any YAML value; output is text unless it prints as a number *(the errors bullet superseded by 0018)* |
+| [0018](0018-what-a-template-error-says.md) | A template error says the file, line, column and the name nobody set, the same in every build, and nothing of the file's text |

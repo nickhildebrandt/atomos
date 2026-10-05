@@ -442,10 +442,9 @@ variables:
     let error = variables::rendered("gw.yaml", "workers: {{ name * factor + 1 }}\n", &resolved)
         .expect_err("text is not a number");
     let said = error.to_string();
-    assert!(said.starts_with("gw.yaml:1:13: "), "{said}");
     assert!(
-        said.ends_with(", in `name * factor + 1`"),
-        "and where: {said}"
+        said.starts_with("gw.yaml:1:13: invalid operation"),
+        "{said}"
     );
 }
 

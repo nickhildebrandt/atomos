@@ -2,7 +2,8 @@
 
 **Date:** 2026-09-28
 **Status:** accepted — supersedes the part of
-[0016](0016-the-resolution-phase.md) that restricted a tag to a name
+[0016](0016-the-resolution-phase.md) that restricted a tag to a name; its
+bullet on errors is superseded by [0018](0018-what-a-template-error-says.md)
 
 ## Context
 
@@ -57,7 +58,8 @@ taken; the filter form is documented.
 Tests that a loop over a list of tables becomes the YAML it describes and parses,
 that a detected number multiplies and text does not, that `0123` stays text, that
 several lines of output can be taken apart with `lines`, and that a failure names
-the file and quotes the line.
+the file and the line — and since [0018](0018-what-a-template-error-says.md), the
+column and the name, and nothing of the file's text.
 
 ## Consequences
 

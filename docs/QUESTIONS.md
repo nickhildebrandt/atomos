@@ -1221,3 +1221,28 @@ hundred milliseconds of it.
 **My leaning:** 1. It is the §6a direction — a build says what it cannot do —
 and it costs nothing measurable. Yours, because it changes a profile setting
 that 0012 measured as a whole.
+
+## Q-108 — A template error no longer quotes the line
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `atomos-template`, [decision 0018](decisions/0018-what-a-template-error-says.md), §6 |
+| **Status** | open — built; to be confirmed or overturned |
+
+[Decision 0017](decisions/0017-the-whole-template-language.md) promised that a
+template error quotes its line and lists the names in scope. It never did in the
+shipped binary: the engine draws that only in a debug build, so the tests passed
+on a message nobody running `atomos` saw. [The command line's](cli.md) rule for
+the parser is the opposite — no line of the file is printed, because one may be
+a secret written where a reference belongs.
+
+Built: one message in every build — file, line and column, the engine's words,
+and for a name nobody set the name and the names that are set, never a value
+and never the file's text. 0018 records it and supersedes that part of 0017.
+
+1. **Keep it.** The parser's rule, everywhere.
+2. **Quote the line in every build**, as 0017 said: more context, and the line
+   and the values in scope in every log the error reaches.
+
+**My leaning:** 1.
