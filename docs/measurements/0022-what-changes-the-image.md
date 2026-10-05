@@ -34,6 +34,14 @@ that the keys the image trusts were too.
 | Under umask 002, 022 and 077, after | the same |
 | With the shared package cache, and with `--fresh`, which uses none | two images — Q-103 |
 
+## And when something goes wrong
+
+| What happened | Afterwards |
+| --- | --- |
+| One bit flipped in the middle of the kernel step's stored layer, 286 MB | The next build took it for a miss, ran that step and every package step after it again, and made the same image |
+| A cold build killed with `SIGKILL` twenty seconds in, inside a package step | The next build into the same file cleared the sandbox the killed one left, wrote over its half-made image, took the nine steps it had kept, and made the same image |
+| Two builds of it at once, sharing one cache with no steps in it | Both succeeded with the same image; the second took two steps the first had just kept |
+
 ## What the umask reached
 
 Under 022 and 002, the modes of two directories: the package cache's mount
