@@ -399,6 +399,10 @@ impl Cache {
     /// - **every path in it**, which goes back into the tree through the same
     ///   checks as any restored layer, so nothing in it can name a place
     ///   outside the image;
+    /// - **the tree as a whole**, through the same door a freshly folded one
+    ///   comes in by: nothing below a file or a link, and every hard link
+    ///   naming a file that is there — what a restored layer does not ask,
+    ///   because a step's layer is a change to a tree rather than a tree;
     /// - **that it is a tree at all** — an empty one is no base image.
     ///
     /// Somebody who rewrote the tree together with its hash would pass. The
@@ -413,10 +417,11 @@ impl Cache {
         }
         let bytes = self.steps.as_ref()?.get(&base_key(digest)).ok()??;
         let layer = opened(&bytes)?;
-        let mut tree = Rootfs::new();
-        layer::apply(&mut tree, layer).ok()?;
-        // Restoring it is not something a step did.
-        tree.take_changes();
+        let mut restored = Rootfs::new();
+        layer::apply(&mut restored, layer).ok()?;
+        // Seeded, which also says that restoring it is not something a step
+        // did.
+        let tree = Rootfs::seeded(restored.into_entries()).ok()?;
         (!tree.is_empty()).then_some(tree)
     }
 

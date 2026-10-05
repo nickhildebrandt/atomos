@@ -68,7 +68,10 @@ Those two map somebody *else's* process, so there have to be two:
 
 One byte each way is the whole protocol; everything else is a file in a
 directory both sides know. The inside is **this binary under another name**,
-because only our own code may run between `unshare` and `chroot`.
+because only our own code may run between `unshare` and `chroot`. The commands
+reach it on its command line, one argument each, with `;;` between one command
+and the next — so a command with an argument that *is* `;;` is refused, naming
+its program, before the tree is written out, rather than split in two inside.
 
 The person building is `root` inside, which is what lets the build read the
 result back afterwards: every file the image says is root's belongs to them on
@@ -138,7 +141,8 @@ A build holds a lock on a file in its directory for as long as it lives. That is
 the whole rule for what a crashed build leaves behind: **a directory whose lock
 nobody holds belongs to a build that no longer exists**, and the next build to
 start clears it, entering a namespace when the tree holds files only one can
-remove. A kill is the only way to leave one, because a build takes its directory
+remove. One whose lock cannot even be opened is left alone: not knowing is no
+reason to delete somebody's tree. A kill is the only way to leave one, because a build takes its directory
 with it when it ends. Making a directory and locking it happen under one more
 lock, beside them all, so no build ever sees another's directory in between and
 mistakes it for left behind.

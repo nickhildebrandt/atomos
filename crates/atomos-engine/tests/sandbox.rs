@@ -76,6 +76,10 @@ fn main() -> ExitCode {
             "one build's programs at a time run against the package cache",
             one_at_a_time,
         ),
+        (
+            "an argument the way in cannot carry is refused before anything runs",
+            unsayable,
+        ),
     ] {
         let work = workspace(name);
         let outcome = std::panic::catch_unwind(|| test(&work));
@@ -361,6 +365,28 @@ fn in_order(work: &Path) {
     assert!(error.to_string().contains('4'), "{error}");
 }
 
+/// An argument that is the separator would end its command early inside, and
+/// the rest would run as a command of its own. Refused instead, naming the
+/// program, before the tree is written out.
+fn unsayable(work: &Path) {
+    let mut commands = shell("echo first > /first");
+    commands.push(vec![
+        "/usr/bin/busybox".to_owned(),
+        "echo".to_owned(),
+        ";;".to_owned(),
+    ]);
+    let environment: BTreeMap<String, String> = BTreeMap::new();
+
+    let Err(error) = sandbox_in(work).run(&image(), &commands, &environment) else {
+        panic!("an argument that is the separator should be refused");
+    };
+    assert!(
+        matches!(&error, sandbox::Error::Unsayable { program } if program == "/usr/bin/busybox"),
+        "{error}"
+    );
+    assert!(error.to_string().contains("`;;`"), "{error}");
+}
+
 /// A sandbox of its own in `work`, beside any others there.
 fn sandbox_in(work: &Path) -> Sandbox {
     Sandbox::with_helper(
@@ -438,6 +464,12 @@ fn left_behind(work: &Path) {
     );
     // And a file the layout before Q-077 left here.
     std::fs::write(work.join("manifest"), b"old").expect("a stray file");
+    // And a directory whose lock cannot even be opened: whether a build holds
+    // it is not known, and not knowing is no reason to delete it.
+    let unknowable = work.join("unknowable-0");
+    std::fs::create_dir_all(&unknowable).expect("a directory");
+    std::fs::write(unknowable.join("lock"), b"").expect("a lock");
+    set_mode(&unknowable.join("lock"), 0o000);
 
     let next = sandbox_in(work);
     assert!(!killed.exists(), "the killed build's directory is gone");
@@ -446,6 +478,12 @@ fn left_behind(work: &Path) {
         live_directory.iter().all(|path| path.exists()),
         "the live build's directory is untouched"
     );
+    assert!(
+        unknowable.join("lock").exists(),
+        "a directory whose lock could not be asked about is left alone"
+    );
+    set_mode(&unknowable.join("lock"), 0o600);
+    std::fs::remove_dir_all(&unknowable).expect("removed by the test that made it");
 
     drop(live);
     drop(next);

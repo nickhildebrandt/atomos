@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Plan derivation, composer expansion, cache keys and the build sandbox.
+//! Plan derivation, cache keys, the run loop, the build sandbox and what a build
+//! delivers.
 //!
 //! The spine of the build. Synchronous throughout: it waits on processes, not on
 //! sockets (§14).

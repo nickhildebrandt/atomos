@@ -14,7 +14,7 @@ use atomos_engine::keys::{Key, digest};
 use atomos_engine::layer;
 use atomos_engine::store::Cache;
 use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::Entry;
+use atomos_modulekit::rootfs::{Content, Entry};
 
 /// Whether a step's result was put back. Every result in these tests either
 /// goes back whole or is a miss; one that stopped part of the way is a failure
@@ -447,6 +447,44 @@ fn a_kept_tree_that_does_not_match_the_hash_noted_for_it_is_folded_again() {
     fs::write(&entry, bytes).expect("written back");
 
     assert!(cache.base_tree(MANIFEST).is_none());
+}
+
+#[test]
+fn a_kept_tree_that_could_not_have_been_folded_is_folded_again() {
+    // Each of these passes the hash noted for it -- it was kept that way -- and
+    // each is a tree no fold produces: a hard link to nothing, and a file
+    // where a directory has to be. A fresh fold refuses both, so a kept one is
+    // not let in by a door the fold does not use.
+    for (path, entry, beside) in [
+        (
+            "/usr/bin/sh",
+            Entry {
+                content: Content::HardLink("/usr/bin/dash".to_owned()),
+                ..Entry::file("", 0o755)
+            },
+            None,
+        ),
+        (
+            "/etc/passwd/shadow",
+            Entry::file("root:!:1::::::\n", 0o600),
+            Some((
+                "/etc/passwd",
+                Entry::file("root:x:0:0::/root:/bin/sh\n", 0o644),
+            )),
+        ),
+    ] {
+        let workspace = Workspace::new("base-tree-unfoldable");
+        let cache = Cache::at(&workspace.0).expect("a usable cache");
+        let mut tree = Rootfs::new();
+        if let Some((above, file)) = beside {
+            tree.restore(above, file).expect("restored");
+        }
+        tree.restore(path, entry)
+            .expect("restore asks only whether a path is one");
+        cache.keep_base_tree(MANIFEST, &tree).expect("kept");
+
+        assert!(cache.base_tree(MANIFEST).is_none(), "{path} came back");
+    }
 }
 
 #[test]

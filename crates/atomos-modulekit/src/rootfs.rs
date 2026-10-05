@@ -327,6 +327,14 @@ impl Rootfs {
         &self.entries
     }
 
+    /// Everything in the image, taken rather than copied: for a tree that is
+    /// handed on whole, such as one put back together from the cache and then
+    /// held to [`Self::seeded`]'s checks.
+    #[must_use]
+    pub fn into_entries(self) -> BTreeMap<String, Entry> {
+        self.entries
+    }
+
     /// How many things are in it.
     #[must_use]
     pub fn len(&self) -> usize {

@@ -108,8 +108,9 @@ The **folded tree** is kept too, once it has been made — in the store of step
 results rather than beside the layers, because it is atomos's own derived output
 and not a download ([Q-076](../QUESTIONS.md)). Nobody else names a digest for it,
 so it is checked against the hash atomos noted when it kept it, every path goes
-back in through the same checks as any restored layer, and an empty tree is a
-miss. Its key is the manifest's digest together with a number computed from the
+back in through the same checks as any restored layer, the whole tree then goes
+through the same door a fresh fold comes in by — nothing below a file or a link,
+every hard link naming a file that is there — and an empty tree is a miss. Its key is the manifest's digest together with a number computed from the
 source that folds it, so neither a moved tag nor a change to the folding is
 served an old tree. A warm build therefore neither unpacks nor folds a layer
 ([measurement 0011](../measurements/0011-the-kept-base-tree.md)).

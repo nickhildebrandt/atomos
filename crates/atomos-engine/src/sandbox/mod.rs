@@ -152,6 +152,14 @@ pub enum Error {
         /// How it ended.
         status: String,
     },
+
+    /// A command with an argument the way in cannot carry: the separator
+    /// itself, which the inside would take for the end of the command.
+    #[error("{program}: an argument is `{separator}`, which the sandbox reads as the end of a command", separator = SEPARATOR)]
+    Unsayable {
+        /// The command's program.
+        program: String,
+    },
 }
 
 /// A place to run somebody else's program.
@@ -178,8 +186,9 @@ pub const SENTINEL: &str = "__sandbox";
 
 /// What separates one command from the next on the way in.
 ///
-/// A program name cannot be this, because a program name is a path and a path
-/// cannot be empty or hold a newline in the middle of two semicolons.
+/// The inside splits its arguments wherever one *is* this, so no argument of
+/// a command may be -- which [`Sandbox::run`] refuses before anything starts.
+/// Inside an argument it means nothing: `sh -c 'a;; b'` is one argument.
 pub const SEPARATOR: &str = ";;";
 
 impl Sandbox {
@@ -319,8 +328,8 @@ impl Sandbox {
             .arg(&self.sentinel)
             .arg(&self.work)
             // The commands, one argument each, separated by a marker: a
-            // sequence has to survive being written on a command line, and the
-            // separator is one a program name cannot be.
+            // sequence has to survive being written on a command line, and
+            // `run` has refused an argument that is the marker.
             .args(commands.join(&SEPARATOR.to_owned()))
             .env_clear()
             .envs(environment)
@@ -429,6 +438,14 @@ impl Sandbox {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, Error> {
+        if let Some(command) = commands
+            .iter()
+            .find(|command| command.iter().any(|argument| argument == SEPARATOR))
+        {
+            return Err(Error::Unsayable {
+                program: command.first().cloned().unwrap_or_default(),
+            });
+        }
         let at = |source| Error::Io {
             path: self.work.display().to_string(),
             source,
@@ -521,8 +538,9 @@ fn claim(beside: &Path) -> Result<(PathBuf, std::fs::File), Error> {
 /// is not in use. One whose lock cannot be asked about is left alone: not
 /// knowing is not a reason to delete somebody's tree.
 fn in_use(directory: &Path) -> bool {
-    let Ok(file) = std::fs::File::open(directory.join(LOCK)) else {
-        return false;
+    let file = match std::fs::File::open(directory.join(LOCK)) {
+        Ok(file) => file,
+        Err(error) => return error.kind() != std::io::ErrorKind::NotFound,
     };
     match file.try_lock() {
         Ok(()) => false,
@@ -530,7 +548,6 @@ fn in_use(directory: &Path) -> bool {
     }
 }
 
-/// A file to lock, made if it is not there.
 /// Take the shared package cache, and say so when another build has it.
 ///
 /// Not bounded: what the other build is doing is a package step, which takes
@@ -551,6 +568,7 @@ fn wait_for_the_package_cache(queue: &std::fs::File) -> std::io::Result<()> {
     }
 }
 
+/// A file to lock, made if it is not there.
 fn lock_file(path: &Path, directory: &Path) -> Result<std::fs::File, Error> {
     std::fs::create_dir_all(directory)
         .and_then(|()| {
