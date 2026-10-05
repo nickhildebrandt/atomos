@@ -202,6 +202,78 @@ pub fn write<W: Write + Seek>(
     Writer::new(tree, compressor).run(out)
 }
 
+/// Write `tree` as a squashfs image at the end of `out`, and say how large it
+/// is.
+///
+/// For an image that is one part of a larger file — the root filesystem inside
+/// the initramfs inside the UKI — which is then written once, where it stays,
+/// rather than written on its own and copied in.
+///
+/// # Errors
+///
+/// As [`write()`].
+pub fn append(
+    tree: &Tree<'_>,
+    out: &mut Vec<u8>,
+    compressor: &dyn Compressor,
+) -> Result<u64, Error> {
+    let start = out.len();
+    let mut within = Within {
+        out,
+        start,
+        position: 0,
+    };
+    write(tree, &mut within, compressor).map(|()| (within.out.len() - start) as u64)
+}
+
+/// A buffer seen from a point inside it: what is written at position 0 goes
+/// to `start`, so a writer that seeks back to its own beginning finds that
+/// rather than the beginning of everything before it.
+struct Within<'o> {
+    out: &'o mut Vec<u8>,
+    start: usize,
+    position: usize,
+}
+
+impl Write for Within<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let at = self.start + self.position;
+        if at > self.out.len() {
+            self.out.resize(at, 0);
+        }
+        let over = (self.out.len() - at).min(bytes.len());
+        self.out[at..at + over].copy_from_slice(&bytes[..over]);
+        self.out.extend_from_slice(&bytes[over..]);
+        self.position += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Seek for Within<'_> {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        let length = (self.out.len() - self.start) as u64;
+        let target = match to {
+            SeekFrom::Start(position) => Some(position),
+            SeekFrom::End(offset) => length.checked_add_signed(offset),
+            SeekFrom::Current(offset) => (self.position as u64).checked_add_signed(offset),
+        };
+        let target = target
+            .and_then(|target| usize::try_from(target).ok())
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "a position before the start of the image",
+                )
+            })?;
+        self.position = target;
+        Ok(target as u64)
+    }
+}
+
 /// The tree, arranged the way the format needs it.
 struct Layout<'a> {
     /// Every path, with its node, in sorted order. Directories that were
@@ -1073,4 +1145,34 @@ fn normalise(path: &str) -> Result<String, Error> {
         }
     }
     Ok(trimmed.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    //! The view [`append`] writes through, on the moves the squashfs writer
+    //! itself does not make.
+
+    use super::Within;
+    use std::io::{Seek as _, SeekFrom, Write as _};
+
+    #[test]
+    fn a_view_into_a_buffer_counts_from_where_it_starts() {
+        let mut out = b"before".to_vec();
+        let mut within = Within {
+            out: &mut out,
+            start: 6,
+            position: 0,
+        };
+        within.write_all(b"abcd").expect("written");
+        assert_eq!(within.seek(SeekFrom::Current(-2)).expect("moved"), 2);
+        within.write_all(b"XY").expect("written over");
+        assert_eq!(within.seek(SeekFrom::End(2)).expect("past the end"), 6);
+        within.write_all(b"!").expect("written after a gap");
+        assert!(
+            within.seek(SeekFrom::End(-10)).is_err(),
+            "nothing before the start"
+        );
+        within.flush().expect("nothing to flush");
+        assert_eq!(out, b"beforeabXY\0\0!");
+    }
 }

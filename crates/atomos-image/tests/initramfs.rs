@@ -8,7 +8,21 @@
 
 use std::collections::BTreeMap;
 
-use atomos_image::initramfs::{Compressor, Content, Error, Initramfs, Stored};
+use atomos_image::initramfs::{Compressor, Content, Error, Initramfs};
+
+/// The archive as it was written, which is how the image atomos builds
+/// carries it.
+struct Stored;
+
+impl Compressor for Stored {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(data.to_vec())
+    }
+
+    fn name(&self) -> &'static str {
+        "none"
+    }
+}
 
 /// One entry as an independent reader sees it.
 #[derive(Debug, PartialEq, Eq)]
@@ -317,11 +331,62 @@ fn the_same_path_twice_is_refused_rather_than_letting_the_second_win() {
     );
 }
 
+// --- a file whose contents are written in place ------------------------
+
+/// An archive holding an init and nothing else.
+fn with_init() -> Initramfs {
+    let mut fs = Initramfs::new();
+    fs.add("init", 0o755, Content::File(b"#!/init".to_vec()))
+        .unwrap();
+    fs
+}
+
+#[test]
+fn a_file_written_in_place_is_the_file_added_whole() {
+    // The root filesystem goes into the archive where it stays, after
+    // whatever comes before the archive in the buffer: the bytes have to be
+    // the ones an archive holding the file from the start would have, and its
+    // alignment has to count from the archive, not from the buffer.
+    let contents = b"a root filesystem of an odd length".repeat(7);
+    let mut whole = with_init();
+    whole
+        .add("images/root", 0o444, Content::File(contents.clone()))
+        .unwrap();
+    let expected = whole.write(&Stored).expect("a writable archive");
+
+    let mut out = b"three".to_vec();
+    let open = with_init()
+        .open(&mut out, "/images/root", 0o444)
+        .expect("opened");
+    out.extend_from_slice(&contents);
+    open.close(&mut out).expect("closed");
+
+    let (before, archive) = out.split_at(5);
+    assert_eq!(before, b"three");
+    assert_eq!(archive, expected);
+}
+
+#[test]
+fn a_file_written_in_place_cannot_be_one_already_there() {
+    let mut out = Vec::new();
+    let error = with_init()
+        .open(&mut out, "init", 0o755)
+        .expect_err("already there");
+    assert!(
+        matches!(&error, Error::Duplicate(path) if path == "init"),
+        "{error:?}"
+    );
+    let error = with_init()
+        .open(&mut out, "images/../root", 0o444)
+        .expect_err("not a path");
+    assert!(matches!(error, Error::Path { .. }), "{error:?}");
+}
+
 #[test]
 fn a_compressor_that_refuses_is_reported_by_name() {
     struct Refuses;
     impl Compressor for Refuses {
-        fn compress(&self, _: Vec<u8>) -> Result<Vec<u8>, String> {
+        fn compress(&self, _: &[u8]) -> Result<Vec<u8>, String> {
             Err("out of memory".to_owned())
         }
         fn name(&self) -> &'static str {
@@ -341,7 +406,7 @@ fn a_compressor_that_refuses_is_reported_by_name() {
 fn the_compressor_sees_the_whole_archive_and_its_output_is_what_is_returned() {
     struct Counting;
     impl Compressor for Counting {
-        fn compress(&self, data: Vec<u8>) -> Result<Vec<u8>, String> {
+        fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
             Ok(format!("{} bytes", data.len()).into_bytes())
         }
         fn name(&self) -> &'static str {

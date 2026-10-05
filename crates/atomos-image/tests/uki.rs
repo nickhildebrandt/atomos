@@ -12,7 +12,7 @@
 //! The real stub is exercised where the claim is about firmware rather than
 //! about bytes: the QEMU acceptance tests, which boot the result.
 
-use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, assemble};
+use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, assemble, open};
 
 /// A minimal but genuine PE32+ image: DOS stub, PE signature, COFF header,
 /// optional header, and a section table with room to spare.
@@ -252,6 +252,71 @@ fn the_checksum_is_the_one_a_signing_tool_would_compute() {
         "a stale checksum works everywhere until it meets the one implementation \
          that verifies it"
     );
+}
+
+#[test]
+fn the_checksum_of_a_large_image_is_the_one_a_signing_tool_would_compute() {
+    // Megabytes of words near the top of the range, so that the sum carries
+    // over and over: the carry is brought back once at the end rather than
+    // after every word, and has to come out the same.
+    let stub = Stub::new(3, 67);
+    let large: Vec<u8> = (0..3u32 << 20)
+        .map(|index| {
+            if index % 7 == 0 {
+                index.to_le_bytes()[1]
+            } else {
+                0xFF
+            }
+        })
+        .collect();
+    let image = assemble(
+        &stub.bytes,
+        &[Payload {
+            section: Section::Initrd,
+            data: &large,
+        }],
+    )
+    .expect("a well-formed stub");
+
+    let stored = get32(&image, OPTIONAL + 64);
+    let mut zeroed = image.clone();
+    put32(&mut zeroed, OPTIONAL + 64, 0);
+    let mut sum: u32 = 0;
+    for pair in zeroed.chunks(2) {
+        let word = u32::from(u16::from_le_bytes([pair[0], *pair.get(1).unwrap_or(&0)]));
+        sum = (sum & 0xFFFF) + word + (sum >> 16);
+    }
+    sum = (sum & 0xFFFF) + (sum >> 16);
+    assert_eq!(
+        stored,
+        sum.wrapping_add(u32::try_from(zeroed.len()).unwrap())
+    );
+}
+
+#[test]
+fn a_section_written_in_place_is_the_section_assembled_whole() {
+    // The initramfs is written into the image where it stays: what comes out
+    // has to be the image the same payloads give when they are all in hand.
+    let stub = Stub::new(3, 67);
+    let initrd = [0x5A; 1234];
+    let mut whole = payloads();
+    whole.push(Payload {
+        section: Section::Initrd,
+        data: &initrd,
+    });
+    let expected = assemble(&stub.bytes, &whole).expect("a well-formed stub");
+
+    let (mut image, open) =
+        open(&stub.bytes, &payloads(), Section::Initrd).expect("a well-formed stub");
+    image.extend_from_slice(&initrd);
+    assert_eq!(open.close(image).expect("closed"), expected);
+}
+
+#[test]
+fn a_section_written_in_place_cannot_be_one_given_already() {
+    let stub = Stub::new(3, 67);
+    let error = open(&stub.bytes, &payloads(), Section::Linux).expect_err("given twice");
+    assert!(matches!(error, Error::Duplicate(".linux")), "{error:?}");
 }
 
 // --- what is refused ---------------------------------------------------

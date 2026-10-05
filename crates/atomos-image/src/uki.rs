@@ -142,32 +142,68 @@ pub fn assemble(stub: &[u8], payloads: &[Payload<'_>]) -> Result<Vec<u8>, Error>
 /// every commit, to prove an inequality. [`MAX_IMAGE_SIZE`] is asserted
 /// separately, so nothing about the real limit goes unchecked.
 fn assemble_within(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<Vec<u8>, Error> {
-    if payloads.is_empty() {
+    let Some((last, before)) = payloads.split_last() else {
         return Err(Error::Empty);
-    }
-    let mut seen = BTreeSet::new();
-    for payload in payloads {
-        if !seen.insert(payload.section) {
-            return Err(Error::Duplicate(payload.section.name()));
-        }
-    }
+    };
+    declared_within(stub, payloads, limit)?;
+    let (mut image, open) = open_within(stub, before, last.section, limit)?;
+    image.extend_from_slice(last.data);
+    open.close(image)
+}
 
-    // Before anything is laid out, not after it is built: an image that cannot
-    // exist should be refused without first being assembled in memory. The sum
-    // is an underestimate -- alignment padding comes on top -- so a payload set
-    // that passes here can still be refused below, and one refused here could
-    // never have fitted.
+/// Append `payloads` to `stub`, and the start of one more section — `last` —
+/// whose contents are whatever the caller appends to the image next.
+/// [`Open::close`] then takes that as the section and finishes the headers.
+///
+/// For the section that is nearly all of an image: the initramfs with the root
+/// filesystem in it, which is then written once, where it stays, rather than
+/// written and then copied in.
+///
+/// # Errors
+///
+/// As [`assemble`].
+pub fn open(
+    stub: &[u8],
+    payloads: &[Payload<'_>],
+    last: Section,
+) -> Result<(Vec<u8>, Open), Error> {
+    open_within(stub, payloads, last, MAX_IMAGE_SIZE)
+}
+
+/// Before anything is laid out, not after it is built: an image that cannot
+/// exist should be refused without first being assembled in memory. The sum
+/// is an underestimate -- alignment padding comes on top -- so a payload set
+/// that passes here can still be refused when it is closed, and one refused
+/// here could never have fitted.
+fn declared_within(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<(), Error> {
     let declared: u64 =
         stub.len() as u64 + payloads.iter().map(|p| p.data.len() as u64).sum::<u64>();
     if declared > limit {
         return Err(Error::TooLarge { size: declared });
     }
+    Ok(())
+}
+
+/// [`open`], with the size limit as an argument.
+fn open_within(
+    stub: &[u8],
+    payloads: &[Payload<'_>],
+    last: Section,
+    limit: u64,
+) -> Result<(Vec<u8>, Open), Error> {
+    let mut seen = BTreeSet::new();
+    for section in payloads.iter().map(|payload| payload.section).chain([last]) {
+        if !seen.insert(section) {
+            return Err(Error::Duplicate(section.name()));
+        }
+    }
+    declared_within(stub, payloads, limit)?;
 
     let pe = Pe::parse(stub)?;
     // Checked before anything is written, and the count comes back narrowed:
     // everything below can then add sections without another fallible
     // conversion in the middle of building the file.
-    let added = pe.room_for(payloads.len())?;
+    let added = pe.room_for(payloads.len() + 1)?;
 
     // Where the new sections go: after everything the stub already occupies,
     // in memory and in the file. Both are read from the section table rather
@@ -176,7 +212,7 @@ fn assemble_within(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<
     let mut next_offset = align_up(pe.end_of_data(), pe.file_alignment);
 
     let mut image = stub.to_vec();
-    let mut headers = Vec::with_capacity(payloads.len());
+    let mut headers = Vec::with_capacity(payloads.len() + 1);
 
     for payload in payloads {
         // In range because the gate above refused anything whose parts add up
@@ -203,15 +239,69 @@ fn assemble_within(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<
         next_address = align_up(next_address + size, pe.section_alignment);
         next_offset += on_disk;
     }
+    image.resize(next_offset as usize, 0);
 
-    let size = image.len() as u64;
-    if size > limit {
-        return Err(Error::TooLarge { size });
+    Ok((
+        image,
+        Open {
+            pe,
+            headers,
+            added,
+            last: last.name(),
+            address: next_address,
+            offset: next_offset,
+            limit,
+        },
+    ))
+}
+
+/// An image whose last section is still being written — see [`open`].
+#[derive(Debug)]
+#[must_use = "an image that is not closed has headers that do not describe it"]
+pub struct Open {
+    pe: Pe,
+    headers: Vec<SectionHeader>,
+    added: u16,
+    last: &'static str,
+    /// Where the last section starts, in memory and in the file.
+    address: u32,
+    offset: u32,
+    limit: u64,
+}
+
+impl Open {
+    /// Take everything appended to `image` since [`open`] as the last
+    /// section, and bring the headers and the checksum into agreement with it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLarge`] for an image past the limit once it is aligned.
+    pub fn close(mut self, mut image: Vec<u8>) -> Result<Vec<u8>, Error> {
+        let data = (image.len() - self.offset as usize) as u64;
+        let alignment = u64::from(self.pe.file_alignment);
+        let size = u64::from(self.offset) + data.div_ceil(alignment) * alignment;
+        if size > self.limit {
+            return Err(Error::TooLarge { size });
+        }
+        // In range because of the check above: the limit never exceeds what a
+        // u32 can hold.
+        let data = u32::try_from(data).unwrap_or(u32::MAX);
+        let on_disk = align_up(data, self.pe.file_alignment);
+        image.resize((self.offset + on_disk) as usize, 0);
+        self.headers.push(SectionHeader {
+            name: self.last,
+            virtual_size: data,
+            virtual_address: self.address,
+            size_of_raw_data: on_disk,
+            pointer_to_raw_data: self.offset,
+        });
+
+        let size_of_image = align_up(self.address + data, self.pe.section_alignment);
+        self.pe
+            .write_headers(&mut image, &self.headers, self.added, size_of_image);
+        write_checksum(&mut image, &self.pe);
+        Ok(image)
     }
-
-    pe.write_headers(&mut image, &headers, added, next_address);
-    write_checksum(&mut image, &pe);
-    Ok(image)
 }
 
 /// `IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ`: data the loader maps
@@ -223,6 +313,7 @@ const CHARACTERISTICS: u32 = 0x0000_0040 | 0x4000_0000;
 const SECTION_HEADER_SIZE: u32 = 40;
 
 /// What we are about to write into the section table.
+#[derive(Debug)]
 struct SectionHeader {
     name: &'static str,
     virtual_size: u32,
@@ -234,6 +325,7 @@ struct SectionHeader {
 /// The parts of a PE32+ header we need. Nothing else is read, and nothing that
 /// is read is trusted without a bounds check first: the stub is a file on the
 /// build machine and a malformed one must produce a message, not a panic.
+#[derive(Debug)]
 struct Pe {
     optional_header: u32,
     section_table: u32,
@@ -428,23 +520,30 @@ fn write_checksum(image: &mut [u8], pe: &Pe) {
 
 /// The ones-complement sum the PE format defines, over a buffer whose checksum
 /// field already reads as zero.
+///
+/// The format folds the carry back after every word. Summed wide and folded
+/// once at the end it is the same sum — a carry brought back round is the same
+/// whenever it is brought back — and the words no longer wait on each other,
+/// so they are added many at a time: this runs over the whole image, a few
+/// hundred megabytes.
 fn pe_checksum(bytes: &[u8]) -> u32 {
     let (words, tail) = bytes.as_chunks::<2>();
-    let mut sum: u32 = 0;
-    for pair in words {
-        let value = u32::from(u16::from_le_bytes(*pair));
-        sum = (sum & 0xFFFF) + value + (sum >> 16);
-    }
+    let words: u64 = words
+        .iter()
+        .map(|pair| u64::from(u16::from_le_bytes(*pair)))
+        .sum();
     // A PE is file-aligned and therefore even, but the sum is defined over
     // bytes rather than over sections, and a function that silently drops the
     // last one of an odd buffer is a function that is wrong somewhere else.
-    if let [last] = tail {
-        sum = (sum & 0xFFFF) + u32::from(*last) + (sum >> 16);
+    let mut sum = words + tail.first().map_or(0, |last| u64::from(*last));
+    while sum > 0xFFFF {
+        sum = (sum & 0xFFFF) + (sum >> 16);
     }
-    sum = (sum & 0xFFFF) + (sum >> 16);
     // In range because the size gate refused anything past a limit that never
-    // exceeds what a u32 holds.
-    sum.wrapping_add(u32::try_from(bytes.len()).unwrap_or(u32::MAX))
+    // exceeds what a u32 holds, and the fold above leaves sixteen bits.
+    u32::try_from(sum)
+        .unwrap_or(0)
+        .wrapping_add(u32::try_from(bytes.len()).unwrap_or(u32::MAX))
 }
 
 fn align_up(value: u32, alignment: u32) -> u32 {

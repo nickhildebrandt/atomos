@@ -18,7 +18,9 @@ mod squashfs_reader;
 use std::collections::BTreeMap;
 use std::io::Cursor;
 
-use atomos_image::squashfs::{Attribute, BLOCK_SIZE, Content, Error, Node, Tree, Zstd, write};
+use atomos_image::squashfs::{
+    Attribute, BLOCK_SIZE, Content, Error, Node, Tree, Zstd, append, write,
+};
 use squashfs_reader::{Found, Image, Kind};
 
 fn file(mode: u16, data: &[u8]) -> Node<'_> {
@@ -365,6 +367,24 @@ fn the_same_tree_gives_the_same_bytes() {
         build(&tree)
     };
     assert_eq!(make(), make());
+}
+
+#[test]
+fn an_image_written_after_something_else_is_the_image_written_alone() {
+    // The root filesystem is written into the initramfs where it stays, after
+    // what comes before it in the UKI: the superblock, written last at the
+    // image's own start, has to land there and not at the buffer's.
+    let data = noise(BLOCK_SIZE as usize * 2 + 500);
+    let mut tree = Tree::new();
+    tree.add("usr/lib/big", file(0o644, &data)).unwrap();
+    tree.add("etc/hostname", file(0o644, b"atomos\n")).unwrap();
+
+    let mut out = b"what comes before".to_vec();
+    let size = append(&tree, &mut out, &Zstd::default()).expect("a writable tree");
+    let (before, image) = out.split_at(17);
+    assert_eq!(before, b"what comes before");
+    assert_eq!(image, build(&tree));
+    assert_eq!(size, image.len() as u64);
 }
 
 #[test]

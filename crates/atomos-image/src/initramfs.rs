@@ -105,41 +105,22 @@ pub enum Error {
 /// Something that compresses the finished archive.
 ///
 /// A trait because it makes the writer testable without compressing anything,
-/// not because the compressor is meant to be configurable: the shipped one is
-/// zstd and there is no field anywhere that selects another
+/// not because the compressor is meant to be configurable. The image atomos
+/// builds carries its archive uncompressed, written in place
+/// ([`Initramfs::open`]): nearly all of it is a squashfs that is compressed
+/// already ([measurement 0007](../../../docs/measurements/0007-the-initramfs-compressor.md)).
+/// An archive that is not — the boot tests' own — is compressed with zstd
 /// ([decision 0008](../../../docs/decisions/0008-link-libzstd.md)).
 pub trait Compressor {
     /// Compress the whole archive.
     ///
-    /// Handed over rather than lent: one of the things in it is the whole
-    /// root filesystem, and a compressor that keeps it as it is — the one that
-    /// ships — gives it back instead of copying it.
-    ///
     /// # Errors
     ///
     /// Whatever the underlying compressor reports, as text.
-    fn compress(&self, data: Vec<u8>) -> Result<Vec<u8>, String>;
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String>;
 
     /// What to call this in an error message.
     fn name(&self) -> &'static str;
-}
-
-/// The compressor that does not compress.
-///
-/// For tests, and for the one real case where it is right: an archive the
-/// kernel is about to unpack from memory anyway, where compression would cost
-/// time at boot to save nothing at rest.
-#[derive(Debug, Default)]
-pub struct Stored;
-
-impl Compressor for Stored {
-    fn compress(&self, data: Vec<u8>) -> Result<Vec<u8>, String> {
-        Ok(data)
-    }
-
-    fn name(&self) -> &'static str {
-        "none"
-    }
 }
 
 /// zstd, which is what actually ships.
@@ -166,13 +147,13 @@ impl Default for Zstd {
 }
 
 impl Compressor for Zstd {
-    fn compress(&self, data: Vec<u8>) -> Result<Vec<u8>, String> {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
         // One call, with the size known. A streaming compressor writes the
         // level's default window into the frame header because it cannot know
         // how much is coming, and a decompressor working from a fixed
         // workspace then refuses the frame. See the same note on the squashfs
         // compressor, where it cost us a bootable image.
-        zstd::bulk::compress(&data, self.level).map_err(|error| error.to_string())
+        zstd::bulk::compress(data, self.level).map_err(|error| error.to_string())
     }
 
     fn name(&self) -> &'static str {
@@ -231,8 +212,7 @@ impl Initramfs {
     pub fn write(&self, compressor: &dyn Compressor) -> Result<Vec<u8>, Error> {
         // The size is known before anything is written -- every entry's
         // header, name, contents and padding -- so the archive is one
-        // allocation rather than one that doubles as it grows, which for an
-        // archive holding the root filesystem is that filesystem copied again.
+        // allocation rather than one that doubles as it grows.
         let expected: usize = self
             .entries
             .iter()
@@ -240,55 +220,156 @@ impl Initramfs {
             .sum::<usize>()
             + 1024;
         let mut archive = Vec::with_capacity(expected);
-        let mut inode = 1u32;
-        let mut written: BTreeSet<&str> = BTreeSet::new();
-
-        for entry in &self.entries {
-            // Every directory above an entry goes first -- as the entry that
-            // names it, when there is one, wherever in the list it was added,
-            // and as an implied one otherwise.
-            for parent in parents(&entry.path) {
-                if !written.insert(parent) {
-                    continue;
-                }
-                let mode = self
-                    .entries
-                    .iter()
-                    .find(|named| named.path == parent)
-                    .map_or(0o040_755, |named| 0o040_000 | named.mode);
-                append(&mut archive, parent, mode, &[], inode);
-                inode += 1;
-            }
-            if !written.insert(&entry.path) {
-                // Already written, as the directory above an earlier entry.
-                continue;
-            }
-
-            // Borrowed rather than copied: one of these is the whole root
-            // filesystem.
-            let (kind, body): (u32, &[u8]) = match &entry.content {
-                Content::Directory => (0o040_000, &[]),
-                Content::File(data) => (0o100_000, data),
-                Content::Symlink(target) => (0o120_000, target.as_bytes()),
-            };
-            body_size(&entry.path, body.len())?;
-            append(&mut archive, &entry.path, kind | entry.mode, body, inode);
-            inode += 1;
-        }
-
-        // The end of the archive is an entry like any other, named TRAILER!!!
-        // with nothing in it. The kernel stops there; without it, it keeps
-        // reading into whatever follows.
-        append(&mut archive, "TRAILER!!!", 0, &[], 0);
-        pad_to(&mut archive, 512);
+        Writing::new(&mut archive).entries(self)?;
+        end(&mut archive, 0);
 
         compressor
-            .compress(archive)
+            .compress(&archive)
             .map_err(|why| Error::Compression {
                 name: compressor.name(),
                 why,
             })
     }
+
+    /// Write the archive, uncompressed, at the end of `out`, followed by the
+    /// header of one more file whose contents are whatever the caller appends
+    /// to `out` next. [`Open::close`] then records how much that was and ends
+    /// the archive.
+    ///
+    /// For the file that is nearly all of an archive: the root filesystem,
+    /// which is then written once, where it stays, rather than written and
+    /// then copied in.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::add`] for the path, and as [`Self::write`] for the entries.
+    pub fn open(&self, out: &mut Vec<u8>, path: &str, mode: u32) -> Result<Open, Error> {
+        let path = normalise(path)?;
+        if self.entries.iter().any(|entry| entry.path == path) {
+            return Err(Error::Duplicate(path));
+        }
+        let mut writing = Writing::new(out);
+        writing.entries(self)?.parents(self, &path);
+        let (start, inode) = (writing.start, writing.inode);
+        let size = out.len() + SIZE_FIELD;
+        header(out, start, &path, 0o100_000 | (mode & 0o7777), 0, inode);
+        Ok(Open {
+            contents: out.len(),
+            path,
+            start,
+            size,
+        })
+    }
+}
+
+/// An archive written into a larger buffer and left open for one more file —
+/// see [`Initramfs::open`].
+#[derive(Debug)]
+#[must_use = "an archive that is not closed has no end, and the kernel reads on past it"]
+pub struct Open {
+    path: String,
+    /// Where the archive starts in the buffer: its alignment counts from here.
+    start: usize,
+    /// Where the open file's size goes in its header.
+    size: usize,
+    /// Where its contents start.
+    contents: usize,
+}
+
+impl Open {
+    /// Take everything appended to `out` since [`Initramfs::open`] as the open
+    /// file's contents, and end the archive.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLarge`] for contents the header cannot describe.
+    pub fn close(self, out: &mut Vec<u8>) -> Result<(), Error> {
+        let size = body_size(&self.path, out.len() - self.contents)?;
+        out[self.size..self.size + 8].copy_from_slice(format!("{size:08X}").as_bytes());
+        pad_to(out, self.start, 4);
+        end(out, self.start);
+        Ok(())
+    }
+}
+
+/// Where in a newc header the size of the contents is: after the magic and
+/// six eight-digit fields.
+const SIZE_FIELD: usize = 6 + 6 * 8;
+
+/// One archive being written into a buffer that may hold more than it.
+struct Writing<'o> {
+    out: &'o mut Vec<u8>,
+    start: usize,
+    inode: u32,
+    /// What is in the archive so far, so a directory goes in once.
+    written: BTreeSet<String>,
+}
+
+impl<'o> Writing<'o> {
+    fn new(out: &'o mut Vec<u8>) -> Self {
+        Self {
+            start: out.len(),
+            out,
+            inode: 1,
+            written: BTreeSet::new(),
+        }
+    }
+
+    /// Every entry, each after the directories above it.
+    fn entries(&mut self, archive: &Initramfs) -> Result<&mut Self, Error> {
+        for entry in &archive.entries {
+            self.parents(archive, &entry.path);
+            if !self.written.insert(entry.path.clone()) {
+                // Already written, as the directory above an earlier entry.
+                continue;
+            }
+            // Borrowed rather than copied: one of these may be large.
+            let (kind, body): (u32, &[u8]) = match &entry.content {
+                Content::Directory => (0o040_000, &[]),
+                Content::File(data) => (0o100_000, data),
+                Content::Symlink(target) => (0o120_000, target.as_bytes()),
+            };
+            let size = body_size(&entry.path, body.len())?;
+            header(
+                self.out,
+                self.start,
+                &entry.path,
+                kind | entry.mode,
+                size,
+                self.inode,
+            );
+            self.out.extend_from_slice(body);
+            pad_to(self.out, self.start, 4);
+            self.inode += 1;
+        }
+        Ok(self)
+    }
+
+    /// Every directory above a path not written yet, outermost first — as the
+    /// entry that names it, when there is one, wherever in the list it was
+    /// added, and as an implied one otherwise.
+    fn parents(&mut self, archive: &Initramfs, path: &str) {
+        for parent in parents(path) {
+            if !self.written.insert(parent.to_owned()) {
+                continue;
+            }
+            let mode = archive
+                .entries
+                .iter()
+                .find(|named| named.path == parent)
+                .map_or(0o040_755, |named| 0o040_000 | named.mode);
+            header(self.out, self.start, parent, mode, 0, self.inode);
+            self.inode += 1;
+        }
+    }
+}
+
+/// The end of the archive that starts at `start`: an entry like any other,
+/// named TRAILER!!!, with nothing in it. The kernel stops there; without it,
+/// it keeps reading into whatever follows.
+fn end(out: &mut Vec<u8>, start: usize) {
+    header(out, start, "TRAILER!!!", 0, 0, 0);
+    pad_to(out, start, 512);
 }
 
 /// The size of one entry's body, as the header will record it.
@@ -344,9 +425,10 @@ fn normalise(path: &str) -> Result<String, Error> {
     Ok(trimmed.to_owned())
 }
 
-/// One newc entry: a 110-byte header of eight-digit hexadecimal fields, the
-/// name with its terminating NUL, padding to four, the data, padding to four.
-fn append(archive: &mut Vec<u8>, name: &str, mode: u32, data: &[u8], inode: u32) {
+/// One newc header: `070701`, thirteen eight-digit hexadecimal fields, and
+/// the name with its terminating NUL, padded to four. The contents follow it,
+/// padded to four as well.
+fn header(archive: &mut Vec<u8>, start: usize, name: &str, mode: u32, size: u32, inode: u32) {
     let fields: [u32; 13] = [
         inode,
         mode,
@@ -354,8 +436,7 @@ fn append(archive: &mut Vec<u8>, name: &str, mode: u32, data: &[u8], inode: u32)
         0, // gid
         1, // nlink
         0, // mtime: zero, so two builds of the same tree are the same bytes
-        // Checked by `body_size` before this is reached.
-        u32::try_from(data.len()).unwrap_or(u32::MAX),
+        size,
         0, // devmajor
         0, // devminor
         0, // rdevmajor
@@ -370,14 +451,14 @@ fn append(archive: &mut Vec<u8>, name: &str, mode: u32, data: &[u8], inode: u32)
     }
     archive.extend_from_slice(name.as_bytes());
     archive.push(0);
-    pad_to(archive, 4);
-    archive.extend_from_slice(data);
-    pad_to(archive, 4);
+    pad_to(archive, start, 4);
 }
 
-/// Pad with zeroes up to a multiple of `alignment`.
-fn pad_to(archive: &mut Vec<u8>, alignment: usize) {
-    let remainder = archive.len() % alignment;
+/// Pad with zeroes up to a multiple of `alignment`, counted from where the
+/// archive starts — which, in a buffer that holds more than the archive, is
+/// not where the buffer does.
+fn pad_to(archive: &mut Vec<u8>, start: usize, alignment: usize) {
+    let remainder = (archive.len() - start) % alignment;
     if remainder != 0 {
         archive.resize(archive.len() + alignment - remainder, 0);
     }
@@ -385,12 +466,10 @@ fn pad_to(archive: &mut Vec<u8>, alignment: usize) {
 
 #[cfg(test)]
 mod tests {
-    //! The two things a test from outside cannot reach: the size refusal,
-    //! which would otherwise need a four-gigabyte allocation, and the name the
-    //! stored compressor gives itself, which only ever surfaces inside an
-    //! error message that it cannot produce.
+    //! The one thing a test from outside cannot reach: the size refusal,
+    //! which would otherwise need a four-gigabyte allocation.
 
-    use super::{Compressor, Error, Stored, body_size};
+    use super::{Error, body_size};
 
     #[test]
     fn a_body_the_header_cannot_describe_is_refused() {
@@ -411,17 +490,6 @@ mod tests {
         assert!(
             error.to_string().contains("eight"),
             "the message must say where the limit comes from: {error}"
-        );
-    }
-
-    #[test]
-    fn the_stored_compressor_names_itself_for_an_error_it_cannot_raise() {
-        // It never fails, so its name never appears -- until somebody gives it
-        // a failing sibling and copies the impl.
-        assert_eq!(Stored.name(), "none");
-        assert_eq!(
-            Stored.compress(b"unchanged".to_vec()).unwrap(),
-            b"unchanged"
         );
     }
 }

@@ -35,14 +35,10 @@ fn uki(
     virtual_machine: bool,
 ) -> Result<Vec<u8>, deliver::Error> {
     let ingredients = deliver::ingredients(image, &kernel())?;
-    deliver::uki(
-        ingredients,
-        &kernel(),
-        squashfs.to_vec(),
-        b"an init",
-        fitting,
-        virtual_machine,
-    )
+    let mut unfinished =
+        deliver::start(ingredients, &kernel(), b"an init", fitting, virtual_machine)?;
+    unfinished.root().extend_from_slice(squashfs);
+    unfinished.finish()
 }
 
 /// An image with a kernel in it, its configuration beside it, the stub, the

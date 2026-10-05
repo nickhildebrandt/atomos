@@ -26,8 +26,9 @@
 //! **twenty-eight seconds and saves 0.67 %**
 //! ([measurement 0007](../../../docs/measurements/0007-the-initramfs-compressor.md)),
 //! on every build, warm cache and all. It also costs the machine the same work
-//! again at every boot. This is the case [`atomos_image::initramfs::Stored`]
-//! was written for.
+//! again at every boot. So the archive is written as it is, and written in
+//! place: the root filesystem is packed into it where it stays
+//! ([`start`]).
 //!
 //! ## What is checked before anything is assembled
 //!
@@ -398,19 +399,23 @@ pub fn ingredients(rootfs: &Rootfs, kernel: &Kernel) -> Result<Ingredients, Erro
     })
 }
 
-/// Turn a packed image into one file a machine can be started from.
+/// Start the file a machine is started from: everything in it but the root
+/// filesystem, which the caller packs into [`Unfinished::root`] next.
+///
+/// The root filesystem is nearly all of the file, so it is packed where it
+/// stays — inside the initramfs, inside the UKI — rather than packed on its
+/// own and copied into one and then the other.
 ///
 /// # Errors
 ///
 /// [`Error`] if the archive or the image cannot be assembled.
-pub fn uki(
+pub fn start(
     parts: Ingredients,
     kernel: &Kernel,
-    squashfs: Vec<u8>,
     init: &[u8],
     fitting: Fitting<'_>,
     virtual_machine: bool,
-) -> Result<Vec<u8>, Error> {
+) -> Result<Unfinished, Error> {
     let cmdline = fitting.cmdline(virtual_machine);
 
     let mut archive = Initramfs::new();
@@ -426,13 +431,8 @@ pub fn uki(
             Content::File(bytes),
         )?;
     }
-    archive.add(IMAGE_IN_THE_ARCHIVE, 0o444, Content::File(squashfs))?;
-    let initrd = archive.write(&initramfs::Stored)?;
-    // The root filesystem is in the archive now; the copy the entries held is
-    // let go before the UKI is assembled, rather than when this returns.
-    drop(archive);
 
-    Ok(uki::assemble(
+    let (mut image, uki) = uki::open(
         &parts.stub,
         &[
             Payload {
@@ -451,12 +451,49 @@ pub fn uki(
                 section: Section::Linux,
                 data: &kernel.image,
             },
-            Payload {
-                section: Section::Initrd,
-                data: &initrd,
-            },
         ],
-    )?)
+        Section::Initrd,
+    )?;
+    let archive = archive.open(&mut image, IMAGE_IN_THE_ARCHIVE, 0o444)?;
+    Ok(Unfinished {
+        image,
+        archive,
+        uki,
+    })
+}
+
+/// The file a machine is started from, waiting for its root filesystem.
+#[derive(Debug)]
+#[must_use = "an image that is not finished has an archive with no end and headers that do not describe it"]
+pub struct Unfinished {
+    image: Vec<u8>,
+    archive: initramfs::Open,
+    uki: uki::Open,
+}
+
+impl Unfinished {
+    /// Where the packed root filesystem goes: the end of the image, which is
+    /// the inside of the archive's last file.
+    pub fn root(&mut self) -> &mut Vec<u8> {
+        &mut self.image
+    }
+
+    /// The finished file, with what was written to [`Self::root`] as the
+    /// root filesystem.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for a root filesystem the archive cannot describe, or an
+    /// image past what an EFI System Partition holds.
+    pub fn finish(self) -> Result<Vec<u8>, Error> {
+        let Self {
+            mut image,
+            archive,
+            uki,
+        } = self;
+        archive.close(&mut image)?;
+        Ok(uki.close(image)?)
+    }
 }
 
 /// Every vendor's microcode, concatenated the way the early loader wants it.

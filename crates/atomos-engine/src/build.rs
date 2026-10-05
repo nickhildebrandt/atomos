@@ -15,7 +15,7 @@
 //! the cache, which keeps what the steps did. The caller hands in something to
 //! write the image to, and that is the only output.
 
-use std::io::{Cursor, Write};
+use std::io::Write;
 
 use atomos_config::Config;
 use atomos_config::expectations;
@@ -215,39 +215,34 @@ pub fn build<W: Write>(
     let packages = manifest::installed(&assembled.rootfs);
     let entries = assembled.rootfs.len();
 
-    // Through memory rather than to a file: the packed image is not the
-    // output, it is what goes inside the output, and the kernel that boots it
-    // is in the tree it was packed from.
+    // Everything but the root filesystem, which is then packed where it stays:
+    // inside the initramfs, inside the UKI, in memory — the packed image is
+    // not the output, it is what goes inside the output.
+    let virtual_machine = config.target_or_default() == Target::Vm;
+    let mut unfinished = deliver::start(
+        ingredients,
+        &kernel,
+        delivery.init,
+        delivery.fitting,
+        virtual_machine,
+    )?;
     let tree = bootstrap::tree(&assembled.rootfs)?;
-    let mut packed = Cursor::new(Vec::new());
     // Every block found in the cache rather than compressed again when the
     // tree is the one packed last time — most of a warm build (Q-028).
     let zstd = Zstd::default();
     let compressor = cache.remembering(&zstd, zstd.described());
-    squashfs::write(&tree, &mut packed, &compressor)?;
+    let root = squashfs::append(&tree, unfinished.root(), &compressor)?;
     if let Err(why) = compressor.finish() {
         assembled.report.unstored.push(crate::store::Unstored {
             summary: "the packed image".to_owned(),
             why,
         });
     }
-    let packed = packed.into_inner();
-    let root = packed.len() as u64;
-    // The root filesystem, uncompressed, is in the packed image now. Held
-    // until this returns, it would sit beside the archive and the UKI that are
-    // each about as large as the packed image.
+    // The root filesystem, uncompressed, is in the packed image now; held
+    // until this returns, it would sit beside the image for no reason.
     drop(tree);
     drop(std::mem::take(&mut assembled.rootfs));
-
-    let virtual_machine = config.target_or_default() == Target::Vm;
-    let bootable = deliver::uki(
-        ingredients,
-        &kernel,
-        packed,
-        delivery.init,
-        delivery.fitting,
-        virtual_machine,
-    )?;
+    let bootable = unfinished.finish()?;
 
     // A virtual machine is built as its disk: the UKI on an ESP, a partition
     // per pool, one qcow2 file (Q-070). Everything else ships the UKI itself.
