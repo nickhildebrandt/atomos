@@ -14,8 +14,8 @@ decided once, here, and not again by whatever serves a network next.
 | File | Written when | What it says |
 | --- | --- | --- |
 | `/etc/dnsmasq.d/00-upstream.conf` | A `dns` block exists | `no-resolv`, one `server=` line per upstream resolver in the order written, `strict-order` |
-| `/etc/dnsmasq.d/01-the-machine-itself.conf` | The machine provides at least one network | `interface=lo` and `no-dhcp-interface=lo`: the machine asks its own resolver, and nothing is offered an address on the loopback |
-| `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`, `bind-interfaces`, `domain-needed`, `bogus-priv`; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one |
+| `/etc/dnsmasq.d/01-the-machine-itself.conf` | The machine provides at least one network | `interface=lo` and `no-dhcp-interface=lo`: the machine asks its own resolver, and nothing is offered an address on the loopback. `localise-queries`: a name with an address on several networks is answered with the one on the network that asked |
+| `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`, `bind-interfaces`, `domain-needed`, `bogus-priv`; `interface-name=<host>,<network>`, so this machine's name is its address on that network; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one |
 
 The call that writes `00-upstream.conf` also installs `dnsmasq` and
 `bind9-dnsutils` through [`apt`](apt.md) and enables `dnsmasq.service` in
@@ -35,8 +35,9 @@ and in [the schema](../schema/README.md#networks-say-what-this-machine-is-not-wh
 | `networks.name` of a `provider` network | `interface=<name>` and the file name `10-<name>.conf`. The name is also the interface name once the installer binds the network to a socket ([Q-034](../QUESTIONS.md#settled)) |
 | `networks.role` | Whether a network is served at all. A `consumer` network gets no file |
 | `networks.address` | This machine's address **without** its prefix length: what clients are told to use as their router, their resolver and their clock |
-| `networks.dhcp.range` | `dhcp-range=<first>,<last>,12h`, `dhcp-option=option:router`, `option:dns-server` and `option:ntp-server` pointing at this machine, and `dhcp-authoritative`. Without it the network is served names and no addresses |
-| `networks.subdomain`, with `domain` | `domain=<subdomain>.<domain>`, `local=/<subdomain>.<domain>/` and `expand-hosts` |
+| `networks.dhcp.range` | `dhcp-range=set:<network>,<first>,<last>,12h`, and `dhcp-option=tag:<network>,option:router`, `option:dns-server` and `option:ntp-server` pointing at this machine, and `dhcp-authoritative`. Tagged with the network, because every file here is one dnsmasq configuration: untagged, the second network's options are ignored as duplicates and its clients are told to route through the first. Without it the network is served names and no addresses |
+| `networks.subdomain`, with `domain` | `domain=<subdomain>.<domain>,<the network>`, given to this network's clients only; `local=/<subdomain>.<domain>/`, `expand-hosts`, and `interface-name=<host>.<subdomain>.<domain>,<network>` |
+| `system.hostname`, or the build's name | `interface-name=` lines: `/etc/hosts` gives this machine's name as `127.0.1.1`, which is right for the machine and, answered to a client, is the client |
 | `dns.upstream` | One `server=` line each, in the order written |
 | `firewall.groups.clients.ip` with `mac`, in a group on that network | `dhcp-host=<mac>,<ip>`: an address written down in a firewall rule is kept for the machine it was written for. A client with only an `ip` gets no reservation |
 
@@ -130,9 +131,11 @@ sandbox. What it asserts:
 | Assertion | Why it is there |
 | --- | --- |
 | `10-private.conf` says `interface=private` and `bind-interfaces`, and does not mention `external` | Served on the network it serves and no other |
-| The pool is `dhcp-range=192.168.10.100,192.168.10.200,12h`, with `dhcp-authoritative` | The range written is the range handed out |
+| The pool is `dhcp-range=set:private,192.168.10.100,192.168.10.200,12h`, with `dhcp-authoritative` | The range written is the range handed out |
 | Router, resolver and clock options name `192.168.10.1`, never `192.168.10.1/24` | A client is told where to send packets, not how large the network is |
-| `domain=` and `local=/lan.office.example.com/` | Our names are answered here |
+| `domain=lan.office.example.com,192.168.10.0/24` and `local=/lan.office.example.com/` | Our names are answered here, and the domain is this network's |
+| A second served network's range, options and domain carry its own tag and subnet, and nothing of the first | dnsmasq keeps the first of two untagged options and ignores the rest |
+| `interface-name=<host>,private` and `<host>.lan.office.example.com`, and `localise-queries` | This machine's name is its address on the network that asks, not the loopback |
 | A `consumer` network gets no file; one `10-` file for one `provider` | A DHCP server on somebody else's uplink breaks their network |
 | A machine that provides nothing has no `/etc/dnsmasq.d` and no `00-upstream.conf` | Nothing is served, and nothing is asked |
 | `server=` for each resolver, `no-resolv`, no `resolv-file`, `strict-order`, in the written order | These resolvers, and nothing else |
@@ -152,8 +155,8 @@ level is the one the code assigns:
 | --- | --- | --- |
 | `networks:served/<network>` | L1 | `10-<network>.conf` says `interface=<network>`, for each `provider` network |
 | `networks:serves_nothing/<network>` | L1 | No file under `/etc/dnsmasq.d/` has that line, for each `consumer` network — the negative that matters |
-| `networks:dhcp_range/<network>` | L1 | `10-<network>.conf` holds the range, as dnsmasq writes it |
-| `networks:subdomain/<network>` | L1 | `10-<network>.conf` says `domain=<the full subdomain>` |
+| `networks:dhcp_range/<network>` | L1 | `10-<network>.conf` holds the range, tagged with the network, as dnsmasq writes it |
+| `networks:subdomain/<network>` | L1 | `10-<network>.conf` says `domain=<the full subdomain>,`, bound to the network |
 | `dns:upstream/<address>` | L1 | `00-upstream.conf` says `server=<address>` |
 | `dns:asks_nowhere_else` | L1 | `00-upstream.conf` says `no-resolv` |
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
@@ -324,12 +327,14 @@ firewall:
       to: external
 ```
 
-`10-private.conf` then reads, in order: the interface lines, the pool with a
-twelve-hour lease, the three options naming `192.168.10.1`,
-`dhcp-authoritative`, `dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50`, and
-`domain=lan.office.example.com` with `local=/lan.office.example.com/` and
-`expand-hosts`. `10-guest.conf` has the pool and no domain. `external` has no
-file.
+`10-private.conf` then reads, in order: the interface lines, the machine's name
+on `private`, the pool tagged `private` with a twelve-hour lease, the three
+options tagged `private` naming `192.168.10.1`, `dhcp-authoritative`,
+`dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50`, and
+`domain=lan.office.example.com,192.168.10.0/24` with
+`local=/lan.office.example.com/`, `expand-hosts` and the machine's full name on
+`private`. `10-guest.conf` has its own pool, tagged `guest`, and no domain.
+`external` has no file.
 
 ## See also
 

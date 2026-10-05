@@ -136,7 +136,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
             origin: Origin::declared("networks.dhcp.range", dhcp.range.defined.line()),
             check: Check::FileContains {
                 path: served.clone(),
-                needle: format!("dhcp-range={first},{last},"),
+                needle: format!("dhcp-range=set:{name},{first},{last},"),
             },
         });
     }
@@ -152,7 +152,9 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
             origin: Origin::declared("networks.subdomain", subdomain.defined.line()),
             check: Check::FileContains {
                 path: served,
-                needle: format!("domain={fqdn}\n"),
+                // The subnet follows it: a domain is given to the clients of
+                // one network, not to every client this machine serves.
+                needle: format!("domain={fqdn},"),
             },
         });
     }

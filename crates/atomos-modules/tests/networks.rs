@@ -78,7 +78,7 @@ fn a_network_we_run_is_served_on_that_network_and_no_other() {
 fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
     let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
     assert!(
-        served.contains("dhcp-range=192.168.10.100,192.168.10.200,12h"),
+        served.contains("dhcp-range=set:private,192.168.10.100,192.168.10.200,12h"),
         "{served}"
     );
     assert!(served.contains("dhcp-authoritative"), "{served}");
@@ -91,9 +91,9 @@ fn a_client_is_told_where_its_router_its_names_and_its_time_come_from() {
     // log is arguable.
     let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
     for option in [
-        "dhcp-option=option:router,192.168.10.1",
-        "dhcp-option=option:dns-server,192.168.10.1",
-        "dhcp-option=option:ntp-server,192.168.10.1",
+        "dhcp-option=tag:private,option:router,192.168.10.1",
+        "dhcp-option=tag:private,option:dns-server,192.168.10.1",
+        "dhcp-option=tag:private,option:ntp-server,192.168.10.1",
     ] {
         assert!(served.contains(option), "{option} is missing:\n{served}");
     }
@@ -108,11 +108,59 @@ fn the_names_on_a_network_we_run_are_answered_here() {
     // A query that leaves for a name under our own domain is a name somebody
     // else gets to see.
     let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
-    assert!(served.contains("domain=lan.office.example.com"), "{served}");
+    assert!(
+        served.contains("domain=lan.office.example.com,192.168.10.0/24"),
+        "{served}"
+    );
     assert!(
         served.contains("local=/lan.office.example.com/"),
         "{served}"
     );
+}
+
+#[test]
+fn two_networks_we_run_each_tell_their_own_clients_their_own_things() {
+    // Every file in /etc/dnsmasq.d is one configuration: what is not tied to
+    // its network is everybody's, and dnsmasq keeps the first of each and
+    // ignores the rest -- the guests would be told to route through the
+    // private network's address.
+    let source = GATEWAY.replace(
+        "  - name: external\n",
+        "  - name: guest\n    role: provider\n    vlan: 40\n    address: 10.20.30.1/24\n    \
+         subdomain: guest\n    dhcp:\n      range: 10.20.30.50-10.20.30.150\n  - name: external\n",
+    );
+    let image = build(&source);
+    let guest = text(&image, "/etc/dnsmasq.d/10-guest.conf");
+    for line in [
+        "dhcp-range=set:guest,10.20.30.50,10.20.30.150,12h",
+        "dhcp-option=tag:guest,option:router,10.20.30.1",
+        "domain=guest.office.example.com,10.20.30.0/24",
+    ] {
+        assert!(guest.contains(line), "{line} is missing:\n{guest}");
+    }
+    assert!(!guest.contains("192.168.10"), "{guest}");
+}
+
+#[test]
+fn this_machine_s_name_is_its_address_on_the_network_that_asks() {
+    // /etc/hosts says 127.0.1.1, which on a client is the client: each
+    // network answers the name with the address this machine has there.
+    let image = build(GATEWAY);
+    let served = text(&image, "/etc/dnsmasq.d/10-private.conf");
+    let host = text(&image, "/etc/hostname");
+    let host = host.trim();
+    assert!(
+        served.contains(&format!("interface-name={host},private\n")),
+        "{served}"
+    );
+    assert!(
+        served.contains(&format!(
+            "interface-name={host}.lan.office.example.com,private\n"
+        )),
+        "{served}"
+    );
+    let itself = text(&image, "/etc/dnsmasq.d/01-the-machine-itself.conf");
+    assert!(itself.contains("localise-queries"), "{itself}");
 }
 
 // --- a network we joined -----------------------------------------------
@@ -415,10 +463,13 @@ fn a_machine_that_only_joins_networks_takes_what_it_is_offered() {
 #[ignore = "an oracle: needs dnsmasq, and the mechanism stage runs it"]
 fn dnsmasq_reads_every_file_this_build_writes_for_it() {
     // Every shape a served network takes: a pool with a subdomain, a network
-    // served without a pool, and a client whose address is reserved.
+    // served without a pool, two pools side by side, and a client whose
+    // address is reserved.
     let source = GATEWAY.replace(
         "  - name: external\n",
-        "  - name: guests\n    role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n  \
+        "  - name: guests\n    role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n    \
+         subdomain: guest\n    dhcp:\n      range: 192.168.20.50-192.168.20.150\n  \
+         - name: lab\n    role: provider\n    vlan: 30\n    address: 192.168.30.1/24\n  \
          - name: external\n",
     ) + "firewall:\n  groups:\n    - name: printers\n      network: private\n      clients:\n        \
          - ip: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n";
@@ -436,8 +487,8 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
         written += 1;
     }
     assert!(
-        written >= 4,
-        "the upstream, the machine and two networks: {written}"
+        written >= 5,
+        "the upstream, the machine and three networks: {written}"
     );
     let main = directory.join("dnsmasq.conf");
     std::fs::write(&main, format!("conf-dir={},*.conf\n", directory.display())).expect("written");

@@ -130,7 +130,8 @@ impl Module for Networks {
                     let mut step =
                         Step::new(ID, format!("serve the {} network", network.name.value))
                             .with("network", &network.name.value)
-                            .with("address", &network.address.value);
+                            .with("address", &network.address.value)
+                            .with("host", config.hostname_or_default());
 
                     if let Some(dhcp) = &network.dhcp {
                         step = step.with("pool", &dhcp.range.value);
@@ -209,10 +210,23 @@ impl Module for Networks {
             .inputs
             .get("address")
             .ok_or_else(|| missing("address"))?;
+        let host = step.inputs.get("host").ok_or_else(|| missing("host"))?;
+        // The check step refused a served network whose address is not one.
+        let subnet = atomos_config::schema::networks::parse_cidr(address).map_or_else(
+            String::new,
+            |(octets, prefix)| {
+                let base =
+                    u32::from_be_bytes(octets) & atomos_config::schema::networks::mask(prefix);
+                let [a, b, c, d] = base.to_be_bytes();
+                format!("{a}.{b}.{c}.{d}/{prefix}")
+            },
+        );
 
         dnsmasq::serve(
             build,
             &Served {
+                subnet,
+                host: host.clone(),
                 network: network.clone(),
                 // The address the configuration gave, without its prefix
                 // length: what a client is told is where to send packets, not

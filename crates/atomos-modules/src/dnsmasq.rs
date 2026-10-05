@@ -69,6 +69,12 @@ pub struct Served {
     /// This machine's address on it, which is what clients are told to use as
     /// their router, their resolver and their clock.
     pub address: String,
+    /// The network itself, `192.168.10.0/24`: which clients a domain is
+    /// given to.
+    pub subnet: String,
+    /// This machine's name, which clients on this network resolve to the
+    /// address it has here.
+    pub host: String,
     /// The first and last address handed out, if this network has a pool.
     pub pool: Option<(String, String)>,
     /// The domain names on this network live under, if it has one.
@@ -187,6 +193,10 @@ interface=lo
 # But no DHCP there: a server offering addresses on the loopback is a server
 # somebody has to explain.
 no-dhcp-interface=lo
+# A name with an address on several networks is answered with the address on
+# the network the question came from. /etc/hosts gives this machine's own name
+# as 127.0.1.1, which is right for the machine and wrong for anybody asking it.
+localise-queries
 "
             .to_owned(),
             because: "the machine's own name resolution (Q-053)".to_owned(),
@@ -213,14 +223,38 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     // else.
     let _ = writeln!(contents, "domain-needed");
     let _ = writeln!(contents, "bogus-priv");
+    // This machine's own name, as the address it has here -- rather than the
+    // loopback address /etc/hosts gives it, which on a client is the client.
+    let _ = writeln!(
+        contents,
+        "interface-name={},{}",
+        served.host, served.network
+    );
 
     if let Some((first, last)) = &served.pool {
-        let _ = writeln!(contents, "dhcp-range={first},{last},{LEASE}");
-        let _ = writeln!(contents, "dhcp-option=option:router,{}", served.address);
-        let _ = writeln!(contents, "dhcp-option=option:dns-server,{}", served.address);
+        // Every file here is one dnsmasq configuration, so what a client is
+        // told is tagged with the network it came from: untagged, the second
+        // network's router would be refused as a duplicate and its clients
+        // told to route through the first.
+        let tag = &served.network;
+        let _ = writeln!(contents, "dhcp-range=set:{tag},{first},{last},{LEASE}");
+        let _ = writeln!(
+            contents,
+            "dhcp-option=tag:{tag},option:router,{}",
+            served.address
+        );
+        let _ = writeln!(
+            contents,
+            "dhcp-option=tag:{tag},option:dns-server,{}",
+            served.address
+        );
         // Where there is DHCP there is time, and nothing in the configuration
         // asked for it.
-        let _ = writeln!(contents, "dhcp-option=option:ntp-server,{}", served.address);
+        let _ = writeln!(
+            contents,
+            "dhcp-option=tag:{tag},option:ntp-server,{}",
+            served.address
+        );
         let _ = writeln!(contents, "dhcp-authoritative");
     }
 
@@ -233,7 +267,14 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     }
 
     if let Some(domain) = &served.domain {
-        let _ = writeln!(contents, "domain={domain}");
+        // Given to this network's clients, not to every client: unbound, one
+        // network's domain would be every network's.
+        let _ = writeln!(contents, "domain={domain},{}", served.subnet);
+        let _ = writeln!(
+            contents,
+            "interface-name={}.{domain},{}",
+            served.host, served.network
+        );
         // Authoritative: a name under our own domain is ours to answer, and a
         // query that leaves for one is a name somebody else gets to see.
         let _ = writeln!(contents, "local=/{domain}/");

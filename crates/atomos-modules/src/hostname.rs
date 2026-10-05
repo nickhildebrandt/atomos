@@ -56,16 +56,7 @@ impl Module for Hostname {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        // Defaulted to the build name, which is what the derived expectation
-        // claims too -- the two have to agree, or the image is checked against
-        // something it was never asked to be.
-        let name = config
-            .system
-            .as_ref()
-            .and_then(|system| system.hostname.as_ref())
-            .map_or(config.name.value.as_str(), |hostname| {
-                hostname.value.as_str()
-            });
+        let name = config.hostname_or_default();
 
         let mut step = Step::new(ID, format!("call the machine {name}")).with("hostname", name);
         // The domain is part of this step rather than a step of its own: what

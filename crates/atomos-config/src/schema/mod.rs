@@ -168,6 +168,19 @@ impl Config {
         }
     }
 
+    /// The machine's name, declared or defaulted to the build's.
+    ///
+    /// One answer for everything that writes or claims it -- `/etc/hostname`,
+    /// the resolver's own records, the claims -- because two that defaulted
+    /// differently would check an image against a name it was never given.
+    #[must_use]
+    pub fn hostname_or_default(&self) -> &str {
+        self.system
+            .as_ref()
+            .and_then(|system| system.hostname.as_ref())
+            .map_or(self.name.value.as_str(), |hostname| hostname.value.as_str())
+    }
+
     /// The artefacts this configuration produces, declared or defaulted.
     #[must_use]
     pub fn artefacts(&self) -> Vec<Artefact> {

@@ -27,7 +27,8 @@ const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
                       nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\n";
 
 /// The groups an account is likely to be asked to join.
-const GROUP: &str = "root:x:0:\nadm:x:4:\nsudo:x:27:\nshadow:x:42:\nnogroup:x:65534:\n";
+const GROUP: &str = "root:x:0:\nadm:x:4:\nsudo:x:27:\naudio:x:29:\nshadow:x:42:\nvideo:x:44:\n\
+                     nogroup:x:65534:\n";
 
 /// `*` rather than `!`: a distribution's own accounts are not locked, they
 /// have no password at all, and the two are written differently.

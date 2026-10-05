@@ -18,7 +18,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let system = config.system.as_ref().unwrap_or(&default);
 
     let mut out = hostname(config, system);
-    out.extend(fully_qualified_name(config, system));
+    out.extend(fully_qualified_name(config));
     out.extend(timezone(system));
     out.extend(keyboard(system));
     out.extend(locale(system));
@@ -85,14 +85,11 @@ fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
 /// beside `domain`, so the two compose without ambiguity. The claim is worth
 /// making separately from the hostname because it is the one that fails when
 /// `/etc/hosts` is wrong: `hostname` reads a file, `hostname -f` resolves.
-fn fully_qualified_name(config: &Config, system: &System) -> Vec<Expectation> {
+fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
     let Some(domain) = &config.domain else {
         return Vec::new();
     };
-    let short = system
-        .hostname
-        .as_ref()
-        .map_or(config.name.value.as_str(), |h| h.value.as_str());
+    let short = config.hostname_or_default();
     vec![Expectation {
         id: "system:fqdn".to_owned(),
         level: Level::Three,
