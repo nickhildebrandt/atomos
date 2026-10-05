@@ -215,7 +215,9 @@ impl Cache {
         let seconds = u64::from_le_bytes(seconds.try_into().ok()?);
         Some(Remembered {
             state: state.try_into().ok()?,
-            since: std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds),
+            // Checked, like every other part of a record: a time past what the
+            // clock can hold is a record nobody wrote, and a miss.
+            since: std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))?,
         })
     }
 
@@ -714,4 +716,29 @@ fn named(fields: &[&[u8]]) -> String {
 /// A digest as the store spells a key: hexadecimal, without the algorithm.
 fn hex(digest: &Digest) -> String {
     digest.to_string().replace("sha256:", "")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cache, remembered_under, sealed};
+
+    #[test]
+    fn a_remembered_time_past_what_the_clock_holds_is_a_miss() {
+        // Only a record written by hand can say it, which is why this is in
+        // here: sealed, so it is whole, and still nothing the clock can hold.
+        let root = std::env::temp_dir().join(format!("atomos-far-{}", std::process::id()));
+        let cache = Cache::at(&root).expect("a cache");
+        let under = remembered_under("the archive");
+        let mut record = vec![0u8; super::NOTED];
+        record.extend_from_slice(&u64::MAX.to_le_bytes());
+        cache
+            .steps
+            .as_ref()
+            .expect("a step store")
+            .put(&under, &sealed(&under, &record))
+            .expect("kept");
+        let remembered = cache.remembered("the archive");
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(remembered, None);
+    }
 }
