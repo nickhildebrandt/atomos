@@ -471,8 +471,29 @@ fn a_pool_made_of_no_disks_is_refused() {
 #[test]
 fn a_field_nobody_knows_is_refused_rather_than_ignored() {
     // An option somebody misspelled is an option that silently does nothing,
-    // and on this file that is a binding they think they made.
-    assert!(Settings::read(&bare("tagged: true\n")).is_err());
+    // and on this file that is a binding they think they made. At every
+    // depth: `adpot: true` read as `adopt: false` is a pool created over one
+    // that was meant to be kept.
+    for (source, misspelled) in [
+        (bare("tagged: true\n"), "tagged"),
+        (
+            bare("networks:\n  - name: wan\n    port: a4:bb:6d:00:1f:01\n    taged: true\n"),
+            "taged",
+        ),
+        (
+            bare("storage:\n  - pool: data\n    disks: [S1]\n    adpot: true\n"),
+            "adpot",
+        ),
+        (
+            "settings: 1\nhostname: box\nvault:\n  unlock: tpm\n  pcrs: [7]\n".to_owned(),
+            "pcrs",
+        ),
+    ] {
+        let Err(error) = Settings::read(&source) else {
+            panic!("{misspelled} is no field of a settings file");
+        };
+        assert!(error.to_string().contains(misspelled), "{error}");
+    }
 }
 
 #[test]

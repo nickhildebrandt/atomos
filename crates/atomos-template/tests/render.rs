@@ -131,12 +131,22 @@ fn nothing_is_escaped_for_a_browser_nobody_has() {
 #[test]
 fn a_template_cannot_reach_another_file() {
     // An include needs a loader, a loader is a filesystem, and this crate does
-    // not have one. A template that wants a shared fragment gets it as a value.
-    let Err(error) = render("a.j2", "{% include 'other.j2' %}\n", &Context::new()) else {
-        panic!("a template cannot read a file");
-    };
-    let said = error.to_string();
-    assert!(said.contains("a.j2"), "{said}");
+    // not have one: the engine is built without the statements that would ask
+    // for another template, so `include` is not one it knows. A template that
+    // wants a shared fragment gets it as a value. Asked with files that are
+    // there -- this crate's own manifest, where tests run, and one every
+    // machine has -- so that a loader, rooted anywhere, would have found one.
+    for included in ["Cargo.toml", "/etc/hostname"] {
+        let Err(error) = render(
+            "a.j2",
+            &format!("{{% include '{included}' %}}\n"),
+            &Context::new(),
+        ) else {
+            panic!("a template read {included}");
+        };
+        let said = error.to_string();
+        assert!(said.contains("unknown statement include"), "{said}");
+    }
 }
 
 #[test]

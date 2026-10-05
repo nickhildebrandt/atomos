@@ -136,16 +136,22 @@ fn a_wrong_type_is_a_parse_error() {
 
 #[test]
 fn build_names_that_cannot_work_are_rejected() {
+    // One rule broken per name, so that each rule is what refuses it. With a
+    // hostname of its own, so that it is the name's rule and not the
+    // hostname's -- whose default the name otherwise is.
     for (name, why) in [
         ("", "empty"),
-        ("Office Gateway", "spaces and uppercase"),
+        ("Office", "uppercase"),
+        ("office gateway", "a space"),
         ("office-gateway", "hyphen"),
         ("\u{c4}", "non-ascii"), // written escaped: the source stays ASCII (§1)
         ("a.b", "dot"),
     ] {
-        let source = format!("schema: 2\nname: {name:?}\n");
-        let err = parse("test.yaml", &source);
-        assert!(err.is_err(), "{name:?} should be rejected ({why})");
+        let source = format!("schema: 2\nname: {name:?}\nsystem:\n  hostname: gw\n");
+        let Err(ConfigError::Invalid(invalid)) = parse("test.yaml", &source) else {
+            panic!("{name:?} should be rejected ({why})");
+        };
+        assert_eq!(invalid.field, "name", "for {name:?} ({why})");
     }
 }
 
@@ -160,11 +166,13 @@ fn a_build_name_at_the_length_limit_is_accepted_and_one_over_is_not() {
     )
     .expect("64 is allowed");
     let over = "a".repeat(65);
-    parse(
+    let Err(ConfigError::Invalid(invalid)) = parse(
         "t.yaml",
         &format!("schema: 2\nname: {over}\nsystem:\n  hostname: gw\n"),
-    )
-    .expect_err("65 is not");
+    ) else {
+        panic!("65 is not");
+    };
+    assert_eq!(invalid.field, "name");
 }
 
 // --- firewall rates, as nftables lists them -------------------------------
@@ -395,7 +403,8 @@ fn a_locale_whose_language_part_is_not_a_language_is_rejected() {
 
 #[test]
 fn package_names_that_debian_would_reject_are_rejected() {
-    for bad in ["V", "Vim", "vim_extra", "vim/1.2", "-vim", "", "vim>=2"] {
+    // One rule broken per name: "v" is only too short, "Vim" only uppercase.
+    for bad in ["v", "Vim", "vim_extra", "vim/1.2", "-vim", "", "vim>=2"] {
         let invalid = expect_invalid(&format!("packages:\n  - {bad:?}\n"));
         assert_eq!(invalid.field, "packages", "for {bad:?}");
     }

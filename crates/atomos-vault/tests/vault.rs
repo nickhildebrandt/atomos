@@ -155,6 +155,22 @@ fn a_header_that_was_edited_at_all_stops_the_vault_opening() {
     let raised = written.replace("t=3", "t=4");
 
     assert!(Vault::open(&raised, &phrase("a long passphrase")).is_err());
+
+    // And one that leaves the key as it was: the same three parameters in
+    // another order, which the reader accepts and the derivation cannot tell
+    // apart. Only the header being sealed with the key refuses it.
+    let parameters = written
+        .split('$')
+        .find(|part| part.starts_with("m="))
+        .expect("the parameters");
+    let mut reordered: Vec<&str> = parameters.split(',').collect();
+    reordered.reverse();
+    let edited = written.replacen(parameters, &reordered.join(","), 1);
+    assert_ne!(edited, written, "the edit has to be an edit");
+    let Err(error) = Vault::open(&edited, &phrase("a long passphrase")) else {
+        panic!("a header that is not the one sealed opened");
+    };
+    assert!(matches!(error, Error::Passphrase), "{error}");
 }
 
 #[test]

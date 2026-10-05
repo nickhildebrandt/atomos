@@ -331,7 +331,8 @@ fn refused(work: &Path) {
     };
     let rendered = error.to_string();
     assert!(rendered.contains("busybox"), "{rendered}");
-    assert!(rendered.contains('3'), "{rendered}");
+    // The status as the program ended, not the `3` the command itself holds.
+    assert!(rendered.contains("exit status: 3"), "{rendered}");
 }
 
 /// Several programs in order, with the tree carried in and out once.
@@ -367,14 +368,14 @@ fn in_order(work: &Path) {
     );
 
     // And the first failure is the answer: the rest do not run.
-    let Err(error) = sandbox.run(
-        &image(),
-        &[step("exit 4"), step("echo later > /should-not-be-here")],
-        &environment,
-    ) else {
+    // The second fails differently, so that had it run, the answer would
+    // have been about it.
+    let Err(error) = sandbox.run(&image(), &[step("exit 4"), step("exit 5")], &environment) else {
         panic!("a program that fails should stop the sequence");
     };
-    assert!(error.to_string().contains('4'), "{error}");
+    let said = error.to_string();
+    assert!(said.contains("exit status: 4"), "{said}");
+    assert!(!said.contains('5'), "the second program ran: {said}");
 }
 
 /// An argument that is the separator would end its command early inside, and
