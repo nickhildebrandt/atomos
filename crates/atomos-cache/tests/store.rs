@@ -150,6 +150,52 @@ fn nothing_is_left_behind_in_staging() {
 }
 
 #[test]
+fn a_temporary_name_another_writer_holds_is_passed_over_not_written_into() {
+    // Two builds in two containers sharing one cache can both be process 1,
+    // and so name their temporary files alike. Each name this process would
+    // try next is taken by "another writer" here: the write still lands, and
+    // not one of theirs is touched.
+    let workspace = Workspace::new("taken");
+    let store = workspace.store();
+    let staging = workspace.0.join("staging");
+    let theirs: Vec<PathBuf> = (0..512)
+        .map(|sequence| staging.join(format!("{}-{sequence}", std::process::id())))
+        .collect();
+    for path in &theirs {
+        fs::write(path, b"another writer's").expect("written");
+    }
+
+    store
+        .put(KEY, b"a layer")
+        .expect("written past the taken names");
+    assert_eq!(store.get(KEY).expect("read"), Some(b"a layer".to_vec()));
+    for path in &theirs {
+        assert_eq!(fs::read(path).expect("still there"), b"another writer's");
+    }
+}
+
+#[test]
+fn a_write_that_fails_halfway_leaves_nothing_in_staging() {
+    // The entry's place is taken by a directory with something in it, so the
+    // last part of the write -- putting the finished file there -- fails.
+    // What had been written so far does not stay behind.
+    let workspace = Workspace::new("halfway");
+    let store = workspace.store();
+    let (head, rest) = KEY.split_at(2);
+    let taken = workspace.0.join(head).join(rest);
+    fs::create_dir_all(taken.join("inside")).expect("a directory where the entry goes");
+
+    let Err(Error::Unusable { .. }) = store.put(KEY, b"a layer") else {
+        panic!("the place was taken");
+    };
+    let staging: Vec<_> = fs::read_dir(workspace.0.join("staging"))
+        .expect("the directory is there")
+        .flatten()
+        .collect();
+    assert!(staging.is_empty(), "{staging:?}");
+}
+
+#[test]
 fn what_a_crash_left_half_written_goes_when_the_store_is_tidied() {
     // A write that never finished leaves its file in staging, where nothing
     // reads it and the ceiling never counted it. A day old, it is that; a

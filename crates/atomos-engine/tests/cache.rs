@@ -450,6 +450,37 @@ fn a_kept_tree_that_does_not_match_the_hash_noted_for_it_is_folded_again() {
 }
 
 #[test]
+fn an_entry_under_a_name_that_is_not_its_own_is_a_miss() {
+    // Two results, each whole and each sealed, swapped on the disk: what a
+    // writer that took the wrong file would leave. Neither is served under
+    // the other's name.
+    let workspace = Workspace::new("swapped");
+    let cache = Cache::at(&workspace.0).expect("a usable cache").on(BASE);
+    let (image, changed) = stepped();
+    let (one, other) = (crate_key(b"one step"), crate_key(b"another step"));
+    cache.keep(&one, &image, &changed, &changed).expect("kept");
+    cache
+        .keep(&other, &image, &changed, &changed)
+        .expect("kept");
+
+    let steps = workspace.0.join("steps");
+    let entries: Vec<PathBuf> = files_under(&steps)
+        .into_iter()
+        .filter(|path| !path.starts_with(steps.join("staging")))
+        .collect();
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    let (first, second) = (
+        fs::read(&entries[0]).expect("read"),
+        fs::read(&entries[1]).expect("read"),
+    );
+    fs::write(&entries[0], second).expect("swapped");
+    fs::write(&entries[1], first).expect("swapped");
+
+    assert!(!restored(&cache, &one, &mut Rootfs::new()));
+    assert!(!restored(&cache, &other, &mut Rootfs::new()));
+}
+
+#[test]
 fn a_kept_tree_that_could_not_have_been_folded_is_folded_again() {
     // Each of these passes the hash noted for it -- it was kept that way -- and
     // each is a tree no fold produces: a hard link to nothing, and a file
@@ -802,16 +833,28 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
         .expect("kept");
 
     // Framed the way the store frames an entry, sealed the way the engine
-    // seals one of less than a mebibyte -- the hash of its length and of its
-    // one piece's hash: only what is inside is foreign.
+    // seals one of less than a mebibyte -- the hash of the name it is kept
+    // under, its length, and its one piece's hash: only what is inside is
+    // foreign. The store keeps a name as a directory of its first two
+    // characters and a file of the rest.
+    let path = only_entry(&workspace);
+    let name = format!(
+        "{}{}",
+        path.parent()
+            .and_then(|directory| directory.file_name())
+            .expect("a directory")
+            .to_string_lossy(),
+        path.file_name().expect("a file").to_string_lossy()
+    );
     let foreign = b"not a layer";
     let length = (foreign.len() as u64).to_le_bytes();
-    let mut sealed = digest(&[&length[..], &digest(foreign)].concat()).to_vec();
+    let named = [&(name.len() as u64).to_le_bytes()[..], name.as_bytes()].concat();
+    let mut sealed = digest(&[&named[..], &length[..], &digest(foreign)].concat()).to_vec();
     sealed.extend_from_slice(foreign);
     let mut entry = b"atomosC1".to_vec();
     entry.extend_from_slice(&(sealed.len() as u64).to_le_bytes());
     entry.extend_from_slice(&sealed);
-    fs::write(only_entry(&workspace), entry).expect("written over");
+    fs::write(path, entry).expect("written over");
 
     assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }

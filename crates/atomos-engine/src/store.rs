@@ -208,8 +208,9 @@ impl Cache {
         if !self.serves {
             return None;
         }
-        let bytes = self.steps.as_ref()?.get(&remembered_under(source)).ok()??;
-        let record = opened(&bytes)?;
+        let under = remembered_under(source);
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        let record = opened(&under, &bytes)?;
         let (state, seconds) = record.split_at_checked(NOTED)?;
         let seconds = u64::from_le_bytes(seconds.try_into().ok()?);
         Some(Remembered {
@@ -235,8 +236,9 @@ impl Cache {
             .map_or(0, |since| since.as_secs());
         let mut record = answer.state.to_vec();
         record.extend_from_slice(&seconds.to_le_bytes());
+        let under = remembered_under(source);
         store
-            .put(&remembered_under(source), &sealed(&record))
+            .put(&under, &sealed(&under, &record))
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
@@ -253,7 +255,7 @@ impl Cache {
         }
         let under = token_source_under(registry, repository);
         let bytes = self.steps.as_ref()?.get(&under).ok()??;
-        String::from_utf8(opened(&bytes)?.to_vec()).ok()
+        String::from_utf8(opened(&under, &bytes)?.to_vec()).ok()
     }
 
     /// Keep where a registry handed out tokens for a repository.
@@ -271,11 +273,9 @@ impl Cache {
         let Some(store) = &self.steps else {
             return Ok(());
         };
+        let under = token_source_under(registry, repository);
         store
-            .put(
-                &token_source_under(registry, repository),
-                &sealed(address.as_bytes()),
-            )
+            .put(&under, &sealed(&under, address.as_bytes()))
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
@@ -319,7 +319,7 @@ impl Cache {
         let Ok(Some(bytes)) = store.get(&address) else {
             return Ok(None);
         };
-        let Some(layer) = opened(&bytes) else {
+        let Some(layer) = opened(&address, &bytes) else {
             return Ok(None);
         };
         let by_module = match layer::apply(image, layer) {
@@ -360,7 +360,7 @@ impl Cache {
             );
         };
         store
-            .put(&address, &sealed_layer(image, changed, by_module))
+            .put(&address, &sealed_layer(&address, image, changed, by_module))
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
@@ -392,8 +392,9 @@ impl Cache {
         if !self.serves {
             return None;
         }
-        let bytes = self.steps.as_ref()?.get(&base_key(digest)).ok()??;
-        let layer = opened(&bytes)?;
+        let under = base_key(digest);
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        let layer = opened(&under, &bytes)?;
         let mut restored = Rootfs::new();
         layer::apply(&mut restored, layer).ok()?;
         // Seeded, which also says that restoring it is not something a step
@@ -413,10 +414,11 @@ impl Cache {
             return Ok(());
         };
         let everything: BTreeSet<String> = tree.entries().keys().cloned().collect();
+        let under = base_key(digest);
         store
             .put(
-                &base_key(digest),
-                &sealed_layer(tree, &everything, &BTreeSet::new()),
+                &under,
+                &sealed_layer(&under, tree, &everything, &BTreeSet::new()),
             )
             .map_err(|error| atomos_modulekit::said(&error))
     }
@@ -501,14 +503,17 @@ impl Compressor for Remembering<'_> {
         ]);
         if self.serves
             && let Ok(Some(bytes)) = store.get(&name)
-            && let Some(block) = opened(&bytes)
+            && let Some(block) = opened(&name, &bytes)
         {
             return Ok(block.to_vec());
         }
         let compressed = self.inner.compress(data)?;
         // Not synced and not tidied one by one: every block is checked against
         // its hash when it is read, and the store is tidied once at the end.
-        if store.put_unsynced(&name, &sealed(&compressed)).is_err() {
+        if store
+            .put_unsynced(&name, &sealed(&name, &compressed))
+            .is_err()
+        {
             self.unkept
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
@@ -568,44 +573,45 @@ const NOTED: usize = 32;
 /// not only the large one, because a quiet bit flip in a layer that is served
 /// into an image is otherwise never found, and one check for all is simpler to
 /// justify than an exception.
-fn sealed(layer: &[u8]) -> Vec<u8> {
-    sealed_as(layer.len(), |out| out.extend_from_slice(layer))
+fn sealed(name: &str, layer: &[u8]) -> Vec<u8> {
+    sealed_as(name, layer.len(), |out| out.extend_from_slice(layer))
 }
 
 /// A layer as [`sealed`] keeps it, written straight after the room for its
 /// hash: a step's layer can be a few hundred megabytes, and sealing it by
 /// copying would hold it twice.
 fn sealed_layer(
+    name: &str,
     image: &Rootfs,
     changed: &BTreeSet<String>,
     by_module: &BTreeSet<String>,
 ) -> Vec<u8> {
-    sealed_as(layer::encoded_len(image, changed), |out| {
+    sealed_as(name, layer::encoded_len(image, changed), |out| {
         layer::encode_into(out, image, changed, by_module);
     })
 }
 
 /// `length` bytes, as `write` puts them, with their hash in front.
-fn sealed_as(length: usize, write: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
+fn sealed_as(name: &str, length: usize, write: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(NOTED + length);
     bytes.resize(NOTED, 0);
     write(&mut bytes);
-    let hash = noted(&bytes[NOTED..]);
+    let hash = noted(name, &bytes[NOTED..]);
     bytes[..NOTED].copy_from_slice(&hash);
     bytes
 }
 
 /// The layer in an entry, if it still matches the hash noted for it.
-fn opened(bytes: &[u8]) -> Option<&[u8]> {
+fn opened<'b>(name: &str, bytes: &'b [u8]) -> Option<&'b [u8]> {
     let (written, layer) = bytes.split_at_checked(NOTED)?;
-    (noted(layer) == written).then_some(layer)
+    (noted(name, layer) == written).then_some(layer)
 }
 
 /// How much of an entry is hashed as one piece.
 const PIECE: usize = 1 << 20;
 
-/// The hash noted for an entry: SHA-256 over its length and the SHA-256 of
-/// each mebibyte of it, in order.
+/// The hash noted for an entry: SHA-256 over the name it is kept under, its
+/// length, and the SHA-256 of each mebibyte of it, in order.
 ///
 /// Not one pass over the whole, because one pass is one core, and a package
 /// step's layer is a few hundred megabytes: checking every layer of a warm
@@ -614,7 +620,7 @@ const PIECE: usize = 1 << 20;
 /// all one size and the length is in the hash, so two entries never note the
 /// same pieces. An entry of one piece — a compressed block, most steps — is
 /// hashed where it is asked for, which costs no thread.
-fn noted(entry: &[u8]) -> [u8; NOTED] {
+fn noted(name: &str, entry: &[u8]) -> [u8; NOTED] {
     let pieces: Vec<&[u8]> = entry.chunks(PIECE).collect();
     let mut hashes = vec![[0u8; NOTED]; pieces.len()];
     let share = pieces.len().div_ceil(cores()).max(1);
@@ -637,6 +643,11 @@ fn noted(entry: &[u8]) -> [u8; NOTED] {
     });
 
     let mut whole = Sha256::new();
+    // The name it is kept under first: an entry that ended up under another
+    // name -- moved, or written over by a writer that took the wrong file --
+    // is not that name's, however whole its bytes are.
+    whole.update((name.len() as u64).to_le_bytes());
+    whole.update(name.as_bytes());
     whole.update((entry.len() as u64).to_le_bytes());
     for hash in &hashes {
         whole.update(hash);

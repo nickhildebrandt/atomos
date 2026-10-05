@@ -99,7 +99,10 @@ pub struct Store {
 }
 
 /// Temporary names only have to be unique, not unpredictable: they live for
-/// the length of one write and are renamed into place.
+/// the length of one write and are renamed into place. Unique within this
+/// process by the sequence; across processes by being created only where
+/// nothing is -- two builds in two containers sharing one cache can both be
+/// process 1.
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 impl Store {
@@ -198,13 +201,9 @@ impl Store {
         // filesystem in a different way.
         std::fs::create_dir_all(&directory).map_err(|source| self.unusable(source))?;
 
-        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let temporary = self
-            .staging()
-            .join(format!("{}-{sequence}", std::process::id()));
+        let (temporary, mut file) = self.temporary().map_err(|source| self.unusable(source))?;
 
-        let write = || -> std::io::Result<()> {
-            let mut file = std::fs::File::create(&temporary)?;
+        let mut write = || -> std::io::Result<()> {
             file.write_all(MAGIC)?;
             file.write_all(&(payload.len() as u64).to_le_bytes())?;
             file.write_all(payload)?;
@@ -220,6 +219,27 @@ impl Store {
             let _ = std::fs::remove_file(&temporary);
             self.unusable(source)
         })
+    }
+
+    /// A file of its own in the staging directory, made where no other is:
+    /// a name already taken -- by another process with the same number, in
+    /// another container -- is passed over rather than written into.
+    fn temporary(&self) -> std::io::Result<(PathBuf, std::fs::File)> {
+        loop {
+            let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let temporary = self
+                .staging()
+                .join(format!("{}-{sequence}", std::process::id()));
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temporary)
+            {
+                Ok(file) => return Ok((temporary, file)),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     /// Throw away what has gone longest unused, until what is left fits.
