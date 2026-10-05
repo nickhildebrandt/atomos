@@ -149,6 +149,25 @@ fn a_machine_serves_time_exactly_where_it_serves_addresses() {
 }
 
 #[test]
+fn a_network_this_machine_only_uses_is_not_served_even_at_a_fixed_address() {
+    // Serving follows the role, not whether there is a subnet to name: an
+    // uplink with an address of its own is the provider's network, and a
+    // time server open to it is open to whoever else is on it.
+    let sandbox = Recording::default();
+    let written = text(
+        &build(
+            "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+             vlan: 10\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
+             address: 203.0.113.5/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+            &sandbox,
+        ),
+        "/etc/chrony/conf.d/atomos.conf",
+    );
+    assert!(written.contains("allow 192.168.10.0/24"), "{written}");
+    assert!(!written.contains("203.0.113"), "{written}");
+}
+
+#[test]
 fn a_machine_that_serves_nothing_answers_nobody() {
     let sandbox = Recording::default();
     let written = text(&build(LAPTOP, &sandbox), "/etc/chrony/conf.d/atomos.conf");

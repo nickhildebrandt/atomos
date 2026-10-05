@@ -463,6 +463,53 @@ mod tests {
     }
 
     #[test]
+    fn a_directory_its_own_group_may_write_to_is_trusted_and_another_group_is_not() {
+        // A umask of 002 with a group per user leaves every directory
+        // writable by that group, which is the builder alone; any other group
+        // is other people.
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = Directory::new("group");
+        let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
+        keep(&directory.0, &material).expect("it is written");
+        let mode = |bits| {
+            std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(bits))
+                .expect("chmod");
+        };
+
+        mode(0o770);
+        given(&directory.0, &wanted()).expect("its own group is the builder");
+        mode(0o702);
+        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+        assert!(said.contains("can be written to by others"), "{said}");
+
+        // Another group of the builder's, if it has one: the kernel lets the
+        // owner give a directory to any group it is in.
+        let own = rustix::process::getegid().as_raw();
+        let another = std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|status| {
+                status
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Groups:"))
+                    .and_then(|groups| {
+                        groups
+                            .split_whitespace()
+                            .filter_map(|group| group.parse::<u32>().ok())
+                            .find(|group| *group != own)
+                    })
+            });
+        mode(0o770);
+        if let Some(group) = another {
+            std::os::unix::fs::chown(&directory.0, None, Some(group)).expect("chgrp");
+            let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+            assert!(said.contains("can be written to by others"), "{said}");
+        } else {
+            println!("skipped: the builder is in no group but its own, to give the directory to");
+        }
+        mode(0o700);
+    }
+
+    #[test]
     fn a_public_half_without_its_private_half_stops_the_build_before_it_starts() {
         let directory = Directory::new("orphan");
         std::fs::create_dir_all(&directory.0).expect("made");

@@ -435,12 +435,24 @@ fn a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field() {
 
         // And nothing else moved. A runtime that compiles is still a service
         // with its own user, no privileges it did not ask for, and every other
-        // line of the baseline.
+        // line of the baseline: each one compared with the unit that has no
+        // exception, rather than a few of them by name.
         let rendered = directives(&unit);
-        assert_eq!(rendered["DynamicUser"], "yes");
-        assert_eq!(rendered["NoNewPrivileges"], "yes");
-        assert_eq!(rendered["ProtectKernelTunables"], "yes");
-        assert_eq!(rendered["SystemCallFilter"], "@system-service");
+        let baseline = directives(&unit_of(&plain()));
+        assert!(
+            baseline.len() > 20,
+            "the baseline is all here: {baseline:?}"
+        );
+        for (directive, value) in &baseline {
+            if directive == "MemoryDenyWriteExecute" {
+                continue;
+            }
+            assert_eq!(
+                rendered.get(directive),
+                Some(value),
+                "{directive} moved for {runtime:?}"
+            );
+        }
     }
 }
 

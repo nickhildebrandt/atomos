@@ -44,11 +44,32 @@ fn install_over(
     ours: &str,
     theirs: Entry,
 ) -> Result<(), String> {
+    installed_after(written, path, ours, theirs, Step::Earlier)
+}
+
+/// Where the file of ours was written: by an earlier step, or by the one
+/// whose package then runs -- which the module's own record says, not the
+/// record of steps before it.
+#[derive(Clone, Copy, PartialEq)]
+enum Step {
+    Earlier,
+    This,
+}
+
+fn installed_after(
+    written: &Written,
+    path: &'static str,
+    ours: &str,
+    theirs: Entry,
+    step: Step,
+) -> Result<(), String> {
     let mut image = base::image();
     image
         .write(&format!("/{path}"), ours.as_bytes(), 0o644)
         .expect("a file of ours");
-    image.take_changes();
+    if step == Step::Earlier {
+        image.take_changes();
+    }
 
     let sandbox = Overwriting { path, with: theirs };
     apt::install(
@@ -129,6 +150,36 @@ fn a_path_the_module_that_wrote_it_expects_to_lose_is_left_alone() {
         "etc/group",
         "root:x:0:\n",
         Entry::file("root:x:0:\nsystemd-journal:x:101:\n", 0o644),
+    )
+    .expect("a package adding a system group is not a package taking ours");
+}
+
+#[test]
+fn what_a_step_wrote_before_its_own_package_ran_is_guarded_too() {
+    // The keyboard module writes its file and installs console-setup in one
+    // step: a package taking the file it was just given is the same fault.
+    let Err(why) = installed_after(
+        &Written::default(),
+        "etc/vconsole.conf",
+        "KEYMAP=de\n",
+        Entry::file("KEYMAP=us\n", 0o644),
+        Step::This,
+    ) else {
+        panic!("a package took a file the same step had just written");
+    };
+    assert!(why.contains("/etc/vconsole.conf"), "{why}");
+}
+
+#[test]
+fn a_path_expected_to_be_lost_is_left_alone_in_the_step_that_wrote_it() {
+    // The account module writes the group file and, in the same step, a
+    // package's script adds the system group its service runs as.
+    installed_after(
+        &Written::expecting([("etc/group".to_owned(), "account")]),
+        "etc/group",
+        "root:x:0:\n",
+        Entry::file("root:x:0:\nsystemd-journal:x:101:\n", 0o644),
+        Step::This,
     )
     .expect("a package adding a system group is not a package taking ours");
 }

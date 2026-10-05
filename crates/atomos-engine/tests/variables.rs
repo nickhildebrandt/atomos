@@ -212,6 +212,9 @@ variables:
     assert!(said.starts_with("gw.yaml:3:15: "), "{said}");
     assert!(said.contains("broken"), "{said}");
     assert!(said.contains("/bin/ls /nowhere/at/all"), "{said}");
+    // And what it said: the path is in the command too, but this is only in
+    // what `ls` wrote on its standard error.
+    assert!(said.contains("cannot access"), "{said}");
     assert!(
         said.contains("nothing was built"),
         "and that nothing happened afterwards: {said}"

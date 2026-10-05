@@ -32,8 +32,12 @@ mod raw {
 
     /// A path as the C library wants it.
     fn c_path(path: &Path) -> io::Result<CString> {
-        CString::new(path.as_os_str().as_encoded_bytes())
-            .map_err(|_| io::Error::other(format!("{} contains a NUL byte", path.display())))
+        CString::new(path.as_os_str().as_encoded_bytes()).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} contains a NUL byte", path.display()),
+            )
+        })
     }
 
     /// `mount(2)`.
@@ -386,10 +390,17 @@ mod tests {
     fn a_string_with_a_nul_in_it_never_reaches_a_syscall() {
         // Every pointer handed over is a C string's: one with a NUL inside it
         // would be cut short where the caller did not mean it to end.
-        let refused = raw::mount("proc\0x", Path::new("/proc"), "proc", 0, "");
-        assert!(refused.is_err());
-        let refused = raw::mount("proc", Path::new("/pr\0oc"), "proc", 0, "");
-        assert!(refused.is_err());
+        // Refused as input, before the call: not the kernel's refusal of an
+        // unprivileged mount, which any error at all would have passed for.
+        for refused in [
+            raw::mount("proc\0x", Path::new("/proc"), "proc", 0, ""),
+            raw::mount("proc", Path::new("/pr\0oc"), "proc", 0, ""),
+            raw::mount("proc", Path::new("/proc"), "pr\0oc", 0, ""),
+            raw::mount("proc", Path::new("/proc"), "proc", 0, "a\0b"),
+        ] {
+            let error = refused.expect_err("a NUL in it");
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput, "{error}");
+        }
         let error = raw::exec(Path::new("/sbin/in\0it"), "init");
         assert!(error.to_string().contains("NUL"), "{error}");
         let error = raw::exec(Path::new("/bin/sh"), "s\0h");

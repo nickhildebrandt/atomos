@@ -299,7 +299,14 @@ fn a_module_that_fails_says_which_step_of_how_many() {
     // test would otherwise have to know the position of.
     let first = &plan.steps.first().expect("a step").step.summary;
     let rendered = error.to_string();
-    assert!(rendered.contains("step 1 of "), "{rendered}");
+    assert!(
+        rendered.contains(&format!("step 1 of {}", plan.len())),
+        "of how many, too: {rendered}"
+    );
+    assert!(
+        plan.len() > 1,
+        "a plan of one step could not tell the two apart"
+    );
     assert!(rendered.contains(first.as_str()), "{rendered}");
 }
 

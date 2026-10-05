@@ -429,3 +429,20 @@ fn the_steps_one_module_contributed_can_be_asked_for() {
         Vec::<&atomos_engine::Planned>::new()
     );
 }
+
+#[test]
+fn the_same_inputs_from_two_modules_are_two_keys() {
+    // What a step's inputs say is the module's to interpret: two modules
+    // handed the same words do different work, and one's layer served for the
+    // other is a wrong image.
+    let key = |module: &'static str| {
+        let step = Step::new(module, "do the one thing").with("name", "gw");
+        atomos_engine::keys::derive(Key::root(), 1, &step, &[])
+    };
+    assert_ne!(key("hostname"), key("identity"));
+    assert_eq!(
+        key("hostname"),
+        key("hostname"),
+        "and the same module, the same key"
+    );
+}

@@ -183,6 +183,34 @@ fn the_same_change_is_the_same_bytes() {
 // --- what is refused ---------------------------------------------------
 
 #[test]
+fn a_layer_with_another_magic_is_foreign_even_when_the_rest_is_whole() {
+    // Every other part of it reads: only the first word says it is not this
+    // format. What a later format, or another program's file, looks like.
+    let mut image = before();
+    image
+        .write("/etc/hostname", b"gw01\n", 0o644)
+        .expect("written");
+    let changed = image.take_changes();
+    let mut bytes = layer::encode(&image, &changed, &BTreeSet::new());
+    let whole = bytes.clone();
+    bytes[0] ^= 0x20;
+    let mut untouched = before();
+    assert!(
+        matches!(
+            layer::apply(&mut untouched, &bytes),
+            Err(layer::Error::Foreign)
+        ),
+        "another first word is not this format"
+    );
+    assert_eq!(
+        untouched.entries(),
+        before().entries(),
+        "and nothing was put back"
+    );
+    layer::apply(&mut untouched, &whole).expect("the same bytes with the magic are a layer");
+}
+
+#[test]
 fn something_that_is_not_a_layer_is_refused_rather_than_decoded() {
     let mut image = before();
     for bytes in [

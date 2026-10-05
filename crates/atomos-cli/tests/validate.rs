@@ -233,8 +233,19 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+    let here = std::fs::canonicalize(&at).expect("the directory");
     let _ = std::fs::remove_dir_all(&at);
     assert!(out.status.success(), "{said}");
+    // And there, not somewhere that merely exists: what `pwd` said is the
+    // configuration's directory.
+    let line = said
+        .lines()
+        .find(|line| line.trim_start().starts_with("here "))
+        .unwrap_or_else(|| panic!("the variable is not said:\n{said}"));
+    assert!(
+        line.contains(&here.display().to_string()),
+        "it ran elsewhere: {line}"
+    );
 }
 
 #[test]

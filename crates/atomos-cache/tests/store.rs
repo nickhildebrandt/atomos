@@ -238,6 +238,22 @@ fn a_file_that_is_not_one_of_ours_is_a_miss_rather_than_a_payload() {
     let file = entries(&workspace.0).pop().expect("the entry");
     fs::write(&file, b"something else entirely").expect("overwrite it");
     assert_eq!(store.get(KEY).expect("readable"), None);
+
+    // And one that is ours in every way but the first word: the length it
+    // gives is right, so only the magic can say it is not an entry.
+    let mut forged = Vec::new();
+    forged.extend_from_slice(b"atomosX1");
+    forged.extend_from_slice(&7u64.to_le_bytes());
+    forged.extend_from_slice(b"a layer");
+    fs::write(&file, &forged).expect("overwrite it");
+    assert_eq!(store.get(KEY).expect("readable"), None);
+    forged[..8].copy_from_slice(b"atomosC1");
+    fs::write(&file, &forged).expect("put the magic back");
+    assert_eq!(
+        store.get(KEY).expect("readable").as_deref(),
+        Some(&b"a layer"[..]),
+        "the same bytes with the magic are an entry, so the magic is what refused it"
+    );
 }
 
 #[test]

@@ -189,6 +189,25 @@ fn the_header_agrees_with_the_table_it_describes() {
         "SizeOfImage {size_of_image:#x} does not cover the last section, which ends at \
          {furthest:#x}; the loader would map less than the table describes"
     );
+
+    // The initialised data the header counts grows by exactly what the new
+    // sections hold, and each of them says it is read-only data -- not code,
+    // and nothing the loader may write.
+    let added: u32 = (3..6usize)
+        .map(|index| get32(&image, SECTION_TABLE + index * 40 + 16))
+        .sum();
+    assert_eq!(
+        get32(&image, OPTIONAL + 8),
+        get32(&stub.bytes, OPTIONAL + 8) + added,
+        "SizeOfInitializedData disagrees with the sections"
+    );
+    for index in 3..6usize {
+        assert_eq!(
+            get32(&image, SECTION_TABLE + index * 40 + 36),
+            0x4000_0040,
+            "section {index} is not initialised, read-only data"
+        );
+    }
 }
 
 #[test]
