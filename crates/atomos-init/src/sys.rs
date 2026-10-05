@@ -135,16 +135,29 @@ mod raw {
 
     /// `execv(3)`. Returns only on failure; on success this process becomes
     /// the program.
-    pub(super) fn exec(path: &Path) -> io::Error {
+    pub(super) fn exec(path: &Path, name: &str) -> io::Error {
         let Ok(path) = c_path(path) else {
             return io::Error::other("the path contains a NUL byte");
         };
-        let argv = [path.as_ptr(), std::ptr::null()];
+        let Ok(name) = CString::new(name) else {
+            return io::Error::other("the name contains a NUL byte");
+        };
+        let argv = [name.as_ptr(), std::ptr::null()];
         // SAFETY: an argument vector of one NUL-terminated string and a null
         // terminator, all outliving the call. execv either replaces this
         // process or returns, and the pointers are untouched afterwards.
         unsafe { libc::execv(path.as_ptr(), argv.as_ptr()) };
         io::Error::last_os_error()
+    }
+
+    /// `dup2(2)` of one open descriptor onto standard input, output and error.
+    pub(super) fn as_standard_streams(fd: &OwnedFd) -> io::Result<()> {
+        for stream in 0..=2 {
+            // SAFETY: two descriptor numbers, the first open and owned for the
+            // whole call; dup2(2) touches no memory of ours.
+            checked(unsafe { libc::dup2(fd.as_raw_fd(), stream) })?;
+        }
+        Ok(())
     }
 
     /// `reboot(2)`, to halt: the processor stops and the screen keeps what
@@ -327,9 +340,28 @@ pub(crate) fn enter_root(path: &Path) -> io::Result<()> {
     raw::enter_root(path)
 }
 
-/// Become another program. Returns only if it could not be started.
-pub(crate) fn exec(path: &Path) -> io::Error {
-    raw::exec(path)
+/// Become another program, under `name` -- its `argv[0]`, which a program
+/// such as busybox reads to know what it is to be. Returns only if it could
+/// not be started.
+pub(crate) fn exec(path: &Path, name: &str) -> io::Error {
+    raw::exec(path, name)
+}
+
+/// Make the console this process's standard input, output and error.
+///
+/// The kernel hands PID 1 the console only when the initramfs carries a
+/// `/dev/console` to open; without it, the three are not open at all, and a
+/// program started from here reads nothing and writes nowhere.
+///
+/// # Errors
+///
+/// Whatever opening the console or the kernel said.
+pub(crate) fn console_as_standard_streams() -> io::Result<()> {
+    let console = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/console")?;
+    raw::as_standard_streams(&OwnedFd::from(console))
 }
 
 /// Stop the machine.
@@ -358,7 +390,9 @@ mod tests {
         assert!(refused.is_err());
         let refused = raw::mount("proc", Path::new("/pr\0oc"), "proc", 0, "");
         assert!(refused.is_err());
-        let error = raw::exec(Path::new("/sbin/in\0it"));
+        let error = raw::exec(Path::new("/sbin/in\0it"), "init");
+        assert!(error.to_string().contains("NUL"), "{error}");
+        let error = raw::exec(Path::new("/bin/sh"), "s\0h");
         assert!(error.to_string().contains("NUL"), "{error}");
         assert!(raw::enter_root(Path::new("/mnt/mer\0ged")).is_err());
     }

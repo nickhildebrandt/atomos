@@ -18,7 +18,13 @@ finds this, and runs it. What it does is short and in one order:
    were mounted with the flags systemd gives them — `nosuid,nodev,noexec` for
    `/proc` and `/sys`, `nosuid` for `/dev` — because systemd does not mount what
    it finds mounted, and these are the mounts the running system keeps.
-7. Move the merged root onto `/` and enter it, as `switch_root` does — into it,
+7. Free the initramfs: everything in it but the mount point of the new root —
+   the microcode already applied, this program, the drivers already loaded, the
+   image file the loop device holds open — goes, as util-linux's `switch_root`
+   does, because it would otherwise hold twenty megabytes and more under the
+   running system for nothing. Not when `atomos.rescue` was asked for: the shell
+   lives there.
+8. Move the merged root onto `/` and enter it, as `switch_root` does — into it,
    `mount --move` onto `/`, `chroot .`, `chdir /` — and become `/sbin/init`. A
    `chroot` alone would leave every process on the machine chrooted, and the
    kernel refuses a user namespace to a chrooted process: every rootless
@@ -64,15 +70,23 @@ atomos-init: cannot start this system.
   while: mounting the root filesystem
   because: No such device (os error 19)
 
-The machine will stop. There is no shell here on purpose; boot with
-atomos.rescue on the kernel command line if you need one.
+The machine will stop. There is no shell here on purpose.
 ```
+
+That is the ending on every image built today, which carries no shell. An
+initramfs with one in it — the boot tests put busybox there — ends instead by
+saying `atomos.rescue` opens it.
 
 The rescue shell exists and is reachable only by putting `atomos.rescue` on the
 kernel command line — a decision someone made, rather than a door that was
 already open. When it was asked for, the message says so instead, and a shell
 from the *initramfs* is started: by then the image may be the thing that failed
-to mount, so a shell from inside it would not be there.
+to mount, so a shell from inside it would not be there. It is started as `sh`,
+with the console as its input and output: busybox is whatever its first argument
+names, and under its own name it prints its help and ends; and PID 1 is not
+handed the console when the initramfs has no `/dev/console` to open. A shell
+with nothing to read ends at once too — and PID 1 ending, either way, is a
+kernel panic that scrolls the message away.
 
 If `atomos.rescue` was asked for and there is no shell in the initramfs either,
 that is said as well. A rescue shell that was requested and quietly did not
@@ -143,8 +157,10 @@ across. Breaking any step of the sequence fails that test.
 The failure path is booted too, since it is the one nobody exercises until they
 need it. An image with no root filesystem in it is booted twice — once plain,
 where the message has to name what was being attempted and say the machine is
-stopping and no shell may appear; and once with `atomos.rescue`, where a shell
-has to. The first version of this read the command line before mounting
+stopping, and no shell may appear before the kernel says it has halted; and once
+with `atomos.rescue`, where the shell has to answer with its prompt. Waiting for
+init's own line, "starting the rescue shell", was what the test did for as long
+as busybox was started under its own name and never became a shell. The first version of this read the command line before mounting
 `/proc`, so it found no command line, and `atomos.rescue` did nothing at all —
 silently. That is the defect this page is mostly about, and it took booting to
 find.

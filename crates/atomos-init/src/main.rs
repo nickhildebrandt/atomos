@@ -82,6 +82,14 @@ fn wants_rescue() -> bool {
 /// is said rather than silently becoming a halt — a rescue shell that was
 /// asked for and did not appear is worse than one that was never offered.
 fn start_rescue_shell() {
+    // On the console, which PID 1 may not have been given: a shell with
+    // nothing to read ends at once, and PID 1 ending is a kernel panic that
+    // scrolls everything above it away.
+    if let Err(error) = sys::console_as_standard_streams() {
+        announce(&format!(
+            "atomos-init: the console could not be given to the shell: {error}\n"
+        ));
+    }
     for candidate in SHELLS {
         let path = Path::new(candidate);
         if !path.exists() {
@@ -90,7 +98,10 @@ fn start_rescue_shell() {
         announce(&format!(
             "atomos-init: starting the rescue shell at {candidate}.\n"
         ));
-        let error = sys::exec(path);
+        // As `sh`: busybox is whatever its first argument names, and under
+        // its own name it prints its help and ends -- which, as PID 1, is the
+        // same panic.
+        let error = sys::exec(path, "sh");
         announce(&format!(
             "atomos-init: {candidate} could not be started: {error}\n"
         ));
@@ -331,7 +342,7 @@ fn hand_over() -> Result<(), Failure> {
             tried.push(format!("{candidate} is not there"));
             continue;
         }
-        let error = sys::exec(path);
+        let error = sys::exec(path, candidate);
         tried.push(format!("{candidate}: {error}"));
     }
     Err(Failure::new(

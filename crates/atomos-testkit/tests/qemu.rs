@@ -402,6 +402,7 @@ $B unshare -U $B true && echo "PROBE namespaces allowed"
 $B grep ' /proc proc ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "PROBE proc_flags inert"
 $B grep ' /sys sysfs ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "PROBE sys_flags inert"
 $B grep ' /dev devtmpfs ' /proc/mounts | $B grep -q 'nosuid' && echo "PROBE dev_flags nosuid"
+echo "PROBE upper $($B df -k / | $B tail -n 1 | $B awk '{print $2}') $($B awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 echo PROBE done
 $B poweroff -f
 "#;
@@ -546,6 +547,18 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
             "{what}: systemd keeps what it finds mounted:\n{said}"
         );
     }
+    // atomos.upper_size=50% on the command line: the writable layer may grow
+    // to half the memory. An overlay reports its upper layer's size, so `df /`
+    // is the tmpfs, in kilobytes, beside the memory the kernel counts.
+    let (upper, memory) = probe
+        .get("upper")
+        .and_then(|sizes| sizes.split_once(' '))
+        .and_then(|(upper, memory)| Some((upper.parse::<u64>().ok()?, memory.parse::<u64>().ok()?)))
+        .unwrap_or_else(|| panic!("the writable layer's size was not reported:\n{said}"));
+    assert!(
+        (upper * 2).abs_diff(memory) <= memory / 100,
+        "atomos.upper_size=50% gave a writable layer of {upper} kB of {memory} kB:\n{said}"
+    );
     assert!(
         probe.contains_key("namespaces"),
         "a user namespace was refused: the root was entered as a chroot rather than moved \
@@ -563,10 +576,10 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
     let at = workspace("failure");
     build_initless_image(&host, &at, "console=ttyS0 panic=1");
 
-    // Waited for the *last* line the failure produces, not the first: the
-    // message is several lines and a read that caught only the beginning would
+    // Waited for the machine to stop, not for the last line of the message: a
+    // shell would come after that line, and a read that ended there would
     // make the negative assertion below true for the wrong reason.
-    let said = boot_expecting_failure(&host, &at, &["if you need one."]);
+    let said = boot_expecting_failure(&host, &at, &["reboot: System halted"]);
     assert_eq!(
         said.matches("cannot start this system").count(),
         1,
@@ -597,24 +610,31 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     let at = workspace("rescue");
     build_initless_image(&host, &at, "console=ttyS0 panic=1 atomos.rescue");
 
-    // The shell is announced *after* the failure is reported, so waiting for
-    // the failure would be waiting for the wrong line -- which is what made
-    // this test flake.
+    // Waited for the shell itself, not for init saying it is starting one:
+    // init says so before it hands over, and the line was there for years
+    // while busybox, started under its own name, printed its help and ended
+    // -- which, as PID 1, is a kernel panic.
     let said = boot_expecting_failure(
         &host,
         &at,
-        &["starting the rescue shell at", "no shell in the initramfs"],
+        &[SHELL_PROMPT, "no shell in the initramfs", "Kernel panic"],
     );
     assert!(
         said.contains("A rescue shell was asked for"),
         "the message still says the machine will stop:\n{said}"
     );
+    let announced = said
+        .find("starting the rescue shell at /bin/busybox")
+        .unwrap_or_else(|| panic!("the shell that was asked for was not started:\n{said}"));
     assert!(
-        said.contains("starting the rescue shell at /bin/busybox")
-            || said.contains("starting the rescue shell at /bin/sh"),
-        "the shell that was asked for did not appear:\n{said}"
+        said[announced..].contains(SHELL_PROMPT),
+        "the shell was started and did not ask for anything:\n{said}"
     );
 }
+
+/// What busybox's shell says when it is ready for a command: as root, in its
+/// home -- `/`, which is what the kernel gives PID 1 as `HOME`.
+const SHELL_PROMPT: &str = "~ # ";
 
 /// An initramfs with our init and a shell, but no root filesystem for it to
 /// find.
