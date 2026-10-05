@@ -55,20 +55,22 @@ Those two map somebody *else's* process, so there have to be two:
   the build                          the sandbox
   ---------                          -----------
   write the tree out
-  start the sandbox  ───────────▶    unshare(user, mount)
+  start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc)
   wait                    ◀───────   "I am in a namespace of my own"
   newuidmap, newgidmap
-  "you are root now" ────────────▶   take ownership of the tree
-                                     mount /proc, /sys, /dev
-                                     chroot
-                                     run the program
-                                     read the tree back
-  read the result         ◀───────   write it where the build can read it
+  "you are root now" ────────────▶   start the first process of the
+                                     PID namespace, which:
+                                       takes ownership of the tree
+                                       mounts /proc, /sys, /dev
+                                       makes the tree the root
+                                       runs the programs
+                                       reads the tree back
+  read the result         ◀───────   writes it where the build can read it
 ```
 
 One byte each way is the whole protocol; everything else is a file in a
 directory both sides know. The inside is **this binary under another name**,
-because only our own code may run between `unshare` and `chroot`. The commands
+because only our own code may run between `unshare` and the programs. The commands
 reach it on its command line, one argument each, with `;;` between one command
 and the next — so a command with an argument that *is* `;;` is refused, naming
 its program, before the tree is written out, rather than split in two inside.
@@ -77,12 +79,46 @@ The person building is `root` inside, which is what lets the build read the
 result back afterwards: every file the image says is root's belongs to them on
 the host. Everything else lands in the range `/etc/subuid` set aside.
 
+## What a program inside can reach
+
+The tree, and nothing of the build machine's beyond what is listed here — the
+sandbox is a boundary, not a directory (§15.5). A maintainer script runs as the
+person building, from the kernel's point of view, so anything it could reach
+would be theirs to lose.
+
+- **Processes of its own.** The programs run in a PID namespace of their own,
+  under a `/proc` mounted for it: none of the machine's processes is in it to
+  be read — the build's own included, whose `/proc/<pid>/root` would otherwise
+  be the machine's whole filesystem. When the first process ends, so does
+  everything a script left running.
+- **A root it cannot leave.** The tree becomes the root with `pivot_root`, and
+  the machine's root is detached rather than merely out of sight. A `chroot`,
+  which this used to be, is one a process that is root in its namespace climbs
+  out of by making a second one below where it stands.
+- **A `/dev` of its own:** a few devices bound from the machine's one by one —
+  `null`, `zero`, `full`, `random`, `urandom`, `tty` — terminals and shared
+  memory of its own, and the six consoles the image's machine will have, as
+  names: Debian's `console-setup` writes a script for every `/dev/tty[1-6]` it
+  finds, and finding the build machine's made an image depend on the machine
+  it was built on.
+- **The machine's `/sys`, read-only**, for the packages that look at the
+  machine.
+- **Every place something is mounted is checked a part at a time.** The tree is
+  the image's, and a link in it — `var/cache/apt` pointing at a directory of
+  the build machine's, say — would put a mount wherever it pointed; a mount
+  point that is not a directory all the way stops the build, naming it. The
+  machine's name is read once the tree is the root, so an `/etc/hostname` that
+  is a link leads somewhere in the image.
+
+Tests run a shell inside and assert each of these: how many processes it sees
+and that none of their roots leads out, what `/dev` holds, that `/sys` is
+mounted read-only, and that a link where `/proc` goes is refused.
+
 ## What is not the image
 
-`/proc`, `/sys` and `/dev` are the host's, bound in — a namespace of our own
-cannot create them — and they are unmounted before the tree is read, so the
-machine the build ran on is not part of what was built. A test asserts exactly
-that, because it is the kind of thing that would go unnoticed for a long time.
+`/proc`, `/sys` and `/dev` are unmounted before the tree is read, so the machine
+the build ran on is not part of what was built. A test asserts exactly that,
+because it is the kind of thing that would go unnoticed for a long time.
 
 **And `/etc/resolv.conf`**, for the same reason in both directions. The program
 inside has to resolve the mirror, and it should do that through the resolver the

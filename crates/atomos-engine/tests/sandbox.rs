@@ -80,6 +80,18 @@ fn main() -> ExitCode {
             "an argument the way in cannot carry is refused before anything runs",
             unsayable,
         ),
+        (
+            "the programs see their own processes and nothing of the machine's",
+            processes_of_its_own,
+        ),
+        (
+            "a few devices, and the machine's /sys only to read",
+            devices_of_its_own,
+        ),
+        (
+            "a mount point that is a link in the image is refused",
+            a_link_where_a_mount_goes,
+        ),
     ] {
         let work = workspace(name);
         let outcome = std::panic::catch_unwind(|| test(&work));
@@ -385,6 +397,86 @@ fn unsayable(work: &Path) {
         "{error}"
     );
     assert!(error.to_string().contains("`;;`"), "{error}");
+}
+
+/// The programs run in a PID namespace of their own, under a `/proc` that is
+/// theirs: no process of the build machine's -- the build among them -- is
+/// there to be read, and no process's root leads anywhere but the tree. With
+/// the machine's `/proc` bound in, `/proc/<the build>/root` was the machine's
+/// whole filesystem.
+fn processes_of_its_own(work: &Path) {
+    // A file only the build machine has, at a path the tree does not.
+    let marker = work.join("only-out-here");
+    std::fs::write(&marker, b"the machine's").expect("a marker");
+    let produced = run(
+        work,
+        &format!(
+            "set -e
+             ls /proc | grep -c '^[0-9]' > /processes
+             for p in /proc/[0-9]*; do
+               if test -e \"$p/root{}\"; then echo \"$p\"; fi
+             done > /reached",
+            marker.display()
+        ),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    let text = |path| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
+    let processes: u32 = text("/processes").trim().parse().expect("a count");
+    assert!(
+        processes < 8,
+        "{processes} processes: the machine's are in sight"
+    );
+    assert_eq!(text("/reached"), "", "a process's root reached the machine");
+}
+
+/// `/dev` holds the ordinary devices and nothing that reaches the machine's
+/// disks, terminals or shared memory -- the six consoles are names, so that
+/// what a package writes about them is the same on every build machine;
+/// `/sys` can be read and not written.
+fn devices_of_its_own(work: &Path) {
+    let produced = run(
+        work,
+        "set -e
+         ls /dev > /devices
+         test -f /dev/tty1 && ! test -c /dev/tty1
+         grep ' /sys ' /proc/self/mounts > /sys-mount",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    let text = |path| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
+    let devices: Vec<String> = text("/devices").lines().map(str::to_owned).collect();
+    assert_eq!(
+        devices,
+        [
+            "fd", "full", "null", "ptmx", "pts", "random", "shm", "stderr", "stdin", "stdout",
+            "tty", "tty1", "tty2", "tty3", "tty4", "tty5", "tty6", "urandom", "zero"
+        ]
+    );
+    let sys = text("/sys-mount");
+    assert!(
+        sys.split_whitespace()
+            .nth(3)
+            .is_some_and(|options| options.split(',').any(|o| o == "ro")),
+        "{sys}"
+    );
+}
+
+/// A tree whose `proc` is a link is refused before anything is mounted: from
+/// out here, the mount would land wherever the link pointed.
+fn a_link_where_a_mount_goes(work: &Path) {
+    let mut tree = image();
+    tree.link("/proc", "/etc").expect("linked");
+    let sandbox = sandbox_in(work);
+    let Err(error) = sandbox.run(&tree, &shell("true"), &BTreeMap::new()) else {
+        panic!("a link where /proc is mounted should be refused");
+    };
+    // The inside says why on its standard error; the build that it stopped
+    // before anything ran.
+    assert!(
+        error.to_string().contains("stopped before it ran"),
+        "{error}"
+    );
 }
 
 /// A sandbox of its own in `work`, beside any others there.

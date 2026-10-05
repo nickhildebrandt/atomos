@@ -46,6 +46,15 @@ needs `newuidmap` and `newgidmap`, because the kernel checks the *calling
 process's* capability whatever language made the call. That is §15.4, and it
 predates this.
 
+## Later
+
+**2026-10-05.** The sandbox makes the tree its root with `pivot_root` rather
+than `chroot`, mounts a `/proc`, a `devpts` and two `tmpfs` of its own, and
+unshares a PID and an IPC namespace as well — a `chroot` is one a process that
+is root in its namespace can climb out of, and the build machine's `/proc` led
+to its whole filesystem. The calls are more than four now; the features are the
+same four, and still no `unsafe`.
+
 ## Related
 
 - [decision 0008](0008-link-libzstd.md) — the same argument, for a C library

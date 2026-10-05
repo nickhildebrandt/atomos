@@ -34,15 +34,17 @@
 //!   the build                          the sandbox
 //!   ---------                          -----------
 //!   write the tree out
-//!   start the sandbox  ───────────▶    unshare(user, mount)
+//!   start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc)
 //!   wait                    ◀───────   "I am in a namespace of my own"
 //!   newuidmap, newgidmap
-//!   "you are root now" ────────────▶   take ownership of the tree
-//!                                      mount /proc, /sys, /dev
-//!                                      chroot
-//!                                      run the program
-//!                                      read the tree back
-//!   read the result         ◀───────   write it where the build can read it
+//!   "you are root now" ────────────▶   start the first process of the
+//!                                      PID namespace, which:
+//!                                        takes ownership of the tree
+//!                                        mounts /proc, /sys, /dev
+//!                                        makes the tree the root
+//!                                        runs the programs
+//!                                        reads the tree back
+//!   read the result         ◀───────   writes it where the build can read it
 //! ```
 //!
 //! One byte on the sandbox's standard input — go on, or do not — is the only
@@ -97,10 +99,17 @@ const CACHED: &[(&str, &str)] = &[
 ///
 /// `dpkg` and the scripts it runs expect a system: `/proc` for what is
 /// running, `/dev/null` and `/dev/urandom` for the ordinary things, `/sys` for
-/// the packages that look at the machine. They are the host's, bound in — a
-/// namespace of our own cannot create them — and they are read back out of the
-/// result, because they are not what the image contains.
+/// the packages that look at the machine. `/proc` is the sandbox's own, and
+/// shows only its processes; `/dev` is a handful of devices on a filesystem
+/// of its own rather than the build machine's whole `/dev`; `/sys` is the
+/// machine's, read-only. They are read back out of the result, because they
+/// are not what the image contains.
 const MOUNTS: &[&str] = &["proc", "sys", "dev"];
+
+/// The devices a `/dev` of the sandbox's own carries: the build machine's,
+/// one by one, and nothing that reaches its disks, its terminals or its
+/// shared memory.
+const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
 
 /// How the program inside resolves a name.
 ///
@@ -149,6 +158,13 @@ pub enum Error {
     Refused {
         /// What was run.
         program: String,
+        /// How it ended.
+        status: String,
+    },
+
+    /// The process the programs ran under ended badly, and said why itself.
+    #[error("the sandbox's first process ended {status}; what it said is above")]
+    FirstProcess {
         /// How it ended.
         status: String,
     },
@@ -738,40 +754,59 @@ fn range(path: &str, own: u32, name: Option<&str>) -> Result<Range, Error> {
 /// The inside of the sandbox: everything between `unshare` and the result.
 ///
 /// Called by the helper — this binary under another name — once it sees the
-/// sentinel. It is told to go on by one byte on its standard input, and
-/// everything else passes through files in the work directory — `ready` among
-/// them, because its standard output is the program's own.
+/// sentinel, and twice: once to make the namespaces and wait for its ids, and
+/// once more, started by that first call, as the first process of the PID
+/// namespace it made, which runs the programs. The second is told apart by an
+/// empty command in front of the others: one the build never sends, because
+/// [`Sandbox::run`] refuses an argument that is the separator.
 ///
 /// # Errors
 ///
 /// [`Error`], which the helper turns into an exit status and a message.
 pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
+    let (first, arguments) = match arguments.split_first() {
+        Some((marker, rest)) if marker == SEPARATOR => (true, rest),
+        _ => (false, arguments),
+    };
     let commands: Vec<Vec<String>> = arguments
         .split(|argument| argument == SEPARATOR)
         .filter(|command| !command.is_empty())
         .map(<[String]>::to_vec)
         .collect();
+    if first {
+        first_process(work, &commands)
+    } else {
+        namespaces(work, arguments, &commands)
+    }
+}
 
+/// Make the namespaces, wait for the ids, and start the first process of the
+/// PID namespace — which is the one that runs anything.
+fn namespaces(work: &Path, arguments: &[String], commands: &[Vec<String>]) -> Result<(), Error> {
     let at = |source| Error::Io {
         path: work.display().to_string(),
         source,
     };
 
-    // A namespace of our own, and a mount table of our own so that what is
-    // mounted for the program inside is unmounted by the kernel when this
-    // process ends, whatever happens in between. And a name of our own: a
-    // maintainer script that asks the machine for its name -- postfix writing
-    // its mail name, say -- would otherwise write the build machine's into
-    // the image.
+    // A user namespace, and a mount table of our own so that what is mounted
+    // for the programs is unmounted by the kernel when they end, whatever
+    // happens in between. A name of our own: a maintainer script that asks
+    // the machine for its name -- postfix writing its mail name, say -- would
+    // otherwise write the build machine's into the image. And processes of
+    // their own: with the build machine's in sight, a script could read any
+    // of them, the build included, and reach the machine's whole filesystem
+    // through it -- the sandbox would be a directory, not a boundary (§15.5).
     // `unshare` is deprecated in favour of an unsafe spelling, and the
     // unsoundness it is about is `UnshareFlags::FILES`: unsharing the
     // descriptor table can leave one thread holding a descriptor another
-    // cannot use. Neither flag here is that one (decision 0011).
-    #[allow(deprecated)] // only FILES is unsound, and this unshares neither
+    // cannot use. None of the flags here is that one (decision 0011).
+    #[allow(deprecated)] // only FILES is unsound, and this unshares none of it
     rustix::thread::unshare(
         rustix::thread::UnshareFlags::NEWUSER
             | rustix::thread::UnshareFlags::NEWNS
-            | rustix::thread::UnshareFlags::NEWUTS,
+            | rustix::thread::UnshareFlags::NEWUTS
+            | rustix::thread::UnshareFlags::NEWPID
+            | rustix::thread::UnshareFlags::NEWIPC,
     )
     .map_err(|error| Error::Unavailable {
         why: format!(
@@ -792,46 +827,70 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
         });
     }
 
-    let root = work.join(ROOT);
-    // The name the image gives the machine, when it gives one: what is being
-    // installed is being installed onto that machine (§13).
-    let name = std::fs::read_to_string(root.join("etc/hostname"))
-        .ok()
-        .and_then(|written| written.split_whitespace().next().map(str::to_owned))
-        .unwrap_or_else(|| "localhost".to_owned());
-    rustix::system::sethostname(name.as_bytes()).map_err(|error| Error::Unavailable {
-        why: format!("this sandbox could not name its machine {name:?}: {error}"),
-    })?;
-
     // With nothing to run, this is a sandbox that exists to take away what a
     // previous one left: files owned by ids that only exist in here, which
     // nothing outside can remove. It is the whole of the job.
     if commands.is_empty() {
-        return match std::fs::remove_dir_all(&root) {
+        return match std::fs::remove_dir_all(work.join(ROOT)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(at(error)),
             _ => Ok(()),
         };
     }
 
+    // A PID namespace is for the children of the process that made it, not
+    // for that process itself: so the programs run under a process of their
+    // own, which is the first in it -- and when it ends, so does everything
+    // a script left running.
+    let unavailable = |error: std::io::Error| Error::Unavailable {
+        why: format!("the sandbox could not start its first process: {error}"),
+    };
+    let helper = std::env::current_exe().map_err(unavailable)?;
+    let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
+        unavailable(std::io::Error::other(
+            "this process was not started as the sandbox",
+        ))
+    })?;
+    let status = Command::new(helper)
+        .arg(sentinel)
+        .arg(work)
+        .arg(SEPARATOR)
+        .args(arguments)
+        .stdin(Stdio::null())
+        .status()
+        .map_err(unavailable)?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(Error::FirstProcess {
+            status: status.to_string(),
+        })
+    }
+}
+
+/// The first process of the sandbox's PID namespace: the system the
+/// programs expect mounted, the tree made the root, the programs, and the
+/// tree read back.
+fn first_process(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
+    let at = |source| Error::Io {
+        path: work.display().to_string(),
+        source,
+    };
+
+    let root = work.join(ROOT);
     let manifest =
         Manifest::decode(&std::fs::read(work.join(MANIFEST)).map_err(at)?).map_err(at)?;
     take_ownership(&root, &manifest).map_err(at)?;
 
-    // Opened before the chroot, because afterwards there is no way back out to
-    // where the build is looking for them.
+    // Opened before the tree becomes the root, because afterwards there is no
+    // way back out to where the build is looking for them.
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
-
-    mount_the_system(&root)?;
-    let cached = bind_the_package_cache(work, &root)?;
-    // Opened before the chroot, like the result: afterwards the cache's own
-    // directory is out of reach.
+    // Likewise: afterwards the cache's own directory is out of reach.
     let queue = the_package_queue(work)?;
-    let resolves = give_it_a_way_to_resolve(&root);
-    rustix::process::chroot(&root).map_err(|error| Error::Unavailable {
-        why: format!("the tree could not become the root: {error}"),
-    })?;
-    std::env::set_current_dir("/").map_err(at)?;
+
+    let mounted = mount_the_system(work, &root)?;
+    become_the_root(&root)?;
+    name_the_machine()?;
 
     // Builds share the package cache, and what two apts from two builds do when
     // they meet at apt's own locks in it is not left to them. So one build's
@@ -841,7 +900,7 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     if let Some(queue) = &queue {
         wait_for_the_package_cache(queue).map_err(at)?;
     }
-    let ran = run_in_order(&commands, &mut status_file);
+    let ran = run_in_order(commands, &mut status_file);
 
     // Whether the programs succeeded or not: what apt downloaded belongs to its
     // own `_apt` account, which on the host is an id the person building cannot
@@ -852,7 +911,7 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // An unmount that fails is not ignored, unlike the others: the tree is read
     // back and then emptied, and emptying it through a bind that is still there
     // would empty the cache every build shares.
-    for place in &cached {
+    for place in &mounted.cached {
         give_back(&Path::new("/").join(place));
         rustix::mount::unmount(
             format!("/{place}").as_str(),
@@ -868,7 +927,7 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     drop(queue);
     ran?;
 
-    take_the_system_away(resolves)?;
+    take_the_system_away(mounted.resolves)?;
 
     let produced = collect(Path::new("/"), MOUNTS).map_err(at)?;
 
@@ -891,6 +950,46 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     //
     // Its contents rather than itself: this process is standing in it.
     empty(Path::new("/")).map_err(at)
+}
+
+/// Make the tree the root, with the build machine's root gone rather than
+/// merely out of sight.
+///
+/// Not `chroot`: a process that is root in its namespace can climb out of a
+/// `chroot` by making a second one below where it stands. After `pivot_root`
+/// and the old root detached, there is nothing above the tree to climb to.
+fn become_the_root(root: &Path) -> Result<(), Error> {
+    let failed = |what: &str, error: rustix::io::Errno| Error::Unavailable {
+        why: format!("the tree could not become the root: {what}: {error}"),
+    };
+    std::env::set_current_dir(root).map_err(|source| Error::Io {
+        path: root.display().to_string(),
+        source,
+    })?;
+    // The old root goes where the new one is, and is detached from there at
+    // once: no directory of the image's is borrowed to hold it.
+    rustix::process::pivot_root(".", ".").map_err(|error| failed("pivot_root", error))?;
+    rustix::mount::unmount(".", rustix::mount::UnmountFlags::DETACH)
+        .map_err(|error| failed("letting the old root go", error))?;
+    std::env::set_current_dir("/").map_err(|source| Error::Io {
+        path: "/".to_owned(),
+        source,
+    })
+}
+
+/// Name the machine as the image names it, when it does: what is being
+/// installed is being installed onto that machine (§13).
+///
+/// Read once the tree is the root, so that an `/etc/hostname` that is a link
+/// leads somewhere in the image rather than somewhere on the build machine.
+fn name_the_machine() -> Result<(), Error> {
+    let name = std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .and_then(|written| written.split_whitespace().next().map(str::to_owned))
+        .unwrap_or_else(|| "localhost".to_owned());
+    rustix::system::sethostname(name.as_bytes()).map_err(|error| Error::Unavailable {
+        why: format!("this sandbox could not name its machine {name:?}: {error}"),
+    })
 }
 
 /// Take what [`mount_the_system`] and [`give_it_a_way_to_resolve`] put in the
@@ -975,12 +1074,8 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<Vec<String>, Error
     };
     let packages = PathBuf::from(String::from_utf8_lossy(&written).into_owned());
     let mut bound = Vec::with_capacity(CACHED.len());
-    for (part, place) in CACHED {
-        let target = root.join(place);
-        std::fs::create_dir_all(&target).map_err(|source| Error::Io {
-            path: target.display().to_string(),
-            source,
-        })?;
+    for (part, inside) in CACHED {
+        let target = place(root, inside)?;
         rustix::mount::mount_bind(packages.join(part), &target).map_err(|error| {
             Error::Unavailable {
                 why: format!(
@@ -989,7 +1084,7 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<Vec<String>, Error
                 ),
             }
         })?;
-        bound.push((*place).to_owned());
+        bound.push((*inside).to_owned());
     }
     Ok(bound)
 }
@@ -1036,20 +1131,6 @@ fn give_back(directory: &Path) {
     }
 }
 
-/// Put the builder's resolver over the image's, if the builder has one, and
-/// say whether it is there -- which is what has to be taken away again.
-///
-/// Not an error when it fails: a build machine with no `/etc/resolv.conf`, or a
-/// tree with nothing to bind onto, ends up where it would have been anyway —
-/// with an empty file, which glibc reads as "ask the local machine". What a
-/// failure here produces is a package fetch that cannot resolve the mirror, and
-/// that says so in the words the mirror's own client uses.
-fn give_it_a_way_to_resolve(root: &Path) -> bool {
-    let theirs = PathBuf::from("/").join(RESOLVER);
-    let target = root.join(RESOLVER);
-    theirs.is_file() && target.is_file() && rustix::mount::mount_bind(&theirs, &target).is_ok()
-}
-
 /// Take everything out of a directory, leaving the directory.
 ///
 /// `remove_dir_all` on the directory a process is standing in is refused, and
@@ -1066,23 +1147,211 @@ fn empty(directory: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// What the program inside needs that is not part of the image.
-fn mount_the_system(root: &Path) -> Result<(), Error> {
-    for mount in MOUNTS {
-        let target = root.join(mount);
-        std::fs::create_dir_all(&target).map_err(|source| Error::Io {
-            path: target.display().to_string(),
-            source,
-        })?;
-        // Recursive, because /dev and /sys have filesystems mounted inside
-        // them and half of one is worse than none.
-        rustix::mount::mount_bind_recursive(format!("/{mount}").as_str(), &target).map_err(
-            |error| Error::Unavailable {
-                why: format!("/{mount} could not be bound into the tree: {error}"),
-            },
+/// What [`mount_the_system`] put in the tree that has to come out again.
+struct Mounted {
+    /// Where the package cache is bound, in the tree.
+    cached: Vec<String>,
+    /// Whether the build machine's resolver is bound over the image's.
+    resolves: bool,
+}
+
+/// What the programs need that is not part of the image, mounted into the
+/// tree before it becomes the root.
+///
+/// The tree first becomes a mount of its own, so that everything mounted into
+/// it goes with it when it does. Every place something is mounted on is found
+/// through [`place`], a part at a time: the tree is the image's, and a link in
+/// it -- `var/cache/apt` pointing at a directory of the build machine's, say
+/// -- would put a mount, or a new directory, wherever it pointed.
+fn mount_the_system(work: &Path, root: &Path) -> Result<Mounted, Error> {
+    let failed = |what: String| {
+        move |error: rustix::io::Errno| Error::Unavailable {
+            why: format!("{what}: {error}"),
+        }
+    };
+    // Nothing mounted from here on reaches back out to the build machine's
+    // mount table.
+    rustix::mount::mount_change(
+        "/",
+        rustix::mount::MountPropagationFlags::PRIVATE | rustix::mount::MountPropagationFlags::REC,
+    )
+    .map_err(failed(
+        "the sandbox's mounts could not be made its own".to_owned(),
+    ))?;
+    rustix::mount::mount_bind(root, root).map_err(failed(
+        "the tree could not be made a mount of its own".to_owned(),
+    ))?;
+
+    // The sandbox's own processes, and none of the machine's.
+    let proc = place(root, "proc")?;
+    rustix::mount::mount(
+        "proc",
+        &proc,
+        "proc",
+        rustix::mount::MountFlags::NOSUID
+            | rustix::mount::MountFlags::NODEV
+            | rustix::mount::MountFlags::NOEXEC,
+        None,
+    )
+    .map_err(failed("/proc could not be mounted in the tree".to_owned()))?;
+
+    // Recursive, because /sys has filesystems mounted inside it and half of
+    // one is worse than none; read-only, because a package has nothing to
+    // tell the build machine's kernel.
+    let sys = place(root, "sys")?;
+    rustix::mount::mount_bind_recursive("/sys", &sys)
+        .map_err(failed("/sys could not be bound into the tree".to_owned()))?;
+    // With the flags the machine's /sys carries: in a user namespace they are
+    // locked, and a remount that leaves one out is refused.
+    rustix::mount::mount_remount(
+        &sys,
+        rustix::mount::MountFlags::BIND
+            | rustix::mount::MountFlags::RDONLY
+            | rustix::mount::MountFlags::NOSUID
+            | rustix::mount::MountFlags::NODEV
+            | rustix::mount::MountFlags::NOEXEC,
+        "",
+    )
+    .map_err(failed(
+        "/sys could not be made read-only in the tree".to_owned(),
+    ))?;
+
+    let dev = place(root, "dev")?;
+    a_dev_of_its_own(&dev)?;
+
+    Ok(Mounted {
+        resolves: give_it_a_way_to_resolve(root)?,
+        cached: bind_the_package_cache(work, root)?,
+    })
+}
+
+/// Put the builder's resolver over the image's, if the builder has one, and
+/// say whether it is there -- which is what has to be taken away again.
+///
+/// Only over a file: an image whose `/etc/resolv.conf` is a link names a
+/// resolver of its own, and following the link from out here would follow it
+/// onto the build machine. Not an error when the bind fails or there is
+/// nothing to bind onto: the build ends up where it would have been anyway,
+/// with a package fetch that cannot resolve the mirror and says so in the
+/// words the mirror's own client uses.
+fn give_it_a_way_to_resolve(root: &Path) -> Result<bool, Error> {
+    let theirs = PathBuf::from("/").join(RESOLVER);
+    let target = place(root, "etc")?.join("resolv.conf");
+    let ours = std::fs::symlink_metadata(&target).is_ok_and(|found| found.is_file());
+    Ok(theirs.is_file() && ours && rustix::mount::mount_bind(&theirs, &target).is_ok())
+}
+
+/// A `/dev` of the sandbox's own: an empty filesystem with [`DEVICES`] bound
+/// onto it one by one, the links every program expects, and shared memory
+/// that is not the build machine's.
+fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
+    let io = |path: &Path| {
+        let path = path.display().to_string();
+        move |source| Error::Io { path, source }
+    };
+    let unavailable = |what: String| {
+        move |error: rustix::io::Errno| Error::Unavailable {
+            why: format!("{what}: {error}"),
+        }
+    };
+    rustix::mount::mount(
+        "tmpfs",
+        dev,
+        "tmpfs",
+        rustix::mount::MountFlags::NOSUID | rustix::mount::MountFlags::NOEXEC,
+        c"mode=0755",
+    )
+    .map_err(unavailable("/dev could not be made in the tree".to_owned()))?;
+    for device in DEVICES {
+        let target = dev.join(device);
+        std::fs::File::create(&target).map_err(io(&target))?;
+        rustix::mount::mount_bind(format!("/dev/{device}").as_str(), &target).map_err(
+            unavailable(format!("/dev/{device} could not be bound into the tree")),
         )?;
     }
-    Ok(())
+    // The consoles the machine the image is for will have, by name and not as
+    // devices: Debian's console-setup writes a script for every
+    // `/dev/tty[1-6]` it finds while it is installed, and finding the build
+    // machine's made an image depend on the machine it was built on (§13),
+    // while finding none ships a script that sets up no console at all.
+    for console in 1..=6 {
+        let target = dev.join(format!("tty{console}"));
+        std::fs::File::create(&target).map_err(io(&target))?;
+    }
+    for (name, target) in [
+        ("fd", "/proc/self/fd"),
+        ("stdin", "/proc/self/fd/0"),
+        ("stdout", "/proc/self/fd/1"),
+        ("stderr", "/proc/self/fd/2"),
+    ] {
+        let link = dev.join(name);
+        std::os::unix::fs::symlink(target, &link).map_err(io(&link))?;
+    }
+    // Terminals of its own: apt writes its log through one, and says so in an
+    // error on every run when there is none. A new instance, so none of the
+    // machine's terminals is among them.
+    let pts = dev.join("pts");
+    std::fs::create_dir(&pts).map_err(io(&pts))?;
+    rustix::mount::mount(
+        "devpts",
+        &pts,
+        "devpts",
+        rustix::mount::MountFlags::NOSUID | rustix::mount::MountFlags::NOEXEC,
+        c"newinstance,ptmxmode=0666,mode=0620",
+    )
+    .map_err(unavailable(
+        "/dev/pts could not be made in the tree".to_owned(),
+    ))?;
+    let ptmx = dev.join("ptmx");
+    std::os::unix::fs::symlink("pts/ptmx", &ptmx).map_err(io(&ptmx))?;
+
+    let shm = dev.join("shm");
+    std::fs::create_dir(&shm).map_err(io(&shm))?;
+    rustix::mount::mount(
+        "tmpfs",
+        &shm,
+        "tmpfs",
+        rustix::mount::MountFlags::NOSUID | rustix::mount::MountFlags::NODEV,
+        c"mode=1777",
+    )
+    .map_err(unavailable(
+        "/dev/shm could not be made in the tree".to_owned(),
+    ))
+}
+
+/// A place in the tree to mount something on: made where it is missing, and
+/// refused where any part of the way there is not a directory.
+fn place(root: &Path, relative: &str) -> Result<PathBuf, Error> {
+    let mut at = root.to_path_buf();
+    for part in relative.split('/') {
+        at.push(part);
+        match std::fs::symlink_metadata(&at) {
+            Ok(found) if found.is_dir() => {}
+            Ok(_) => {
+                return Err(Error::Unavailable {
+                    why: format!(
+                        "the image has /{relative} where the sandbox mounts something, and \
+                         /{} on the way there is not a directory: a link there would put the \
+                         mount wherever it pointed",
+                        at.strip_prefix(root).unwrap_or(&at).display()
+                    ),
+                });
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::create_dir(&at).map_err(|source| Error::Io {
+                    path: at.display().to_string(),
+                    source,
+                })?;
+            }
+            Err(source) => {
+                return Err(Error::Io {
+                    path: at.display().to_string(),
+                    source,
+                });
+            }
+        }
+    }
+    Ok(at)
 }
 
 impl atomos_modulekit::Sandbox for Sandbox {
