@@ -446,4 +446,18 @@ fn a_layer_that_cannot_be_read_is_not_mistaken_for_one_that_is_wrong() {
         panic!("three bytes short");
     };
     assert!(matches!(error, layer::Error::Truncated { .. }), "{error:?}");
+
+    // And in the middle of a file's contents, which are read as a run of
+    // their own: what came short there is the same layer cut off.
+    let mut image = Rootfs::new();
+    image
+        .put("/zz", Entry::file("Z".repeat(1000), 0o644))
+        .expect("written");
+    let changed = image.take_changes();
+    let bytes = layer::encode(&image, &changed, &changed);
+    let cut = &bytes[..bytes.len() - 500];
+    let Err(error) = layer::apply_from(&mut Rootfs::new(), cut, bytes.len() as u64) else {
+        panic!("half a file short");
+    };
+    assert!(matches!(error, layer::Error::Truncated { .. }), "{error:?}");
 }

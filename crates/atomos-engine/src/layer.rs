@@ -451,9 +451,18 @@ impl<R: Read> Reader<R> {
 
     fn bytes(&mut self, what: &'static str) -> Result<Vec<u8>, Error> {
         let length = self.count(what)?;
-        let length = usize::try_from(length).map_err(|_| Error::Truncated { what })?;
-        let mut bytes = vec![0u8; length];
-        self.fill(&mut bytes, what)?;
+        let wanted = usize::try_from(length).map_err(|_| Error::Truncated { what })?;
+        // Read into room that was never filled with zeros first: a file's
+        // contents are every byte of most of a layer, and writing each twice
+        // was writing a layer twice.
+        let mut bytes = Vec::with_capacity(wanted);
+        std::io::Read::take(&mut self.from, length)
+            .read_to_end(&mut bytes)
+            .map_err(Error::Unread)?;
+        if bytes.len() != wanted {
+            return Err(Error::Truncated { what });
+        }
+        self.left -= length;
         Ok(bytes)
     }
 
