@@ -27,6 +27,10 @@ pub const ID: &str = "services";
 #[derive(Debug)]
 pub struct Services;
 
+/// Where packages install their units. One place: Debian's root filesystem is
+/// merged, and `/lib` is a link to `/usr/lib`.
+const PACKAGED_UNITS: &str = "/usr/lib/systemd/system";
+
 impl Module for Services {
     fn id(&self) -> &'static str {
         ID
@@ -98,6 +102,22 @@ impl Module for Services {
             .inputs
             .get("state")
             .is_some_and(|value| value == "true");
+
+        // A unit a package installed under this name: one written to
+        // /etc/systemd/system would take its place, and what the package
+        // meant to start would quietly stop being started. The check step
+        // refuses the names atomos's own modules use; this catches what the
+        // configuration's packages brought.
+        let packaged = format!("{PACKAGED_UNITS}/{name}.service");
+        if rootfs.exists(&packaged) {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a package installed {packaged}, and a service called {name:?} would replace \
+                     it in /etc/systemd/system. Give the service a name of its own"
+                ),
+            });
+        }
 
         let argv: Vec<&str> = command.split_ascii_whitespace().collect();
         // Named means a service user declared under `users`; absent means

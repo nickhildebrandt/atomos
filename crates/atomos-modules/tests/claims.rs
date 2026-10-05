@@ -13,40 +13,7 @@
 
 mod base;
 
-use std::path::Path;
-
 use atomos_config::expectations::{self, Check};
-use atomos_engine::plan;
-use atomos_engine::run;
-use atomos_engine::store::Cache;
-use atomos_modulekit::{Rootfs, Sources};
-
-fn built(example: &str) -> (atomos_config::Config, Rootfs) {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let source = std::fs::read_to_string(examples.join(example)).expect("the example");
-    let config = atomos_config::parse(example, &source).expect("the example parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let sources = Sources::new(&examples);
-    let auxiliary = plan::gather(
-        &config,
-        &registry,
-        &sources,
-        &atomos_modulekit::Generated::default(),
-    )
-    .expect("what the steps read");
-    let plan = plan::derive(&config, &registry, &auxiliary).expect("a plan");
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &sources,
-        &base::Nothing,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{example}: {}", atomos_modulekit::said(&error)));
-    (config, image)
-}
 
 #[test]
 fn every_file_claim_holds_for_the_files_the_modules_write() {
@@ -57,7 +24,7 @@ fn every_file_claim_holds_for_the_files_the_modules_write() {
         "runner.atomos.yaml",
         "kiosk.atomos.yaml",
     ] {
-        let (config, image) = built(example);
+        let (config, image) = base::example(example);
         let text = |path: &str| {
             image
                 .read(path)

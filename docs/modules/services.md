@@ -199,6 +199,23 @@ What means nothing to a shell's quoting reaches the program as written, `%`
 included: systemd would read `%h` as the home directory, and the unit says
 `%%h` so that it does not.
 
+**A service cannot take the name of a unit the image runs.** The unit is written
+to `/etc/systemd/system/<name>.service`, which takes the place of a unit a
+package installed under the same name: a service called `nftables` is a machine
+whose firewall never loads. The check step refuses the names of the units
+atomos's own modules enable, and anything under `systemd-` or `atomos-`; the
+build refuses a name a package of the configuration installed a unit under:
+
+```yaml refused services.name
+schema: 2
+name: gw
+services:
+  - name: nftables
+    description: My own rules
+    command: /usr/local/bin/rules
+    isolated: true
+```
+
 **Nothing checks that the program is there.** Neither the check step nor the
 build looks for the command's path in the image. A typo is a unit that fails at
 boot — which `services:running` is there to notice.

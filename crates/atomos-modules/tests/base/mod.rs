@@ -137,3 +137,32 @@ impl Sandbox for Nothing {
         Ok(Rootfs::seeded(image.entries().clone()).expect("a tree the image can hold"))
     }
 }
+
+/// One of the examples, built in process: what the modules write, without
+/// what packages bring.
+pub(crate) fn example(example: &str) -> (atomos_config::Config, Rootfs) {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let source = std::fs::read_to_string(examples.join(example)).expect("the example");
+    let config = atomos_config::parse(example, &source).expect("the example parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let sources = Sources::new(&examples);
+    let auxiliary = atomos_engine::plan::gather(
+        &config,
+        &registry,
+        &sources,
+        &atomos_modulekit::Generated::default(),
+    )
+    .expect("what the steps read");
+    let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
+    let mut image = image();
+    atomos_engine::run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &sources,
+        &Nothing,
+        &atomos_engine::store::Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{example}: {}", atomos_modulekit::said(&error)));
+    (config, image)
+}

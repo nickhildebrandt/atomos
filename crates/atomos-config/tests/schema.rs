@@ -571,6 +571,27 @@ fn an_address_with_a_sign_in_front_is_not_an_address() {
 }
 
 #[test]
+fn a_service_cannot_take_the_name_of_a_unit_the_image_runs() {
+    for name in [
+        "nftables",
+        "ssh",
+        "dnsmasq",
+        "systemd-resolved",
+        "atomos-testd",
+    ] {
+        let invalid = expect_invalid(&format!(
+            "services:\n  - name: {name}\n    description: x\n    command: /bin/true\n    isolated: true\n"
+        ));
+        assert_eq!(invalid.field, "services.name", "for {name}");
+        assert!(
+            invalid.problem.contains("already runs"),
+            "{}",
+            invalid.problem
+        );
+    }
+}
+
+#[test]
 fn root_is_not_an_account_to_declare() {
     let invalid = expect_invalid("users:\n  - name: root\n");
     assert_eq!(invalid.field, "users.name");

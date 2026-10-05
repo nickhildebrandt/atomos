@@ -135,9 +135,38 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), ConfigErr
     Ok(())
 }
 
+/// The units atomos's own modules enable, by the name a service would take.
+///
+/// A service called `nftables` is written to
+/// `/etc/systemd/system/nftables.service`, which takes precedence over the
+/// packaged unit: the firewall would never load, and nothing would say so. A
+/// test in the modules crate holds this list to the units the modules enable.
+const UNITS_ATOMOS_ENABLES: &[&str] = &["chrony", "dnsmasq", "nftables", "ssh", "sshd-keygen"];
+
+/// Name prefixes that are somebody else's: systemd's own units, and the ones
+/// this project adds itself.
+const NAMESPACES: &[&str] = &["systemd-", "atomos-"];
+
 /// A unit name: what systemd will call it, and what a person will type.
 fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
     let value = &name.value;
+    if UNITS_ATOMOS_ENABLES.contains(&value.as_str())
+        || NAMESPACES.iter().any(|prefix| value.starts_with(prefix))
+    {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(name),
+            field: "services.name".to_owned(),
+            problem: "the name of a unit this image already runs".to_owned(),
+            expected: "a name of the service's own".to_owned(),
+            found: format!("{value:?}"),
+            remedy: "a unit of that name in /etc/systemd/system replaces the packaged one, and \
+                     the program it started would quietly stop being started; give the service \
+                     its own name"
+                .to_owned(),
+        }
+        .at());
+    }
     let ok = !value.is_empty()
         && value.len() <= 64
         && value.chars().next().is_some_and(|c| c.is_ascii_lowercase())
