@@ -514,10 +514,7 @@ impl Compressor for Remembering<'_> {
         let compressed = self.inner.compress(data)?;
         // Not synced and not tidied one by one: every block is checked against
         // its hash when it is read, and the store is tidied once at the end.
-        if store
-            .put_unsynced(&name, &sealed(&name, &compressed))
-            .is_err()
-        {
+        if store.put(&name, &sealed(&name, &compressed)).is_err() {
             self.unkept
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
@@ -530,16 +527,13 @@ impl Compressor for Remembering<'_> {
 }
 
 impl Remembering<'_> {
-    /// Tidy the store once, now that every block is in it.
+    /// Say what could not be kept, now that every block has been offered.
     ///
     /// # Errors
     ///
     /// How many blocks could not be kept, for the build report. Never fatal:
     /// the image was written either way.
     pub fn finish(self) -> Result<(), String> {
-        if let Some(store) = self.store {
-            store.tidy();
-        }
         match self.unkept.into_inner() {
             0 => Ok(()),
             unkept => Err(format!(

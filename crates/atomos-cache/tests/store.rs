@@ -215,7 +215,8 @@ fn what_a_crash_left_half_written_goes_when_the_store_is_tidied() {
         })
         .expect("made old");
 
-    store.tidy();
+    // The first write a store is given walks it, whatever it holds.
+    store.put(KEY, b"an entry").expect("written");
     assert!(!abandoned.exists(), "the crash's leftover goes");
     assert!(in_progress.exists(), "a write in progress stays");
 }
@@ -438,19 +439,20 @@ fn holds(store: &Store, key: &str) -> bool {
 }
 
 #[test]
-fn many_entries_at_once_are_readable_and_tidied_once() {
-    // For the blocks of an image: written without a sync each, read back like
-    // any other entry, and kept under the ceiling by one tidy at the end.
-    let workspace = Workspace::new("unsynced");
+fn the_ceiling_holds_across_writes_the_store_only_counts() {
+    // The store is walked when a write may take it past its ceiling, not on
+    // every write: each of these is 46 bytes with its header, so the first
+    // fits, and each after it would not without one going.
+    let workspace = Workspace::new("counted");
     let store = Store::with_ceiling(&workspace.0, 64).expect("opened");
     for key in ["aa01", "aa02", "aa03"] {
-        store.put_unsynced(key, &[1u8; 30]).expect("written");
+        store.put(key, &[1u8; 30]).expect("written");
+        // Apart in time, so that which is oldest is not a tie.
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    assert!(holds(&store, "aa01") && holds(&store, "aa02") && holds(&store, "aa03"));
-    store.tidy();
-    let left = ["aa01", "aa02", "aa03"]
+    let left: Vec<&str> = ["aa01", "aa02", "aa03"]
         .into_iter()
         .filter(|key| holds(&store, key))
-        .count();
-    assert!(left < 3, "the ceiling holds once tidied: {left} left");
+        .collect();
+    assert_eq!(left, ["aa03"], "only what fits, and the newest");
 }

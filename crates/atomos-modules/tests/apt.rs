@@ -363,6 +363,7 @@ fn owned_by_the_builder(directory: &std::path::Path, me: u32) -> bool {
 
 /// Which of the base image's setuid and setgid files came back without
 /// their bits; `None` when it had none, which would make the question empty.
+#[cfg(feature = "network")]
 fn privileged_lost(
     base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     image: &atomos_modulekit::Rootfs,

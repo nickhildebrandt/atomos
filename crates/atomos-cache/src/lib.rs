@@ -13,7 +13,10 @@
 //! Every way of not having something is the same answer: **a miss**. A key
 //! that is not there, an entry a crash left half-written, one from a format
 //! this version does not read — all of them mean "do the work", because doing
-//! the work is always correct and serving the wrong bytes never is.
+//! the work is always correct and serving the wrong bytes never is. A
+//! half-written entry is caught here when it is short; one that is long enough
+//! and wrong is caught by its reader, which checks every entry against a hash
+//! of its own — the reason this store need not sync each write.
 //!
 //! The one thing that is *not* a miss is an entry that cannot be written. That
 //! is reported, because a build that silently caches nothing looks exactly like
@@ -96,7 +99,18 @@ pub struct Store {
     root: PathBuf,
     /// How much it may keep. Past it, what has gone longest unused goes first.
     ceiling: u64,
+    /// What the store held when it was last walked, and what was written to
+    /// it through this handle since -- or [`NOT_WALKED`]. A walk looks at every
+    /// entry, and one per write was most of what writing cost on a store of a
+    /// few images ([measurement 0018]); this says when one is due. Shared
+    /// between clones, which write to the same directory.
+    ///
+    /// [measurement 0018]: ../../../docs/measurements/0018-a-walk-per-write.md
+    held: std::sync::Arc<AtomicU64>,
 }
+
+/// What [`Store::held`] says before the first walk.
+const NOT_WALKED: u64 = u64::MAX;
 
 /// Temporary names only have to be unique, not unpredictable: they live for
 /// the length of one write and are renamed into place. Unique within this
@@ -124,7 +138,11 @@ impl Store {
     /// As [`Self::open`].
     pub fn with_ceiling(root: impl Into<PathBuf>, ceiling: u64) -> Result<Self, Error> {
         let root = root.into();
-        let store = Self { root, ceiling };
+        let store = Self {
+            root,
+            ceiling,
+            held: std::sync::Arc::new(AtomicU64::new(NOT_WALKED)),
+        };
         std::fs::create_dir_all(store.staging()).map_err(|source| store.unusable(source))?;
         Ok(store)
     }
@@ -159,42 +177,41 @@ impl Store {
 
     /// Store a payload under a key.
     ///
-    /// Written to a temporary file and renamed into place, so that a crash
-    /// halfway leaves nothing rather than half an entry — a rename is atomic
-    /// on every filesystem this runs on, and a half-written entry that looked
-    /// whole would be the one failure mode a cache must not have.
+    /// Written to a temporary file and renamed into place, so that nobody
+    /// reads an entry while it is being written. **Not synced to the disk**
+    /// first: a crash can leave an entry whose bytes did not all reach it.
+    /// One cut short is caught by the length in its header, and every reader
+    /// of a store checks what it reads against a hash -- the engine's seal on
+    /// what a step made, a blob's own digest -- which catches the rest, as a
+    /// miss. A sync per entry was a wait for the disk on every one, for an
+    /// answer those checks already give ([measurement 0018]).
+    ///
+    /// [measurement 0018]: ../../../docs/measurements/0018-a-walk-per-write.md
     ///
     /// # Errors
     ///
     /// [`Error`], naming the cache and what the system said.
     pub fn put(&self, key: &str, payload: &[u8]) -> Result<(), Error> {
-        self.write(key, payload, true)?;
+        self.write(key, payload)?;
         // After the write rather than before it, so that an entry is never
         // refused for being the one that would not fit: what is kept is
         // decided by what has been used, not by what happens to arrive last.
-        self.tidy();
+        // And only when the store may be full, which the first write of a
+        // handle does not know and the rest are counted towards.
+        let added = (HEADER + payload.len()) as u64;
+        let counted = self
+            .held
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |held| {
+                (held != NOT_WALKED).then(|| held.saturating_add(added))
+            });
+        if counted.map_or(true, |before| before.saturating_add(added) > self.ceiling) {
+            self.tidy();
+        }
         Ok(())
     }
 
-    /// Store one of many payloads, quickly, and leave tidying to the caller.
-    ///
-    /// For thousands of small entries at once — every compressed block of an
-    /// image — where [`Self::put`] would sync each one to the disk and walk the
-    /// whole store after each: thousands of waits for the disk, and a walk per
-    /// entry. Two things make leaving both out safe, and the caller has to
-    /// provide both: **whoever reads these entries checks each one** against a
-    /// hash, so an entry a crash left half-written is a miss rather than wrong
-    /// bytes; and **the caller calls [`Self::tidy`] once** when it is done.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`], naming the cache and what the system said.
-    pub fn put_unsynced(&self, key: &str, payload: &[u8]) -> Result<(), Error> {
-        self.write(key, payload, false)
-    }
-
-    /// Write one entry, synced to the disk or not.
-    fn write(&self, key: &str, payload: &[u8], synced: bool) -> Result<(), Error> {
+    /// Write one entry.
+    fn write(&self, key: &str, payload: &[u8]) -> Result<(), Error> {
         let (directory, path) = self.entry(key)?;
         // Keys are spread by their first two characters, because a cache with
         // one directory and a hundred thousand files in it is slow on every
@@ -207,11 +224,6 @@ impl Store {
             file.write_all(MAGIC)?;
             file.write_all(&(payload.len() as u64).to_le_bytes())?;
             file.write_all(payload)?;
-            // Flushed before the rename, so that what the rename makes visible
-            // is the whole of it.
-            if synced {
-                file.sync_all()?;
-            }
             std::fs::rename(&temporary, &path)
         };
 
@@ -242,11 +254,12 @@ impl Store {
         }
     }
 
-    /// Throw away what has gone longest unused, until what is left fits.
+    /// Throw away what has gone longest unused, until what is left fits, and
+    /// remember how much that is.
     ///
     /// Quiet, and deliberately so: a cache that could not tidy itself is a
     /// cache that is too large, which is worth nobody's build failing over.
-    pub fn tidy(&self) {
+    fn tidy(&self) {
         self.abandoned();
         let mut kept: Vec<(std::time::SystemTime, u64, PathBuf)> = Vec::new();
         let mut total = 0u64;
@@ -277,19 +290,19 @@ impl Store {
             }
         }
 
-        if total <= self.ceiling {
-            return;
-        }
-        // Oldest first, and only as many as it takes.
-        kept.sort_by_key(|(used, _, _)| *used);
-        for (_, size, path) in kept {
-            if total <= self.ceiling {
-                return;
+        if total > self.ceiling {
+            // Oldest first, and only as many as it takes.
+            kept.sort_by_key(|(used, _, _)| *used);
+            for (_, size, path) in kept {
+                if total <= self.ceiling {
+                    break;
+                }
+                if std::fs::remove_file(&path).is_ok() {
+                    total -= size;
+                }
             }
-            if std::fs::remove_file(&path).is_ok() {
-                total -= size;
-            }
         }
+        self.held.store(total, Ordering::Relaxed);
     }
 
     /// Take away what a write left half-done long ago.

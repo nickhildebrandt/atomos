@@ -111,7 +111,7 @@ Every way of not having something is the same answer — **a miss**:
 | | |
 | --- | --- |
 | A key that was never stored | The normal case |
-| An entry a crash left behind | Entries are written to a temporary file and renamed, so this should not exist; if it does, it is a miss |
+| An entry a crash left behind | Entries are written to a temporary file and renamed, so nobody reads one being written. They are not synced to the disk first, so a crash can leave one whose bytes did not all arrive: one cut short fails the length below, and any other fails the hash ([measurement 0018](../measurements/0018-a-walk-per-write.md)) |
 | An entry from a version that wrote layers differently | The magic at the front says which version wrote it |
 | An entry whose length does not match what is there | A promise about what follows that the file does not keep |
 | An entry that does not match the hash noted for it | Every entry carries the hash atomos noted when it kept it ([Q-080](../QUESTIONS.md)), so a bit that flipped on the disk is a step that runs rather than a layer served. The hash is over each mebibyte and then over those, so that a layer of a few hundred megabytes is checked on every core |
@@ -186,6 +186,14 @@ and the one nothing has asked for since goes. Tidying happens after a write and
 takes what has gone longest unused first, so the entry just written is the last
 to go: a write never pushes itself out — unless the entry alone is larger than
 the whole ceiling, which is written and gone again.
+
+Not after every write: tidying looks at every entry, and on a store holding a
+few images that was most of what a write cost. The first write a build makes
+walks the store and notes what it holds; every write after it is counted
+towards that, and the next walk is when the count says the ceiling may be
+passed ([measurement 0018](../measurements/0018-a-walk-per-write.md)). Another
+build writing to the same store at once is not counted, and is found at the
+next walk.
 
 A write that never finished — a crash, a killed build — leaves its file in the
 staging directory, where nothing reads it. Tidying takes away what is a day

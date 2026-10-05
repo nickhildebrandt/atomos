@@ -42,3 +42,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0015](0015-a-zstd-context-per-block.md) | Does reusing a zstd context across blocks make an image faster? |
 | [0016](0016-the-esp-as-pieces.md) | What does writing a `vm` disk cost once the ESP is handed on as pieces? |
 | [0017](0017-where-a-builds-memory-goes.md) | Where does a build's memory go, and how much of it is the allocator? |
+| [0018](0018-a-walk-per-write.md) | What did syncing every cache entry and walking the store after it cost? |
