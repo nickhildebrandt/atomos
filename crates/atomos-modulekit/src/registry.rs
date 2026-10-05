@@ -136,13 +136,7 @@ impl Registry {
                 .collect();
 
             if ready.is_empty() {
-                let stuck: Vec<&str> = self
-                    .modules
-                    .keys()
-                    .filter(|id| !placed.contains(*id))
-                    .copied()
-                    .collect();
-                return Err(Error::Cycle(stuck.join(", ")));
+                return Err(Error::Cycle(self.on_a_cycle(&placed).join(", ")));
             }
             for id in ready {
                 placed.insert(id);
@@ -150,5 +144,32 @@ impl Registry {
             }
         }
         Ok(out)
+    }
+
+    /// Of the modules not yet placed, the ones on a cycle.
+    ///
+    /// Not every one of them: a module waiting only because it comes after a
+    /// cycle is not part of it, and naming it sends somebody looking in the
+    /// wrong place. So what no other waiting module waits for is taken away,
+    /// until nothing more is -- and what is left waits for itself.
+    fn on_a_cycle(&self, placed: &BTreeSet<&'static str>) -> Vec<&'static str> {
+        let mut stuck: BTreeSet<&'static str> = self
+            .modules
+            .keys()
+            .filter(|id| !placed.contains(*id))
+            .copied()
+            .collect();
+        loop {
+            let waited_for: BTreeSet<&'static str> = stuck
+                .iter()
+                .flat_map(|id| self.modules[id].after().iter().copied())
+                .filter(|name| stuck.contains(name))
+                .collect();
+            let before = stuck.len();
+            stuck.retain(|id| waited_for.contains(id));
+            if stuck.len() == before {
+                return stuck.into_iter().collect();
+            }
+        }
     }
 }
