@@ -341,13 +341,13 @@ fn a_group_is_a_named_set_rather_than_a_list_repeated_in_every_rule() {
     let sandbox = Recording::default();
     let baseline = rules(&build(ROUTER, &sandbox));
 
-    assert!(baseline.contains("set printers {"), "{baseline}");
+    assert!(baseline.contains("set group.printers {"), "{baseline}");
     assert!(baseline.contains("type ipv4_addr"), "{baseline}");
     assert!(
         baseline.contains("elements = { 192.168.10.50 }"),
         "{baseline}"
     );
-    assert!(baseline.contains("ip saddr @printers"), "{baseline}");
+    assert!(baseline.contains("ip saddr @group.printers"), "{baseline}");
 }
 
 #[test]
@@ -358,7 +358,10 @@ fn a_client_bound_to_its_hardware_has_to_come_from_it() {
     let sandbox = Recording::default();
     let baseline = rules(&build(ROUTER, &sandbox));
 
-    assert!(baseline.contains("set printers_bound {"), "{baseline}");
+    assert!(
+        baseline.contains("set group.printers.bound {"),
+        "{baseline}"
+    );
     assert!(
         baseline.contains("type ether_addr . ipv4_addr"),
         "{baseline}"
@@ -368,7 +371,7 @@ fn a_client_bound_to_its_hardware_has_to_come_from_it() {
         "{baseline}"
     );
     assert!(
-        baseline.contains("ether saddr . ip saddr @printers_bound"),
+        baseline.contains("ether saddr . ip saddr @group.printers.bound"),
         "{baseline}"
     );
     assert!(
@@ -391,7 +394,7 @@ fn a_group_nobody_bound_to_hardware_is_one_set() {
         &ROUTER.replace("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
         &sandbox,
     ));
-    assert!(!loose.contains("_bound"), "{loose}");
+    assert!(!loose.contains(".bound"), "{loose}");
     assert!(
         loose.contains("elements = { 192.168.10.50, 192.168.10.51 }"),
         "{loose}"
@@ -407,7 +410,7 @@ fn a_group_nobody_bound_to_hardware_is_one_set() {
         &sandbox,
     ));
     assert!(
-        !bound.contains("set printers {"),
+        !bound.contains("set group.printers {"),
         "a set nothing would be in is not declared:\n{bound}"
     );
     assert!(
@@ -596,7 +599,7 @@ fn a_network_served_without_a_pool_is_not_offered_addresses() {
         &sandbox,
     ));
     assert!(!baseline.contains("dport 67"), "{baseline}");
-    assert!(!baseline.contains("dhcp_private"), "{baseline}");
+    assert!(!baseline.contains("served.dhcp.private"), "{baseline}");
     for rule in [
         "iifname \"private\" udp dport 53 accept",
         "iifname \"private\" udp dport 123 accept",
@@ -719,9 +722,9 @@ fn every_service_this_machine_offers_has_a_ceiling() {
     ));
 
     for rule in [
-        "iifname \"private\" udp dport 53 add @dns_private { ip saddr limit rate over 200/second } drop",
-        "iifname \"private\" tcp dport 53 add @dns_tcp_private { ip saddr limit rate over 200/second } drop",
-        "iifname \"private\" udp dport 123 add @ntp_private { ip saddr limit rate over 60/minute } drop",
+        "iifname \"private\" udp dport 53 add @served.dns.private { ip saddr limit rate over 200/second } drop",
+        "iifname \"private\" tcp dport 53 add @served.dns_tcp.private { ip saddr limit rate over 200/second } drop",
+        "iifname \"private\" udp dport 123 add @served.ntp.private { ip saddr limit rate over 60/minute } drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -742,12 +745,12 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
 
     assert!(
         baseline.contains(
-            "udp dport 67 add @dhcp_private { ether saddr limit rate over 60/minute } drop"
+            "udp dport 67 add @served.dhcp.private { ether saddr limit rate over 60/minute } drop"
         ),
         "{baseline}"
     );
     assert!(
-        baseline.contains("set dhcp_private {\n\t\ttype ether_addr\n"),
+        baseline.contains("set served.dhcp.private {\n\t\ttype ether_addr\n"),
         "and the set that remembers them holds hardware addresses:\n{baseline}"
     );
 }
@@ -809,12 +812,12 @@ fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
     // TCP: what a flood looks like is connections, and counting packets would
     // put a ceiling on a transfer somebody wanted.
     assert!(
-        baseline.contains("tcp dport 22 ct state new add @ssh_private"),
+        baseline.contains("tcp dport 22 ct state new add @ssh.private"),
         "{baseline}"
     );
     // UDP: a packet is a request, and there is no connection to count.
     assert!(
-        baseline.contains("udp dport 123 add @ntp_private"),
+        baseline.contains("udp dport 123 add @served.ntp.private"),
         "{baseline}"
     );
     assert!(
@@ -885,6 +888,19 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         (
             "a group nobody bound to hardware",
             &ROUTER.replace("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
+        ),
+        (
+            // Names that, joined with `_`, were the names of other sets: the
+            // DHCP limit on private, and the bound half of printers.
+            "groups named like the ruleset's own sets",
+            &ROUTER
+                .replace(
+                    "  routes:\n",
+                    "    - name: dhcp_private\n      network: private\n      clients:\n        \
+                     - ip: 192.168.10.60\n    - name: printers_bound\n      network: private\n      \
+                     clients:\n        - ip: 192.168.10.61\n  routes:\n",
+                )
+                .replace("only: [printers]", "only: [printers, dhcp_private, printers_bound]"),
         ),
     ] {
         let sandbox = Recording::default();

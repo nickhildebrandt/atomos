@@ -115,6 +115,33 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
     assert!(rendered.contains("quietly run on UTC"), "{rendered}");
 }
 
+#[test]
+fn a_region_is_not_a_zone() {
+    // `Europe` is a directory under /usr/share/zoneinfo, so it is there --
+    // and a link to it is a machine on UTC.
+    let config = parse(
+        "gw.yaml",
+        "schema: 2\nname: gw\nsystem:\n  timezone: Europe\n",
+    )
+    .expect("the schema accepts the shape; the image is what has no such zone");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+
+    let mut rootfs = base::image();
+    let Err(error) = run::run(
+        &plan,
+        &registry,
+        &mut rootfs,
+        &base::nothing_to_read(),
+        &base::Nothing,
+        &Cache::none(),
+    ) else {
+        panic!("a region should be refused");
+    };
+    let rendered = atomos_modulekit::said(&error);
+    assert!(rendered.contains("a directory of zones"), "{rendered}");
+}
+
 // --- the keyboard ------------------------------------------------------
 
 #[test]

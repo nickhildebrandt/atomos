@@ -97,6 +97,10 @@ pub(crate) fn image() -> Rootfs {
         "usr/lib",
         "usr/share",
         "usr/share/zoneinfo",
+        // The regions, which a real image carries as entries of their own.
+        "usr/share/zoneinfo/Etc",
+        "usr/share/zoneinfo/Europe",
+        "usr/share/zoneinfo/America",
     ] {
         entries
             .entry(directory.to_owned())

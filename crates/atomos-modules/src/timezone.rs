@@ -83,6 +83,21 @@ impl Module for Timezone {
         };
 
         let compiled = format!("{ZONEINFO}/{zone}");
+        // A region is a directory of zones and not a zone: the link would be
+        // made, and the machine would run on UTC as if there were none.
+        if rootfs
+            .entry(&compiled)
+            .is_some_and(|entry| entry.content == atomos_modulekit::rootfs::Content::Directory)
+        {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "{compiled} is a directory of zones, not a zone, so {LOCALTIME} would point \
+                     at nothing a clock can read and the machine would quietly run on UTC. Name \
+                     a zone inside it, such as Europe/Berlin"
+                ),
+            });
+        }
         if !rootfs.exists(&compiled) {
             return Err(Error::Unsupported {
                 module: ID,

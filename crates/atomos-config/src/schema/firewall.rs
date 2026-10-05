@@ -236,6 +236,25 @@ fn parse_rate(value: &str) -> Option<Rate> {
     })
 }
 
+/// The set a group's clients are kept in, as the ruleset names it.
+///
+/// Every set the ruleset declares is named by whose it is and then by the
+/// names involved, joined with dots — which no name in a configuration can
+/// contain. Names joined with `_`, which group and network names may contain,
+/// let two things the configuration keeps apart become one set: a group called
+/// `ssh_office` and the rate limit on SSH from `office`, or a group `x_bound`
+/// and the bound half of group `x`. nftables then refuses the whole ruleset.
+#[must_use]
+pub fn group_set(group: &str) -> String {
+    format!("group.{group}")
+}
+
+/// The set a group's clients bound to their hardware are kept in.
+#[must_use]
+pub fn bound_set(group: &str) -> String {
+    format!("group.{group}.bound")
+}
+
 /// A limit as `nft list ruleset` prints it once nftables has loaded it.
 ///
 /// nftables keeps what it understood rather than what it was told: a packet

@@ -23,7 +23,8 @@
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::{
-    Config, Group, Protocol, Role, Route, firewall::parse_port, nft_limit, nft_saddr,
+    Config, Group, Protocol, Role, Route, bound_set, firewall::parse_port, group_set, nft_limit,
+    nft_saddr,
 };
 
 /// The services atomos runs on a network it provides.
@@ -223,8 +224,8 @@ fn groups(config: &Config) -> Vec<Expectation> {
         for client in &group.clients {
             let ip = &client.ip.value;
             let (set, element) = match &client.mac {
-                None => (name.clone(), ip.clone()),
-                Some(mac) => (format!("{name}_bound"), format!("{} . {ip}", mac.value)),
+                None => (group_set(name), ip.clone()),
+                Some(mac) => (bound_set(name), format!("{} . {ip}", mac.value)),
             };
             out.push(Expectation {
                 id: format!("firewall:member/{name}/{ip}"),
@@ -311,18 +312,18 @@ fn groups(config: &Config) -> Vec<Expectation> {
 /// by address alone, the hardware-bound one when every client is bound.
 fn set_of(group: &Group) -> String {
     if group.clients.iter().any(|client| client.mac.is_none()) {
-        group.name.value.clone()
+        group_set(&group.name.value)
     } else {
-        format!("{}_bound", group.name.value)
+        bound_set(&group.name.value)
     }
 }
 
 /// How a rule matches a group's clients, as nftables lists it.
 fn matched(group: &Group) -> String {
     if group.clients.iter().any(|client| client.mac.is_none()) {
-        format!("ip saddr @{}", group.name.value)
+        format!("ip saddr @{}", group_set(&group.name.value))
     } else {
-        format!("ether saddr . ip saddr @{}_bound", group.name.value)
+        format!("ether saddr . ip saddr @{}", bound_set(&group.name.value))
     }
 }
 

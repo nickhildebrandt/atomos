@@ -81,7 +81,8 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::{
-    Client, Group, Protocol as SchemaProtocol, Role, Route, nft_limit, nft_saddr, parse_port,
+    Client, Group, Protocol as SchemaProtocol, Role, Route, bound_set, group_set, nft_limit,
+    nft_saddr, parse_port,
 };
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
@@ -431,7 +432,9 @@ fn served(config: &Config) -> Vec<Opening> {
                 port,
                 because: because.to_owned(),
                 flood: Flood {
-                    set: format!("{service}_{name}"),
+                    // Named like every set the ruleset declares: see
+                    // `group_set`.
+                    set: format!("served.{service}.{name}"),
                     by,
                     rate,
                     counting: Counting::EveryPacket,
@@ -466,7 +469,7 @@ fn openings(config: &Config) -> Vec<Opening> {
                 port: port.value,
                 because: format!("the {} service", service.name.value),
                 flood: Flood {
-                    set: format!("{}_{}", service.name.value, network.value),
+                    set: format!("service.{}.{}", service.name.value, network.value),
                     by: Who::Address,
                     rate: SERVICE_RATE,
                     counting: Counting::NewConnection,
@@ -484,7 +487,7 @@ fn openings(config: &Config) -> Vec<Opening> {
                 port: SSH_PORT,
                 because: "ssh, which this file asked for".to_owned(),
                 flood: Flood {
-                    set: format!("ssh_{}", network.value),
+                    set: format!("ssh.{}", network.value),
                     by: Who::Address,
                     rate: SSH_RATE,
                     counting: Counting::NewConnection,
@@ -596,7 +599,7 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
                 out,
                 "\t# The {name} group: clients on {network}, which a route may narrow itself to."
             );
-            let _ = writeln!(out, "\tset {name} {{");
+            let _ = writeln!(out, "\tset {} {{", group_set(name));
             let _ = writeln!(out, "\t\ttype ipv4_addr");
             let _ = writeln!(
                 out,
@@ -624,7 +627,7 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
                      they said."
                 )
             };
-            let _ = writeln!(out, "\tset {name}_bound {{");
+            let _ = writeln!(out, "\tset {} {{", bound_set(name));
             let _ = writeln!(out, "\t\ttype ether_addr . ipv4_addr");
             let _ = writeln!(
                 out,
@@ -841,10 +844,10 @@ fn sources(config: &Config, route: &Route) -> Vec<String> {
         let (loose, bound) = split(group);
         let name = &group.name.value;
         if !loose.is_empty() {
-            out.push(format!(" ip saddr @{name}"));
+            out.push(format!(" ip saddr @{}", group_set(name)));
         }
         if !bound.is_empty() {
-            out.push(format!(" ether saddr . ip saddr @{name}_bound"));
+            out.push(format!(" ether saddr . ip saddr @{}", bound_set(name)));
         }
     }
     out

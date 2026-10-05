@@ -890,7 +890,7 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
     );
     assert_eq!(
         needle("firewall:only/private->external/printers"),
-        "iifname \"private\" oifname \"external\" ether saddr . ip saddr @printers_bound "
+        "iifname \"private\" oifname \"external\" ether saddr . ip saddr @group.printers.bound "
     );
     assert_eq!(
         needle("firewall:narrowed/private->external"),

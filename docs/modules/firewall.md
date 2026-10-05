@@ -43,7 +43,7 @@ not, and cannot permit more.
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
 | `firewall.groups` | list | empty | no | Named sets of clients, each on one network |
-| `groups[].name` | 1–32 of a-z, 0-9 and `_`, starting with a letter | — | yes | How a route refers to it, and the name of its set in the ruleset |
+| `groups[].name` | 1–32 of a-z, 0-9 and `_`, starting with a letter | — | yes | How a route refers to it; its set in the ruleset is `group.<name>` |
 | `groups[].network` | network name | — | yes | The declared network these clients are on. A group does not span networks |
 | `groups[].clients` | list | — | yes, not empty | The clients |
 | `clients[].ip` | IPv4 address | — | yes | Inside the network's own range, when the network has a static address; outside its DHCP pool, unless the client has a `mac` |
@@ -153,7 +153,7 @@ And what the rest of the ruleset holds to:
   `meta l4proto { tcp, udp }`; there is no field for another protocol.
 - **A group is a named set**, so a rule reads `ip saddr @printers` rather than a
   list of addresses somebody has to recognise. A client that gave a `mac` is in a
-  second set, `<group>_bound`, of hardware-and-address pairs, and has to match
+  second set, `group.<group>.bound`, of hardware-and-address pairs, and has to match
   both halves; one set for both kinds would let a bound client in from any
   hardware.
 - **The operator's limits sit above the state check too**, so they count every
@@ -179,7 +179,7 @@ one, and organised by what can go wrong quietly:
 | Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads |
 | Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`; no `icmp` anywhere; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; a service opens its port on the network it named and nothing on the others; two orderings of one configuration give the same ruleset |
-| Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @<group>_bound` |
+| Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window |
 | Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing |
 | Refusals | A step missing one of its six template slots is refused by name; a directory where the ruleset goes is refused naming the file |
