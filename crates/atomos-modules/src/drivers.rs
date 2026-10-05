@@ -41,8 +41,8 @@
 use std::collections::BTreeSet;
 
 use atomos_config::Config;
-use atomos_config::schema::Driver;
 use atomos_config::schema::drivers::chosen;
+use atomos_config::schema::{Driver, at};
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
@@ -241,7 +241,8 @@ impl Module for Drivers {
             ID,
             format!("install and configure the drivers for {}", names.join(", ")),
         )
-        .with("categories", names.join(&SEPARATOR.to_string()));
+        .with("categories", names.join(&SEPARATOR.to_string()))
+        .declared("drivers", config.drivers.first().map(at));
 
         // The country is an input only where it decides something, so that a
         // machine without a wireless card is not rebuilt because its timezone

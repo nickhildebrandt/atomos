@@ -15,6 +15,7 @@
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
+use atomos_config::schema::at;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::packages;
@@ -62,6 +63,7 @@ impl Module for Services {
                 // reachable service may be reached from is not, because the
                 // firewall opens the port and the unit says nothing about it.
                 let mut step = Step::new(ID, format!("run {}", service.name.value))
+                    .declared("services", at(&service.name))
                     .with("name", &service.name.value)
                     .with("description", &service.description.value)
                     .with("command", service.command.value.trim())

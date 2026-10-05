@@ -14,12 +14,17 @@
 
 use std::collections::BTreeSet;
 
-use atomos_modulekit::{Build, Registry, Rootfs, Sandbox, Sources, Written};
+use atomos_modulekit::step::Declared;
+use atomos_modulekit::{Build, Registry, Rootfs, Sandbox, Sources, Step, Written};
 
 use crate::plan::{Plan, Planned};
 use crate::store::{Cache, Unstored};
 
 /// What went wrong while building.
+///
+/// Where a step was declared is boxed in each variant that carries it: it is
+/// there for the message, and unboxed it would make every `Result` this
+/// module returns larger than a failure is worth.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A step names a module the registry does not have.
@@ -46,24 +51,28 @@ pub enum Error {
     /// this project's business and lives in `/etc`; the file itself is the
     /// distribution's.
     #[error(
-        "the {module} module wrote /{path}, where the units a package installed live. §12a: a \
+        "the {module} module wrote /{path}{}, where the units a package installed live. §12a: a \
          unit a package shipped stays as it was shipped -- what this project decides is whether \
          it starts, which is a link under /etc/systemd/system and what `systemctl enable` and \
          `disable` write. A project that edits the distribution's units has taken over their \
-         maintenance without saying so, and every upgrade becomes a merge"
+         maintenance without saying so, and every upgrade becomes a merge",
+        crate::plan::declared_as(.declared.as_deref())
     )]
     PackagedUnit {
         /// Which module.
         module: &'static str,
         /// The path, as the image keys it.
         path: String,
+        /// Where the configuration asked for the step.
+        declared: Option<Box<Declared>>,
     },
 
     /// A module wrote over a file another module wrote.
     #[error(
-        "{module} writes /{path}, which {first} wrote first. One file has one writer (§11c): \
+        "{module} writes /{path}{}, which {first} wrote first. One file has one writer (§11c): \
          which of the two the machine got would depend on the order the steps ran in. If one \
-         of them is a `files` copy, leave the path to the module that generates it"
+         of them is a `files` copy, leave the path to the module that generates it",
+        crate::plan::declared_as(.declared.as_deref())
     )]
     Overwrites {
         /// The module that wrote second.
@@ -72,13 +81,16 @@ pub enum Error {
         path: String,
         /// The module that wrote it first.
         first: &'static str,
+        /// Where the configuration asked for the step that wrote second.
+        declared: Option<Box<Declared>>,
     },
 
     /// A module took away a file another module wrote.
     #[error(
-        "{module} removes /{path}, which {first} wrote. One file has one writer (§11c): whether \
-         the machine has it would depend on the order the steps ran in. Leave it to {first}, \
-         which is where the configuration decides it"
+        "{module} removes /{path}{}, which {first} wrote. One file has one writer (§11c): \
+         whether the machine has it would depend on the order the steps ran in. Leave it to \
+         {first}, which is where the configuration decides it",
+        crate::plan::declared_as(.declared.as_deref())
     )]
     Removes {
         /// The module that removed it.
@@ -87,15 +99,18 @@ pub enum Error {
         path: String,
         /// The module that wrote it.
         first: &'static str,
+        /// Where the configuration asked for the step that removed it.
+        declared: Option<Box<Declared>>,
     },
 
     /// A step's result read back from the cache and could not be put back,
     /// part of the way through.
     #[error(
-        "step {position} of {total}, {summary:?}, could not be taken from the cache: {stopped}. \
+        "step {position} of {total}, {summary:?}{}, could not be taken from the cache: {stopped}. \
          The image is changed part of the way, so the build stops rather than run the step \
          over it. Build again with --fresh to do the step's work instead -- and report it: a \
-         result that reads back whole should go back whole"
+         result that reads back whole should go back whole",
+        crate::plan::declared_as(.declared.as_deref())
     )]
     Restore {
         /// Which step, counting from one.
@@ -104,6 +119,8 @@ pub enum Error {
         total: usize,
         /// What it was doing, in the module's own words.
         summary: String,
+        /// Where the configuration asked for it.
+        declared: Option<Box<Declared>>,
         /// Where it stopped. In the message rather than the error's cause,
         /// because the remedy has to come after it -- and as a cause it would
         /// be said twice.
@@ -111,7 +128,7 @@ pub enum Error {
     },
 
     /// A module failed.
-    #[error("step {position} of {total}, {summary:?}")]
+    #[error("step {position} of {total}, {summary:?}{}", crate::plan::declared_as(.declared.as_deref()))]
     Step {
         /// Which step, counting from one.
         position: usize,
@@ -119,6 +136,8 @@ pub enum Error {
         total: usize,
         /// What it was doing, in the module's own words.
         summary: String,
+        /// Where the configuration asked for it (§6).
+        declared: Option<Box<Declared>>,
         /// What the module said.
         #[source]
         source: atomos_modulekit::module::Error,
@@ -170,6 +189,7 @@ pub struct Report {
 /// two the machine gets, by the order the steps happen to run in. A directory
 /// two modules write into is not that: it is where both of them put things.
 fn one_writer(
+    step: &Step,
     module: &'static str,
     changed: &BTreeSet<String>,
     image: &Rootfs,
@@ -192,6 +212,7 @@ fn one_writer(
                     module,
                     path: path.to_owned(),
                     first,
+                    declared: step.declared.clone().map(Box::new),
                 });
             }
             None => {
@@ -199,6 +220,7 @@ fn one_writer(
                     module,
                     path: path.to_owned(),
                     first,
+                    declared: step.declared.clone().map(Box::new),
                 });
             }
         }
@@ -271,6 +293,7 @@ pub fn run(
                     position,
                     total,
                     summary: step.summary.clone(),
+                    declared: step.declared.clone().map(Box::new),
                     stopped,
                 })?,
             None => None,
@@ -280,7 +303,7 @@ pub fn run(
             // second writer is refused does not depend on what was in the
             // cache: the layer marks which of its paths the module wrote
             // itself, whether or not the step also ran the sandbox.
-            one_writer(module, &by_module, image, &written)?;
+            one_writer(step, module, &by_module, image, &written)?;
             written.wrote(module, &by_module);
             report.reused.push(step.summary.clone());
             report.from_cache.push(true);
@@ -299,6 +322,7 @@ pub fn run(
                 position,
                 total,
                 summary: step.summary.clone(),
+                declared: step.declared.clone().map(Box::new),
                 source,
             })?;
 
@@ -312,9 +336,13 @@ pub fn run(
         let by_module = image.by_modules().clone();
         let changed = image.take_changes();
         if let Some(path) = a_packaged_unit(&by_module) {
-            return Err(Error::PackagedUnit { module, path });
+            return Err(Error::PackagedUnit {
+                module,
+                path,
+                declared: step.declared.clone().map(Box::new),
+            });
         }
-        one_writer(module, &by_module, image, &written)?;
+        one_writer(step, module, &by_module, image, &written)?;
         written.wrote(module, &by_module);
         let kept = stored.map_or_else(
             || {

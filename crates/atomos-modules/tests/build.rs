@@ -632,3 +632,48 @@ fn a_user_step_without_what_it_needs_is_refused() {
         assert!(error.to_string().contains(missing), "{error}");
     }
 }
+
+#[test]
+fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
+    // §6: a step that fails names the line that asked for it. And moving a
+    // block in the file is no reason to do its work again: the line goes with
+    // the step and stays out of its key.
+    let registry = atomos_modules::registry().expect("the standard library registers");
+    let at_line = |blank_lines: usize| {
+        let source = format!(
+            "schema: 2\nname: gw\n{}services:\n  - name: metrics\n    description: A thing\n    \
+             command: /usr/bin/thing\n    isolated: true\n",
+            "\n".repeat(blank_lines)
+        );
+        plan::derive(&config(&source), &registry, &Auxiliary::new()).expect("a plan")
+    };
+    let (near, far) = (at_line(0), at_line(4));
+    let service = |plan: &plan::Plan| {
+        plan.steps
+            .iter()
+            .find(|planned| planned.module == "services")
+            .expect("the service is a step")
+            .clone()
+    };
+    let (near, far) = (service(&near), service(&far));
+
+    let declared = near.step.declared.as_ref().expect("a declared step");
+    assert_eq!(
+        (
+            declared.field.as_str(),
+            declared.at.line,
+            declared.at.column
+        ),
+        ("services", 4, 11)
+    );
+    assert_eq!(far.step.declared.as_ref().map(|d| d.at.line), Some(8));
+    assert_eq!(near.key, far.key, "the same work, wherever it is written");
+
+    // And what every image gets was asked for by nobody.
+    let firewall = at_line(0)
+        .steps
+        .into_iter()
+        .find(|planned| planned.module == "firewall")
+        .expect("every image has a firewall");
+    assert_eq!(firewall.step.declared, None);
+}

@@ -23,7 +23,7 @@
 //! [§11c]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_config::schema::System;
+use atomos_config::schema::{System, at};
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
@@ -84,7 +84,16 @@ impl Module for Locale {
             .locale_or_default();
 
         Ok(vec![
-            Step::new(ID, format!("speak {locale}")).with("locale", locale),
+            Step::new(ID, format!("speak {locale}"))
+                .with("locale", locale)
+                .declared(
+                    "system.locale",
+                    config
+                        .system
+                        .as_ref()
+                        .and_then(|system| system.locale.as_ref())
+                        .map(at),
+                ),
         ])
     }
 

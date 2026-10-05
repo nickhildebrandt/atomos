@@ -61,6 +61,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
+use atomos_config::schema::at;
 use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::apt;
@@ -164,6 +165,7 @@ impl Module for Identity {
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let mut step = Step::new(ID, format!("say this image is {}", config.name.value))
+            .declared("name", at(&config.name))
             .with("name", &config.name.value)
             // In the step because it decides what is written: an image that
             // changed how it reaches its machine is a different image, and one

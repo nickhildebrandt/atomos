@@ -15,6 +15,7 @@
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
+use atomos_config::schema::at;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
@@ -49,9 +50,9 @@ impl Module for Packages {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        if config.packages.is_empty() {
+        let Some(first) = config.packages.first() else {
             return Ok(Vec::new());
-        }
+        };
 
         // Sorted here rather than in the module that installs them, so that
         // two configurations listing the same packages in different orders
@@ -66,7 +67,8 @@ impl Module for Packages {
 
         Ok(vec![
             Step::new(ID, format!("install {}", names.join(", ")))
-                .with("packages", names.join(&SEPARATOR.to_string())),
+                .with("packages", names.join(&SEPARATOR.to_string()))
+                .declared("packages", at(first)),
         ])
     }
 

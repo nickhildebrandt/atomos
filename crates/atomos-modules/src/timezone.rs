@@ -20,7 +20,7 @@
 //! [§11c]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_config::schema::System;
+use atomos_config::schema::{System, at};
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::systemfile::{self, SystemLink};
@@ -67,7 +67,16 @@ impl Module for Timezone {
             .timezone_or_default();
 
         Ok(vec![
-            Step::new(ID, format!("keep time in {zone}")).with("timezone", zone),
+            Step::new(ID, format!("keep time in {zone}"))
+                .with("timezone", zone)
+                .declared(
+                    "system.timezone",
+                    config
+                        .system
+                        .as_ref()
+                        .and_then(|system| system.timezone.as_ref())
+                        .map(at),
+                ),
         ])
     }
 

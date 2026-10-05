@@ -40,6 +40,7 @@
 
 use atomos_config::Config;
 use atomos_config::schema::KeySource;
+use atomos_config::schema::at;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::account::{self, Account};
@@ -118,7 +119,8 @@ impl Module for Users {
                         .collect::<Vec<_>>()
                         .join(&GROUP_SEPARATOR.to_string()),
                 )
-                .with("keys", keys_for(config, user, generated)?))
+                .with("keys", keys_for(config, user, generated)?)
+                .declared("users", at(&user.name)))
             })
             .collect()
     }

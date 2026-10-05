@@ -442,7 +442,8 @@ pub(crate) fn one_line_or_not(text: &str) -> &'static str {
 }
 
 /// Where a spanned value was written.
-pub(crate) fn at<T>(spanned: &Spanned<T>) -> Location {
+#[must_use]
+pub fn at<T>(spanned: &Spanned<T>) -> Location {
     Location {
         line: spanned.defined.line(),
         column: spanned.defined.column(),

@@ -19,6 +19,7 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
+use atomos_config::schema::at;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::systemfile::{self, SystemFile};
@@ -58,7 +59,16 @@ impl Module for Hostname {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let name = config.hostname_or_default();
 
-        let mut step = Step::new(ID, format!("call the machine {name}")).with("hostname", name);
+        let mut step = Step::new(ID, format!("call the machine {name}"))
+            .with("hostname", name)
+            .declared(
+                "system.hostname",
+                config
+                    .system
+                    .as_ref()
+                    .and_then(|system| system.hostname.as_ref())
+                    .map(at),
+            );
         // The domain is part of this step rather than a step of its own: what
         // `/etc/hosts` says is one line, and a machine with a domain and a
         // machine without one differ in that line rather than in a file.

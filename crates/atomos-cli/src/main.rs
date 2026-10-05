@@ -564,9 +564,9 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     // planning for (`Generated::unknown`).
     let nothing_generated = atomos_modulekit::Generated::unknown();
     let aux = atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
-        .context("reading what the build would read")?;
+        .with_context(|| format!("{display}: reading what the build would read"))?;
     let plan = atomos_engine::plan::derive(config, &registry, &aux)
-        .context("working out what a build would do")?;
+        .with_context(|| format!("{display}: working out what a build would do"))?;
     say!("  steps:        {}", plan.len());
 
     if show_plan {
@@ -726,7 +726,9 @@ fn build(
             },
             file,
         )
-        .context("building the image")?;
+        // The file, so that where a step says it was declared -- a line and
+        // a column -- is somewhere a person can go (§6).
+        .with_context(|| format!("{display}: building the image"))?;
         let written = material::keep(&kept_in, &built.material)
             .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
         {

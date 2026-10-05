@@ -18,10 +18,11 @@
 //! is handed to the modules for the same reason: what a module takes from it
 //! ends up in a step, and therefore in that step's key.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use atomos_config::Config;
 use atomos_modulekit::sources::{Kind, Need, Source, SourceError, Sources};
+use atomos_modulekit::step::Declared;
 use atomos_modulekit::{Generated, Registry, Step};
 
 use crate::keys::{AuxInput, Key};
@@ -95,21 +96,26 @@ pub enum Error {
     /// steps mean the second does nothing, and a build that silently does
     /// nothing twice is one whose log does not describe it (§6a).
     #[error(
-        "planning: {module} asks for the same work twice: {summary:?}. \
-         The second would do nothing, and a plan that lists it says otherwise"
+        "planning: {module} asks for the same work twice: {summary:?}{}. \
+         The second would do nothing, and a plan that lists it says otherwise",
+        declared_as(.declared.as_ref())
     )]
     Duplicate {
         /// Which module.
         module: &'static str,
         /// What it asked for twice.
         summary: String,
+        /// Where the configuration asked for it the second time.
+        declared: Option<Declared>,
     },
 
     /// Something a step says it reads could not be read.
-    #[error("planning: {name:?}, which a step reads")]
+    #[error("planning: {name:?}, which a step reads{}", declared_as(.declared.as_ref()))]
     Unreadable {
         /// The path as the configuration wrote it.
         name: String,
+        /// Where the configuration named it.
+        declared: Option<Declared>,
         /// What the tree said.
         #[source]
         source: Box<SourceError>,
@@ -200,6 +206,12 @@ impl Auxiliary {
     }
 }
 
+/// Where the configuration asked for a step, as the part of a message that
+/// says so -- or nothing, for work every image gets.
+pub(crate) fn declared_as(declared: Option<&Declared>) -> String {
+    declared.map_or_else(String::new, |declared| format!(", declared as {declared}"))
+}
+
 /// Read everything the plan's steps say they read, and digest it.
 ///
 /// Asks every module what it would do — which is pure — collects the
@@ -217,17 +229,22 @@ pub fn gather(
     sources: &Sources,
     generated: &Generated,
 ) -> Result<Auxiliary, Error> {
-    let mut wanted: BTreeSet<Need> = BTreeSet::new();
+    // Each need with where the first step that names it was asked for, so
+    // that a file that cannot be read is pointed at in the configuration.
+    let mut wanted: BTreeMap<Need, Option<Declared>> = BTreeMap::new();
     for module in registry.ordered()? {
         for step in module.steps(config, generated)? {
-            wanted.extend(step.needs);
+            for need in step.needs {
+                wanted.entry(need).or_insert_with(|| step.declared.clone());
+            }
         }
     }
 
     let mut out = Auxiliary::generating(generated.clone());
-    for need in wanted {
+    for (need, declared) in wanted {
         let digest = fingerprint(sources, &need).map_err(|source| Error::Unreadable {
             name: need.name.clone(),
+            declared,
             source: Box::new(source),
         })?;
         out.insert(need, digest);
@@ -298,6 +315,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
                 return Err(Error::Duplicate {
                     module: module.id(),
                     summary: step.summary.clone(),
+                    declared: step.declared.clone(),
                 });
             }
             previous.push(canonical);

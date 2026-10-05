@@ -60,6 +60,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
+use atomos_config::schema::at;
 use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::apt::{self, Request};
@@ -195,7 +196,11 @@ impl Module for Ssh {
 
         Ok(vec![
             Step::new(ID, format!("let {} in over ssh", allowed.join(" and ")))
-                .with("users", allowed.join(&SEPARATOR.to_string())),
+                .with("users", allowed.join(&SEPARATOR.to_string()))
+                .declared(
+                    "ssh.users",
+                    ssh.users.first().map(|granted| at(&granted.name)),
+                ),
         ])
     }
 

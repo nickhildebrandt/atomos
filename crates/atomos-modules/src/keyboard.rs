@@ -49,7 +49,7 @@
 //! [§11c]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_config::schema::System;
+use atomos_config::schema::{System, at};
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
@@ -96,6 +96,7 @@ impl Module for Keyboard {
 
         Ok(vec![
             Step::new(ID, format!("lay the keyboard out as {layout}"))
+                .declared("system.keyboard", system.keyboard.as_ref().map(at))
                 .with("keyboard", layout)
                 .with("console", system.console_keymap()),
         ])

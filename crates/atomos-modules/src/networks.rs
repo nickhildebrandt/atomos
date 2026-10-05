@@ -17,7 +17,7 @@
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_config::schema::Role;
+use atomos_config::schema::{Role, at};
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::dnsmasq::{self, Reservation, Served, Upstream};
@@ -88,6 +88,10 @@ impl Module for Networks {
             // named. It is in the step because it decides what the step writes.
             steps.push(
                 Step::new(ID, "let NetworkManager own the interfaces")
+                    .declared(
+                        "networks",
+                        config.networks.first().map(|network| at(&network.name)),
+                    )
                     .with("backend", networkmanager::ID)
                     .with(
                         "resolution",
@@ -104,8 +108,9 @@ impl Module for Networks {
         // step -- and it comes first, because a served network whose resolver
         // has nowhere to forward to is a network that answers only for the
         // names it already knows.
-        if let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) {
-            let resolvers: Vec<&str> = dns
+        if let Some(block) = &config.dns {
+            let resolvers: Vec<&str> = block
+                .value
                 .upstream
                 .iter()
                 .map(|resolver| resolver.value.as_str())
@@ -115,7 +120,8 @@ impl Module for Networks {
                     ID,
                     format!("ask {} about the rest", resolvers.join(" and ")),
                 )
-                .with("upstream", resolvers.join(" ")),
+                .with("upstream", resolvers.join(" "))
+                .declared("dns", at(block)),
             );
         }
 
@@ -129,6 +135,7 @@ impl Module for Networks {
                     // does not redo the first.
                     let mut step =
                         Step::new(ID, format!("serve the {} network", network.name.value))
+                            .declared("networks", at(&network.name))
                             .with("network", &network.name.value)
                             .with("address", &network.address.value)
                             .with("host", config.hostname_or_default());

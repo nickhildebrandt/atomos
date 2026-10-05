@@ -293,7 +293,9 @@ impl Module for Firewall {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // One step, always, whatever the configuration says. There is no
         // field here and no way to ask for no firewall: a machine without one
-        // is not a machine this project builds.
+        // is not a machine this project builds. Nor is it declared anywhere:
+        // the step is made of the routes, the services and the networks
+        // together, and no one line asked for it.
         let openings = openings(config);
         let crossings = config.firewall.routes.len();
         let summary = match (openings.len(), crossings) {

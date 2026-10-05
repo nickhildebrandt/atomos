@@ -30,6 +30,7 @@
 //! be the quiet one. The schema refuses one without the other.
 
 use atomos_config::Config;
+use atomos_config::schema::at;
 use atomos_modulekit::rootfs::{Entry, Owner};
 use atomos_modulekit::sources::{Kind, Source};
 use atomos_modulekit::{Build, Error, Generated, Module, Need, Rootfs, Step};
@@ -74,6 +75,7 @@ impl Module for Files {
                 let dot_files = file.dot_files.as_ref().is_some_and(|answer| answer.value);
 
                 let step = Step::new(ID, format!("copy {from} to {to}"))
+                    .declared("files", at(&file.from))
                     .with("from", from)
                     .with("to", to)
                     .with("owner", file.owner_or_default())

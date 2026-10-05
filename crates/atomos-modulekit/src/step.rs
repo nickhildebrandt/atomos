@@ -10,8 +10,35 @@
 //! than everything the module does.
 
 use std::collections::BTreeMap;
+use std::fmt;
+
+use atomos_config::Location;
 
 use crate::sources::{Kind, Need};
+
+/// Where the configuration asked for a step, so that a step that fails can say
+/// which line to look at (§6).
+///
+/// Not part of what the step is: the same work asked for from another line is
+/// the same work, and moving a block in the file is no reason to do it again.
+/// So [`Step::canonical`], which the cache key is computed over, leaves it out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declared {
+    /// The field, as a configuration writes it: `services`, `system.locale`.
+    pub field: String,
+    /// Where it was written.
+    pub at: Location,
+}
+
+impl fmt::Display for Declared {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "`{}` at line {}, column {}",
+            self.field, self.at.line, self.at.column
+        )
+    }
+}
 
 /// One unit of work, and its inputs.
 ///
@@ -45,6 +72,10 @@ pub struct Step {
     /// last one produced. That is the worst kind of wrong, because it looks
     /// like it worked.
     pub needs: Vec<Need>,
+
+    /// Where the configuration asked for it; nothing for the work every image
+    /// gets whatever its configuration says.
+    pub declared: Option<Declared>,
 }
 
 impl Step {
@@ -56,7 +87,19 @@ impl Step {
             summary: summary.into(),
             inputs: BTreeMap::new(),
             needs: Vec::new(),
+            declared: None,
         }
+    }
+
+    /// Say where the configuration asked for this step, if it was written
+    /// down: a default nobody wrote has no line to point at.
+    #[must_use]
+    pub fn declared(mut self, field: impl Into<String>, at: impl Into<Option<Location>>) -> Self {
+        self.declared = at.into().map(|at| Declared {
+            field: field.into(),
+            at,
+        });
+        self
     }
 
     /// Record something that decides the result.

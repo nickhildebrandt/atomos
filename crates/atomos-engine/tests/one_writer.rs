@@ -45,7 +45,12 @@ impl Module for Touches {
         _: &atomos_config::Config,
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
-        Ok(vec![Step::new(self.id, format!("touch {}", self.path))])
+        // Declared as a field of its own name, so a refusal can be seen to
+        // say where the step that was refused was asked for.
+        Ok(vec![
+            Step::new(self.id, format!("touch {}", self.path))
+                .declared(self.id, atomos_config::Location { line: 3, column: 5 }),
+        ])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
         let done = match self.does {
@@ -99,6 +104,12 @@ fn run_on(registry: &Registry, cache: &Cache) -> Result<run::Report, run::Error>
 fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     let cold = run_on(&registry(Does::Write), &Cache::none()).expect_err("refused cold");
     assert!(matches!(cold, run::Error::Overwrites { .. }), "{cold}");
+    // And it says where the configuration asked for the step it refused (§6).
+    assert!(
+        cold.to_string()
+            .contains("/etc/one, declared as `second` at line 3, column 5, which first wrote"),
+        "{cold}"
+    );
 
     // The first step kept, the second not: a warm build of the same plan.
     let workspace = std::env::temp_dir().join(format!("atomos-one-writer-{}", std::process::id()));
@@ -127,7 +138,9 @@ fn taking_away_what_another_module_wrote_is_refused_like_writing_over_it() {
     let said = error.to_string();
     assert!(matches!(error, run::Error::Removes { .. }), "{said}");
     assert!(
-        said.contains("second removes /etc/one, which first wrote"),
+        said.contains(
+            "second removes /etc/one, declared as `second` at line 3, column 5, which first wrote"
+        ),
         "{said}"
     );
 }
