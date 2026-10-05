@@ -37,7 +37,7 @@ use atomos_image::squashfs::{
     Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
 };
 use atomos_image::uki::{Payload, Section, assemble};
-use atomos_testkit::qemu::{Firmware, Machine, plain};
+use atomos_testkit::qemu::{Firmware, Machine, plain, workspace};
 
 /// What the host has to provide.
 struct Host {
@@ -129,14 +129,6 @@ impl Host {
         let path = self.modules.join(relative);
         std::fs::read(&path).unwrap_or_else(|_| panic!("{} is readable", path.display()))
     }
-}
-
-/// A directory of our own under the system's temporary one.
-fn workspace(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("atomos-qemu-{name}"));
-    let _ = std::fs::remove_dir_all(&path);
-    std::fs::create_dir_all(path.join("esp/EFI/BOOT")).expect("a writable temporary directory");
-    path
 }
 
 /// Noise that does not compress, so the block handling is exercised on its own

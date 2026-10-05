@@ -415,7 +415,6 @@ fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let _ = std::fs::remove_dir_all(&work);
 
     let mut failed = 0;
     let mut check = |claim: &str, ok: bool| {
@@ -469,6 +468,8 @@ fn run() -> ExitCode {
     for (claim, ok) in through_the_cache(for_cache, &work) {
         check(&claim, ok);
     }
+    // Last: every install above goes through it.
+    let _ = std::fs::remove_dir_all(&work);
 
     match differ(&image, &again) {
         None => check("the same request twice produces the same tree", true),
