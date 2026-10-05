@@ -101,10 +101,18 @@ Every way of not having something is the same answer — **a miss**:
 | An entry a crash left behind | Entries are written to a temporary file and renamed, so this should not exist; if it does, it is a miss |
 | An entry from a version that wrote layers differently | The magic at the front says which version wrote it |
 | An entry whose length does not match what is there | A promise about what follows that the file does not keep |
-| An entry that does not match the hash noted for it | Every entry carries the hash atomos noted when it kept it ([Q-080](../QUESTIONS.md)), so a bit that flipped on the disk is a step that runs rather than a layer served |
-| A layer that cannot be applied to this image | Whatever it managed to put back, the step runs afterwards. Not a case a build meets: the entry's address covers every step before it, the base image and the archive, so the tree it is applied to is the one it was made on — and its hash was checked before anything was put back |
+| An entry that does not match the hash noted for it | Every entry carries the hash atomos noted when it kept it ([Q-080](../QUESTIONS.md)), so a bit that flipped on the disk is a step that runs rather than a layer served. The hash is over each mebibyte and then over those, so that a layer of a few hundred megabytes is checked on every core |
+| A layer that cannot be read whole | Read before anything is put back, so the image is as it was and the step runs |
 
 Doing the work is always correct. Serving the wrong bytes never is.
+
+One thing is neither a hit nor a miss: a layer read back whole that the image
+then cannot take part of the way through. The image is changed by then, and
+running the step over a half-changed tree builds on a state nobody described, so
+**the build stops** and names the step. Not a case a build meets: the entry's
+address covers every step before it, the base image and the archive, so the tree
+it is applied to is the one it was made on — and its hash was checked before
+anything was put back.
 
 The one thing that is **not** a miss is an entry that cannot be *written*. That
 is reported — in the build's output, not as a failure — because a build that

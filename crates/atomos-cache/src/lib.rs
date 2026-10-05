@@ -38,7 +38,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -135,17 +135,16 @@ impl Store {
     /// is a miss.
     pub fn get(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let (_, path) = self.entry(key)?;
-        let Ok(bytes) = std::fs::read(&path) else {
+        let Ok(file) = std::fs::File::open(&path) else {
             return Ok(None);
         };
-        let payload = payload_of(bytes);
+        let payload = payload_of(&file);
         if payload.is_some() {
             // Used now, so it is the last to go: what is thrown away is what
             // has gone longest unused, and "used" means read as well as
             // written. A file's own timestamp says so without a second index
             // to keep in step.
-            let _ = std::fs::File::open(&path)
-                .and_then(|file| file.set_modified(std::time::SystemTime::now()));
+            let _ = file.set_modified(std::time::SystemTime::now());
         }
         Ok(payload)
     }
@@ -304,21 +303,25 @@ impl Store {
 
 /// The payload inside a stored file, if this version can read it.
 ///
-/// Cut out of the bytes that were read rather than copied from them: an entry
-/// can be a whole folded root filesystem, and a second copy of it to drop a
-/// sixteen-byte header is time and memory spent on nothing. A length field
-/// that claims more than the file holds is a miss, however large it is —
-/// nothing is allocated from it.
-fn payload_of(mut bytes: Vec<u8>) -> Option<Vec<u8>> {
-    if bytes.len() < HEADER || &bytes[..MAGIC.len()] != MAGIC {
+/// Read from behind the header, into one allocation of the right size: an
+/// entry can be a whole folded root filesystem, and reading it whole to move
+/// it down by sixteen bytes is time spent on nothing. A length field that
+/// claims more than the file holds is a miss, however large it is — nothing
+/// is allocated from it.
+fn payload_of(mut file: &std::fs::File) -> Option<Vec<u8>> {
+    let mut header = [0u8; HEADER];
+    file.read_exact(&mut header).ok()?;
+    let (magic, length) = header.split_at(MAGIC.len());
+    if magic != MAGIC {
         return None;
     }
-    let length = u64::from_le_bytes(bytes[MAGIC.len()..HEADER].try_into().ok()?);
-    let end = HEADER.checked_add(usize::try_from(length).ok()?)?;
-    if end > bytes.len() {
+    let length = u64::from_le_bytes(length.try_into().ok()?);
+    let held = file.metadata().ok()?.len().saturating_sub(HEADER as u64);
+    if length > held {
         return None;
     }
-    bytes.truncate(end);
-    bytes.drain(..HEADER);
-    Some(bytes)
+    let mut payload = Vec::with_capacity(usize::try_from(length).ok()?);
+    file.take(length).read_to_end(&mut payload).ok()?;
+    // A file cut short since it was measured is as short as one cut before.
+    (payload.len() as u64 == length).then_some(payload)
 }

@@ -235,11 +235,32 @@ impl<'w, W: Write> Hashing<'w, W> {
     }
 }
 
+/// How much has to be written at once before it is hashed on a thread of its
+/// own while it is written: an image goes through in one piece, and a thread
+/// for a header is more work than hashing the header.
+const TOGETHER: usize = 1 << 20;
+
 impl<W: Write> Write for Hashing<'_, W> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let written = self.inner.write(bytes)?;
         self.hasher.update(&bytes[..written]);
         Ok(written)
+    }
+
+    /// Hashed while it is written rather than after: for an image of a few
+    /// hundred megabytes the two take about as long as each other, and neither
+    /// needs to wait for the other. A write that fails leaves a hash of bytes
+    /// that were not all written, which nothing reads: the build fails.
+    fn write_all(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        let Self { inner, hasher } = self;
+        if bytes.len() < TOGETHER {
+            hasher.update(bytes);
+            return inner.write_all(bytes);
+        }
+        std::thread::scope(|scope| {
+            scope.spawn(|| hasher.update(bytes));
+            inner.write_all(bytes)
+        })
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -255,4 +276,27 @@ fn hex(bytes: &[u8; 32]) -> String {
             let _ = write!(out, "{byte:02x}");
             out
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Hashing, TOGETHER, hex};
+    use sha2::{Digest as _, Sha256};
+    use std::io::Write as _;
+
+    #[test]
+    fn the_digest_is_of_everything_written_in_order_however_it_was_written() {
+        let large: Vec<u8> = (0..TOGETHER * 3)
+            .map(|index| index.to_le_bytes()[0])
+            .collect();
+        let mut out = Vec::new();
+        let mut hashing = Hashing::new(&mut out);
+        hashing.write_all(b"a header").expect("written");
+        hashing.write_all(&large).expect("written");
+        let _ = hashing.write(b"a tail").expect("written");
+        let digest = hashing.sha256();
+
+        assert_eq!(digest, hex(&Sha256::digest(&out).into()));
+        assert_eq!(out.len(), 8 + large.len() + 6);
+    }
 }

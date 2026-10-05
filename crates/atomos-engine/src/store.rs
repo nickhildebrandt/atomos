@@ -541,15 +541,66 @@ const NOTED: usize = 32;
 /// justify than an exception.
 fn sealed(layer: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(NOTED + layer.len());
-    bytes.extend_from_slice(&keys::digest(layer));
+    bytes.extend_from_slice(&noted(layer));
     bytes.extend_from_slice(layer);
     bytes
 }
 
 /// The layer in an entry, if it still matches the hash noted for it.
 fn opened(bytes: &[u8]) -> Option<&[u8]> {
-    let (noted, layer) = bytes.split_at_checked(NOTED)?;
-    (keys::digest(layer) == noted).then_some(layer)
+    let (written, layer) = bytes.split_at_checked(NOTED)?;
+    (noted(layer) == written).then_some(layer)
+}
+
+/// How much of an entry is hashed as one piece.
+const PIECE: usize = 1 << 20;
+
+/// The hash noted for an entry: SHA-256 over its length and the SHA-256 of
+/// each mebibyte of it, in order.
+///
+/// Not one pass over the whole, because one pass is one core, and a package
+/// step's layer is a few hundred megabytes: checking every layer of a warm
+/// build that way was a seventh of the build. The pieces are hashed on every
+/// core, and what is hashed once more is 32 bytes a mebibyte. The pieces are
+/// all one size and the length is in the hash, so two entries never note the
+/// same pieces. An entry of one piece — a compressed block, most steps — is
+/// hashed where it is asked for, which costs no thread.
+fn noted(entry: &[u8]) -> [u8; NOTED] {
+    let pieces: Vec<&[u8]> = entry.chunks(PIECE).collect();
+    let mut hashes = vec![[0u8; NOTED]; pieces.len()];
+    let share = pieces.len().div_ceil(cores()).max(1);
+    let hash = |pieces: &[&[u8]], hashes: &mut [[u8; NOTED]]| {
+        for (piece, hash) in pieces.iter().zip(hashes) {
+            *hash = keys::digest(piece);
+        }
+    };
+
+    let mut shares = pieces.chunks(share).zip(hashes.chunks_mut(share));
+    let first = shares.next();
+    std::thread::scope(|scope| {
+        for (pieces, hashes) in shares {
+            scope.spawn(move || hash(pieces, hashes));
+        }
+        // The calling thread takes a share too, rather than waiting idle.
+        if let Some((pieces, hashes)) = first {
+            hash(pieces, hashes);
+        }
+    });
+
+    let mut whole = Sha256::new();
+    whole.update((entry.len() as u64).to_le_bytes());
+    for hash in &hashes {
+        whole.update(hash);
+    }
+    whole.finalize().into()
+}
+
+/// How many cores there are, asked once: the answer is read out of the
+/// control group's files on every call, and an entry is checked thousands of
+/// times a build — once for every block of the packed image.
+fn cores() -> usize {
+    static CORES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, std::num::NonZero::get))
 }
 
 /// Where the folded base image is kept in the step store.

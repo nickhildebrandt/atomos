@@ -137,6 +137,35 @@ fn an_entry_that_is_not_what_was_kept_is_a_miss_rather_than_a_failure() {
 }
 
 #[test]
+fn a_large_entry_is_checked_in_every_part_of_it() {
+    // A package step's layer is hundreds of megabytes and is checked in pieces
+    // on every core. Whole, it is served; a byte changed in any piece, not
+    // only the last, is a miss.
+    let workspace = Workspace::new("damaged-large");
+    let cache = on_base(&workspace);
+    let mut image = Rootfs::new();
+    let large: Vec<u8> = (0..5u32 << 20)
+        .map(|index| index.to_le_bytes()[1])
+        .collect();
+    image
+        .write("/usr/lib/large", &large, 0o644)
+        .expect("written");
+    let changed = image.take_changes();
+    cache.keep(&key(), &image, &changed).expect("kept");
+
+    let mut warm = Rootfs::new();
+    assert!(restored(&cache, &key(), &mut warm));
+    assert_eq!(warm.entries(), image.entries());
+
+    let entry = only_entry(&workspace);
+    let mut bytes = fs::read(&entry).expect("readable");
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 0x01;
+    fs::write(&entry, bytes).expect("written back");
+    assert!(!restored(&cache, &key(), &mut Rootfs::new()));
+}
+
+#[test]
 fn what_one_build_kept_another_build_finds() {
     // Two caches on one directory, because that is what two builds are.
     let workspace = Workspace::new("shared");
@@ -698,9 +727,11 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
     cache.keep(&key(), &image, &changed).expect("kept");
 
     // Framed the way the store frames an entry, sealed the way the engine
-    // seals a layer: only what is inside is foreign.
+    // seals one of less than a mebibyte -- the hash of its length and of its
+    // one piece's hash: only what is inside is foreign.
     let foreign = b"not a layer";
-    let mut sealed = digest(foreign).to_vec();
+    let length = (foreign.len() as u64).to_le_bytes();
+    let mut sealed = digest(&[&length[..], &digest(foreign)].concat()).to_vec();
     sealed.extend_from_slice(foreign);
     let mut entry = b"atomosC1".to_vec();
     entry.extend_from_slice(&(sealed.len() as u64).to_le_bytes());
