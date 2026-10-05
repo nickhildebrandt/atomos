@@ -47,3 +47,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0020](0020-the-tree-on-every-core.md) | What does the sandbox's boundary cost on a finished image's tree, path by path and on every core? |
 | [0021](0021-the-tree-through-a-pipe.md) | What does handing the tree back through a named pipe instead of a file cost? |
 | [0022](0022-what-changes-the-image.md) | Which of the things a build does not choose reach the image anyway? |
+| [0023](0023-the-copies-last.md) | What does a build cost after a copied file is edited, and once the copies run last? |

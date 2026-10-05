@@ -185,6 +185,16 @@ fn the_standard_library_has_an_order_that_can_be_satisfied() {
         }
     }
     assert!(order.contains(&"system-file"), "{order:?}");
+
+    // The copies last, as their module says why: a package installed after
+    // one replaces it without a word, and every step after an edited copy
+    // runs again. A module added without being named there lands wherever
+    // its name sorts.
+    assert_eq!(
+        order.last(),
+        Some(&"files"),
+        "name the new module in files' `after`: {order:?}"
+    );
 }
 
 #[test]
@@ -393,11 +403,10 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
     for installs in ["apt", "packages", "kernel"] {
         assert!(installing.contains(&installs), "{installs}: {installing:?}");
     }
-    // Not `files`: it names the account, users and package modules to be
-    // ordered after them, and a module named is a module reached -- the
-    // working-out counts too much rather than too little. It changes nothing
-    // there: `files` runs after the package step, whose state its address
-    // follows anyway.
+    // Not `files`: it names every other module to be ordered after them, and
+    // a module named is a module reached -- the working-out counts too much
+    // rather than too little. It changes nothing there: `files` runs after
+    // every package step, whose state its address follows anyway.
     for writes_a_file in ["hostname", "timezone", "system-file"] {
         assert!(
             !installing.contains(&writes_a_file),

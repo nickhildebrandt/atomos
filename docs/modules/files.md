@@ -41,11 +41,17 @@ us deciding something the operator already decided.
 
 ## Prerequisites
 
-[`account`](account.md), [`users`](users.md) and [`packages`](packages.md).
-Accounts first, because a copy may belong to one the configuration declared,
-and an owner that does not exist yet is a copy owned by nobody. Packages first,
-because a file placed here may sit inside a path a package owns, and a package
-installed afterwards would win.
+Every other module: the copies are the last step of every build. Accounts
+first, because a copy may belong to one the configuration declared, and an
+owner that does not exist yet is a copy owned by nobody. Every module that
+installs a package first too, because a copy may sit inside a path a package
+owns: a package's files are no module's to guard, and one installed afterwards
+would replace the copy without a word — dpkg keeps a changed configuration
+file, and nothing else. And a copy is what an operator edits most: every step
+after a changed one runs again, so after the copies there is none. Before this
+order, a changed `motd` rebuilt the example gateway from its firewall onwards,
+kernel included, in 65 to 70 seconds
+([0023](../measurements/0023-the-copies-last.md)).
 
 The source is read twice. The check step's third level, which `atomos
 validate` and `atomos build` both run, looks at it before anything is built —

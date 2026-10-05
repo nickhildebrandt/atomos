@@ -30,6 +30,7 @@ a gain (§13).
 | The sandbox's tree written, given away, read back and taken away on every core | The boundary on the example's finished tree from 1.63 s to 0.86 s; a build whose steps all run from 76.6 s to 71.2 s on average; image byte-identical | [measurement 0020](../measurements/0020-the-tree-on-every-core.md) |
 | The tree handed back through a named pipe, read while it is written | The boundary's median from 1.17 s to 1.04 s on the example's finished tree, nothing of it on the disk | [measurement 0021](../measurements/0021-the-tree-through-a-pipe.md) |
 | The registry asked where tokens come from only once per machine | 1.83 s to 1.70 s: one refused request less, three round trips to Docker Hub | `70312df`; old and new binaries alternating |
+| The copies the configuration makes run last | A build after the example's `motd` was edited from 65-73 s to 1.4 s: one step runs again instead of thirteen, the kernel's among them | [measurement 0023](../measurements/0023-the-copies-last.md) |
 
 ## Candidates, not yet measured
 

@@ -35,7 +35,11 @@ use atomos_modulekit::rootfs::{Entry, Owner};
 use atomos_modulekit::sources::{Kind, Source};
 use atomos_modulekit::{Build, Error, Generated, Module, Need, Rootfs, Step};
 
-use crate::{account, packages, users};
+use crate::{
+    account, apt, dnsmasq, drivers, firewall, hardening, hostname, identity, kernel, keyboard,
+    locale, manuals, networkmanager, networks, packages, services, ssh, systemd, systemfile, time,
+    timezone, users,
+};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "files";
@@ -58,11 +62,40 @@ impl Module for Files {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // Accounts first, because a copy may be owned by one the configuration
-        // declared, and an owner that does not exist yet is a copy owned by
-        // nobody. Packages first too, because a file placed here may be inside
-        // a path a package owns, and a package installed afterwards would win.
-        &[account::ID, users::ID, packages::ID]
+        // Last of all. Accounts first, because a copy may be owned by one the
+        // configuration declared, and an owner that does not exist yet is a
+        // copy owned by nobody. Every module that installs a package first
+        // too: a copy may be inside a path a package owns, a package's files
+        // are no module's to guard, and one installed afterwards would replace
+        // the copy without a word -- dpkg keeps a changed configuration file,
+        // and nothing else. And a copy is what an operator edits most: every
+        // step after a changed one runs again, so here that is none of them.
+        // A module this list does not name may be placed after the copies,
+        // which a test of the order refuses.
+        &[
+            account::ID,
+            apt::ID,
+            dnsmasq::ID,
+            drivers::ID,
+            firewall::ID,
+            hardening::ID,
+            hostname::ID,
+            identity::ID,
+            kernel::ID,
+            keyboard::ID,
+            locale::ID,
+            manuals::ID,
+            networkmanager::ID,
+            networks::ID,
+            packages::ID,
+            services::ID,
+            ssh::ID,
+            systemd::ID,
+            systemfile::ID,
+            time::ID,
+            timezone::ID,
+            users::ID,
+        ]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
