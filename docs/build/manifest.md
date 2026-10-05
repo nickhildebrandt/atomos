@@ -20,6 +20,7 @@ explains it.
 | `image` | The file's size and SHA-256 — what says that this record is about that file |
 | `base` | `debian:stable-slim`, the digest its manifest was served under, and the release `stable` meant |
 | `archive` | What the archive packages came from was asked, whether this build got an answer, the state it was in, and — when the answer was an earlier one — when that was ([Q-079](../QUESTIONS.md)). Absent for a build that installs nothing, and for every build until the archive check is active ([Q-083](../QUESTIONS.md)) |
+| `variables` | Every variable the configuration was rendered with: its name, where its value came from — a literal, a path, or the command with its arguments — and the value. An input like a package version, and the one way to tell later what a command answered on the day ([§15.7](../../CONTRIBUTING.md)) |
 | `steps` | Every step of the plan in order: the module, what it did, its whole key, and whether its result came from the cache |
 | `packages` | Every package `dpkg` lists as installed, by name, with its version and architecture |
 | `warnings` | What the build had to tell a person — the same lines it printed (§6a) |

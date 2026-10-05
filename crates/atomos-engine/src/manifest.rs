@@ -45,6 +45,9 @@ pub struct Manifest {
     pub base: Base,
     /// The archive its packages came from, when a step installed any.
     pub archive: Option<Archive>,
+    /// Every variable the configuration was rendered with, and where each one
+    /// came from: an input like a package version (§13, §15.7).
+    pub variables: Vec<Variable>,
     /// Every step of the plan, in order.
     pub steps: Vec<Step>,
     /// Every package installed in it.
@@ -85,6 +88,18 @@ pub struct Archive {
     pub state: Option<String>,
     /// When a state that was not this build's answer was the answer.
     pub as_of: Option<String>,
+}
+
+/// One variable, as it was filled.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Variable {
+    /// Its name.
+    pub name: String,
+    /// Where its value came from: a literal, a path, or the command with its
+    /// arguments.
+    pub from: String,
+    /// The value it had.
+    pub value: String,
 }
 
 /// One step of the plan.

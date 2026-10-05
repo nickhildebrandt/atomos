@@ -168,6 +168,8 @@ pub struct Delivery<'a> {
     /// does not rotate the identity every client trusts (§13). Empty for a
     /// first build.
     pub given: &'a material::Given,
+    /// The variables the configuration was rendered with, for the record.
+    pub variables: &'a [crate::variables::Filled],
 }
 
 /// Build an image from a configuration, and write it out.
@@ -257,6 +259,15 @@ pub fn build<W: Write>(
             release: release.clone(),
         },
         archive: manifest::Archive::of(&assembled.upstream),
+        variables: delivery
+            .variables
+            .iter()
+            .map(|filled| manifest::Variable {
+                name: filled.name.clone(),
+                from: filled.from.clone(),
+                value: filled.value.clone(),
+            })
+            .collect(),
         steps: assembled
             .plan
             .steps

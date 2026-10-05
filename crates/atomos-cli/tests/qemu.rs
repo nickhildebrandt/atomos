@@ -124,6 +124,7 @@ fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
             // The example asks for no generated key, so there is none to have
             // been kept from an earlier build of it.
             given: &atomos_engine::material::Given::new(),
+            variables: &[],
         },
         &mut image,
     )

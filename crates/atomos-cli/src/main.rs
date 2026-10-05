@@ -604,6 +604,7 @@ fn build(
                     None => atomos_engine::deliver::Fitting::Shipped,
                 },
                 given: &given,
+                variables: &read.variables.how,
             },
             file,
         )
@@ -613,7 +614,7 @@ fn build(
         Ok((built, written))
     })?;
 
-    say_what_was_built(&display, target, config, &built)?;
+    say_what_was_built(&display, target, config, &read.variables, &built)?;
 
     // The second half of what this build delivers, said last and said plainly:
     // this is the only moment the private half exists anywhere the operator can
@@ -648,6 +649,7 @@ fn say_what_was_built(
     display: &str,
     target: &Path,
     config: &atomos_config::Config,
+    variables: &atomos_engine::variables::Resolved,
     built: &atomos_engine::Built,
 ) -> Result<()> {
     println!("{display}: built {}", target.display());
@@ -665,6 +667,7 @@ fn say_what_was_built(
             println!("  archive:      {source}, NOT ANSWERED -- see the warning below");
         }
     }
+    say_what_was_resolved(variables);
     say_what_was_decided(config);
     println!("  from base:    {} paths", built.from_base);
     println!(
