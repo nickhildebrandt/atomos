@@ -252,6 +252,11 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
             "settings: 1\nhostname: box\nnetworks: [a]\n",
             "expected `key: value` lines here",
         ),
+        ("settings: one\n", "a whole number from 0 to 4294967295"),
+        (
+            "settings: 1\nhostname: box\nnetworks:\n  - name: wan\n    tagged: maybe\n",
+            "expected true or false here",
+        ),
         (
             "settings: 1\nhostname: box\nnetworks: wan\n",
             "expected a list here",
@@ -274,7 +279,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
         };
         let message = error.to_string();
         assert!(message.contains(said), "for {written:?}: {message}");
-        for theirs in ["start", "scalar", "Option<", "from_multiple"] {
+        for theirs in ["start", "scalar", "Option<", "from_multiple", "u32"] {
             assert!(!message.contains(theirs), "for {written:?}: {message}");
         }
     }

@@ -147,9 +147,19 @@ impl serde_saphyr::MessageFormatter for InTheFileSTerms {
                  mean no value"
                     .into()
             }
+            // Named by the type it was to become, which is this program's word.
+            // Only the widths this file has: another falls back to the
+            // library's words rather than to a line no file reaches.
+            Error::InvalidScalar { ty: "boolean", .. } => "expected true or false here".into(),
+            Error::InvalidScalar { ty: "u32", .. } => up_to(u32::MAX.into()),
             _ => serde_saphyr::UserMessageFormatter.format_message(error),
         }
     }
+}
+
+/// What a field of a whole number type takes.
+fn up_to(largest: u64) -> Cow<'static, str> {
+    format!("expected a whole number from 0 to {largest} here").into()
 }
 
 /// Read a settings file.

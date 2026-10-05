@@ -766,6 +766,18 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
         ),
         ("schema: 2\nname: [gw\n", "expected a single value here"),
         (
+            "schema: two\nname: gw\n",
+            "a whole number from 0 to 4294967295",
+        ),
+        (
+            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    vlan: 70000\n",
+            "a whole number from 0 to 65535",
+        ),
+        (
+            "schema: 2\nname: gw\nservices:\n  - name: m\n    isolated: maybe\n",
+            "expected true or false here",
+        ),
+        (
             "schema: 2\nname:\n",
             "expected a value here, and found none",
         ),
@@ -773,7 +785,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
     ] {
         let message = parse("gw.yaml", source).expect_err("refused").to_string();
         assert!(message.contains(said), "for {source:?}: {message}");
-        for theirs in ["start", "scalar", "Option<", "from_multiple"] {
+        for theirs in ["start", "scalar", "Option<", "from_multiple", "u16", "u32"] {
             assert!(!message.contains(theirs), "for {source:?}: {message}");
         }
     }
