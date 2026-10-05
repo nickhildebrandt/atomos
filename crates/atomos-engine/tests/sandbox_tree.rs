@@ -370,3 +370,31 @@ fn mode(path: &std::path::Path) -> u32 {
         .mode()
         & 0o7777
 }
+
+#[test]
+fn a_path_that_cannot_be_written_out_is_named() {
+    // A tree is a hundred thousand paths; "Not a directory" alone does not say
+    // which of them the sandbox could not write.
+    let workspace = Workspace::new("named");
+    fs::create_dir_all(workspace.root()).expect("a root");
+    fs::write(workspace.root().join("etc"), b"not a directory").expect("in the way");
+
+    let error = materialise(&image(), &workspace.root()).expect_err("etc is in the way");
+    assert!(error.to_string().starts_with("/etc"), "{error}");
+
+    // And reading one back that cannot be read says which, the same way.
+    let unreadable = workspace.0.join("back");
+    fs::create_dir_all(unreadable.join("shut")).expect("a directory");
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(unreadable.join("shut"), fs::Permissions::from_mode(0o000))
+            .expect("closed");
+    }
+    let error = collect(&unreadable, &[]).expect_err("shut cannot be listed");
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(unreadable.join("shut"), fs::Permissions::from_mode(0o755))
+            .expect("open again");
+    }
+    assert!(error.to_string().starts_with("/shut"), "{error}");
+}

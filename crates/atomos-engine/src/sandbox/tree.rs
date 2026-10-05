@@ -146,7 +146,7 @@ fn truncated() -> io::Error {
 ///
 /// # Errors
 ///
-/// [`io::Error`], from the first path that could not be written.
+/// [`io::Error`], from the first path that could not be written, naming it.
 pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
     fs::create_dir_all(root)?;
     let mut manifest = Manifest::default();
@@ -163,18 +163,20 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
         let target = root.join(path);
         match &entry.content {
             Content::Directory => {
-                fs::create_dir_all(&target)?;
-                fs::set_permissions(&target, fs::Permissions::from_mode(entry.mode))?;
+                fs::create_dir_all(&target).map_err(at(path))?;
+                fs::set_permissions(&target, fs::Permissions::from_mode(entry.mode))
+                    .map_err(at(path))?;
             }
             Content::File(contents) => {
-                fs::write(&target, contents)?;
-                fs::set_permissions(&target, fs::Permissions::from_mode(entry.mode))?;
+                fs::write(&target, contents).map_err(at(path))?;
+                fs::set_permissions(&target, fs::Permissions::from_mode(entry.mode))
+                    .map_err(at(path))?;
             }
             Content::Symlink(to) => {
                 // Replaced rather than added to: a second run over the same
                 // work directory is a run, not a failure.
                 let _ = fs::remove_file(&target);
-                std::os::unix::fs::symlink(to, &target)?;
+                std::os::unix::fs::symlink(to, &target).map_err(at(path))?;
             }
             Content::HardLink(to) => links.push((path, to)),
         }
@@ -200,7 +202,7 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
     for (path, to) in links {
         let target = root.join(path);
         let _ = fs::remove_file(&target);
-        fs::hard_link(root.join(to), &target)?;
+        fs::hard_link(root.join(to), &target).map_err(at(path))?;
     }
     Ok(manifest)
 }
@@ -209,16 +211,18 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
 ///
 /// # Errors
 ///
-/// [`io::Error`], naming nothing the caller does not already know — every path
-/// in the manifest was written by [`materialise`] moments earlier, so a
-/// failure here is the sandbox not being what it was supposed to be.
+/// [`io::Error`], naming the path -- every path in the manifest was written by
+/// [`materialise`] moments earlier, so a failure here is the sandbox not
+/// being what it was supposed to be.
 pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
     for belongs in &manifest.entries {
         let target = root.join(&belongs.path);
         // Never follows a link: the link's own ownership is what a root
         // filesystem records, and following one would give away the ownership
         // of whatever it points at.
-        std::os::unix::fs::lchown(&target, Some(belongs.owner.uid), Some(belongs.owner.gid))?;
+        let at = at(&belongs.path);
+        std::os::unix::fs::lchown(&target, Some(belongs.owner.uid), Some(belongs.owner.gid))
+            .map_err(&at)?;
 
         // And the mode *after* it. `chown(2)` clears set-user-ID and
         // set-group-ID on every file it touches -- the kernel asks for it
@@ -227,7 +231,7 @@ pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
         // had. `su`, `mount` and `passwd` came back as 0755 on every build that
         // installed a package, and nothing said so.
         if let Some(mode) = belongs.mode {
-            fs::set_permissions(&target, fs::Permissions::from_mode(mode))?;
+            fs::set_permissions(&target, fs::Permissions::from_mode(mode)).map_err(&at)?;
         }
 
         for (name, value) in &belongs.xattrs {
@@ -238,7 +242,8 @@ pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
             // On the path itself, like the owner: this runs before the root
             // is changed, and followed, an absolute link would put the
             // attribute on the build machine's file.
-            rustix::fs::lsetxattr(&target, name, value, rustix::fs::XattrFlags::empty())?;
+            rustix::fs::lsetxattr(&target, name, value, rustix::fs::XattrFlags::empty())
+                .map_err(|error| at(io::Error::from(error)))?;
         }
     }
     Ok(())
@@ -254,7 +259,7 @@ pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
 ///
 /// # Errors
 ///
-/// [`io::Error`] from the first path that could not be read.
+/// [`io::Error`] from the first path that could not be read, naming it.
 pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
     // Every path first, and then read in path order -- the order the image
     // keeps them in -- so that of two names for one inode the file is the one
@@ -263,8 +268,9 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
     let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
     let mut pending = vec![(String::new(), root.to_path_buf())];
     while let Some((prefix, directory)) = pending.pop() {
-        for child in fs::read_dir(&directory)? {
-            let child = child?;
+        let at = at(&prefix);
+        for child in fs::read_dir(&directory).map_err(&at)? {
+            let child = child.map_err(&at)?;
             let name = text(child.file_name(), &prefix, "a name")?;
             let relative = if prefix.is_empty() {
                 name
@@ -272,7 +278,7 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
                 format!("{prefix}/{name}")
             };
             // A mount point is kept and not descended into.
-            if child.file_type()?.is_dir() && !skip.contains(&relative.as_str()) {
+            if child.file_type().map_err(&at)?.is_dir() && !skip.contains(&relative.as_str()) {
                 pending.push((relative.clone(), child.path()));
             }
             found.insert(relative, child.path());
@@ -282,13 +288,19 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
     let mut inodes: BTreeMap<(u64, u64), String> = BTreeMap::new();
     let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
     for (relative, path) in found {
-        let entry = read_entry(&path, &relative, &mut inodes)?;
+        let entry = read_entry(&path, &relative, &mut inodes).map_err(at(&relative))?;
         entries.insert(relative, entry);
     }
     // What came back is the sandbox's own filesystem, walked without
     // following a link, so nothing in it is below one; held to the rule
     // anyway, because it is what the next step writes out again.
     Rootfs::seeded(entries).map_err(io::Error::other)
+}
+
+/// An error, said about the image path it happened at: a tree is a hundred
+/// thousand paths, and "No such file or directory" alone does not say which.
+fn at(path: &str) -> impl Fn(io::Error) -> io::Error + '_ {
+    move |error| io::Error::new(error.kind(), format!("/{path}: {error}"))
 }
 
 /// A name read back as the text an image names paths with, or a refusal.
