@@ -214,6 +214,10 @@ check_one_commit_message() {
         note "found:    $subject"
         action "write it as <type>(<scope>): <subject>, type one of: ${COMMIT_TYPES//|/, }"
     fi
+    if grep -qP '\p{Cf}' <<<"$message"; then
+        fail "$label: carries an invisible formatting character (a zero-width space, a direction mark)"
+        action "retype the line; what git shows is not what it stores"
+    fi
     if [ "${#subject}" -gt "$COMMIT_SUBJECT_MAX" ]; then
         fail "$label: subject is ${#subject} characters, the limit is $COMMIT_SUBJECT_MAX (§9)"
         action "shorten the subject; the detail belongs in the body, which says why"
@@ -272,6 +276,16 @@ check_language() {
         # not a text in any language.
         grep -qI . "$file" 2>/dev/null || continue
         read=$((read + 1))
+        # Characters that are there and cannot be seen -- a zero-width space,
+        # a direction override -- are a different fault from a letter: text
+        # that reads one way and compiles or compares another. No allowlist
+        # reaches them.
+        local unseen; unseen="$(grep -nIP '\p{Cf}' "$file" 2>/dev/null | head -3)"
+        if [ -n "$unseen" ]; then
+            fail "$relpath contains an invisible formatting character"
+            while IFS= read -r hit; do note "${hit%%:*}"; done <<<"$unseen"
+            action "remove it; if it was meant, write what it means in words"
+        fi
         local hits; hits="$(grep -nIP '(?=[^\x00-\x7F])\p{L}' "$file" 2>/dev/null | head -3)"
         [ -z "$hits" ] && continue
         fail "$relpath contains non-ASCII letters (§1: English throughout, no exempt path)"
