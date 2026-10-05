@@ -20,7 +20,7 @@
 //!
 //! | | |
 //! | --- | --- |
-//! | The ESP | **Fixed**: [`ESP`], one gibibyte. The UKI is the whole system and grows with it; a qcow2 stores only what is written, so the room costs nothing on disk |
+//! | The ESP | **At least** [`ESP`], one gibibyte, and more when the UKI needs it: the UKI is the whole system and grows with it ([`esp_bytes`]). A qcow2 stores only what is written, so the room costs nothing on disk |
 //! | A data partition | What the configuration says, at the level of the VM image — a real machine's pools are sized by its disks, which a build does not know |
 //! | The disk | The sum: the table, the ESP, every partition aligned to a mebibyte, and the backup table at the end |
 //!
@@ -42,8 +42,26 @@ const SECTOR: u64 = 512;
 /// Where everything is aligned: one mebibyte, in sectors.
 const ALIGNMENT: u64 = 2048;
 
-/// The EFI System Partition's size: one gibibyte.
+/// The EFI System Partition's smallest size: one gibibyte.
 pub const ESP: u64 = 1024 * 1024 * 1024;
+
+/// What an ESP holds beyond the UKI: its two tables and its directories, with
+/// room to spare.
+const HEADROOM: u64 = 64 * 1024 * 1024;
+
+/// How large the ESP is for a UKI of this size: the floor, or the UKI and room
+/// for the filesystem around it, to the next mebibyte — whichever is larger.
+///
+/// Worked out from the UKI rather than fixed, because the UKI carries the
+/// whole root filesystem: a fixed partition is an image that builds as an
+/// installation and does not fit as a virtual machine.
+#[must_use]
+pub fn esp_bytes(uki: usize) -> u64 {
+    let needed = u64::try_from(uki)
+        .unwrap_or(u64::MAX)
+        .saturating_add(HEADROOM);
+    ESP.max(needed.next_multiple_of(ALIGNMENT * SECTOR))
+}
 
 /// Where the firmware looks for the program it starts.
 const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
@@ -75,7 +93,7 @@ pub struct Layout<'a> {
 /// Why a disk could not be written.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The UKI does not fit the ESP, or a name does not fit FAT.
+    /// The ESP could not be written: a name that does not fit FAT.
     #[error("the EFI System Partition")]
     Esp(#[from] fat::Error),
     /// The partition table refused the layout.
@@ -97,10 +115,10 @@ pub struct Placed {
     pub sectors: u64,
 }
 
-/// Work out where everything goes.
+/// Work out where everything goes, for an ESP of this many bytes.
 #[must_use]
-pub fn place(data: &[Data]) -> Placed {
-    let esp = (ALIGNMENT, ESP / SECTOR);
+pub fn place(esp_bytes: u64, data: &[Data]) -> Placed {
+    let esp = (ALIGNMENT, esp_bytes / SECTOR);
     let mut next = esp.0 + esp.1;
     let mut placed = Vec::with_capacity(data.len());
     for partition in data {
@@ -127,18 +145,17 @@ pub fn place(data: &[Data]) -> Placed {
 /// hold, a layout the table cannot describe, or a file that could not be
 /// written.
 pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error> {
-    let placed = place(&layout.data);
+    let placed = place(esp_bytes(layout.uki.len()), &layout.data);
 
-    // A FAT32 volume of exactly the ESP's size, holding one file. The sizes
-    // are the constant above, so the conversion cannot lose anything.
+    // A FAT32 volume of exactly the ESP's size, holding one file. A UKI is
+    // below four gibibytes, so its partition is far below the two tebibytes a
+    // count of sectors stops fitting at.
     let esp_sectors = u32::try_from(placed.esp.1).unwrap_or(u32::MAX);
-    let esp = fat::write(
-        &[File {
-            path: BOOT_FILE,
-            contents: layout.uki,
-        }],
-        esp_sectors,
-    )?;
+    let boot = File {
+        path: BOOT_FILE,
+        contents: layout.uki,
+    };
+    let esp = fat::write(&[boot], esp_sectors)?;
 
     let mut partitions = vec![Partition {
         kind: Kind::EfiSystem,

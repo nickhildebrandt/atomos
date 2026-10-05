@@ -38,7 +38,7 @@ fn two_pools() -> Vec<Data> {
 
 #[test]
 fn everything_starts_on_a_mebibyte_and_the_disk_is_the_sum() {
-    let placed = disk::place(&two_pools());
+    let placed = disk::place(ESP, &two_pools());
 
     assert_eq!(placed.esp, (2048, ESP / 512), "the ESP first, at one MiB");
     let (data, logs) = (placed.data[0], placed.data[1]);
@@ -58,7 +58,7 @@ fn everything_starts_on_a_mebibyte_and_the_disk_is_the_sum() {
 #[test]
 fn a_machine_with_no_pools_is_a_disk_with_only_the_esp() {
     // The stateless VM (Q-063): nothing but the ESP.
-    let placed = disk::place(&[]);
+    let placed = disk::place(ESP, &[]);
     assert_eq!(placed.data, Vec::<(u64, u64)>::new());
     assert_eq!(
         placed.sectors,
@@ -91,22 +91,27 @@ fn the_disk_stores_what_is_on_it_and_not_the_room_around_it() {
 }
 
 #[test]
-fn a_uki_the_esp_cannot_hold_is_refused_naming_the_esp() {
-    let uki = vec![0xAB; usize::try_from(ESP).expect("it fits") + 1];
-    let error = disk::write(
-        &Layout {
-            guid: guid(0),
-            esp: guid(1),
-            uki: &uki,
-            data: Vec::new(),
-        },
-        &mut std::io::sink(),
-    )
-    .expect_err("too large");
-    assert!(
-        error.to_string().contains("EFI System Partition"),
-        "{error}"
+fn the_esp_grows_with_the_uki_and_never_below_its_floor() {
+    // The UKI carries the whole root filesystem, so a large system is a large
+    // UKI: a fixed partition would be an image that builds as an installation
+    // and does not fit as a virtual machine.
+    const MIB: u64 = 1024 * 1024;
+    assert_eq!(
+        disk::esp_bytes(3 * 1024 * 1024),
+        ESP,
+        "a small UKI: the floor"
     );
+    let large = usize::try_from(ESP + 300 * MIB).expect("it fits");
+    let grown = disk::esp_bytes(large);
+    assert!(
+        grown >= ESP + 300 * MIB + 64 * MIB,
+        "the UKI and room around it: {grown}"
+    );
+    assert_eq!(grown % MIB, 0, "a whole number of mebibytes");
+
+    let placed = disk::place(grown, &two_pools());
+    assert_eq!(placed.esp, (2048, grown / 512));
+    assert_eq!(placed.data[0].0, 2048 + grown / 512, "the pools move along");
 }
 
 #[test]
@@ -171,7 +176,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
         ],
     ))
     .expect("text");
-    let placed = disk::place(&two_pools());
+    let placed = disk::place(ESP, &two_pools());
     let expected = [placed.esp, placed.data[0], placed.data[1]];
     let found: Vec<(u64, u64)> = listed
         .lines()

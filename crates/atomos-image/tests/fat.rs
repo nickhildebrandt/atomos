@@ -141,7 +141,7 @@ fn a_volume_too_small_to_be_fat32_is_refused_rather_than_written() {
     ) else {
         panic!("four megabytes is not a FAT32 volume");
     };
-    assert!(matches!(error, Error::TooSmall { .. }));
+    assert!(matches!(error, Error::BelowFat32 { .. }));
     assert!(error.to_string().contains("65525"), "{error}");
 }
 
@@ -161,7 +161,11 @@ fn a_volume_that_cannot_hold_what_is_on_it_says_so() {
     ) else {
         panic!("three hundred megabytes do not fit in two hundred and fifty-six");
     };
-    assert!(matches!(error, Error::TooSmall { .. }), "{error}");
+    assert!(matches!(error, Error::Full { .. }), "{error}");
+    assert!(
+        !error.to_string().contains("FAT32 needs"),
+        "a full volume is not one below FAT32's floor, and the message says which: {error}"
+    );
 }
 
 #[test]
@@ -214,7 +218,7 @@ fn a_volume_of_no_sectors_at_all_is_refused_rather_than_divided_by() {
     let Err(error) = fat::write(&[], 0) else {
         panic!("nothing is not a volume");
     };
-    assert!(matches!(error, Error::TooSmall { .. }), "{error}");
+    assert!(matches!(error, Error::BelowFat32 { .. }), "{error}");
 }
 
 #[test]

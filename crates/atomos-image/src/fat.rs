@@ -98,13 +98,25 @@ pub enum Error {
         path: String,
     },
 
-    /// The volume is too small for what is on it, or for FAT32 at all.
+    /// The volume cannot be FAT32 at all.
     #[error(
-        "a FAT32 volume of {sectors} sector(s) holds {clusters} cluster(s), and this needs \
-         {needed}. FAT32 itself needs at least {FAT32_MINIMUM_CLUSTERS}, which is why an EFI \
-         partition has a floor rather than being as small as what is on it"
+        "a volume of {sectors} sector(s) holds {clusters} cluster(s), and FAT32 needs at least \
+         {FAT32_MINIMUM_CLUSTERS} -- which is why an EFI partition has a floor rather than \
+         being as small as what is on it"
     )]
-    TooSmall {
+    BelowFat32 {
+        /// How many sectors the volume has.
+        sectors: u32,
+        /// How many clusters that leaves.
+        clusters: u32,
+    },
+
+    /// The volume is too small for what is on it.
+    #[error(
+        "a volume of {sectors} sector(s) holds {clusters} cluster(s), and what is to go on it \
+         needs {needed}"
+    )]
+    Full {
         /// How many sectors the volume has.
         sectors: u32,
         /// How many clusters that leaves.
@@ -199,8 +211,8 @@ impl Directory {
 /// # Errors
 ///
 /// [`Error::Name`] for a path FAT cannot hold, [`Error::Twice`] for one asked
-/// for twice, and [`Error::TooSmall`] when the volume cannot hold the contents —
-/// or cannot be FAT32 at all.
+/// for twice, [`Error::BelowFat32`] for a volume too small to be FAT32 at all,
+/// and [`Error::Full`] for one that cannot hold the contents.
 pub fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
     let mut root = Directory::default();
     for file in files {
@@ -237,16 +249,19 @@ pub fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
         clusters -= 1;
     }
 
-    if clusters < FAT32_MINIMUM_CLUSTERS || clusters < needed {
-        return Err(Error::TooSmall {
+    if clusters < FAT32_MINIMUM_CLUSTERS {
+        return Err(Error::BelowFat32 { sectors, clusters });
+    }
+    if clusters < needed {
+        return Err(Error::Full {
             sectors,
             clusters,
-            needed: needed.max(FAT32_MINIMUM_CLUSTERS),
+            needed,
         });
     }
 
     let data_start = RESERVED + TABLES * table_sectors;
-    let mut image = vec![0u8; (sectors * SECTOR) as usize];
+    let mut image = vec![0u8; byte(sectors)];
     let mut table = vec![0u32; (clusters + FIRST_CLUSTER) as usize];
     table[0] = 0x0FFF_FFF8;
     table[1] = END_OF_CHAIN;
@@ -270,13 +285,19 @@ pub fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
     // Both copies, because a FAT32 volume has two and a tool that reads the
     // second one has to find the same thing.
     for copy in 0..TABLES {
-        let at = ((RESERVED + copy * table_sectors) * SECTOR) as usize;
+        let at = byte(RESERVED + copy * table_sectors);
         for (index, entry) in table.iter().enumerate() {
             let at = at + index * 4;
             image[at..at + 4].copy_from_slice(&entry.to_le_bytes());
         }
     }
     Ok(image)
+}
+
+/// Where a sector starts, in bytes. Counted in sectors a volume fits a `u32`;
+/// in bytes, past four gibibytes, it does not.
+fn byte(sector: u32) -> usize {
+    usize::try_from(u64::from(sector) * u64::from(SECTOR)).unwrap_or(usize::MAX)
 }
 
 /// Write a directory's own cluster chain and everything under it.
@@ -325,8 +346,7 @@ fn lay_out(
         *next += clusters;
         chain(table, at, clusters);
 
-        let offset =
-            ((data_start + (at - FIRST_CLUSTER) * (per_cluster / SECTOR)) * SECTOR) as usize;
+        let offset = byte(data_start + (at - FIRST_CLUSTER) * (per_cluster / SECTOR));
         image[offset..offset + contents.len()].copy_from_slice(contents);
         written.push(entry(
             name,
@@ -336,8 +356,7 @@ fn lay_out(
         ));
     }
 
-    let offset =
-        ((data_start + (first - FIRST_CLUSTER) * (per_cluster / SECTOR)) * SECTOR) as usize;
+    let offset = byte(data_start + (first - FIRST_CLUSTER) * (per_cluster / SECTOR));
     for (index, bytes) in written.iter().enumerate() {
         let at = offset + index * 32;
         image[at..at + 32].copy_from_slice(bytes);
@@ -498,4 +517,17 @@ fn components(path: &str) -> Result<(String, Vec<String>), Error> {
         first.to_owned(),
         rest.into_iter().map(str::to_owned).collect(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::byte;
+
+    #[test]
+    fn a_sector_past_four_gibibytes_is_where_it_is() {
+        // Counted in sectors a volume fits a u32; in bytes it does not, and a
+        // multiplication in u32 wrapped round to the start of the volume.
+        assert_eq!(byte(8_388_608), 4 * 1024 * 1024 * 1024);
+        assert_eq!(byte(1), 512);
+    }
 }
