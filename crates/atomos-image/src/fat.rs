@@ -13,7 +13,10 @@
 //!   an exact path, and a silently truncated one is a machine that does not boot.
 //! - **Written once, whole.** Nothing edits a filesystem this project made; it is
 //!   assembled in memory and handed on, like everything else here
-//!   ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)).
+//!   ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)) — as
+//!   the pieces that hold anything, with the files' contents borrowed. An ESP is
+//!   a gibibyte at least and holds one file of a few hundred megabytes; the rest
+//!   is zeros nobody needs to hold.
 //! - **No free-space bookkeeping.** Clusters are handed out in order, once.
 //!
 //! What is *not* optional is the arithmetic. A boot sector whose numbers
@@ -22,6 +25,7 @@
 //! are derived from one another here rather than written twice, and `mdir`,
 //! `mtype` and `minfo` read the result in the tests (§7).
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// What a sector is, everywhere firmware is concerned.
@@ -71,6 +75,27 @@ pub struct File<'a> {
     pub path: &'a str,
     /// What is in it.
     pub contents: &'a [u8],
+}
+
+/// A volume, as the pieces of it that hold anything. Everything between them
+/// is zero.
+#[derive(Debug)]
+pub struct Volume<'a> {
+    /// How large the volume is, in bytes.
+    pub bytes: u64,
+    /// What is on it, in order and not overlapping: the tables and the
+    /// directories as written here, and each file's contents as the caller's
+    /// own bytes.
+    pub pieces: Vec<Piece<'a>>,
+}
+
+/// One stretch of a volume that holds something.
+#[derive(Debug)]
+pub struct Piece<'a> {
+    /// Where it starts, in bytes from the start of the volume.
+    pub at: u64,
+    /// What is there.
+    pub bytes: Cow<'a, [u8]>,
 }
 
 /// Why a filesystem could not be written.
@@ -128,15 +153,15 @@ pub enum Error {
 
 /// One directory, as it is being assembled.
 #[derive(Debug, Default)]
-struct Directory {
+struct Directory<'a> {
     /// Subdirectories by name, in name order so that two identical inputs
     /// produce identical bytes (§13).
-    directories: BTreeMap<String, Directory>,
-    /// Files by name, likewise.
-    files: BTreeMap<String, Vec<u8>>,
+    directories: BTreeMap<String, Directory<'a>>,
+    /// Files by name, likewise: the caller's bytes, not a copy of them.
+    files: BTreeMap<String, &'a [u8]>,
 }
 
-impl Directory {
+impl<'a> Directory<'a> {
     /// Put a file at a path, making the directories above it.
     ///
     /// The path arrives split into the first component and the rest, so that
@@ -147,7 +172,7 @@ impl Directory {
         whole: &str,
         name: &str,
         rest: &[String],
-        contents: &[u8],
+        contents: &'a [u8],
     ) -> Result<(), Error> {
         let twice = || Error::Twice {
             path: whole.to_owned(),
@@ -158,7 +183,7 @@ impl Directory {
                 if self.directories.contains_key(name) || self.files.contains_key(name) {
                     return Err(twice());
                 }
-                self.files.insert(name.to_owned(), contents.to_vec());
+                self.files.insert(name.to_owned(), contents);
                 Ok(())
             }
             // A component with more after it: a directory, unless somebody has
@@ -239,7 +264,7 @@ fn geometry(sectors: u32) -> (u32, u32) {
 /// [`Error::Name`] for a path FAT cannot hold, [`Error::Twice`] for one asked
 /// for twice, [`Error::BelowFat32`] for a volume too small to be FAT32 at all,
 /// and [`Error::Full`] for one that cannot hold the contents.
-pub fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
+pub fn write<'a>(files: &[File<'a>], sectors: u32) -> Result<Volume<'a>, Error> {
     let mut root = Directory::default();
     for file in files {
         let (first, rest) = components(file.path)?;
@@ -263,7 +288,9 @@ pub fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
     }
 
     let data_start = RESERVED + TABLES * table_sectors;
-    let mut image = vec![0u8; byte(sectors)];
+    // The reserved sectors and both tables: the part of the volume before the
+    // first cluster, which is written here whole.
+    let mut head = vec![0u8; byte(data_start)];
     let mut table = vec![0u32; (clusters + FIRST_CLUSTER) as usize];
     table[0] = 0x0FFF_FFF8;
     table[1] = END_OF_CHAIN;
@@ -271,18 +298,19 @@ pub fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
     // The root directory is the first cluster, and everything else follows it in
     // the order the names sort in.
     let mut next = FIRST_CLUSTER;
+    let mut pieces = Vec::new();
     lay_out(
         &root,
         &mut next,
         0,
         &mut table,
-        &mut image,
+        &mut pieces,
         data_start,
         per_cluster,
     );
 
-    boot_sector(&mut image, sectors, table_sectors);
-    information_sector(&mut image, clusters, next);
+    boot_sector(&mut head, sectors, table_sectors);
+    information_sector(&mut head, clusters, next);
 
     // Both copies, because a FAT32 volume has two and a tool that reads the
     // second one has to find the same thing.
@@ -290,10 +318,21 @@ pub fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
         let at = byte(RESERVED + copy * table_sectors);
         for (index, entry) in table.iter().enumerate() {
             let at = at + index * 4;
-            image[at..at + 4].copy_from_slice(&entry.to_le_bytes());
+            head[at..at + 4].copy_from_slice(&entry.to_le_bytes());
         }
     }
-    Ok(image)
+
+    pieces.push(Piece {
+        at: 0,
+        bytes: Cow::Owned(head),
+    });
+    // A directory's entries are known only after what is below it is laid
+    // out, so the pieces arrive out of order.
+    pieces.sort_by_key(|piece| piece.at);
+    Ok(Volume {
+        bytes: u64::from(sectors) * u64::from(SECTOR),
+        pieces,
+    })
 }
 
 /// Where a sector starts, in bytes. Counted in sectors a volume fits a `u32`;
@@ -306,12 +345,12 @@ fn byte(sector: u32) -> usize {
 ///
 /// `parent` is the first cluster of the directory above, or zero for the root,
 /// which is what `..` points at.
-fn lay_out(
-    directory: &Directory,
+fn lay_out<'a>(
+    directory: &Directory<'a>,
     next: &mut u32,
     parent: u32,
     table: &mut [u32],
-    image: &mut [u8],
+    pieces: &mut Vec<Piece<'a>>,
     data_start: u32,
     per_cluster: u32,
 ) -> u32 {
@@ -336,7 +375,7 @@ fn lay_out(
     }
 
     for (name, below) in &directory.directories {
-        let at = lay_out(below, next, first, table, image, data_start, per_cluster);
+        let at = lay_out(below, next, first, table, pieces, data_start, per_cluster);
         written.push(entry(name, true, at, 0));
     }
     for (name, contents) in &directory.files {
@@ -348,8 +387,13 @@ fn lay_out(
         *next += clusters;
         chain(table, at, clusters);
 
-        let offset = byte(data_start + (at - FIRST_CLUSTER) * (per_cluster / SECTOR));
-        image[offset..offset + contents.len()].copy_from_slice(contents);
+        // An empty file has a cluster and nothing in it.
+        if !contents.is_empty() {
+            pieces.push(Piece {
+                at: cluster_at(data_start, at, per_cluster),
+                bytes: Cow::Borrowed(*contents),
+            });
+        }
         written.push(entry(
             name,
             false,
@@ -358,12 +402,17 @@ fn lay_out(
         ));
     }
 
-    let offset = byte(data_start + (first - FIRST_CLUSTER) * (per_cluster / SECTOR));
-    for (index, bytes) in written.iter().enumerate() {
-        let at = offset + index * 32;
-        image[at..at + 32].copy_from_slice(bytes);
-    }
+    pieces.push(Piece {
+        at: cluster_at(data_start, first, per_cluster),
+        bytes: Cow::Owned(written.concat()),
+    });
     first
+}
+
+/// Where a cluster starts, in bytes from the start of the volume.
+fn cluster_at(data_start: u32, cluster: u32, per_cluster: u32) -> u64 {
+    (u64::from(data_start) + u64::from(cluster - FIRST_CLUSTER) * u64::from(per_cluster / SECTOR))
+        * u64::from(SECTOR)
 }
 
 /// What `..` points at: zero when the parent is the root.

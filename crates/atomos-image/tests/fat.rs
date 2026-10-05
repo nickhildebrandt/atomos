@@ -56,8 +56,20 @@ fn mtools(arguments: &[&str]) -> String {
     said
 }
 
+/// The volume as one image, the way a disk holds it: every piece in its place
+/// and zeros between them.
+fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
+    let volume = fat::write(files, sectors)?;
+    let mut image = vec![0u8; usize::try_from(volume.bytes).expect("in memory")];
+    for piece in &volume.pieces {
+        let at = usize::try_from(piece.at).expect("in memory");
+        image[at..at + piece.bytes.len()].copy_from_slice(&piece.bytes);
+    }
+    Ok(image)
+}
+
 fn esp(uki: &[u8]) -> Vec<u8> {
-    fat::write(
+    write(
         &[File {
             path: "EFI/BOOT/BOOTX64.EFI",
             contents: uki,
@@ -97,7 +109,7 @@ fn a_file_larger_than_a_cluster_gets_a_chain() {
     // follows which. Read out of the table this writer wrote, because a chain
     // that ends early is a file that is silently truncated.
     let contents = vec![b'R'; 10 * 1024];
-    let image = fat::write(
+    let image = write(
         &[File {
             path: "BIG.BIN",
             contents: &contents,
@@ -122,6 +134,44 @@ fn a_file_larger_than_a_cluster_gets_a_chain() {
 }
 
 #[test]
+fn a_file_is_handed_on_rather_than_copied_and_the_rest_is_left_out() {
+    // A UKI is a few hundred megabytes on a volume of a gibibyte: copying it,
+    // and holding the zeros around it, is what this is not.
+    let uki = vec![b'U'; 3 * 4096 + 1];
+    let volume = fat::write(
+        &[File {
+            path: "EFI/BOOT/BOOTX64.EFI",
+            contents: &uki,
+        }],
+        SECTORS,
+    )
+    .expect("a filesystem");
+
+    let file = volume
+        .pieces
+        .iter()
+        .find(|piece| piece.bytes.len() == uki.len())
+        .expect("the file is one piece");
+    assert!(
+        matches!(file.bytes, std::borrow::Cow::Borrowed(bytes) if std::ptr::eq(bytes, uki.as_slice())),
+        "the caller's own bytes"
+    );
+    // In order and apart, as a disk wants them; and far less than the volume.
+    for pair in volume.pieces.windows(2) {
+        assert!(
+            pair[0].at + pair[0].bytes.len() as u64 <= pair[1].at,
+            "{pair:?}"
+        );
+    }
+    let held: usize = volume.pieces.iter().map(|piece| piece.bytes.len()).sum();
+    assert!(
+        (held as u64) < volume.bytes / 8,
+        "{held} of {}",
+        volume.bytes
+    );
+}
+
+#[test]
 fn the_same_contents_give_the_same_bytes() {
     // §13, and the reason the directories are walked in name order.
     assert_eq!(esp(b"one"), esp(b"one"));
@@ -132,7 +182,7 @@ fn a_volume_too_small_to_be_fat32_is_refused_rather_than_written() {
     // Below the specification's floor a volume that says FAT32 is one some
     // firmware refuses, which is the worst kind of wrong: it works on the machine
     // it was tested on.
-    let Err(error) = fat::write(
+    let Err(error) = write(
         &[File {
             path: "EFI/BOOT/BOOTX64.EFI",
             contents: b"MZ",
@@ -152,7 +202,7 @@ fn a_volume_that_cannot_hold_what_is_on_it_says_so() {
     // area it leaves.
     let smallest = 32 + 2 * 512 + 65_525 * 8;
     let big = vec![0u8; 300 * 1024 * 1024];
-    let Err(error) = fat::write(
+    let Err(error) = write(
         &[File {
             path: "EFI/BOOT/BOOTX64.EFI",
             contents: &big,
@@ -177,7 +227,7 @@ fn a_name_firmware_would_not_find_is_refused() {
         "EFI/BOOT/BOOT.X64.EFI",
         "",
     ] {
-        let Err(error) = fat::write(
+        let Err(error) = write(
             &[File {
                 path,
                 contents: b"MZ",
@@ -195,7 +245,7 @@ fn a_file_where_a_directory_has_to_be_is_refused() {
     // `EFI` cannot be both the loader's own file and the directory the second
     // path needs. Refused rather than resolved, because either answer loses one
     // of the two files somebody asked for.
-    let Err(error) = fat::write(
+    let Err(error) = write(
         &[
             File {
                 path: "EFI",
@@ -215,7 +265,7 @@ fn a_file_where_a_directory_has_to_be_is_refused() {
 
 #[test]
 fn a_volume_of_no_sectors_at_all_is_refused_rather_than_divided_by() {
-    let Err(error) = fat::write(&[], 0) else {
+    let Err(error) = write(&[], 0) else {
         panic!("nothing is not a volume");
     };
     assert!(matches!(error, Error::BelowFat32 { .. }), "{error}");
@@ -223,7 +273,7 @@ fn a_volume_of_no_sectors_at_all_is_refused_rather_than_divided_by() {
 
 #[test]
 fn one_path_asked_for_twice_is_refused() {
-    let Err(error) = fat::write(
+    let Err(error) = write(
         &[
             File {
                 path: "EFI/BOOT/BOOTX64.EFI",
@@ -280,7 +330,7 @@ fn mtools_reads_a_volume_whose_last_cluster_once_had_no_table_entry() {
     // sizes an ESP grows to around a large UKI -- where the table was sized
     // for one cluster fewer than every reader counts, and mtools refused the
     // volume as having too few sectors in its table.
-    let image = fat::write(
+    let image = write(
         &[File {
             path: "EFI/BOOT/BOOTX64.EFI",
             contents: b"MZ",
@@ -301,7 +351,7 @@ fn mtools_reads_a_volume_whose_last_cluster_once_had_no_table_entry() {
 fn mtools_walks_a_tree_this_writer_made() {
     // More than one file and more than one directory, because a single file in a
     // single chain is the case that works by accident.
-    let image = fat::write(
+    let image = write(
         &[
             File {
                 path: "EFI/BOOT/BOOTX64.EFI",

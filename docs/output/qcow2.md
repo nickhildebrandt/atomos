@@ -7,8 +7,8 @@ those on it*.
 
 ## Why qcow2 and not a raw disk
 
-Because most of a disk is nothing. An ESP is at least 256 MiB — FAT32's own floor
-is 65 525 clusters — and holds a kernel and a boot loader; a data partition that a
+Because most of a disk is nothing. An ESP here is a gibibyte at least — FAT32's
+own floor is 65 525 clusters, 256 MiB — and holds one UKI; a data partition that a
 first boot will put a filesystem on holds nothing at all.
 
 A raw image is that size on disk and that size to copy. A qcow2 holds only the
@@ -17,7 +17,10 @@ the format says an unallocated cluster does. **That is the one thing in this
 encoder that changes what a build produces** rather than only how it is written: a
 cluster of zeroes is not allocated, so a disk is a file the size of what is on it —
 the UKI and the filesystem's own tables — rather than the size of its partitions:
-an ESP's free space and an empty data partition take nothing.
+an ESP's free space and an empty data partition take nothing. The encoder is
+handed the disk the same way, as the stretches that hold something, so it never
+holds the zeros either; a cluster that lies inside one stretch is written straight
+from it ([measurement 0016](../measurements/0016-the-esp-as-pieces.md)).
 
 ## The layout, which is `qemu-img`'s own
 

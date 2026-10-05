@@ -206,12 +206,18 @@ pub fn write(disk: &Disk<'_>, out: &mut impl Write) -> Result<Packed, Error> {
     out.write_all(&l1_table(l1_entries, l1_clusters, &l2_needed, &layout))?;
     out.write_all(&l2_tables(&used, &l2_needed, &layout))?;
 
-    // The data, cluster by cluster, out of the extents. One buffer, reused: a
-    // cluster is 64 KiB and a disk is not something to hold twice.
+    // The data, cluster by cluster, out of the extents: straight from the one
+    // that holds all of it, which is nearly every cluster of a UKI, and through
+    // one reused buffer otherwise. A cluster is 64 KiB and a disk is not
+    // something to hold twice.
     let mut cluster = vec![0u8; usize::try_from(CLUSTER).unwrap_or(0)];
     for index in &used {
-        fill(&mut cluster, disk, *index);
-        out.write_all(&cluster)?;
+        if let Some(whole) = within_one(disk, *index) {
+            out.write_all(whole)?;
+        } else {
+            fill(&mut cluster, disk, *index);
+            out.write_all(&cluster)?;
+        }
     }
 
     Ok(Packed {
@@ -372,6 +378,18 @@ fn holds_anything(disk: &Disk<'_>, index: u64) -> bool {
         let at = usize::try_from(from - extent.at).unwrap_or(0);
         let until = usize::try_from(to - extent.at).unwrap_or(0);
         extent.bytes[at..until].iter().any(|byte| *byte != 0)
+    })
+}
+
+/// A cluster of the virtual disk that lies wholly inside one extent, as that
+/// extent's bytes.
+fn within_one<'a>(disk: &Disk<'a>, index: u64) -> Option<&'a [u8]> {
+    let start = index * CLUSTER;
+    disk.extents.iter().find_map(|extent| {
+        let from = usize::try_from(start.checked_sub(extent.at)?).ok()?;
+        extent
+            .bytes
+            .get(from..from + usize::try_from(CLUSTER).ok()?)
     })
 }
 

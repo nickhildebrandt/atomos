@@ -39,3 +39,5 @@ committed because of its size, say precisely how to regenerate it.
 | [0012](0012-what-is-compiled.md) | What do x86-64-v3, fat LTO and a size-optimised init buy? |
 | [0013](0013-packing-the-image.md) | Where does a warm build go, and what does keeping compressed blocks save? |
 | [0014](0014-reading-a-layer.md) | What does reading a layer straight from the decoder, and folding by moving, save? |
+| [0015](0015-a-zstd-context-per-block.md) | Does reusing a zstd context across blocks make an image faster? |
+| [0016](0016-the-esp-as-pieces.md) | What does writing a `vm` disk cost once the ESP is handed on as pieces? |

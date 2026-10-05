@@ -180,25 +180,26 @@ pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error>
     })?;
 
     // The data partitions are not extents at all: they are empty, and an empty
-    // stretch of a qcow2 is one it does not store.
+    // stretch of a qcow2 is one it does not store. Nor is most of the ESP: its
+    // pieces are its tables, its directories and the UKI, which is the
+    // caller's own bytes rather than a copy.
     let back = (placed.sectors - gpt::Written::reserved_at_the_end()) * SECTOR;
+    let mut extents = vec![Extent {
+        at: 0,
+        bytes: &table.front,
+    }];
+    extents.extend(esp.pieces.iter().map(|piece| Extent {
+        at: placed.esp.0 * SECTOR + piece.at,
+        bytes: &piece.bytes,
+    }));
+    extents.push(Extent {
+        at: back,
+        bytes: &table.back,
+    });
     Ok(qcow2::write(
         &Disk {
             sectors: placed.sectors,
-            extents: &[
-                Extent {
-                    at: 0,
-                    bytes: &table.front,
-                },
-                Extent {
-                    at: placed.esp.0 * SECTOR,
-                    bytes: &esp,
-                },
-                Extent {
-                    at: back,
-                    bytes: &table.back,
-                },
-            ],
+            extents: &extents,
         },
         out,
     )?)
