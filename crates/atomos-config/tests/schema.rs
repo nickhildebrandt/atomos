@@ -118,11 +118,12 @@ fn an_unknown_field_inside_a_block_is_rejected() {
     "});
     let err = parse("test.yaml", &source).expect_err("a typo must not be ignored");
     assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
-    // The lines it quotes are headed by the file they are in, not by the
-    // name the parser gives text it was handed.
+    // The file, the line and the column, once; and none of the lines around
+    // it, which is where a secret would be.
     let said = err.to_string();
-    assert!(said.contains(" --> test.yaml:5:3\n"), "{said}");
-    assert!(!said.contains("<input>"), "{said}");
+    assert!(said.starts_with("test.yaml:5:3: "), "{said}");
+    assert!(said.contains("unknown field `timezon`"), "{said}");
+    assert!(!said.contains(" | "), "no quoted lines: {said}");
 }
 
 #[test]
@@ -1134,29 +1135,31 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
 
 #[test]
 fn a_mistake_beside_a_passphrase_does_not_show_the_passphrase() {
-    // A typo on the next line is a parse error, and a parse error shows the
-    // lines around it -- the passphrase's among them.
-    let source = with_preamble(indoc! {"
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-            wlan:
-              passphrase: hunter2secret
-              sid: OfficeNet
-    "});
-    let error = parse("t.yaml", &source).expect_err("an unknown field");
-    let rendered = error.to_string();
-    assert!(matches!(error, ConfigError::Parse { .. }), "{rendered}");
-    assert!(
-        !rendered.contains("hunter2secret"),
-        "the secret was shown: {rendered}"
-    );
-    assert!(rendered.contains("not shown: a secret"), "{rendered}");
-    assert!(
-        rendered.contains("sid"),
-        "and the mistake still is: {rendered}"
-    );
+    // A parse error used to quote the lines around it, and a secret written
+    // where a reference belongs could be one of them in any of the shapes
+    // YAML allows: under a misspelled key, in a flow mapping, as a block
+    // scalar, with its key in quotes.
+    for wlan in [
+        "    wlan:\n      ssid: OfficeNet\n      passphrse: hunter2secret\n",
+        "    wlan: {ssid: OfficeNet, passphrase: hunter2secret, bogus: 1}\n",
+        "    wlan:\n      ssid: OfficeNet\n      passphrase: |\n        hunter2secret\n      sid: x\n",
+        "    wlan:\n      ssid: OfficeNet\n      \"passphrase\": hunter2secret\n      sid: x\n",
+    ] {
+        let source = with_preamble(&format!(
+            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n{wlan}"
+        ));
+        let error = parse("t.yaml", &source).expect_err("a mistake beside the secret");
+        let rendered = error.to_string();
+        assert!(matches!(error, ConfigError::Parse { .. }), "{rendered}");
+        assert!(
+            !rendered.contains("hunter2secret"),
+            "the secret was shown: {rendered}"
+        );
+        assert!(
+            rendered.starts_with("t.yaml:"),
+            "and where to look: {rendered}"
+        );
+    }
 }
 
 #[test]

@@ -218,6 +218,24 @@ fn something_that_is_not_a_settings_file_says_so() {
 }
 
 #[test]
+fn a_file_that_does_not_parse_says_where_and_nothing_more() {
+    // The position the way every refusal gives it; none of the lines around
+    // it, which could hold a passphrase that never belonged here; and not the
+    // parser's advice to the program that called it.
+    let Err(error) =
+        Settings::read("settings: 1\nhostname: box\nhostname: again\nvault:\n  unlock: tpm\n")
+    else {
+        panic!("a key written twice");
+    };
+    assert_eq!(error.position, Some((3, 1)), "{error}");
+    let said = error.to_string();
+    assert!(said.starts_with("3:1: "), "{said}");
+    assert!(!said.contains("DuplicateKeyPolicy"), "{said}");
+    assert!(!said.contains(" | "), "{said}");
+    assert!(!said.contains("at line"), "said once: {said}");
+}
+
+#[test]
 fn a_way_of_opening_the_vault_that_does_not_exist_is_refused() {
     let Err(error) = Settings::read("settings: 1\nhostname: box\nvault:\n  unlock: hope\n") else {
         panic!("hope is not a key");

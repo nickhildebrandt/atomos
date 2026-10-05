@@ -24,6 +24,8 @@ pub enum Error {
     Unreadable {
         /// What the parser said.
         why: String,
+        /// Where, as a line and a column, when the parser knew.
+        at: Option<(u64, u64)>,
     },
 
     /// A later atomos wrote it.

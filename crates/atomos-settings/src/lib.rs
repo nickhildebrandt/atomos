@@ -82,7 +82,7 @@ impl Refused {
     /// The refusal, at the place in the file the thing it names was written.
     pub(crate) fn at(error: Error, places: &text::Places) -> Self {
         let position = match &error {
-            Error::Unreadable { .. } => None,
+            Error::Unreadable { at, .. } => *at,
             Error::Later { .. } | Error::Earlier { .. } => places.version,
             Error::Unusable { field, value, .. } => match *field {
                 "hostname" => places.hostname,

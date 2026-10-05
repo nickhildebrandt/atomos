@@ -379,13 +379,12 @@ A key misspelling is answered with the set of keys that would have worked:
 
 ```
 error: gw.yaml:7:3: unknown field `keybord`, expected one of hostname, timezone, keyboard, locale, country
- --> gw.yaml:7:3
-  |
-5 | system:
-6 |   hostname: gw01
-7 |   keybord: de
-  |   ^ unknown field `keybord`, expected one of hostname, timezone, keyboard, locale, country
 ```
+
+The lines around a mistake are not quoted. Any of them could be a secret written
+where a `vault:` reference belongs — under a misspelled key, in a flow mapping,
+as a block scalar — and an error goes to terminals and CI logs; the file, line
+and column are where to look.
 
 ## Not yet implemented
 

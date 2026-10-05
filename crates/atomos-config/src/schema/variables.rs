@@ -241,10 +241,7 @@ pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Variable>, 
                 line: where_it_is.line(),
                 column: where_it_is.column(),
             }),
-            message: format!(
-                "the variables block: {}",
-                crate::parser_said(path, source, &error)
-            ),
+            message: format!("the variables block: {}", crate::parser_said(&error)),
         })?;
     validate(path, &read.variables)?;
     Ok(read

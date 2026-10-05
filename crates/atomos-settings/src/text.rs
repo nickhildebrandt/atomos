@@ -99,6 +99,24 @@ struct JustTheVersion {
     settings: Spanned<u32>,
 }
 
+/// What the parser said, for the person who wrote the file.
+///
+/// Without the lines it quotes, which may hold the passphrase a file was
+/// never meant to have; without the position it ends on, which the refusal
+/// puts in front; and without its advice to its own caller about a key
+/// written twice. The configuration's reader does the same for its file --
+/// this crate depends on nothing, so the few lines are its own.
+fn parser_said(error: &serde_saphyr::Error) -> String {
+    let said = error.without_snippet().to_string();
+    let said = error
+        .location()
+        .and_then(|at| {
+            said.strip_suffix(&format!(" at line {}, column {}", at.line(), at.column()))
+        })
+        .unwrap_or(&said);
+    said.replace(", set DuplicateKeyPolicy in Options if acceptable", "")
+}
+
 /// Read a settings file.
 ///
 /// # Errors
@@ -130,10 +148,10 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
     }
 
     let file: File = serde_saphyr::from_str(written).map_err(|error| {
-        // The parser's own message carries the line and column already.
         Refused::at(
             Error::Unreadable {
-                why: error.to_string(),
+                why: parser_said(&error),
+                at: error.location().map(|at| (at.line(), at.column())),
             },
             &Places::default(),
         )
