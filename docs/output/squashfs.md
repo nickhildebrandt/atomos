@@ -105,6 +105,8 @@ the subset is refused with a message rather than half-supported.
 | Refused | Because |
 | --- | --- |
 | A path with `.`, `..` or an empty component | An image has no working directory for a relative name |
+| A name of more than 256 bytes | The most the kernel reads from a squashfs directory; past it the rest of the directory reads as damaged |
+| A link to a target of more than 4095 bytes | The most Linux holds; the kernel refuses a squashfs link past a page |
 | The same path twice | The second would silently win |
 | A hard link to something absent, to a directory, to a symlink, or to another link | A hard link is a second name for a file, and none of those is one |
 | An attribute prefixed anything but `user.`, `trusted.` or `security.` | The format stores the prefix as a number and has one for three. Dropping the attribute silently would be worse than refusing the tree — and a real Debian tree has one, so see [Q-023](../QUESTIONS.md) |
@@ -122,10 +124,10 @@ other about a format neither reads correctly.
 
 And then across an implementation boundary: a second set of tests hands the
 image to `unsquashfs` and checks what it says. Those are marked `#[ignore]` and
-run by the `integration` stage when the tool is installed, because a test that
-failed on a machine without it would make `mksquashfs` a dependency of the test
-suite — which is exactly what [§3](../../CONTRIBUTING.md) moved it out of. When
-it is absent the stage reports a skip, so the gap is visible rather than
+run by the `mechanism` stage when the tool is installed, because a test that
+failed on a machine without it would make `squashfs-tools` a dependency of the
+test suite — which is exactly what [§3](../../CONTRIBUTING.md) moved it out of.
+When it is absent the stage reports a skip, so the gap is visible rather than
 silent.
 
 The metadata reader is **fuzzed**, by name in decision 0005: it is where every

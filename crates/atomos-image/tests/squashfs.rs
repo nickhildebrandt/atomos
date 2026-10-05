@@ -490,6 +490,7 @@ fn a_path_an_image_cannot_carry_is_refused_with_the_reason() {
         ("usr//bin", "empty component"),
         ("usr/./bin", "relative component"),
         ("../escape", "relative component"),
+        (&format!("srv/{}", "n".repeat(257)), "more than 256 bytes"),
     ] {
         let mut tree = Tree::new();
         let error = tree
@@ -500,6 +501,22 @@ fn a_path_an_image_cannot_carry_is_refused_with_the_reason() {
             "for {path:?} expected {expected:?}, got: {error}"
         );
     }
+}
+
+#[test]
+fn a_name_the_kernel_reads_and_a_link_target_linux_holds_are_the_limits() {
+    // 256 bytes is the most a squashfs directory hands the kernel, and 4095
+    // the most a link's target can be; one past either is refused rather
+    // than written into an image the kernel reads as damaged.
+    let mut tree = Tree::new();
+    tree.add(&format!("srv/{}", "n".repeat(256)), file(0o644, b""))
+        .expect("the longest name there is");
+    tree.add("srv/far", symlink(&"t".repeat(4095)))
+        .expect("the longest target there is");
+    let error = tree
+        .add("srv/farther", symlink(&"t".repeat(4096)))
+        .expect_err("past it");
+    assert!(error.to_string().contains("4095"), "{error}");
 }
 
 #[test]

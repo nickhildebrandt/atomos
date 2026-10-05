@@ -162,7 +162,7 @@ fn populated<'a>(big: &'a [u8], tree: &mut Tree<'a>) {
 }
 
 #[test]
-#[ignore = "needs unsquashfs; the integration stage runs it or reports a skip"]
+#[ignore = "needs unsquashfs; the mechanism stage runs it or reports a skip"]
 fn the_reference_implementation_accepts_the_superblock() {
     let at = workspace("superblock");
     let mut tree = Tree::new();
@@ -181,7 +181,41 @@ fn the_reference_implementation_accepts_the_superblock() {
 }
 
 #[test]
-#[ignore = "needs unsquashfs; the integration stage runs it or reports a skip"]
+#[ignore = "needs unsquashfs; the mechanism stage runs it or reports a skip"]
+fn the_reference_implementation_reads_the_longest_name_and_link_target_allowed() {
+    // The limits the writer refuses past are the ones a reader holds to: a
+    // 256-byte name and a 4095-byte target come back whole.
+    let at = workspace("longest");
+    let name = "n".repeat(256);
+    let target = "t".repeat(4095);
+    let mut tree = Tree::new();
+    tree.add(&format!("srv/{name}"), file(0o644, b"x")).unwrap();
+    tree.add(
+        "srv/far",
+        Node {
+            mode: 0o777,
+            uid: 0,
+            gid: 0,
+            mtime: 0,
+            xattrs: Vec::new(),
+            content: Content::Symlink(target.as_bytes().to_vec()),
+        },
+    )
+    .unwrap();
+    let image = image_of(&tree, &at);
+    let listing = unsquashfs(&["-lls", image.to_str().unwrap()]);
+    assert!(
+        listing.contains(&format!("squashfs-root/srv/{name}")),
+        "{listing}"
+    );
+    assert!(
+        listing.contains(&format!("squashfs-root/srv/far -> {target}")),
+        "{listing}"
+    );
+}
+
+#[test]
+#[ignore = "needs unsquashfs; the mechanism stage runs it or reports a skip"]
 fn the_reference_implementation_lists_the_tree_we_wrote() {
     let at = workspace("listing");
     let mut tree = Tree::new();
@@ -229,7 +263,7 @@ fn the_reference_implementation_lists_the_tree_we_wrote() {
 }
 
 #[test]
-#[ignore = "needs unsquashfs; the integration stage runs it or reports a skip"]
+#[ignore = "needs unsquashfs; the mechanism stage runs it or reports a skip"]
 fn the_reference_implementation_extracts_what_went_in() {
     // The round trip, across an implementation boundary: contents, modes,
     // symlink targets, hard-link identity and attributes, as somebody else's

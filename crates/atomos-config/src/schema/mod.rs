@@ -408,7 +408,9 @@ pub(crate) fn validate_absolute_path(
     let text = &value.value;
     let ok = text.starts_with('/')
         && !text.contains("//")
-        && !text.split('/').any(|part| part == "." || part == "..")
+        && !text
+            .split('/')
+            .any(|part| part == "." || part == ".." || part.len() > 255)
         && (text == "/" || !text.ends_with('/'));
     if ok {
         return Ok(());
@@ -420,8 +422,10 @@ pub(crate) fn validate_absolute_path(
         problem: "not a usable absolute path".to_owned(),
         expected: "an absolute, normalised path such as /etc/motd".to_owned(),
         found: format!("{text:?}"),
-        remedy: "no relative paths, no `.` or `..`, no doubled or trailing slash: a path that \
-                 needs normalising is one the reader and the system can disagree about"
+        remedy: "no relative paths, no `.` or `..`, no doubled or trailing slash, no name of \
+                 more than 255 bytes: a path that needs normalising is one the reader and the \
+                 system can disagree about, and a longer name is one no filesystem the machine \
+                 has can hold"
             .to_owned(),
     }
     .at())

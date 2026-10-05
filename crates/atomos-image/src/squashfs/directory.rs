@@ -54,10 +54,10 @@ pub(super) fn encode(entries: &mut [Entry]) -> Result<Vec<u8>, String> {
     let mut run: Vec<&Entry> = Vec::with_capacity(ENTRIES_PER_HEADER);
 
     for entry in entries.iter() {
-        if u16::try_from(entry.name.len()).is_err() || entry.name.is_empty() {
+        if entry.name.len() > 256 || entry.name.is_empty() {
             return Err(format!(
-                "a directory entry name of {} bytes; the format stores it in sixteen bits and \
-                 an empty name is not a name",
+                "a directory entry name of {} bytes; the kernel reads at most 256, and an empty \
+                 name is not a name",
                 entry.name.len()
             ));
         }

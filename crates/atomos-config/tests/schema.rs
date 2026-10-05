@@ -872,6 +872,26 @@ fn a_relative_destination_is_rejected() {
 }
 
 #[test]
+fn a_destination_with_a_name_no_filesystem_holds_is_rejected() {
+    // 255 bytes is a name; one more is a name the image's filesystem could
+    // not have read back.
+    parse(
+        "test.yaml",
+        &with_preamble(&format!(
+            "files:\n  - from: ./m\n    to: /srv/{}\n",
+            "n".repeat(255)
+        )),
+    )
+    .expect("the longest name there is");
+    let invalid = expect_invalid(&format!(
+        "files:\n  - from: ./m\n    to: /srv/{}\n",
+        "n".repeat(256)
+    ));
+    assert_eq!(invalid.field, "files.to");
+    assert!(invalid.remedy.contains("255 bytes"), "{}", invalid.remedy);
+}
+
+#[test]
 fn a_numeric_owner_is_passed_through() {
     // There is nothing in the configuration to check an id against, and
     // inventing a check would mean inventing an answer.

@@ -181,6 +181,16 @@ impl<'a> Tree<'a> {
     /// [`Error::Path`] or [`Error::Duplicate`].
     pub fn add(&mut self, path: &str, node: Node<'a>) -> Result<(), Error> {
         let path = normalise(path)?;
+        // What Linux holds a link's target to; the kernel refuses a squashfs
+        // link past a page as damaged.
+        if let Content::Symlink(target) = &node.content
+            && target.len() > 4095
+        {
+            return Err(Error::Unsupported(format!(
+                "{path:?} is a link to a target of {} bytes, and Linux holds one to 4095",
+                target.len()
+            )));
+        }
         if self.nodes.contains_key(&path) {
             return Err(Error::Duplicate(path));
         }
@@ -1141,6 +1151,14 @@ fn normalise(path: &str) -> Result<String, Error> {
             "" => return refuse("an empty component, from a doubled slash"),
             "." | ".." => return refuse("a relative component; an image has no working directory"),
             _ if part.contains('\0') => return refuse("a NUL byte"),
+            // SQUASHFS_NAME_LEN. The field would hold more, and the kernel
+            // reads a directory with a longer name as damaged from there on.
+            _ if part.len() > 256 => {
+                return refuse(
+                    "a name of more than 256 bytes, which is the most the kernel reads from a \
+                     squashfs directory; past it the rest of the directory reads as damaged",
+                );
+            }
             _ => {}
         }
     }
