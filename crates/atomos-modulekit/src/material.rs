@@ -69,10 +69,4 @@ impl Generated {
     pub fn public(&self, name: &str) -> Option<&str> {
         self.halves.get(name).map(String::as_str)
     }
-
-    /// Whether anything was generated at all.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.halves.is_empty()
-    }
 }

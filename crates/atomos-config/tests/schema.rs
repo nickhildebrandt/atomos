@@ -2127,3 +2127,20 @@ fn only_output_is_parsed_and_only_as_yaml() {
         "json is read as yaml, and has no key of its own"
     );
 }
+
+#[test]
+fn the_network_around_an_address_clears_the_host_part() {
+    use atomos_config::schema::networks::subnet;
+    assert_eq!(
+        subnet("192.168.10.1/24").as_deref(),
+        Some("192.168.10.0/24")
+    );
+    assert_eq!(subnet("10.1.2.3/8").as_deref(), Some("10.0.0.0/8"));
+    assert_eq!(subnet("10.1.2.3/32").as_deref(), Some("10.1.2.3/32"));
+    assert_eq!(
+        subnet("10.1.2.3/0").as_deref(),
+        Some("0.0.0.0/0"),
+        "a shift past the width"
+    );
+    assert_eq!(subnet("dhcp"), None);
+}

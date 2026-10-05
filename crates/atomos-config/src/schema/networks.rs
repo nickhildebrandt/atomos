@@ -421,6 +421,16 @@ pub fn mask(prefix: u8) -> u32 {
     u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0)
 }
 
+/// The network an address is on, as configuration files write one:
+/// `192.168.10.1/24` is on `192.168.10.0/24`. The host part is cleared rather
+/// than trusted to be zero; `None` for what is not an address.
+#[must_use]
+pub fn subnet(address: &str) -> Option<String> {
+    let (octets, prefix) = parse_cidr(address)?;
+    let [a, b, c, d] = (u32::from_be_bytes(octets) & mask(prefix)).to_be_bytes();
+    Some(format!("{a}.{b}.{c}.{d}/{prefix}"))
+}
+
 /// A number written in decimal digits and nothing else. Rust's own reading
 /// takes `+24` as 24, and what goes into the files an image is made of is the
 /// text as written, not the number it was read as.

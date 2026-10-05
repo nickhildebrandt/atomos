@@ -219,15 +219,7 @@ impl Module for Networks {
             .ok_or_else(|| missing("address"))?;
         let host = step.inputs.get("host").ok_or_else(|| missing("host"))?;
         // The check step refused a served network whose address is not one.
-        let subnet = atomos_config::schema::networks::parse_cidr(address).map_or_else(
-            String::new,
-            |(octets, prefix)| {
-                let base =
-                    u32::from_be_bytes(octets) & atomos_config::schema::networks::mask(prefix);
-                let [a, b, c, d] = base.to_be_bytes();
-                format!("{a}.{b}.{c}.{d}/{prefix}")
-            },
-        );
+        let subnet = atomos_config::schema::networks::subnet(address).unwrap_or_default();
 
         dnsmasq::serve(
             build,

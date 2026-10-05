@@ -35,7 +35,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_config::schema::{Role, networks::parse_cidr};
+use atomos_config::schema::{Role, networks::subnet};
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
@@ -142,26 +142,4 @@ impl Module for Time {
             },
         )
     }
-}
-
-/// The network an address is on, as chrony writes it: `192.168.10.0/24`.
-///
-/// The address in the configuration is this machine's, with the prefix length
-/// beside it; what is opened is the network around it, and the host part is
-/// cleared rather than trusted to be zero.
-fn subnet(address: &str) -> Option<String> {
-    let (octets, prefix) = parse_cidr(address)?;
-    let bits = u32::from_be_bytes(octets);
-    // `checked_shl` rather than a branch: a prefix of zero would shift by
-    // thirty-two, which is not a shift, and the answer for it is the same as
-    // for a shift that does not fit.
-    let mask = u32::MAX
-        .checked_shl(32 - u32::from(prefix))
-        .unwrap_or_default();
-    let network = (bits & mask).to_be_bytes();
-
-    Some(format!(
-        "{}.{}.{}.{}/{prefix}",
-        network[0], network[1], network[2], network[3]
-    ))
 }
