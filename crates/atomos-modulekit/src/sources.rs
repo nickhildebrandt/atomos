@@ -100,6 +100,10 @@ pub enum Source {
     },
 }
 
+/// Why a name that is not UTF-8 is refused rather than read as text.
+const NOT_TEXT: &str = "its name is not UTF-8: read as text it would change, and two such \
+                        names could become one file";
+
 /// Why a source could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum SourceError {
@@ -170,21 +174,34 @@ impl Sources {
         let mut out = Vec::new();
         let mut pending = vec![(String::new(), root)];
 
-        // One way of saying "the build cannot see this", because they are one
-        // problem: what a copy cannot look at becomes a missing file or an
-        // empty directory in the image rather than an error anybody sees.
-        let unreadable = |source| SourceError::Io {
-            path: path.to_owned(),
-            source,
-        };
-
         while let Some((prefix, directory)) = pending.pop() {
+            // One way of saying "the build cannot see this", because they are
+            // one problem: what a copy cannot look at becomes a missing file
+            // or an empty directory in the image rather than an error anybody
+            // sees. Named as the directory that could not be read, the way the
+            // configuration would write it.
+            let here = if prefix.is_empty() {
+                path.to_owned()
+            } else {
+                format!("{path}/{prefix}")
+            };
+            let unreadable = |source| SourceError::Io {
+                path: here.clone(),
+                source,
+            };
             let entries = std::fs::read_dir(&directory).map_err(unreadable)?;
 
             let mut children: Vec<(String, PathBuf)> = Vec::new();
             for entry in entries {
                 let entry = entry.map_err(unreadable)?;
-                let name = entry.file_name().to_string_lossy().into_owned();
+                let name =
+                    entry
+                        .file_name()
+                        .into_string()
+                        .map_err(|name| SourceError::Unusable {
+                            path: format!("{here}/{}", name.as_encoded_bytes().escape_ascii()),
+                            why: NOT_TEXT,
+                        })?;
                 if !dot_files && name.starts_with('.') {
                     continue;
                 }
@@ -261,7 +278,14 @@ fn source_at(path: &str, resolved: &Path) -> Result<Source, SourceError> {
     if metadata.is_symlink() {
         let target = std::fs::read_link(resolved).map_err(unreadable)?;
         return Ok(Source::Symlink {
-            target: target.to_string_lossy().into_owned(),
+            target: target
+                .into_os_string()
+                .into_string()
+                .map_err(|_| SourceError::Unusable {
+                    path: path.to_owned(),
+                    why: "it is a link whose target is not UTF-8: read as text it would point \
+                          somewhere else",
+                })?,
         });
     }
     if metadata.is_dir() {

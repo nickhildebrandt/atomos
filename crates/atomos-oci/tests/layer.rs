@@ -355,6 +355,30 @@ fn gzip(tar: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn a_name_that_is_not_text_is_refused_rather_than_changed() {
+    // Read as text, `caf\xe9` would become `caf\u{FFFD}` -- and so would any
+    // other name that differs only there, two files becoming one.
+    for (name, kind, link) in [
+        (&b"etc/caf\xe9"[..], tar::EntryType::Regular, &b""[..]),
+        (b"etc/link", tar::EntryType::Symlink, b"caf\xe9"),
+    ] {
+        let mut tar = raw_entry("", kind, "", 0);
+        tar[..name.len()].copy_from_slice(name);
+        tar[157..157 + link.len()].copy_from_slice(link);
+        let mut header = tar::Header::new_gnu();
+        header.as_mut_bytes().copy_from_slice(&tar[..512]);
+        header.set_cksum();
+        let mut tar = header.as_bytes().to_vec();
+        tar.extend_from_slice(&[0; 1024]);
+        let Err(error) = layer::read(&gzip(&tar)) else {
+            panic!("{} is not text", name.escape_ascii());
+        };
+        assert!(matches!(error, Error::NotText { .. }), "{error:?}");
+        assert!(error.to_string().contains("caf\\xe9"), "{error}");
+    }
+}
+
+#[test]
 fn a_name_that_climbs_out_of_the_image_is_refused() {
     // The first package step writes the tree out onto the build machine, and
     // `..` there is the build machine.

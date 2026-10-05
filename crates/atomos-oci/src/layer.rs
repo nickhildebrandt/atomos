@@ -124,6 +124,18 @@ pub enum Error {
         why: &'static str,
     },
 
+    /// A name or a link's target that is not text.
+    #[error(
+        "the layer contains a {what} that is not UTF-8, {shown}: read as text it would \
+         change, and two such names could become one file"
+    )]
+    NotText {
+        /// What it was: a name, or a link's target.
+        what: &'static str,
+        /// Its bytes, escaped.
+        shown: String,
+    },
+
     /// An owner past what a file's owner can be.
     #[error(
         "the layer contains {path:?}, owned by {id}, which is past what an owner can be; \
@@ -209,7 +221,7 @@ fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
     for entry in archive.entries()? {
         let mut entry = entry?;
         let header = entry.header().clone();
-        let path = normalise(&entry.path()?.to_string_lossy())?;
+        let path = normalise(&text(&entry.path()?, "name")?)?;
 
         if let Some(entry) = whiteout(&path) {
             out.push(entry);
@@ -228,13 +240,15 @@ fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
             tar::EntryType::Symlink => Kind::Symlink(
                 header
                     .link_name()?
-                    .map(|target| target.to_string_lossy().into_owned())
+                    .map(|target| text(&target, "link's target"))
+                    .transpose()?
                     .unwrap_or_default(),
             ),
             tar::EntryType::Link => Kind::HardLink(normalise(
                 &header
                     .link_name()?
-                    .map(|target| target.to_string_lossy().into_owned())
+                    .map(|target| text(&target, "link's target"))
+                    .transpose()?
                     .unwrap_or_default(),
             )?),
             tar::EntryType::Regular => {
@@ -270,6 +284,17 @@ fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
         }));
     }
     Ok(out)
+}
+
+/// A name as text, or the refusal that says it is not.
+fn text(path: &std::path::Path, what: &'static str) -> Result<String, Error> {
+    use std::os::unix::ffi::OsStrExt as _;
+    path.to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| Error::NotText {
+            what,
+            shown: path.as_os_str().as_bytes().escape_ascii().to_string(),
+        })
 }
 
 /// The extended attributes a PAX header recorded.

@@ -203,10 +203,44 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     let Err(error) = workspace.sources().walk("shut", false) else {
         panic!("a directory nothing may list is not a tree the build can copy");
     };
-    assert!(error.to_string().contains("shut"), "{error}");
+    // The directory that could not be listed, not only the tree it is in.
+    assert!(error.to_string().contains("shut/inside"), "{error}");
 
     // Put it back, or the workspace cannot be cleaned up.
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("open it again");
+}
+
+#[test]
+fn a_name_that_is_not_text_is_refused_rather_than_changed() {
+    // Read as text, `caf\xe9` would become `caf\u{FFFD}` in the image -- and
+    // so would every other name that differs only there.
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let workspace = Workspace::new("not-text");
+    workspace.file("site/index.html", "home", 0o644);
+    let odd = workspace
+        .0
+        .join("site")
+        .join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
+    fs::write(&odd, "a menu").expect("a file");
+    let Err(error) = workspace.sources().walk("site", false) else {
+        panic!("a name that is not text should be refused");
+    };
+    // Quoted, so the backslash of the escaped byte is doubled.
+    assert!(error.to_string().contains(r"site/caf\\xe9"), "{error}");
+    fs::remove_file(&odd).expect("removed");
+
+    // And a link whose target is not text.
+    std::os::unix::fs::symlink(
+        std::ffi::OsStr::from_bytes(b"caf\xe9"),
+        workspace.0.join("site/menu"),
+    )
+    .expect("a link");
+    let Err(error) = workspace.sources().walk("site", false) else {
+        panic!("a link whose target is not text should be refused");
+    };
+    assert!(error.to_string().contains("site/menu"), "{error}");
+    assert!(error.to_string().contains("not UTF-8"), "{error}");
 }
 
 #[test]
