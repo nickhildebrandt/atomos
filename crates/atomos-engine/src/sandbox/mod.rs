@@ -90,11 +90,18 @@ const PACKAGES: &str = "packages";
 /// against the hash the signed index names, cached or not.
 ///
 /// Bound over the tree for as long as the program runs and taken away before
-/// the tree is read back, so nothing of it is in any image.
+/// the tree is read back, so nothing of it is in any image -- and bound in a
+/// build without the cache too, from [`UNKEPT`], so that apt's download
+/// directories are never the image's, whether a cache was used or not (Q-103).
 const CACHED: &[(&str, &str)] = &[
     ("archives", "var/cache/apt/archives"),
     ("lists", "var/lib/apt/lists"),
 ];
+
+/// Where a build without the shared cache keeps apt's downloads instead: a
+/// directory of its own beside the tree, emptied before every run, bound where
+/// the cache would be.
+const UNKEPT: &str = "unkept";
 
 /// What is mounted into the tree, and therefore what is not part of it.
 ///
@@ -484,6 +491,15 @@ impl Sandbox {
                 packages.as_os_str().as_encoded_bytes(),
             )
             .map_err(at)?;
+        } else {
+            // Somewhere for apt's downloads that is not the tree, and empty:
+            // what an earlier run left is handed back to the builder inside,
+            // so it can be taken away out here.
+            let unkept = self.work.join(UNKEPT);
+            let _ = std::fs::remove_dir_all(&unkept);
+            for (part, _) in CACHED {
+                std::fs::create_dir_all(unkept.join(part)).map_err(at)?;
+            }
         }
         // The whole tree comes back written down, which for a root filesystem
         // is a few hundred megabytes: through a named pipe, read and applied
@@ -530,6 +546,9 @@ impl Sandbox {
             )
         });
         let _ = std::fs::remove_file(&path);
+        // What apt downloaded for this run alone, handed back to the builder
+        // inside: gone now rather than when the sandbox is.
+        let _ = std::fs::remove_dir_all(self.work.join(UNKEPT));
         entered?;
         let mut image = read.map_err(|error| Error::Io {
             path: path.display().to_string(),
@@ -1025,6 +1044,7 @@ fn first_process(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
             ),
         })?;
     }
+    take_away_what_was_made(&mounted.made)?;
     drop(queue);
     ran?;
 
@@ -1167,19 +1187,20 @@ fn run_in_order(commands: &[Vec<String>], status_file: &mut std::fs::File) -> Re
 /// What the inside writes down when every program succeeded.
 const RAN: &str = "ran";
 
-/// Bind the package cache over the tree, when the build has one.
+/// Bind the package cache over the tree -- the shared one, or this build's
+/// [`UNKEPT`] directory when it has none, which is what `--fresh` asks for.
 ///
 /// Answers where it is in the tree, so that it can be handed back and taken
-/// away again. Not having one is not an error: it is a build that fetches
-/// everything, which is what `--fresh` asks for.
-fn bind_the_package_cache(work: &Path, root: &Path) -> Result<Vec<String>, Error> {
-    let Ok(written) = std::fs::read(work.join(PACKAGES)) else {
-        return Ok(Vec::new());
-    };
-    let packages = PathBuf::from(String::from_utf8_lossy(&written).into_owned());
+/// away again, and the mount points that had to be made for it, which go too.
+fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<String>, Vec<String>), Error> {
+    let packages = std::fs::read(work.join(PACKAGES)).map_or_else(
+        |_| work.join(UNKEPT),
+        |written| PathBuf::from(String::from_utf8_lossy(&written).into_owned()),
+    );
     let mut bound = Vec::with_capacity(CACHED.len());
+    let mut made = Vec::new();
     for (part, inside) in CACHED {
-        let target = place(root, inside)?;
+        let target = place_making(root, inside, &mut made)?;
         rustix::mount::mount_bind(packages.join(part), &target).map_err(|error| {
             Error::Unavailable {
                 why: format!(
@@ -1190,7 +1211,30 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<Vec<String>, Error
         })?;
         bound.push((*inside).to_owned());
     }
-    Ok(bound)
+    Ok((bound, made))
+}
+
+/// Take away the mount points the sandbox made, once nothing is mounted on
+/// them: deepest first, in the order they were made, so that whether a cache
+/// was bound shows nowhere in the image (Q-103).
+///
+/// One that a program put something in -- a directory made for the mount whose
+/// parent apt then wrote beside -- is the programs' work, and stays.
+fn take_away_what_was_made(made: &[String]) -> Result<(), Error> {
+    for place in made.iter().rev() {
+        let path = Path::new("/").join(place);
+        match std::fs::remove_dir(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => {}
+            Err(source) => {
+                return Err(Error::Io {
+                    path: path.display().to_string(),
+                    source,
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The lock that puts one build's programs at a time in front of the package
@@ -1239,6 +1283,8 @@ fn give_back(directory: &Path) {
 struct Mounted {
     /// Where the package cache is bound, in the tree.
     cached: Vec<String>,
+    /// The mount points made for it, in the order they were made.
+    made: Vec<String>,
     /// Whether the build machine's resolver is bound over the image's.
     resolves: bool,
 }
@@ -1307,9 +1353,12 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<Mounted, Error> {
     let dev = place(root, "dev")?;
     a_dev_of_its_own(&dev)?;
 
+    let resolves = give_it_a_way_to_resolve(root)?;
+    let (cached, made) = bind_the_package_cache(work, root)?;
     Ok(Mounted {
-        resolves: give_it_a_way_to_resolve(root)?,
-        cached: bind_the_package_cache(work, root)?,
+        cached,
+        made,
+        resolves,
     })
 }
 
@@ -1410,6 +1459,11 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
 /// A place in the tree to mount something on: made where it is missing, and
 /// refused where any part of the way there is not a directory.
 fn place(root: &Path, relative: &str) -> Result<PathBuf, Error> {
+    place_making(root, relative, &mut Vec::new())
+}
+
+/// [`place`], noting each directory it had to make, relative to the root.
+fn place_making(root: &Path, relative: &str, made: &mut Vec<String>) -> Result<PathBuf, Error> {
     let mut at = root.to_path_buf();
     for part in relative.split('/') {
         at.push(part);
@@ -1430,6 +1484,7 @@ fn place(root: &Path, relative: &str) -> Result<PathBuf, Error> {
                     path: at.display().to_string(),
                     source,
                 })?;
+                made.push(at.strip_prefix(root).unwrap_or(&at).display().to_string());
             }
             Err(source) => {
                 return Err(Error::Io {

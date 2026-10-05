@@ -81,6 +81,10 @@ fn main() -> ExitCode {
             one_at_a_time,
         ),
         (
+            "apt's downloads are nowhere in the image, with a cache or without",
+            downloads_nowhere,
+        ),
+        (
             "an argument the way in cannot carry is refused before anything runs",
             unsayable,
         ),
@@ -633,6 +637,41 @@ fn one_at_a_time(work: &Path) {
     other
         .expect("a thread")
         .unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// Q-103: what apt downloads goes where the cache would be, cached or not, and
+/// the mount points the sandbox had to make for it go too -- so the image is
+/// the same either way, and has none of it.
+fn downloads_nowhere(work: &Path) {
+    let packages = work.join("packages");
+    let script = "echo deb > /var/cache/apt/archives/one.deb \
+                  && mkdir /var/cache/apt/archives/partial /var/lib/apt/lists/partial \
+                  && echo index > /var/lib/apt/lists/an_index";
+    let cached = sandbox_in(&work.join("cached"))
+        .with_packages(&packages)
+        .run(&image(), &shell(script), &path_only())
+        .unwrap_or_else(|error| panic!("{error}"));
+    let fresh = sandbox_in(&work.join("fresh"))
+        .run(&image(), &shell(script), &path_only())
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    for tree in [&cached, &fresh] {
+        let apt: Vec<&String> = tree
+            .entries()
+            .keys()
+            .filter(|path| *path == "var" || path.starts_with("var/"))
+            .collect();
+        assert!(apt.is_empty(), "the image had no /var, and has {apt:?}");
+    }
+    assert_eq!(
+        cached.entries().keys().collect::<Vec<_>>(),
+        fresh.entries().keys().collect::<Vec<_>>(),
+        "the same tree whether a cache was used"
+    );
+    assert!(
+        packages.join("archives/one.deb").exists(),
+        "the cached download is kept in the cache"
+    );
 }
 
 fn directories(work: &Path) -> Vec<PathBuf> {

@@ -228,6 +228,14 @@ Three details that were decided rather than found:
   no unmount is best effort: one that fails stops the step before anything is
   read back, and leaves the tree as it is.
 
+- **Bound without a cache too.** A build without one binds an empty directory
+  of its own in the same places, so apt's download directories are never the
+  image's, cached or not; and a mount point the sandbox had to make — the base
+  image has no `var/cache/apt/archives` — is taken away again once nothing is
+  mounted on it. The image is then the same whether a cache was used: before
+  this, a fresh build kept the directories apt made and a cached one did not
+  (Q-103, [measurement 0022](../measurements/0022-what-changes-the-image.md)).
+
 `--fresh` builds without it, as it builds without the cached base image: a fresh
 build is one that distrusts what is stored. What it is worth is
 [measurement 0009](../measurements/0009-the-package-cache.md): the downloads,

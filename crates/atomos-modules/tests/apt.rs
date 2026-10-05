@@ -87,11 +87,19 @@ fn what_the_package_left(
             !holds_files(image, "/var/cache/apt/archives"),
         ),
         (
-            // Emptied, not removed: they are apt's own, `partial/` included
-            // (§12a).
-            "the directories apt ships stay",
-            image.exists("/var/lib/apt/lists/partial")
-                && image.exists("/var/cache/apt/archives/partial"),
+            // What apt downloads goes where the cache would be, cached or not,
+            // so its directories are the base image's: the base has neither
+            // `archives/` nor the `partial/` directories, and the image does
+            // not gain them (Q-103).
+            "apt's download directories are the base image's",
+            [
+                "var/cache/apt/archives",
+                "var/cache/apt/archives/partial",
+                "var/lib/apt/lists/partial",
+                "var/lib/apt/lists/auxfiles",
+            ]
+            .iter()
+            .all(|path| image.exists(&format!("/{path}")) == base.contains_key(*path)),
         ),
         (
             "the binary belongs to root, as the package says",
@@ -278,8 +286,16 @@ fn through_the_cache(
 
     let first = install_of(entries.clone(), &cached, PACKAGES);
     let fetched = find_deb(&packages, "tcpdump");
-    let second = install_of(entries, &cached, PACKAGES);
+    let second = install_of(entries.clone(), &cached, PACKAGES);
     let kept = find_deb(&packages, "tcpdump");
+    // And once without it, which must make the same image (Q-103).
+    let fresh = atomos_engine::sandbox::Sandbox::with_helper(
+        work.join("fresh"),
+        std::env::current_exe().expect("this binary"),
+        SENTINEL,
+    )
+    .expect("a sandbox of its own");
+    let without = install_of(entries, &fresh, PACKAGES);
 
     let claims = match (first, second) {
         (Ok(one), Ok(two)) => vec![
@@ -300,6 +316,22 @@ fn through_the_cache(
                 !holds_files(&one, "/var/cache/apt/archives")
                     && !holds_files(&two, "/var/lib/apt/lists"),
             ),
+            match &without {
+                Ok(without) => {
+                    let difference = differ(&one, without);
+                    (
+                        format!(
+                            "and the image is the one a build without the cache makes{}",
+                            difference
+                                .as_deref()
+                                .map(|why| format!(": {why}"))
+                                .unwrap_or_default()
+                        ),
+                        difference.is_none(),
+                    )
+                }
+                Err(error) => (format!("installing without the cache: {error}"), false),
+            },
         ],
         (first, second) => [first, second]
             .into_iter()

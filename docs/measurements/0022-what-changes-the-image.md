@@ -5,10 +5,10 @@
 image. Which of the things a build does not choose — where it runs, from which
 directory, in which environment, under which umask, on how many cores, from the
 cache or not — reach the image anyway?
-**Answer:** **the umask did, and the shared package cache still does
-([Q-103](../QUESTIONS.md)).** Everything else below gives one image, byte for
-byte, now that the sandbox runs under Debian's umask and gives the tree's root
-its mode.
+**Answer:** **the umask did, and the shared package cache did
+([Q-103](../QUESTIONS.md)).** Everything below gives one image, byte for byte,
+now that the sandbox runs under Debian's umask, gives the tree's root its mode,
+and binds apt's download directories whether a cache is used or not.
 
 ---
 
@@ -32,7 +32,8 @@ that the keys the image trusts were too.
 | Warm: every step from the cache | the same |
 | Under umask 002, 022 and 077, before | three images |
 | Under umask 002, 022 and 077, after | the same |
-| With the shared package cache, and with `--fresh`, which uses none | two images — Q-103 |
+| With the shared package cache, and with `--fresh`, which uses none, before | two images — Q-103 |
+| The same, after (2026-10-06): 138 packages served from the cache, against a `--fresh` build | the same |
 
 ## And when something goes wrong
 

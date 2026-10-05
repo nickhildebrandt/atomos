@@ -102,6 +102,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-104 | Not reported upstream for now: the fix is carried — MiniJinja 2.24.0 plus a patch for repeating a sequence (checked length, an empty one at once) and for printing one past the output's bound — until a release has it; the merge tier says when a newer release is out — [third_party](../third_party/README.md), §4 |
 | Q-105 | `validate` notes a timezone that is in neither tzdata's `zone.tab` nor its other zones and links, copied beside it and held to the machine's tzdata by an oracle; never a refusal — the image's zoneinfo decides — [the timezone module](modules/timezone.md) |
 | Q-097 | Every ESP, in every output, is one size: room for the largest UKI FAT32 can hold (4 GiB less a byte, decision 0002) and 64 MiB for the filesystem — its upper bound is its lower bound; a UKI that does not fit is refused when it is made. Supersedes Q-075's 1 GiB — CONTRIBUTING §14a |
+| Q-103 | apt's download directories are always bound — to the shared cache, or to an empty directory of the build's own — and the mount points the sandbox makes are taken away again, so a cached and a fresh build give the same image by construction; the apt test checks the base image's directories — [the sandbox](build/sandbox.md) |
 
 ---
 
@@ -956,53 +957,6 @@ the second tool, not the first.
 **My leaning:** 1 for `atomos-init` — PID 1 parsing an input somebody else
 controls is the case fuzzing is for — and 3 for `atomos-testd`, whose input the
 build itself writes.
-
----
-
-## Q-103 — The package cache changes the image
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | §13 (reproducibility), §12a, Q-077, [measurement 0009](measurements/0009-the-package-cache.md) |
-| **Status** | open — the half about the umask is built: the sandbox runs under 022 whatever the builder's is, which also fixed a directory debconf makes |
-
-The same configuration, built twice within two minutes, gave two images: one
-with Debian's packages from the shared cache, one with `--fresh`, which uses
-none. Every package, every step key and the size are the same; the difference
-is apt's own directories. Debian's slim image ships `var/cache/apt/` without
-`archives/`, and `var/lib/apt/lists/` without `partial/`:
-
-- **Without the cache**, apt makes `var/cache/apt/archives` (0755), both
-  `partial/` directories (0700, `_apt`) and `lists/auxfiles` in the image, and
-  they stay — the apt module empties those directories and keeps directories.
-- **With the cache**, it is bound onto those two paths. The sandbox makes the
-  missing mount point itself — with the builder's umask, until that was fixed
-  to Debian's 022 — and apt makes `partial/` and `auxfiles` in the cache, not in
-  the image.
-
-So the image depends on whether a cache was used. (On the umask of whoever
-built it, too, until the sandbox fixed its own: a build under 022 and one under
-002 differed in this directory and in one debconf makes.) Measurement 0009 found the two the same; the base image or the code
-has moved since.
-
-1. **Always bind something, and take away what was made for it.** A fresh build
-   binds an empty directory of its own where the cache would go, and a mount
-   point the sandbox had to make is removed once it is unmounted. Apt's download
-   directories then never leave a trace in the image, cached or not: the image
-   has what the base image and the packages put there. `partial/` is not among
-   it, as it is not in the base image today.
-2. **Make the cached build look like a fresh one**: after unmounting, create
-   what apt would have made — `archives` 0755, both `partial/` 0700 owned by
-   `_apt`, `lists/auxfiles`. Closest to what apt ships (`dpkg -L apt` lists both
-   `partial/` directories), and an imitation of apt's behaviour that has to be
-   kept in step with it.
-
-**My leaning:** 1. It is the one where the cache cannot show in the image by
-construction rather than by imitation. It
-changes what a fresh build's image holds (no `partial/` directories, as in the
-base image), and the apt test that says "the directories apt ships stay" would
-say so for the base image's directories instead. Both are yours to decide.
 
 ---
 

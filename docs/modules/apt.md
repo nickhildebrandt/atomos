@@ -110,7 +110,11 @@ What is taken back out after every install, because a system with no package
 manager never reads it. The directories among it are the packages' own, so they
 stay and are emptied: every file and link goes, and every directory — the ones
 a package ships beneath them too, such as `partial/` — stays
-([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)):
+([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)). The index
+and the downloads never reach the image in the first place: apt writes them into
+the shared package cache, or into a directory of the build's own when it has
+none, bound over their places while it runs, so what the image has there is
+what the base image had — the same whether a cache was used or not (Q-103):
 
 | Path | Why it does not ship |
 | --- | --- |
