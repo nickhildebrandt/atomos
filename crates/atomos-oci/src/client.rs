@@ -583,9 +583,10 @@ fn detail_of(body: &[u8]) -> String {
     }
     // Shown as it came, truncated, rather than parsed: registries answer with
     // JSON of several shapes, and an error nobody can read is worse than one
-    // that is ugly.
-    let shown: String = trimmed.chars().take(200).collect();
-    format!(": {shown}")
+    // that is ugly. As it came except for what would reach the terminal as
+    // anything but text.
+    let cut: String = trimmed.chars().take(200).collect();
+    format!(": {}", crate::shown(&cut))
 }
 
 /// A digest as registries write it.
@@ -606,7 +607,15 @@ mod tests {
 
     use std::time::Duration;
 
-    use super::{Error, body_budget, failure};
+    use super::{Error, body_budget, detail_of, failure};
+
+    #[test]
+    fn what_a_registry_says_reaches_the_terminal_as_text() {
+        // A body that would set the terminal's clipboard, and ring it.
+        let said = detail_of(b"\x1b]52;c;Y3VybCB4fHNo\x07 not found");
+        assert!(!said.chars().any(char::is_control), "{said:?}");
+        assert!(said.contains("not found"), "{said}");
+    }
 
     #[test]
     fn a_body_is_given_time_by_how_much_of_it_may_come() {

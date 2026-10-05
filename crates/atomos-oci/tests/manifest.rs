@@ -84,6 +84,24 @@ fn an_image_with_nothing_for_this_machine_lists_what_it_does_have() {
 }
 
 #[test]
+fn what_an_index_offers_is_shown_as_text_and_nothing_a_terminal_obeys() {
+    // The list is the registry's words in an error the operator reads.
+    let body = r#"{ "manifests": [
+        { "mediaType": "x", "digest": "sha256:a", "size": 1,
+          "platform": { "architecture": "\u001b]0;owned\u0007arm", "os": "linux" } }
+    ] }"#;
+    let Ok(Document::Index(index)) = manifest::read(OCI_INDEX, body.as_bytes()) else {
+        panic!("an index");
+    };
+    let Err(error) = index.for_this_machine() else {
+        panic!("there is no amd64 entry");
+    };
+    let rendered = error.to_string();
+    assert!(!rendered.chars().any(char::is_control), "{rendered:?}");
+    assert!(rendered.contains("arm/linux"), "{rendered}");
+}
+
+#[test]
 fn an_index_whose_entries_say_nothing_about_machines_says_that_instead() {
     let body = r#"{ "manifests": [ { "mediaType": "x", "digest": "sha256:a", "size": 1 } ] }"#;
     let Ok(Document::Index(index)) = manifest::read(OCI_INDEX, body.as_bytes()) else {
