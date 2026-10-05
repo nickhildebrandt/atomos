@@ -487,9 +487,14 @@ pub fn assemble(
     let report =
         run::run(&plan, registry, &mut rootfs, sources, sandbox, &cache).map_err(Box::new)?;
 
-    let warnings = upstream
-        .warning()
+    // What the configuration says and nothing builds yet: a machine that
+    // lacks what its file says it has is a decision made silently unless it is
+    // said (§6a), and the manifest keeps what was said.
+    let unbuilt = atomos_config::unbuilt::derive(config)
         .into_iter()
+        .map(|part| format!("{} is not built yet: {}", part.about, part.instead));
+    let warnings = unbuilt
+        .chain(upstream.warning())
         .chain(unchecked(&plan, &report, &upstream))
         .collect();
 

@@ -89,14 +89,19 @@ fn pool_claims(pool: &Pool) -> Vec<Expectation> {
     out.push(Expectation {
         id: format!("storage:encrypted/{name}"),
         level: Level::Three,
-        origin: Origin::defaulted("storage.pools.encrypted"),
+        origin: Origin::written(
+            "storage.pools.encrypted",
+            pool.encrypted
+                .as_ref()
+                .map(|written| written.defined.line()),
+        ),
         check: {
             let argv = vec![
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!("lsblk -no TYPE $(blkid -t LABEL={name} -o device)"),
             ];
-            if pool.encrypted {
+            if pool.is_encrypted() {
                 Check::CommandOutputContains {
                     argv,
                     needle: "crypt".to_owned(),

@@ -47,13 +47,24 @@ pub struct Pool {
     pub enforce_integrity: Spanned<bool>,
 
     /// Encryption, below btrfs so that checksums and self-healing survive.
-    /// Off unless asked for.
+    /// Off unless asked for. Kept with where it was written, so that a claim
+    /// about it can point there; read it through [`Pool::is_encrypted`].
     #[serde(default)]
-    pub encrypted: bool,
+    pub encrypted: Option<Spanned<bool>>,
 
     /// What is mounted from this pool, and where.
     #[serde(default)]
     pub subvolumes: Vec<Subvolume>,
+}
+
+impl Pool {
+    /// Whether the pool is encrypted, written or defaulted.
+    #[must_use]
+    pub fn is_encrypted(&self) -> bool {
+        self.encrypted
+            .as_ref()
+            .is_some_and(|encrypted| encrypted.value)
+    }
 }
 
 /// One subvolume and its mount point.

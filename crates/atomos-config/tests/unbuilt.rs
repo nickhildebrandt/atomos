@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a configuration says and nothing builds yet is said (§6a).
+//!
+//! The list is the configuration's, not the build's: a part is named when the
+//! file declares it, and not otherwise, so that a build that says "not built
+//! yet" is saying something about this machine.
+
+use atomos_config::parse;
+use atomos_config::unbuilt::derive;
+
+fn about(source: &str) -> Vec<&'static str> {
+    derive(&parse("gw.yaml", source).expect("it parses"))
+        .into_iter()
+        .map(|part| part.about)
+        .collect()
+}
+
+#[test]
+fn a_configuration_that_declares_none_of_it_hears_nothing() {
+    assert_eq!(about("schema: 2\nname: gw\n"), Vec::<&str>::new());
+}
+
+#[test]
+fn each_unbuilt_part_is_named_when_it_is_declared() {
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/office-gateway.atomos.yaml"
+    ))
+    .expect("the example");
+    assert_eq!(about(&source), ["storage", "networks", "vault: references"]);
+
+    let installer = "schema: 2\nname: gw\noutput: [uki, live_installer]\n";
+    assert_eq!(about(installer), ["output: live_installer"]);
+}
+
+#[test]
+fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
+    let source = "schema: 2\nname: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
+                  encrypted: true\n      subvolumes:\n        - name: work\n          \
+                  mount: /srv/work\n";
+    let config = parse("gw.yaml", source).expect("it parses");
+    let claim = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "storage:encrypted/data")
+        .expect("claimed");
+    assert_eq!(claim.origin.line, Some(7));
+}

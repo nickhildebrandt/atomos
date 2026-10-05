@@ -4,8 +4,8 @@
 //! is in it.
 //!
 //! The configuration never holds a secret — it holds `vault:<entry>` — so this
-//! is where the secrets themselves are typed, once, into a file the build then
-//! carries into the image. The file and the cryptography are
+//! is where the secrets themselves are typed, once, into a file the machine
+//! takes them from: through the vault's runtime half, which is not built yet. The file and the cryptography are
 //! [`atomos_vault`]; what is here is the part with a person in front of it.
 //!
 //! ## What it will not do

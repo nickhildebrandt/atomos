@@ -23,6 +23,7 @@ pub mod error;
 pub mod expectations;
 pub mod inputs;
 pub mod schema;
+pub mod unbuilt;
 
 pub use error::{ConfigError, Location};
 pub use schema::Config;

@@ -268,7 +268,8 @@ fn sources_beside(config: &Path) -> Sources {
 /// A vault that is **not there** is a note rather than an error: a
 /// configuration is often read on a machine that is not the one holding its
 /// secrets, and refusing would make `validate` useless there. What needs the
-/// secret is the build, and it is the build that cannot proceed without one.
+/// secret is the machine, through the vault's runtime half, which is not built
+/// yet — and which is said as such.
 ///
 /// A vault that **is** there and does not hold a name is an error: that is a
 /// reference to something that does not exist, which is the same kind of
@@ -411,6 +412,20 @@ fn say_what_was_decided(config: &atomos_config::Config) {
     }
 }
 
+/// Print what the configuration says and nothing builds yet, when there is
+/// anything: a field accepted and not acted on is a decision made silently
+/// unless it is said (§6a). The build says the same as a warning.
+fn say_what_is_not_built(config: &atomos_config::Config) {
+    let unbuilt = atomos_config::unbuilt::derive(config);
+    if unbuilt.is_empty() {
+        return;
+    }
+    println!("  not built yet:");
+    for part in &unbuilt {
+        println!("    {:<20} {}", part.about, part.instead);
+    }
+}
+
 /// Print what the resolution phase did, when it did anything.
 fn say_what_was_resolved(resolved: &atomos_engine::variables::Resolved) {
     if resolved.how.is_empty() {
@@ -444,6 +459,7 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     println!("  expectations: {}", claims.len());
     say_what_was_resolved(&read.variables);
     say_what_was_decided(config);
+    say_what_is_not_built(config);
 
     // Derived here rather than only on request, because the count belongs
     // beside the others: a configuration that plans no steps builds nothing,

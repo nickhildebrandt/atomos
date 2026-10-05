@@ -52,6 +52,10 @@ examples/office-gateway.atomos.yaml: valid
     resolver             this machine, on the loopback    because it serves private
     forwarding           on                               because it serves private
     first boot           remembered                       because `target: installation` has a disk to remember it on
+  not built yet:
+    storage              no pool is made, encrypted or mounted yet, so what is written under a subvolume's mount point lives in memory and is gone at the next boot; that is the installer phase
+    networks             nothing brings a declared network up yet: the profiles wait for the network phase (Q-052), and so does what is served on them
+    vault: references    no secret reaches the image yet; the vault's runtime half is what delivers them
   steps:        18
   note: 1 name(s) a secret and there is no vault at examples/office-gateway.atomos.vault
         the names would be checked against it without a passphrase; `atomos vault init` makes one
@@ -64,6 +68,12 @@ an installation remembers its first boot — each with what it was derived from
 derived decision only somebody who asked for it can see is a silent one for
 everybody else. `build` adds one more: which Debian release `stable` meant for
 that build.
+
+The `not built yet:` lines are the parts of the file that are settled in the
+schema and that nothing builds yet — the machine will lack what they say, and
+a file accepted and not acted on is a decision made silently unless it is said.
+`build` says the same as a warning, and the manifest keeps it. A line goes when
+the part it names is built.
 
 The step count is the point. Every declaration in the file is a claim about the
 finished system, and validating tells you how many claims you just made — before
@@ -140,8 +150,9 @@ standard input, which is what a script should be using anyway.
 passphrase to do it. A reference the vault does not hold is an **error**, with
 the line it is written on. A vault that is not there at all is a **note**: a
 configuration is often read on a machine that is not the one holding its
-secrets, and refusing there would make `validate` useless — what needs the
-secret is the build.
+secrets, and refusing there would make `validate` useless. What needs the
+secret is the machine, once the vault's runtime half delivers it; until then
+no secret reaches an image, and both commands say so under "not built yet".
 
 ## `atomos settings check <file>`
 
