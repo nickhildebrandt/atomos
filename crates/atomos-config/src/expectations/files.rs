@@ -39,7 +39,7 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
             },
         });
 
-        if file.recursive {
+        if let Some(recursive) = file.recursive.as_ref().filter(|recursive| recursive.value) {
             let answered_on = file
                 .dot_files
                 .as_ref()
@@ -59,7 +59,7 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
             out.push(Expectation {
                 id: format!("files:directory{to}"),
                 level: Level::One,
-                origin: Origin::declared("files.recursive", file.to.defined.line()),
+                origin: Origin::declared("files.recursive", recursive.defined.line()),
                 check: Check::PathIs {
                     path: to.clone(),
                     kind: PathKind::Directory,

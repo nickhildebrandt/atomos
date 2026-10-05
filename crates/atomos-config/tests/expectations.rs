@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 use atomos_config::expectations::{Check, Level, derive};
 use atomos_config::parse;
+use atomos_config::schema::{Port, Protocol};
 use indoc::indoc;
 
 fn config(source: &str) -> atomos_config::Config {
@@ -96,15 +97,16 @@ fn every_setting_is_proven_against_the_running_system_not_only_the_file() {
 
 #[test]
 fn negative_claims_are_derived_too() {
+    // Claims that fail on a machine where something is there that should
+    // not be: root reachable by a password, the image's own filesystem
+    // blocked.
     let expectations = derive(&config("schema: 2\nname: minimal\n"));
-    let negatives = expectations
-        .iter()
-        .filter(|e| matches!(e.check, Check::CommandOutputExcludes { .. }))
-        .count();
-    assert!(
-        negatives > 0,
-        "nothing is checked from the side that should fail"
-    );
+    for id in ["system:root/no_password", "hardening:blocked/not_squashfs"] {
+        assert!(
+            expectations.iter().any(|e| e.id == id),
+            "{id}: nothing is checked from the side that should fail"
+        );
+    }
 }
 
 #[test]
@@ -210,7 +212,18 @@ fn declaring_packages_claims_none_was_left_half_installed() {
         .iter()
         .find(|e| e.id == "packages:none_half_installed")
         .expect("the half-installed claim");
-    assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
+    // Every state dpkg leaves a package in half-way, not only `unpacked`:
+    // anything that is not installed, removed with its configuration kept,
+    // or not there at all.
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a yes or no: {:?}", claim.check);
+    };
+    let script = argv.last().expect("a script");
+    assert!(script.contains("db:Status-Status"), "{script}");
+    assert!(
+        script.contains("grep -qvxE 'installed|config-files|not-installed'"),
+        "{script}"
+    );
 }
 
 #[test]
@@ -231,8 +244,23 @@ fn an_account_is_claimed_to_have_no_usable_password() {
         .iter()
         .find(|e| e.id == "users:no_password/nick")
         .expect("the no-password claim");
-    assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
-    assert!(claim.level >= Level::Three, "asking the file is not enough");
+    // Locked, asked for positively: an empty password field (`NP`) is a way
+    // in too, and it does not contain `P ` after the name.
+    assert!(
+        matches!(&claim.check, Check::CommandOutputContains { needle, .. } if needle == "nick L "),
+        "{:?}",
+        claim.check
+    );
+    // The account database's answer, and said as such: trying a password on
+    // the running system would need a password to try.
+    assert_eq!(claim.level, Level::Two);
+
+    // What runs as the account is the kernel's answer.
+    let runs = expectations
+        .iter()
+        .find(|e| e.id == "users:runs_as/nick")
+        .expect("a process runs as it");
+    assert_eq!(runs.level, Level::Three);
 }
 
 #[test]
@@ -322,7 +350,13 @@ fn reachability_is_claimed_from_both_sides() {
         .expect("the positive claim");
     assert!(matches!(
         reachable.check,
-        Check::PortReachableFrom { port: 22, .. }
+        Check::PortReachableFrom {
+            port: Port {
+                protocol: Protocol::Tcp,
+                number: 22
+            },
+            ..
+        }
     ));
 
     let unreachable = expectations
@@ -331,7 +365,13 @@ fn reachability_is_claimed_from_both_sides() {
         .expect("the negative claim");
     assert!(matches!(
         unreachable.check,
-        Check::PortNotReachableFrom { port: 22, .. }
+        Check::PortNotReachableFrom {
+            port: Port {
+                protocol: Protocol::Tcp,
+                number: 22
+            },
+            ..
+        }
     ));
     assert_eq!(
         unreachable.level,
@@ -385,7 +425,16 @@ fn a_consumer_network_is_claimed_to_serve_nothing() {
         .iter()
         .find(|e| e.id == "networks:serves_nothing/external")
         .expect("the consumer negative");
-    assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
+    // The exact line, as a yes or no: a substring would find `external` in
+    // `interface=external2`, and a failing grep has no output to look in.
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a yes or no: {:?}", claim.check);
+    };
+    assert!(
+        argv.last()
+            .is_some_and(|script| script.contains("grep -qsx 'interface=external'")),
+        "{argv:?}"
+    );
 }
 
 #[test]
@@ -457,7 +506,8 @@ fn a_dhcp_consumer_is_claimed_to_use_automatic_addressing() {
 
 #[test]
 fn integrity_is_claimed_from_whichever_side_was_asked_for() {
-    // On: the data profile must not be unmirrored. Off: it must be -- a pool
+    // On: the data profile is mirrored, asked for as such -- "not single"
+    // would let two copies on one disk pass. Off: it is unmirrored -- a pool
     // that quietly ended up mirrored is a surprise about where the capacity
     // went, and the file should be able to catch that too.
     let on = derive(&config(indoc! {"
@@ -475,7 +525,11 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
         .iter()
         .find(|e| e.id == "storage:integrity/data")
         .expect("the integrity claim");
-    assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
+    assert!(
+        matches!(&claim.check, Check::CommandOutputContains { needle, .. } if needle == "Data, RAID1"),
+        "{:?}",
+        claim.check
+    );
     assert_eq!(claim.origin.line, None, "it was not written in the file");
 
     let off = derive(&config(indoc! {"
@@ -500,7 +554,10 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
 
 #[test]
 fn encryption_is_claimed_in_both_directions() {
-    for (encrypted, expect_positive) in [(true, true), (false, false)] {
+    // Each device carrying the label asked about itself, as a yes or no, and
+    // no device at all a failure: with nothing named, `lsblk` lists every
+    // device there is.
+    for (encrypted, comparison) in [(true, "= crypt"), (false, "!= crypt")] {
         let source = format!(
             "schema: 2\nname: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      encrypted: {encrypted}\n      subvolumes:\n        - name: srv\n          mount: /srv\n"
         );
@@ -508,11 +565,15 @@ fn encryption_is_claimed_in_both_directions() {
             .into_iter()
             .find(|e| e.id == "storage:encrypted/data")
             .expect("the encryption claim");
-        assert_eq!(
-            matches!(claim.check, Check::CommandOutputContains { .. }),
-            expect_positive,
-            "for encrypted: {encrypted}"
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a yes or no: {:?}", claim.check);
+        };
+        let script = argv.last().expect("a script");
+        assert!(
+            script.contains(comparison),
+            "for encrypted: {encrypted}: {script}"
         );
+        assert!(script.contains("[ -n \"$devices\" ]"), "{script}");
     }
 }
 
@@ -797,7 +858,17 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
         .iter()
         .find(|e| e.id == "networks:wlan_secret_not_in_image/office")
         .expect("the passphrase claim");
-    assert!(matches!(secret.check, Check::CommandOutputExcludes { .. }));
+    // Every keyfile, not one by a name the installer may write differently.
+    let Check::CommandSucceeds { argv } = &secret.check else {
+        panic!("a yes or no: {:?}", secret.check);
+    };
+    assert!(
+        argv.last().is_some_and(
+            |script| script.contains("/etc/NetworkManager/system-connections")
+                && !script.contains(".nmconnection")
+        ),
+        "{argv:?}"
+    );
     assert_eq!(secret.origin.field, "networks.wlan.passphrase");
 }
 
@@ -813,7 +884,7 @@ fn the_domain_is_claimed_to_be_the_machines_own_name() {
     assert_eq!(claim.level, Level::Three, "asking a file is not enough");
     assert_eq!(claim.origin.field, "domain");
     assert!(
-        matches!(&claim.check, Check::CommandOutputContains { needle, .. } if needle == "gw.office.example.com"),
+        matches!(&claim.check, Check::CommandSucceeds { argv } if argv.last().is_some_and(|script| script.contains("'gw.office.example.com'"))),
         "{:?}",
         claim.check
     );
@@ -1007,9 +1078,12 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
 
 #[test]
 fn the_resolver_follows_the_matrix_in_both_directions() {
-    // dnsmasq is one process on several interfaces, so a client on a network
-    // that may reach the served one reaches its resolver too -- and one that
-    // may not, must not.
+    // dnsmasq is one process on several interfaces, and Linux answers for all
+    // its addresses on every interface -- so the ruleset drops a packet for
+    // this machine's address on one network arriving on another network's
+    // interface. A route forwards between two networks; it does not open the
+    // resolver on the private network's address to the guests, and the claim
+    // says closed whatever the routes are.
     let expectations = derive(&config(indoc! {"
         schema: 2
         name: gw
@@ -1041,8 +1115,13 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
         "it answers where it serves"
     );
     assert!(
-        ids.contains(&"services:resolver_reachable/private/from/guest"),
-        "guest may reach private, so it reaches the resolver"
+        ids.contains(&"services:resolver_closed/private/from/guest"),
+        "a route from guest does not open the resolver on private's address"
+    );
+    assert!(
+        !ids.iter()
+            .any(|id| id.starts_with("services:resolver_reachable")),
+        "{ids:?}"
     );
     assert!(
         ids.contains(&"services:resolver_closed/private/from/external"),
@@ -1074,7 +1153,13 @@ fn dhcp_is_only_claimed_where_it_serves() {
         .expect("the closed half");
     assert!(matches!(
         closed.check,
-        Check::PortNotReachableFrom { port: 67, .. }
+        Check::PortNotReachableFrom {
+            port: Port {
+                protocol: Protocol::Udp,
+                number: 67
+            },
+            ..
+        }
     ));
 
     let expectations = derive(&config(indoc! {"
@@ -1209,14 +1294,16 @@ fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
     );
     assert_eq!(needle, "install /bin/false");
 
-    // And the one module the owner said must stay: the image is a squashfs.
-    let Check::CommandOutputExcludes { argv, needle } =
-        &find("hardening:blocked/not_squashfs").check
-    else {
-        panic!("a negative claim");
+    // And the one module the owner said must stay: the image is a squashfs,
+    // and it is always loaded, so it is asked of modprobe's configuration --
+    // a dry run of a loaded module prints nothing whatever is configured.
+    let Check::CommandSucceeds { argv } = &find("hardening:blocked/not_squashfs").check else {
+        panic!("a yes or no");
     };
-    assert_eq!(argv.last().map(String::as_str), Some("squashfs"));
-    assert_eq!(needle, "/bin/false");
+    let script = argv.last().expect("a script");
+    assert!(script.contains("modprobe --showconfig"), "{script}");
+    assert!(!script.contains("--dry-run"), "{script}");
+    assert!(script.contains("(install|blacklist) squashfs"), "{script}");
 
     // The kernel is asked about signatures, not the command line that set them.
     let Check::FileContains { path, needle } = &find("hardening:modules/signed_only").check else {
@@ -1286,11 +1373,15 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
         .into_iter()
         .find(|e| e.id == "system:fqdn")
         .expect("fqdn claim");
+    // The whole name, compared whole: a part of it is in longer names.
     assert_eq!(
         fqdn.check,
-        Check::CommandOutputContains {
-            argv: vec!["hostname".to_owned(), "-f".to_owned()],
-            needle: "gw01.office.example.com".to_owned(),
+        Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "test \"$(hostname -f)\" = 'gw01.office.example.com'".to_owned(),
+            ],
         }
     );
     assert!(fqdn.level >= Level::Three, "asking the file would not do");
@@ -1316,12 +1407,13 @@ fn the_fully_qualified_name_uses_the_build_name_when_no_hostname_is_declared() {
         .into_iter()
         .find(|e| e.id == "system:fqdn")
         .expect("fqdn claim");
-    assert_eq!(
-        fqdn.check,
-        Check::CommandOutputContains {
-            argv: vec!["hostname".to_owned(), "-f".to_owned()],
-            needle: "gw.office.example.com".to_owned(),
-        }
+    let Check::CommandSucceeds { argv } = &fqdn.check else {
+        panic!("a yes or no: {:?}", fqdn.check);
+    };
+    assert!(
+        argv.last()
+            .is_some_and(|script| script.ends_with("= 'gw.office.example.com'")),
+        "{argv:?}"
     );
 }
 
@@ -1362,6 +1454,18 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
         },
         "the dot-file answer decides what was copied, so the claim has to carry it"
     );
+
+    // And each claim points at the line that decided it: `recursive` is on
+    // line 6, `dot_files` on line 7.
+    let directory = expectations
+        .iter()
+        .find(|e| e.id == "files:directory/srv/site")
+        .expect("the directory claim");
+    assert_eq!(
+        (directory.origin.field.as_str(), directory.origin.line),
+        ("files.recursive", Some(6))
+    );
+    assert_eq!(tree.origin.line, Some(7));
 }
 
 // --- services ----------------------------------------------------------
@@ -1490,7 +1594,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
         Check::PortReachableFrom {
             network: "private".to_owned(),
             on: "private".to_owned(),
-            port: 9100,
+            port: Port::tcp(9100),
         }
     );
 
@@ -1503,7 +1607,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
         Check::PortNotReachableFrom {
             network: "guests".to_owned(),
             on: "guests".to_owned(),
-            port: 9100,
+            port: Port::tcp(9100),
         }
     );
 }
@@ -1546,7 +1650,7 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
     let both: Vec<_> = open.intersection(&closed).collect();
     assert!(both.is_empty(), "claimed both ways: {both:?}");
     assert!(
-        closed.contains(&("guests".to_owned(), "private".to_owned(), 53)),
+        closed.contains(&("guests".to_owned(), "private".to_owned(), Port::udp(53))),
         "and the resolver on the private network is still closed to the guests"
     );
 }
@@ -1959,4 +2063,100 @@ fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
             }
         );
     }
+}
+
+#[test]
+fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
+    // With no user named, systemd makes one up and keeps the state under
+    // /var/lib/private, with /var/lib/<name> a link to it: asked there, the
+    // claim would fail on a machine that works.
+    let state_of = |source: &str| {
+        derive(&config(source))
+            .into_iter()
+            .find(|e| e.id == "services:state/metrics")
+            .map(|claim| claim.check)
+            .expect("a state claim")
+    };
+    let made_up = state_of(
+        "schema: 2\nname: gw\nservices:\n  - name: metrics\n    description: x\n    \
+         command: /usr/bin/thing\n    isolated: false\n    state: true\n",
+    );
+    assert!(
+        matches!(&made_up, Check::PathIs { path, .. } if path == "/var/lib/private/metrics"),
+        "{made_up:?}"
+    );
+    let named = state_of(
+        "schema: 2\nname: gw\nusers:\n  - name: metrics\n    service: true\nservices:\n  - name: metrics\n    \
+         description: x\n    command: /usr/bin/thing\n    isolated: false\n    state: true\n    user: metrics\n",
+    );
+    assert!(
+        matches!(&named, Check::PathIs { path, .. } if path == "/var/lib/metrics"),
+        "{named:?}"
+    );
+}
+
+#[test]
+fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
+    // With every client bound, the ruleset has no set that ignores hardware,
+    // so that it is absent is the claim -- after the bound set is there.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 20
+            address: 192.168.10.1/24
+          - name: external
+            role: consumer
+            address: dhcp
+            public: true
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        firewall:
+          groups:
+            - name: printers
+              network: private
+              clients:
+                - ip: 192.168.10.51
+                  mac: \"aa:bb:cc:dd:ee:ff\"
+          routes:
+            - from: private
+              to: external
+              only: [printers]
+    "};
+    let claim = derive(&config(source))
+        .into_iter()
+        .find(|claim| claim.id == "firewall:member_mac/printers/192.168.10.51")
+        .expect("the bound-only claim");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a yes or no: {:?}", claim.check);
+    };
+    assert_eq!(
+        argv.last().map(String::as_str),
+        Some(
+            "nft list set inet atomos group.printers.bound >/dev/null && ! nft list set inet atomos \
+             group.printers >/dev/null 2>&1"
+        )
+    );
+
+    // Beside a client named by its address alone, the loose set is there, and
+    // the bound client's address is the one thing not in it.
+    let mixed = source.replace(
+        "      clients:\n",
+        "      clients:\n        - ip: 192.168.10.50\n",
+    );
+    let claim = derive(&config(&mixed))
+        .into_iter()
+        .find(|claim| claim.id == "firewall:member_mac/printers/192.168.10.51")
+        .expect("the bound-only claim");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a yes or no: {:?}", claim.check);
+    };
+    assert!(
+        argv.last().is_some_and(|script| script.ends_with(
+            "! nft get element inet atomos group.printers '{ 192.168.10.51 }' >/dev/null 2>&1"
+        )),
+        "{argv:?}"
+    );
 }

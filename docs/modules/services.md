@@ -115,7 +115,7 @@ internal interface, and this block has no way to ask for it.
 | `services:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
 | `services:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
 | `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
-| `services:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem | The directory exists. Only with `state: true` |
+| `services:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem. For a service with no `user`, `/var/lib/private/<name>`: systemd keeps a made-up user's state there and makes `/var/lib/<name>` a link to it | The directory exists. Only with `state: true` |
 | `services:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network | Reachable where it was declared. Only with `port` |
 | `services:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
 

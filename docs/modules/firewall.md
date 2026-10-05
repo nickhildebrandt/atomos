@@ -204,11 +204,11 @@ configuration:
 | `firewall:port/<pair>/<port>` | L4 | A route's named port answers from its source network |
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool |
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
-| `services:resolver_reachable/…`, `services:resolver_closed/…`, and the same for `ntp` | L4 | The resolver and the clock serving one network answer from another exactly when a route permits it |
+| `services:resolver_closed/<network>/from/<other>`, and the same for `ntp` | L4 | The resolver and the clock on one network's address do not answer from another network, whatever the routes: a route forwards between networks, and the baseline drops a packet for one of this machine's addresses that arrives on another network's interface |
 | `services:reachable/<name>/from/<net>`, `services:closed/…`, `ssh:reachable/…`, `ssh:unreachable/…` | L4 | A service and SSH answer from the networks named, and from no other |
 | `firewall:group/<name>` | L2 | `nft list ruleset` on the machine declares the group's set |
 | `firewall:member/<name>/<ip>` | L2 | `nft get element` finds the client in it — with its hardware address, for a bound client |
-| `firewall:member_mac/<name>/<ip>` | L2 | A bound client's address is **not** also in the set that ignores hardware |
+| `firewall:member_mac/<name>/<ip>` | L2 | A bound client's address is **not** also in the set that ignores hardware — asked as a yes or no, with the bound set there first |
 | `firewall:reserved/<name>/<ip>` | L1 | A bound client on a network this machine serves has its `dhcp-host` reservation in that network's dnsmasq file |
 | `firewall:only/<pair>/<group>` | L2 | The pair's rule matches on the group's set |
 | `firewall:narrowed/<pair>` | L2 | No rule lets the pair cross **without** a group |

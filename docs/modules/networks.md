@@ -138,7 +138,7 @@ level is the one the code assigns:
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:public/<network>` | L3 | `ip route show default` leaves through it |
 | `networks:wlan/<network>` | L2 | `nmcli` shows the SSID |
-| `networks:wlan_secret_not_in_image/<network>` | L2 | `nmcli -g 802-11-wireless-security.psk` does not print `psk=`: the passphrase did not become a literal on the way into the image |
+| `networks:wlan_secret_not_in_image/<network>` | L1 | No keyfile under `/etc/NetworkManager/system-connections` has a `psk=` line: the passphrase did not become a literal on the way into the image. Every keyfile, not one by a name the installer may write differently |
 | `networks:pppoe_user/<network>` | L2 | `nmcli` shows the account name |
 | `networks:pppoe_secret_not_in_image/<network>` | L2 | `pppoe.password-flags` is `1`: an agent holds the secret, the profile does not |
 | `networks:pppoe_authentication/<network>` | L2 | The refused methods are the ones not chosen — `no:no:no` when nothing was chosen |

@@ -13,7 +13,7 @@
 //! same key on every machine made from this file.
 
 use super::{Check, Expectation, Level, Origin};
-use crate::schema::{Config, KeySource};
+use crate::schema::{Config, KeySource, Port};
 
 /// The port SSH answers on. Not configurable: a non-standard port is
 /// obscurity, and the firewall already decides who may reach it.
@@ -34,7 +34,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 check: Check::PortNotReachableFrom {
                     network: network.name.value.clone(),
                     on: network.name.value.clone(),
-                    port: SSH_PORT,
+                    port: Port::tcp(SSH_PORT),
                 },
             })
             .collect();
@@ -57,7 +57,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             check: Check::PortReachableFrom {
                 network: wanted.value.clone(),
                 on: wanted.value.clone(),
-                port: SSH_PORT,
+                port: Port::tcp(SSH_PORT),
             },
         });
     }
@@ -84,7 +84,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             check: Check::PortNotReachableFrom {
                 network: network.name.value.clone(),
                 on: network.name.value.clone(),
-                port: SSH_PORT,
+                port: Port::tcp(SSH_PORT),
             },
         });
     }
@@ -98,13 +98,14 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
 
     for granted in &ssh.users {
         let name = &granted.name.value;
+        // sshd's own reading, and the account's line exactly: `AllowUsers
+        // bob` is in `AllowUsers bobby`.
         out.push(Expectation {
             id: format!("ssh:allowed/{name}"),
-            level: Level::One,
+            level: Level::Two,
             origin: Origin::declared("ssh.users.name", granted.name.defined.line()),
-            check: Check::FileContains {
-                path: "/etc/ssh/sshd_config.d/10-atomos.conf".to_owned(),
-                needle: format!("AllowUsers {name}"),
+            check: Check::CommandSucceeds {
+                argv: allows(name, true),
             },
         });
 
@@ -136,14 +137,8 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             // sshd's own reading of its configuration for that account.
             level: Level::Two,
             origin: left_out.clone(),
-            check: Check::CommandOutputExcludes {
-                argv: vec![
-                    "sshd".to_owned(),
-                    "-T".to_owned(),
-                    "-C".to_owned(),
-                    format!("user={}", account.name.value),
-                ],
-                needle: format!("allowusers {}", account.name.value),
+            check: Check::CommandSucceeds {
+                argv: allows(&account.name.value, false),
             },
         });
     }
@@ -154,4 +149,18 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     // image is the same fault whoever put it there.
 
     out
+}
+
+/// Whether sshd, reading its configuration for a connection by this account,
+/// has a line allowing exactly it -- or, with `allowed` false, has none. sshd
+/// has to have read it: a configuration it refuses is not one that denies.
+fn allows(name: &str, allowed: bool) -> Vec<String> {
+    let not = if allowed { "" } else { "! " };
+    vec![
+        "sh".to_owned(),
+        "-c".to_owned(),
+        format!(
+            "read=$(sshd -T -C user={name}) && {not}printf '%s\\n' \"$read\" | grep -qx 'allowusers {name}'"
+        ),
+    ]
 }

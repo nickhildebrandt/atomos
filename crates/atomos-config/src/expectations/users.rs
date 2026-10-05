@@ -2,16 +2,22 @@
 
 //! Expectations derived from the `users` block.
 //!
-//! The positive claims are that the account exists, is in the groups it was
-//! given, and carries the keys it was given. The negative one matters more:
-//! that the account **cannot** be logged into with a password. Section 20 says
-//! key pairs only, and a claim that is never checked from that side is how a
-//! forgotten password hash survives into production.
+//! The positive claims are that the account exists, that something can run as
+//! it, that what runs as it is in the groups it was given, and that it carries
+//! the keys it was given. The negative one matters more: that the account
+//! **cannot** be logged into with a password. Section 20 says key pairs only,
+//! and a claim that is never checked from that side is how a forgotten
+//! password hash survives into production.
+//!
+//! Levels: what a process running as the account is (`runuser … id`) is the
+//! kernel's answer, level three. The rest is the account database's: whether a
+//! password is refused is asked of it, because asking the running system
+//! would need a password to try -- a stop-short, written down here.
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::User;
 
-/// Every account makes four claims.
+/// What every account claims, and what a service account and a key add.
 pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
     let mut out = Vec::new();
 
@@ -88,30 +94,21 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
             });
         }
 
-        // The negative claim. `passwd -S` prints L for a locked account; an
-        // account with a usable password prints P, and that is a way in that
-        // nobody declared.
+        // The negative claim, asked from its positive side. `passwd -S`
+        // prints L for a locked account, P for one with a usable password and
+        // NP for one with an empty password field -- through which a login
+        // with no password at all gets in. Only L is no way in.
         out.push(Expectation {
             id: format!("users:no_password/{name}"),
-            level: Level::Three,
+            level: Level::Two,
             origin: origin.clone(),
-            check: Check::CommandOutputExcludes {
+            check: Check::CommandOutputContains {
                 argv: vec!["passwd".to_owned(), "-S".to_owned(), name.clone()],
-                needle: format!("{name} P "),
+                needle: format!("{name} L "),
             },
         });
 
-        for group in &user.groups {
-            out.push(Expectation {
-                id: format!("users:group/{name}/{}", group.value),
-                level: Level::Three,
-                origin: Origin::declared("users.groups", group.defined.line()),
-                check: Check::CommandOutputContains {
-                    argv: vec!["id".to_owned(), "-nG".to_owned(), name.clone()],
-                    needle: group.value.clone(),
-                },
-            });
-        }
+        out.extend(as_a_process(user, &origin));
 
         for (index, key) in user.ssh_keys.iter().enumerate() {
             out.push(Expectation {
@@ -129,6 +126,46 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
     }
 
     out
+}
+
+/// What a process running as the account is: the kernel's answer (level
+/// three) -- that one can be started as it, and the groups it is in, each as a
+/// whole word.
+fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
+    let name = &user.name.value;
+    let mut out = vec![Expectation {
+        id: format!("users:runs_as/{name}"),
+        level: Level::Three,
+        origin: origin.clone(),
+        check: Check::CommandSucceeds {
+            argv: shell(&format!(
+                "test \"$(runuser -u {name} -- id -un)\" = '{name}'"
+            )),
+        },
+    }];
+    // `id -nG` always lists the account's own group, so `adm` would have been
+    // found in `admin`.
+    for group in &user.groups {
+        out.push(Expectation {
+            id: format!("users:group/{name}/{}", group.value),
+            level: Level::Three,
+            origin: Origin::declared("users.groups", group.defined.line()),
+            check: Check::CommandSucceeds {
+                argv: shell(&format!(
+                    "groups=$(runuser -u {name} -- id -nG) && printf '%s\\n' $groups \\
+                     | grep -qx '{}'",
+                    group.value
+                )),
+            },
+        });
+    }
+    out
+}
+
+/// A script, for a claim whose answer is its yes or no. The names put into one
+/// are held to a login name's characters.
+fn shell(script: &str) -> Vec<String> {
+    vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()]
 }
 
 /// The base64 body, which is the part that actually authenticates.

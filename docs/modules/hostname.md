@@ -68,8 +68,8 @@ knowing:
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `system:hostname/file` | L1 | `/etc/hostname` equals the name | That the file says it — never proof on its own ([§7](../../CONTRIBUTING.md#the-level-hierarchy)) |
-| `system:hostname/live` | L3 | `hostname` prints the name | The running kernel took the name the image carries |
-| `system:fqdn` | L3 | `hostname -f` prints `<hostname>.<domain>` | The name resolves on the machine itself, which is what `/etc/hosts` is for. Derived only when `domain` is written |
+| `system:hostname/live` | L3 | `hostname` prints the name, compared whole — `host` is in `localhost` | The running kernel took the name the image carries |
+| `system:fqdn` | L3 | `hostname -f` prints `<hostname>.<domain>`, compared whole | The name resolves on the machine itself, which is what `/etc/hosts` is for. Derived only when `domain` is written |
 
 A hostname that was defaulted from `name` is reported with `(default)` instead of
 a line number, because there is no line to point at.

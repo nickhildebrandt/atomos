@@ -81,13 +81,18 @@ fn check(check: &Check) -> Vec<String> {
             fields.extend(argv.iter().cloned());
             fields
         }
+        Check::CommandSucceeds { argv } => {
+            let mut fields = vec!["command-succeeds".to_owned()];
+            fields.extend(argv.iter().cloned());
+            fields
+        }
         Check::PortReachableFrom { network, on, port } => {
-            let mut fields = two("port-open", network, &port.to_string());
+            let mut fields = two("port-open", network, &port.written());
             fields.push(on.clone());
             fields
         }
         Check::PortNotReachableFrom { network, on, port } => {
-            let mut fields = two("port-closed", network, &port.to_string());
+            let mut fields = two("port-closed", network, &port.written());
             fields.push(on.clone());
             fields
         }
@@ -141,6 +146,21 @@ mod tests {
             origin: Origin::declared("system.hostname", 17),
             check,
         }
+    }
+
+    #[test]
+    fn a_port_is_written_with_its_protocol() {
+        // A resolver and a clock answer on UDP; a TCP connection to either
+        // says nothing about them, so the harness has to be told which.
+        let written = write(&[claim(Check::PortNotReachableFrom {
+            network: "guests".to_owned(),
+            on: "private".to_owned(),
+            port: crate::schema::Port::udp(123),
+        })]);
+        assert!(
+            written.contains("\tport-closed\tguests\tudp/123\tprivate"),
+            "{written}"
+        );
     }
 
     #[test]
@@ -269,15 +289,22 @@ mod tests {
                 path: String::new(),
                 kind: PathKind::Anything,
             },
+            Check::CommandSucceeds { argv: Vec::new() },
+            Check::TimeZoneIs {
+                zone: String::new(),
+            },
+            Check::ConsoleKeymapIs {
+                layout: String::new(),
+            },
             Check::PortReachableFrom {
                 network: String::new(),
                 on: String::new(),
-                port: 0,
+                port: crate::schema::Port::tcp(0),
             },
             Check::PortNotReachableFrom {
                 network: String::new(),
                 on: String::new(),
-                port: 0,
+                port: crate::schema::Port::tcp(0),
             },
             Check::RoutesFrom {
                 from: String::new(),

@@ -32,15 +32,21 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// image this project builds (master prompt section 20), and a claim that is
 /// only made when somebody remembers to ask for it is the one that is missing
 /// on the machine where it mattered. `passwd -S` prints `P` for an account
-/// with a usable password, `L` for a locked one and `NP` for none.
+/// with a usable password, `NP` for one with an empty password field — which
+/// a login with no password at all gets through — and `L` for a locked one.
+/// So the claim is the positive one: locked.
+///
+/// Level two, and that is a stop-short: the account database says it, and
+/// asking the running system whether a password is refused would need a
+/// password to try.
 fn root_cannot_be_logged_into() -> Expectation {
     Expectation {
         id: "system:root/no_password".to_owned(),
-        level: Level::Three,
+        level: Level::Two,
         origin: Origin::defaulted("(always)"),
-        check: Check::CommandOutputExcludes {
+        check: Check::CommandOutputContains {
             argv: argv(&["passwd", "-S", "root"]),
-            needle: "root P ".to_owned(),
+            needle: "root L ".to_owned(),
         },
     }
 }
@@ -67,13 +73,14 @@ fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
                 content: value.clone(),
             },
         },
+        // The whole name, not a part of it: `host` is in `localhost`, which
+        // is what a machine whose name was never applied answers.
         Expectation {
             id: "system:hostname/live".to_owned(),
             level: Level::Three,
             origin,
-            check: Check::CommandOutputContains {
-                argv: vec!["hostname".to_owned()],
-                needle: value,
+            check: Check::CommandSucceeds {
+                argv: argv(&["sh", "-c", &format!("test \"$(hostname)\" = '{value}'")]),
             },
         },
     ]
@@ -94,9 +101,12 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
         id: "system:fqdn".to_owned(),
         level: Level::Three,
         origin: Origin::declared("domain", domain.defined.line()),
-        check: Check::CommandOutputContains {
-            argv: vec!["hostname".to_owned(), "-f".to_owned()],
-            needle: format!("{short}.{}", domain.value),
+        check: Check::CommandSucceeds {
+            argv: argv(&[
+                "sh",
+                "-c",
+                &format!("test \"$(hostname -f)\" = '{short}.{}'", domain.value),
+            ]),
         },
     }]
 }

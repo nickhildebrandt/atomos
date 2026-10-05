@@ -166,6 +166,17 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
 
 /// The claims that are about what the machine says when it is asked.
 fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
+    if let ("command-succeeds", argv @ [_, ..]) = (kind, fields) {
+        return Some(match output_of(argv) {
+            Ok(Ran { worked: true, .. }) => Answer::Ok,
+            Ok(Ran { status, said, .. }) => Answer::Failed(format!(
+                "{} exited with {status}: {}",
+                argv.join(" "),
+                shorten(said.trim())
+            )),
+            Err(why) => Answer::Failed(why),
+        });
+    }
     let (needle, argv) = match (kind, fields) {
         ("command-contains" | "command-excludes", [needle, argv @ ..]) if !argv.is_empty() => {
             (needle, argv)
@@ -173,10 +184,21 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
         _ => return None,
     };
 
-    let said = match output_of(argv) {
-        Ok(said) => said,
+    let ran = match output_of(argv) {
+        Ok(ran) => ran,
         Err(why) => return Some(Answer::Failed(why)),
     };
+    // What a command that failed did not print is not something it said: its
+    // error has no needle in it either.
+    if kind == "command-excludes" && !ran.worked {
+        return Some(Answer::Failed(format!(
+            "{} exited with {}, so what it did not print says nothing: {}",
+            argv.join(" "),
+            ran.status,
+            shorten(ran.said.trim())
+        )));
+    }
+    let said = ran.said;
 
     Some(match (kind, said.contains(needle)) {
         ("command-contains", true) | ("command-excludes", false) => Answer::Ok,
@@ -287,8 +309,11 @@ fn named(id: u32, database: &str, wanted: &str, path: &str, relation: &str) -> A
 ///
 /// The time is asked for twice — once as the machine sees it, once with the
 /// zone named in the environment — and the two are compared. That is correct in
-/// every season, needs no table of zone abbreviations, and fails exactly when
-/// the machine is in a different zone from the one the configuration named.
+/// every season, needs no table of zone abbreviations, and fails when the
+/// machine keeps a different time from the zone it was given. Two zones that
+/// keep the same time today — Berlin and Paris — are not told apart: what is
+/// asked is the time every program reads, and which name the zone has is the
+/// `/etc/localtime` claim's to answer.
 fn in_this_zone(zone: &str) -> Answer {
     // The offset and the abbreviation, which together identify the zone's
     // answer for this instant. Seconds are deliberately absent: the two runs
@@ -335,11 +360,11 @@ fn in_this_zone(zone: &str) -> Answer {
 /// the keys that produce characters are exactly the ones a layout is about.
 fn console_holds(layout: &str) -> Answer {
     let loaded = match output_of(&["dumpkeys", "--keys-only", "--numeric"]) {
-        Ok(said) => said,
+        Ok(ran) => ran.said,
         Err(why) => return Answer::Failed(format!("the console could not be read: {why}")),
     };
     let compiled = match output_of(&["ckbcomp", layout]) {
-        Ok(said) => said,
+        Ok(ran) => ran.said,
         Err(why) => return Answer::Failed(format!("{layout} could not be compiled: {why}")),
     };
 
@@ -416,13 +441,21 @@ const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
 /// Both streams, because a program that answers on standard error has still
 /// answered — and a claim about what a machine says should not depend on which
 /// file descriptor it said it on.
-fn output_of(argv: &[&str]) -> Result<String, String> {
+fn output_of(argv: &[&str]) -> Result<Ran, String> {
     output_within(argv, PATIENCE)
+}
+
+/// What a command did: whether it worked, how it ended, and what it said.
+#[derive(Debug)]
+struct Ran {
+    worked: bool,
+    status: String,
+    said: String,
 }
 
 /// [`output_of`], with how long it may take as an argument, so that a test
 /// of the limit does not wait a minute.
-fn output_within(argv: &[&str], patience: std::time::Duration) -> Result<String, String> {
+fn output_within(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
     use std::io::Read as _;
     use std::process::Stdio;
 
@@ -452,7 +485,10 @@ fn output_within(argv: &[&str], patience: std::time::Duration) -> Result<String,
     let err = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<_>));
 
     let started = std::time::Instant::now();
-    while child.try_wait().ok().flatten().is_none() {
+    let status = loop {
+        if let Some(status) = child.try_wait().ok().flatten() {
+            break status;
+        }
         if started.elapsed() > patience {
             let _ = child.kill();
             let _ = child.wait();
@@ -463,11 +499,15 @@ fn output_within(argv: &[&str], patience: std::time::Duration) -> Result<String,
             ));
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    };
 
     let mut said = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
     said.push_str(&String::from_utf8_lossy(&err.join().unwrap_or_default()));
-    Ok(said)
+    Ok(Ran {
+        worked: status.success(),
+        status: status.to_string(),
+        said,
+    })
 }
 
 /// What the beginning of a private key looks like, whoever wrote it.
@@ -732,6 +772,41 @@ mod tests {
             why.contains("echo x"),
             "the command is in the message: {why}"
         );
+    }
+
+    #[test]
+    fn a_command_that_failed_says_nothing_about_what_it_did_not_print() {
+        // `passwd -S` for an account that is not there prints an error, and
+        // the error has no `P` in it: excluded, it would have passed.
+        let Answer::Failed(why) = about(&claim(
+            "command-excludes",
+            &["secret", "sh", "-c", "echo boom >&2; exit 3"],
+        )) else {
+            panic!("a command that failed answered nothing");
+        };
+        assert!(why.contains("exited with exit status: 3"), "{why}");
+        assert_eq!(
+            about(&claim(
+                "command-excludes",
+                &["secret", "echo", "nothing here"]
+            )),
+            Answer::Ok
+        );
+    }
+
+    #[test]
+    fn a_yes_or_no_is_asked_by_how_the_command_ends() {
+        assert_eq!(about(&claim("command-succeeds", &["true"])), Answer::Ok);
+        let Answer::Failed(why) =
+            about(&claim("command-succeeds", &["sh", "-c", "echo no; exit 1"]))
+        else {
+            panic!("it did not succeed");
+        };
+        assert!(why.contains("exited with") && why.contains("no"), "{why}");
+        assert!(matches!(
+            about(&claim("command-succeeds", &["/nonexistent/program"])),
+            Answer::Failed(_)
+        ));
     }
 
     #[test]

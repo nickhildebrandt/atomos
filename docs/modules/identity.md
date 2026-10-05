@@ -79,7 +79,7 @@ first boot, and the header a system file carries would be two thirds of it.
 | `identity:image_id` | L1 | `/usr/lib/os-release` contains `IMAGE_ID=<name>` | The operating system's own statement of what it is names this build — `os-release` is read as written by every tool that asks. Level one, because it is the module's own file read back: the tool that would report it otherwise, `hostnamectl`, asks over a bus the image does not have |
 | `identity:pretty_name` | L1 | `/usr/lib/os-release` contains `PRETTY_NAME="<description>"`, escaped the way the module writes it | The name a person sees in a boot menu is this one. Derived only with a `description` |
 | `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
-| `target:first_boot_runs_once` | L3 | `systemctl show atomos-first-boot.service -p ConditionPathExists` names a condition (or, where the first boot is not remembered, does not) | Whether first-boot work happens once or every time. Derived today; the unit it asks about is not built yet, and the acceptance test lists the claim as known to fail |
+| `target:first_boot_runs_once` | L2 | `systemctl cat atomos-first-boot.service` — the unit as systemd loaded it — has a `ConditionPathExists=` line (or, where the first boot is not remembered, has none) | Whether first boot is remembered. Not built yet: the unit is part of the first-boot phase |
 
 Whether the first boot is remembered follows from the target: an installation
 remembers it, a network-booted machine cannot, and a virtual machine does when

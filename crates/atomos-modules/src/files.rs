@@ -89,13 +89,13 @@ impl Module for Files {
                             |bits| format!("{bits:o}"),
                         ),
                     )
-                    .with("recursive", file.recursive.to_string());
+                    .with("recursive", file.is_recursive().to_string());
 
                 // What it reads, so that the contents reach the cache key.
                 // Without this the step would cache on the file's *name* and
                 // editing the file would leave the build serving what the last
                 // one produced.
-                if file.recursive {
+                if file.is_recursive() {
                     step.with("dot files", dot_files.to_string())
                         .reading(Need::tree(from, dot_files))
                 } else {

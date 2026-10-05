@@ -140,8 +140,8 @@ the `users` block and answered on the booted machine:
 | `users:exists/<name>` | L2 | `getent passwd` knows the account |
 | `users:shell/<name>` | L2 | `getent passwd` shows the declared shell — or, for a service user, `/usr/sbin/nologin` |
 | `users:service_id/<name>`, `users:service_home/<name>` | L2 | A service user's id is below 1000 and its home is `/nonexistent` |
-| `users:no_password/<name>` | L3 | `passwd -S` does not report a usable password. The negative claim, and the one that matters |
-| `users:group/<name>/<group>` | L3 | `id -nG` lists the group |
+| `users:no_password/<name>` | L2 | `passwd -S` reports the account locked. The negative claim, and the one that matters |
+| `users:group/<name>/<group>` | L3 | A process running as the account has the group, as a whole word |
 | `users:ssh_key/<name>/<n>` | L1 | `authorized_keys` holds the key's body. Whether the key lets anybody in is the `ssh` block's claim |
 
 The acceptance boot of the office gateway example answers these for its one

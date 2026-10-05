@@ -1294,7 +1294,7 @@ fn both_answers_are_accepted_and_carried() {
         );
         let config = parse("gw.yaml", &source).expect("a complete answer");
         let file = &config.files[0];
-        assert!(file.recursive);
+        assert!(file.is_recursive());
         assert_eq!(
             file.dot_files.as_ref().expect("the answer is kept").value,
             answer

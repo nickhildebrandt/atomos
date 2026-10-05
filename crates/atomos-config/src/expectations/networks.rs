@@ -72,18 +72,27 @@ fn connection(network: &Network) -> Vec<Expectation> {
             // the address the interface answers on.
             level: Level::Two,
             origin: Origin::declared("networks.address", network.address.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: nmcli(&[
-                    "-g",
-                    "ipv4.method,ipv4.addresses",
-                    "connection",
-                    "show",
-                    name,
-                ]),
-                needle: match network.address.value.as_str() {
-                    "dhcp" => "auto".to_owned(),
-                    "pppoe" => "pppoe".to_owned(),
-                    address => address.to_owned(),
+            // A PPPoE profile is a connection of its own type, whose address
+            // method is `auto` like a DHCP one's: what tells it apart is the
+            // type, so that is what is asked.
+            check: match network.address.value.as_str() {
+                "pppoe" => Check::CommandOutputContains {
+                    argv: nmcli(&["-g", "connection.type", "connection", "show", name]),
+                    needle: "pppoe".to_owned(),
+                },
+                address => Check::CommandOutputContains {
+                    argv: nmcli(&[
+                        "-g",
+                        "ipv4.method,ipv4.addresses",
+                        "connection",
+                        "show",
+                        name,
+                    ]),
+                    needle: if address == "dhcp" {
+                        "auto".to_owned()
+                    } else {
+                        address.to_owned()
+                    },
                 },
             },
         },
@@ -115,13 +124,14 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
             id: format!("networks:serves_nothing/{name}"),
             level: Level::One,
             origin,
-            check: Check::CommandOutputExcludes {
+            // The exact line, in no file there: a yes or no, which a pipeline
+            // that ends in a failing grep cannot give as an output.
+            check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
-                    "cat /etc/dnsmasq.d/*.conf 2>/dev/null | grep ^interface=".to_owned(),
+                    format!("! grep -qsx 'interface={name}' /etc/dnsmasq.d/*.conf"),
                 ],
-                needle: format!("interface={name}\n"),
             },
         }],
     };
@@ -306,20 +316,19 @@ fn wlan(network: &Network) -> Vec<Expectation> {
         // anywhere on the way into the image.
         Expectation {
             id: format!("networks:wlan_secret_not_in_image/{}", network.name.value),
-            level: Level::Two,
+            level: Level::One,
             origin: Origin::declared("networks.wlan.passphrase", wlan.passphrase.defined.line()),
-            // The keyfile itself, which is where a secret would be written down:
-            // `nmcli` never prints a secret without `--show-secrets`, so asking
-            // it for the field could not have failed, whatever the profile held.
-            check: Check::CommandOutputExcludes {
+            // The keyfiles themselves, which is where a secret would be written
+            // down -- every one of them, not one by a name somebody may write
+            // differently: `nmcli` never prints a secret without
+            // `--show-secrets`, so asking it for the field could not have
+            // failed, whatever the profile held.
+            check: Check::CommandSucceeds {
                 argv: vec![
-                    "cat".to_owned(),
-                    format!(
-                        "/etc/NetworkManager/system-connections/{}.nmconnection",
-                        network.name.value
-                    ),
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "! grep -rqs '^psk=' /etc/NetworkManager/system-connections".to_owned(),
                 ],
-                needle: "psk=".to_owned(),
             },
         },
     ]

@@ -12,7 +12,7 @@ question from the one it was asked.
 
 ## Why it exists
 
-Every declaration in a configuration becomes a derived expectation — 117 of them
+Every declaration in a configuration becomes a derived expectation — 118 of them
 for `examples/office-gateway.atomos.yaml`, as `atomos validate` counts them. Until something evaluates them on a
 running machine they are a list, and [§7](../../CONTRIBUTING.md) is explicit
 that reading back the file a module just wrote proves nothing: *"assert that the
@@ -27,7 +27,7 @@ the thing that asks.
 | Where a symbolic link points | The same |
 | What a command prints, and what it does not print | It can run it, on the machine, as it is now. A command that has not answered in a minute is stopped, and its claim fails naming it: one that hung would leave every claim after it unasked and the run without its summary |
 | Which keyboard layout the console has loaded | It reads the map the kernel is holding with `dumpkeys` and compares it with what `ckbcomp` makes of the named layout. True whichever service applied it, false when nothing did |
-| Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep |
+| Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep. Two zones that keep the same time today, Berlin and Paris, are not told apart: what is asked is the time every program reads, and the zone's name is what the `/etc/localtime` claim asks |
 | That no private key material is under a directory | It can walk it: every regular file, a text file whole and a binary by its beginning, links not followed. A directory or a file it cannot read fails the claim — what could not be looked at was not seen to hold no key. The machine's own host keys are excused only in its own `/etc/ssh` |
 
 | It cannot answer | Who can |
@@ -71,10 +71,12 @@ Nothing else is escaped and nothing is quoted, so a parser needs no state beyond
 | `no-private-keys` | directory |
 | `timezone` | the zone, as `tzdata` names it |
 | `keymap` | the layout, as the configuration writes it |
+| `path-is` | path, `file`, `directory` or `anything` |
 | `command-contains` | needle, then the argument vector |
-| `command-excludes` | needle, then the argument vector |
-| `port-open` | network, port |
-| `port-closed` | network, port |
+| `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
+| `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
+| `port-open` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
+| `port-closed` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `routes` | from, to |
 | `no-route` | from, to |
 | `file-matches-source` | path, source |

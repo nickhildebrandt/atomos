@@ -157,7 +157,7 @@ level is the one the code assigns:
 | `ssh:reachable/<network>` | L4 | Port 22 reachable from each network the block names |
 | `ssh:unreachable/<network>` | L4 | Port 22 **not** reachable from every other declared network |
 | `ssh:closed/<network>` | L4 | Without a block: port 22 not reachable from any declared network |
-| `ssh:allowed/<account>` | L1 | The fragment says `AllowUsers <account>` |
+| `ssh:allowed/<account>` | L2 | sshd's own reading for that account (`sshd -T`) has exactly `allowusers <account>` — not a line for a longer name that begins with it |
 | `ssh:denied/<account>` | L2 | For every account the block does not name: `sshd -T -C user=<account>` does not print `allowusers <account>` |
 | `ssh:generated_key/<account>` | L1 | For `keys: generate`: the account's `authorized_keys` holds an `ssh-ed25519` key |
 | `hardening:no_private_keys` | L2 | No private key material anywhere in the image. Asked of every image, not only of one with a generated key; on the running machine it excuses `/etc/ssh/ssh_host_*`, which the machine made for itself |

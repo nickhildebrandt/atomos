@@ -55,13 +55,18 @@ pub(super) fn derive(packages: &[Spanned<String>]) -> Vec<Expectation> {
             id: "packages:none_half_installed".to_owned(),
             level: Level::Two,
             origin: Origin::declared("packages", first.defined.line()),
-            check: Check::CommandOutputExcludes {
+            // Every package in a state dpkg finished: installed, removed with
+            // its configuration kept, or not there. Not only `unpacked` --
+            // `half-configured`, `half-installed` and the two trigger states
+            // are packages dpkg stopped in the middle of as well.
+            check: Check::CommandSucceeds {
                 argv: vec![
-                    "dpkg-query".to_owned(),
-                    "-W".to_owned(),
-                    "-f=${Status}\\n".to_owned(),
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "statuses=$(dpkg-query -W -f='${db:Status-Status}\\n') && ! printf '%s\\n' \
+                     \"$statuses\" | grep -qvxE 'installed|config-files|not-installed'"
+                        .to_owned(),
                 ],
-                needle: "unpacked".to_owned(),
             },
         });
     }

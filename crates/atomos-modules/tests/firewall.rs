@@ -976,23 +976,30 @@ fn an_hour_is_a_window_like_the_other_two() {
 ///
 /// One namespace for all of them, because within one batch nftables lists
 /// what it had before the batch was committed.
-fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<String> {
+/// What each command said, and the status it ended with, run where the
+/// ruleset is loaded.
+fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i32)> {
     let path = std::env::temp_dir().join(format!("atomos-nft-{name}-{}.conf", std::process::id()));
     std::fs::write(&path, written).expect("a writable temporary directory");
 
     // Each argument in single quotes, so that a set's braces reach nft as
     // one argument, the way the daemon in the image passes it.
     let quoted = |argument: &str| format!("'{}'", argument.replace('\'', r"'\''"));
-    let mut script = String::from("/usr/sbin/nft --file \"$1\" || exit 1\n");
+    // nft by name, as the claims on the machine call it, from /usr/sbin.
+    let mut script = String::from("PATH=/usr/sbin:/usr/bin:/bin\nnft --file \"$1\" || exit 1\n");
     for argv in commands {
         let (program, arguments) = argv.split_first().expect("a command has a program");
-        assert_eq!(program, "nft", "only nftables is asked here");
-        script.push_str("echo '@@@'\n/usr/sbin/nft");
+        assert!(
+            program == "nft" || program == "sh",
+            "only nftables, or a script around it, is asked here"
+        );
+        script.push_str("echo '@@@'\n");
+        script.push_str(program);
         for argument in arguments {
             script.push(' ');
             script.push_str(&quoted(argument));
         }
-        script.push_str(" 2>&1\n");
+        script.push_str(" 2>&1\necho \"~~~$?\"\n");
     }
 
     let asked = std::process::Command::new("unshare")
@@ -1009,7 +1016,15 @@ fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<String> {
     String::from_utf8_lossy(&asked.stdout)
         .split("@@@\n")
         .skip(1)
-        .map(str::to_owned)
+        .map(|answer| {
+            let (said, status) = answer
+                .rsplit_once("~~~")
+                .expect("every answer has a status");
+            (
+                said.to_owned(),
+                status.trim().parse().expect("a status is a number"),
+            )
+        })
         .collect()
 }
 
@@ -1042,16 +1057,27 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
         let written = rules(&build(source, &sandbox));
         let config = parse("gw.yaml", source).expect("the fixture parses");
 
+        // A needle and whether it is there, or `None` for a claim that is
+        // the command's yes or no.
         let claims: Vec<_> = expectations::derive(&config)
             .into_iter()
             .filter_map(|claim| {
-                let (argv, needle, present) = match &claim.check {
-                    Check::CommandOutputContains { argv, needle } => (argv, needle, true),
-                    Check::CommandOutputExcludes { argv, needle } => (argv, needle, false),
+                let (argv, needle) = match &claim.check {
+                    Check::CommandOutputContains { argv, needle } => (argv, Some((needle, true))),
+                    Check::CommandOutputExcludes { argv, needle } => (argv, Some((needle, false))),
+                    Check::CommandSucceeds { argv } => (argv, None),
                     _ => return None,
                 };
-                (argv.first().map(String::as_str) == Some("nft"))
-                    .then(|| (claim.id.clone(), argv.clone(), needle.clone(), present))
+                let asks_nft = argv.first().map(String::as_str) == Some("nft")
+                    || (argv.first().map(String::as_str) == Some("sh")
+                        && argv.last().is_some_and(|script| script.contains("nft ")));
+                asks_nft.then(|| {
+                    (
+                        claim.id.clone(),
+                        argv.clone(),
+                        needle.map(|(needle, present)| (needle.clone(), present)),
+                    )
+                })
             })
             .collect();
         assert!(
@@ -1061,13 +1087,17 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
 
         let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| argv.as_slice()).collect();
         let answers = answered(&written, &format!("claims{n}"), &commands);
-        for ((id, argv, needle, present), said) in claims.iter().zip(&answers) {
-            assert_eq!(
-                said.contains(needle.as_str()),
-                *present,
-                "fixture {n}: {id} looks for {needle:?} {} what `{}` says:\n{said}\n\
+        for ((id, argv, asked), (said, status)) in claims.iter().zip(&answers) {
+            let holds = match asked {
+                Some((needle, true)) => said.contains(needle.as_str()),
+                // What a failed command did not print is not an answer.
+                Some((needle, false)) => *status == 0 && !said.contains(needle.as_str()),
+                None => *status == 0,
+            };
+            assert!(
+                holds,
+                "fixture {n}: {id} does not hold for what `{}` says ({status}):\n{said}\n\
                  --- the ruleset ---\n{written}",
-                if *present { "in" } else { "outside" },
                 argv.join(" ")
             );
         }

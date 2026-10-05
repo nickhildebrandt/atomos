@@ -58,17 +58,18 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // rather than a configuration one.
     out.push(Expectation {
         id: "target:first_boot_runs_once".to_owned(),
-        level: Level::Three,
+        // What systemd loaded for the unit, which is the manager's report.
+        level: Level::Two,
         origin: origin.clone(),
         check: if config.remembers_its_first_boot() {
             Check::CommandOutputContains {
                 argv: first_boot_condition(),
-                needle: "ConditionPathExists".to_owned(),
+                needle: "ConditionPathExists=".to_owned(),
             }
         } else {
             Check::CommandOutputExcludes {
                 argv: first_boot_condition(),
-                needle: "ConditionPathExists".to_owned(),
+                needle: "ConditionPathExists=".to_owned(),
             }
         },
     });
@@ -124,12 +125,13 @@ fn partitions(config: &Config) -> Vec<Expectation> {
         .collect()
 }
 
+/// The unit as systemd loaded it, drop-ins included. Not `systemctl show -p
+/// ConditionPathExists`: conditions are not properties it prints, and that
+/// answered nothing either way.
 fn first_boot_condition() -> Vec<String> {
     vec![
         "systemctl".to_owned(),
-        "show".to_owned(),
+        "cat".to_owned(),
         "atomos-first-boot.service".to_owned(),
-        "-p".to_owned(),
-        "ConditionPathExists".to_owned(),
     ]
 }

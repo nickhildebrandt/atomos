@@ -89,7 +89,7 @@ The claims, derived from the block and answered on the booted machine:
 | --- | --- | --- |
 | `packages:installed/<name>` | L2 | `dpkg-query -W -f='${Status}'` says `install ok installed` |
 | `packages:listed/<name>` | L1 | `/var/lib/dpkg/status` has an entry for it |
-| `packages:none_half_installed` | L2 | No package on the machine is left `unpacked` — the state in which apt reports success and the package breaks at first boot |
+| `packages:none_half_installed` | L2 | Every package on the machine is installed, removed with its configuration kept, or not there — none `unpacked`, `half-configured`, `half-installed` or waiting on a trigger, the states in which apt can report success and the package breaks at first boot |
 
 The acceptance boot of the office gateway example answers them for `vim` and
 `tcpdump`. Nothing claims what a package *does*: a name says which software, not

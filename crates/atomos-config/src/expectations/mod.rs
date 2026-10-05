@@ -33,7 +33,7 @@ pub mod wire;
 
 use std::fmt;
 
-use crate::schema::Config;
+use crate::schema::{Config, Port};
 
 /// How much a check proves (§7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -133,15 +133,27 @@ pub enum Check {
         /// The substring the output must contain.
         needle: String,
     },
-    /// Running this command yields output that does **not** contain this
-    /// substring. The negative half of a claim is a check like any other.
+    /// Running this command works, and its output does **not** contain this
+    /// substring. The negative half of a claim is a check like any other --
+    /// and one only a command that worked can answer: a failed command
+    /// prints its error, and an error that lacks the needle says nothing.
     CommandOutputExcludes {
         /// Argument vector, without a shell.
         argv: Vec<String>,
         /// The substring the output must not contain.
         needle: String,
     },
-    /// A TCP port answers when approached from this network.
+    /// Running this command exits with status 0.
+    ///
+    /// For the claims whose answer is yes or no -- a line that is exactly
+    /// there, an element that is not in a set -- which a substring of the
+    /// output answers only approximately: `allowusers bob` is in
+    /// `allowusers bobby`.
+    CommandSucceeds {
+        /// Argument vector, without a shell.
+        argv: Vec<String>,
+    },
+    /// A port answers when approached from this network.
     ///
     /// Checked from outside the guest, on the simulated network, because
     /// asking the host whether it is listening is not the same question.
@@ -153,10 +165,11 @@ pub enum Check {
         /// closed to another is the same port on two addresses, and a claim
         /// that did not say which would contradict its sibling.
         on: String,
-        /// The TCP port.
-        port: u16,
+        /// The port, with its protocol: a resolver and a clock answer on UDP,
+        /// and a TCP connection to either says nothing about them.
+        port: Port,
     },
-    /// A TCP port does **not** answer when approached from this network.
+    /// A port does **not** answer when approached from this network.
     ///
     /// Every service produces one of these for every network it was *not*
     /// declared reachable from. These are the checks that catch an opening
@@ -166,8 +179,8 @@ pub enum Check {
         network: String,
         /// The network whose address of this machine is approached.
         on: String,
-        /// The TCP port.
-        port: u16,
+        /// The port, with its protocol.
+        port: Port,
     },
     /// The file exists with exactly these permission bits.
     FileMode {

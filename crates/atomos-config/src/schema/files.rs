@@ -61,8 +61,10 @@ pub struct FileCopy {
     ///
     /// Asked for, never inferred. A source that has become a directory would
     /// otherwise silently turn one file into a thousand.
+    ///
+    /// Where it was written, so that a claim about the tree can point at it.
     #[serde(default)]
-    pub recursive: bool,
+    pub recursive: Option<Spanned<bool>>,
 
     /// Whether names beginning with a dot come along, for a recursive copy.
     ///
@@ -75,6 +77,14 @@ pub struct FileCopy {
 }
 
 impl FileCopy {
+    /// Whether a whole tree is copied, which is only ever when it says so.
+    #[must_use]
+    pub fn is_recursive(&self) -> bool {
+        self.recursive
+            .as_ref()
+            .is_some_and(|recursive| recursive.value)
+    }
+
     /// The owner this file will have, declared or defaulted.
     #[must_use]
     pub fn owner_or_default(&self) -> &str {
@@ -205,7 +215,7 @@ fn validate_source(path: &str, from: &Spanned<String>) -> Result<(), ConfigError
 /// `recursive` and `dot_files` are one decision written in two fields, so
 /// neither may be there without the other.
 fn validate_recursion(path: &str, file: &FileCopy) -> Result<(), ConfigError> {
-    match (file.recursive, &file.dot_files) {
+    match (file.is_recursive(), &file.dot_files) {
         (true, None) => Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(&file.from),

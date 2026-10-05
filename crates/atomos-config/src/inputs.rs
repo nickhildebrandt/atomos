@@ -63,7 +63,7 @@ pub fn check(config: &Config, config_path: &Path) -> Result<(), ConfigError> {
             }
         };
 
-        if metadata.is_dir() != file.recursive {
+        if metadata.is_dir() != file.is_recursive() {
             let (problem, expected, remedy) = if metadata.is_dir() {
                 (
                     "the source is a directory and the copy is not recursive",
@@ -91,7 +91,7 @@ pub fn check(config: &Config, config_path: &Path) -> Result<(), ConfigError> {
             .at());
         }
 
-        if file.recursive {
+        if file.is_recursive() {
             check_tree(&display, location, &resolved, file)?;
             continue;
         }

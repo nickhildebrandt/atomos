@@ -189,13 +189,22 @@ fn modules() -> Vec<Expectation> {
         });
     }
 
+    // Not `modprobe --dry-run`: for a module already loaded it prints nothing
+    // at all, and the root filesystem is a squashfs, so it always is -- an
+    // `install squashfs /bin/false` line would have passed. What modprobe is
+    // configured to do is asked instead, which a loaded module does not hide.
     out.push(Expectation {
         id: "hardening:blocked/not_squashfs".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandOutputExcludes {
-            argv: modprobe("squashfs"),
-            needle: "/bin/false".to_owned(),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "configured=$(/usr/sbin/modprobe --showconfig) && ! printf '%s\\n' \"$configured\" \
+                 | grep -qE '^(install|blacklist) squashfs( |$)'"
+                    .to_owned(),
+            ],
         },
     });
     out

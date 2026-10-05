@@ -93,12 +93,13 @@ step refuses every field that would contradict one of them.
 | `users:shell/<name>` | L2 | `getent passwd <name>` shows the shell — for a service user, `/usr/sbin/nologin` | The account has the shell it was given, or refuses a login |
 | `users:service_id/<name>` | L2 | `id -u <name>` is below 1000 | A service user is a system account. Service users only |
 | `users:service_home/<name>` | L2 | `getent passwd <name>` shows `/nonexistent` | A service user has nowhere to live. Service users only |
-| `users:no_password/<name>` | L3 | `passwd -S <name>` does **not** report a usable password | The negative claim, and the one that matters: nobody gets in with a password |
-| `users:group/<name>/<group>` | L3 | `id -nG <name>` includes the group | The membership is in effect, not only written. One per group |
+| `users:no_password/<name>` | L2 | `passwd -S <name>` reports the account locked (`L`) — not merely no `P`, because `NP`, an empty password field, lets a login with no password in | The negative claim, and the one that matters: nobody gets in with a password. The account database's answer: asking the running system would need a password to try |
+| `users:runs_as/<name>` | L3 | `runuser -u <name> -- id -un` prints the name | A process can run as the account, and is it |
+| `users:group/<name>/<group>` | L3 | A process running as the account (`runuser … id -nG`) has the group, as a whole word | The membership is in effect, not only written. One per group |
 | `users:ssh_key/<name>/<n>` | L1 | `/home/<name>/.ssh/authorized_keys` contains the key's body | The key is where `sshd` looks. The comment at the end of a key line is ignored: nothing depends on it. One per declared key |
 
 One more is made about every image, with or without this block:
-`system:root/no_password`, L3 — `root` has no usable password either.
+`system:root/no_password`, L2 — `root` is locked too.
 
 That a declared key actually lets its owner in is the [ssh](ssh.md) module's
 claim, because whether anybody may log in is that block's decision.

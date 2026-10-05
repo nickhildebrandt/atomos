@@ -9,7 +9,7 @@
 //! claim nothing else makes.
 
 use super::{Check, Expectation, Level, Origin, PathKind};
-use crate::schema::{Config, Service};
+use crate::schema::{Config, Port, Service};
 
 /// Everything the declared services claim.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -113,12 +113,20 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
     }
 
     if let Some(state) = service.keeps_state() {
+        // With no user named, systemd runs the service as one it makes up and
+        // keeps the state under /var/lib/private, with /var/lib/<name> a link
+        // to it -- which is a link, not a directory.
+        let path = if service.user.is_some() {
+            format!("/var/lib/{name}")
+        } else {
+            format!("/var/lib/private/{name}")
+        };
         out.push(Expectation {
             id: format!("services:state/{name}"),
             level: Level::Two,
             origin: Origin::declared("services.state", state.defined.line()),
             check: Check::PathIs {
-                path: format!("/var/lib/{name}"),
+                path,
                 kind: PathKind::Directory,
             },
         });
@@ -187,13 +195,13 @@ fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectati
                     Check::PortReachableFrom {
                         network: from.clone(),
                         on: from.clone(),
-                        port: port.value,
+                        port: Port::tcp(port.value),
                     }
                 } else {
                     Check::PortNotReachableFrom {
                         network: from.clone(),
                         on: from.clone(),
-                        port: port.value,
+                        port: Port::tcp(port.value),
                     }
                 },
             }

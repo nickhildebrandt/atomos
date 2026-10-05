@@ -708,7 +708,9 @@ FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*[^=]")
 RENAME = re.compile(r'#\[serde\([^)]*rename\s*=\s*"([^"]+)"')
 # An escape is stepped over rather than stopped at: a literal with `\n` in it
 # would otherwise end the match early and pair every quote after it wrongly.
-LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
+# Any character after the backslash, a newline too -- a string continued on
+# the next line is a backslash and a newline.
+LITERAL = re.compile(r'"((?:[^"\\]|\\[\s\S])*)"')
 
 fields = set()
 for dirpath, _, names in os.walk(schema_dir):

@@ -125,7 +125,7 @@ pub struct Route {
 }
 
 /// A port specification: a protocol and a port number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Port {
     /// `tcp` or `udp`. Nothing else exists here.
     pub protocol: Protocol,
@@ -134,12 +134,42 @@ pub struct Port {
 }
 
 /// The two protocols a route may carry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Protocol {
     /// TCP.
     Tcp,
     /// UDP.
     Udp,
+}
+
+impl Port {
+    /// A TCP port.
+    #[must_use]
+    pub fn tcp(number: u16) -> Self {
+        Self {
+            protocol: Protocol::Tcp,
+            number,
+        }
+    }
+
+    /// A UDP port.
+    #[must_use]
+    pub fn udp(number: u16) -> Self {
+        Self {
+            protocol: Protocol::Udp,
+            number,
+        }
+    }
+
+    /// As the configuration writes one: `tcp/443`.
+    #[must_use]
+    pub fn written(self) -> String {
+        let protocol = match self.protocol {
+            Protocol::Tcp => "tcp",
+            Protocol::Udp => "udp",
+        };
+        format!("{protocol}/{}", self.number)
+    }
 }
 
 /// `tcp/443`.

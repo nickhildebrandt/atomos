@@ -154,7 +154,7 @@ level is the one the code assigns:
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `networks:served/<network>` | L1 | `10-<network>.conf` says `interface=<network>`, for each `provider` network |
-| `networks:serves_nothing/<network>` | L1 | No file under `/etc/dnsmasq.d/` has that line, for each `consumer` network — the negative that matters |
+| `networks:serves_nothing/<network>` | L1 | No file under `/etc/dnsmasq.d/` has that exact line, for each `consumer` network — the negative that matters |
 | `networks:dhcp_range/<network>` | L1 | `10-<network>.conf` holds the range, tagged with the network, as dnsmasq writes it |
 | `networks:subdomain/<network>` | L1 | `10-<network>.conf` says `domain=<the full subdomain>,`, bound to the network |
 | `dns:upstream/<address>` | L1 | `00-upstream.conf` says `server=<address>` |
@@ -166,7 +166,7 @@ level is the one the code assigns:
 | `dns:answers_for_the_world` | L4 | The same question through this machine's resolver |
 | `services:dhcp/<network>`, `services:resolver/<network>` | L4 | Ports 67 and 53 reachable from the network served — 67 only where it has `dhcp` |
 | `services:dhcp_closed/<network>` | L4 | Port 67 not reachable on a served network without `dhcp` |
-| `services:resolver_reachable/…`, `services:resolver_closed/…` | L4 | The resolver reachable from another network exactly when a firewall route permits it, and not otherwise |
+| `services:resolver_closed/…` | L4 | The resolver on one network's address does not answer from another network, whatever the routes |
 
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots

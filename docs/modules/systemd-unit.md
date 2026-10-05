@@ -177,7 +177,7 @@ machine:
 | --- | --- | --- |
 | `services:unit/<name>` | L1 | The unit exists |
 | `services:command/<name>`, `services:description/<name>` | L2 | systemd read the command word for word, and the description, as they were written |
-| `services:state/<name>` | L2 | `/var/lib/<name>` exists |
+| `services:state/<name>` | L2 | `/var/lib/<name>` is a directory — `/var/lib/private/<name>` for a service with no `user` |
 | `services:running/<name>` | L3 | systemd, asked on the machine, says the unit is active |
 | `services:runs_as/<name>` | L3 | `systemctl show --property=User` names the declared service user — a `User=` written and not applied would be a service running as root |
 | `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does not say `no` |

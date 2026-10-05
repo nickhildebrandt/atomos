@@ -23,8 +23,8 @@
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::{
-    Config, Group, Protocol, Role, Route, bound_set, firewall::parse_port, group_set, nft_limit,
-    nft_saddr,
+    Config, Group, Port, Protocol, Role, Route, bound_set, firewall::parse_port, group_set,
+    nft_limit, nft_saddr,
 };
 
 /// The services atomos runs on a network it provides.
@@ -33,6 +33,9 @@ use crate::schema::{
 /// at all, by anybody, so "reachable from another network" is not a state it
 /// can be in and a claim about it would be noise.
 const CORE_SERVICES: &[(&str, u16)] = &[("resolver", 53), ("ntp", 123)];
+
+/// DHCP's server port.
+const DHCP: u16 = 67;
 
 /// One claim per ordered pair, plus the narrowings and the standing promises.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -110,7 +113,7 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
             check: Check::PortReachableFrom {
                 network: route.from.value.clone(),
                 on: route.to.value.clone(),
-                port: port.number,
+                port,
             },
         });
     }
@@ -238,17 +241,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
             });
 
             if let Some(mac) = &client.mac {
-                // Bound means only from that hardware: the address is not
-                // also in the set that does not ask.
-                out.push(Expectation {
-                    id: format!("firewall:member_mac/{name}/{ip}"),
-                    level: Level::Two,
-                    origin: Origin::declared("firewall.groups.clients.mac", mac.defined.line()),
-                    check: Check::CommandOutputExcludes {
-                        argv: nft_element(name, ip),
-                        needle: format!("elements = {{ {ip} }}"),
-                    },
-                });
+                out.push(bound_only(group, ip, mac));
                 // And the address is kept for it on the network the group is
                 // on, where this machine hands addresses out.
                 if served {
@@ -352,7 +345,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 check: Check::PortReachableFrom {
                     network: target.clone(),
                     on: target.clone(),
-                    port: 67,
+                    port: Port::udp(DHCP),
                 },
             },
             None => Expectation {
@@ -362,7 +355,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 check: Check::PortNotReachableFrom {
                     network: target.clone(),
                     on: target.clone(),
-                    port: 67,
+                    port: Port::udp(DHCP),
                 },
             },
         });
@@ -378,44 +371,30 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                         check: Check::PortReachableFrom {
                             network: target.clone(),
                             on: target.clone(),
-                            port: *port,
+                            port: Port::udp(*port),
                         },
                     });
                     continue;
                 }
 
-                let permitted = config
-                    .firewall
-                    .routes
-                    .iter()
-                    .any(|r| r.from.value == from.name.value && r.to.value == *target);
-
+                // On the served network's address, from another network:
+                // closed, whatever the routes say. A route forwards between
+                // two networks; it does not make this machine's address on
+                // one an address for the other, and the baseline drops a
+                // packet for one of this machine's addresses that arrives on
+                // another network's interface. A client there has the
+                // service on its own network's address.
                 out.push(Expectation {
                     id: format!(
-                        "services:{service}_{}/{target}/from/{}",
-                        if permitted { "reachable" } else { "closed" },
+                        "services:{service}_closed/{target}/from/{}",
                         from.name.value
                     ),
                     level: Level::Four,
-                    origin: if permitted {
-                        Origin::declared("firewall.routes", served.role.defined.line())
-                    } else {
-                        Origin::defaulted("firewall.routes")
-                    },
-                    // On the served network's address, from the other one:
-                    // what a client there would have to reach to use it.
-                    check: if permitted {
-                        Check::PortReachableFrom {
-                            network: from.name.value.clone(),
-                            on: target.clone(),
-                            port: *port,
-                        }
-                    } else {
-                        Check::PortNotReachableFrom {
-                            network: from.name.value.clone(),
-                            on: target.clone(),
-                            port: *port,
-                        }
+                    origin: Origin::defaulted("firewall"),
+                    check: Check::PortNotReachableFrom {
+                        network: from.name.value.clone(),
+                        on: target.clone(),
+                        port: Port::udp(*port),
                     },
                 });
             }
@@ -429,6 +408,38 @@ fn nft_ruleset() -> Vec<String> {
 }
 
 /// Ask nftables about one element of one of atomos's sets.
+/// Bound means only from that hardware: the address is not also in the set
+/// that does not ask -- or there is no such set, when every client of the
+/// group is bound. Asked as a yes or no, with the bound set there first: a
+/// command that fails because nothing is loaded has not said the address is
+/// absent.
+fn bound_only(group: &Group, ip: &str, mac: &serde_saphyr::Spanned<String>) -> Expectation {
+    let name = &group.name.value;
+    let loose = group_set(name);
+    let bound = bound_set(name);
+    let absent = if group.clients.iter().any(|client| client.mac.is_none()) {
+        format!("! nft get element inet atomos {loose} '{{ {ip} }}' >/dev/null 2>&1")
+    } else {
+        format!("! nft list set inet atomos {loose} >/dev/null 2>&1")
+    };
+    Expectation {
+        id: format!("firewall:member_mac/{name}/{ip}"),
+        level: Level::Two,
+        origin: Origin::declared("firewall.groups.clients.mac", mac.defined.line()),
+        check: Check::CommandSucceeds {
+            argv: shell(&format!(
+                "nft list set inet atomos {bound} >/dev/null && {absent}"
+            )),
+        },
+    }
+}
+
+/// A script, for a claim whose question is the yes or no of a pipeline. Every
+/// value put into one has been held to a name's or an address's characters.
+fn shell(script: &str) -> Vec<String> {
+    vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()]
+}
+
 fn nft_element(set: &str, element: &str) -> Vec<String> {
     ["nft", "get", "element", "inet", "atomos", set]
         .map(str::to_owned)

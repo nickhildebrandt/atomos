@@ -73,10 +73,13 @@ fn pool_claims(pool: &Pool) -> Vec<Expectation> {
         id: format!("storage:integrity/{name}"),
         level: Level::Three,
         origin: integrity_origin,
+        // Mirrored, asked for as such: `RAID1` is also the start of RAID10 and
+        // RAID1C3, all of them mirrored. Not "anything but single", which a
+        // DUP profile -- two copies on one disk -- would have passed.
         check: if pool.enforce_integrity.value {
-            Check::CommandOutputExcludes {
+            Check::CommandOutputContains {
                 argv: btrfs_df(pool),
-                needle: "Data, single".to_owned(),
+                needle: "Data, RAID1".to_owned(),
             }
         } else {
             Check::CommandOutputContains {
@@ -95,22 +98,22 @@ fn pool_claims(pool: &Pool) -> Vec<Expectation> {
                 .as_ref()
                 .map(|written| written.defined.line()),
         ),
+        // Every device that carries the pool's label, each asked about
+        // itself -- and none found is a failure: with nothing to name,
+        // `lsblk` lists every device there is, and another one's answer
+        // would have been this one's.
         check: {
-            let argv = vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!("lsblk -no TYPE $(blkid -t LABEL={name} -o device)"),
-            ];
-            if pool.is_encrypted() {
-                Check::CommandOutputContains {
-                    argv,
-                    needle: "crypt".to_owned(),
-                }
-            } else {
-                Check::CommandOutputExcludes {
-                    argv,
-                    needle: "crypt".to_owned(),
-                }
+            let is = if pool.is_encrypted() { "=" } else { "!=" };
+            Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "devices=$(blkid -t LABEL={name} -o device) && [ -n \"$devices\" ] && \
+                         for device in $devices; do \
+                         [ \"$(lsblk -dno TYPE \"$device\")\" {is} crypt ] || exit 1; done"
+                    ),
+                ],
             }
         },
     });
