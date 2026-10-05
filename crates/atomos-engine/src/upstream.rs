@@ -25,7 +25,7 @@ use atomos_modulekit::upstream::State;
 use atomos_modulekit::{Registry, Rootfs};
 use sha2::{Digest as _, Sha256};
 
-use crate::store::{Cache, Remembered};
+use crate::store::{Cache, Remembered, Unstored};
 
 /// What a build found out about the outside it installs from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,11 +103,18 @@ impl Asked {
 /// this build.
 ///
 /// `installs` is whether any step of the plan installs packages: when none
-/// does, nothing is asked at all.
+/// does, nothing is asked at all. Answers as well what could not be kept for
+/// a later build — an answer the cache refused to remember — which costs that
+/// later build its fallback and is said rather than swallowed (§6a).
 #[must_use]
-pub fn ask(registry: &Registry, base: &Rootfs, cache: &Cache, installs: bool) -> Asked {
+pub fn ask(
+    registry: &Registry,
+    base: &Rootfs,
+    cache: &Cache,
+    installs: bool,
+) -> (Asked, Option<Unstored>) {
     if !installs {
-        return Asked::Nothing;
+        return (Asked::Nothing, None);
     }
     // In the order the modules run in, so that the same registry gives the same
     // digest. A registry that cannot be ordered has already refused to plan.
@@ -118,7 +125,7 @@ pub fn ask(registry: &Registry, base: &Rootfs, cache: &Cache, installs: bool) ->
         .filter_map(|module| module.upstream(base))
         .collect();
     if answers.is_empty() {
-        return Asked::Nothing;
+        return (Asked::Nothing, None);
     }
 
     let source = answers
@@ -146,18 +153,24 @@ pub fn ask(registry: &Registry, base: &Rootfs, cache: &Cache, installs: bool) ->
         let state: [u8; 32] = hasher.finalize().into();
         // Kept for a later build that cannot ask; a cache that cannot keep it
         // costs that later build its fallback, not this one anything.
-        let _ = cache.remember(
-            &source,
-            Remembered {
-                state,
-                since: SystemTime::now(),
-            },
-        );
-        return Asked::Answered { source, state };
+        let unkept = cache
+            .remember(
+                &source,
+                Remembered {
+                    state,
+                    since: SystemTime::now(),
+                },
+            )
+            .err()
+            .map(|why| Unstored {
+                summary: format!("the answer of {source}, for a build that cannot ask"),
+                why,
+            });
+        return (Asked::Answered { source, state }, unkept);
     }
 
     let why = refused.join("; ");
-    match cache.remembered(&source) {
+    let asked = match cache.remembered(&source) {
         Some(Remembered { state, since }) => Asked::Remembered {
             source,
             state,
@@ -165,5 +178,6 @@ pub fn ask(registry: &Registry, base: &Rootfs, cache: &Cache, installs: bool) ->
             why,
         },
         None => Asked::Unknown { source, why },
-    }
+    };
+    (asked, None)
 }

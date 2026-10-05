@@ -21,6 +21,8 @@ use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_oci::layer::{self, Kind, Present};
 use atomos_oci::{Client, Digest, Document, Reference, manifest};
 
+use crate::store::Unstored;
+
 /// The image every build starts from.
 ///
 /// **Debian stable, and only stable** (§12c). Neither the distribution nor the
@@ -64,13 +66,18 @@ pub enum Error {
 /// A root filesystem, and what it came from.
 #[derive(Debug)]
 pub struct Base {
-    /// The digest the manifest was served under, which is what a lockfile
-    /// pins to: a tag can be moved under a build and a digest cannot (§13).
+    /// The digest the manifest was served under, which is what a build's
+    /// record names: a tag can be moved under a build and a digest cannot
+    /// (§13).
     pub digest: String,
     /// The image as a tree a module can write into, carrying the layers'
     /// ownership as data — which is the whole reason a build that is not
     /// privileged can still produce a root filesystem that is root's.
     pub rootfs: Rootfs,
+    /// What was fetched or folded and could not be kept, and why: not a
+    /// failure — the build has it in hand — but the next build fetches or
+    /// folds it again, and that has a reason somebody should see (§6a).
+    pub unkept: Vec<Unstored>,
 }
 
 /// Fetch the base image and fold its layers together.
@@ -87,6 +94,7 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
     let mut client = Client::new(&reference);
 
     let (document, digest) = client.document(&reference.version)?;
+    let mut unkept = Vec::new();
     let (manifest, digest) = match document {
         Document::Manifest(manifest) => (manifest, digest),
         Document::Index(index) => {
@@ -95,7 +103,7 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
             // one and checked against the index that named it.
             let entry = index.for_this_machine()?;
             let wanted = Digest::parse(&entry.digest)?;
-            let bytes = kept(cache, &wanted, || client.manifest(entry))?;
+            let bytes = kept(cache, &wanted, &mut unkept, || client.manifest(entry))?;
             match manifest::read(&entry.media_type, &bytes)? {
                 Document::Manifest(manifest) => (manifest, entry.digest.clone()),
                 // An index whose entry names another index. The format allows
@@ -112,7 +120,11 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
     };
 
     if let Some(rootfs) = cache.base_tree(&digest) {
-        return Ok(Base { digest, rootfs });
+        return Ok(Base {
+            digest,
+            rootfs,
+            unkept,
+        });
     }
 
     // A blob is addressed by the digest of its contents, so one that is
@@ -123,15 +135,26 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
     let mut layers = Vec::with_capacity(manifest.layers.len());
     for descriptor in &manifest.layers {
         let wanted = Digest::parse(&descriptor.digest)?;
-        let bytes = kept(cache, &wanted, || client.blob(&wanted, descriptor.size))?;
+        let bytes = kept(cache, &wanted, &mut unkept, || {
+            client.blob(&wanted, descriptor.size)
+        })?;
         layers.push(layer::read(&bytes)?);
     }
 
     let rootfs = tree_of(layer::flatten(&layers));
     // A cache that cannot be written does not stop a build that has the tree
-    // in hand.
-    let _ = cache.keep_base_tree(&digest, &rootfs);
-    Ok(Base { digest, rootfs })
+    // in hand; it is said, because the next build folds it again.
+    if let Err(why) = cache.keep_base_tree(&digest, &rootfs) {
+        unkept.push(Unstored {
+            summary: "the base image, folded into a tree".to_owned(),
+            why,
+        });
+    }
+    Ok(Base {
+        digest,
+        rootfs,
+        unkept,
+    })
 }
 
 /// What the store holds under a digest, or what `fetch` brings, which is then
@@ -142,6 +165,7 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
 fn kept(
     cache: &crate::store::Cache,
     wanted: &Digest,
+    unkept: &mut Vec<Unstored>,
     fetch: impl FnOnce() -> Result<Vec<u8>, atomos_oci::client::Error>,
 ) -> Result<Vec<u8>, Error> {
     if let Some(bytes) = cache.blob(wanted) {
@@ -149,8 +173,13 @@ fn kept(
     }
     let fetched = fetch()?;
     // A cache that cannot be written does not stop a build that has the
-    // bytes in hand.
-    let _ = cache.keep_blob(wanted, &fetched);
+    // bytes in hand; it is said, because the next build downloads them again.
+    if let Err(why) = cache.keep_blob(wanted, &fetched) {
+        unkept.push(Unstored {
+            summary: format!("a part of the base image, {wanted}"),
+            why,
+        });
+    }
     Ok(fetched)
 }
 

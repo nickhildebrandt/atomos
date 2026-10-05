@@ -249,7 +249,8 @@ fn a_build_that_installs_nothing_asks_nothing() {
         &Rootfs::new(),
         &Cache::none(),
         false,
-    );
+    )
+    .0;
     assert_eq!(asked, Asked::Nothing);
     assert_eq!(
         answering.asked.load(Ordering::Relaxed),
@@ -260,7 +261,7 @@ fn a_build_that_installs_nothing_asks_nothing() {
 
 #[test]
 fn a_registry_where_nobody_installs_from_anywhere_has_nothing_to_say() {
-    let asked = upstream::ask(&three(), &Rootfs::new(), &Cache::none(), true);
+    let asked = upstream::ask(&three(), &Rootfs::new(), &Cache::none(), true).0;
     assert_eq!(asked, Asked::Nothing);
     assert_eq!(asked.warning(), None);
     assert_eq!(asked.state(), None);
@@ -272,7 +273,7 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
     let answering = archive(State::Known(MORNING));
     let registry = registry_of(answering);
 
-    let first = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true);
+    let first = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true).0;
     let Asked::Answered { source, state } = &first else {
         panic!("answered: {first:?}");
     };
@@ -281,16 +282,16 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
     assert_eq!(first.state(), Some(*state));
 
     // The same answer is the same state; a different one is not.
-    let again = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true);
+    let again = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true).0;
     assert_eq!(again.state(), first.state());
     *answering.answer.lock().expect("not poisoned") = State::Known(AFTER_AN_UPDATE);
-    let moved = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true);
+    let moved = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true).0;
     assert_ne!(moved.state(), first.state());
 
     // And when the archive cannot be asked, the last answer stands in -- loudly.
     *answering.answer.lock().expect("not poisoned") =
         State::Unknown("the mirror did not answer".to_owned());
-    let offline = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true);
+    let offline = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true).0;
     let Asked::Remembered { state, why, .. } = &offline else {
         panic!("remembered: {offline:?}");
     };
@@ -314,7 +315,7 @@ fn an_archive_never_answered_is_unknown_and_says_what_that_costs() {
     let registry = registry_of(archive(State::Unknown(
         "the signature does not verify".to_owned(),
     )));
-    let asked = upstream::ask(&registry, &Rootfs::new(), &Cache::none(), true);
+    let asked = upstream::ask(&registry, &Rootfs::new(), &Cache::none(), true).0;
     assert_eq!(asked.state(), None);
     let warning = asked.warning().expect("said");
     assert!(
@@ -381,6 +382,7 @@ fn the_moment_in_a_warning_is_a_date_a_person_reads() {
             )
             .expect("kept");
         let warning = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true)
+            .0
             .warning()
             .expect("said");
         assert!(warning.contains(expected), "{expected}: {warning}");
@@ -440,5 +442,29 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     assert!(
         started.elapsed() < std::time::Duration::from_secs(5),
         "and it took no registry's time to say so"
+    );
+}
+
+#[test]
+fn an_answer_the_cache_cannot_keep_is_said() {
+    // A later build that cannot ask would have nothing to fall back on, and
+    // that has a reason somebody should see (§6a).
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let workspace = Workspace::new("unkept-answer");
+    let cache = workspace.cache();
+    let steps = workspace.0.join("steps");
+    std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
+        .expect("a directory the cache cannot write into");
+    let registry = registry_of(archive(State::Known(MORNING)));
+
+    let (asked, unkept) = upstream::ask(&registry, &Rootfs::new(), &cache, true);
+    std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
+        .expect("and back, so the workspace can go");
+    assert!(matches!(asked, Asked::Answered { .. }), "{asked:?}");
+    let unkept = unkept.expect("said");
+    assert!(
+        unkept.summary.contains("for a build that cannot ask"),
+        "{unkept:?}"
     );
 }

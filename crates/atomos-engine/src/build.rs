@@ -476,6 +476,7 @@ pub fn assemble(
 
     let base = bootstrap::fetch(bootstrap::BASE_IMAGE, cache)?;
     let digest = base.digest.clone();
+    let mut unkept = base.unkept;
     let mut rootfs = base.rootfs;
     let from_base = rootfs.len();
 
@@ -483,13 +484,17 @@ pub fn assemble(
     // from the first step that installs packages on, on the state of the archive
     // too — asked only when some step does install (Q-079).
     let cache = cache.on(&digest);
-    let upstream = upstream::ask(registry, &rootfs, &cache, plan.installs());
+    let (upstream, answer_unkept) = upstream::ask(registry, &rootfs, &cache, plan.installs());
+    unkept.extend(answer_unkept);
     let cache = match upstream {
         Asked::Nothing => cache,
         _ => cache.beyond(upstream.state()),
     };
-    let report =
+    let mut report =
         run::run(&plan, registry, &mut rootfs, sources, sandbox, &cache).map_err(Box::new)?;
+    // What this build could not keep before its steps ran goes with what its
+    // steps could not keep: one list, said in one place.
+    report.unstored.splice(0..0, unkept);
 
     // What the configuration says and nothing builds yet: a machine that
     // lacks what its file says it has is a decision made silently unless it is
