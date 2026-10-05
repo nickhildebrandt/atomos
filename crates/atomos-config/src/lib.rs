@@ -50,6 +50,49 @@ fn strip_restated_location(message: &str) -> String {
     }
 }
 
+/// The fields that hold a `vault:` reference, by the name they are written
+/// with: `networks.pppoe.password` and `networks.wlan.passphrase`.
+const REFERENCES: &[&str] = &["password", "passphrase"];
+
+/// A parse error's message with the lines it quotes from the source that hold
+/// a secret where a reference belongs taken out.
+///
+/// The parser shows the lines around an error, and a typo two lines below a
+/// password typed in plain text would print the password -- into a terminal,
+/// a CI log, a screenshot. The check step that refuses the secret itself never
+/// repeats it (`vault_ref`); this keeps a neighbouring mistake from doing so.
+/// A quoted line is recognised by its number, as the parser prints it, so how
+/// it shortens a long line does not matter.
+fn without_secrets(source: &str, message: &str) -> String {
+    // The line, up to and with its colon, when its value is a secret written
+    // out where a reference belongs.
+    let up_to_the_secret = |number: usize| {
+        let line = source.lines().nth(number.wrapping_sub(1))?;
+        let field = line.trim_start().trim_start_matches("- ");
+        REFERENCES.iter().find_map(|name| {
+            let value = field.strip_prefix(name)?.trim_start().strip_prefix(':')?;
+            let secret = value.trim().trim_matches(['"', '\'']);
+            (!secret.is_empty() && !secret.starts_with("vault:"))
+                .then(|| &line[..line.len() - value.len()])
+        })
+    };
+    message
+        .lines()
+        .map(|line| {
+            let Some((gutter, _)) = line.split_once(" | ") else {
+                return line.to_owned();
+            };
+            match gutter.trim().parse().ok().and_then(up_to_the_secret) {
+                Some(kept) => {
+                    format!("{gutter} | {kept} (not shown: a secret, which belongs in the vault)")
+                }
+                None => line.to_owned(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Parse a configuration and check it against itself.
 ///
 /// This is levels one and two of the check step: the text is well formed, and
@@ -75,7 +118,7 @@ pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
         ConfigError::Parse {
             path: path.to_owned(),
             location,
-            message: strip_restated_location(&e.to_string()),
+            message: without_secrets(source, &strip_restated_location(&e.to_string())),
         }
     })?;
     config.validate(path)?;

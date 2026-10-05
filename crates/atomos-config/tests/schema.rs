@@ -1075,6 +1075,33 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
 }
 
 #[test]
+fn a_mistake_beside_a_passphrase_does_not_show_the_passphrase() {
+    // A typo on the next line is a parse error, and a parse error shows the
+    // lines around it -- the passphrase's among them.
+    let source = with_preamble(indoc! {"
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wlan:
+              passphrase: hunter2secret
+              sid: OfficeNet
+    "});
+    let error = parse("t.yaml", &source).expect_err("an unknown field");
+    let rendered = error.to_string();
+    assert!(matches!(error, ConfigError::Parse { .. }), "{rendered}");
+    assert!(
+        !rendered.contains("hunter2secret"),
+        "the secret was shown: {rendered}"
+    );
+    assert!(rendered.contains("not shown: a secret"), "{rendered}");
+    assert!(
+        rendered.contains("sid"),
+        "and the mistake still is: {rendered}"
+    );
+}
+
+#[test]
 fn a_vault_reference_names_what_the_vault_can_keep() {
     // The vault's own rule for a name, hyphen included, so that what
     // `atomos vault set` keeps can be named here.
