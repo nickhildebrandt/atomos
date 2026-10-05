@@ -16,7 +16,7 @@ work rather than one target's detour.
 | **No long names** | `EFI`, `BOOT` and `BOOTX64.EFI` are 8.3 names, so the half of FAT that exists to work around 8.3 is not written at all. A name that does not fit is **refused**, never shortened: firmware looks for an exact path, and a silently truncated one is a machine that does not boot |
 | **No editing** | A filesystem is assembled in memory and handed on, like everything else here ([decision 0010](../decisions/0010-the-tree-is-data.md)). Nothing opens one to change it |
 | **Only what holds anything** | The volume comes back as its pieces — the reserved sectors and both tables, each directory, each file — with everything between them zero. A file's contents are the caller's own bytes, not a copy: the ESP of a `vm` disk is a gibibyte at least around one UKI of a few hundred megabytes, and neither the zeros nor a second UKI is held ([measurement 0016](../measurements/0016-the-esp-as-pieces.md)) |
-| **No free-space bookkeeping** | Clusters are handed out in order, once |
+| **No free-space bookkeeping** | Clusters are handed out in order, once — and none to a file of no bytes, whose entry says cluster zero as the specification has it |
 
 What is *not* optional is the arithmetic. A boot sector whose numbers disagree
 with each other is a filesystem some firmware mounts and others do not — the

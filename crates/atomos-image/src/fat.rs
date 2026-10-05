@@ -224,7 +224,6 @@ impl<'a> Directory<'a> {
                 u32::try_from(contents.len())
                     .unwrap_or(u32::MAX)
                     .div_ceil(per_cluster)
-                    .max(1)
             })
             .sum();
         own + below + files
@@ -381,14 +380,14 @@ fn lay_out<'a>(
     for (name, contents) in &directory.files {
         let clusters = u32::try_from(contents.len())
             .unwrap_or(u32::MAX)
-            .div_ceil(per_cluster)
-            .max(1);
-        let at = *next;
-        *next += clusters;
-        chain(table, at, clusters);
-
-        // An empty file has a cluster and nothing in it.
-        if !contents.is_empty() {
+            .div_ceil(per_cluster);
+        // An empty file has no cluster at all, and says so with cluster zero:
+        // the specification's rule, and what a checker truncates a chain to
+        // when it finds one on a file of no bytes.
+        let at = if clusters == 0 { 0 } else { *next };
+        if clusters != 0 {
+            *next += clusters;
+            chain(table, at, clusters);
             pieces.push(Piece {
                 at: cluster_at(data_start, at, per_cluster),
                 bytes: Cow::Borrowed(*contents),

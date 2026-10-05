@@ -134,6 +134,54 @@ fn a_file_larger_than_a_cluster_gets_a_chain() {
 }
 
 #[test]
+fn an_empty_file_has_no_cluster() {
+    // The specification's rule: no bytes, no chain, and cluster zero in the
+    // entry. A chain on an empty file is one a checker cuts off.
+    let volume = fat::write(
+        &[
+            File {
+                path: "A.TXT",
+                contents: b"a",
+            },
+            File {
+                path: "EMPTY",
+                contents: b"",
+            },
+        ],
+        SECTORS,
+    )
+    .expect("a filesystem");
+    // The table is in the piece the volume starts with.
+    let head = &volume
+        .pieces
+        .iter()
+        .find(|piece| piece.at == 0)
+        .expect("the reserved sectors and the tables")
+        .bytes;
+    let entry = |index: usize| {
+        let at = 32 * 512 + index * 4;
+        u32::from_le_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]])
+    };
+    assert_eq!(entry(3), 0x0FFF_FFFF, "the file with a byte in it");
+    assert_eq!(entry(4), 0, "and nothing claimed for the one without");
+
+    let listed = volume
+        .pieces
+        .iter()
+        .find_map(|piece| {
+            piece
+                .bytes
+                .chunks(32)
+                .find(|entry| entry.starts_with(b"EMPTY      "))
+        })
+        .expect("the empty file has an entry");
+    let cluster = u32::from(u16::from_le_bytes([listed[20], listed[21]])) << 16
+        | u32::from(u16::from_le_bytes([listed[26], listed[27]]));
+    assert_eq!(cluster, 0);
+    assert_eq!(&listed[28..32], &[0, 0, 0, 0], "and no size");
+}
+
+#[test]
 fn a_file_is_handed_on_rather_than_copied_and_the_rest_is_left_out() {
     // A UKI is a few hundred megabytes on a volume of a gibibyte: copying it,
     // and holding the zeros around it, is what this is not.
@@ -362,6 +410,12 @@ fn mtools_walks_a_tree_this_writer_made() {
                 contents: b"vm\n",
             },
             File {
+                // No bytes, so no cluster: an entry another implementation
+                // has to read as a file all the same.
+                path: "EFI/ATOMOS/EMPTY",
+                contents: b"",
+            },
+            File {
                 // Larger than a cluster, so its chain is a chain rather than one
                 // entry: a file that fits in four kilobytes is the case that
                 // works whether or not the chain is written at all.
@@ -381,6 +435,7 @@ fn mtools_walks_a_tree_this_writer_made() {
         ("::/EFI", "BOOT"),
         ("::/EFI", "ATOMOS"),
         ("::/EFI/ATOMOS", "TARGET"),
+        ("::/EFI/ATOMOS", "EMPTY"),
     ] {
         let listing = mtools(&["mdir", "-i", &path, where_]);
         assert!(
