@@ -374,7 +374,9 @@ fn run() -> ExitCode {
     use atomos_modulekit::{Build, Sources};
 
     if std::fs::read_to_string("/etc/subuid").is_err() {
-        println!("test result: ok. 0 passed; 0 failed; /etc/subuid cannot be read");
+        // The shape the pipeline reports as a named skip, rather than a result
+        // line that counts as a run of nothing.
+        println!("skipped: /etc/subuid cannot be read, so no ids can be mapped");
         return ExitCode::SUCCESS;
     }
 

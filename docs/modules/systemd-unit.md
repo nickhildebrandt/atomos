@@ -183,7 +183,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `what_a_unit_cannot_say_is_refused_rather_than_misread` | L1 | Each value a unit file has no way to say is refused, and nothing is written |
 | `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user and network loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
 | `a_drop_in_resets_the_conditions_before_it_asks_its_own`, `what_a_drop_in_cannot_say_as_it_was_given_is_refused` | L1 | `condition` writes the reasons, one empty condition, then each condition asked, a `%` doubled; each value a drop-in cannot hold as given is refused, and nothing is written |
-| `systemd_asks_exactly_the_conditions_a_drop_in_lays_over_a_unit` | oracle | With Debian's keygen unit beside the drop-in, systemd lists exactly the conditions asked — the first boot gone, the `%` a `%` |
+| `systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit` | oracle | With Debian's keygen unit beside the drop-in, systemd lists exactly the conditions asked — the first boot gone, the `%` a `%` |
 | `a_declared_service_becomes_a_unit_with_the_baseline_in_it`, `one_switch_in_the_configuration_decides_three_things_in_the_unit` | L1 | A `services` entry, planned and run, becomes this unit |
 
 The first group is in `crates/atomos-modules/tests/systemd.rs`, the last in

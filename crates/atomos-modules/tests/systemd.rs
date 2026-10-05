@@ -1171,7 +1171,7 @@ fn what_a_drop_in_cannot_say_as_it_was_given_is_refused() {
 
 #[test]
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
-fn systemd_asks_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
+fn systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
     use std::process::Command;
 
     // The packaged unit and the drop-in side by side, where systemd looks for

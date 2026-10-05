@@ -1756,10 +1756,20 @@ network_test_suite() {
     local crate="$1" target="$2"
     local log; log="$(mktemp)"
     if cargo test -p "$crate" --features network --test "$target" >"$log" 2>&1; then
-        local total
+        local total reason
         total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
-        note "$crate/$target over the network passed ($total tests)"
+        # A suite that could not run here says why on a `skipped:` line, and
+        # one that ran nothing is not one that passed: both are skips by name,
+        # as every other stage reports them.
+        while IFS= read -r reason; do
+            skip "$crate/$target: $reason"
+        done < <(sed -n 's/^skipped: //p' "$log")
         rm -f "$log"
+        if [ "$total" -eq 0 ]; then
+            skip "$crate/$target over the network: nothing ran"
+            return
+        fi
+        note "$crate/$target over the network passed ($total tests)"
         return
     fi
 
