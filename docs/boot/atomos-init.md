@@ -32,6 +32,12 @@ finds this, and runs it. What it does is short and in one order:
 | `atomos.upper_size=` | How large the writable layer may grow: a share of memory (`80%`) or a size (`4G`, `512M`, `1024K`, or a plain byte count). Defaults to 80 % |
 | `atomos.rescue` | Opens the rescue shell. A bare name, not a value |
 
+Both are read the way the kernel reads its own parameters, not by splitting at
+every space: a value may be in double quotes (`atomos.upper_size="4G"`), and a
+quoted value of somebody else's that happens to mention `atomos.rescue` is that
+parameter's value and not a request for a shell. `/proc/cmdline` is the text
+as it was given, quotes and all, so the splitting is ours to get right.
+
 A share is handed to tmpfs **as a share**. Resolving it here would cap the
 overlay against the number we read rather than the memory the kernel has, and
 those are not the same number.

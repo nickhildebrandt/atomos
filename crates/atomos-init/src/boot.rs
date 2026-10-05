@@ -84,12 +84,74 @@ pub(crate) fn parse(cmdline: &str) -> Result<Options, String> {
         rescue: asks_for_rescue(cmdline),
         ..Options::default()
     };
-    for token in cmdline.split_ascii_whitespace() {
-        if let Some((UPPER_SIZE, value)) = token.split_once('=') {
-            options.upper_size = parse_size(value)?;
+    for (name, value) in parameters(cmdline) {
+        if name == UPPER_SIZE {
+            // Named with nothing after it is there and wrong, like any other
+            // value that is not a size.
+            options.upper_size = parse_size(value.unwrap_or_default())?;
         }
     }
     Ok(options)
+}
+
+/// The command line as the kernel reads it, parameter by parameter: a name,
+/// and the value after its first `=` when there is one.
+///
+/// `/proc/cmdline` is the text as it was given, quotes and all, and the kernel
+/// splits it its own way (`next_arg` in `lib/cmdline.c`): at whitespace that is
+/// not inside double quotes, with the quotes around a value -- or around the
+/// whole parameter -- taken off. Split at every space instead, a quoted value
+/// with `atomos.rescue` in it would have been a request for the rescue shell,
+/// and `atomos.upper_size="4G"` not a size.
+fn parameters(cmdline: &str) -> impl Iterator<Item = (&str, Option<&str>)> {
+    // What the kernel's `isspace` is, which is one more than Rust's: the
+    // vertical tab.
+    let space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r');
+    let mut rest = cmdline;
+    std::iter::from_fn(move || {
+        rest = rest.trim_start_matches(space);
+        if rest.is_empty() {
+            return None;
+        }
+        let quoted = rest.starts_with('"');
+        let start = usize::from(quoted);
+        let mut in_quote = quoted;
+        let length = rest[start..]
+            .find(|c: char| {
+                if space(c) && !in_quote {
+                    return true;
+                }
+                if c == '"' {
+                    in_quote = !in_quote;
+                }
+                false
+            })
+            .unwrap_or(rest.len() - start);
+        let token = &rest[start..start + length];
+        rest = &rest[start + length..];
+        Some(as_the_kernel_reads(token, quoted))
+    })
+}
+
+/// One parameter, its quotes taken off the way the kernel takes them off: the
+/// one opening a value with the one closing the parameter, and otherwise the
+/// one closing a parameter that opened with one -- never both.
+fn as_the_kernel_reads(token: &str, quoted: bool) -> (&str, Option<&str>) {
+    let closed = token.ends_with('"');
+    let Some((name, value)) = token.split_once('=') else {
+        let name = if quoted && closed {
+            &token[..token.len() - 1]
+        } else {
+            token
+        };
+        return (name, None);
+    };
+    let value = match value.strip_prefix('"') {
+        Some(inside) => inside.strip_suffix('"').unwrap_or(inside),
+        None if quoted && closed => &value[..value.len() - 1],
+        None => value,
+    };
+    (name, Some(value))
 }
 
 /// Whether the command line asks for the rescue shell, by name and as a bare
@@ -100,9 +162,7 @@ pub(crate) fn parse(cmdline: &str) -> Result<Options, String> {
 /// parameter is one of them — refusing to see `atomos.rescue` because of it
 /// would turn the shell off exactly when it was asked for.
 pub(crate) fn asks_for_rescue(cmdline: &str) -> bool {
-    cmdline
-        .split_ascii_whitespace()
-        .any(|token| token == RESCUE)
+    parameters(cmdline).any(|parameter| parameter == (RESCUE, None))
 }
 
 /// `80%`, or a byte count with an optional `K`, `M` or `G`.
@@ -169,6 +229,42 @@ pub(crate) const INIT_CANDIDATES: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::{DEFAULT_UPPER_SHARE, Options, UpperSize, parse};
+
+    #[test]
+    fn a_quoted_value_is_read_the_way_the_kernel_reads_it() {
+        // `/proc/cmdline` keeps the quotes the kernel took off; a value
+        // written in them is the same value.
+        for cmdline in [
+            "quiet atomos.upper_size=\"4G\" ro",
+            "quiet \"atomos.upper_size=4G\" ro",
+        ] {
+            assert_eq!(
+                parse(cmdline).unwrap().upper_size,
+                UpperSize::Bytes(4 * 1024 * 1024 * 1024),
+                "{cmdline}"
+            );
+        }
+        assert!(parse("\"atomos.rescue\"").unwrap().rescue);
+    }
+
+    #[test]
+    fn a_word_inside_another_parameters_quotes_is_not_a_parameter() {
+        // One parameter, whose value happens to mention ours: split at every
+        // space, it was a request for a root shell.
+        let cmdline = "quiet note=\"boot with atomos.rescue if it hangs\" ro";
+        assert!(!super::asks_for_rescue(cmdline));
+        assert!(!parse(cmdline).unwrap().rescue);
+        assert!(super::asks_for_rescue("note=\"a b\"\tatomos.rescue"));
+        // And one the kernel splits at a vertical tab, which Rust's own idea
+        // of whitespace does not include.
+        assert!(super::asks_for_rescue("ro\x0batomos.rescue"));
+    }
+
+    #[test]
+    fn the_size_named_with_nothing_after_it_is_refused() {
+        let error = parse("quiet atomos.upper_size ro").unwrap_err();
+        assert!(error.contains("not a number"), "{error}");
+    }
 
     #[test]
     fn a_command_line_with_nothing_of_ours_on_it_gives_the_defaults() {
