@@ -131,10 +131,18 @@ pub enum Parse {
 ///
 /// # Errors
 ///
-/// What the parser said, in its own words — including for output that is
-/// empty, which is no value a template could use.
+/// What the parser said, where in the output it was, and nothing else —
+/// including for output that is empty, which is no value a template could use.
+/// Not the excerpt the parser would quote: the output is not a file anybody
+/// has open, and its name in the excerpt would be `<input>`.
 pub fn structured(text: &str) -> Result<Datum, String> {
-    serde_saphyr::from_str::<Datum>(text).map_err(|error| error.to_string())
+    serde_saphyr::from_str::<Datum>(text).map_err(|error| {
+        let said = crate::parser_said(&error);
+        match error.location() {
+            Some(at) => format!("line {}, column {}: {said}", at.line(), at.column()),
+            None => said,
+        }
+    })
 }
 
 /// Just the variables, for reading the block before the file is renderable.
@@ -191,11 +199,17 @@ impl Variable {
 /// Read the `variables:` block out of a configuration that has not been
 /// rendered yet.
 ///
+/// Each variable with where it is written, because resolving it is where most
+/// of what goes wrong with one goes wrong, and that error says where too (§6).
+///
 /// # Errors
 ///
 /// [`ConfigError`] if the block is not valid YAML, if a variable is shaped
 /// wrongly, or if one refers to another.
-pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Variable>, ConfigError> {
+pub fn block_of(
+    path: &str,
+    source: &str,
+) -> Result<BTreeMap<String, Spanned<Variable>>, ConfigError> {
     let Some(block) = slice_of(source) else {
         return Ok(BTreeMap::new());
     };
@@ -244,11 +258,7 @@ pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Variable>, 
             message: format!("the variables block: {}", crate::parser_said(&error)),
         })?;
     validate(path, &read.variables)?;
-    Ok(read
-        .variables
-        .into_iter()
-        .map(|(name, variable)| (name, variable.value))
-        .collect())
+    Ok(read.variables)
 }
 
 /// Where the block is in the file.

@@ -85,6 +85,66 @@ fn validate_checks_the_inputs_too() {
 }
 
 #[test]
+fn a_source_the_build_cannot_read_is_found_before_anything_says_valid() {
+    // A socket is there to look at and not there to copy. The look the third
+    // level takes passes it; the build's own reading refuses it -- and that
+    // refusal has to come before the line a script greps for, not after it.
+    let dir = std::env::temp_dir().join(format!("atomos-cli-socket-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create dir");
+    let _socket = std::os::unix::net::UnixListener::bind(dir.join("motd")).expect("a socket");
+    let config = dir.join("gw.yaml");
+    std::fs::write(
+        &config,
+        "schema: 2\nname: gw\nfiles:\n  - from: ./motd\n    to: /etc/motd\n",
+    )
+    .expect("write config");
+
+    let out = atomos()
+        .args(["validate", config.to_str().expect("utf-8 path")])
+        .output()
+        .expect("run");
+    let _ = std::fs::remove_dir_all(&dir);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "a socket is no source: {stdout}");
+    assert!(!stdout.contains("valid"), "{stdout}");
+    assert!(
+        stderr.contains("not a file, a directory or a link"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_line_after_rendering_says_it_is_not_the_files_own() {
+    // Not only the parser's: the third level reads the rendered text as well,
+    // and its line numbers are that text's.
+    let dir = std::env::temp_dir().join(format!("atomos-cli-rendered-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create dir");
+    let config = dir.join("gw.yaml");
+    std::fs::write(
+        &config,
+        "schema: 2\nname: gw\nvariables:\n  motd:\n    value: ./absent\n\
+         files:\n  - from: \"{{ motd }}\"\n    to: /etc/motd\n",
+    )
+    .expect("write config");
+
+    let out = atomos()
+        .args(["validate", config.to_str().expect("utf-8 path")])
+        .output()
+        .expect("run");
+    let _ = std::fs::remove_dir_all(&dir);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    assert!(stderr.contains("the source is not there"), "{stderr}");
+    assert!(
+        stderr.contains("after its variables were resolved"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn the_plan_shows_the_beginning_of_each_key() {
     // The beginning, because that is what finds the whole key in the
     // manifest; a slice from the middle matches nothing there.

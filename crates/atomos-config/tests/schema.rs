@@ -1780,7 +1780,7 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
         config
             .references()
             .iter()
-            .all(|reference| reference.line > 0),
+            .all(|reference| reference.at.line > 0 && reference.at.column > 0),
         "and each one can be pointed at"
     );
 }
@@ -1889,11 +1889,11 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
     let variables = block_of("gw.yaml", source).expect("the block parses on its own");
     assert_eq!(variables.len(), 2);
     assert_eq!(
-        variables["release"].from(),
+        variables["release"].value.from(),
         Some(From::Literal(Datum::Text("2.4.1".to_owned())))
     );
     assert_eq!(
-        variables["revision"].from(),
+        variables["revision"].value.from(),
         Some(From::Command {
             argv: vec![
                 "/usr/bin/git".to_owned(),
@@ -1997,6 +1997,28 @@ fn a_comment_that_mentions_a_tag_is_not_a_variable() {
 }
 
 #[test]
+fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
+    // The parser's own words name a type of this crate and an option of its
+    // own, which nobody writing the file can look up.
+    use atomos_config::schema::variables::block_of;
+
+    for (value, said) in [
+        ("[1, ~]", "something in it is null"),
+        ("{1: a}", "a key is not text"),
+        (".nan", "not a number a variable can hold"),
+    ] {
+        let source = format!("schema: 2\nname: gw\nvariables:\n  v:\n    value: {value}\n");
+        let error = block_of("gw.yaml", &source).expect_err("no value a variable can hold");
+        let message = error.to_string();
+        assert!(message.contains(said), "for {value}: {message}");
+        assert!(
+            !message.contains("Datum") && !message.contains("reject_"),
+            "for {value}: {message}"
+        );
+    }
+}
+
+#[test]
 fn a_name_a_template_tag_could_not_hold_is_refused() {
     let error = expect_invalid("variables:\n  Release Tag:\n    value: one\n");
     assert_eq!(error.field, "variables");
@@ -2086,7 +2108,7 @@ fn a_value_may_be_anything_yaml_can_hold() {
     )
     .expect("every kind of value parses");
 
-    let literal = |name: &str| match variables[name].from() {
+    let literal = |name: &str| match variables[name].value.from() {
         Some(From::Literal(datum)) => datum,
         other => panic!("{name} is {other:?}"),
     };

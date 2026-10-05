@@ -47,13 +47,36 @@ pub(crate) fn parser_said(error: &serde_saphyr::Error) -> String {
             said.strip_suffix(&format!(" at line {}, column {}", at.line(), at.column()))
         })
         .unwrap_or(&said);
-    strip_restated_location(said).replace(LIBRARY_ADVICE, "")
+    let mut said = strip_restated_location(said).replace(LIBRARY_ADVICE, "");
+    for (library, plain) in IN_ITS_OWN_TERMS {
+        said = said.replace(library, plain);
+    }
+    said
 }
 
 /// What the parser appends to a key written twice. It is addressed to the
 /// program that called it -- which decided that a key is written once -- and
 /// the person reading the error has no options to set.
 const LIBRARY_ADVICE: &str = ", set DuplicateKeyPolicy in Options if acceptable";
+
+/// What the parser says in the program's terms, said in the file's.
+///
+/// The first names a type of this crate and the second an option of the
+/// parser's; neither is anything the person who wrote the value can find.
+/// Matched as text, so a parser that rewords one is a message in its own
+/// words again rather than a wrong one -- and the tests that quote these say
+/// so.
+const IN_ITS_OWN_TERMS: [(&str, &str); 2] = [
+    (
+        "data did not match any variant of untagged enum Datum",
+        "not a value a variable can hold: something in it is null (`~`, `null`, or a key \
+         with nothing after it), or a key is not text",
+    ),
+    (
+        " rejected by reject_non_finite_typeless_float",
+        ", which is not a number a variable can hold",
+    ),
+];
 
 /// The library states the position in its own message, and we state it too --
 /// with the file name, which it does not have. Printing both gives

@@ -41,8 +41,12 @@ pub use users::{DEFAULT_SHELL, User};
 pub use variables::Variable;
 pub use vault_ref::VaultRef;
 
+/// A value with where it is written. The parser's own type, named here
+/// because every field of the schema is one, and a caller that hands a field
+/// on has to be able to say so without depending on the parser.
+pub use serde_saphyr::Spanned;
+
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use crate::error::{ConfigError, Location};
 
@@ -461,8 +465,9 @@ pub fn at<T>(spanned: &Spanned<T>) -> Location {
 pub struct Reference<'a> {
     /// The field path, as the file writes it: `networks.wlan.passphrase`.
     pub field: &'static str,
-    /// The line it is written on.
-    pub line: u64,
+    /// Where it is written, line and column like every other place an error
+    /// points at (§6).
+    pub at: Location,
     /// The entry it names.
     pub entry: &'a str,
 }
@@ -481,14 +486,14 @@ impl Config {
             if let Some(wlan) = &network.wlan {
                 out.push(Reference {
                     field: "networks.wlan.passphrase",
-                    line: wlan.passphrase.defined.line(),
+                    at: at(&wlan.passphrase),
                     entry: wlan.passphrase.value.entry(),
                 });
             }
             if let Some(pppoe) = &network.pppoe {
                 out.push(Reference {
                     field: "networks.pppoe.password",
-                    line: pppoe.password.defined.line(),
+                    at: at(&pppoe.password),
                     entry: pppoe.password.value.entry(),
                 });
             }

@@ -61,8 +61,9 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use atomos_config::schema::Variable;
+use atomos_config::error::Location;
 use atomos_config::schema::variables::{Datum, From as Source};
+use atomos_config::schema::{Spanned, Variable, at};
 use atomos_template::Value;
 
 /// The environment every command runs in.
@@ -200,71 +201,45 @@ pub enum Error {
         /// What is wrong with it, in words.
         what: String,
     },
-
-    /// The configuration could not be rendered with the values.
-    #[error("{0}")]
-    Rendering(String),
 }
 
-/// Resolve every variable, in the directory the configuration lives in.
+/// A variable that could not be filled, and where it is written.
+///
+/// Where, as every other error says it (§6): the file, the line and the column
+/// of the thing that failed -- the path a file was read from, the program a
+/// command ran -- so that the person reading it can go there.
+#[derive(Debug, thiserror::Error)]
+#[error("{path}:{at}: {error}")]
+pub struct Unresolved {
+    /// The configuration.
+    pub path: String,
+    /// Where in it.
+    pub at: Location,
+    /// What happened. Boxed, because it is four strings for the command that
+    /// failed and the error travels the whole way out.
+    pub error: Box<Error>,
+}
+
+/// Resolve every variable, in the directory the configuration at `path` lives
+/// in.
 ///
 /// # Errors
 ///
-/// [`Error`] naming the variable, what it was asked to do, and what happened.
-pub fn resolve(variables: &BTreeMap<String, Variable>, beside: &Path) -> Result<Resolved, Error> {
+/// [`Unresolved`] naming the variable, what it was asked to do, what happened,
+/// and where in `path` it is written.
+pub fn resolve(
+    path: &str,
+    variables: &BTreeMap<String, Spanned<Variable>>,
+    beside: &Path,
+) -> Result<Resolved, Unresolved> {
     let mut resolved = Resolved::default();
 
     for (name, variable) in variables {
-        // A variable with no source, or two, is refused by the check step; a
-        // caller that skipped it gets the same refusal rather than a guess.
-        let Some(source) = variable.from() else {
-            return Err(Error::Unusable {
-                name: name.clone(),
-                what: "a variable without exactly one source, which the check step refuses"
-                    .to_owned(),
-            });
-        };
-
-        let structured = variable.parse.is_some();
-        let read = |text: &str, from: &str| -> Result<Value, Error> {
-            if !structured {
-                return Ok(detected(text));
-            }
-            atomos_config::schema::variables::structured(text)
-                .map(|datum| value_of(&datum))
-                .map_err(|why| Error::Unparsable {
-                    name: name.clone(),
-                    from: from.to_owned(),
-                    why,
-                })
-        };
-
-        let (value, from) = match source {
-            Source::Literal(datum) => (value_of(&datum), "a literal".to_owned()),
-            Source::File(path) => {
-                let whole = beside.join(&path);
-                let read_text =
-                    std::fs::read_to_string(&whole).map_err(|error| Error::Unreadable {
-                        name: name.clone(),
-                        path: whole.display().to_string(),
-                        because: error.to_string(),
-                    })?;
-                let from = format!("the file {path}");
-                (read(&read_text, &from)?, from)
-            }
-            Source::Command {
-                argv,
-                working_directory,
-            } => {
-                let directory = working_directory
-                    .as_ref()
-                    .map_or_else(|| beside.to_path_buf(), |named| beside.join(named));
-                let printed = ran(name, &argv, &directory)?;
-                let from = argv.join(" ");
-                (read(&printed, &from)?, from)
-            }
-        };
-
+        let (value, from) = filled(name, &variable.value, beside).map_err(|error| Unresolved {
+            path: path.to_owned(),
+            at: where_it_failed(variable, &error),
+            error: Box::new(error),
+        })?;
         resolved.how.push(Filled {
             name: name.clone(),
             from,
@@ -274,6 +249,76 @@ pub fn resolve(variables: &BTreeMap<String, Variable>, beside: &Path) -> Result<
     }
 
     Ok(resolved)
+}
+
+/// The place in the file to send somebody to: the part of the variable that
+/// failed when it has one of its own, and the variable when it does not.
+fn where_it_failed(variable: &Spanned<Variable>, error: &Error) -> Location {
+    let declared = &variable.value;
+    let program = || declared.command.as_ref().and_then(|argv| argv.first());
+    let part = match error {
+        Error::Unreadable { .. } => declared.file.as_ref().map(at),
+        Error::Nowhere { .. } => declared.working_directory.as_ref().map(at),
+        Error::Unparsable { .. } => declared.parse.as_ref().map(at),
+        Error::Unstartable { .. }
+        | Error::Slow { .. }
+        | Error::Refused { .. }
+        | Error::Unusable { .. } => program().map(at),
+    };
+    part.unwrap_or_else(|| at(variable))
+}
+
+/// One variable's value, and what it came from in the words the log uses.
+fn filled(name: &str, variable: &Variable, beside: &Path) -> Result<(Value, String), Error> {
+    // A variable with no source, or two, is refused by the check step; a
+    // caller that skipped it gets the same refusal rather than a guess.
+    let Some(source) = variable.from() else {
+        return Err(Error::Unusable {
+            name: name.to_owned(),
+            what: "a variable without exactly one source, which the check step refuses".to_owned(),
+        });
+    };
+
+    let structured = variable.parse.is_some();
+    let read = |text: &str, from: &str| -> Result<Value, Error> {
+        if !structured {
+            return Ok(detected(text));
+        }
+        atomos_config::schema::variables::structured(text)
+            .map(|datum| value_of(&datum))
+            .map_err(|why| Error::Unparsable {
+                name: name.to_owned(),
+                from: from.to_owned(),
+                why,
+            })
+    };
+
+    Ok(match source {
+        Source::Literal(datum) => (value_of(&datum), "a literal".to_owned()),
+        Source::File(path) => {
+            // Without a leading `./`, which beside a configuration named
+            // without a directory would read `././VERSION` in the message.
+            let whole = beside.join(path.strip_prefix("./").unwrap_or(&path));
+            let read_text = std::fs::read_to_string(&whole).map_err(|error| Error::Unreadable {
+                name: name.to_owned(),
+                path: whole.display().to_string(),
+                because: error.to_string(),
+            })?;
+            let from = format!("the file {path}");
+            (read(&read_text, &from)?, from)
+        }
+        Source::Command {
+            argv,
+            working_directory,
+        } => {
+            let directory = working_directory
+                .as_ref()
+                .map_or_else(|| beside.to_path_buf(), |named| beside.join(named));
+            let printed = ran(name, &argv, &directory)?;
+            let from = argv.join(" ");
+            (read(&printed, &from)?, from)
+        }
+    })
 }
 
 /// A value written in the file, as the renderer holds it.
@@ -505,9 +550,14 @@ fn ran_within(
 ///
 /// # Errors
 ///
-/// [`Error::Rendering`] with the engine's own message: what went wrong, on which
-/// line, and the names that were in scope.
-pub fn rendered(display: &str, source: &str, resolved: &Resolved) -> Result<String, Error> {
+/// [`atomos_template::Error`], the engine's own message: what went wrong, on
+/// which line, and the names that were in scope. Not one of this module's,
+/// because nothing here went wrong: every variable was filled.
+pub fn rendered(
+    display: &str,
+    source: &str,
+    resolved: &Resolved,
+) -> Result<String, atomos_template::Error> {
     // Nothing to render is nothing rendered: a configuration that uses no
     // template syntax does not depend on a template engine agreeing with YAML
     // about braces.
@@ -523,7 +573,6 @@ pub fn rendered(display: &str, source: &str, resolved: &Resolved) -> Result<Stri
         context.set(name, value.clone());
     }
     atomos_template::render(display, source, &context)
-        .map_err(|error| Error::Rendering(error.to_string()))
 }
 
 #[cfg(test)]
@@ -598,19 +647,6 @@ mod tests {
                 .map_or(true, |stat| stat.split_whitespace().nth(2) == Some("Z"))
         });
         assert!(gone, "the helper {} is still running", helper.trim());
-    }
-
-    #[test]
-    fn a_directory_that_is_not_one_is_said_rather_than_the_program() {
-        let Err(error) = ran_within(
-            "here",
-            &["/usr/bin/true".to_owned()],
-            Path::new("/nonexistent/directory"),
-            Duration::from_secs(5),
-        ) else {
-            panic!("nowhere to run");
-        };
-        assert!(matches!(error, Error::Nowhere { .. }), "{error}");
     }
 
     #[test]

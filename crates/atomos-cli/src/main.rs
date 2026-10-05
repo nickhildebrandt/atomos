@@ -383,7 +383,7 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
              expected: one of the {} entr(ies) in {}\n  \
              found:    nothing of that name\n  \
              put it in with `atomos vault set {} {}`, or refer to one that is there",
-            reference.line,
+            reference.at,
             reference.field,
             reference.entry,
             held.len(),
@@ -413,31 +413,52 @@ fn checked(path: &PathBuf) -> Result<(String, Read)> {
     let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
 
     let (resolved, rendered) = resolved(path, &display, &source)?;
+    let lines = Lines {
+        display: display.clone(),
+        rendered: rendered != source,
+    };
 
-    // A line number in an error is a line of the text that was parsed. When
-    // rendering changed the text -- a loop wrote lines the source does not have
-    // -- that is not the file on disk, and the error says so.
-    let config = atomos_config::parse(&display, &rendered).map_err(|error| {
-        let error = anyhow::Error::from(error);
-        if rendered == source {
-            error
-        } else {
-            error.context(format!(
-                "{display} after its variables were resolved; `atomos render {display}` \
-                 prints the text the line numbers refer to"
-            ))
-        }
-    })?;
-    inputs::check(&config, path)?;
-    let secrets = secrets(&display, &config, path)?;
+    let config = atomos_config::parse(&display, &rendered).map_err(|error| lines.of(error))?;
+    inputs::check(&config, path).map_err(|error| lines.of(error))?;
+    let secrets = secrets(&display, &config, path).map_err(|error| lines.of(error))?;
     Ok((
         display,
         Read {
             config,
             variables: resolved,
             secrets,
+            lines,
         },
     ))
+}
+
+/// Whose lines the line numbers in an error are.
+///
+/// They are lines of the text that was parsed. When rendering changed the text
+/// -- a loop wrote lines the source does not have -- that is not the file on
+/// disk, and every error that can carry one says so: the parser's, and as much
+/// the inputs', the vault's, the plan's and a step's, which all point into the
+/// same text.
+struct Lines {
+    /// The configuration, as the commands name it.
+    display: String,
+    /// Whether rendering changed anything.
+    rendered: bool,
+}
+
+impl Lines {
+    /// The error, with the note when its lines are not the file's.
+    fn of(&self, error: impl Into<anyhow::Error>) -> anyhow::Error {
+        let error = error.into();
+        if !self.rendered {
+            return error;
+        }
+        let display = &self.display;
+        error.context(format!(
+            "{display} after its variables were resolved; `atomos render {display}` prints \
+             the text the line numbers refer to"
+        ))
+    }
 }
 
 /// Resolve a configuration's variables and render it (§14b).
@@ -447,8 +468,9 @@ fn resolved(
     source: &str,
 ) -> Result<(atomos_engine::variables::Resolved, String)> {
     let declared = atomos_config::schema::variables::block_of(display, source)?;
-    let resolved = atomos_engine::variables::resolve(&declared, directory_of(path))
-        .context("resolving the configuration's variables")?;
+    // No context of its own: the error starts with the file, line and column
+    // of the variable, and says which variable and what it was doing.
+    let resolved = atomos_engine::variables::resolve(display, &declared, directory_of(path))?;
     let rendered = atomos_engine::variables::rendered(display, source, &resolved)?;
     Ok((resolved, rendered))
 }
@@ -479,6 +501,8 @@ struct Read {
     variables: atomos_engine::variables::Resolved,
     /// What there is to say about the secrets it names.
     secrets: Vec<String>,
+    /// Whose lines an error's line numbers are.
+    lines: Lines,
 }
 
 /// Print every decision the configuration implies without saying so (§6a).
@@ -537,6 +561,25 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     let config = &read.config;
     let claims = expectations::derive(config);
 
+    // Everything that can still fail comes before the first line printed: a
+    // source the build cannot read is found by reading it, the way the build
+    // will, and a "valid" above that error would be the one line a script
+    // looks for.
+    let registry = atomos_modules::registry().context("building the module registry")?;
+    let sources = sources_beside(path);
+    // Against no material: validating makes no key, because a command that
+    // reads a configuration should not leave a private key on the disk. A
+    // generated key is therefore absent from this plan and present in the
+    // build's, which is why the modules are told which of the two they are
+    // planning for (`Generated::unknown`).
+    let nothing_generated = atomos_modulekit::Generated::unknown();
+    let aux = atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
+        .with_context(|| format!("{display}: reading what the build would read"))
+        .map_err(|error| read.lines.of(error))?;
+    let plan = atomos_engine::plan::derive(config, &registry, &aux)
+        .with_context(|| format!("{display}: working out what a build would do"))
+        .map_err(|error| read.lines.of(error))?;
+
     say!("{display}: valid");
     say!("  name:         {}", config.name.value);
     if let Some(description) = config.description.as_ref().map(|d| &d.value) {
@@ -552,21 +595,9 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     say_what_was_decided(config);
     say_what_is_not_built(config);
 
-    // Derived here rather than only on request, because the count belongs
+    // Printed always rather than only on request, because the count belongs
     // beside the others: a configuration that plans no steps builds nothing,
     // and that is worth seeing without asking for it.
-    let registry = atomos_modules::registry().context("building the module registry")?;
-    let sources = sources_beside(path);
-    // Against no material: validating makes no key, because a command that
-    // reads a configuration should not leave a private key on the disk. A
-    // generated key is therefore absent from this plan and present in the
-    // build's, which is why the modules are told which of the two they are
-    // planning for (`Generated::unknown`).
-    let nothing_generated = atomos_modulekit::Generated::unknown();
-    let aux = atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
-        .with_context(|| format!("{display}: reading what the build would read"))?;
-    let plan = atomos_engine::plan::derive(config, &registry, &aux)
-        .with_context(|| format!("{display}: working out what a build would do"))?;
     say!("  steps:        {}", plan.len());
 
     if show_plan {
@@ -728,7 +759,8 @@ fn build(
         )
         // The file, so that where a step says it was declared -- a line and
         // a column -- is somewhere a person can go (§6).
-        .with_context(|| format!("{display}: building the image"))?;
+        .with_context(|| format!("{display}: building the image"))
+        .map_err(|error| read.lines.of(error))?;
         let written = material::keep(&kept_in, &built.material)
             .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
         {

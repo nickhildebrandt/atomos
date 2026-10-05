@@ -14,6 +14,11 @@
 //! itself is still a skip, and the whole value of this level is that it
 //! answers a question about the machine rather than about the text.
 //!
+//! What it does not do is read the bytes. A file can be there and still not
+//! be readable, or be a socket; the build finds that out by reading, with the
+//! engine's own reader, and `validate` runs that reader too before it says
+//! anything. One reader, so the two cannot disagree about what a source is.
+//!
 //! The boundary that stays: [`crate::parse`] and
 //! [`crate::expectations::derive`] remain pure and touch no filesystem. §13
 //! requires a byte-identical expectation set from the same configuration, so

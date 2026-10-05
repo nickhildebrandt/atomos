@@ -156,7 +156,7 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("no entry called \"pppoe_isp\""), "{said}");
-    assert!(said.contains(":9:"), "and where it is written: {said}");
+    assert!(said.contains(":9:17:"), "and where it is written: {said}");
 
     // And with it: nothing to say beyond the count.
     run(

@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atomos_config::schema::Variable;
+use atomos_config::schema::{Spanned, Variable};
 use atomos_engine::variables::{self, Resolved};
 use atomos_template::Value;
 
@@ -47,12 +47,12 @@ fn beside(named: &str) -> Beside {
 }
 
 /// The block, as `block_of` would have read it.
-fn block(source: &str) -> BTreeMap<String, Variable> {
+fn block(source: &str) -> BTreeMap<String, Spanned<Variable>> {
     atomos_config::schema::variables::block_of("gw.yaml", source).expect("the block parses")
 }
 
 fn resolve(source: &str, beside: &Path) -> Resolved {
-    variables::resolve(&block(source), beside).unwrap_or_else(|error| panic!("{error}"))
+    variables::resolve("gw.yaml", &block(source), beside).unwrap_or_else(|error| panic!("{error}"))
 }
 
 #[test]
@@ -149,6 +149,7 @@ fn a_command_runs_in_a_fixed_environment_and_inherits_nothing() {
     );
 
     let error = variables::resolve(
+        "gw.yaml",
         &block(
             "\
 variables:
@@ -195,6 +196,7 @@ variables:
 fn a_command_that_fails_stops_the_build_and_says_what_it_said() {
     let directory = beside("failing");
     let refused = variables::resolve(
+        "gw.yaml",
         &block(
             "\
 variables:
@@ -206,6 +208,8 @@ variables:
     )
     .expect_err("a command that fails is a build that does not start");
     let said = refused.to_string();
+    // At the program, where the command is written (§6).
+    assert!(said.starts_with("gw.yaml:3:15: "), "{said}");
     assert!(said.contains("broken"), "{said}");
     assert!(said.contains("/bin/ls /nowhere/at/all"), "{said}");
     assert!(
@@ -218,6 +222,7 @@ variables:
 fn a_program_that_is_not_there_is_named_rather_than_guessed_at() {
     let directory = beside("absent");
     let error = variables::resolve(
+        "gw.yaml",
         &block(
             "\
 variables:
@@ -237,9 +242,33 @@ variables:
 }
 
 #[test]
+fn a_directory_that_is_not_one_is_said_rather_than_the_program() {
+    // And pointed at where the directory is written, not where the program is:
+    // the program is fine.
+    let directory = beside("nowhere");
+    let error = variables::resolve(
+        "gw.yaml",
+        &block(
+            "\
+variables:
+  here:
+    command: [/usr/bin/true]
+    working_directory: ./nowhere
+",
+        ),
+        &directory,
+    )
+    .expect_err("nowhere to run");
+    let said = error.to_string();
+    assert!(said.starts_with("gw.yaml:4:24: "), "{said}");
+    assert!(said.contains("which is not a directory"), "{said}");
+}
+
+#[test]
 fn a_file_that_cannot_be_read_names_the_file_and_the_variable() {
     let directory = beside("unreadable");
     let error = variables::resolve(
+        "gw.yaml",
         &block(
             "\
 variables:
@@ -251,6 +280,7 @@ variables:
     )
     .expect_err("there is no such file");
     let said = error.to_string();
+    assert!(said.starts_with("gw.yaml:3:11: "), "at the path: {said}");
     assert!(said.contains("missing"), "{said}");
     assert!(said.contains("VERSION"), "{said}");
 }
@@ -523,29 +553,23 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     // reach a build through the command line. They can reach this function
     // through a caller that skipped the check, and a guess there would be a
     // value nobody wrote — so both are refusals.
+    // Each one a variable the check step saw, changed after it looked.
     let directory = beside("unchecked");
-    let sourceless = Variable {
-        value: None,
-        file: None,
-        command: None,
-        working_directory: None,
-        parse: None,
-    };
-    let error = variables::resolve(
-        &BTreeMap::from([("nothing".to_owned(), sourceless)]),
-        &directory,
-    )
-    .expect_err("a variable with no source");
+    let mut sourceless = block("variables:\n  nothing:\n    value: 1\n");
+    if let Some(variable) = sourceless.get_mut("nothing") {
+        variable.value.value = None;
+    }
+    let error = variables::resolve("gw.yaml", &sourceless, &directory)
+        .expect_err("a variable with no source");
     assert!(error.to_string().contains("nothing"), "{error}");
+    // Where the variable is, since it has no part of its own that failed.
+    assert!(error.to_string().starts_with("gw.yaml:3:"), "{error}");
 
-    let empty = Variable {
-        value: None,
-        file: None,
-        command: Some(Vec::new()),
-        working_directory: None,
-        parse: None,
-    };
-    let error = variables::resolve(&BTreeMap::from([("empty".to_owned(), empty)]), &directory)
+    let mut empty = block("variables:\n  empty:\n    command: [/usr/bin/true]\n");
+    if let Some(variable) = empty.get_mut("empty") {
+        variable.value.command = Some(Vec::new());
+    }
+    let error = variables::resolve("gw.yaml", &empty, &directory)
         .expect_err("a command with no program in it");
     assert!(error.to_string().contains("empty"), "{error}");
 }
@@ -556,6 +580,7 @@ fn output_that_is_not_text_is_refused_as_such() {
     // not text would be a value nobody can read in a file everybody reads.
     let directory = beside("not-text");
     let error = variables::resolve(
+        "gw.yaml",
         &block(
             "\
 variables:
@@ -656,14 +681,31 @@ fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
         let source = format!(
             "variables:\n  info:\n    command: [/usr/bin/printf, '{printed}']\n    parse: yaml\n"
         );
-        let error =
-            variables::resolve(&block(&source), &directory).expect_err("not a value YAML can hold");
+        let error = variables::resolve("gw.yaml", &block(&source), &directory)
+            .expect_err("not a value YAML can hold");
         let said = error.to_string();
+        assert!(said.starts_with("gw.yaml:4:12: "), "at `parse`: {said}");
         assert!(said.contains("info"), "{said}");
         assert!(
             said.contains("/usr/bin/printf"),
             "names the command: {said}"
         );
         assert!(said.contains("parse: yaml"), "and what to do: {said}");
+        // The parser's words about the output, without its excerpt: that names
+        // the output `<input>`, and its own `error:` would be the second one.
+        assert!(!said.contains("<input>"), "{said}");
+        assert!(!said.contains("error:"), "{said}");
     }
+
+    // A null is YAML and no value: said as what it is in the output, not as
+    // the type it did not fit.
+    let error = variables::resolve(
+        "gw.yaml",
+        &block("variables:\n  info:\n    command: [/usr/bin/printf, '[1, ~]']\n    parse: yaml\n"),
+        &directory,
+    )
+    .expect_err("a null is no value");
+    let said = error.to_string();
+    assert!(said.contains("something in it is null"), "{said}");
+    assert!(!said.contains("Datum"), "{said}");
 }
