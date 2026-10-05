@@ -19,16 +19,17 @@ use super::{Compressor, inode::NO_XATTR};
 /// Owners and groups, deduplicated.
 ///
 /// Inodes store a 16-bit *index* into this table rather than a uid, which is
-/// the format's way of keeping a 32-bit number out of every inode. A tree with
-/// more than 65536 distinct owners cannot be described, and no Debian root
-/// filesystem comes close.
+/// the format's way of keeping a 32-bit number out of every inode. The
+/// superblock records how many there are in sixteen bits as well, so a tree
+/// with more than 65535 distinct owners cannot be described — and no Debian
+/// root filesystem comes close.
 #[derive(Debug, Default)]
 pub(super) struct Ids {
     /// The ids in the order they were first seen, which is the order the
     /// table stores them in.
     values: Vec<u32>,
     /// The same ids, for looking one up. A root filesystem has millions of
-    /// inodes and up to 65536 distinct owners; scanning the list for each
+    /// inodes and up to 65535 distinct owners; scanning the list for each
     /// inode would be the writer's slowest loop by a wide margin, for a
     /// question a map answers outright.
     seen: BTreeMap<u32, u16>,
@@ -44,17 +45,23 @@ impl Ids {
         if let Some(&found) = self.seen.get(&id) {
             return Ok(found);
         }
-        let index = u16::try_from(self.values.len()).map_err(|_| {
-            "more than 65536 distinct owners in one image; the format stores a 16-bit index \
-             in every inode and cannot describe that"
-                .to_owned()
-        })?;
+        // At most `u16::MAX` of them: the count is recorded in sixteen bits
+        // too, and an index the count does not reach is one the kernel refuses.
+        let index = u16::try_from(self.values.len())
+            .ok()
+            .filter(|index| *index < u16::MAX)
+            .ok_or_else(|| {
+                "more than 65535 distinct owners in one image; the format stores a 16-bit index \
+                 in every inode and a 16-bit count in the superblock, and cannot describe that"
+                    .to_owned()
+            })?;
         self.values.push(id);
         self.seen.insert(id, index);
         Ok(index)
     }
 
-    /// How many distinct ids the table holds. The superblock records it.
+    /// How many distinct ids the table holds. The superblock records it, and
+    /// [`Self::index_of`] keeps it below what sixteen bits hold.
     #[must_use]
     pub(super) fn count(&self) -> u16 {
         u16::try_from(self.values.len()).unwrap_or(u16::MAX)
@@ -309,14 +316,17 @@ mod tests {
     #[test]
     fn more_owners_than_a_sixteen_bit_index_reaches_is_refused() {
         // Not a limit anybody chose: every inode stores the index in sixteen
-        // bits, so the 65537th distinct owner has nowhere to be recorded. The
-        // refusal has to say that, because "use fewer users" is not advice
-        // anyone can act on without knowing why.
+        // bits and the superblock the count, so the 65536th distinct owner
+        // would be an index the count does not reach -- one the kernel
+        // refuses for every inode it owns. The refusal has to say that,
+        // because "use fewer users" is not advice anyone can act on without
+        // knowing why.
         let mut ids = Ids::default();
-        for id in 0..65_536u32 {
+        for id in 0..65_535u32 {
             ids.index_of(id).expect("inside the range");
         }
-        let error = ids.index_of(65_536).expect_err("one too many");
+        assert_eq!(ids.count(), 65_535);
+        let error = ids.index_of(65_535).expect_err("one too many");
         assert!(error.contains("16-bit index"), "{error}");
     }
 }

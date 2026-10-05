@@ -94,9 +94,10 @@ impl Guid {
     #[must_use]
     pub fn from_bytes(mut bytes: [u8; 16]) -> Self {
         // Version 4 and variant 1, so that what is written is a well-formed
-        // GUID rather than sixteen bytes that look like one. Which four bits
-        // say so is the only thing the format asks of a value nobody parses.
-        bytes[6] = (bytes[6] & 0x0F) | 0x40;
+        // GUID rather than sixteen bytes that look like one. The version is
+        // the high four bits of the third group, which is stored little-endian
+        // -- so it is in the second of its two bytes, not the first.
+        bytes[7] = (bytes[7] & 0x0F) | 0x40;
         bytes[8] = (bytes[8] & 0x3F) | 0x80;
         Self(bytes)
     }
@@ -566,8 +567,19 @@ mod tests {
 
     #[test]
     fn derived_bytes_become_a_well_formed_guid() {
+        // Read the way the written form is read: the third group is bytes 7
+        // and 6, in that order, and its first digit is the version.
         let guid = Guid::from_bytes([0xFF; 16]);
-        assert_eq!(guid.bytes()[6] & 0xF0, 0x40, "version four");
+        let third = u16::from_le_bytes([guid.bytes()[6], guid.bytes()[7]]);
+        assert_eq!(third >> 12, 4, "version four: {third:04X}");
         assert_eq!(guid.bytes()[8] & 0xC0, 0x80, "variant one");
+
+        // And the reading agrees with a GUID written down by somebody else:
+        // the ESP's type is version one.
+        let esp = Guid::from_text("C12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+        assert_eq!(
+            u16::from_le_bytes([esp.bytes()[6], esp.bytes()[7]]) >> 12,
+            1
+        );
     }
 }

@@ -216,22 +216,35 @@ impl Initramfs {
         let mut written: BTreeSet<&str> = BTreeSet::new();
 
         for entry in &self.entries {
+            // Every directory above an entry goes first -- as the entry that
+            // names it, when there is one, wherever in the list it was added,
+            // and as an implied one otherwise.
             for parent in parents(&entry.path) {
-                if self.entries.iter().any(|e| e.path == parent) || !written.insert(parent) {
+                if !written.insert(parent) {
                     continue;
                 }
-                append(&mut archive, parent, 0o040_755, &[], inode);
+                let mode = self
+                    .entries
+                    .iter()
+                    .find(|named| named.path == parent)
+                    .map_or(0o040_755, |named| 0o040_000 | named.mode);
+                append(&mut archive, parent, mode, &[], inode);
                 inode += 1;
             }
+            if !written.insert(&entry.path) {
+                // Already written, as the directory above an earlier entry.
+                continue;
+            }
 
-            let (kind, body) = match &entry.content {
-                Content::Directory => (0o040_000, Vec::new()),
-                Content::File(data) => (0o100_000, data.clone()),
-                Content::Symlink(target) => (0o120_000, target.as_bytes().to_vec()),
+            // Borrowed rather than copied: one of these is the whole root
+            // filesystem.
+            let (kind, body): (u32, &[u8]) = match &entry.content {
+                Content::Directory => (0o040_000, &[]),
+                Content::File(data) => (0o100_000, data),
+                Content::Symlink(target) => (0o120_000, target.as_bytes()),
             };
             body_size(&entry.path, body.len())?;
-            written.insert(&entry.path);
-            append(&mut archive, &entry.path, kind | entry.mode, &body, inode);
+            append(&mut archive, &entry.path, kind | entry.mode, body, inode);
             inode += 1;
         }
 

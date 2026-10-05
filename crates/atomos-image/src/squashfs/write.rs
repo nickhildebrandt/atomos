@@ -909,16 +909,13 @@ impl<'a> Writer<'a> {
     /// setting: a flag that disagreed with the bytes would make a reader do
     /// the wrong thing with them.
     fn flags(&self) -> u16 {
-        /// No file has its contents stored more than once.
-        const DUPLICATES: u16 = 0x0040;
         /// Nothing carries extended attributes.
         const NO_XATTRS: u16 = 0x0200;
 
-        let mut flags = DUPLICATES;
-        if self.xattrs.is_empty() {
-            flags |= NO_XATTRS;
-        }
-        flags
+        // Not `0x0040`, "duplicates removed": this writer does not look for
+        // them (see the top of this file), and `unsquashfs -s` would say it
+        // had.
+        if self.xattrs.is_empty() { NO_XATTRS } else { 0 }
     }
 }
 

@@ -447,3 +447,17 @@ fn the_window_stays_inside_what_a_kernel_will_allocate() {
         "a window of 2^{window_log} bytes is past the eight megabytes level 19 promises"
     );
 }
+
+#[test]
+fn a_directory_named_after_what_is_in_it_still_comes_first() {
+    // The kernel creates a file in a directory that is already there and
+    // drops it otherwise; a directory added after its contents has to be
+    // written before them all the same, with the mode it was given.
+    let archive = built(|fs| {
+        fs.add("modules/loop.ko", 0o644, Content::File(b"module".to_vec()))
+            .unwrap();
+        fs.add("modules", 0o700, Content::Directory).unwrap();
+    });
+    assert_eq!(order(&archive), ["modules", "modules/loop.ko"]);
+    assert_eq!(parse(&archive)["modules"].mode, 0o040_700);
+}
