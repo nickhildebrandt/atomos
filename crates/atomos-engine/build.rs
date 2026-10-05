@@ -56,7 +56,7 @@ fn epoch_of(sources: &[&str]) -> u64 {
         .flat_map(|source| rust_files(Path::new(source)))
         .fold(
             hash(env!("CARGO_PKG_VERSION").as_bytes(), START),
-            |carried, file| hash(&std::fs::read(&file).unwrap_or_default(), carried),
+            |carried, file| hash(&read(&file), carried),
         )
 }
 
@@ -81,9 +81,8 @@ fn rust_files(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut left = vec![root.to_path_buf()];
     while let Some(directory) = left.pop() {
-        let Ok(entries) = std::fs::read_dir(&directory) else {
-            continue;
-        };
+        let entries =
+            std::fs::read_dir(&directory).unwrap_or_else(|error| unreadable(&directory, &error));
         for entry in entries.filter_map(Result::ok) {
             let path = entry.path();
             if path.is_dir() {
@@ -108,4 +107,22 @@ fn hash(bytes: &[u8], mut carried: u64) -> u64 {
         carried = carried.wrapping_mul(0x0000_0100_0000_01b3);
     }
     carried
+}
+
+/// A file's bytes.
+///
+/// One that cannot be read stops the build (§13): read as nothing, it would
+/// keep its epoch while its contents changed, and what it makes would be
+/// served from before the change.
+fn read(path: &Path) -> Vec<u8> {
+    std::fs::read(path).unwrap_or_else(|error| unreadable(path, &error))
+}
+
+/// Stop the build over a source this script cannot read.
+fn unreadable(path: &Path, error: &std::io::Error) -> ! {
+    panic!(
+        "{}: {error}. The engine's cache epochs are computed from its source, and one that \
+         cannot be read is one whose changes would not reach the cache (§13)",
+        path.display()
+    )
 }

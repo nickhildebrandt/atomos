@@ -386,7 +386,12 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
     for installs in ["apt", "packages", "kernel"] {
         assert!(installing.contains(&installs), "{installs}: {installing:?}");
     }
-    for writes_a_file in ["hostname", "timezone", "files", "system-file"] {
+    // Not `files`: it names the account, users and package modules to be
+    // ordered after them, and a module named is a module reached -- the
+    // working-out counts too much rather than too little. It changes nothing
+    // there: `files` runs after the package step, whose state its address
+    // follows anyway.
+    for writes_a_file in ["hostname", "timezone", "system-file"] {
         assert!(
             !installing.contains(&writes_a_file),
             "{writes_a_file} only writes a file: {installing:?}"

@@ -105,4 +105,27 @@ mod tests {
              quietly read that module's cache"
         );
     }
+
+    #[test]
+    fn a_module_reaches_what_it_imports_in_a_group_as_well() {
+        // `use crate::{apt, networkmanager, packages}` is how the networks
+        // module names three others. Read as one empty name, the module's
+        // number did not move when NetworkManager's settings did, and the old
+        // layer was served.
+        let table = include_str!(concat!(env!("OUT_DIR"), "/epochs.rs"));
+        let reach = |id: &str| {
+            table
+                .lines()
+                .find(|line| line.trim_start().starts_with(&format!("// {id}:")))
+                .unwrap_or_else(|| panic!("{id} is not in the table"))
+                .to_owned()
+        };
+        assert!(
+            reach("networks").contains("networkmanager"),
+            "{}",
+            reach("networks")
+        );
+        assert!(reach("files").contains("account"), "{}", reach("files"));
+        assert!(reach("time").contains("dnsmasq"), "{}", reach("time"));
+    }
 }

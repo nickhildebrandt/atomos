@@ -39,6 +39,9 @@ const FOUNDATION: &[&str] = &[
     "../atomos-modulekit/src",
     "../atomos-config/src",
     "../atomos-oci/src",
+    // Renders the ruleset and NetworkManager's settings: a change to how a
+    // template is filled is a change to what those modules write.
+    "../atomos-template/src",
 ];
 
 fn main() {
@@ -58,9 +61,9 @@ fn main() {
         );
 
     // What each module's own source hashes to, and which other modules it
-    // reaches. `use crate::x` and `crate::x::` are the two ways one module
-    // names another in this crate; a name that is not a module here simply
-    // matches nothing.
+    // reaches. `crate::x`, alone or in a `use crate::{x, y}` group, is how one
+    // module names another in this crate; a name that is not a module here
+    // simply matches nothing.
     let mut own: BTreeMap<String, u64> = BTreeMap::new();
     let mut reaches: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut identifiers: BTreeMap<String, String> = BTreeMap::new();
@@ -148,9 +151,8 @@ fn rust_files(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut left = vec![root.to_path_buf()];
     while let Some(directory) = left.pop() {
-        let Ok(entries) = std::fs::read_dir(&directory) else {
-            continue;
-        };
+        let entries =
+            std::fs::read_dir(&directory).unwrap_or_else(|error| unreadable(&directory, &error));
         for entry in entries.filter_map(Result::ok) {
             let path = entry.path();
             if path.is_dir() {
@@ -164,13 +166,22 @@ fn rust_files(root: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// A file's bytes, or none of them.
+/// A file's bytes.
 ///
-/// A file that cannot be read contributes nothing rather than stopping the
-/// build: the number would then be wrong in the safe direction, and the
-/// compiler is about to complain about the same file anyway.
+/// One that cannot be read stops the build (§13): read as nothing, it would
+/// keep its number while its contents changed, and every result of the
+/// modules that reach it would be served from before the change.
 fn read(path: &Path) -> Vec<u8> {
-    std::fs::read(path).unwrap_or_default()
+    std::fs::read(path).unwrap_or_else(|error| unreadable(path, &error))
+}
+
+/// Stop the build over a source this script cannot read.
+fn unreadable(path: &Path, error: &std::io::Error) -> ! {
+    panic!(
+        "{}: {error}. The modules' cache epochs are computed from their source, and one that \
+         cannot be read is one whose changes would not reach the cache (§13)",
+        path.display()
+    )
 }
 
 /// The modules a source file names **in its code**.
@@ -188,20 +199,55 @@ fn named_in(text: &str) -> BTreeSet<String> {
         .join("\n");
 
     let mut found = BTreeSet::new();
-    for (pattern, skip) in [("use crate::", 11), ("crate::", 7)] {
-        let mut rest = code.as_str();
-        while let Some(at) = rest.find(pattern) {
-            rest = &rest[at + skip..];
-            let name: String = rest
-                .chars()
-                .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
-                .collect();
-            if !name.is_empty() {
-                found.insert(name);
-            }
-        }
+    let mut rest = code.as_str();
+    while let Some(at) = rest.find("crate::") {
+        rest = &rest[at + "crate::".len()..];
+        // `crate::{a, b::{self, C}}` names `a` and `b`: one name for each
+        // item of the group, at its own level.
+        let items = match rest.strip_prefix('{') {
+            Some(group) => top_level(group),
+            None => vec![rest],
+        };
+        found.extend(
+            items
+                .into_iter()
+                .map(leading_name)
+                .filter(|name| !name.is_empty()),
+        );
     }
     found
+}
+
+/// The items of a `{…}` group, up to the brace that closes it: split at the
+/// commas that are not inside a nested group.
+fn top_level(group: &str) -> Vec<&str> {
+    let mut items = Vec::new();
+    let (mut depth, mut start) = (0usize, 0);
+    for (at, character) in group.char_indices() {
+        match character {
+            '{' => depth += 1,
+            '}' if depth == 0 => {
+                items.push(&group[start..at]);
+                return items;
+            }
+            '}' => depth -= 1,
+            ',' if depth == 0 => {
+                items.push(&group[start..at]);
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    items.push(&group[start..]);
+    items
+}
+
+/// The name a path starts with.
+fn leading_name(path: &str) -> String {
+    path.trim_start()
+        .chars()
+        .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
+        .collect()
 }
 
 /// A module and everything it reaches, transitively.
