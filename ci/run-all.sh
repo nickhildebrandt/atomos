@@ -132,6 +132,41 @@ crate_roots() { rust_sources | grep -E '/src/(lib|main)\.rs$' || true; }
 
 have_workspace() { [ -f "$REPO_ROOT/Cargo.toml" ]; }
 
+# A Rust file as the build compiles it: comments gone, and every line of a
+# `#[cfg(test)] mod … { }` block blank -- blank rather than dropped, so a line
+# number is still the file's. Tests may do what a build may not (call an
+# oracle, set a cost below the floor), and the checks that hold the build to
+# that ask this. A marker exempts its own block and nothing after it.
+#
+# Braces are counted outside string and character literals; a block that
+# opens with `{` inside a multi-line string and closes it later still nets to
+# nothing, which is what a counted depth needs.
+production_code() {
+    awk '
+    {
+        code = $0
+        sub(/\/\/.*/, "", code)
+        if (pending && code ~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/) {
+            intest = 1; depth = 0; pending = 0
+        } else if (code !~ /^[[:space:]]*(#\[.*)?$/) {
+            pending = 0
+        }
+        if (code ~ /#\[cfg\(test\)\]/) pending = 1
+        if (intest) {
+            bare = code
+            gsub(/"([^"\\]|\\.)*"/, "", bare)
+            gsub(/\047([^\047\\]|\\.)\047/, "", bare)
+            opened = gsub(/\{/, "", bare)
+            closed = gsub(/\}/, "", bare)
+            depth += opened - closed
+            print ""
+            if (depth <= 0) intest = 0
+            next
+        }
+        print code
+    }' "$1"
+}
+
 # The checks that read code, pages or reports with a few lines of Python. With
 # no interpreter each would find nothing, and nothing found reads as a pass --
 # the coverage check would count every core file as covered. So its absence is
@@ -496,6 +531,26 @@ check_test_levels() {
     note "$inspected module(s), each named by at least one test"
 }
 
+# The baseline's table on the unit module's page, as `Directive=value` lines.
+# A row may name several directives: with one value it is each one's, with as
+# many values as directives they pair in order.
+documented_baseline() {
+    sed -n '/^Every unit gets these/,/^And these/p' "$1" \
+        | grep -E '^\| `' | while IFS='|' read -r _ names values _; do
+            local -a n v
+            mapfile -t n < <(grep -oE '`[^`]+`' <<<"$names" | tr -d '`')
+            mapfile -t v < <(grep -oE '`[^`]+`' <<<"$values" | tr -d '`')
+            local i
+            for i in "${!n[@]}"; do
+                if [ "${#v[@]}" -eq 1 ]; then
+                    printf '%s=%s\n' "${n[$i]}" "${v[0]}"
+                else
+                    printf '%s=%s\n' "${n[$i]}" "${v[$i]:-?}"
+                fi
+            done
+        done | sort -u
+}
+
 check_hardening() {
     # §12: every service atomos writes carries the baseline. Units are rendered
     # in Rust, by one module (§5a), so that is what is held here: no other
@@ -508,7 +563,10 @@ check_hardening() {
     # The one other: the test daemon's unit, written only into a --test image,
     # which the baseline would stop from answering what it is asked.
     local excepted="crates/atomos-engine/src/build.rs"
-    local service_baseline=(NoNewPrivileges ProtectSystem PrivateTmp ProtectHome RestrictSUIDSGID SystemCallFilter)
+    # What the baseline is, as a reader is told: the table on the unit module's
+    # page. The code is held to it and it to the code, so a directive leaves
+    # the baseline only in a diff that says so on the page as well.
+    local page="docs/modules/systemd-unit.md"
 
     local file relpath
     while IFS= read -r file; do
@@ -516,25 +574,41 @@ check_hardening() {
         if [ "$relpath" = "$writer" ] || [ "$relpath" = "$excepted" ]; then
             continue
         fi
-        fail "$relpath writes a [Service] section itself (§5a, §12)"
-        action "a unit goes through systemd::install, which is where the baseline cannot be forgotten"
+        fail "$relpath writes a [Unit], [Service] or [Container] section itself (§5a, §12)"
+        action "a unit goes through systemd::install, a packaged unit's conditions through systemd::condition"
     # Unit text, not the Rust type `&[Service]`: the section header beside a
     # quote or a written-out line break.
     done < <(tracked_files 'crates/*/src/*.rs' \
-        | xargs -r grep -lF -e '"[Service]' -e '\n[Service]' -e '[Service]\n' 2>/dev/null)
+        | xargs -r grep -lE '("|\\n)\[(Unit|Service|Container)\]|\[(Unit|Service|Container)\]\\n' 2>/dev/null)
 
     if [ ! -f "$REPO_ROOT/$writer" ]; then
         fail "$writer is gone, and with it the one place the §12 baseline is written"
         return
     fi
-    local directive missing=0
-    for directive in "${service_baseline[@]}"; do
-        grep -q "(\"$directive\"," "$REPO_ROOT/$writer" && continue
-        fail "$writer's baseline does not name $directive (§12)"
+    if [ ! -f "$REPO_ROOT/$page" ]; then
+        fail "$page is gone, and with it the statement of what the §12 baseline is"
+        return
+    fi
+    local documented written
+    documented="$(documented_baseline "$REPO_ROOT/$page")"
+    written="$(sed -n '/^const BASELINE:/,/^];/p' "$REPO_ROOT/$writer" \
+        | sed -nE 's/^[[:space:]]*\("([A-Za-z]+)", "([^"]*)"\),.*/\1=\2/p' | sort -u)"
+    if [ -z "$documented" ] || [ -z "$written" ]; then
+        fail "the baseline could not be read from $([ -z "$documented" ] && echo "$page" || echo "$writer")"
+        action "the page keeps it in the table under \"Every unit gets these\"; the code in const BASELINE"
+        return
+    fi
+    local pair
+    while IFS= read -r pair; do
+        fail "$writer's baseline does not write $pair, which $page says every unit gets (§12)"
         action "hardening is the default; a service that genuinely needs it relaxed is a named exception, not a missing line"
-        missing=$((missing + 1))
-    done
-    [ "$missing" -eq 0 ] && note "one unit writer, and its baseline names all ${#service_baseline[@]} required directives"
+    done < <(comm -23 <(printf '%s\n' "$documented") <(printf '%s\n' "$written"))
+    while IFS= read -r pair; do
+        fail "$writer writes $pair into every unit, and $page does not say so (§8)"
+        action "add it to the table, with why"
+    done < <(comm -13 <(printf '%s\n' "$documented") <(printf '%s\n' "$written"))
+    [ "$documented" = "$written" ] && \
+        note "one unit writer, and its baseline is the $(wc -l <<<"$written") directives its page lists"
 
     if grep -rnE '(disable|skip|no)_hardening|hardening[[:space:]]*[:=][[:space:]]*(false|off)' "$modules" 2>/dev/null \
         | grep -vE '^\s*//' >/dev/null; then
@@ -860,17 +934,13 @@ check_no_external_commands() {
         [ "$relpath" = "$harness_path" ] && continue
         [ "$relpath" = "$daemon_path" ] && continue
         [ "$relpath" = "$resolution_path" ] && continue
+        # Inside a #[cfg(test)] module the same exemption applies.
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
-            # Inside a #[cfg(test)] module the same exemption applies; the
-            # marker is checked by looking backwards for the attribute.
-            if awk -v n="$line" 'NR<=n && /#\[cfg\(test\)\]/ {found=1} END {exit !found}' "$file"; then
-                continue
-            fi
             fail "$relpath:$line invokes an external command (§3)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
             action "do it in the binary; a build must not depend on another program being installed"
-        done < <(sed 's#//.*##' "$file" | grep -nE "$applies" || true)
+        done < <(production_code "$file" | grep -nE "$applies" || true)
     done < <(rust_sources)
     note "$build_paths build-path source(s) invoke no external command"
 }
@@ -888,27 +958,50 @@ check_modules_resolve_nothing() {
     local modules="$REPO_ROOT/crates/atomos-modules/src"
     [ -d "$modules" ] || { note "no modules yet"; return; }
 
-    local pattern='std::fs::|std::net::|std::env::|File::(open|create)'
+    # The path written out, or brought in by a `use` -- alone or in a group,
+    # where `fs::read` further down would not say `std` at all.
+    local pattern='std::(fs|net|env)\b|use std::\{[^}]*\b(fs|net|env)\b|File::(open|create)'
     local inspected=0
     while IFS= read -r file; do
         [ -z "$file" ] && continue
         inspected=$((inspected + 1))
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
-            if awk -v n="$line" 'NR<=n && /#\[cfg\(test\)\]/ {found=1} END {exit !found}' "$file"; then
-                continue
-            fi
             fail "$(rel "$file"):$line resolves something itself (§14b)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
             action "read it through Sources, so that what a step reads reaches its key"
-        done < <(sed 's#//.*##' "$file" | grep -nE "$pattern" || true)
+        done < <(production_code "$file" | grep -nE "$pattern" || true)
     done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
 
     note "$inspected module source(s) resolve nothing; what they read, they read through Sources"
 }
 
+check_no_configuration_from_code() {
+    # §5a: what a module needs from another, it says through that module's
+    # types. It does not write configuration text and hand it to the parser:
+    # that turns the schema into an internal interface, and a string that
+    # reads as YAML is a call nobody's compiler checks. The parser is the
+    # configuration crate's, for the operator's file; the CLI reads that file,
+    # and the settings crate reads its own format.
+    local pattern='atomos_config::parse\(|block_of\(|serde_saphyr::'
+    local inspected=0
+    while IFS= read -r file; do
+        [ -z "$file" ] && continue
+        inspected=$((inspected + 1))
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            fail "$(rel "$file"):$line hands text to the configuration parser (§5a)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+            action "call the module that does the work through its types; configuration is the operator's"
+        done < <(production_code "$file" | grep -nE "$pattern" || true)
+    done < <(tracked_files 'crates/atomos-modules/src/*.rs' 'crates/atomos-modulekit/src/*.rs' \
+        'crates/atomos-engine/src/*.rs' | sort)
+    note "$inspected module and engine source(s) write no configuration for the parser"
+}
+
 stage_contract() {
     check_language
+    check_no_configuration_from_code
     check_no_external_commands
     check_modules_resolve_nothing
     check_toolchain
