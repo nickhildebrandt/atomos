@@ -335,6 +335,8 @@ check_no_async() {
 
 check_allow_comments() {
     # §10: a suppressed warning needs a justification on the same line.
+    # `expect` suppresses exactly as `allow` does -- it only warns, besides,
+    # once the lint stops firing -- so it needs the same reason.
     local suppressions=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
@@ -344,7 +346,7 @@ check_allow_comments() {
             case "$text" in *//*) continue ;; esac
             fail "$relpath:$line suppresses a lint with no justification on the same line (§10)"
             action "say why this specific case is sound, not that the lint is noisy"
-        done < <(grep -nE '#!?\[allow\(' "$file" || true)
+        done < <(grep -nE '#!?\[(allow|expect)\(' "$file" || true)
     done < <(rust_sources)
     if [ "$suppressions" -eq 0 ]; then
         note "no lint is suppressed anywhere"
