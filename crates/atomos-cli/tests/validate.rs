@@ -83,3 +83,51 @@ fn validate_checks_the_inputs_too() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_plan_shows_the_beginning_of_each_key() {
+    // The beginning, because that is what finds the whole key in the
+    // manifest; a slice from the middle matches nothing there.
+    let path = "../../examples/runner.atomos.yaml";
+    let out = atomos()
+        .args(["validate", path, "--plan"])
+        .output()
+        .expect("run");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let shown: Vec<&str> = stdout
+        .lines()
+        .filter(|line| {
+            line.trim_start()
+                .split('.')
+                .next()
+                .is_some_and(|n| n.parse::<u32>().is_ok())
+        })
+        .filter_map(|line| line.split_whitespace().last())
+        .collect();
+
+    let source = std::fs::read_to_string(path).expect("the example");
+    let config = atomos_config::parse(path, &source).expect("it parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let aux = atomos_engine::plan::gather(
+        &config,
+        &registry,
+        &atomos_modulekit::Sources::new("../../examples"),
+        &atomos_modulekit::Generated::unknown(),
+    )
+    .expect("gathered");
+    let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");
+
+    assert_eq!(shown.len(), plan.len(), "one line per step:\n{stdout}");
+    for (shown, planned) in shown.iter().zip(&plan.steps) {
+        assert!(
+            planned.key.to_string().starts_with(shown),
+            "{shown} is not the beginning of {}",
+            planned.key
+        );
+    }
+}

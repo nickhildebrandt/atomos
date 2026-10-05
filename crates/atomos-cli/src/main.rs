@@ -465,15 +465,17 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     if show_plan {
         println!();
         for (index, planned) in plan.steps.iter().enumerate() {
-            // The key is what the cache stores the result under, shortened:
-            // the whole thing is sixty-four characters and nobody reads past
-            // the first few, while the full one is in the manifest.
+            // The key is what the cache stores the result under, shortened to
+            // its beginning: the whole thing is sixty-four characters and
+            // nobody reads past the first few, while the full one is in the
+            // manifest -- where the beginning is what finds it.
+            let key = planned.key.to_string();
             println!(
                 "  {:>3}. {:<14} {:<44} {}",
                 index + 1,
                 planned.module,
                 planned.step.summary,
-                &planned.key.to_string()[7..19]
+                &key[..12]
             );
         }
     }

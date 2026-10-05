@@ -72,7 +72,7 @@ anything is built, and without a VM.
 | Option | |
 | --- | --- |
 | `--expectations` | List the claims, each with its level and the declaration it came from |
-| `--plan` | List the steps a build would take, in order, with the key each one's result is cached under |
+| `--plan` | List the steps a build would take, in order, with the beginning of the key each one's result is cached under — enough to find the whole key in a build's manifest |
 
 The step count is always shown, because a configuration that plans no steps
 builds nothing and that is worth seeing without asking for it. Working the plan
