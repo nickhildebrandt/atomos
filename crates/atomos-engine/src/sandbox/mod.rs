@@ -189,7 +189,7 @@ pub const SENTINEL: &str = "__sandbox";
 /// The inside splits its arguments wherever one *is* this, so no argument of
 /// a command may be -- which [`Sandbox::run`] refuses before anything starts.
 /// Inside an argument it means nothing: `sh -c 'a;; b'` is one argument.
-pub const SEPARATOR: &str = ";;";
+pub(crate) const SEPARATOR: &str = ";;";
 
 impl Sandbox {
     /// A sandbox of its own, among the others in a directory, run by this

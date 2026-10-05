@@ -39,7 +39,7 @@ use zeroize::Zeroizing;
 /// Also its file name in the operator's directory, so that what a module asks
 /// for and what the operator sees on disk are one word.
 #[must_use]
-pub fn named_for_an_account(account: &str) -> String {
+fn named_for_an_account(account: &str) -> String {
     format!("ssh-{account}")
 }
 
