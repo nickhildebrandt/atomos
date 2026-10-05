@@ -188,20 +188,21 @@ impl Vault {
 
         let master = seal::unseal(&opener, &file.wrapped, file.header.as_bytes())
             .map_err(|()| Error::Passphrase)?;
-        // The same care as in the derivation: the array is copied into the
-        // box, and the one it was copied from is wiped rather than left on the
-        // stack.
-        let Ok(master) = <[u8; seal::KEY]>::try_from(master.expose_secret().as_slice()) else {
+        // The same care as in the derivation: copied straight into the box,
+        // never through an array on the stack.
+        if master.expose_secret().len() != seal::KEY {
             return Err(Error::Damaged {
                 what: "the master key is not the size a key is".to_owned(),
             });
-        };
-        let master = zeroize::Zeroizing::new(master);
+        }
+        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+            key.copy_from_slice(master.expose_secret());
+        });
 
         Ok(Self {
             header: file.header,
             opener,
-            master: SecretBox::new(Box::new(*master)),
+            master,
             entries: file.entries,
         })
     }

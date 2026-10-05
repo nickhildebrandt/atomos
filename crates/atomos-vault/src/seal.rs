@@ -11,7 +11,6 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use secrecy::{ExposeSecret as _, SecretBox};
-use zeroize::Zeroizing;
 
 use crate::format;
 use crate::format::Error;
@@ -77,16 +76,18 @@ pub(crate) fn derive(
             }
         })?;
 
-    // In a wrapper that wipes it: what goes into the box is a copy, and the
-    // one it was copied from would otherwise stay on the stack for whatever
-    // runs next to find.
-    let mut key = Zeroizing::new([0u8; KEY]);
-    Argon2::new(Algorithm::Argon2id, Version::V0x13, parameters)
-        .hash_password_into(passphrase.expose_secret().as_bytes(), &salt, &mut *key)
-        .map_err(|error| Error::Unusable {
-            what: format!("the key could not be derived: {error}"),
-        })?;
-    Ok(SecretBox::new(Box::new(*key)))
+    // Derived straight into the box: a key made on the stack and moved in
+    // leaves a copy behind wherever the move went through.
+    let mut derived = Ok(());
+    let key =
+        SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
+            derived = Argon2::new(Algorithm::Argon2id, Version::V0x13, parameters)
+                .hash_password_into(passphrase.expose_secret().as_bytes(), &salt, key);
+        });
+    derived.map_err(|error| Error::Unusable {
+        what: format!("the key could not be derived: {error}"),
+    })?;
+    Ok(key)
 }
 
 /// Seal something, with a fresh nonce in front of it, bound to `about`.

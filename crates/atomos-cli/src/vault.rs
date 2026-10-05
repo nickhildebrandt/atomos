@@ -23,7 +23,7 @@
 use std::io::{IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use atomos_vault::{Cost, Vault};
 use secrecy::SecretBox;
 use zeroize::Zeroizing;
@@ -238,25 +238,52 @@ fn write(path: &Path, vault: &Vault) -> Result<()> {
 /// makes this usable without a person.
 fn asked_for(what: &str) -> Result<SecretBox<str>> {
     let input = std::io::stdin();
-    // Wiped when it goes, like what is made of it: the line is copied into
-    // the box, and the buffer it was read into would otherwise be freed with
-    // the secret still in it. Room for a long one from the start, because a
-    // buffer that grows leaves its smaller self behind unwiped.
-    let mut line = Zeroizing::new(String::with_capacity(1024));
-    if input.is_terminal() {
+    let terminal = input.is_terminal();
+    let quiet = if terminal {
         print!("{what}: ");
         std::io::stdout().flush().context("writing the prompt")?;
-        let quiet = silence(&input)?;
-        let read = input.read_line(&mut line);
-        restore(&input, &quiet);
-        say!();
-        read.context("reading the passphrase")?;
+        Some(silence(&input)?)
     } else {
-        input
-            .read_line(&mut line)
-            .context("reading from standard input")?;
+        None
+    };
+    let read = a_line();
+    if let Some(quiet) = &quiet {
+        restore(&input, quiet);
+        say!();
     }
-    Ok(SecretBox::new(Box::from(one_line(&line))))
+    let line = read.with_context(|| format!("reading {what}"))?;
+    let text =
+        std::str::from_utf8(&line).map_err(|_| anyhow::anyhow!("{what} is not UTF-8 text"))?;
+    Ok(SecretBox::new(Box::from(one_line(text))))
+}
+
+/// The longest line [`a_line`] takes.
+const LONGEST: usize = 64 * 1024;
+
+/// One line of standard input, read from its descriptor a byte at a time.
+///
+/// Not through the standard library's `stdin`: that keeps a buffer of its own
+/// for as long as the program runs, and what it held last would be the
+/// passphrase. And into a buffer of one size from the start, wiped when it
+/// goes, because a buffer that grows leaves its smaller self behind unwiped.
+fn a_line() -> Result<Zeroizing<Vec<u8>>> {
+    let mut line = Zeroizing::new(Vec::with_capacity(LONGEST));
+    let mut byte = Zeroizing::new([0u8; 1]);
+    loop {
+        match rustix::io::read(rustix::stdio::stdin(), &mut *byte) {
+            Ok(0) => break,
+            Ok(_) if byte[0] == b'\n' => break,
+            Ok(_) if line.len() == LONGEST => {
+                bail!(
+                    "the line is longer than {LONGEST} bytes, which no passphrase or secret here is"
+                )
+            }
+            Ok(_) => line.push(byte[0]),
+            Err(rustix::io::Errno::INTR) => {}
+            Err(error) => return Err(std::io::Error::from(error).into()),
+        }
+    }
+    Ok(line)
 }
 
 /// A line as it was meant, without what ended it: a newline, or the carriage

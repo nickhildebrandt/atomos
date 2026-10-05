@@ -12,10 +12,13 @@ repository.workspace = true
 # compiled in (decision 0001). Default features off: the ones left out pull a
 # random-number crate this workspace already has another version of, and the
 # salt is made with the syscall rustix already gives us.
-argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash"] }
+# `zeroize`, so that what the derivation holds from the passphrase -- its
+# initial hash, its last block -- is wiped rather than freed as it was.
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash", "zeroize"] }
 base64ct = "1.8.3"
 # XChaCha20-Poly1305 for the entries themselves.
-chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
+# `zeroize`, so that the copy of the key a cipher holds is wiped when it goes.
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
 # The four syscalls the sandbox uses, plus one: getrandom(2) for salts and
 # nonces. Already in this workspace (decision 0011), so no second version of
 # anything comes with it.
@@ -24,7 +27,6 @@ rustix = { version = "1.1.5", features = ["rand"] }
 # by accident (master prompt section 20).
 secrecy = "0.10.3"
 thiserror = "2.0.21"
-zeroize = "1.9.0"
 
 [dev-dependencies]
 # Property tests over the file format (§7: every parser boundary). The vault
