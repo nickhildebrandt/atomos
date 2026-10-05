@@ -121,6 +121,48 @@ fn image() -> Rootfs {
 // --- out ---------------------------------------------------------------
 
 #[test]
+fn what_goes_in_carries_only_the_attributes_that_come_back_out() {
+    // None on a link, where the attribute would be set through the link on
+    // whatever it names before the root is changed, and none of the build
+    // machine's namespaces: what goes in is what a step hands back, so a step
+    // that runs the sandbox changes no attribute by running it.
+    let workspace = Workspace::new("attributes");
+    let mut tree = image();
+    tree.put(
+        "/usr/bin/labelled",
+        Entry::file("ELF", 0o755)
+            .with_xattr("trusted.overlay.opaque", *b"y")
+            .with_xattr("user.atomos", [1])
+            .owned_by(us()),
+    )
+    .expect("written");
+    tree.put(
+        "/usr/bin/pointer",
+        Entry {
+            content: Content::Symlink("/etc/shadow".to_owned()),
+            mode: 0o777,
+            owner: us(),
+            xattrs: [("user.atomos".to_owned(), vec![1])].into(),
+        },
+    )
+    .expect("written");
+    let manifest = materialise(&tree, &workspace.root()).expect("written out");
+    let attributes = |path: &str| {
+        manifest
+            .entries
+            .iter()
+            .find(|belongs| belongs.path == path)
+            .unwrap_or_else(|| panic!("{path} is in the manifest"))
+            .xattrs
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(attributes("usr/bin/labelled"), ["user.atomos"]);
+    assert_eq!(attributes("usr/bin/pointer"), Vec::<String>::new());
+}
+
+#[test]
 fn everything_in_the_image_lands_on_disk_the_way_it_was_described() {
     let workspace = Workspace::new("out");
     let manifest = materialise(&image(), &workspace.root()).expect("written out");

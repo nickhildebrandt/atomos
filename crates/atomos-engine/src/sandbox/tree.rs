@@ -187,7 +187,13 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
                 Content::Symlink(_) => None,
                 _ => Some(entry.mode),
             },
-            xattrs: entry.xattrs.clone(),
+            // What comes back out carries: none on a link, and of the rest
+            // only what [`carried`] names -- so a step that runs the sandbox
+            // changes no attribute by running it.
+            xattrs: match entry.content {
+                Content::Symlink(_) => BTreeMap::new(),
+                _ => kept(&entry.xattrs),
+            },
         });
     }
 
@@ -229,7 +235,10 @@ pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
             // one needs CAP_SETFCAP -- which is exactly what being root inside
             // this namespace is for. After the mode, because a mode is a thing
             // the kernel may take a privilege away for and an attribute is not.
-            rustix::fs::setxattr(&target, name, value, rustix::fs::XattrFlags::empty())?;
+            // On the path itself, like the owner: this runs before the root
+            // is changed, and followed, an absolute link would put the
+            // attribute on the build machine's file.
+            rustix::fs::lsetxattr(&target, name, value, rustix::fs::XattrFlags::empty())?;
         }
     }
     Ok(())
@@ -358,6 +367,15 @@ fn read_entry(
 /// along it would make the image depend on where it was built (§13).
 fn carried(name: &str) -> bool {
     name == "security.capability" || name.starts_with("user.")
+}
+
+/// Of these attributes, the ones an image carries.
+pub(crate) fn kept(xattrs: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+    xattrs
+        .iter()
+        .filter(|(name, _)| carried(name))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
 }
 
 /// The extended attributes on a path, by name, the ones an image carries.

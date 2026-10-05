@@ -239,11 +239,14 @@ pub fn gather(
 ///
 /// Everything that changes what a copy of it would produce is in it — names,
 /// modes, link targets and contents, each length-prefixed, so that two
-/// different trees cannot produce one stream of bytes.
+/// different trees cannot produce one stream of bytes. A tree's own top
+/// directory too, under the empty name nothing below it can have: its copy is
+/// made with that directory's mode.
 fn fingerprint(sources: &Sources, need: &Need) -> Result<[u8; 32], SourceError> {
     let mut bytes = Vec::new();
+    fold(&mut bytes, "", &sources.read(&need.name)?);
     match need.kind {
-        Kind::File => fold(&mut bytes, "", &sources.read(&need.name)?),
+        Kind::File => {}
         Kind::Tree { dot_files } => {
             for (relative, source) in sources.walk(&need.name, dot_files)? {
                 fold(&mut bytes, &relative, &source);

@@ -140,6 +140,22 @@ fn a_file_in_a_tree_changes_the_trees_digest() {
 }
 
 #[test]
+fn the_mode_of_the_directory_a_tree_is_copied_from_is_part_of_it() {
+    // The copy is made with that directory's mode, so a `chmod` on it is a
+    // different image -- and it had kept the digest, so the build served the
+    // layer with the old mode.
+    use std::os::unix::fs::PermissionsExt as _;
+    let workspace = Workspace::new("top-mode");
+    workspace.file("site/index.html", "page");
+    let site = workspace.0.join("site");
+    fs::set_permissions(&site, fs::Permissions::from_mode(0o755)).expect("chmod");
+    let before = digest_of(&workspace, Need::tree("site", false));
+
+    fs::set_permissions(&site, fs::Permissions::from_mode(0o700)).expect("chmod");
+    assert_ne!(before, digest_of(&workspace, Need::tree("site", false)));
+}
+
+#[test]
 fn a_file_added_to_a_tree_changes_its_digest_even_when_nothing_else_did() {
     let workspace = Workspace::new("added");
     workspace.file("site/index.html", "page");

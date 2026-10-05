@@ -25,7 +25,10 @@ costs:
    *should* belong to goes into a manifest beside it.
 2. **Run.** Inside a namespace where the build is `root`, the manifest is
    applied — ownership and extended attributes, the two things a build cannot
-   put on a file any other way — and the program runs against a tree that looks
+   put on a file any other way, each on the path itself rather than through a
+   link, since this happens before the root is changed and a link could name
+   the build machine's own file; the attributes are only those that come back
+   out (below) — and the program runs against a tree that looks
    like a root filesystem because it is one. The machine has the name the
    image's own `/etc/hostname` gives it, or `localhost`: a maintainer script
    that asks for the machine's name writes what it hears into the image, and it

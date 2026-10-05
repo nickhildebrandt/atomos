@@ -51,7 +51,7 @@
 //! output is the program's, and a channel that shares a pipe with a program
 //! that prints is a channel that deadlocks when it prints enough.
 
-mod tree;
+pub(crate) mod tree;
 
 use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};

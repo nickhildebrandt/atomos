@@ -145,7 +145,10 @@ have had to choose.
 
 Extended attributes are kept. A base image ships capabilities on binaries, and
 an image that dropped them would fail at runtime in a way nothing in the build
-could explain.
+could explain. The folded tree keeps the ones an image carries — a file's
+capabilities and the `user.` namespace — and none on a link: exactly what a
+step through the [build sandbox](sandbox.md) hands back, so that whether a
+package step ran does not decide an image's attributes.
 
 ## Folding them together
 

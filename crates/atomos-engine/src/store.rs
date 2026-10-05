@@ -302,13 +302,18 @@ impl Cache {
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
-    /// Where a step's result is kept: its key, on this cache's base, by the
-    /// code that ran it.
+    /// Where a step's result is kept: its key, on this cache's base as the
+    /// code that folds it made it, by the code that ran it.
+    ///
+    /// The folding code's epoch too, not only the manifest's digest: the same
+    /// manifest folded by changed code is another tree, and a layer is only
+    /// ever served on the tree it was made on.
     fn address(&self, key: &Key) -> Option<String> {
         let base = self.base.as_ref()?;
         Some(named(&[
             b"atomos step on a base",
             &crate::epoch::STEPS.to_le_bytes(),
+            &crate::epoch::BASE_TREE.to_le_bytes(),
             base.as_bytes(),
             key.bytes(),
         ]))

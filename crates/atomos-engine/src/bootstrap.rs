@@ -233,6 +233,13 @@ fn tree_of(files: BTreeMap<String, Present>) -> Result<Rootfs, Error> {
     let entries = files
         .into_iter()
         .map(|(path, present)| {
+            // The attributes a sandbox step would hand back: none on a link,
+            // and only those an image carries -- so whether a package step
+            // ran does not decide them.
+            let xattrs = match present.kind {
+                Kind::Symlink(_) => BTreeMap::new(),
+                _ => crate::sandbox::tree::kept(&present.xattrs),
+            };
             let entry = Entry {
                 content: match present.kind {
                     Kind::Directory => Content::Directory,
@@ -245,7 +252,7 @@ fn tree_of(files: BTreeMap<String, Present>) -> Result<Rootfs, Error> {
                 },
                 mode: present.mode,
                 owner: Owner::user(present.uid, present.gid),
-                xattrs: present.xattrs,
+                xattrs,
             };
             (path, entry)
         })
