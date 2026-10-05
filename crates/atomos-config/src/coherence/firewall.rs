@@ -19,13 +19,13 @@
 //! ([`crate::expectations`]) rather than forbidden here, because it is a
 //! consequence of the configuration rather than a mistake in it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{ConfigError, Location};
 use crate::schema::{
-    Config, Role, networks::mask, networks::parse_cidr, networks::parse_octets,
-    networks::parse_range,
+    Config, Port, Role, Route, networks::mask, networks::parse_cidr, networks::parse_octets,
+    networks::parse_range, parse_port,
 };
 
 /// Every firewall check.
@@ -369,78 +369,152 @@ fn groups_are_used_from_their_own_network(path: &str, config: &Config) -> Result
     Ok(())
 }
 
-/// The same permission written twice. Harmless to enforce, and a sign that a
-/// reader and a writer disagree about what the list means.
+/// The ports an entry carries, or `None` for every TCP and UDP port.
+fn ports_of(route: &Route) -> Option<BTreeSet<Port>> {
+    // Level one accepted every port, so each one parses.
+    (!route.ports.is_empty()).then(|| {
+        route
+            .ports
+            .iter()
+            .filter_map(|port| parse_port(&port.value))
+            .collect()
+    })
+}
+
+/// Whether an entry carrying `wide` carries every port one carrying `narrow`
+/// does.
+fn carries_all_of(wide: Option<&BTreeSet<Port>>, narrow: Option<&BTreeSet<Port>>) -> bool {
+    match (wide, narrow) {
+        (None, _) => true,
+        (Some(_), None) => false,
+        (Some(wide), Some(narrow)) => narrow.is_subset(wide),
+    }
+}
+
+/// Two entries for the same pair and the same clients. Harmless to enforce,
+/// and a sign that a reader and a writer disagree about what the list means:
+/// where one carries every port of the other it adds nothing, and otherwise
+/// one entry with the ports of both says the same.
 fn each_permission_is_stated_once(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let mut seen: BTreeMap<(String, String, Vec<String>), Location> = BTreeMap::new();
+    let mut seen: BTreeMap<(&str, &str, BTreeSet<&str>), &Route> = BTreeMap::new();
     for route in &config.firewall.routes {
-        let mut only: Vec<String> = route.only.iter().map(|o| o.value.clone()).collect();
-        only.sort();
-        let key = (route.from.value.clone(), route.to.value.clone(), only);
-        if let Some(there) = seen.get(&key) {
-            return Err(pair(
-                path,
-                format!(
-                    "{} to {} is permitted twice",
-                    route.from.value, route.to.value
-                ),
-                (
-                    location(&route.from),
-                    "firewall.routes.from",
-                    "the same source, destination and limit".to_owned(),
-                ),
-                Some((
-                    *there,
-                    "firewall.routes.from",
-                    "already permitted here".to_owned(),
-                )),
-                "keep one. Two entries that permit the same thing differ only in what a \
-                 reader thinks they mean",
-            ));
+        let mut carried: BTreeMap<Port, Location> = BTreeMap::new();
+        // Level one accepted every port, so each one parses.
+        let ports = route
+            .ports
+            .iter()
+            .filter_map(|written| Some((parse_port(&written.value)?, written)));
+        for (port, written) in ports {
+            if let Some(there) = carried.insert(port, location(written)) {
+                return Err(pair(
+                    path,
+                    format!("{} is written twice in one entry", written.value),
+                    (
+                        location(written),
+                        "firewall.routes.ports",
+                        "the same protocol and port".to_owned(),
+                    ),
+                    Some((there, "firewall.routes.ports", "as here".to_owned())),
+                    "keep one",
+                ));
+            }
         }
-        seen.insert(key, location(&route.from));
+
+        let only = route.only.iter().map(|o| o.value.as_str()).collect();
+        let key = (route.from.value.as_str(), route.to.value.as_str(), only);
+        let Some(earlier) = seen.get(&key) else {
+            seen.insert(key, route);
+            continue;
+        };
+        let (mine, theirs) = (ports_of(route), ports_of(earlier));
+        let (problem, remedy) = if carries_all_of(mine.as_ref(), theirs.as_ref())
+            || carries_all_of(theirs.as_ref(), mine.as_ref())
+        {
+            (
+                "is permitted twice",
+                "keep the one that carries every port the other does. Two entries that permit \
+                 the same thing differ only in what a reader thinks they mean",
+            )
+        } else {
+            (
+                "is written as two entries for the same clients",
+                "write one entry with the ports of both, which says the same. A route's rate \
+                 counts everything that crosses the pair, so two entries' rates are two \
+                 ceilings on the same traffic, and the stricter one bites first",
+            )
+        };
+        return Err(pair(
+            path,
+            format!("{} to {} {problem}", route.from.value, route.to.value),
+            (
+                location(&route.from),
+                "firewall.routes.from",
+                "the same source, destination and clients as an earlier entry".to_owned(),
+            ),
+            Some((
+                location(&earlier.from),
+                "firewall.routes.from",
+                "the earlier entry".to_owned(),
+            )),
+            remedy,
+        ));
     }
     Ok(())
 }
 
-/// One entry for a pair without `only` already permits the whole network, so a
-/// second entry narrowing the same pair permits nothing extra and reads as
-/// though it restricts something.
+/// A pair is open to its whole source network or narrowed to groups, not
+/// both.
+///
+/// Where the open entry carries every port the narrowed one does, the
+/// narrowed one permits nothing extra and reads as though it restricts
+/// something. Where it does not -- the web for everyone, SSH for the
+/// administrators -- the file says something this check step cannot yet
+/// build into claims that hold, and whether it should is
+/// [Q-095](../../../../docs/QUESTIONS.md).
 fn a_pair_is_either_open_or_narrowed(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let mut wide: BTreeMap<(&str, &str), Location> = BTreeMap::new();
+    let mut open: BTreeMap<(&str, &str), &Route> = BTreeMap::new();
     for route in &config.firewall.routes {
         if route.only.is_empty() {
-            wide.insert(
-                (route.from.value.as_str(), route.to.value.as_str()),
-                location(&route.from),
-            );
+            open.insert((route.from.value.as_str(), route.to.value.as_str()), route);
         }
     }
     for route in &config.firewall.routes {
         if route.only.is_empty() {
             continue;
         }
-        let Some(there) = wide.get(&(route.from.value.as_str(), route.to.value.as_str())) else {
+        let Some(wide) = open.get(&(route.from.value.as_str(), route.to.value.as_str())) else {
             continue;
+        };
+        let (problem, remedy) = if carries_all_of(ports_of(wide).as_ref(), ports_of(route).as_ref())
+        {
+            (
+                "is permitted for everyone and also for named groups",
+                "the open entry already permits everything the narrow one does. Remove \
+                 whichever is not meant, because together they read as a restriction that is \
+                 not one",
+            )
+        } else {
+            (
+                "is open to the whole network on some ports and narrowed to groups on others",
+                "a pair is either open or narrowed, and a file cannot yet give a group ports \
+                 the rest of its network does not have (Q-095). Narrow the open entry to groups \
+                 as well, or leave the narrowed one out",
+            )
         };
         return Err(pair(
             path,
-            format!(
-                "{} to {} is permitted for everyone and also for named groups",
-                route.from.value, route.to.value
-            ),
+            format!("{} to {} {problem}", route.from.value, route.to.value),
             (
                 location(&route.only[0]),
                 "firewall.routes.only",
                 "limits the pair to these groups".to_owned(),
             ),
             Some((
-                *there,
+                location(&wide.from),
                 "firewall.routes.from",
                 "and here it is open to all of it".to_owned(),
             )),
-            "the open entry already permits everything the narrow one does. Remove whichever \
-             is not meant, because together they read as a restriction that is not one",
+            remedy,
         ));
     }
     Ok(())

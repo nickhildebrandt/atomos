@@ -931,7 +931,7 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
     for expected in [
         "firewall:port/private->external/tcp/443",
         "firewall:only/private->external/printers",
-        "firewall:rate/private->external",
+        "firewall:rate/private->external/printers",
         "firewall:narrowed/private->external",
         "firewall:group/printers",
         "firewall:reserved/printers/192.168.10.50",
@@ -952,7 +952,7 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
         other => panic!("{id} is {other:?}"),
     };
     assert_eq!(
-        needle("firewall:rate/private->external"),
+        needle("firewall:rate/private->external/printers"),
         "iifname \"private\" oifname \"external\" limit rate over 1000/second burst 5 packets drop"
     );
     assert_eq!(
@@ -964,10 +964,6 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
         "iifname \"private\" oifname \"external\" ether saddr . ip saddr @group.printers.bound "
     );
     assert_eq!(
-        needle("firewall:narrowed/private->external"),
-        "iifname \"private\" oifname \"external\" tcp dport"
-    );
-    assert_eq!(
         needle("firewall:member/printers/192.168.10.50"),
         "elements = { aa:bb:cc:dd:ee:ff . 192.168.10.50 }"
     );
@@ -977,36 +973,81 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
     );
 }
 
+/// A gateway whose `private` to `external` has the entries `routes` lists.
+fn routed(routes: &str) -> String {
+    format!(
+        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+         vlan: 80\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
+         address: dhcp\nfirewall:\n  groups:\n    - name: printers\n      network: private\n      \
+         clients:\n        - ip: 192.168.10.50\n    - name: admins\n      network: private\n      \
+         clients:\n        - ip: 192.168.10.60\n  routes:\n{routes}\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+    )
+}
+
 #[test]
-fn a_narrowing_is_asked_of_what_the_route_carries() {
-    // TCP before UDP, and any protocol when no port is named: the shape every
-    // rule of the route has, so the one an unnarrowed rule would have too.
-    for (ports, carried) in [
-        ("[tcp/443, udp/123]", "tcp dport"),
-        ("[udp/123]", "udp dport"),
-        ("[]", "meta l4proto"),
-    ] {
-        let expectations = derive(&config(&format!(
-            "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
-             vlan: 80\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-             address: dhcp\nfirewall:\n  groups:\n    - name: printers\n      network: private\n      \
-             clients:\n        - ip: 192.168.10.50\n  routes:\n    - from: private\n      \
-             to: external\n      only: [printers]\n      ports: {ports}\n\
-             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
-        )));
+fn a_narrowing_is_asked_of_every_shape_an_unnarrowed_rule_can_take() {
+    // Whatever the route carries: the check step refuses an entry open to the
+    // whole network beside a narrowed one, so on a narrowed pair no rule
+    // crosses without a group in any shape -- a TCP port, a UDP port, any
+    // protocol.
+    for ports in ["[tcp/443, udp/123]", "[udp/123]", "[]"] {
+        let expectations = derive(&config(&routed(&format!(
+            "    - from: private\n      to: external\n      only: [printers]\n      \
+             ports: {ports}\n"
+        ))));
         let narrowed = expectations
             .iter()
             .find(|e| e.id == "firewall:narrowed/private->external")
             .expect("claimed");
-        assert_eq!(
-            narrowed.check,
-            Check::CommandOutputExcludes {
-                argv: ["nft", "list", "ruleset"].map(str::to_owned).to_vec(),
-                needle: format!("iifname \"private\" oifname \"external\" {carried}"),
-            },
-            "for {ports}"
+        let Check::CommandSucceeds { argv } = &narrowed.check else {
+            panic!("a yes or no: {:?}", narrowed.check);
+        };
+        assert!(
+            argv[2].contains(
+                "grep -Eq 'iifname \"private\" oifname \"external\" \
+                 (tcp dport|udp dport|meta l4proto)'; [ $? -eq 1 ]"
+            ),
+            "for {ports}: {argv:?}"
         );
     }
+}
+
+#[test]
+fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
+    // Two entries narrowed to two groups, on different ports and with
+    // different ceilings: each rate is its entry's, the narrowing and a port
+    // both name are the pair's, and no two claims share a name.
+    let expectations = derive(&config(&routed(
+        "    - from: private\n      to: external\n      only: [printers]\n      \
+         ports: [tcp/443]\n      rate: 10/second\n    - from: private\n      to: external\n      \
+         only: [admins, printers]\n      ports: [tcp/22, tcp/443]\n      rate: 20/second\n",
+    )));
+    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let unique: BTreeSet<&str> = ids.iter().copied().collect();
+    assert_eq!(unique.len(), ids.len(), "duplicate expectation id: {ids:?}");
+    for (id, times) in [
+        ("firewall:rate/private->external/printers", 1),
+        ("firewall:rate/private->external/admins,printers", 1),
+        ("firewall:narrowed/private->external", 1),
+        ("firewall:port/private->external/tcp/443", 1),
+        ("firewall:port/private->external/tcp/22", 1),
+        ("firewall:only/private->external/printers", 1),
+        ("firewall:only/private->external/admins", 1),
+    ] {
+        assert_eq!(ids.iter().filter(|i| **i == id).count(), times, "{id}");
+    }
+
+    // An entry open to the whole network is the pair's only one, and its rate
+    // is named by the pair alone.
+    let expectations = derive(&config(&routed(
+        "    - from: private\n      to: external\n      rate: 10/second\n",
+    )));
+    assert!(
+        expectations
+            .iter()
+            .any(|e| e.id == "firewall:rate/private->external")
+    );
 }
 
 #[test]
@@ -1227,7 +1268,7 @@ fn a_client_may_carry_its_own_limit() {
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for expected in [
-        "firewall:rate/private->external",
+        "firewall:rate/private->external/printers",
         "firewall:group_rate/printers",
         "firewall:member_rate/printers/192.168.10.50",
     ] {

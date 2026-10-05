@@ -1219,6 +1219,62 @@ fn the_same_permission_twice_is_refused() {
 }
 
 #[test]
+fn a_port_twice_in_one_entry_is_refused() {
+    // Written differently, the same port: nftables would carry it once, and
+    // the reader of the file would wonder which of the two was meant.
+    let c = expect_contradiction(&fw(indoc! {"
+          routes:
+            - from: private
+              to: external
+              ports: [tcp/443, udp/443, tcp/0443]
+    "}));
+    assert_eq!(c.primary.field, "firewall.routes.ports");
+    assert!(
+        c.problem.contains("tcp/0443 is written twice"),
+        "{}",
+        c.problem
+    );
+}
+
+#[test]
+fn an_entry_that_carries_every_port_of_another_is_the_same_permission_twice() {
+    let c = expect_contradiction(&fw(indoc! {"
+          routes:
+            - from: private
+              to: external
+              ports: [tcp/80, tcp/443]
+            - from: private
+              to: external
+              ports: [tcp/443]
+    "}));
+    assert!(c.problem.contains("permitted twice"), "{}", c.problem);
+    assert!(c.remedy.contains("every port"), "{}", c.remedy);
+}
+
+#[test]
+fn the_same_clients_on_other_ports_are_one_entry_and_said_to_be() {
+    // Not "permitted twice": neither entry permits what the other does. One
+    // entry with both ports says the same, and the remedy says so.
+    let c = expect_contradiction(&fw(indoc! {"
+          routes:
+            - from: private
+              to: external
+              ports: [tcp/80]
+            - from: private
+              to: external
+              ports: [tcp/443]
+              rate: 100/second
+    "}));
+    assert!(
+        c.problem.contains("two entries for the same clients"),
+        "{}",
+        c.problem
+    );
+    assert!(c.remedy.contains("ports of both"), "{}", c.remedy);
+    assert!(!c.problem.contains("twice"), "{}", c.problem);
+}
+
+#[test]
 fn a_pair_that_is_open_and_also_narrowed_is_refused() {
     // The open entry already permits everything the narrow one does, so
     // together they read as a restriction that is not one.
@@ -1236,6 +1292,53 @@ fn a_pair_that_is_open_and_also_narrowed_is_refused() {
               only: [printers]
     "}));
     assert_eq!(c.primary.field, "firewall.routes.only");
+    assert!(
+        c.remedy.contains("already permits everything"),
+        "{}",
+        c.remedy
+    );
+
+    // The same when the open entry names ports, as long as it carries every
+    // one the narrowed entry does.
+    let c = expect_contradiction(&fw(indoc! {"
+          groups:
+            - name: printers
+              network: private
+              clients:
+                - ip: 192.168.10.50
+          routes:
+            - from: private
+              to: external
+              ports: [tcp/22, tcp/80]
+            - from: private
+              to: external
+              only: [printers]
+              ports: [tcp/22]
+    "}));
+    assert!(
+        c.remedy.contains("already permits everything"),
+        "{}",
+        c.remedy
+    );
+}
+
+#[test]
+fn a_group_with_ports_the_rest_of_its_network_has_not_is_not_yet_said() {
+    // The web for everyone and SSH for the administrators, and everything for
+    // the administrators beside the web for everyone. The open entry does not
+    // permit what the narrowed one does, so saying it does would be false;
+    // what the file cannot say yet is Q-095.
+    for narrowed in ["\n      ports: [tcp/22]", ""] {
+        let c = expect_contradiction(&fw(&format!(
+            "  groups:\n    - name: admins\n      network: private\n      clients:\n        \
+             - ip: 192.168.10.50\n  routes:\n    - from: private\n      to: external\n      \
+             ports: [tcp/80]\n    - from: private\n      to: external\n      only: [admins]\
+             {narrowed}\n"
+        )));
+        assert!(c.problem.contains("on some ports"), "{}", c.problem);
+        assert!(c.remedy.contains("Q-095"), "{}", c.remedy);
+        assert!(!c.remedy.contains("already permits"), "{}", c.remedy);
+    }
 }
 
 #[test]

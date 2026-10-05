@@ -23,8 +23,8 @@
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::{
-    Config, Group, Port, Protocol, Role, Route, bound_set, firewall::parse_port, group_set,
-    nft_limit, nft_saddr,
+    Config, Group, Port, Role, Route, bound_set, firewall::parse_port, group_set, nft_limit,
+    nft_saddr,
 };
 
 /// The services atomos runs on a network it provides.
@@ -50,9 +50,20 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         }
     }
 
+    // A pair may have several entries, and two of them naming the same port
+    // or the same group make the same claim, which is claimed once -- from
+    // the first entry that makes it.
     for route in &config.firewall.routes {
-        out.extend(narrowing(config, route));
+        for claim in narrowing(config, route) {
+            if !out
+                .iter()
+                .any(|kept| kept.id == claim.id && kept.check == claim.check)
+            {
+                out.push(claim);
+            }
+        }
     }
+    out.extend(narrowed(config));
     out.extend(groups(config));
     out.extend(core_services(config));
     out
@@ -144,42 +155,21 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
             },
         });
     }
-    // And the half that makes it a narrowing: nothing crosses the pair without
-    // a group. Asked of the first thing the route carries -- TCP before UDP,
-    // and any protocol when it names no port -- which every one of its rules
-    // carries in the same shape.
-    if let Some(first) = route.only.first() {
-        let protocols: Vec<Protocol> = route
-            .ports
-            .iter()
-            .filter_map(|declared| parse_port(&declared.value))
-            .map(|port| port.protocol)
-            .collect();
-        let carried = if protocols.contains(&Protocol::Tcp) {
-            "tcp dport"
-        } else if protocols.contains(&Protocol::Udp) {
-            "udp dport"
-        } else {
-            "meta l4proto"
-        };
-        out.push(Expectation {
-            id: format!("firewall:narrowed/{pair}"),
-            level: Level::Two,
-            origin: Origin::declared("firewall.routes.only", first.defined.line()),
-            check: Check::CommandOutputExcludes {
-                argv: nft_ruleset(),
-                needle: format!("{between} {carried}"),
-            },
-        });
-    }
-
     if let Some((rate, limit)) = route
         .rate
         .as_ref()
         .and_then(|rate| Some((rate, nft_limit(&rate.value)?)))
     {
         out.push(Expectation {
-            id: format!("firewall:rate/{pair}"),
+            // An entry's own: a pair may have one for each set of groups, and
+            // the check step refuses two for the same set.
+            id: if route.only.is_empty() {
+                format!("firewall:rate/{pair}")
+            } else {
+                let mut groups: Vec<&str> = route.only.iter().map(|g| g.value.as_str()).collect();
+                groups.sort_unstable();
+                format!("firewall:rate/{pair}/{}", groups.join(","))
+            },
             level: Level::Two,
             origin: Origin::declared("firewall.routes.rate", rate.defined.line()),
             check: Check::CommandOutputContains {
@@ -189,6 +179,43 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
         });
     }
 
+    out
+}
+
+/// The half that makes a narrowing one: nothing crosses a narrowed pair
+/// without a group.
+///
+/// Claimed of the pair rather than of each entry, and of every shape a rule
+/// that matches no group can take -- a TCP port, a UDP port, any protocol --
+/// because the check step refuses an entry open to the whole network beside
+/// one narrowed to groups, so on such a pair there is no such rule at all.
+fn narrowed(config: &Config) -> Vec<Expectation> {
+    let mut out: Vec<Expectation> = Vec::new();
+    for route in &config.firewall.routes {
+        let Some(first) = route.only.first() else {
+            continue;
+        };
+        let (from, to) = (&route.from.value, &route.to.value);
+        let id = format!("firewall:narrowed/{from}->{to}");
+        if out.iter().any(|claim| claim.id == id) {
+            continue;
+        }
+        // grep says 1 for nothing found and 2 for an error, which is not an
+        // answer; nor is a ruleset nft could not list.
+        let unnarrowed =
+            format!("iifname \"{from}\" oifname \"{to}\" (tcp dport|udp dport|meta l4proto)");
+        out.push(Expectation {
+            id,
+            level: Level::Two,
+            origin: Origin::declared("firewall.routes.only", first.defined.line()),
+            check: Check::CommandSucceeds {
+                argv: shell(&format!(
+                    "rules=$(nft list ruleset) || exit 2; printf '%s\\n' \"$rules\" | \
+                     grep -Eq '{unnarrowed}'; [ $? -eq 1 ]"
+                )),
+            },
+        });
+    }
     out
 }
 

@@ -1028,6 +1028,49 @@ fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i
         .collect()
 }
 
+/// A configuration with a second group, `admins`, on `private`.
+fn with_admins(source: &str) -> String {
+    source.replace(
+        "  routes:\n",
+        "    - name: admins\n      network: private\n      clients:\n        \
+         - ip: 192.168.10.60\n  routes:\n",
+    )
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
+fn the_narrowing_claim_fails_where_the_pair_crosses_without_a_group() {
+    // The claim the ruleset passes has to be one it can fail: asked of the
+    // ruleset of the same route left open, it says no.
+    use atomos_config::expectations::{self, Check};
+
+    let config = parse("gw.yaml", ROUTER).expect("the fixture parses");
+    let claimed = expectations::derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "firewall:narrowed/private->external")
+        .expect("a narrowed route is claimed narrowed");
+    let Check::CommandSucceeds { argv } = &claimed.check else {
+        panic!("a yes or no: {:?}", claimed.check);
+    };
+
+    let sandbox = Recording::default();
+    for open in [
+        ROUTER.replace("      only: [printers]\n", ""),
+        ROUTER.replace(
+            "      only: [printers]\n      ports: [tcp/443, udp/123]\n",
+            "",
+        ),
+    ] {
+        let written = rules(&build(&open, &sandbox));
+        let answers = answered(&written, "unnarrowed", &[argv.as_slice()]);
+        let (said, status) = &answers[0];
+        assert_ne!(
+            *status, 0,
+            "the narrowing held for an open pair:\n{said}\n{written}"
+        );
+    }
+}
+
 #[test]
 #[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
 fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
@@ -1051,6 +1094,12 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
         ),
         // A route that names no port, so its narrowing is over any protocol.
         ROUTER.replace("      ports: [tcp/443, udp/123]\n", ""),
+        // Two entries for the pair, one for each set of groups, each with a
+        // ceiling of its own.
+        with_admins(&format!(
+            "{ROUTER}    - from: private\n      to: external\n      only: [admins, printers]\n      \
+             ports: [tcp/22, tcp/443]\n      rate: 500/second\n"
+        )),
     ];
     for (n, source) in fixtures.iter().enumerate() {
         let sandbox = Recording::default();

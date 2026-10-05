@@ -917,6 +917,14 @@ anywhere denies, so there is no precedence to get wrong and nothing to
 reconcile while debugging. An entry naming `only`, `ports` or `rate` permits
 less than one that does not; it cannot permit more.
 
+**One pair, several entries, each for its own clients.** A pair may have an
+entry for each set of groups, and the check step refuses what reads as more
+than it says: a second entry for the same clients — write one entry with the
+ports of both — and an entry open to the whole network beside one narrowed to
+groups. Giving some groups ports the rest of their network does not have is not
+something the file can say yet ([Q-095](../QUESTIONS.md)). A route's `rate`
+counts everything crossing the pair, under whichever entry it crossed.
+
 Two consequences fall out rather than being ruled:
 
 - A group is usable only from the network it is on. That also settles hardware

@@ -211,8 +211,8 @@ configuration:
 | `firewall:member_mac/<name>/<ip>` | L2 | A bound client's address is **not** also in the set that ignores hardware — asked as a yes or no, with the bound set there first |
 | `firewall:reserved/<name>/<ip>` | L1 | A bound client on a network this machine serves has its `dhcp-host` reservation in that network's dnsmasq file |
 | `firewall:only/<pair>/<group>` | L2 | The pair's rule matches on the group's set |
-| `firewall:narrowed/<pair>` | L2 | No rule lets the pair cross **without** a group |
-| `firewall:rate/<pair>`, `firewall:group_rate/<name>`, `firewall:member_rate/<name>/<ip>` | L2 | The whole limit rule, as nftables lists it — the pair, or the client's or the group's addresses, and the ceiling. The group and client rates only where a route narrows to the group |
+| `firewall:narrowed/<pair>` | L2 | No rule lets the pair cross **without** a group, whatever it carries — a TCP port, a UDP port or any protocol. One claim for the pair, however many entries narrow it; asked as a yes or no, and tried against the ruleset of the same pair left open, where it says no |
+| `firewall:rate/<pair>`, `firewall:group_rate/<name>`, `firewall:member_rate/<name>/<ip>` | L2 | The whole limit rule, as nftables lists it — the pair, or the client's or the group's addresses, and the ceiling. A narrowed entry's rate is `firewall:rate/<pair>/<groups>`, since a pair may have an entry for each set of groups. The group and client rates only where a route narrows to the group |
 
 The L4 claims are approached from the networks, not asked of the machine, so the
 daemon in the image reports them as **elsewhere**
@@ -246,7 +246,21 @@ divides it, a set's addresses in ascending order.
 - **A group is usable only from its own network.** A route from another network
   narrowed to it would permit nothing, and is refused — so is a group with no
   clients, a route from a network to itself, and the same permission written
-  twice.
+  twice: a port twice in one entry, or two entries for the same pair and the
+  same clients, where one carrying every port of the other adds nothing and
+  otherwise one entry with the ports of both says the same.
+- **A pair is open or narrowed, not both.** An entry open to the whole source
+  network beside one narrowed to groups is refused. Where the open entry carries
+  every port the narrowed one does, the narrowed one adds nothing. Where it does
+  not — the web for everyone, SSH for the administrators — the file says
+  something these claims cannot yet hold it to, and whether it should is
+  [Q-095](../QUESTIONS.md). Several entries narrowed to different groups are
+  fine.
+- **A route's rate counts the pair.** Its rule is the pair's —
+  `iifname … oifname … limit rate over … drop` — so it counts everything that
+  crosses, under whichever entry it crossed. Two entries for a pair with a rate
+  each are two ceilings on the same traffic, and the stricter bites first
+  ([Q-095](../QUESTIONS.md) asks whether it should count the entry's).
 - **A machine that runs no network cannot route.** A route on a machine whose
   networks are all `consumer` is refused.
 - **A service's port is opened for TCP only.** The `services` block has no
