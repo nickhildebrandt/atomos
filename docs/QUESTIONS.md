@@ -1057,3 +1057,49 @@ construction rather than by imitation. It
 changes what a fresh build's image holds (no `partial/` directories, as in the
 base image), and the apt test that says "the directories apt ships stay" would
 say so for the base image's directories instead. Both are yours to decide.
+
+---
+
+## Q-104 — The template engine repeats a sequence without counting
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `atomos-template`, MiniJinja 2.24.0 (the newest release before 3.0), §7 |
+| **Status** | open — what can be bounded from outside is built |
+
+Fifteen minutes of fuzzing the configuration before it is rendered found three
+faults in the engine, all reached by template text the configuration itself
+holds — not by a variable's value:
+
+1. **Drawing an error's place** subtracted the start of a span from its end,
+   and the parser can leave one that runs backwards (`{% for in admins %}`).
+   A crash while saying what went wrong. *Built:* such an error is said without
+   the drawing.
+2. **Work without an end**: a loop over a loop. *Built:* the engine runs on a
+   bound of fifty million instructions, and what a template renders to on a
+   bound of 16 MiB.
+3. **Repeating a sequence** (`(0,) * n`) multiplies its length by `n`
+   unchecked — a panic where overflow is checked, a wrong length where it is
+   not — and repeats an *empty* sequence `n` times one by one: `0 * (a,) *
+   3000000000000000000` is a loop of 10¹⁸ turns inside one instruction, which
+   neither bound sees. **Not built**: it is inside the engine.
+
+Who can reach it is whoever writes the configuration, so it is a build that
+hangs or stops on a file written to make it do so, not a way in.
+
+1. **Carry a fix** — the engine's `repeat_iterable` with a checked
+   multiplication and an empty sequence answered at once, a few lines — in a
+   patched copy the workspace points at (`[patch.crates-io]`), until a release
+   has it. A third party's code in this repository, and a version to keep in
+   step.
+2. **Report it, and wait** for a release; meanwhile the fuzz target finds it
+   again on every long campaign.
+3. **Bound the rendering by time**, in a thread of its own. It stops the wait
+   but not the work: a thread cannot be killed, so it runs until the program
+   ends — which for the command line is at once, and for a long-running caller
+   is never.
+
+**My leaning:** 2 and 1 together — report it, and carry the fix until a release
+has it, because a fuzz target that keeps finding a known crash stops being
+read. Carrying a third party's code is yours to allow.
