@@ -429,7 +429,9 @@ impl<'a> Writer<'a> {
     /// Three passes over one plan: what the data area will contain is worked
     /// out first, then compressed on every core, then written. The plan is
     /// what makes the middle one safe — every block's place is decided before
-    /// any of them is compressed, so the threads decide nothing.
+    /// any of them is compressed, so the threads decide nothing. The last two
+    /// go a window at a time, so that what is held compressed is one window
+    /// rather than the whole image.
     fn write_data<W: Write + Seek>(
         &mut self,
         out: &mut W,
@@ -446,7 +448,6 @@ impl<'a> Writer<'a> {
             .collect();
 
         let (units, plans) = Self::plan_data(&files);
-        let squeezed = self.squeeze_all(&units)?;
 
         // Where each unit starts, and what size it records. One entry more
         // than there are units, holding the position after the last one, so
@@ -454,15 +455,22 @@ impl<'a> Writer<'a> {
         // point without asking whether it has any.
         let mut starts = Vec::with_capacity(units.len() + 1);
         let mut sizes = Vec::with_capacity(units.len());
-        for (unit, (body, flag)) in units.iter().zip(&squeezed) {
-            let start = *position;
-            let size = u32::try_from(body.len()).unwrap_or(0) | flag;
-            out.write_all(body)?;
-            *position += body.len() as u64;
-            starts.push(start);
-            sizes.push(size);
-            if matches!(unit, Unit::Fragment(_)) {
-                self.fragments.push(Fragment { start, size });
+        // A window is enough units for every core to have dozens: few enough
+        // that what is held compressed is small, many enough that the cores do
+        // not wait on each other at its end.
+        let window = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) * 64;
+        for units in units.chunks(window) {
+            let squeezed = self.squeeze_all(units)?;
+            for (unit, (body, flag)) in units.iter().zip(&squeezed) {
+                let start = *position;
+                let size = u32::try_from(body.len()).unwrap_or(0) | flag;
+                out.write_all(body)?;
+                *position += body.len() as u64;
+                starts.push(start);
+                sizes.push(size);
+                if matches!(unit, Unit::Fragment(_)) {
+                    self.fragments.push(Fragment { start, size });
+                }
             }
         }
         starts.push(*position);

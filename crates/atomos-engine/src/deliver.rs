@@ -353,6 +353,9 @@ pub fn uki(
     }
     archive.add(IMAGE_IN_THE_ARCHIVE, 0o444, Content::File(squashfs))?;
     let initrd = archive.write(&initramfs::Stored)?;
+    // The root filesystem is in the archive now; the copy the entries held is
+    // let go before the UKI is assembled, rather than when this returns.
+    drop(archive);
 
     Ok(uki::assemble(
         parts.stub,

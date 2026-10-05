@@ -47,6 +47,20 @@ struct Entry {
     content: Content,
 }
 
+impl Entry {
+    /// How many bytes of contents it carries.
+    fn body_len(&self) -> usize {
+        match &self.content {
+            Content::Directory => 0,
+            Content::File(data) => data.len(),
+            Content::Symlink(target) => target.len(),
+        }
+    }
+}
+
+/// A newc header: `070701` and thirteen eight-digit fields.
+const HEADER: usize = 110;
+
 /// What can go wrong building an archive.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -97,10 +111,14 @@ pub enum Error {
 pub trait Compressor {
     /// Compress the whole archive.
     ///
+    /// Handed over rather than lent: one of the things in it is the whole
+    /// root filesystem, and a compressor that keeps it as it is — the one that
+    /// ships — gives it back instead of copying it.
+    ///
     /// # Errors
     ///
     /// Whatever the underlying compressor reports, as text.
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String>;
+    fn compress(&self, data: Vec<u8>) -> Result<Vec<u8>, String>;
 
     /// What to call this in an error message.
     fn name(&self) -> &'static str;
@@ -115,8 +133,8 @@ pub trait Compressor {
 pub struct Stored;
 
 impl Compressor for Stored {
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
-        Ok(data.to_vec())
+    fn compress(&self, data: Vec<u8>) -> Result<Vec<u8>, String> {
+        Ok(data)
     }
 
     fn name(&self) -> &'static str {
@@ -148,13 +166,13 @@ impl Default for Zstd {
 }
 
 impl Compressor for Zstd {
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+    fn compress(&self, data: Vec<u8>) -> Result<Vec<u8>, String> {
         // One call, with the size known. A streaming compressor writes the
         // level's default window into the frame header because it cannot know
         // how much is coming, and a decompressor working from a fixed
         // workspace then refuses the frame. See the same note on the squashfs
         // compressor, where it cost us a bootable image.
-        zstd::bulk::compress(data, self.level).map_err(|error| error.to_string())
+        zstd::bulk::compress(&data, self.level).map_err(|error| error.to_string())
     }
 
     fn name(&self) -> &'static str {
@@ -211,7 +229,17 @@ impl Initramfs {
     /// [`Error::TooLarge`] for a file the header cannot describe, or
     /// [`Error::Compression`] if the compressor refuses.
     pub fn write(&self, compressor: &dyn Compressor) -> Result<Vec<u8>, Error> {
-        let mut archive = Vec::new();
+        // The size is known before anything is written -- every entry's
+        // header, name, contents and padding -- so the archive is one
+        // allocation rather than one that doubles as it grows, which for an
+        // archive holding the root filesystem is that filesystem copied again.
+        let expected: usize = self
+            .entries
+            .iter()
+            .map(|entry| HEADER + entry.path.len() + entry.body_len() + 8)
+            .sum::<usize>()
+            + 1024;
+        let mut archive = Vec::with_capacity(expected);
         let mut inode = 1u32;
         let mut written: BTreeSet<&str> = BTreeSet::new();
 
@@ -255,7 +283,7 @@ impl Initramfs {
         pad_to(&mut archive, 512);
 
         compressor
-            .compress(&archive)
+            .compress(archive)
             .map_err(|why| Error::Compression {
                 name: compressor.name(),
                 why,
@@ -391,6 +419,9 @@ mod tests {
         // It never fails, so its name never appears -- until somebody gives it
         // a failing sibling and copies the impl.
         assert_eq!(Stored.name(), "none");
-        assert_eq!(Stored.compress(b"unchanged").unwrap(), b"unchanged");
+        assert_eq!(
+            Stored.compress(b"unchanged".to_vec()).unwrap(),
+            b"unchanged"
+        );
     }
 }

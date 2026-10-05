@@ -321,7 +321,7 @@ fn the_same_path_twice_is_refused_rather_than_letting_the_second_win() {
 fn a_compressor_that_refuses_is_reported_by_name() {
     struct Refuses;
     impl Compressor for Refuses {
-        fn compress(&self, _: &[u8]) -> Result<Vec<u8>, String> {
+        fn compress(&self, _: Vec<u8>) -> Result<Vec<u8>, String> {
             Err("out of memory".to_owned())
         }
         fn name(&self) -> &'static str {
@@ -341,7 +341,7 @@ fn a_compressor_that_refuses_is_reported_by_name() {
 fn the_compressor_sees_the_whole_archive_and_its_output_is_what_is_returned() {
     struct Counting;
     impl Compressor for Counting {
-        fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+        fn compress(&self, data: Vec<u8>) -> Result<Vec<u8>, String> {
             Ok(format!("{} bytes", data.len()).into_bytes())
         }
         fn name(&self) -> &'static str {
