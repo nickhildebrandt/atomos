@@ -525,6 +525,26 @@ fn in_use(directory: &Path) -> bool {
 }
 
 /// A file to lock, made if it is not there.
+/// Take the shared package cache, and say so when another build has it.
+///
+/// Not bounded: what the other build is doing is a package step, which takes
+/// as long as it takes, and a deadline here would fail a build for the length
+/// of somebody else's. But not silent either — a build that stops for minutes
+/// without a word looks like one that hung (§6a).
+fn wait_for_the_package_cache(queue: &std::fs::File) -> std::io::Result<()> {
+    match queue.try_lock() {
+        Ok(()) => Ok(()),
+        Err(std::fs::TryLockError::WouldBlock) => {
+            eprintln!(
+                "atomos: another build is using the shared package cache; waiting for its \
+                 package step to finish"
+            );
+            queue.lock()
+        }
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
 fn lock_file(path: &Path, directory: &Path) -> Result<std::fs::File, Error> {
     std::fs::create_dir_all(directory)
         .and_then(|()| {
@@ -788,7 +808,7 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // against it, and only its programs: the tree going in and out, the part
     // that takes longest, is each build's own and does not wait (Q-077).
     if let Some(queue) = &queue {
-        queue.lock().map_err(at)?;
+        wait_for_the_package_cache(queue).map_err(at)?;
     }
     let ran = run_in_order(&commands, &mut status_file);
 
