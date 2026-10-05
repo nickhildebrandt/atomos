@@ -1112,6 +1112,31 @@ fn an_ssid_has_to_be_something_an_access_point_could_broadcast() {
 // --- vault references --------------------------------------------------
 
 #[test]
+fn a_passphrase_written_out_is_said_before_any_other_mistake() {
+    // Behind another error it would stay in the file -- and in whatever the
+    // file is committed to -- while the other one is fixed.
+    let source = indoc! {"
+        schema: 2
+        name: Kiosk
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: x
+              passphrase: hunter2
+    "};
+    let invalid = match parse("t.yaml", source) {
+        Err(ConfigError::Invalid(invalid)) => invalid,
+        other => panic!("refused as invalid: {other:?}"),
+    };
+    assert_eq!(
+        invalid.field, "networks.wlan.passphrase",
+        "not the name, first"
+    );
+}
+
+#[test]
 fn a_passphrase_written_out_is_refused_and_never_repeated() {
     // Refused at the field, which names the line -- and the error does not
     // quote it, because what is on that line is the secret. Nor does a

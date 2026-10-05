@@ -150,15 +150,18 @@ pub struct Wlan {
     pub passphrase: Spanned<VaultRef>,
 }
 
-/// Check every declared network on its own terms.
+/// That every secret a network needs is a vault reference and not the secret
+/// itself.
+///
+/// Asked before anything else in the file is: a passphrase typed where its
+/// reference belongs is the one mistake whose error must not wait behind
+/// another, which would leave it in the file -- and in whatever the file is
+/// committed to -- while the other is fixed.
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, networks: &[Network]) -> Result<(), ConfigError> {
-    // The secrets first: a passphrase typed where its reference belongs is the
-    // one mistake whose error must not be preceded by anything that could have
-    // stopped earlier and left it in the file unnoticed.
+/// The first [`ConfigError::Invalid`], naming the field and never the value.
+pub(super) fn secrets(path: &str, networks: &[Network]) -> Result<(), ConfigError> {
     for network in networks {
         if let Some(wlan) = &network.wlan {
             super::vault_ref::validate(path, "networks.wlan.passphrase", &wlan.passphrase)?;
@@ -167,6 +170,15 @@ pub(super) fn validate(path: &str, networks: &[Network]) -> Result<(), ConfigErr
             super::vault_ref::validate(path, "networks.pppoe.password", &pppoe.password)?;
         }
     }
+    Ok(())
+}
+
+/// Check every declared network on its own terms.
+///
+/// # Errors
+///
+/// Returns the first [`ConfigError::Invalid`] found.
+pub(super) fn validate(path: &str, networks: &[Network]) -> Result<(), ConfigError> {
     for network in networks {
         validate_name(path, &network.name)?;
         validate_address(path, network)?;

@@ -219,6 +219,8 @@ impl Config {
             .at());
         }
 
+        // A secret written into the file is said before anything else is.
+        networks::secrets(path, &self.networks)?;
         validate_name(path, &self.name)?;
         if let Some(description) = &self.description {
             validate_description(path, description)?;
