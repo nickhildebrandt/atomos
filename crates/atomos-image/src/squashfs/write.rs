@@ -478,7 +478,7 @@ impl<'a> Writer<'a> {
     /// in is one no inode has, and what is written for it is unreachable.
     fn check_beneath(&self) -> Result<(), Error> {
         for path in self.layout.nodes.keys() {
-            let below_a_file = ancestors(path).iter().any(|above| {
+            let below_a_file = ancestors(path).any(|above| {
                 self.layout
                     .nodes
                     .get(above)
@@ -1099,12 +1099,19 @@ impl<'a> From<&'a Tree<'a>> for Layout<'a> {
         );
 
         for (path, node) in &tree.nodes {
+            // Looked up before anything is made: a directory above is nearly
+            // always one an earlier path already brought.
             for parent in ancestors(path) {
-                nodes.entry(parent).or_insert(Resolved {
-                    node: None,
-                    links_to: None,
-                    links: 1,
-                });
+                if !nodes.contains_key(parent) {
+                    nodes.insert(
+                        parent.to_owned(),
+                        Resolved {
+                            node: None,
+                            links_to: None,
+                            links: 1,
+                        },
+                    );
+                }
             }
             // As written: whether it is a usable path at all is asked with
             // the rest of the tree's shape, and the refusal names it as given.
@@ -1134,16 +1141,9 @@ fn whole_blocks(data: &[u8]) -> impl Iterator<Item = &[u8]> {
     data[..data.len() / block * block].chunks(block)
 }
 
-/// Every directory above a path, outermost first.
-fn ancestors(path: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cursor = 0;
-    while let Some(slash) = path[cursor..].find('/') {
-        cursor += slash;
-        out.push(path[..cursor].to_owned());
-        cursor += 1;
-    }
-    out
+/// Every directory above a path, outermost first, as parts of it.
+fn ancestors(path: &str) -> impl Iterator<Item = &str> {
+    path.match_indices('/').map(|(slash, _)| &path[..slash])
 }
 
 /// How deep a path sits. The root is zero.
