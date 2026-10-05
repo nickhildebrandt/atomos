@@ -209,6 +209,12 @@ pub fn build<W: Write>(
     // every step has run, the fitting is on, and nothing has been packed yet.
     audit::nothing_secret(&assembled.rootfs)?;
 
+    // What else is needed of the tree, taken before it is packed and let go.
+    let ingredients = deliver::ingredients(&assembled.rootfs, &kernel)?;
+    let release = codename(&assembled.rootfs);
+    let packages = manifest::installed(&assembled.rootfs);
+    let entries = assembled.rootfs.len();
+
     // Through memory rather than to a file: the packed image is not the
     // output, it is what goes inside the output, and the kernel that boots it
     // is in the tree it was packed from.
@@ -227,10 +233,15 @@ pub fn build<W: Write>(
     }
     let packed = packed.into_inner();
     let root = packed.len() as u64;
+    // The root filesystem, uncompressed, is in the packed image now. Held
+    // until this returns, it would sit beside the archive and the UKI that are
+    // each about as large as the packed image.
+    drop(tree);
+    drop(std::mem::take(&mut assembled.rootfs));
 
     let virtual_machine = config.target_or_default() == Target::Vm;
     let bootable = deliver::uki(
-        &assembled.rootfs,
+        ingredients,
         &kernel,
         packed,
         delivery.init,
@@ -247,7 +258,6 @@ pub fn build<W: Write>(
         bootable.len() as u64
     };
 
-    let release = codename(&assembled.rootfs);
     let manifest = Manifest {
         manifest: manifest::VERSION,
         atomos: env!("CARGO_PKG_VERSION"),
@@ -284,7 +294,7 @@ pub fn build<W: Write>(
                 from_cache: *from_cache,
             })
             .collect(),
-        packages: manifest::installed(&assembled.rootfs),
+        packages,
         warnings: assembled.warnings.clone(),
     };
 
@@ -295,7 +305,7 @@ pub fn build<W: Write>(
         upstream: assembled.upstream,
         warnings: assembled.warnings,
         release,
-        entries: assembled.rootfs.len(),
+        entries,
         root,
         bytes,
         material: assembled.material,

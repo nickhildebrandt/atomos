@@ -27,6 +27,24 @@ fn kernel() -> Kernel {
     }
 }
 
+/// Both halves of delivery, one after the other, as a build does them.
+fn uki(
+    image: &Rootfs,
+    squashfs: &[u8],
+    fitting: Fitting<'_>,
+    virtual_machine: bool,
+) -> Result<Vec<u8>, deliver::Error> {
+    let ingredients = deliver::ingredients(image, &kernel())?;
+    deliver::uki(
+        ingredients,
+        &kernel(),
+        squashfs.to_vec(),
+        b"an init",
+        fitting,
+        virtual_machine,
+    )
+}
+
 /// An image with a kernel in it, its configuration beside it, the stub, the
 /// three drivers and an os-release.
 fn bootable(settings: &str) -> Rootfs {
@@ -117,15 +135,8 @@ fn stub() -> Vec<u8> {
 #[test]
 fn an_image_with_everything_in_it_becomes_one_file() {
     let image = bootable(CAPABLE);
-    let efi = deliver::uki(
-        &image,
-        &kernel(),
-        b"a squashfs".to_vec(),
-        b"an init",
-        Fitting::Shipped,
-        false,
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
+    let efi = uki(&image, b"a squashfs", Fitting::Shipped, false)
+        .unwrap_or_else(|error| panic!("{error}"));
 
     assert_eq!(&efi[..2], b"MZ", "what came out is a PE image");
     assert!(
@@ -143,24 +154,8 @@ fn an_image_with_everything_in_it_becomes_one_file() {
 #[test]
 fn the_test_fitting_is_the_shipped_image_with_a_serial_line() {
     let image = bootable(CAPABLE);
-    let shipped = deliver::uki(
-        &image,
-        &kernel(),
-        b"x".to_vec(),
-        b"i",
-        Fitting::Shipped,
-        false,
-    )
-    .expect("an image");
-    let tested = deliver::uki(
-        &image,
-        &kernel(),
-        b"x".to_vec(),
-        b"i",
-        Fitting::Test { testd: b"a daemon" },
-        false,
-    )
-    .expect("an image");
+    let shipped = uki(&image, b"x", Fitting::Shipped, false).expect("an image");
+    let tested = uki(&image, b"x", Fitting::Test { testd: b"a daemon" }, false).expect("an image");
 
     let (shipped, tested) = (
         String::from_utf8_lossy(&shipped).into_owned(),
@@ -241,8 +236,7 @@ fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
     // The image is zstd-compressed. A squashfs driver that cannot read zstd
     // produces a machine that stops before it can say why.
     let image = bootable(&CAPABLE.replace("CONFIG_SQUASHFS_ZSTD=y", ""));
-    let Err(error) = deliver::uki(&image, &kernel(), Vec::new(), b"i", Fitting::Shipped, false)
-    else {
+    let Err(error) = deliver::ingredients(&image, &kernel()) else {
         panic!("a kernel that cannot read the image is not one to ship with it");
     };
     let said = error.to_string();
@@ -254,8 +248,7 @@ fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
 #[test]
 fn a_kernel_without_the_drivers_at_all_is_refused() {
     let image = bootable(&CAPABLE.replace("CONFIG_OVERLAY_FS=m", ""));
-    let Err(error) = deliver::uki(&image, &kernel(), Vec::new(), b"i", Fitting::Shipped, false)
-    else {
+    let Err(error) = deliver::ingredients(&image, &kernel()) else {
         panic!("a kernel that cannot stack an overlay cannot boot this");
     };
     let said = error.to_string();
@@ -272,8 +265,7 @@ fn a_driver_the_kernel_says_is_a_module_has_to_be_in_the_image() {
         ))
         .expect("taking it out");
 
-    let Err(error) = deliver::uki(&image, &kernel(), Vec::new(), b"i", Fitting::Shipped, false)
-    else {
+    let Err(error) = deliver::ingredients(&image, &kernel()) else {
         panic!("a driver that is neither built in nor present is not a boot");
     };
     assert!(error.to_string().contains("squashfs.ko"), "{error}");
@@ -290,8 +282,7 @@ fn a_driver_built_into_the_kernel_needs_no_file() {
         ))
         .expect("taking it out");
 
-    deliver::uki(&image, &kernel(), Vec::new(), b"i", Fitting::Shipped, false)
-        .expect("nothing to carry, and fine");
+    uki(&image, b"x", Fitting::Shipped, false).expect("nothing to carry, and fine");
 }
 
 #[test]
@@ -301,8 +292,7 @@ fn an_image_missing_the_stub_says_which_file_and_what_installs_it() {
         .remove("/usr/lib/systemd/boot/efi/linuxx64.efi.stub")
         .expect("taking it out");
 
-    let Err(error) = deliver::uki(&image, &kernel(), Vec::new(), b"i", Fitting::Shipped, false)
-    else {
+    let Err(error) = deliver::ingredients(&image, &kernel()) else {
         panic!("there is nothing to append the payloads to");
     };
     let said = error.to_string();
@@ -315,8 +305,7 @@ fn an_image_that_does_not_say_what_it_is_says_which_module_writes_that() {
     let mut image = bootable(CAPABLE);
     image.remove("/usr/lib/os-release").expect("taking it out");
 
-    let Err(error) = deliver::uki(&image, &kernel(), Vec::new(), b"i", Fitting::Shipped, false)
-    else {
+    let Err(error) = deliver::ingredients(&image, &kernel()) else {
         panic!("the boot menu reads it out of the image");
     };
     assert!(error.to_string().contains("identity"), "{error}");
@@ -329,8 +318,7 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
         .remove(&format!("/boot/config-{VERSION}"))
         .expect("taking it out");
 
-    let Err(error) = deliver::uki(&image, &kernel(), Vec::new(), b"i", Fitting::Shipped, false)
-    else {
+    let Err(error) = deliver::ingredients(&image, &kernel()) else {
         panic!("without it nothing here can be checked");
     };
     assert!(
@@ -382,15 +370,7 @@ fn initrd_of(uki: &[u8]) -> &[u8] {
 fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wants() {
     // The early loader reads the start of the initrd, from an uncompressed
     // archive, and only finds a file with exactly this name (Q-068).
-    let uki = deliver::uki(
-        &bootable(CAPABLE),
-        &kernel(),
-        b"x".to_vec(),
-        b"i",
-        Fitting::Shipped,
-        false,
-    )
-    .expect("an image");
+    let uki = uki(&bootable(CAPABLE), b"x", Fitting::Shipped, false).expect("an image");
     let entries = entries_of(initrd_of(&uki));
     let files: Vec<&(String, Vec<u8>)> = entries
         .iter()
@@ -418,15 +398,7 @@ fn an_image_without_microcode_is_refused_rather_than_shipped() {
     ] {
         image.remove(path).expect("there to remove");
     }
-    let error = deliver::uki(
-        &image,
-        &kernel(),
-        b"x".to_vec(),
-        b"i",
-        Fitting::Shipped,
-        false,
-    )
-    .expect_err("no Intel microcode");
+    let error = deliver::ingredients(&image, &kernel()).expect_err("no Intel microcode");
     let said = error.to_string();
     assert!(said.contains("microcode"), "{said}");
     assert!(said.contains("intel-ucode"), "{said}");
@@ -437,32 +409,13 @@ fn a_virtual_machine_keeps_its_console_on_the_serial_line() {
     // Where a pipeline reads it (§14a): the last console named is the one the
     // kernel calls /dev/console, so what systemd says goes to the serial line.
     let image = bootable(CAPABLE);
-    let vm = String::from_utf8_lossy(
-        &deliver::uki(
-            &image,
-            &kernel(),
-            b"x".to_vec(),
-            b"i",
-            Fitting::Shipped,
-            true,
-        )
-        .expect("an image"),
-    )
-    .into_owned();
+    let vm = String::from_utf8_lossy(&uki(&image, b"x", Fitting::Shipped, true).expect("an image"))
+        .into_owned();
     assert!(vm.contains("console=tty0 console=ttyS0"), "{vm:.300}");
 
     // And a machine in a rack does not get one it never asked for.
-    let real = String::from_utf8_lossy(
-        &deliver::uki(
-            &image,
-            &kernel(),
-            b"x".to_vec(),
-            b"i",
-            Fitting::Shipped,
-            false,
-        )
-        .expect("an image"),
-    )
-    .into_owned();
+    let real =
+        String::from_utf8_lossy(&uki(&image, b"x", Fitting::Shipped, false).expect("an image"))
+            .into_owned();
     assert!(!real.contains("console=ttyS0"));
 }

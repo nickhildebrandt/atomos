@@ -309,26 +309,102 @@ pub fn take_the_kernel(rootfs: &mut Rootfs) -> Result<Kernel, Error> {
     Ok(Kernel { version, image })
 }
 
-/// Everything else the UKI is made of, out of the image and out of the caller.
+/// Everything else the UKI is made of, taken out of the image.
+///
+/// **Copies**, a few megabytes of them: once the image is packed, the tree it
+/// was packed from — the whole root filesystem, uncompressed — is let go
+/// before the UKI is assembled, and these are what is still needed of it.
 #[derive(Debug)]
-struct Ingredients<'a> {
+pub struct Ingredients {
     /// The stub the firmware starts.
-    stub: &'a [u8],
+    stub: Vec<u8>,
     /// The driver modules, as they will be named in the archive.
-    drivers: Vec<(String, &'a [u8])>,
+    drivers: Vec<(String, Vec<u8>)>,
     /// What the image says it is.
-    os_release: &'a [u8],
+    os_release: Vec<u8>,
     /// Each vendor's microcode, as the early loader names it.
     microcode: Vec<(&'static str, Vec<u8>)>,
+}
+
+/// Take what else the UKI is made of out of the image, and ask the kernel
+/// whether it can boot it.
+///
+/// Before the image is packed, which is most of a build's last seconds: a
+/// kernel that cannot mount the result fails the build before that work rather
+/// than after it.
+///
+/// # Errors
+///
+/// [`Error`], naming what the image was missing or what the kernel cannot do.
+pub fn ingredients(rootfs: &Rootfs, kernel: &Kernel) -> Result<Ingredients, Error> {
+    let version = &kernel.version;
+    let settings = read(
+        rootfs,
+        &format!("/{BOOT}{CONFIGURATION}{version}"),
+        "kernel configuration",
+        "it is installed beside the kernel; an image with one and not the other is an image \
+         something took files out of",
+    )?;
+    let settings = configuration(settings);
+
+    for (setting, need) in BUILT_IN {
+        if settings.get(*setting).map(String::as_str) != Some("y") {
+            return Err(Error::Kernelless {
+                need,
+                setting: (*setting).to_owned(),
+                found: settings
+                    .get(*setting)
+                    .cloned()
+                    .unwrap_or_else(|| "not set".to_owned()),
+                version: version.clone(),
+            });
+        }
+    }
+
+    let mut drivers = Vec::new();
+    for (driver, setting) in REQUIRED {
+        match settings.get(*setting).map(String::as_str) {
+            // Built into the kernel: there is no file, and nothing to carry.
+            Some("y") => {}
+            Some("m") => drivers.push(module(rootfs, version, driver)?),
+            other => {
+                return Err(Error::Kernelless {
+                    need: "mount its own root filesystem",
+                    setting: (*setting).to_owned(),
+                    found: other.unwrap_or("not set").to_owned(),
+                    version: version.clone(),
+                });
+            }
+        }
+    }
+
+    Ok(Ingredients {
+        stub: read(
+            rootfs,
+            STUB,
+            "EFI stub",
+            "the `kernel` module installs systemd-boot-efi for it",
+        )?
+        .to_vec(),
+        os_release: read(
+            rootfs,
+            OS_RELEASE,
+            "os-release",
+            "the `identity` module writes it, and the boot menu reads it out of the image",
+        )?
+        .to_vec(),
+        drivers,
+        microcode: microcode(rootfs)?,
+    })
 }
 
 /// Turn a packed image into one file a machine can be started from.
 ///
 /// # Errors
 ///
-/// [`Error`], naming what the image was missing or what the kernel cannot do.
+/// [`Error`] if the archive or the image cannot be assembled.
 pub fn uki(
-    rootfs: &Rootfs,
+    parts: Ingredients,
     kernel: &Kernel,
     squashfs: Vec<u8>,
     init: &[u8],
@@ -336,7 +412,6 @@ pub fn uki(
     virtual_machine: bool,
 ) -> Result<Vec<u8>, Error> {
     let cmdline = fitting.cmdline(virtual_machine);
-    let parts = gather(rootfs, &kernel.version)?;
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.
@@ -344,11 +419,11 @@ pub fn uki(
         archive.add(name, 0o644, Content::File(bytes))?;
     }
     archive.add("init", 0o755, Content::File(init.to_vec()))?;
-    for (name, bytes) in &parts.drivers {
+    for (name, bytes) in parts.drivers {
         archive.add(
             &format!("{DRIVERS_IN_THE_ARCHIVE}/{name}"),
             0o644,
-            Content::File((*bytes).to_vec()),
+            Content::File(bytes),
         )?;
     }
     archive.add(IMAGE_IN_THE_ARCHIVE, 0o444, Content::File(squashfs))?;
@@ -358,11 +433,11 @@ pub fn uki(
     drop(archive);
 
     Ok(uki::assemble(
-        parts.stub,
+        &parts.stub,
         &[
             Payload {
                 section: Section::OsRelease,
-                data: parts.os_release,
+                data: &parts.os_release,
             },
             Payload {
                 section: Section::Cmdline,
@@ -382,67 +457,6 @@ pub fn uki(
             },
         ],
     )?)
-}
-
-/// Find everything else in the image, and check what the kernel can do before
-/// anything is built out of it.
-fn gather<'a>(rootfs: &'a Rootfs, version: &str) -> Result<Ingredients<'a>, Error> {
-    let settings = read(
-        rootfs,
-        &format!("/{BOOT}{CONFIGURATION}{version}"),
-        "kernel configuration",
-        "it is installed beside the kernel; an image with one and not the other is an image \
-         something took files out of",
-    )?;
-    let settings = configuration(settings);
-
-    for (setting, need) in BUILT_IN {
-        if settings.get(*setting).map(String::as_str) != Some("y") {
-            return Err(Error::Kernelless {
-                need,
-                setting: (*setting).to_owned(),
-                found: settings
-                    .get(*setting)
-                    .cloned()
-                    .unwrap_or_else(|| "not set".to_owned()),
-                version: version.to_owned(),
-            });
-        }
-    }
-
-    let mut drivers = Vec::new();
-    for (driver, setting) in REQUIRED {
-        match settings.get(*setting).map(String::as_str) {
-            // Built into the kernel: there is no file, and nothing to carry.
-            Some("y") => {}
-            Some("m") => drivers.push(module(rootfs, version, driver)?),
-            other => {
-                return Err(Error::Kernelless {
-                    need: "mount its own root filesystem",
-                    setting: (*setting).to_owned(),
-                    found: other.unwrap_or("not set").to_owned(),
-                    version: version.to_owned(),
-                });
-            }
-        }
-    }
-
-    Ok(Ingredients {
-        stub: read(
-            rootfs,
-            STUB,
-            "EFI stub",
-            "the `kernel` module installs systemd-boot-efi for it",
-        )?,
-        os_release: read(
-            rootfs,
-            OS_RELEASE,
-            "os-release",
-            "the `identity` module writes it, and the boot menu reads it out of the image",
-        )?,
-        drivers,
-        microcode: microcode(rootfs)?,
-    })
 }
 
 /// Every vendor's microcode, concatenated the way the early loader wants it.
@@ -486,11 +500,7 @@ fn microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Error> {
 /// Searched rather than looked up at a fixed path: which directory a driver
 /// sits in is the kernel's business and has changed between versions, and the
 /// name is what both this and `atomos-init` know it by.
-fn module<'a>(
-    rootfs: &'a Rootfs,
-    version: &str,
-    driver: &str,
-) -> Result<(String, &'a [u8]), Error> {
+fn module(rootfs: &Rootfs, version: &str, driver: &str) -> Result<(String, Vec<u8>), Error> {
     let under = format!("{MODULES}{version}/");
     let wanted = format!("{driver}.ko");
 
@@ -510,7 +520,10 @@ fn module<'a>(
         });
     };
     let name = path.rsplit('/').next().unwrap_or(path).to_owned();
-    let bytes = rootfs.read(&format!("/{path}")).unwrap_or_default();
+    let bytes = rootfs
+        .read(&format!("/{path}"))
+        .unwrap_or_default()
+        .to_vec();
     Ok((name, bytes))
 }
 
