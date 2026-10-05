@@ -15,7 +15,7 @@ use base64ct::{Base64Unpadded as Base64, Encoding as _};
 use crate::Cost;
 
 /// The first line of every vault, which is how one is recognised.
-pub const MAGIC: &str = "atomos vault 1";
+pub(crate) const MAGIC: &str = "atomos vault 1";
 
 /// What separates an entry's name from what it holds.
 ///

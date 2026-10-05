@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use atomos_vault::{Cost, Vault};
 use secrecy::SecretBox;
+use zeroize::Zeroizing;
 
 /// What a vault file is called when nobody says.
 ///
@@ -79,7 +80,7 @@ pub(crate) fn create(config: &Path) -> Result<()> {
     }
 
     let vault = Vault::create(&passphrase, Cost::DEFAULT).context("making the vault")?;
-    write(path, &vault, &passphrase)?;
+    write(path, &vault)?;
     println!("{}: a vault with nothing in it", path.display());
     Ok(())
 }
@@ -92,6 +93,10 @@ pub(crate) fn create(config: &Path) -> Result<()> {
 /// be written.
 pub(crate) fn set(config: &Path, entry: &str) -> Result<()> {
     let path = &existing(config)?;
+    // Before anything is typed: a name the vault cannot hold, found after the
+    // passphrase, the key derived from it and the secret, is a person asked
+    // for all three for nothing.
+    atomos_vault::usable_name(entry).context("naming the entry")?;
     let passphrase = asked_for("the vault's passphrase")?;
     let mut vault = open(path, &passphrase)?;
 
@@ -111,7 +116,7 @@ pub(crate) fn set(config: &Path, entry: &str) -> Result<()> {
     ));
     vault.put(entry, &bytes).context("putting it in")?;
 
-    write(path, &vault, &passphrase)?;
+    write(path, &vault)?;
     println!("{}: {entry} is in the vault", path.display());
     Ok(())
 }
@@ -133,7 +138,7 @@ pub(crate) fn remove(config: &Path, entry: &str) -> Result<()> {
             config.display()
         );
     }
-    write(path, &vault, &passphrase)?;
+    write(path, &vault)?;
     println!("{}: {entry} is gone", path.display());
     Ok(())
 }
@@ -196,10 +201,10 @@ fn open(path: &Path, passphrase: &SecretBox<str>) -> Result<Vault> {
 }
 
 /// Write a vault out, with the mode a file full of secrets has.
-fn write(path: &Path, vault: &Vault, passphrase: &SecretBox<str>) -> Result<()> {
+fn write(path: &Path, vault: &Vault) -> Result<()> {
     use std::os::unix::fs::OpenOptionsExt as _;
 
-    let written = vault.written(passphrase).context("sealing the vault")?;
+    let written = vault.written().context("sealing the vault")?;
     // Written to a new file and moved into place, so that a vault is never
     // half-written: a crash between two writes would otherwise leave a file
     // that opens and is missing entries.
@@ -236,29 +241,32 @@ fn write(path: &Path, vault: &Vault, passphrase: &SecretBox<str>) -> Result<()> 
 /// makes this usable without a person.
 fn asked_for(what: &str) -> Result<SecretBox<str>> {
     let input = std::io::stdin();
-    if !input.is_terminal() {
-        let mut line = String::new();
+    // Wiped when it goes, like what is made of it: the line is copied into
+    // the box, and the buffer it was read into would otherwise be freed with
+    // the secret still in it. Room for a long one from the start, because a
+    // buffer that grows leaves its smaller self behind unwiped.
+    let mut line = Zeroizing::new(String::with_capacity(1024));
+    if input.is_terminal() {
+        print!("{what}: ");
+        std::io::stdout().flush().context("writing the prompt")?;
+        let quiet = silence(&input)?;
+        let read = input.read_line(&mut line);
+        restore(&input, &quiet);
+        println!();
+        read.context("reading the passphrase")?;
+    } else {
         input
             .read_line(&mut line)
             .context("reading from standard input")?;
-        return Ok(SecretBox::new(
-            line.trim_end_matches('\n').to_owned().into_boxed_str(),
-        ));
     }
+    Ok(SecretBox::new(Box::from(one_line(&line))))
+}
 
-    print!("{what}: ");
-    std::io::stdout().flush().context("writing the prompt")?;
-
-    let quiet = silence(&input)?;
-    let mut line = String::new();
-    let read = input.read_line(&mut line);
-    restore(&input, &quiet);
-    println!();
-    read.context("reading the passphrase")?;
-
-    Ok(SecretBox::new(
-        line.trim_end_matches('\n').to_owned().into_boxed_str(),
-    ))
+/// A line as it was meant, without what ended it: a newline, or the carriage
+/// return and newline a script written elsewhere ends one with.
+fn one_line(line: &str) -> &str {
+    let line = line.strip_suffix('\n').unwrap_or(line);
+    line.strip_suffix('\r').unwrap_or(line)
 }
 
 /// Turn the terminal's echo off, and answer what it was.

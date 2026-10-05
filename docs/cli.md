@@ -301,7 +301,7 @@ allowed to hold one.
 | --- | --- |
 | `--output`, `-o` | Where to write it. Defaults to `<name>.efi` in the current directory, and `<name>.qcow2` for `target: vm` |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
-| `--cache` | Where results are kept between builds. Defaults to the user cache |
+| `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
 | `--test` | The same image with a serial console, the journal on it, and the [daemon](boot/testd.md) that answers this image's own claims |

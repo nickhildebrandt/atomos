@@ -241,27 +241,36 @@ fn run(cli: &Cli) -> Result<()> {
 ///
 /// The user's cache directory, by the convention every other tool on the
 /// machine follows: a cache is something the operating system may clear, and
-/// putting it where the operating system expects is what makes that true.
-/// Without either variable that says where that is, the temporary directory
-/// — which is said, because a cache there is one the next reboot may take
-/// (§6a).
-fn default_cache() -> (PathBuf, Option<String>) {
-    let (base, said) = match (std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME")) {
-        (Some(cache), _) => (PathBuf::from(cache), None),
-        (None, Some(home)) => (PathBuf::from(home).join(".cache"), None),
-        (None, None) => {
-            let temporary = std::env::temp_dir();
-            let said = format!(
-                "neither XDG_CACHE_HOME nor HOME is set, so the cache is under {}, which the \
-                 machine may clear; --cache names another place",
-                temporary.display()
-            );
-            (temporary, Some(said))
-        }
+/// putting it where the operating system expects is what makes that true. A
+/// variable that is empty or not an absolute path says nothing, which is what
+/// that convention says too.
+///
+/// # Errors
+///
+/// When neither says where the user's cache is. Not the temporary directory
+/// instead: a name there that every user can predict is one another user can
+/// make first, and fill with results this build would then serve.
+fn default_cache() -> Result<PathBuf> {
+    cache_under(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"))
+}
+
+/// [`default_cache`], from what the two variables say.
+fn cache_under(
+    cache_home: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> Result<PathBuf> {
+    let absolute = |value: Option<std::ffi::OsString>| {
+        value.map(PathBuf::from).filter(|path| path.is_absolute())
     };
+    let base = absolute(cache_home)
+        .or_else(|| absolute(home).map(|home| home.join(".cache")))
+        .context(
+            "neither XDG_CACHE_HOME nor HOME says where this user's cache is; --cache names a \
+             directory for it",
+        )?;
     // The root of all four -- `steps`, `blobs`, `packages`, `sandbox` -- which
     // the cache and the sandbox name for themselves.
-    (base.join("atomos"), said)
+    Ok(base.join("atomos"))
 }
 
 /// The directory the configuration lives in, which is where the files it
@@ -566,8 +575,7 @@ fn default_output(config: &atomos_config::Config) -> PathBuf {
 /// With Debian's packages kept between builds and shared by all of them (§13) —
 /// but not for a build told to be fresh: that is a build that distrusts what is
 /// stored, and it fetches the base image again too.
-fn sandbox_for(cache: Option<&PathBuf>, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
-    let root = cache.cloned().unwrap_or_else(|| default_cache().0);
+fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
     let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
         .context("preparing the build sandbox")?;
     Ok(if fresh {
@@ -600,17 +608,14 @@ fn build(
 
     // A build that is told to be fresh still keeps what it produces: the point
     // of it is to distrust what is stored, not to stop storing.
-    let root = cache.cloned().unwrap_or_else(|| {
-        let (root, said) = default_cache();
-        if let Some(said) = said {
-            eprintln!("note: {said}");
-        }
-        root
-    });
+    let root = match cache {
+        Some(cache) => cache.clone(),
+        None => default_cache()?,
+    };
     let store = if fresh {
-        Cache::fresh(root)
+        Cache::fresh(root.clone())
     } else {
-        Cache::at(root)
+        Cache::at(root.clone())
     }
     .context("opening the cache")?;
 
@@ -624,7 +629,7 @@ fn build(
     material::ready(&kept_in, &wanted)
         .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
 
-    let sandbox = sandbox_for(cache, fresh)?;
+    let sandbox = sandbox_for(&root, fresh)?;
     // The material is kept before the image takes the place of the last one:
     // an image that trusts a key whose private half was never written is a
     // machine nobody can reach, and whatever is said or written about the
@@ -1020,7 +1025,28 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{into_place, manifest_beside, not_an_init};
+    use super::{cache_under, into_place, manifest_beside, not_an_init};
+
+    #[test]
+    fn the_cache_goes_where_the_user_s_cache_is_and_nowhere_anybody_could_guess() {
+        let given = |value: &str| Some(std::ffi::OsString::from(value));
+        assert_eq!(
+            cache_under(given("/var/cache/me"), given("/home/me")).expect("said"),
+            std::path::Path::new("/var/cache/me/atomos")
+        );
+        // Empty, or not an absolute path, says nothing: not the directory
+        // the command was run in.
+        for unsaid in ["", "relative/cache"] {
+            assert_eq!(
+                cache_under(given(unsaid), given("/home/me")).expect("from HOME"),
+                std::path::Path::new("/home/me/.cache/atomos")
+            );
+        }
+        // And with neither, a refusal: a name in the temporary directory is
+        // one another user can make first.
+        let said = format!("{:#}", cache_under(None, given("")).expect_err("refused"));
+        assert!(said.contains("--cache"), "{said}");
+    }
 
     #[test]
     fn a_link_where_the_image_is_written_is_not_written_through() {

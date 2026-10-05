@@ -31,7 +31,18 @@
 mod format;
 mod seal;
 
-pub use format::{Error, MAGIC};
+pub use format::Error;
+
+/// Whether a name is one a vault can hold — asked before anything is typed,
+/// so that a name that cannot be used is said before a passphrase and a
+/// secret have been, and a key derived for nothing.
+///
+/// # Errors
+///
+/// [`Error::Name`], saying which rule it broke.
+pub fn usable_name(name: &str) -> Result<(), Error> {
+    format::usable_name(name)
+}
 
 use std::collections::BTreeMap;
 
@@ -110,6 +121,11 @@ pub struct Vault {
     /// The header as it will be written, which is also what the master key was
     /// sealed against.
     header: String,
+    /// The key derived from the passphrase under that header, which the
+    /// master key is wrapped with. Kept from opening to writing: deriving it
+    /// is the one expensive thing a vault does, on purpose, and once a command
+    /// is enough.
+    opener: SecretBox<[u8; seal::KEY]>,
     /// The key the entries are sealed with.
     master: SecretBox<[u8; seal::KEY]>,
     /// The entries, sealed, by name.
@@ -148,11 +164,12 @@ impl Vault {
         // cannot derive a key is a vault that cannot be saved, and finding
         // that out after somebody has typed their secrets in would be finding
         // it out too late.
-        let _ = seal::derive(passphrase, &header)?;
+        let opener = seal::derive(passphrase, &header)?;
 
         let master = SecretBox::new(Box::new(seal::random::<{ seal::KEY }>()?));
         Ok(Self {
             header,
+            opener,
             master,
             entries: BTreeMap::new(),
         })
@@ -183,6 +200,7 @@ impl Vault {
 
         Ok(Self {
             header: file.header,
+            opener,
             master: SecretBox::new(Box::new(*master)),
             entries: file.entries,
         })
@@ -242,15 +260,17 @@ impl Vault {
     /// with a nonce of its own, so two writes of the same content differ in
     /// that line and in no other.
     ///
+    /// Sealed with the passphrase it was opened or made with, whose key was
+    /// derived then.
+    ///
     /// # Errors
     ///
     /// [`Error::Unusable`] if the machine cannot produce a nonce for the master
     /// key's wrapping, which is rewritten on every write so that two files with
     /// the same content are not two files with the same wrapping.
-    pub fn written(&self, passphrase: &SecretBox<str>) -> Result<String, Error> {
-        let opener = seal::derive(passphrase, &self.header)?;
+    pub fn written(&self) -> Result<String, Error> {
         let wrapped = seal::seal(
-            &opener,
+            &self.opener,
             self.master.expose_secret().as_slice(),
             self.header.as_bytes(),
         )?;

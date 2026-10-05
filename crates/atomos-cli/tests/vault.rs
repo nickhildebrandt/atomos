@@ -282,3 +282,33 @@ fn an_empty_secret_is_refused_and_changes_nothing() {
         before
     );
 }
+
+#[test]
+fn a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked() {
+    // Nothing on standard input: had it asked for the passphrase first, the
+    // refusal would have been about an empty passphrase.
+    let at = workspace("bad-name");
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &["vault", "set", "gw.atomos.yaml", "not a name"], &[]);
+    assert!(!ok, "{said}");
+    assert!(said.contains("not a name"), "{said}");
+    assert!(!said.contains("passphrase"), "{said}");
+}
+
+#[test]
+fn a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one() {
+    // The carriage return is how the line ended, not part of the passphrase:
+    // kept, the vault would open only for a script that ended its lines the
+    // same way.
+    let at = workspace("crlf");
+    let crlf = format!("{PHRASE}\r");
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[&crlf, &crlf]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &[PHRASE, "hunter2"],
+    );
+    assert!(ok, "the same passphrase without it opens it: {said}");
+}

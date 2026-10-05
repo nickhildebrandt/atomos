@@ -332,7 +332,7 @@ impl Client {
                 self.issuer = Some(address);
             }
         }
-        let response = self.send(url, accept, doing, limit)?;
+        let response = self.send(url, accept, doing, limit, self.token.as_deref())?;
         if response.0 != 401 {
             return finish(response, doing);
         }
@@ -351,15 +351,19 @@ impl Client {
         let address = challenge.token_url();
         self.token = Some(self.token_at(&address, &challenge.realm)?);
         self.issuer = Some(address);
-        let retried = self.send(url, accept, doing, limit)?;
+        let retried = self.send(url, accept, doing, limit, self.token.as_deref())?;
         finish(retried, doing)
     }
 
     /// Ask a token endpoint for a token, naming it as `realm` if it fails.
+    ///
+    /// Asked as nobody: the endpoint is whichever one the registry named, which
+    /// need not be the one that issued the token held now -- and that token is
+    /// the one the registry has just refused.
     fn token_at(&self, address: &str, realm: &str) -> Result<String, Error> {
         let doing = format!("asking {realm} for a token");
         let (status, body, _, _) =
-            self.send(address, "application/json", &doing, MANIFEST_LIMIT)?;
+            self.send(address, "application/json", &doing, MANIFEST_LIMIT, None)?;
         if status != 200 {
             return Err(Error::Status {
                 doing,
@@ -384,13 +388,14 @@ impl Client {
     }
 
     /// Status, body, media type, and the authentication challenge if there was
-    /// one.
+    /// one, asked with `bearer` if there is one.
     fn send(
         &self,
         url: &str,
         accept: &str,
         doing: &str,
         limit: u64,
+        bearer: Option<&str>,
     ) -> Result<(u16, Vec<u8>, String, Option<String>), Error> {
         let mut request = self
             .agent
@@ -399,7 +404,7 @@ impl Client {
             .timeout_recv_body(Some(body_budget(limit)))
             .build()
             .header("Accept", accept);
-        if let Some(token) = &self.token {
+        if let Some(token) = bearer {
             request = request.header("Authorization", &format!("Bearer {token}"));
         }
 

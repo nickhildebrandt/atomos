@@ -42,9 +42,7 @@ fn two_entries() -> (Vault, String) {
         .put("pppoe-isp", &secret(b"hunter2"))
         .expect("a name and a secret");
 
-    let written = vault
-        .written(&phrase("a long passphrase"))
-        .expect("written");
+    let written = vault.written().expect("written");
     (vault, written)
 }
 
@@ -198,9 +196,7 @@ fn the_same_vault_written_twice_holds_the_same_secrets() {
     // time, so two files that look different hold the same thing. What is
     // deterministic is the *order*, which is what a diff needs.
     let (vault, written) = two_entries();
-    let again = vault
-        .written(&phrase("a long passphrase"))
-        .expect("written");
+    let again = vault.written().expect("written");
 
     assert_ne!(written, again, "the wrapping is fresh");
     assert_eq!(
@@ -278,9 +274,7 @@ fn what_the_default_cost_costs() {
     let made = started.elapsed();
 
     let started = std::time::Instant::now();
-    let written = vault
-        .written(&phrase("a long passphrase"))
-        .expect("written");
+    let written = vault.written().expect("written");
     let saved = started.elapsed();
 
     let started = std::time::Instant::now();
