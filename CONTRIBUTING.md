@@ -1659,6 +1659,23 @@ data partition it remembers its first boot like an installation, without one it
 repeats it like a network boot.** That is derived, not configured, and — like
 every derived decision (§6a) — printed when the machine is built.
 
+### One ESP, the same size in every output
+
+Every EFI System Partition atomos makes — a virtual machine's disk, the disks an
+installer partitions, whatever writes one next — is **one size**: room for the
+largest UKI FAT32 can hold, a file of 4 GiB less a byte ([decision
+0002](docs/decisions/0002-efi-size-limit.md)), and 64 MiB for the filesystem
+around it (Q-097). Its upper bound is its lower bound. It is not worked out
+from the UKI: the size is then the same across builds and formats and
+predictable before anything is built, and a few gibibytes of room more or less
+do not matter on a machine's disk — in a `qcow2` they cost nothing at all. A UKI
+that would not fit is one that cannot exist on FAT32, and the build refuses it
+when it is made.
+
+**Enforcement:** one constant, `atomos_image::disk::ESP`, used by everything
+that lays out a disk; a test that a volume of that size holds the largest file
+FAT32 can have; and the UKI's own check against decision 0002.
+
 ### Only a machine that needs configuration fails for the want of it
 
 A machine whose **configuration-bearing** target is unconfigured must fail

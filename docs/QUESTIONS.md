@@ -87,7 +87,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-072 | **nouveau only.** NVIDIA's proprietary driver is neither built nor offered — DKMS on the machine, a signing key and per-machine firmware enrolment are not worth it. This withdraws Q-065's intention; the hard block on `nvidia-driver` stays gone |
 | Q-073 | `parse: yaml` on a variable, beside `command` or `file`: the output is read as YAML (JSON included) with the parser the project already has, in the resolution phase — [the schema](schema/README.md) |
 | Q-074 | The protocol rule is not literal: CAN, ATM, 802.15.4 with 6lowpan, NFC, Phonet, L2TP and `qrtr` stay loadable, because each is also hardware. The further exotic filesystems — `adfs` to `ufs` — are blocked |
-| Q-075 | Confirmed as built: `vm.pools`, a fixed 1 GiB ESP (now at least 1 GiB and larger when the UKI needs it — Q-097), a 128 MiB floor per pool, one disk per pool with `enforce_integrity: false`, only `qcow2` for a VM, the console on `tty0` and `ttyS0` — [the VM target](planning/the-vm-target.md) |
+| Q-075 | Confirmed as built: `vm.pools`, an ESP of one fixed size (superseded by Q-097: room for the largest UKI), a 128 MiB floor per pool, one disk per pool with `enforce_integrity: false`, only `qcow2` for a VM, the console on `tty0` and `ttyS0` — [the VM target](planning/the-vm-target.md) |
 | Q-076 | The folded base image is kept — in the **step store**, not the blob store, checked against a hash atomos records. It is atomos's own derived output, so a step result's trust level; somebody rewriting tree and hash together is already on the machine — [the base image](build/base-image.md) |
 | Q-077 | **A sandbox per build**, and a lock only around a package step's apt run: different configurations must build at once on one machine; the downloads (base image, packages) stay shared, the working area does not. What a crashed build leaves behind is cleared — [the sandbox](build/sandbox.md) |
 | Q-078 | The manifest's digest goes into the **store's address**, not the plan's key: a layer is only served on the base it was made on, and `validate --plan` stays offline and unchanged — [the cache](build/cache.md) |
@@ -101,6 +101,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-096 | A `wlan` block on a machine whose `drivers` does not name `wifi` is refused, pointing at the block and saying to add it; the hardware a machine has is something the configuration says. The installer will check that the card works and say so if it does not — [the installer](planning/the-installer.md) |
 | Q-104 | Not reported upstream for now: the fix is carried — MiniJinja 2.24.0 plus a patch for repeating a sequence (checked length, an empty one at once) and for printing one past the output's bound — until a release has it; the merge tier says when a newer release is out — [third_party](../third_party/README.md), §4 |
 | Q-105 | `validate` notes a timezone that is in neither tzdata's `zone.tab` nor its other zones and links, copied beside it and held to the machine's tzdata by an oracle; never a refusal — the image's zoneinfo decides — [the timezone module](modules/timezone.md) |
+| Q-097 | Every ESP, in every output, is one size: room for the largest UKI FAT32 can hold (4 GiB less a byte, decision 0002) and 64 MiB for the filesystem — its upper bound is its lower bound; a UKI that does not fit is refused when it is made. Supersedes Q-075's 1 GiB — CONTRIBUTING §14a |
 
 ---
 
@@ -784,36 +785,6 @@ twice in one entry is refused like any permission stated twice. Two entries for
 the same clients on different ports were refused as "permitted twice"; they
 still are, and the remedy now says that one entry with the ports of both says
 the same.)
-
-## Q-097 — The ESP of a virtual machine's disk grows with its UKI
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | `atomos-image::disk`, `vm`, Q-070, Q-075 |
-| **Status** | open — built, needs your confirmation |
-
-Q-075 confirmed a **fixed** 1 GiB ESP. The UKI on it carries the whole root
-filesystem, so a system whose UKI passed about a gibibyte built as an
-installation and failed as a virtual machine, with a message about FAT32's
-minimum size that did not say what was wrong. Commit `608898c` made the ESP at
-least a gibibyte, and the UKI plus 64 MiB of room for the filesystem around it
-when that is more, rounded to the next mebibyte. That departs from a decision
-you confirmed, so it is yours to keep or undo.
-
-1. **Keep it.** A `qcow2` stores only the clusters written, so the room costs
-   nothing on disk, and the operator does not have to know how large the UKI
-   came out. The VM page already describes it this way.
-2. **Fixed again, and refused when it does not fit.** The 1 GiB stays as
-   confirmed, and a UKI that does not fit stops the build with a message that
-   names the UKI's size and the ESP's — a configuration change (fewer packages)
-   rather than a silent difference between targets.
-3. **A field for it** — `vm.esp` — with 1 GiB as the default. One more thing to
-   write, for a value nobody has a reason to choose.
-
-**My leaning:** 1. The fixed size was chosen when nobody had measured a UKI that
-large; the growth is the same rule ("large enough for what is on it") with the
-number worked out rather than guessed.
 
 ## Q-098 — Which memory allocator `atomos` uses
 

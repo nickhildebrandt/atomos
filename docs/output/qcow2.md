@@ -7,9 +7,10 @@ those on it*.
 
 ## Why qcow2 and not a raw disk
 
-Because most of a disk is nothing. An ESP here is a gibibyte at least — FAT32's
-own floor is 65 525 clusters, 256 MiB — and holds one UKI; a data partition that a
-first boot will put a filesystem on holds nothing at all.
+Because most of a disk is nothing. An ESP here is 4 GiB and 64 MiB — room for
+the largest UKI there can be (Q-097) — and holds one UKI of a few hundred
+megabytes; a data partition that a first boot will put a filesystem on holds
+nothing at all.
 
 A raw image is that size on disk and that size to copy. A qcow2 holds only the
 clusters that have something in them, and everything else reads as zeroes because

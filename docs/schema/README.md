@@ -276,8 +276,8 @@ vm:
 
 `target: vm` builds one `qcow2` file: a partition table, an EFI System Partition
 with the UKI on it, and **one partition per pool**, in the order `storage`
-declares them. The ESP is a gibibyte, or the UKI and room around it when that
-is more, because the UKI carries the whole root filesystem; the disk is the sum.
+declares them. The ESP is 4 GiB and 64 MiB, on every disk and for every
+build — room for the largest UKI FAT32 can hold — and the disk is the sum.
 
 The sizes are under `vm`, **at the level of the image and not on the pool**
 (Q-070): a real machine's pools are sized by disks the build never sees, so

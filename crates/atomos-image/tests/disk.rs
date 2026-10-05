@@ -68,7 +68,7 @@ fn a_machine_with_no_pools_is_a_disk_with_only_the_esp() {
 
 #[test]
 fn the_disk_stores_what_is_on_it_and_not_the_room_around_it() {
-    // A gibibyte of ESP and seven hundred mebibytes of empty partitions, and a
+    // Four gibibytes of ESP and seven hundred mebibytes of empty partitions, and a
     // file of about the size of what was actually written.
     let uki = vec![0xAB; 3 * 1024 * 1024];
     let mut out = Vec::new();
@@ -91,27 +91,13 @@ fn the_disk_stores_what_is_on_it_and_not_the_room_around_it() {
 }
 
 #[test]
-fn the_esp_grows_with_the_uki_and_never_below_its_floor() {
-    // The UKI carries the whole root filesystem, so a large system is a large
-    // UKI: a fixed partition would be an image that builds as an installation
-    // and does not fit as a virtual machine.
-    const MIB: u64 = 1024 * 1024;
-    assert_eq!(
-        disk::esp_bytes(3 * 1024 * 1024),
-        ESP,
-        "a small UKI: the floor"
-    );
-    let large = usize::try_from(ESP + 300 * MIB).expect("it fits");
-    let grown = disk::esp_bytes(large);
-    assert!(
-        grown >= ESP + 300 * MIB + 64 * MIB,
-        "the UKI and room around it: {grown}"
-    );
-    assert_eq!(grown % MIB, 0, "a whole number of mebibytes");
-
-    let placed = disk::place(grown, &two_pools());
-    assert_eq!(placed.esp, (2048, grown / 512));
-    assert_eq!(placed.data[0].0, 2048 + grown / 512, "the pools move along");
+fn the_esp_is_one_size_room_for_the_largest_uki_there_can_be() {
+    // Q-097: the same on every disk, whatever the UKI on it holds -- FAT32's
+    // largest file, which decision 0002 makes the UKI's limit, and room for
+    // the filesystem around it. That a volume of this size holds that file is
+    // the FAT writer's own test.
+    assert_eq!(ESP, u64::from(u32::MAX) + 1 + 64 * 1024 * 1024);
+    assert_eq!(ESP % (1024 * 1024), 0, "a whole number of mebibytes");
 }
 
 #[test]

@@ -15,8 +15,8 @@
 //!   assembled in memory and handed on, like everything else here
 //!   ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)) — as
 //!   the pieces that hold anything, with the files' contents borrowed. An ESP is
-//!   a gibibyte at least and holds one file of a few hundred megabytes; the rest
-//!   is zeros nobody needs to hold.
+//!   four gibibytes and holds one file of a few hundred megabytes; the rest is
+//!   zeros nobody needs to hold.
 //! - **No free-space bookkeeping.** Clusters are handed out in order, once.
 //!
 //! What is *not* optional is the arithmetic. A boot sector whose numbers
@@ -572,6 +572,21 @@ fn components(path: &str) -> Result<(String, Vec<String>), Error> {
 #[cfg(test)]
 mod tests {
     use super::{FIRST_CLUSTER, RESERVED, SECTOR, SECTORS_PER_CLUSTER, TABLES, byte, geometry};
+
+    #[test]
+    fn the_esp_holds_the_largest_file_fat32_can_have() {
+        // Q-097: one size for every ESP, because the largest UKI there can be
+        // fits it -- FAT32's largest file, decision 0002's limit -- with its
+        // three directories, the root, EFI and BOOT, a cluster each.
+        let sectors = u32::try_from(crate::disk::ESP / u64::from(SECTOR)).expect("a u32");
+        let (_, clusters) = geometry(sectors);
+        let largest_file = u64::from(u32::MAX);
+        let needed = largest_file.div_ceil(u64::from(SECTOR * SECTORS_PER_CLUSTER)) + 3;
+        assert!(
+            u64::from(clusters) >= needed,
+            "{clusters} clusters, and the largest UKI takes {needed}"
+        );
+    }
 
     #[test]
     fn a_sector_past_four_gibibytes_is_where_it_is() {

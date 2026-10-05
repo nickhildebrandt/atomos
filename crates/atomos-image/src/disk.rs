@@ -20,7 +20,7 @@
 //!
 //! | | |
 //! | --- | --- |
-//! | The ESP | **At least** [`ESP`], one gibibyte, and more when the UKI needs it: the UKI is the whole system and grows with it ([`esp_bytes`]). A qcow2 stores only what is written, so the room costs nothing on disk |
+//! | The ESP | [`ESP`], always: room for the largest UKI there can be and the filesystem around it, the same for every build and every format (Q-097). A qcow2 stores only what is written, so the room costs nothing on disk |
 //! | A data partition | What the configuration says, at the level of the VM image — a real machine's pools are sized by its disks, which a build does not know |
 //! | The disk | The sum: the table, the ESP, every partition aligned to a mebibyte, and the backup table at the end |
 //!
@@ -42,26 +42,22 @@ const SECTOR: u64 = 512;
 /// Where everything is aligned: one mebibyte, in sectors.
 const ALIGNMENT: u64 = 2048;
 
-/// The EFI System Partition's smallest size: one gibibyte.
-pub const ESP: u64 = 1024 * 1024 * 1024;
-
-/// What an ESP holds beyond the UKI: its two tables and its directories, with
-/// room to spare.
-const HEADROOM: u64 = 64 * 1024 * 1024;
-
-/// How large the ESP is for a UKI of this size: the floor, or the UKI and room
-/// for the filesystem around it, to the next mebibyte — whichever is larger.
+/// The EFI System Partition, the same size on every disk (Q-097): the largest
+/// UKI there can be -- FAT32's largest file, which [decision 0002] makes the
+/// UKI's limit -- and 64 MiB for the filesystem around it.
 ///
-/// Worked out from the UKI rather than fixed, because the UKI carries the
-/// whole root filesystem: a fixed partition is an image that builds as an
-/// installation and does not fit as a virtual machine.
-#[must_use]
-pub fn esp_bytes(uki: usize) -> u64 {
-    let needed = u64::try_from(uki)
-        .unwrap_or(u64::MAX)
-        .saturating_add(HEADROOM);
-    ESP.max(needed.next_multiple_of(ALIGNMENT * SECTOR))
-}
+/// Fixed rather than worked out from the UKI: an ESP that is one size for
+/// every build and every format is one an operator can predict, and the UKI
+/// carries the whole root filesystem, so a size worked out from it moved with
+/// every package. A UKI cannot outgrow it: one that would not fit on FAT32 is
+/// refused when it is made.
+///
+/// [decision 0002]: ../../../docs/decisions/0002-efi-size-limit.md
+pub const ESP: u64 = (4 << 30) + HEADROOM;
+
+/// What an ESP holds beyond the UKI: its reserved sectors, two tables and its
+/// directories -- about nine mebibytes at this size -- with room to spare.
+const HEADROOM: u64 = 64 << 20;
 
 /// Where the firmware looks for the program it starts.
 const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
@@ -145,7 +141,7 @@ pub fn place(esp_bytes: u64, data: &[Data]) -> Placed {
 /// hold, a layout the table cannot describe, or a file that could not be
 /// written.
 pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error> {
-    let placed = place(esp_bytes(layout.uki.len()), &layout.data);
+    let placed = place(ESP, &layout.data);
 
     // A FAT32 volume of exactly the ESP's size, holding one file. A UKI is
     // below four gibibytes, so its partition is far below the two tebibytes a
