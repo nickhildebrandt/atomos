@@ -489,8 +489,8 @@ impl Network {
     /// The address families a service may open a socket in.
     fn families(self) -> &'static str {
         match self {
-            // Nothing at all, so the directive is empty rather than absent:
-            // an absent one allows everything.
+            // Nothing at all, said as `none` rather than left out: an absent
+            // directive allows every family, and so would an empty one.
             Self::None => "none",
             Self::Unix => "AF_UNIX",
             Self::Internet => "AF_UNIX AF_INET AF_INET6",

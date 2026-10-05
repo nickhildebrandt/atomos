@@ -42,8 +42,8 @@ mod write;
 
 /// Something that compresses a block.
 ///
-/// The same seam as the initramfs has, and for the same reason: it makes the
-/// writer testable without compressing anything. It is not a configuration
+/// A seam because it makes the writer testable without compressing anything.
+/// It is not a configuration
 /// point — there is no field anywhere that selects a compressor, and the
 /// differential test against `mksquashfs` ([decision 0005]) runs with the one
 /// that ships.
@@ -87,12 +87,11 @@ pub trait Decompressor {
 
 /// zstd, which is what ships.
 ///
-/// Level 15 rather than the initramfs's 19. The two are decompressed by
-/// different things under different constraints: the initramfs is unpacked
-/// once at boot by the kernel's own decompressor, while this is mounted and
-/// read block by block for the life of the system. Past 15 the returns on an
-/// already-compressed Debian tree are small and the cost is paid on every
-/// build; the measurement that says so is the one `mksquashfs` was run at.
+/// Level 15: this is mounted and read block by block for the life of the
+/// system, and past 15 the returns on an already-compressed Debian tree are
+/// small while the cost is paid on every build; the measurement that says so
+/// is the one `mksquashfs` was run at. (The initramfs around it is not
+/// compressed at all -- [measurement 0007](../../../../docs/measurements/0007-the-initramfs-compressor.md).)
 ///
 /// **Compressed in one call, with the size known.** That is not a detail. A
 /// streaming compressor does not know how much is coming, so it writes the

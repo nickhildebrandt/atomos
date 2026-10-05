@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The squashfs, initramfs and UKI encoders.
+//! The encoders an image is made of: squashfs, the initramfs and the UKI, and
+//! for a disk the FAT filesystem, the GPT and the qcow2 file.
 //!
-//! squashfs is written here rather than shelled out to `mksquashfs`, and the
-//! compressor is our own zstd behind a trait. See `docs/decisions/0005` and
-//! `0006`.
+//! squashfs is written here rather than shelled out to `mksquashfs`, and its
+//! compressor is libzstd, linked, behind a trait. See `docs/decisions/0005`,
+//! `0006` and `0008`.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

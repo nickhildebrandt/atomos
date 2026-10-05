@@ -199,7 +199,8 @@ impl Protocol {
 /// written against. Rendered with a strict context, a name nobody set is a build
 /// that stops.
 ///
-/// One table, three chains, and the sets a route narrows itself to. Nothing in
+/// One table, three chains -- and a fourth for address translation on a
+/// machine that forwards -- and the sets a route narrows itself to. Nothing in
 /// any of them names an address of *this machine's*: a rule that named a public
 /// IP would be stale the moment the address moved, and there would be a window
 /// in which it was wrong (master prompt section 12). A client's address is

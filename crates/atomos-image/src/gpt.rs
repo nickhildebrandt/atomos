@@ -17,7 +17,7 @@
 //! | LBA 1 | The **primary header**: where the entries are, how many, how big, and two CRCs |
 //! | LBA 2 onwards | The **entry array**: 128 bytes per partition, 128 entries by convention |
 //! | The 32 sectors before the last | The **backup entry array** |
-//! | Last LBA | The **backup header**, which is the primary with two fields swapped |
+//! | Last LBA | The **backup header**: the primary with where it is and where the other is swapped, and pointing at the backup entries |
 //!
 //! The backup is not optional. A disk with only a primary header is one that
 //! `sfdisk` and the kernel both complain about, and firmware is entitled to

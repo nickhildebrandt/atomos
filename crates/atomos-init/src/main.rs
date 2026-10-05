@@ -283,7 +283,8 @@ fn carry_over_pseudo_filesystems() -> Result<(), Failure> {
 /// and what is in it -- the microcode the kernel has already applied, this
 /// program, the drivers it has loaded -- would hold that memory for nothing:
 /// twenty megabytes and more. Everything goes but `/mnt`, where the root is
-/// mounted; the image file there stays alive, held by the loop device. As
+/// mounted -- the image file included: unlinked, it stays alive for as long as
+/// the loop device holds it open, which is as long as the machine runs. As
 /// util-linux's `switch_root` does, and like it never across into another
 /// filesystem.
 ///

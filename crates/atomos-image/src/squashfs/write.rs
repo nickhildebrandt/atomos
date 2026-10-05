@@ -435,9 +435,11 @@ impl<'a> Writer<'a> {
     ///
     /// Before anything is written, because a directory's inode records its
     /// parent's number and the parent is written after it. Leaves first and
-    /// then directories from the inside out, which is the order they are
-    /// written in — so the numbers ascend through the image as `mksquashfs`
-    /// numbers ascend through its own.
+    /// then directories deepest first, so that every directory's number is
+    /// higher than those of everything inside it, as `mksquashfs` numbers
+    /// them. Not quite the order directories are written in, which is a walk
+    /// of the tree: the numbers only have to be known, and every directory's
+    /// before its parent's.
     fn assign_numbers(&mut self) {
         let mut next = 1u32;
         for (path, _) in self.leaves() {

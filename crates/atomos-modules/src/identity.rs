@@ -31,7 +31,7 @@
 //!
 //! ## And how it reaches its machine
 //!
-//! `/etc/atomos/target` says `installation` or `network_boot`, which is the one
+//! `/etc/atomos/target` says `installation`, `network_boot` or `vm`, which is the one
 //! thing about an image that changes what the **first boot** may assume: an
 //! installation has somewhere to record that first-boot work already happened,
 //! and a network-booted machine has nowhere, so it happens again every time.
@@ -53,10 +53,11 @@
 //!
 //! It is also what makes that first boot *be* one: `ConditionFirstBoot=yes` is
 //! how a unit says "only on a machine that has never run", and the answer
-//! comes from this file. The unit that makes this machine's SSH host keys is
-//! one of those ([`crate::ssh`]), so an image that inherited a machine ID
-//! would also be an image whose `sshd` could not start — which is how this was
-//! found.
+//! comes from this file. The unit that makes this machine's SSH host keys was
+//! one of those, so an image that inherited a machine ID was an image whose
+//! `sshd` could not start — which is how this was found. That unit now asks
+//! whether the keys are there instead ([`crate::ssh`]); the units Debian's
+//! packages ship still ask about the first boot.
 
 use std::fmt::Write as _;
 

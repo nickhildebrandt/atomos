@@ -28,8 +28,11 @@ that gets helpfully repartitioned.
 
 The backup is not optional either: a disk with only a primary header is one the
 kernel complains about, and firmware is entitled to prefer the backup. Both are
-written and they agree — they differ in exactly two fields, each pointing at the
-other.
+written and they agree — they differ in exactly three fields: where each one
+is and where the other is, swapped, and where its copy of the partition entries
+starts — the backup's are just before it, at the end of the disk. A backup
+header pointed at the primary's entries is the classic GPT mistake; every reader
+that checks the backup then reads the wrong sectors.
 
 ## The identifiers are derived, never random
 

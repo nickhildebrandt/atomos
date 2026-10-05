@@ -585,9 +585,9 @@ pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
 
 /// What runs, in order.
 ///
-/// Two commands rather than a shell line: the sandbox runs a sequence, so
-/// there is nothing here for a shell to do, and a failure names which of the
-/// two it was.
+/// Three commands rather than a shell line -- the index, the install, and
+/// tidying the downloads: the sandbox runs a sequence, so there is nothing here
+/// for a shell to do, and a failure names which of the three it was.
 fn commands(packages: &[String]) -> Vec<Vec<String>> {
     let fixed = |arguments: &[&str]| {
         let mut command = vec![APT_GET.to_owned()];
