@@ -378,11 +378,13 @@ error in the project (CONTRIBUTING.md §6), and the exit code is non-zero.
 A key misspelling is answered with the set of keys that would have worked:
 
 ```
-error: gw.yaml:7:3: unknown field `keybord`, expected one of hostname, timezone, keyboard, locale
- --> <input>:7:3
+error: gw.yaml:7:3: unknown field `keybord`, expected one of hostname, timezone, keyboard, locale, country
+ --> gw.yaml:7:3
   |
+5 | system:
+6 |   hostname: gw01
 7 |   keybord: de
-  |   ^ unknown field `keybord`
+  |   ^ unknown field `keybord`, expected one of hostname, timezone, keyboard, locale, country
 ```
 
 ## Not yet implemented

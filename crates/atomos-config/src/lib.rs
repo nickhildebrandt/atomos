@@ -28,13 +28,19 @@ pub mod unbuilt;
 pub use error::{ConfigError, Location};
 pub use schema::Config;
 
-/// What the parser said about `source`, for the person who wrote it: the
-/// position stated once, no secret quoted, and none of the library's advice to
-/// its own caller.
-pub(crate) fn parser_said(source: &str, error: &serde_saphyr::Error) -> String {
+/// What the parser said about `source`, read from `path`, for the person who
+/// wrote it: the position stated once, no secret quoted, the file by its name,
+/// and none of the library's advice to its own caller.
+pub(crate) fn parser_said(path: &str, source: &str, error: &serde_saphyr::Error) -> String {
     without_secrets(source, &strip_restated_location(&error.to_string()))
         .replace(LIBRARY_ADVICE, "")
+        .replace(LIBRARY_NAME, &format!(" --> {path}:"))
 }
+
+/// How the parser heads the lines it quotes. It was handed text, not a file,
+/// so it calls the text `<input>`; the reader has a file open and looks for
+/// its name.
+const LIBRARY_NAME: &str = " --> <input>:";
 
 /// What the parser appends to a key written twice. It is addressed to the
 /// program that called it -- which decided that a key is written once -- and
@@ -131,7 +137,7 @@ pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
         ConfigError::Parse {
             path: path.to_owned(),
             location,
-            message: parser_said(source, &e),
+            message: parser_said(path, source, &e),
         }
     })?;
     config.validate(path)?;

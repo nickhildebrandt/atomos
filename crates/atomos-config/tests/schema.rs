@@ -118,6 +118,11 @@ fn an_unknown_field_inside_a_block_is_rejected() {
     "});
     let err = parse("test.yaml", &source).expect_err("a typo must not be ignored");
     assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+    // The lines it quotes are headed by the file they are in, not by the
+    // name the parser gives text it was handed.
+    let said = err.to_string();
+    assert!(said.contains(" --> test.yaml:5:3\n"), "{said}");
+    assert!(!said.contains("<input>"), "{said}");
 }
 
 #[test]
