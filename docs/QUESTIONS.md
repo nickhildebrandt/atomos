@@ -1010,3 +1010,49 @@ the second tool, not the first.
 **My leaning:** 1 for `atomos-init` — PID 1 parsing an input somebody else
 controls is the case fuzzing is for — and 3 for `atomos-testd`, whose input the
 build itself writes.
+
+---
+
+## Q-103 — The package cache changes the image
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | §13 (reproducibility), §12a, Q-077, [measurement 0009](measurements/0009-the-package-cache.md) |
+| **Status** | open — found while measuring, nothing built |
+
+The same configuration, built twice within two minutes, gave two images: one
+with Debian's packages from the shared cache, one with `--fresh`, which uses
+none. Every package, every step key and the size are the same; the difference
+is apt's own directories. Debian's slim image ships `var/cache/apt/` without
+`archives/`, and `var/lib/apt/lists/` without `partial/`:
+
+- **Without the cache**, apt makes `var/cache/apt/archives` (0755), both
+  `partial/` directories (0700, `_apt`) and `lists/auxfiles` in the image, and
+  they stay — the apt module empties those directories and keeps directories.
+- **With the cache**, it is bound onto those two paths. The sandbox makes the
+  missing mount point itself — with the **builder's umask**, so `0775` here and
+  `0755` on a machine with `022` — and apt makes `partial/` and `auxfiles` in
+  the cache, not in the image.
+
+So the image depends on whether a cache was used, and on the umask of whoever
+built it. Measurement 0009 found the two the same; the base image or the code
+has moved since.
+
+1. **Always bind something, and take away what was made for it.** A fresh build
+   binds an empty directory of its own where the cache would go, and a mount
+   point the sandbox had to make is removed once it is unmounted. Apt's download
+   directories then never leave a trace in the image, cached or not: the image
+   has what the base image and the packages put there. `partial/` is not among
+   it, as it is not in the base image today.
+2. **Make the cached build look like a fresh one**: after unmounting, create
+   what apt would have made — `archives` 0755, both `partial/` 0700 owned by
+   `_apt`, `lists/auxfiles`. Closest to what apt ships (`dpkg -L apt` lists both
+   `partial/` directories), and an imitation of apt's behaviour that has to be
+   kept in step with it.
+
+**My leaning:** 1. It is the one where the cache cannot show in the image by
+construction rather than by imitation, and it keeps the umask out of it too. It
+changes what a fresh build's image holds (no `partial/` directories, as in the
+base image), and the apt test that says "the directories apt ships stay" would
+say so for the base image's directories instead. Both are yours to decide.
