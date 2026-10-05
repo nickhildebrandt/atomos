@@ -84,12 +84,46 @@ fn a_country_that_is_not_one_is_refused_including_a_language_code() {
 /// The tables in this crate are tzdata's, and still say what tzdata says.
 ///
 /// The build machine's own tzdata is the reference: a zone that moved to
-/// another country, or a country that was added, is found here rather than
-/// carried. `tzselect` ships with tzdata, which is how the mechanism stage
-/// knows the tables are there to ask.
+/// another country, a country that was added, or a zone or link that came or
+/// went, is found here rather than carried. `tzselect` ships with tzdata, which
+/// is how the mechanism stage knows the tables are there to ask.
 #[test]
 #[ignore = "an oracle: needs tzdata, and the mechanism stage runs it"]
-fn the_country_tables_are_what_tzdata_says() {
+fn the_tzdata_tables_are_what_tzdata_says() {
+    // Every name a zone or a link of tzdata.zi has, less zone.tab's zones, and
+    // the release it is of.
+    let source =
+        std::fs::read_to_string("/usr/share/zoneinfo/tzdata.zi").expect("the machine's tzdata");
+    let in_zone_tab: Vec<&str> = include_str!("../data/zone.tab")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split('\t').nth(2))
+        .collect();
+    let mut theirs: Vec<&str> = source
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            match fields.as_slice() {
+                ["Z", name, ..] | ["L", _, name] => Some(*name),
+                _ => None,
+            }
+        })
+        .filter(|name| !in_zone_tab.contains(name))
+        .collect();
+    theirs.sort_unstable();
+    theirs.dedup();
+    let ours = include_str!("../data/zone-names.tab");
+    let names: Vec<&str> = ours.lines().filter(|line| !line.starts_with('#')).collect();
+    assert_eq!(names, theirs, "data/zone-names.tab has drifted from tzdata");
+    assert_eq!(
+        source
+            .lines()
+            .next()
+            .and_then(|line| line.strip_prefix("# version ")),
+        Some(country::tzdata_release()),
+        "data/zone-names.tab names another release than the machine's"
+    );
+
     for (ours, theirs) in [
         (
             include_str!("../data/zone.tab"),

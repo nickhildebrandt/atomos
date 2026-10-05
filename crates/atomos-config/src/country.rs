@@ -41,6 +41,10 @@ const ZONES: &str = include_str!("../data/zone.tab");
 /// tzdata's list of country codes.
 const COUNTRIES: &str = include_str!("../data/iso3166.tab");
 
+/// Every other name tzdata's zoneinfo has: the zones no country owns, and the
+/// names it keeps as links to others.
+const OTHER_ZONE_NAMES: &str = include_str!("../data/zone-names.tab");
+
 /// The world regulatory domain: legal everywhere, and the most restrictive.
 pub const WORLD: &str = "00";
 
@@ -103,6 +107,29 @@ pub fn is_known(code: &str) -> bool {
         .lines()
         .filter(|line| !line.starts_with('#'))
         .any(|line| line.split('\t').next() == Some(code))
+}
+
+/// Whether tzdata, as copied into this crate, has a zone by this name.
+///
+/// A name it does not have may still be real -- a zone newer than the copy --
+/// so this is asked for a note and never for a refusal (Q-105): the build
+/// decides, against the image's own zoneinfo.
+#[must_use]
+pub fn is_a_known_zone(zone: &str) -> bool {
+    of_zone(zone).is_some()
+        || OTHER_ZONE_NAMES
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .any(|line| line == zone)
+}
+
+/// Which release of tzdata the copies are, as its own `tzdata.zi` says.
+#[must_use]
+pub fn tzdata_release() -> &'static str {
+    OTHER_ZONE_NAMES
+        .lines()
+        .find_map(|line| line.strip_prefix("# version "))
+        .unwrap_or("of unknown release")
 }
 
 /// The one country a zone is in, when tzdata says it is in one.

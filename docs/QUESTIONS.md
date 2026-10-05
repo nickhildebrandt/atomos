@@ -100,6 +100,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-108 | A template error says file, line and column, the engine's words, and for a name nobody set the names that are set — never a value, never the file's text, the same in every build — [decision 0018](decisions/0018-what-a-template-error-says.md), §6 |
 | Q-096 | A `wlan` block on a machine whose `drivers` does not name `wifi` is refused, pointing at the block and saying to add it; the hardware a machine has is something the configuration says. The installer will check that the card works and say so if it does not — [the installer](planning/the-installer.md) |
 | Q-104 | Not reported upstream for now: the fix is carried — MiniJinja 2.24.0 plus a patch for repeating a sequence (checked length, an empty one at once) and for printing one past the output's bound — until a release has it; the merge tier says when a newer release is out — [third_party](../third_party/README.md), §4 |
+| Q-105 | `validate` notes a timezone that is in neither tzdata's `zone.tab` nor its other zones and links, copied beside it and held to the machine's tzdata by an oracle; never a refusal — the image's zoneinfo decides — [the timezone module](modules/timezone.md) |
 
 ---
 
@@ -1033,40 +1034,6 @@ base image), and the apt test that says "the directories apt ships stay" would
 say so for the base image's directories instead. Both are yours to decide.
 
 ---
-
-## Q-105 — A misspelled timezone is found by the build, not by validate
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | `atomos-config` (`system.timezone`), the `timezone` module, §6, §14 |
-| **Status** | open — nothing built |
-
-`system.timezone: Europe/Berlinn` passes `atomos validate`: the schema refuses
-only what cannot be a zone name (a path, `..`), and whether the zone exists is
-decided by the `timezone` module against the image's own
-`/usr/share/zoneinfo`. That is the right authority — the zones are Debian's
-tzdata, which can be newer than anything this repository carries — and the
-module's refusal is clear. But it comes after the base image and the packages,
-and `validate` says "valid" about a file whose build will stop.
-
-The crate already carries tzdata's `zone.tab` for the wireless country, and an
-oracle holds it against the build machine's tzdata. `zone.tab` has the zones
-with a country; it does not have `UTC`, `Etc/*` or the old names tzdata keeps
-as links (`Europe/Kiev`), all of which are fine.
-
-1. **Leave it at the build.** One authority, no list to keep; the cost is the
-   time until the timezone step.
-2. **A note at validate** when the zone is in neither `zone.tab` nor tzdata's
-   list of links and `Etc/` zones — copied into the crate beside `zone.tab` and
-   held by the same oracle. Never a refusal: a zone newer than the copy is
-   real, and the build is where that is decided.
-3. **Refuse at validate** against the copied list. Earlier, and wrong for every
-   zone tzdata adds after the copy was taken.
-
-**My leaning:** 2. It is the shape `advisories` already has for a resolver
-that may not answer: said, never fatal, and decided where the answer means
-something.
 
 ## Q-106 — The steps an operator edits most run before the ones that cost most
 

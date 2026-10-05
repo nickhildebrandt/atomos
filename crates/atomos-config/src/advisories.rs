@@ -18,6 +18,12 @@
 //! this machine noticed**. It is printed, it is never an error, and the same
 //! question is asked again as an expectation on the machine that will actually
 //! use it — where the answer means something (§7, level four).
+//!
+//! A timezone is the other case (Q-105). Whether a zone exists is the image's
+//! own zoneinfo's to say, and the build asks it; the copy of tzdata in this
+//! crate can be older than that, so a name it does not have is said, not
+//! refused — sooner than the build would find a misspelling, after the base
+//! image and the packages.
 
 use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, SocketAddr, TcpStream};
@@ -52,6 +58,35 @@ const PATIENCE: Duration = Duration::from_millis(1500);
 /// here is the normal case for a build machine that is not the target.
 #[must_use]
 pub fn gather(config: &Config) -> Vec<Advisory> {
+    let mut noticed: Vec<Advisory> = an_unknown_timezone(config).into_iter().collect();
+    noticed.extend(resolvers_that_do_not_answer(config));
+    noticed
+}
+
+/// A timezone the copy of tzdata in this crate does not have.
+fn an_unknown_timezone(config: &Config) -> Option<Advisory> {
+    let zone = config.system.as_ref()?.timezone.as_ref()?;
+    if crate::country::is_a_known_zone(&zone.value) {
+        return None;
+    }
+    Some(Advisory {
+        field: "system.timezone".to_owned(),
+        line: Some(zone.defined.line()),
+        noticed: format!(
+            "{} is not a zone tzdata {} has",
+            zone.value,
+            crate::country::tzdata_release()
+        ),
+        because: "a zone newer than that copy is real, and the build decides against the \
+                  image's own zoneinfo -- after the base image and the packages. A name is \
+                  spelled the way the zone directory spells it: Europe/Berlin, \
+                  America/Sao_Paulo"
+            .to_owned(),
+    })
+}
+
+/// The resolvers this machine asked and heard nothing from.
+fn resolvers_that_do_not_answer(config: &Config) -> Vec<Advisory> {
     let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return Vec::new();
     };
@@ -258,6 +293,38 @@ mod tests {
         let at = nobody.local_addr().expect("its address");
         drop(nobody);
         assert!(!answers(at));
+    }
+
+    #[test]
+    fn a_timezone_tzdata_does_not_have_is_noticed_and_not_refused() {
+        // Q-105: a misspelling, said before the build finds it -- and only
+        // said, because a zone newer than the copy is real.
+        let config = crate::parse(
+            "t.yaml",
+            "schema: 2\nname: gw\nsystem:\n  timezone: Europe/Berlinn\n",
+        )
+        .expect("a note, never a refusal");
+        let noticed = gather(&config);
+        assert_eq!(noticed.len(), 1, "{noticed:?}");
+        assert_eq!(noticed[0].field, "system.timezone");
+        assert_eq!(noticed[0].line, Some(4));
+        assert!(
+            noticed[0]
+                .noticed
+                .starts_with("Europe/Berlinn is not a zone tzdata 20"),
+            "{}",
+            noticed[0].noticed
+        );
+
+        // A zone with a country, one without, a link, and the default.
+        for zone in ["Europe/Berlin", "Etc/GMT+1", "Europe/Kiev", "UTC"] {
+            let config = crate::parse(
+                "t.yaml",
+                &format!("schema: 2\nname: gw\nsystem:\n  timezone: {zone}\n"),
+            )
+            .expect("it parses");
+            assert_eq!(gather(&config), Vec::new(), "{zone}");
+        }
     }
 
     #[test]

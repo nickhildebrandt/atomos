@@ -58,11 +58,15 @@ the image does not have is refused with a message naming it.
 
 ## Pitfalls
 
-**A misspelt zone passes the check and fails the build.** `Europe/Berln` has
-the shape of a zone name, so the check step accepts it; this module then finds
-no compiled zone at `/usr/share/zoneinfo/Europe/Berln` and stops the build
-rather than make a dangling link. The same goes for case: the zone directory
-is case-sensitive, so `europe/berlin` is a different, missing zone.
+**A misspelt zone is noted by the check and refused by the build.**
+`Europe/Berln` has the shape of a zone name, so the check step accepts it — and
+says, as a note, that it is not a zone the copy of tzdata in `atomos-config`
+has. It is not refused there, because a zone newer than that copy is real
+(Q-105). This module then finds no compiled zone at
+`/usr/share/zoneinfo/Europe/Berln` and stops the build rather than make a
+dangling link: the image's own zoneinfo is what decides. The same goes for
+case: the zone directory is case-sensitive, so `europe/berlin` is a different,
+missing zone.
 
 **A path is not a zone name.**
 
