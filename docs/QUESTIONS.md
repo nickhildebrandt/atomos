@@ -946,3 +946,67 @@ already uses.
 true of the file as a whole, it costs one line, and a vault is written rarely
 enough that sealing it whole each time costs nothing anybody would notice. It
 changes the format decision 0012 settled, so it is yours.
+
+---
+
+## Q-101 — A variable's value can become part of the configuration's structure
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | §14b, [decision 0016](decisions/0016-the-resolution-phase.md), Q-069 |
+| **Status** | open |
+
+A configuration is rendered and the text that comes out is parsed. A value goes
+into that text as it is, so a value with YAML in it is YAML: a `file:` variable
+whose file holds `2.4.1` and then a line `ssh:` with a block under it, used as
+`description: gateway {{ release }}`, gives the rendered configuration an `ssh`
+block nobody wrote — and it validates like one. Without a line break too: a
+value `nginx, openssh-server` in `packages: [{{ name }}]` is two packages. The
+build log shows the value ("3 lines of text"), not what it did. Whoever writes
+the file or the command's output — a release script, a CI artifact — need not
+be whoever wrote the configuration.
+
+1. **Every text value printed as one YAML scalar**, quoted and escaped, unless a
+   filter in the template says otherwise (`| raw`). A value can then never be
+   structure without the file saying so. It changes how a value is written
+   inside quotes: `description: "gateway {{ release }}"` would become
+   `description: gateway {{ release }}`, and the examples would follow.
+2. **Refuse a printed value with a line break in it.** Stops the first example,
+   not the second: the renderer does not know whether it is inside a list.
+3. **Leave it**, and say in the schema that what a variable reads is part of
+   the configuration and trusted like it.
+
+**My leaning:** 1. It is the only one under which "a variable is a value" is
+true of what is built, and the loops and conditions Q-069 asked for still
+build structure — from the template, which is the file. It changes how
+templates are written, so it is yours.
+
+---
+
+## Q-102 — The parsers inside the two programs are not fuzzed
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | §7 (fuzzing at every parser boundary), §5 (the crate graph) |
+| **Status** | open — property tests are built for the one that matters most |
+
+Two parsers live inside programs rather than libraries: `atomos-init` reads the
+kernel command line, which the bootloader — and whoever can edit its entry —
+controls, and `atomos-testd` reads the claims file the build writes. The fuzz
+crate links libraries, so neither has an `afl.rs` target. The command line now
+has `proptest` properties that run with every `cargo test` (arbitrary text
+never panics; words and quoted values read back as written), which §7 names as
+the second tool, not the first.
+
+1. **A library target in each program** — `src/lib.rs` holding the parser, the
+   program using it — which the fuzz crate then links. A new edge in the crate
+   graph §5 describes.
+2. **The parsers in a small crate of their own**, which both the program and the
+   fuzz crate depend on.
+3. **Properties only**, as now for the command line.
+
+**My leaning:** 1 for `atomos-init` — PID 1 parsing an input somebody else
+controls is the case fuzzing is for — and 3 for `atomos-testd`, whose input the
+build itself writes.
