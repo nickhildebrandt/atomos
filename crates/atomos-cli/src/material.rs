@@ -32,10 +32,7 @@ use zeroize::Zeroizing;
 /// Where a configuration's material is kept when nobody says otherwise.
 #[must_use]
 pub(crate) fn beside(configuration: &Path) -> PathBuf {
-    let mut path = configuration.to_path_buf();
-    // office-gateway.atomos.yaml -> office-gateway.atomos.keys
-    path.set_extension("keys");
-    path
+    crate::beside(configuration, "keys")
 }
 
 /// The private halves already in the directory, for the names this build wants.

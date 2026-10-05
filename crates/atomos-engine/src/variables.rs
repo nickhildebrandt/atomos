@@ -57,8 +57,9 @@
 //! [`atomos_template`]'s, which knows no process and no filesystem.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use atomos_config::schema::Variable;
 use atomos_config::schema::variables::{Datum, From as Source};
@@ -129,6 +130,35 @@ pub enum Error {
         argv: String,
         /// What the operating system said.
         because: String,
+    },
+
+    /// A command was to run in a directory that is not one.
+    #[error(
+        "the variable {name:?} runs in {directory}, which is not a directory\n  \
+         a command runs in the configuration's own directory unless `working_directory` \
+         names another"
+    )]
+    Nowhere {
+        /// The variable.
+        name: String,
+        /// The directory, as resolved against the configuration's.
+        directory: String,
+    },
+
+    /// A command took longer than a build waits.
+    #[error(
+        "the variable {name:?} runs {argv}, which had not finished after {seconds} seconds \
+         and was stopped\n  \
+         a value a build needs is one it can have promptly: a command that waits on a \
+         network or a person belongs before the build, writing a file the variable reads"
+    )]
+    Slow {
+        /// The variable.
+        name: String,
+        /// The command, as it was written.
+        argv: String,
+        /// How long it was given.
+        seconds: u64,
     },
 
     /// A command ran and failed.
@@ -306,13 +336,37 @@ fn shown(value: &Value) -> String {
     }
 }
 
+/// How long a command that fills a variable may run: long past what reading a
+/// version out of a repository takes, and short enough that a build which
+/// waits on something that is not coming says so the same hour (§13).
+const PATIENCE: Duration = Duration::from_secs(300);
+
 /// Run one command and take what it printed.
-fn ran(name: &str, argv: &[String], directory: &PathBuf) -> Result<String, Error> {
+fn ran(name: &str, argv: &[String], directory: &Path) -> Result<String, Error> {
+    ran_within(name, argv, directory, PATIENCE)
+}
+
+/// [`ran`], given this long.
+fn ran_within(
+    name: &str,
+    argv: &[String],
+    directory: &Path,
+    patience: Duration,
+) -> Result<String, Error> {
     let (program, arguments) = argv.split_first().ok_or_else(|| Error::Unstartable {
         name: name.to_owned(),
         argv: String::new(),
         because: "an empty command, which the check step refuses".to_owned(),
     })?;
+
+    // Said as what it is: a directory that is not there would otherwise be the
+    // program that "could not be started".
+    if !directory.is_dir() {
+        return Err(Error::Nowhere {
+            name: name.to_owned(),
+            directory: directory.display().to_string(),
+        });
+    }
 
     let mut command = Command::new(program);
     command.args(arguments);
@@ -326,12 +380,51 @@ fn ran(name: &str, argv: &[String], directory: &PathBuf) -> Result<String, Error
     // Closed rather than inherited, so a command that would ask a question reads
     // end-of-file and stops instead of waiting for somebody who is not there.
     command.stdin(Stdio::null());
+    command.stdout(Stdio::piped());
+    command.stderr(Stdio::piped());
 
-    let finished = command.output().map_err(|error| Error::Unstartable {
+    let unstartable = |error: std::io::Error| Error::Unstartable {
         name: name.to_owned(),
         argv: argv.join(" "),
         because: error.to_string(),
-    })?;
+    };
+    let mut child = command.spawn().map_err(unstartable)?;
+    // Both read on threads of their own while this one waits: a command that
+    // filled a pipe nobody read would stop, waiting for a reader, and look like
+    // one that hangs.
+    let read = |pipe: Option<Box<dyn std::io::Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            bytes
+        })
+    };
+    let stdout = read(child.stdout.take().map(|pipe| Box::new(pipe) as _));
+    let stderr = read(child.stderr.take().map(|pipe| Box::new(pipe) as _));
+
+    let deadline = Instant::now() + patience;
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(unstartable)? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::Slow {
+                name: name.to_owned(),
+                argv: argv.join(" "),
+                seconds: patience.as_secs(),
+            });
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let finished = std::process::Output {
+        status,
+        stdout: stdout.join().unwrap_or_default(),
+        stderr: stderr.join().unwrap_or_default(),
+    };
 
     if !finished.status.success() {
         let said = String::from_utf8_lossy(&finished.stderr)
@@ -383,4 +476,62 @@ pub fn rendered(display: &str, source: &str, resolved: &Resolved) -> Result<Stri
     }
     atomos_template::render(display, source, &context)
         .map_err(|error| Error::Rendering(error.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, ran_within};
+    use std::path::Path;
+    use std::time::Duration;
+
+    #[test]
+    fn a_command_that_does_not_finish_is_stopped_and_named() {
+        let started = std::time::Instant::now();
+        let Err(error) = ran_within(
+            "release",
+            &["/usr/bin/sleep".to_owned(), "30".to_owned()],
+            Path::new("/"),
+            Duration::from_millis(200),
+        ) else {
+            panic!("thirty seconds is past two hundred milliseconds");
+        };
+        assert!(matches!(error, Error::Slow { .. }), "{error}");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "and it was stopped rather than waited for"
+        );
+    }
+
+    #[test]
+    fn a_directory_that_is_not_one_is_said_rather_than_the_program() {
+        let Err(error) = ran_within(
+            "here",
+            &["/usr/bin/true".to_owned()],
+            Path::new("/nonexistent/directory"),
+            Duration::from_secs(5),
+        ) else {
+            panic!("nowhere to run");
+        };
+        assert!(matches!(error, Error::Nowhere { .. }), "{error}");
+    }
+
+    #[test]
+    fn a_command_that_says_a_lot_is_read_to_the_end() {
+        // More than a pipe holds, on both streams: read only after the command
+        // finished, it would never finish.
+        let said = ran_within(
+            "loud",
+            &[
+                "/usr/bin/sh".to_owned(),
+                "-c".to_owned(),
+                "/usr/bin/yes x | /usr/bin/head -c 1000000; \
+                 /usr/bin/yes y | /usr/bin/head -c 1000000 >&2"
+                    .to_owned(),
+            ],
+            Path::new("/"),
+            Duration::from_secs(30),
+        )
+        .expect("it finishes");
+        assert_eq!(said.len(), 1_000_000);
+    }
 }

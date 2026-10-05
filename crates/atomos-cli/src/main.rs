@@ -280,7 +280,24 @@ fn cache_under(
 /// property of the path the command was given rather than anything
 /// configurable.
 fn sources_beside(config: &Path) -> Sources {
-    Sources::new(config.parent().unwrap_or(Path::new(".")))
+    Sources::new(directory_of(config))
+}
+
+/// The directory a configuration is in: `.` for one named without a
+/// directory, whose parent is the empty path rather than none -- and a command
+/// asked to run in the empty path does not run at all.
+fn directory_of(config: &Path) -> &Path {
+    match config.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    }
+}
+
+/// What a configuration keeps beside itself, by its own name with another
+/// ending: `office-gateway.atomos.yaml` keeps `office-gateway.atomos.vault`
+/// and `office-gateway.atomos.keys`.
+fn beside(configuration: &Path, ending: &str) -> PathBuf {
+    configuration.with_extension(ending)
 }
 
 /// Resolve every `vault:` reference against the vault beside the
@@ -394,8 +411,7 @@ fn resolved(
     source: &str,
 ) -> Result<(atomos_engine::variables::Resolved, String)> {
     let declared = atomos_config::schema::variables::block_of(display, source)?;
-    let beside = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-    let resolved = atomos_engine::variables::resolve(&declared, &beside)
+    let resolved = atomos_engine::variables::resolve(&declared, directory_of(path))
         .context("resolving the configuration's variables")?;
     let rendered = atomos_engine::variables::rendered(display, source, &resolved)?;
     Ok((resolved, rendered))

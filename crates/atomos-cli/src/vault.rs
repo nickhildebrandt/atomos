@@ -36,10 +36,7 @@ use zeroize::Zeroizing;
 /// path.
 #[must_use]
 pub(crate) fn beside(configuration: &Path) -> PathBuf {
-    let mut path = configuration.to_path_buf();
-    // office-gateway.atomos.yaml -> office-gateway.atomos.vault
-    path.set_extension("vault");
-    path
+    crate::beside(configuration, "vault")
 }
 
 /// Make a vault that does not exist yet, beside a configuration.

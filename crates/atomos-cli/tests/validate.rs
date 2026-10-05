@@ -149,3 +149,30 @@ fn a_daemon_named_for_an_image_that_carries_none_is_refused() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("--test"), "{stderr}");
 }
+
+#[test]
+fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
+    // `atomos validate gw.yaml`, as the pages show it: the configuration's
+    // directory was the empty path, and a command asked to run there did not
+    // run at all.
+    let at = std::env::temp_dir().join(format!("atomos-bare-name-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "schema: 2\nname: gw\nvariables:\n  here:\n    command: [/usr/bin/pwd]\n",
+    )
+    .expect("a configuration");
+    let out = atomos()
+        .args(["validate", "gw.atomos.yaml"])
+        .current_dir(&at)
+        .output()
+        .expect("it runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(out.status.success(), "{said}");
+}
