@@ -244,6 +244,29 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
 }
 
 #[test]
+fn a_trees_top_is_the_directory_it_leads_to_and_nothing_else() {
+    // Through a link, the directory at the end of it; a file, or nothing, is
+    // not a tree.
+    let workspace = Workspace::new("tree-root");
+    workspace.file("releases/42/index.html", "home", 0o644);
+    std::os::unix::fs::symlink("releases/42", workspace.0.join("site")).expect("a link");
+    let sources = workspace.sources();
+
+    assert!(matches!(
+        sources.tree_root("site").expect("a directory"),
+        Source::Directory { .. }
+    ));
+    let Err(error) = sources.tree_root("releases/42/index.html") else {
+        panic!("a file is not a tree");
+    };
+    assert!(error.to_string().contains("not one"), "{error}");
+    let Err(error) = sources.tree_root("nowhere") else {
+        panic!("nothing is not a tree");
+    };
+    assert!(error.to_string().contains("nowhere"), "{error}");
+}
+
+#[test]
 fn something_a_copy_cannot_carry_is_refused_by_name() {
     // A socket, a named pipe or a device node. The image cannot describe one,
     // so a copy that skipped it would be an image quietly missing something.

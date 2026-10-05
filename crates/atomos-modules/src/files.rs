@@ -150,7 +150,7 @@ impl Module for Files {
                 // a tree copied into a destination that does not exist is a
                 // tree with nowhere to go.
                 let root = sources
-                    .read(from)
+                    .tree_root(from)
                     .map_err(|error| Error::source(ID, format!("reading {from}"), error))?;
                 place(image, to, &root, declared, owner)?;
 

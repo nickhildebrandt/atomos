@@ -159,6 +159,34 @@ impl Sources {
         source_at(path, &resolved)
     }
 
+    /// The directory a tree is copied from, as the walk below it sees it: a
+    /// tree whose root is named through a link is the directory the link leads
+    /// to, and copying the link instead would put the tree's contents below a
+    /// link in the image, which it cannot hold.
+    ///
+    /// # Errors
+    ///
+    /// [`SourceError`], naming the path as the configuration wrote it, for a
+    /// root that cannot be read or is not a directory.
+    pub fn tree_root(&self, path: &str) -> Result<Source, SourceError> {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let resolved = self.resolve(path)?;
+        let metadata = std::fs::metadata(&resolved).map_err(|source| SourceError::Io {
+            path: path.to_owned(),
+            source,
+        })?;
+        if !metadata.is_dir() {
+            return Err(SourceError::Unusable {
+                path: path.to_owned(),
+                why: "a tree is copied from a directory, and this is not one",
+            });
+        }
+        Ok(Source::Directory {
+            mode: metadata.permissions().mode() & 0o7777,
+        })
+    }
+
     /// Everything in a tree, in path order, named relative to its root.
     ///
     /// Sorted, because which file a build writes first must not depend on the

@@ -244,6 +244,35 @@ fn a_copy_can_belong_to_an_account_the_configuration_declared() {
 // --- a whole tree ------------------------------------------------------
 
 #[test]
+fn a_tree_named_through_a_link_is_copied_from_where_the_link_leads() {
+    // `site` is a link to the directory a release lives in. The tree below it
+    // was always walked there; its top used to be copied as the link, which
+    // put the tree's files below a link in the image.
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let shipped = Shipped::new("tree-through-a-link");
+    shipped.file("releases/42/index.html", b"<h1>", 0o644);
+    fs::set_permissions(
+        shipped.0.join("releases/42"),
+        fs::Permissions::from_mode(0o750),
+    )
+    .expect("a mode of its own");
+    shipped.link("site", "releases/42");
+
+    let image = shipped.build(&copy(
+        "  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n",
+    ));
+
+    let root = image.entry("/srv/www").expect("the tree's top");
+    assert_eq!(root.content, Content::Directory, "a directory, not a link");
+    assert_eq!(
+        root.mode, 0o750,
+        "with the mode of the directory it leads to"
+    );
+    assert_eq!(image.read("/srv/www/index.html").expect("a file"), b"<h1>");
+}
+
+#[test]
 fn a_recursive_copy_brings_the_tree_with_its_shape() {
     let shipped = Shipped::new("tree");
     shipped.file("site/index.html", b"<h1>", 0o644);

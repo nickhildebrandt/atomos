@@ -261,10 +261,10 @@ pub fn gather(
 /// made with that directory's mode.
 fn fingerprint(sources: &Sources, need: &Need) -> Result<[u8; 32], SourceError> {
     let mut bytes = Vec::new();
-    fold(&mut bytes, "", &sources.read(&need.name)?);
     match need.kind {
-        Kind::File => {}
+        Kind::File => fold(&mut bytes, "", &sources.read(&need.name)?),
         Kind::Tree { dot_files } => {
+            fold(&mut bytes, "", &sources.tree_root(&need.name)?);
             for (relative, source) in sources.walk(&need.name, dot_files)? {
                 fold(&mut bytes, &relative, &source);
             }
