@@ -156,6 +156,29 @@ fn the_mode_of_the_directory_a_tree_is_copied_from_is_part_of_it() {
 }
 
 #[test]
+fn a_files_mode_is_part_of_its_digest_alone_and_in_a_tree() {
+    // A copy that does not say `mode` takes the source's, so `chmod +x` on
+    // the source is a different image even with the same bytes in it.
+    use std::os::unix::fs::PermissionsExt as _;
+    let workspace = Workspace::new("file-mode");
+    workspace.file("hook", "#!/bin/sh\n");
+    workspace.file("site/hook", "#!/bin/sh\n");
+    let chmod = |path: &str, mode| {
+        fs::set_permissions(workspace.0.join(path), fs::Permissions::from_mode(mode))
+            .expect("chmod");
+    };
+    chmod("hook", 0o644);
+    chmod("site/hook", 0o644);
+    let file = digest_of(&workspace, Need::file("hook"));
+    let tree = digest_of(&workspace, Need::tree("site", false));
+
+    chmod("hook", 0o755);
+    chmod("site/hook", 0o755);
+    assert_ne!(file, digest_of(&workspace, Need::file("hook")));
+    assert_ne!(tree, digest_of(&workspace, Need::tree("site", false)));
+}
+
+#[test]
 fn a_file_added_to_a_tree_changes_its_digest_even_when_nothing_else_did() {
     let workspace = Workspace::new("added");
     workspace.file("site/index.html", "page");
