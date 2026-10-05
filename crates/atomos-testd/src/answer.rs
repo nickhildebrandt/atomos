@@ -359,18 +359,29 @@ fn in_this_zone(zone: &str) -> Answer {
 /// produce a character removes every difference that is about spelling — and
 /// the keys that produce characters are exactly the ones a layout is about.
 fn console_holds(layout: &str) -> Answer {
+    // A program that failed printed nothing to compare, and nothing to compare
+    // agrees with everything: so a failure is the answer, not an empty map.
     let loaded = match output_of(&["dumpkeys", "--keys-only", "--numeric"]) {
-        Ok(ran) => ran.said,
+        Ok(ran) if ran.worked => ran.said,
+        Ok(ran) => {
+            return Answer::Failed(format!("the console could not be read: {}", ran.status));
+        }
         Err(why) => return Answer::Failed(format!("the console could not be read: {why}")),
     };
     let compiled = match output_of(&["ckbcomp", layout]) {
-        Ok(ran) => ran.said,
+        Ok(ran) if ran.worked => ran.said,
+        Ok(ran) => {
+            return Answer::Failed(format!("{layout} could not be compiled: {}", ran.status));
+        }
         Err(why) => return Answer::Failed(format!("{layout} could not be compiled: {why}")),
     };
 
     let (loaded, compiled) = (characters(&loaded), characters(&compiled));
     if loaded.is_empty() {
         return Answer::Failed("the console has no keymap loaded at all".to_owned());
+    }
+    if compiled.is_empty() {
+        return Answer::Failed(format!("{layout} compiled to no characters at all"));
     }
 
     let mut differ = Vec::new();
@@ -394,6 +405,10 @@ fn console_holds(layout: &str) -> Answer {
     ))
 }
 
+/// The kernel's type for a key that is a letter, as `dumpkeys --numeric`
+/// writes it above the character.
+const KT_LETTER: u32 = 0x0b;
+
 /// The character every keycode plainly makes, for the keycodes that make one.
 ///
 /// Both dialects are read: `0x0031` as `dumpkeys --numeric` writes it, and
@@ -415,10 +430,25 @@ fn characters(keymap: &str) -> std::collections::BTreeMap<u16, u32> {
         let Some(plain) = bindings.split_whitespace().next() else {
             continue;
         };
+        // A letter is written with a `+` in front, which says Caps Lock applies
+        // to it: `+U+0071` from `ckbcomp`, and `+0x0b71` from `dumpkeys`,
+        // which keeps the kernel's own encoding -- the key's type, eleven for
+        // a letter, above the character. The character is what is compared.
+        let (letter, plain) = match plain.strip_prefix('+') {
+            Some(rest) => (true, rest),
+            None => (false, plain),
+        };
         let value = plain
             .strip_prefix("U+")
             .or_else(|| plain.strip_prefix("0x"))
-            .and_then(|hexadecimal| u32::from_str_radix(hexadecimal, 16).ok());
+            .and_then(|hexadecimal| u32::from_str_radix(hexadecimal, 16).ok())
+            .map(|value| {
+                if letter && value >> 8 == KT_LETTER {
+                    value & 0xff
+                } else {
+                    value
+                }
+            });
         // Above the character range the numbers are function keys and actions,
         // which every layout spells differently and none of them is about.
         if let Some(value) = value.filter(|value| *value < 0xf000) {
@@ -1072,9 +1102,13 @@ mod tests {
         use super::characters;
 
         // Both dialects, and everything that is not a character.
+        // Both dialects, as the two tools print them -- a letter with a `+`
+        // in front -- and everything that is not a character.
         let printed = "keymaps 0-127\n\
                        keycode   1 = 0xf01b\n\
-                       keycode  21 = 0x007a          0x005a\n\
+                       keycode  21 = +0x0b7a         +0x0b5a\n\
+                       keycode  16 = +U+0071 +U+0051 Control_q\n\
+                       keycode   2 = 0x0031          0x0021\n\
                        \tkeycode  12 = U+00DF          U+003F\n\
                        keycode  44 = y\n\
                        keycode  nonsense = 0x0078\n\
@@ -1082,11 +1116,13 @@ mod tests {
                        something else entirely\n";
         let read = characters(printed);
 
-        assert_eq!(read[&21], 0x7a, "the plain column, not the shifted one");
+        assert_eq!(read[&21], 0x7a, "a letter, the plain column");
+        assert_eq!(read[&16], 0x71, "and a letter as ckbcomp writes it");
+        assert_eq!(read[&2], 0x31, "a key that is not a letter");
         assert_eq!(read[&12], 0xdf, "and the other dialect, however indented");
         assert_eq!(
             read.len(),
-            2,
+            4,
             "a function key, a name, a keycode that is not a number and an empty \
              binding are none of them a layout's business: {read:?}"
         );

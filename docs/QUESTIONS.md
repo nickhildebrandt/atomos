@@ -872,3 +872,42 @@ that is the difference between a build and an out-of-memory kill.
 measurement repeated on the merge tier's machine. It is the largest memory
 improvement left that does not change what is built. It adds a C dependency to
 the one binary, so it is yours.
+
+## Q-099 — A `files` copy into a directory the hardening lives in
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `files`, the check step, §12, §11b |
+| **Status** | open |
+
+The check step refuses a copy onto the exact files atomos writes —
+`/etc/ssh/sshd_config.d/10-atomos.conf`, `/etc/sysctl.d/90-atomos.conf` and the
+rest — and nothing beside them. But the baseline lives in directories whose
+programs read every file in name order, and decide by order:
+
+- `sshd` takes the **first** value it reads for a setting, so
+  `/etc/ssh/sshd_config.d/00-mine.conf` with `PasswordAuthentication yes` turns
+  password logins back on, ahead of atomos's `10-atomos.conf`;
+- `sysctl` takes the **last**, so `/etc/sysctl.d/99-mine.conf` undoes any line
+  of `90-atomos.conf`;
+- a unit or a drop-in copied into `/etc/systemd/system/` is a service without
+  the baseline, or a baseline lifted from one that had it;
+- a file in `/etc/modprobe.d/` can load what the blocklist blocks.
+
+§12 says the hardening has no switch, and a copy is a switch with more steps.
+
+1. **Refuse a copy into those directories** — `/etc/ssh/sshd_config.d/`,
+   `/etc/sysctl.d/`, `/etc/modprobe.d/`, `/etc/systemd/system/` and the
+   `*.conf.d` directories systemd reads — naming the field the configuration
+   would use instead, where there is one. What an operator legitimately needs
+   there becomes a field of the module that owns the place, curated like every
+   other (§11b).
+2. **Win by order** — atomos's files named to sort first for `sshd` and last for
+   `sysctl`, plus an audit at the end of the build that every baseline setting is
+   the one that takes effect. Fragile: a name that sorts earlier than ours always
+   exists.
+3. **Allow it**, as the operator's explicit choice, and say so in the build log.
+
+**My leaning:** 1. It is the only one that keeps "no switch" true without a race
+over file names, and it refuses something that is accepted today, so it is yours.
