@@ -75,6 +75,10 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
+# An overflow stops the build and says where, as it does in the tests and the
+# fuzz targets, rather than wrapping and carrying a wrong length into an image
+# (Q-107). Measured at no cost: a build is apt, dpkg, zstd and the cache.
+overflow-checks = true
 
 # atomos-init computes next to nothing -- it loads three modules, mounts and
 # hands over -- so what it costs at boot is what has to be loaded, and it is

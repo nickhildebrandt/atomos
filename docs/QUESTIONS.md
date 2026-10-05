@@ -96,9 +96,10 @@ the number meaningful, because code comments and documents refer to them.
 | Q-081 | The acceptance tests share the downloads under `target/` and keep the step store empty: every step still runs |
 | Q-082 | The chain stays: a security update re-runs the first package step and everything after it. The archive's state goes into the store's address from the first package-installing step on; which modules install packages is computed at compile time; the digest is over the `Packages` lines, not the whole `InRelease`; the signature is always checked (§13); an archive that cannot be asked means building from the cache and saying so loudly, in the report and the manifest |
 | Q-061 | The mount unit is enabled with a **short device timeout** — loud and fast — because a missing pool is a broken machine and should look like one; the acceptance test gets a named entry that falls away when the installer creates a pool. Mechanism as described: the pool's label is its name, `btrfs-progs` in the image, one mount unit per subvolume with a path escaper. And the precision that goes with it: only targets that *need* configuration fail visibly, while PXE and the VM target are deliberately unconfigured and boot through — §14a |
+| Q-107 | Overflow is checked in the release profile too: an overflow stops the build and says where. Measured at no cost — `overflow-checks` in the workspace's `[profile.release]` |
+| Q-108 | A template error says file, line and column, the engine's words, and for a name nobody set the names that are set — never a value, never the file's text, the same in every build — [decision 0018](decisions/0018-what-a-template-error-says.md), §6 |
 
 ---
-
 
 ## Q-083 — rPGP does not pass the pipeline; which verifier?
 
@@ -1184,65 +1185,3 @@ declares the accounts and users, because it writes their keys.
 (0022) run on the new order; 4 when `ssh` is next touched; 3 only if the list in
 2 keeps growing.
 
-## Q-107 — Overflow is checked in the tests and not in the binary that ships
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | `[profile.release]`, §6a, §7 |
-| **Status** | open — measured, nothing changed |
-
-The tests and the fuzz targets run in the debug profile, where an integer that
-overflows stops the program. The release binary is built without
-`overflow-checks`, Rust's default, so the same overflow there wraps and the
-build goes on with a wrong number — a length, an offset, a count in an image.
-Untrusted input is mostly handled with checked arithmetic (33 places), and the
-fuzz targets would have found an overflow on the paths they reach; what is left
-is whatever neither reaches, in the one build that matters.
-
-Measured with the release profile as it is and with `overflow-checks = true`
-(`panic = "abort"` stays, so a check that fires stops the build), on the example
-gateway, the two binaries alternating:
-
-| Build | As shipped | With overflow checks |
-| --- | --- | --- |
-| Warm, nothing changed | 1.35, 1.38, 1.40 s | 1.37, 1.39, 1.38 s |
-| After the `motd` changed (old order: 13 steps) | 64.8, 69.4, 69.5, 69.0 s | 64.2, 64.4, 64.3, 73.2 s |
-
-No difference above the noise, and the same image. A build's time is apt,
-dpkg, zstd and the cache, none of them this code; the Rust that runs is a few
-hundred milliseconds of it.
-
-1. **Check overflow in the release profile.** A wrong number in an image
-   becomes a stopped build that says where.
-2. **Leave it**, and rely on checked arithmetic where input is untrusted and on
-   the fuzz targets.
-
-**My leaning:** 1. It is the §6a direction — a build says what it cannot do —
-and it costs nothing measurable. Yours, because it changes a profile setting
-that 0012 measured as a whole.
-
-## Q-108 — A template error no longer quotes the line
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | `atomos-template`, [decision 0018](decisions/0018-what-a-template-error-says.md), §6 |
-| **Status** | open — built; to be confirmed or overturned |
-
-[Decision 0017](decisions/0017-the-whole-template-language.md) promised that a
-template error quotes its line and lists the names in scope. It never did in the
-shipped binary: the engine draws that only in a debug build, so the tests passed
-on a message nobody running `atomos` saw. [The command line's](cli.md) rule for
-the parser is the opposite — no line of the file is printed, because one may be
-a secret written where a reference belongs.
-
-Built: one message in every build — file, line and column, the engine's words,
-and for a name nobody set the name and the names that are set, never a value
-and never the file's text. 0018 records it and supersedes that part of 0017.
-
-1. **Keep it.** The parser's rule, everywhere.
-2. **Quote the line in every build**, as 0017 said: more context, and the line
-   and the values in scope in every log the error reaches.
-
-**My leaning:** 1.

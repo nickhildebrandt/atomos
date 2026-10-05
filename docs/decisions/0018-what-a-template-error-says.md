@@ -1,9 +1,8 @@
 # 0018 — What a template error says
 
 **Date:** 2026-10-05
-**Status:** accepted — supersedes the errors bullet of
-[0017](0017-the-whole-template-language.md); logged as
-[Q-108](../QUESTIONS.md) to be confirmed or overturned
+**Status:** accepted, confirmed by the owner (Q-108) — supersedes the errors
+bullet of [0017](0017-the-whole-template-language.md)
 
 ## Context
 

@@ -467,6 +467,25 @@ The YAML source location must be carried through the **entire** path: parser →
 validation → planner → module. A layer that loses provenance is a defect, not a
 cosmetic shortcoming. Design your types so that dropping the span is awkward.
 
+**Feedback is part of the tool, at every level** (a principle the owner set,
+2026-10-06): sensible feedback while it works, debug information deep enough to
+find a fault without re-running it with prints added, and a clear message when
+something does not work — implemented as solidly as the build itself, so that
+atomos is usable and what it did can be followed. A message that leaves its
+reader guessing is a defect, like a wrong result.
+
+**The place, not the text.** An error quotes the value of the field it is
+about, which the schema knows is not a secret, and names what was typed when it
+is a name — a field, a variable, a module. It does not quote the lines around a
+mistake or the values in scope: any of them can be a secret written where a
+`vault:` reference belongs, and an error goes to terminals, CI logs and
+screenshots. The person has the file open; file, line and column are enough
+([decision 0018](docs/decisions/0018-what-a-template-error-says.md)).
+
+**The same in every build.** What a message says may not depend on the build
+profile: a test that proves a message the shipped binary does not print proves
+nothing.
+
 **Enforcement:** `clippy::pedantic` denies `unwrap_used` and `expect_used`
 outside `#[cfg(test)]`. The `contract` stage fails when `anyhow` appears in any
 crate other than `atomos-cli`. Validation tests assert on the rendered message,
