@@ -28,8 +28,10 @@ pub mod unbuilt;
 pub use error::{ConfigError, Location};
 pub use schema::Config;
 
+use std::borrow::Cow;
+
 /// What the parser said, for the person who wrote the file: the position
-/// stated once, and none of the library's advice to its own caller.
+/// stated once, and in the file's terms ([`InTheFileSTerms`]).
 ///
 /// Without the lines the parser would quote around the mistake. Any of them
 /// can be a secret written where a reference belongs -- under a misspelled
@@ -38,7 +40,9 @@ pub use schema::Config;
 /// shape a secret can take is a list that is never finished; the position is
 /// enough to find the line, in the file the person has open.
 pub(crate) fn parser_said(error: &serde_saphyr::Error) -> String {
-    let said = error.without_snippet().to_string();
+    let said = error
+        .without_snippet()
+        .render_with_formatter(&InTheFileSTerms);
     // The library ends its message with the position, and the caller puts it
     // in front with the file's name: said once, where every error says it.
     let said = error
@@ -48,24 +52,44 @@ pub(crate) fn parser_said(error: &serde_saphyr::Error) -> String {
         })
         .unwrap_or(&said);
     strip_restated_location(said)
-        .replace(LIBRARY_ADVICE, "")
-        .replace(NOT_FINITE.0, NOT_FINITE.1)
 }
 
-/// What the parser appends to a key written twice. It is addressed to the
-/// program that called it -- which decided that a key is written once -- and
-/// the person reading the error has no options to set.
-const LIBRARY_ADVICE: &str = ", set DuplicateKeyPolicy in Options if acceptable";
+/// The parser's words for a person rather than for the program calling it.
+///
+/// Its own formatter for people already leaves out its advice to its caller
+/// -- an option to set, a function to call instead, a type to use -- which
+/// the person reading the error has none of. What remains is YAML's grammar:
+/// "expected mapping start" is accurate, and names nothing anybody typed.
+/// Those few are said here as the file is written, and every other error in
+/// the library's own words for people. The settings reader keeps the same
+/// few lines (`atomos-settings`, which depends on nothing of this project).
+struct InTheFileSTerms;
 
-/// What the parser says of `.nan` or `1e999`, in its terms and then in the
-/// file's: the option it names is the program's, and nothing the person who
-/// wrote the value can find. Matched as text, so a parser that rewords it is a
-/// message in its own words again rather than a wrong one -- and the test that
-/// quotes this says so.
-const NOT_FINITE: (&str, &str) = (
-    " rejected by reject_non_finite_typeless_float",
-    ", which is not a number a variable can hold",
-);
+impl serde_saphyr::MessageFormatter for InTheFileSTerms {
+    fn format_message<'a>(&self, error: &'a serde_saphyr::Error) -> Cow<'a, str> {
+        use serde_saphyr::Error;
+        match error {
+            Error::Unexpected {
+                expected: "mapping start",
+                ..
+            } => "expected `key: value` lines here, and found a list or a single value".into(),
+            Error::Unexpected {
+                expected: "sequence start",
+                ..
+            } => "expected a list here, and found `key: value` lines or a single value".into(),
+            Error::Unexpected {
+                expected: "string scalar",
+                ..
+            } => "expected a single value here, and found a list or `key: value` lines".into(),
+            Error::NullIntoString { .. } => {
+                "expected a value here, and found none: nothing written, `~` and `null` all \
+                 mean no value"
+                    .into()
+            }
+            _ => serde_saphyr::UserMessageFormatter.format_message(error),
+        }
+    }
+}
 
 /// The library states the position in its own message, and we state it too --
 /// with the file name, which it does not have. Printing both gives

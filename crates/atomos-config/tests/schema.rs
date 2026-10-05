@@ -746,6 +746,39 @@ fn a_key_written_twice_is_said_without_the_library_s_advice_to_itself() {
     }
 }
 
+#[test]
+fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
+    // "expected mapping start" is accurate, and names nothing anybody typed;
+    // "use Option<String>" and "use from_multiple" are advice to the program
+    // that called the parser, which the person reading has no way to take.
+    for (source, said) in [
+        (
+            "- schema: 2\n- name: gw\n",
+            "expected `key: value` lines here",
+        ),
+        (
+            "schema: 2\nname: gw\nsystem: [de]\n",
+            "expected `key: value` lines here",
+        ),
+        (
+            "schema: 2\nname: gw\npackages: vim\n",
+            "expected a list here",
+        ),
+        ("schema: 2\nname: [gw\n", "expected a single value here"),
+        (
+            "schema: 2\nname:\n",
+            "expected a value here, and found none",
+        ),
+        ("schema: 2\nname: gw\n---\n", "multiple found"),
+    ] {
+        let message = parse("gw.yaml", source).expect_err("refused").to_string();
+        assert!(message.contains(said), "for {source:?}: {message}");
+        for theirs in ["start", "scalar", "Option<", "from_multiple"] {
+            assert!(!message.contains(theirs), "for {source:?}: {message}");
+        }
+    }
+}
+
 // --- networks ----------------------------------------------------------
 
 #[test]
@@ -2014,7 +2047,7 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
     for (value, said) in [
         ("[1, ~]", "a null"),
         ("{a: }", "a null"),
-        (".nan", "not a number a variable can hold"),
+        (".nan", "is not a finite number"),
         // One past the largest whole number, written as one and as a decimal:
         // either would be rounded, and print as another number.
         ("9223372036854775808", "in quotes it is text"),

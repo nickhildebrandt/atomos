@@ -8,6 +8,7 @@
 //! moment: it carries the comments that say what each line is for, and the order
 //! is fixed so that two machines bound the same way have identical files (§13).
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
@@ -103,18 +104,52 @@ struct JustTheVersion {
 ///
 /// Without the lines it quotes, which may hold the passphrase a file was
 /// never meant to have; without the position it ends on, which the refusal
-/// puts in front; and without its advice to its own caller about a key
-/// written twice. The configuration's reader does the same for its file --
-/// this crate depends on nothing, so the few lines are its own.
+/// puts in front; and in the file's terms ([`InTheFileSTerms`]). The
+/// configuration's reader does the same for its file -- this crate depends on
+/// nothing, so the few lines are its own.
 fn parser_said(error: &serde_saphyr::Error) -> String {
-    let said = error.without_snippet().to_string();
     let said = error
+        .without_snippet()
+        .render_with_formatter(&InTheFileSTerms);
+    error
         .location()
         .and_then(|at| {
             said.strip_suffix(&format!(" at line {}, column {}", at.line(), at.column()))
         })
-        .unwrap_or(&said);
-    said.replace(", set DuplicateKeyPolicy in Options if acceptable", "")
+        .unwrap_or(&said)
+        .to_owned()
+}
+
+/// The parser's words for a person rather than for the program calling it:
+/// its own formatter for people, which leaves out its advice to its caller,
+/// and YAML's grammar said as the file is written. The same as the
+/// configuration reader's, `atomos_config`'s `InTheFileSTerms`.
+struct InTheFileSTerms;
+
+impl serde_saphyr::MessageFormatter for InTheFileSTerms {
+    fn format_message<'a>(&self, error: &'a serde_saphyr::Error) -> Cow<'a, str> {
+        use serde_saphyr::Error;
+        match error {
+            Error::Unexpected {
+                expected: "mapping start",
+                ..
+            } => "expected `key: value` lines here, and found a list or a single value".into(),
+            Error::Unexpected {
+                expected: "sequence start",
+                ..
+            } => "expected a list here, and found `key: value` lines or a single value".into(),
+            Error::Unexpected {
+                expected: "string scalar",
+                ..
+            } => "expected a single value here, and found a list or `key: value` lines".into(),
+            Error::NullIntoString { .. } => {
+                "expected a value here, and found none: nothing written, `~` and `null` all \
+                 mean no value"
+                    .into()
+            }
+            _ => serde_saphyr::UserMessageFormatter.format_message(error),
+        }
+    }
 }
 
 /// Read a settings file.

@@ -245,6 +245,42 @@ fn something_that_is_not_a_settings_file_says_so() {
 }
 
 #[test]
+fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
+    for (written, said) in [
+        ("- settings: 1\n", "expected `key: value` lines here"),
+        (
+            "settings: 1\nhostname: box\nnetworks: [a]\n",
+            "expected `key: value` lines here",
+        ),
+        (
+            "settings: 1\nhostname: box\nnetworks: wan\n",
+            "expected a list here",
+        ),
+        (
+            "settings: 1\nhostname: [box\n",
+            "expected a single value here",
+        ),
+        (
+            "settings: 1\nhostname:\n",
+            "expected a value here, and found none",
+        ),
+        (
+            "settings: 1\nhostname: box\nvault:\n  unlock: tpm\n---\n",
+            "multiple found",
+        ),
+    ] {
+        let Err(error) = Settings::read(written) else {
+            panic!("{written:?} is no settings file");
+        };
+        let message = error.to_string();
+        assert!(message.contains(said), "for {written:?}: {message}");
+        for theirs in ["start", "scalar", "Option<", "from_multiple"] {
+            assert!(!message.contains(theirs), "for {written:?}: {message}");
+        }
+    }
+}
+
+#[test]
 fn a_file_that_does_not_parse_says_where_and_nothing_more() {
     // The position the way every refusal gives it; none of the lines around
     // it, which could hold a passphrase that never belonged here; and not the
