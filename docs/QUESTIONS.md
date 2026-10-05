@@ -704,3 +704,32 @@ twice in one entry is refused like any permission stated twice. Two entries for
 the same clients on different ports were refused as "permitted twice"; they
 still are, and the remedy now says that one entry with the ports of both says
 the same.)
+
+## Q-096 — A wireless network on a machine that does not say it has a wireless card
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `networks[].wlan`, `drivers`, the check step |
+| **Status** | open |
+
+A network with a `wlan` block is accepted whether or not `drivers` names
+`wifi`. Without it, nothing installs what joining a wireless network needs —
+`wpasupplicant`, which authenticates, and `wireless-regdb`, which tells the
+kernel where it may transmit — nor the firmware, and the build reports no
+wireless country (Q-067). The example on the networks page does exactly this.
+The networks module does not build WLAN profiles yet, so nothing is broken
+today; it will be the day it does.
+
+1. **Refuse it**, naming the `wlan` block and saying to add `wifi` to `drivers`.
+   The drivers page's rule — the hardware a machine has is something a
+   configuration says, not something another module works out — stays whole,
+   and the operator sees the firmware this adds before it is added.
+2. **Imply it.** A `wlan` block is the configuration saying the machine has a
+   wireless card, so the networks module asks the drivers module for `wifi`
+   through `drivers::support`, the interface the drivers page keeps for that.
+   One line less to write, and one more thing a reader of `drivers` does not
+   see.
+
+**My leaning:** 1, and the example on the networks page gains `drivers: [wifi]`.
+It refuses a file that is accepted today, so it is yours.

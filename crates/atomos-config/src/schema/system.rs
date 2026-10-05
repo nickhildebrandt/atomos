@@ -144,7 +144,6 @@ fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Result<(), Confi
     let value = &timezone.value;
     let ok = !value.is_empty()
         && !value.starts_with('/')
-        && !value.contains("..")
         && value
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '+'));

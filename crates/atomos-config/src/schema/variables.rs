@@ -50,7 +50,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::{ConfigError, Location};
 
 /// A value written in the file: whatever YAML can hold.
 ///
@@ -141,7 +141,7 @@ pub fn structured(text: &str) -> Result<Datum, String> {
 #[derive(Debug, Deserialize)]
 struct JustTheBlock {
     #[serde(default)]
-    variables: BTreeMap<String, Variable>,
+    variables: BTreeMap<String, Spanned<Variable>>,
 }
 
 /// What a variable is filled from, once the shape has been checked.
@@ -203,14 +203,18 @@ pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Variable>, 
     // A variable that names another is refused here rather than by the renderer,
     // because the message wants to say *why* — and because the renderer is not
     // running yet. A statement inside the block is the same thing by another
-    // route.
-    if block.text.contains("{{") || block.text.contains("{%") {
+    // route. A comment is neither: the slice runs on through the comments after
+    // the block, and one may well mention a tag.
+    let tagged = block
+        .text
+        .lines()
+        .zip(block.line..)
+        .filter(|(line, _)| !line.trim_start().starts_with('#'))
+        .find(|(line, _)| line.contains("{{") || line.contains("{%"));
+    if let Some((_, line)) = tagged {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
-            location: crate::error::Location {
-                line: block.line,
-                column: 1,
-            },
+            location: Location { line, column: 1 },
             field: "variables".to_owned(),
             problem: "a variable that refers to another variable".to_owned(),
             expected: "a literal, a file, or a command".to_owned(),
@@ -233,14 +237,21 @@ pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Variable>, 
     let read: JustTheBlock =
         serde_saphyr::from_str(&padded).map_err(|error| ConfigError::Parse {
             path: path.to_owned(),
-            location: error.location().map(|where_it_is| crate::error::Location {
+            location: error.location().map(|where_it_is| Location {
                 line: where_it_is.line(),
                 column: where_it_is.column(),
             }),
-            message: format!("the variables block: {error}"),
+            message: format!(
+                "the variables block: {}",
+                crate::parser_said(source, &error)
+            ),
         })?;
     validate(path, &read.variables)?;
-    Ok(read.variables)
+    Ok(read
+        .variables
+        .into_iter()
+        .map(|(name, variable)| (name, variable.value))
+        .collect())
 }
 
 /// Where the block is in the file.
@@ -286,18 +297,21 @@ fn slice_of(source: &str) -> Option<Block> {
 /// Returns the first [`ConfigError::Invalid`] found.
 pub(super) fn validate(
     path: &str,
-    variables: &BTreeMap<String, Variable>,
+    variables: &BTreeMap<String, Spanned<Variable>>,
 ) -> Result<(), ConfigError> {
     for (name, variable) in variables {
-        validate_name(path, name, variable)?;
-        validate_source(path, name, variable)?;
+        // A map key has no span of its own, so a message about the variable as
+        // a whole points at its block -- even an empty one.
+        let place = at(variable);
+        validate_name(path, name, place)?;
+        validate_source(path, name, place, &variable.value)?;
     }
     Ok(())
 }
 
 /// The name is written into a template tag, so it is what a template tag can
 /// hold: lowercase, digits and underscores.
-fn validate_name(path: &str, name: &str, variable: &Variable) -> Result<(), ConfigError> {
+fn validate_name(path: &str, name: &str, place: Location) -> Result<(), ConfigError> {
     let ok = !name.is_empty()
         && name.len() <= 64
         && name
@@ -312,7 +326,7 @@ fn validate_name(path: &str, name: &str, variable: &Variable) -> Result<(), Conf
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
-        location: somewhere(variable),
+        location: place,
         field: "variables".to_owned(),
         problem: "not a name a template tag can hold".to_owned(),
         expected: "up to 64 characters of a-z, 0-9 and _, starting with a letter".to_owned(),
@@ -325,14 +339,19 @@ fn validate_name(path: &str, name: &str, variable: &Variable) -> Result<(), Conf
 }
 
 /// Exactly one source, and a command that is a program rather than a wish.
-fn validate_source(path: &str, name: &str, variable: &Variable) -> Result<(), ConfigError> {
+fn validate_source(
+    path: &str,
+    name: &str,
+    place: Location,
+    variable: &Variable,
+) -> Result<(), ConfigError> {
     let sources = usize::from(variable.value.is_some())
         + usize::from(variable.file.is_some())
         + usize::from(variable.command.is_some());
     if sources != 1 {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
-            location: somewhere(variable),
+            location: place,
             field: format!("variables.{name}"),
             problem: if sources == 0 {
                 "a variable with nothing to fill it".to_owned()
@@ -365,10 +384,12 @@ fn validate_source(path: &str, name: &str, variable: &Variable) -> Result<(), Co
         .at());
     }
 
-    if variable.working_directory.is_some() && variable.command.is_none() {
+    if let Some(directory) = &variable.working_directory
+        && variable.command.is_none()
+    {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
-            location: somewhere(variable),
+            location: at(directory),
             field: format!("variables.{name}.working_directory"),
             problem: "a working directory for something that does not run".to_owned(),
             expected: "`working_directory` only beside `command`".to_owned(),
@@ -386,7 +407,7 @@ fn validate_source(path: &str, name: &str, variable: &Variable) -> Result<(), Co
     let Some(program) = command.first() else {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
-            location: somewhere(variable),
+            location: place,
             field: format!("variables.{name}.command"),
             problem: "an empty command".to_owned(),
             expected: "a program and its arguments".to_owned(),
@@ -413,31 +434,4 @@ fn validate_source(path: &str, name: &str, variable: &Variable) -> Result<(), Co
             .to_owned(),
     }
     .at())
-}
-
-/// Somewhere inside the variable, for a message about the variable as a whole.
-///
-/// A map key has no span of its own, so the location is the first field that
-/// does. A variable with no fields at all is the one case with nothing to point
-/// at, and then the block is the answer.
-fn somewhere(variable: &Variable) -> crate::error::Location {
-    variable
-        .value
-        .as_ref()
-        .map(at)
-        .or_else(|| {
-            [&variable.file, &variable.working_directory]
-                .into_iter()
-                .flatten()
-                .map(at)
-                .next()
-        })
-        .or_else(|| {
-            variable
-                .command
-                .as_ref()
-                .and_then(|command| command.first())
-                .map(at)
-        })
-        .unwrap_or(crate::error::Location { line: 1, column: 1 })
 }

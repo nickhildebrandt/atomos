@@ -52,7 +52,7 @@ const PATIENCE: Duration = Duration::from_millis(1500);
 /// here is the normal case for a build machine that is not the target.
 #[must_use]
 pub fn gather(config: &Config) -> Vec<Advisory> {
-    let Some(dns) = &config.dns else {
+    let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return Vec::new();
     };
 

@@ -549,6 +549,23 @@ fn integrity_declared_against_one_disk_names_both_lines() {
     "}));
     assert_eq!(c.related.len(), 1, "the declaration has a line to point at");
     assert_eq!(c.related[0].field, "storage.pools.enforce_integrity");
+    assert!(c.remedy.contains("two disks"), "{}", c.remedy);
+}
+
+#[test]
+fn integrity_on_a_virtual_machine_is_not_told_to_add_a_disk() {
+    // A virtual machine refuses a pool on two disks, so that remedy would lead
+    // straight into the next refusal.
+    for integrity in ["      enforce_integrity: true\n", ""] {
+        let c = expect_contradiction(&VM.replace("      enforce_integrity: false\n", integrity));
+        assert_eq!(c.primary.field, "storage.pools.disks");
+        assert!(!c.remedy.contains("two disks"), "{}", c.remedy);
+        assert!(
+            c.remedy.contains("enforce_integrity: false"),
+            "{}",
+            c.remedy
+        );
+    }
 }
 
 #[test]
@@ -2041,6 +2058,19 @@ fn a_service_user_with_a_key_on_it_is_refused() {
               keys: declared
     "});
     assert!(error.to_string().contains("log in as it"), "{error}");
+
+    // With no ssh block, it is still the service user that is wrong: telling
+    // it to add one would lead into the refusal of granting it SSH.
+    let error = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: backups
+            service: true
+            ssh_keys: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs b@c\"]
+    "});
+    assert!(error.to_string().contains("log in as it"), "{error}");
+    assert!(!error.remedy.contains("ssh"), "{}", error.remedy);
 }
 
 #[test]
@@ -2185,6 +2215,27 @@ fn a_virtual_machine_with_its_pools_sized_at_the_image_is_valid() {
     // And the stateless one, with no storage at all.
     atomos_config::parse("vm.yaml", "schema: 2\nname: runner\ntarget: vm\n")
         .expect("a VM needs no data partition");
+}
+
+#[test]
+fn a_target_nobody_wrote_is_said_rather_than_pointed_at() {
+    // A default has no line. Pointing at line 1 sent the reader to whatever
+    // was there -- a comment, the schema -- so the problem says it instead.
+    let c = expect_contradiction(&VM.replace("target: vm\n", ""));
+    assert!(c.related.is_empty(), "{c}");
+    assert!(
+        c.problem
+            .contains("`target` is not written, so it is installation"),
+        "{}",
+        c.problem
+    );
+    let c = expect_contradiction(&VM.replace("target: vm\n", "target: installation\n"));
+    assert_eq!(c.related.len(), 1, "a written target is pointed at: {c}");
+    assert!(!c.problem.contains("not written"), "{}", c.problem);
+
+    let c = expect_contradiction("schema: 2\nname: gw\noutput: [qcow2]\n");
+    assert!(c.related.is_empty(), "{c}");
+    assert!(c.problem.contains("not written"), "{}", c.problem);
 }
 
 #[test]

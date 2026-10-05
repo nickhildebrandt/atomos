@@ -16,7 +16,7 @@ use crate::schema::{Config, Role};
 /// Where this machine asks, and where it does not.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = itself(config);
-    let Some(dns) = config.dns.as_ref() else {
+    let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return out;
     };
     out.reserve(dns.upstream.len() * 2 + 2);

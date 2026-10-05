@@ -28,6 +28,19 @@ pub mod unbuilt;
 pub use error::{ConfigError, Location};
 pub use schema::Config;
 
+/// What the parser said about `source`, for the person who wrote it: the
+/// position stated once, no secret quoted, and none of the library's advice to
+/// its own caller.
+pub(crate) fn parser_said(source: &str, error: &serde_saphyr::Error) -> String {
+    without_secrets(source, &strip_restated_location(&error.to_string()))
+        .replace(LIBRARY_ADVICE, "")
+}
+
+/// What the parser appends to a key written twice. It is addressed to the
+/// program that called it -- which decided that a key is written once -- and
+/// the person reading the error has no options to set.
+const LIBRARY_ADVICE: &str = ", set DuplicateKeyPolicy in Options if acceptable";
+
 /// The library states the position in its own message, and we state it too --
 /// with the file name, which it does not have. Printing both gives
 /// `gw.yaml:7:3: error: line 7 column 3: ...`, so the restatement is removed
@@ -118,7 +131,7 @@ pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
         ConfigError::Parse {
             path: path.to_owned(),
             location,
-            message: without_secrets(source, &strip_restated_location(&e.to_string())),
+            message: parser_said(source, &e),
         }
     })?;
     config.validate(path)?;

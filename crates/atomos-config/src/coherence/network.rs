@@ -58,7 +58,6 @@ fn named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// Two networks on one VLAN id are one broadcast domain wearing two names.
 /// A `PPPoE` connection has credentials, and credentials belong to one.
 ///
 /// Both directions, because both are somebody having written half a thought:
@@ -116,6 +115,7 @@ fn pppoe_says_who_is_logging_in(path: &str, config: &Config) -> Result<(), Confi
     Ok(())
 }
 
+/// Two networks on one VLAN id are one broadcast domain wearing two names.
 fn vlan_ids_are_unique(path: &str, config: &Config) -> Result<(), ConfigError> {
     let mut seen: BTreeMap<u16, (Location, &str)> = BTreeMap::new();
     for network in &config.networks {

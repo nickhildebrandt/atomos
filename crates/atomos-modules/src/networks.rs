@@ -104,7 +104,7 @@ impl Module for Networks {
         // step -- and it comes first, because a served network whose resolver
         // has nowhere to forward to is a network that answers only for the
         // names it already knows.
-        if let Some(dns) = &config.dns {
+        if let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) {
             let resolvers: Vec<&str> = dns
                 .upstream
                 .iter()

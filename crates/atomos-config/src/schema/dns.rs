@@ -46,16 +46,12 @@ pub struct Dns {
 /// # Errors
 ///
 /// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, dns: &Dns) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), ConfigError> {
+    let dns = &block.value;
     if dns.upstream.len() < RESILIENT {
         // An empty list has no line of its own, so the error points at the
-        // block's own first line where there is one.
-        let location = dns
-            .upstream
-            .first()
-            .map_or(crate::error::Location { line: 0, column: 0 }, |first| {
-                at(first)
-            });
+        // block it is in.
+        let location = dns.upstream.first().map_or_else(|| at(block), at);
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location,

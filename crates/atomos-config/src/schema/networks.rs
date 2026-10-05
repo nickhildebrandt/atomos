@@ -239,7 +239,6 @@ fn validate_address(path: &str, network: &Network) -> Result<(), ConfigError> {
     .at())
 }
 
-/// 802.1Q: 1 to 4094. Zero and 4095 are reserved.
 /// A network this machine runs says which VLAN it is.
 ///
 /// Not guessed, not derived, not left for the installer to invent: the number
@@ -304,6 +303,7 @@ fn validate_pppoe_username(path: &str, username: &Spanned<String>) -> Result<(),
     .at())
 }
 
+/// 802.1Q: 1 to 4094. Zero and 4095 are reserved.
 fn validate_vlan(path: &str, vlan: &Spanned<u16>) -> Result<(), ConfigError> {
     if (1..=4094).contains(&vlan.value) {
         return Ok(());

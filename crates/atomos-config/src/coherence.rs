@@ -25,8 +25,8 @@ mod firewall;
 mod network;
 
 use crate::schema::{
-    Artefact, Config, KeySource, Pool, RESILIENT, Role, Subvolume, Target, networks,
-    storage::SYSTEM_PATHS,
+    Artefact, Config, KeySource, Pool, RESILIENT, Role, Subvolume, Target, at as location,
+    networks, storage::SYSTEM_PATHS,
 };
 
 /// Check the configuration as a whole.
@@ -141,7 +141,7 @@ fn nothing_asks_upstream_when_nothing_serves_dns(
     path: &str,
     config: &Config,
 ) -> Result<(), ConfigError> {
-    let Some(dns) = &config.dns else {
+    let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return Ok(());
     };
     if config
@@ -177,7 +177,7 @@ fn nothing_asks_upstream_when_nothing_serves_dns(
 /// The same address twice is a list of length two and a single point of
 /// failure, which is the one thing asking for two was about.
 fn resolvers_are_two_different_machines(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let Some(dns) = &config.dns else {
+    let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return Ok(());
     };
 
@@ -217,7 +217,7 @@ fn resolvers_are_two_different_machines(path: &str, config: &Config) -> Result<(
 /// can only be seen beside the networks. Forwarding to either is the loop the
 /// loopback refusal is about: every query waits for itself and times out.
 fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let Some(dns) = &config.dns else {
+    let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return Ok(());
     };
     let own = config.networks.iter().filter_map(|network| {
@@ -876,8 +876,12 @@ fn generated_key_sources_have_no_keys(path: &str, granted: &[Granted]) -> Result
 
 /// Keys on an account that nothing serves. Harmless in effect and misleading in
 /// intent: the file looks like it grants access and does not.
+///
+/// Not about a service user: serving its keys is refused too, so the remedy
+/// here would lead into the next refusal. [`a_service_user_has_no_way_in`]
+/// says what is wrong with them.
 fn keys_are_served_by_something(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for account in &config.users {
+    for account in config.users.iter().filter(|user| !user.is_a_service()) {
         let Some(first_key) = account.ssh_keys.first() else {
             continue;
         };
@@ -922,13 +926,6 @@ fn keys_are_served_by_something(path: &str, config: &Config) -> Result<(), Confi
         .at());
     }
     Ok(())
-}
-
-fn location<T>(spanned: &serde_saphyr::Spanned<T>) -> Location {
-    Location {
-        line: spanned.defined.line(),
-        column: spanned.defined.column(),
-    }
 }
 
 // --- storage -----------------------------------------------------------
@@ -985,6 +982,20 @@ fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(
             continue;
         }
         let declared = pool.enforce_integrity.defined.line() > 0;
+        // A second disk is no remedy on a virtual machine, which refuses it:
+        // two copies on one virtual disk fail together.
+        let remedy = if config.target_or_default() == Target::Vm {
+            "a pool on a virtual machine is one partition on one virtual disk, where a second \
+             copy would fail together with the first. Set enforce_integrity: false, to say in \
+             the file that errors will be found and not fixed"
+        } else if declared {
+            "give the pool two disks, or accept detection without repair by setting \
+             enforce_integrity: false"
+        } else {
+            "integrity enforcement is on by default, because detection without repair is not \
+             integrity. Give the pool two disks, or set enforce_integrity: false to say in the \
+             file that errors will be found and not fixed"
+        };
         return Err(Contradiction {
             path: path.to_owned(),
             problem: format!(
@@ -1005,16 +1016,7 @@ fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(
             } else {
                 Vec::new()
             },
-            remedy: if declared {
-                "give the pool two disks, or accept detection without repair by setting \
-                 enforce_integrity: false"
-                    .to_owned()
-            } else {
-                "integrity enforcement is on by default, because detection without repair is \
-                 not integrity. Give the pool two disks, or set enforce_integrity: false to \
-                 say in the file that errors will be found and not fixed"
-                    .to_owned()
-            },
+            remedy: remedy.to_owned(),
         }
         .at());
     }
@@ -1476,15 +1478,30 @@ fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), ConfigE
     Ok(())
 }
 
-/// Where the target was written, for a message about it.
-fn target_anchor(config: &Config, note: &str) -> Anchor {
-    Anchor {
-        location: config
-            .target
-            .as_ref()
-            .map_or(Location { line: 1, column: 1 }, location),
-        field: "target".to_owned(),
-        note: note.to_owned(),
+/// Where the target was written, for a message about it -- or nothing, when
+/// it was not: a default has no line to point at, and the problem says it.
+fn target_anchor(config: &Config, note: &str) -> Vec<Anchor> {
+    config
+        .target
+        .as_ref()
+        .map(|target| Anchor {
+            location: location(target),
+            field: "target".to_owned(),
+            note: note.to_owned(),
+        })
+        .into_iter()
+        .collect()
+}
+
+/// What a problem about the target adds when the file does not name one.
+fn unless_written(config: &Config) -> String {
+    if config.target.is_some() {
+        String::new()
+    } else {
+        format!(
+            " (`target` is not written, so it is {})",
+            config.target_or_default().as_str()
+        )
     }
 }
 
@@ -1498,19 +1515,22 @@ fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), Confi
     {
         return Err(Contradiction {
             path: path.to_owned(),
-            problem: "sizes for a virtual machine's disk, on a machine that is not one".to_owned(),
+            problem: format!(
+                "sizes for a virtual machine's disk, on a machine that is not one{}",
+                unless_written(config)
+            ),
             primary: Anchor {
                 location: location(vm),
                 field: "vm".to_owned(),
                 note: "how large each pool's partition is on a disk the build makes".to_owned(),
             },
-            related: vec![target_anchor(
+            related: target_anchor(
                 config,
                 &format!(
                     "{}: a machine whose disks are real, and sized by what is in it",
                     config.target_or_default().as_str()
                 ),
-            )],
+            ),
             remedy: "delete the block, or say `target: vm`. A real machine's pools are sized by \
                      the disks the installer finds"
                 .to_owned(),
@@ -1537,14 +1557,17 @@ fn a_vm_is_built_as_its_disk(path: &str, config: &Config) -> Result<(), ConfigEr
             problem: if is_vm {
                 "a virtual machine asked for something that is not its disk".to_owned()
             } else {
-                "a disk image asked for a machine that is not virtual".to_owned()
+                format!(
+                    "a disk image asked for a machine that is not virtual{}",
+                    unless_written(config)
+                )
             },
             primary: Anchor {
                 location: location(artefact),
                 field: "output".to_owned(),
                 note: artefact.value.as_str().to_owned(),
             },
-            related: vec![target_anchor(config, config.target_or_default().as_str())],
+            related: target_anchor(config, config.target_or_default().as_str()),
             remedy: "a virtual machine is built as one qcow2 disk and nothing else; every other \
                      target is a UKI or an installer medium. Leave `output` out and the target \
                      decides"
@@ -1577,10 +1600,7 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
                     field: "storage.pools.disks".to_owned(),
                     note: format!("{} disks", pool.disks.value),
                 },
-                related: vec![target_anchor(
-                    config,
-                    "vm: one disk, one partition per pool",
-                )],
+                related: target_anchor(config, "vm: one disk, one partition per pool"),
                 remedy: "write `disks: 1`, and `enforce_integrity: false` with it: a second \
                          copy on the same virtual disk would fail together with the first"
                     .to_owned(),
@@ -1598,10 +1618,7 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
                 field: "storage.pools.name".to_owned(),
                 note: format!("pool {:?} becomes a partition on the disk", pool.name.value),
             },
-            related: vec![target_anchor(
-                config,
-                "vm: the build makes the disk, so it needs the size",
-            )],
+            related: target_anchor(config, "vm: the build makes the disk, so it needs the size"),
             remedy: format!(
                 "add it under `vm.pools`: `{}: 8GiB`. The size belongs to the image, not the \
                  pool (Q-070)",

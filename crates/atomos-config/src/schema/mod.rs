@@ -76,7 +76,7 @@ pub struct Config {
     /// rendered with the resolved values and only then parsed (§14b), so what
     /// reaches the rest of the schema has nothing left to look up.
     #[serde(default)]
-    pub variables: std::collections::BTreeMap<String, variables::Variable>,
+    pub variables: std::collections::BTreeMap<String, Spanned<variables::Variable>>,
 
     /// Hostname, timezone, keyboard and locale.
     #[serde(default)]
@@ -109,7 +109,7 @@ pub struct Config {
     /// Where this machine asks about names it does not serve. Needed once it
     /// serves a network of its own, and meaningless before that.
     #[serde(default)]
-    pub dns: Option<Dns>,
+    pub dns: Option<Spanned<Dns>>,
 
     /// Who may reach whom. Everything not written is denied.
     #[serde(default)]
@@ -294,7 +294,7 @@ fn validate_description(path: &str, description: &Spanned<String>) -> Result<(),
         path: path.to_owned(),
         location: at(description),
         field: "description".to_owned(),
-        problem: "more than one line".to_owned(),
+        problem: one_line_or_not(&description.value).to_owned(),
         expected: "one line of text, with no tab or other control character".to_owned(),
         found: format!("{:?}", description.value),
         remedy: "it becomes the name a person sees for this system, in os-release; write it on \
@@ -388,7 +388,8 @@ fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), ConfigErr
         expected: "at least two dot-separated labels, such as office.example.com or gw.local"
             .to_owned(),
         found: format!("{value:?}"),
-        remedy: "one name, used inside and out. A single label would resolve differently                  depending on the resolver's search list"
+        remedy: "one name, used inside and out. A single label would resolve differently \
+                 depending on the resolver's search list"
             .to_owned(),
     }
     .at())
@@ -419,10 +420,21 @@ pub(crate) fn validate_absolute_path(
         problem: "not a usable absolute path".to_owned(),
         expected: "an absolute, normalised path such as /etc/motd".to_owned(),
         found: format!("{text:?}"),
-        remedy: "no relative paths, no `.` or `..`, no doubled or trailing slash: a path that                  needs normalising is one the reader and the system can disagree about"
+        remedy: "no relative paths, no `.` or `..`, no doubled or trailing slash: a path that \
+                 needs normalising is one the reader and the system can disagree about"
             .to_owned(),
     }
     .at())
+}
+
+/// What is wrong with text that should be one line and has a control
+/// character in it: a line break makes two lines, and a tab is not one.
+pub(crate) fn one_line_or_not(text: &str) -> &'static str {
+    if text.contains(['\n', '\r']) {
+        "more than one line"
+    } else {
+        "a tab or another control character"
+    }
 }
 
 /// Where a spanned value was written.

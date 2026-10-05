@@ -668,6 +668,39 @@ fn a_parse_error_states_the_position_once() {
         !first.contains("line 4 column 3"),
         "the position is restated: {first}"
     );
+
+    // And the same for the variables block, which is read on its own first.
+    let source = "schema: 2\nname: gw\nvariables:\n  a:\n    value: [one, two\n";
+    let err = atomos_config::schema::variables::block_of("gw.yaml", source)
+        .expect_err("an unclosed list");
+    let rendered = err.to_string();
+    let first = rendered.lines().next().unwrap_or_default();
+    assert!(first.starts_with("gw.yaml:5:12:"), "{first}");
+    assert!(
+        !first.contains("line 5"),
+        "the position is restated: {first}"
+    );
+}
+
+#[test]
+fn a_key_written_twice_is_said_without_the_library_s_advice_to_itself() {
+    // The parser suggests an option to the program that called it. The person
+    // reading the error has no options to set: a key is written once.
+    use atomos_config::schema::variables::block_of;
+
+    let twice = parse("gw.yaml", "schema: 2\nname: gw\nname: gx\n")
+        .expect_err("a key twice")
+        .to_string();
+    let in_the_block = block_of(
+        "gw.yaml",
+        "schema: 2\nname: gw\nvariables:\n  a:\n    value: one\n  a:\n    value: two\n",
+    )
+    .expect_err("a variable twice")
+    .to_string();
+    for said in [twice, in_the_block] {
+        assert!(said.contains("duplicate mapping key"), "{said}");
+        assert!(!said.contains("Options"), "{said}");
+    }
 }
 
 // --- networks ----------------------------------------------------------
@@ -1462,6 +1495,8 @@ fn a_command_is_split_on_spaces_and_nothing_else_so_quoting_is_refused() {
 fn a_service_description_is_one_line_of_a_unit() {
     for (description, expected) in [
         (r#""two\nlines""#, "more than one line"),
+        // One line, and still not a description: a tab is not "two lines".
+        (r#""a\ttab""#, "a tab or another control character"),
         (r"'ends in a backslash\'", "backslash at the end"),
     ] {
         let invalid = expect_invalid(&format!(
@@ -1469,6 +1504,14 @@ fn a_service_description_is_one_line_of_a_unit() {
              command: /usr/bin/thing\n    isolated: true\n"
         ));
         assert_eq!(invalid.field, "services.description", "for {description}");
+        assert!(invalid.problem.contains(expected), "{}", invalid.problem);
+    }
+    for (description, expected) in [
+        (r#""two\nlines""#, "more than one line"),
+        (r#""a\ttab""#, "a tab or another control character"),
+    ] {
+        let invalid = expect_invalid(&format!("description: {description}\n"));
+        assert_eq!(invalid.field, "description", "for {description}");
         assert!(invalid.problem.contains(expected), "{}", invalid.problem);
     }
     let source = with_preamble(
@@ -1521,6 +1564,25 @@ fn with_dns(upstream: &str) -> String {
 }
 
 #[test]
+fn no_resolvers_point_at_the_block_they_are_missing_from() {
+    // An empty list has no line of its own; the block it is in does.
+    let invalid = match parse("t.yaml", &with_dns("[]")) {
+        Err(ConfigError::Invalid(invalid)) => *invalid,
+        other => panic!("expected no resolver to be refused, got {other:?}"),
+    };
+    assert_eq!(invalid.field, "dns.upstream");
+    let dns = with_dns("[]")
+        .lines()
+        .position(|line| line == "dns:")
+        .expect("the block");
+    assert_eq!(
+        usize::try_from(invalid.location.line).expect("a line"),
+        dns + 2,
+        "the line after `dns:`: {invalid}"
+    );
+}
+
+#[test]
 fn one_resolver_is_not_resilience() {
     let invalid = match parse("t.yaml", &with_dns("[9.9.9.9]")) {
         Err(ConfigError::Invalid(invalid)) => *invalid,
@@ -1569,7 +1631,7 @@ fn a_resolver_is_an_address_a_query_can_be_sent_to() {
 #[test]
 fn two_ordinary_resolvers_are_accepted() {
     let config = parse("t.yaml", &with_dns("[9.9.9.9, 149.112.112.112]")).expect("should parse");
-    let dns = config.dns.expect("the block is there");
+    let dns = config.dns.expect("the block is there").value;
     assert_eq!(dns.upstream.len(), 2);
     assert_eq!(dns.upstream[0].value, "9.9.9.9");
 }
@@ -1832,6 +1894,25 @@ fn a_variable_that_refers_to_another_variable_is_refused_with_the_reason() {
     let said = error.to_string();
     assert!(said.contains("refers to another variable"), "{said}");
     assert!(said.contains("resolved once"), "{said}");
+    assert!(
+        said.contains("gw.yaml:5:1:"),
+        "at the line with the tag: {said}"
+    );
+}
+
+#[test]
+fn a_comment_that_mentions_a_tag_is_not_a_variable() {
+    // The block runs on through the comments after it, and a comment saying
+    // where a variable is used is the most natural one to write there.
+    use atomos_config::schema::variables::block_of;
+
+    let variables = block_of(
+        "gw.yaml",
+        "schema: 2\nvariables:\n  # {{ a }} is the release\n  a:\n    value: one\n\
+         # use {{ a }} below\nname: gw\n",
+    )
+    .expect("comments are not variables");
+    assert_eq!(variables.len(), 1);
 }
 
 #[test]
@@ -1846,6 +1927,40 @@ fn an_empty_command_is_refused() {
     let error = expect_invalid("variables:\n  a:\n    command: []\n");
     assert_eq!(error.field, "variables.a.command");
     assert!(error.remedy.contains("absolute path"), "{}", error.remedy);
+}
+
+#[test]
+fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
+    // A map key has no span of its own: with no field to point at -- an empty
+    // variable, one with only `parse`, an empty command -- the message points
+    // at the variable's own block, never at the top of the file.
+    use atomos_config::schema::variables::block_of;
+
+    for (block, line) in [
+        ("variables:\n  a: {}\n", 4),
+        ("variables:\n  a:\n    parse: yaml\n", 5),
+        ("variables:\n  a:\n    command: []\n", 5),
+    ] {
+        let source = format!("schema: 2\nname: gw\n{block}");
+        let ConfigError::Invalid(through_the_block) =
+            block_of("gw.yaml", &source).expect_err("refused")
+        else {
+            panic!("a variable on its own terms");
+        };
+        let ConfigError::Invalid(through_the_file) =
+            parse("gw.yaml", &source).expect_err("refused")
+        else {
+            panic!("a variable on its own terms");
+        };
+        for error in [through_the_block, through_the_file] {
+            assert_eq!(error.location.line, line, "{block}: {error}");
+        }
+    }
+
+    // And a working directory for something that does not run is its own line.
+    let error = expect_invalid("variables:\n  a:\n    value: one\n    working_directory: src\n");
+    assert_eq!(error.field, "variables.a.working_directory");
+    assert_eq!(error.location.line, 6, "{error}");
 }
 
 #[test]

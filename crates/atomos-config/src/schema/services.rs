@@ -194,7 +194,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
 fn validate_description(path: &str, description: &Spanned<String>) -> Result<(), ConfigError> {
     let value = &description.value;
     let problem = if value.chars().any(char::is_control) {
-        "more than one line"
+        super::one_line_or_not(value)
     } else if value.ends_with('\\') {
         "a backslash at the end"
     } else {

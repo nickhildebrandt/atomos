@@ -47,12 +47,14 @@ pub enum KeySource {
     /// The public keys written on the account under `users.ssh_keys`.
     Declared,
 
-    /// A pair is generated at build time.
+    /// A pair is generated at build time, the first time; a later build uses
+    /// the pair it finds in the key directory, so clients keep trusting the
+    /// machine (decision 0013).
     ///
-    /// The private key never enters the image and never enters the vault. It is
-    /// emitted to the person running the build, once, and that is the only
-    /// copy. A private key inside the image would mean every machine built from
-    /// this configuration carries the same one.
+    /// The private key never enters the image and never enters the vault: the
+    /// key directory beside the configuration holds the only copy. A private
+    /// key inside the image would mean every machine built from this
+    /// configuration carries the same one.
     Generate,
 }
 
