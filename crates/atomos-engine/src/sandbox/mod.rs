@@ -969,6 +969,14 @@ fn first_process(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         source,
     };
 
+    // Debian's own umask, not the builder's: what a maintainer script makes
+    // -- debconf's working directory, a directory a package's script creates
+    // -- and the mount points made here took the mode of whatever shell the
+    // build was started from, and an image built under 022 differed from one
+    // built under 002. A process's umask is not in its environment, so fixing
+    // the environment had not fixed it.
+    rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o022));
+
     let root = work.join(ROOT);
     let manifest =
         Manifest::decode(&std::fs::read(work.join(MANIFEST)).map_err(at)?).map_err(at)?;

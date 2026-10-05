@@ -1019,7 +1019,7 @@ build itself writes.
 | --- | --- |
 | **Date** | 2026-10-05 |
 | **Area** | §13 (reproducibility), §12a, Q-077, [measurement 0009](measurements/0009-the-package-cache.md) |
-| **Status** | open — found while measuring, nothing built |
+| **Status** | open — the half about the umask is built: the sandbox runs under 022 whatever the builder's is, which also fixed a directory debconf makes |
 
 The same configuration, built twice within two minutes, gave two images: one
 with Debian's packages from the shared cache, one with `--fresh`, which uses
@@ -1031,12 +1031,13 @@ is apt's own directories. Debian's slim image ships `var/cache/apt/` without
   `partial/` directories (0700, `_apt`) and `lists/auxfiles` in the image, and
   they stay — the apt module empties those directories and keeps directories.
 - **With the cache**, it is bound onto those two paths. The sandbox makes the
-  missing mount point itself — with the **builder's umask**, so `0775` here and
-  `0755` on a machine with `022` — and apt makes `partial/` and `auxfiles` in
-  the cache, not in the image.
+  missing mount point itself — with the builder's umask, until that was fixed
+  to Debian's 022 — and apt makes `partial/` and `auxfiles` in the cache, not in
+  the image.
 
-So the image depends on whether a cache was used, and on the umask of whoever
-built it. Measurement 0009 found the two the same; the base image or the code
+So the image depends on whether a cache was used. (On the umask of whoever
+built it, too, until the sandbox fixed its own: a build under 022 and one under
+002 differed in this directory and in one debconf makes.) Measurement 0009 found the two the same; the base image or the code
 has moved since.
 
 1. **Always bind something, and take away what was made for it.** A fresh build
@@ -1052,7 +1053,7 @@ has moved since.
    kept in step with it.
 
 **My leaning:** 1. It is the one where the cache cannot show in the image by
-construction rather than by imitation, and it keeps the umask out of it too. It
+construction rather than by imitation. It
 changes what a fresh build's image holds (no `partial/` directories, as in the
 base image), and the apt test that says "the directories apt ships stay" would
 say so for the base image's directories instead. Both are yours to decide.

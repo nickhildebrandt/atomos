@@ -50,6 +50,10 @@ fn main() -> ExitCode {
             goes_in as fn(&Path),
         ),
         ("what the program did comes back", comes_back),
+        (
+            "what the programs make has Debian's modes, whatever the builder's umask",
+            whatever_the_umask,
+        ),
         ("the machine it ran on does not", not_the_machine),
         ("nor does its name", not_the_machine_s_name),
         (
@@ -215,6 +219,24 @@ fn goes_in(work: &Path) {
 }
 
 /// What the program did is what comes back, with the ownership it chose.
+/// A build started from a shell with an unusual umask makes the same image as
+/// any other: the programs inside run under Debian's.
+fn whatever_the_umask(work: &Path) {
+    let mode = rustix::fs::Mode::from_raw_mode;
+    let before = rustix::process::umask(mode(0o077));
+    let produced = run(
+        work,
+        "mkdir /made && touch /made/file && busybox stat -c %a / > /made/root",
+    );
+    rustix::process::umask(before);
+    let produced = produced.unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(produced.entry("/made").expect("the directory").mode, 0o755);
+    assert_eq!(produced.entry("/made/file").expect("the file").mode, 0o644);
+    // And the root itself, which is no path of the image and which an account
+    // a script drops to has to be able to enter.
+    assert_eq!(produced.read("/made/root").expect("written"), b"755\n");
+}
+
 fn comes_back(work: &Path) {
     let produced = run(
         work,

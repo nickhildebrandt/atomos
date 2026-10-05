@@ -189,6 +189,11 @@ fn on_every_core<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -
 /// [`io::Error`], from the first path that could not be written, naming it.
 pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
     fs::create_dir_all(root)?;
+    // The one directory that is not one of the image's paths, so nothing else
+    // gives it a mode: an image's root is 0755, whatever the builder's umask
+    // made it. Under 077 it was 0700, and a maintainer script that dropped to
+    // its own account -- mandb, as `man` -- could not reach its own library.
+    fs::set_permissions(root, fs::Permissions::from_mode(0o755))?;
     let mut manifest = Manifest::default();
     // A hard link is another name for a file that has to exist already, and
     // the file is not always earlier in path order -- `usr/bin/other` sorts

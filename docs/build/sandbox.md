@@ -12,7 +12,13 @@ version of that which does not run somebody else's program.
 
 §15.5 grants exactly that, under four conditions — **in the sandbox, from the
 image being built, no network beyond the mirror, and an environment the module
-fixes**. This is the first of them, and the one the others hang on.
+fixes**. This is the first of them, and the one the others hang on. The
+environment includes what is not in the environment: the programs run under
+Debian's umask, 022, whatever the shell the build was started from had — an
+image built under 002 once differed from one built under 022 in the modes of
+the directories maintainer scripts made — and the tree's root, which is no path
+of the image, is 0755 rather than whatever the builder's umask made it: under
+077, a script that dropped to its own account could not enter it.
 
 ## What it does
 
