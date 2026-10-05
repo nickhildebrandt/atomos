@@ -395,11 +395,28 @@ fn validate_ssid(path: &str, ssid: &Spanned<String>) -> Result<(), ConfigError> 
 #[must_use]
 pub fn parse_cidr(value: &str) -> Option<([u8; 4], u8)> {
     let (address, prefix) = value.split_once('/')?;
-    let prefix: u8 = prefix.parse().ok()?;
+    let prefix: u8 = decimal(prefix)?;
     if prefix > 32 {
         return None;
     }
     Some((parse_octets(address)?, prefix))
+}
+
+/// The mask a prefix length stands for: `/24` is `255.255.255.0`, and `/0` is
+/// nothing at all rather than a shift past the width of the number.
+#[must_use]
+pub fn mask(prefix: u8) -> u32 {
+    u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0)
+}
+
+/// A number written in decimal digits and nothing else. Rust's own reading
+/// takes `+24` as 24, and what goes into the files an image is made of is the
+/// text as written, not the number it was read as.
+fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
 }
 
 /// Four dotted octets, rejecting a leading zero — which some parsers read as
@@ -414,7 +431,7 @@ pub fn parse_octets(value: &str) -> Option<[u8; 4]> {
         if part.len() > 1 && part.starts_with('0') {
             return None;
         }
-        *octet = part.parse().ok()?;
+        *octet = decimal(part)?;
     }
     if parts.next().is_some() {
         return None;

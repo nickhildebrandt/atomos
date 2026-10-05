@@ -25,7 +25,8 @@ mod firewall;
 mod network;
 
 use crate::schema::{
-    Artefact, Config, KeySource, Pool, RESILIENT, Role, Subvolume, Target, storage::SYSTEM_PATHS,
+    Artefact, Config, KeySource, Pool, RESILIENT, Role, Subvolume, Target, networks,
+    storage::SYSTEM_PATHS,
 };
 
 /// Check the configuration as a whole.
@@ -80,6 +81,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     a_machine_that_serves_dns_says_where_it_asks(path, config)?;
     nothing_asks_upstream_when_nothing_serves_dns(path, config)?;
     resolvers_are_two_different_machines(path, config)?;
+    a_resolver_is_not_this_machine(path, config)?;
     Ok(())
 }
 
@@ -201,6 +203,61 @@ fn resolvers_are_two_different_machines(path: &str, config: &Config) -> Result<(
             }],
             remedy: "two entries pointing at one machine is a list of length two and a single \
                      point of failure, which is the thing two resolvers are for"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// An upstream resolver is another machine.
+///
+/// The loopback address is refused where the address is read; this machine's
+/// own address on one of its networks, and that network's broadcast address,
+/// can only be seen beside the networks. Forwarding to either is the loop the
+/// loopback refusal is about: every query waits for itself and times out.
+fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let Some(dns) = &config.dns else {
+        return Ok(());
+    };
+    let own = config.networks.iter().filter_map(|network| {
+        let (octets, prefix) = networks::parse_cidr(&network.address.value)?;
+        let address = u32::from_be_bytes(octets);
+        Some((network, address, address | !networks::mask(prefix)))
+    });
+    for (network, address, broadcast) in own {
+        let found = dns.upstream.iter().find_map(|resolver| {
+            let asked = u32::from_be_bytes(networks::parse_octets(&resolver.value)?);
+            let what = if asked == address {
+                "this machine's own address there"
+            } else if asked == broadcast {
+                "that network's broadcast address"
+            } else {
+                return None;
+            };
+            Some((resolver, what))
+        });
+        let Some((resolver, what)) = found else {
+            continue;
+        };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?} is {what}, on network {:?}",
+                resolver.value, network.name.value
+            ),
+            primary: Anchor {
+                location: location(resolver),
+                field: "dns.upstream".to_owned(),
+                note: "asked about every name this machine does not know".to_owned(),
+            },
+            related: vec![Anchor {
+                location: location(&network.address),
+                field: "networks.address".to_owned(),
+                note: "this machine, and the network it is on".to_owned(),
+            }],
+            remedy: "a machine that forwards to itself answers nothing; name the resolvers the \
+                     queries should actually reach"
                 .to_owned(),
         }
         .at());

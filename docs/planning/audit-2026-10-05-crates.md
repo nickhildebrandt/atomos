@@ -15,19 +15,12 @@ the modules; **V** the vault, settings, daemon and test kit; **E** the claims.
 
 | # | What | Where |
 | --- | --- | --- |
-| S1 | `+9.9.9.9` and `/+24` pass as addresses, and the text goes into dnsmasq and nftables as written | `schema/networks.rs` |
-| S2 | `users.shell` goes into `/etc/passwd` unescaped: a newline makes a second account | `schema/users.rs` |
-| S3 | A newline inside an SSH key makes an `authorized_keys` line nothing checked | `schema/users.rs` |
-| S4 | A `/0` prefix panics in the coherence checks | `coherence/network.rs`, `coherence/firewall.rs` |
-| S5 | An upstream resolver may be this machine's own address | `schema/dns.rs` |
 | S6, M3 | A service may take the name of a packaged unit and replace it | `schema/services.rs` |
 | S7 | A secret typed where a reference belongs can be printed by a parse error's context lines | `lib.rs` |
-| S9 | A user called `root` passes the check and fails the build | `schema/users.rs` |
 | M1 | Two served networks get one network's router, DNS, NTP and domain from dnsmasq | `modules/dnsmasq.rs` |
 | M2 | A group's set can collide with a rate-limit set, and then no ruleset loads | `modules/firewall.rs` |
 | M4 | dnsmasq answers the gateway's own name with `127.0.1.1` | `modules/dnsmasq.rs`, `hostname.rs` |
 | M5 | The module epoch misses grouped `use crate::{…}` imports and the template crate | `modules/build.rs` |
-| M6 | A user named like an existing group gets a second group of that name | `modules/account.rs` |
 | M7 | A time zone that is a directory passes the check | `modules/timezone.rs` |
 | V1 | `no-private-keys` answers ok for a root it cannot list | `testd/answer.rs` |
 | V2 | The host-key exemption matches `etc/ssh` at any depth | `testd/answer.rs` |
@@ -72,4 +65,5 @@ the modules; **V** the vault, settings, daemon and test kit; **E** the claims.
 
 | What | Commit |
 | --- | --- |
-| The base image's tree: a layer's `..` and a hard link's `..` are refused; the tree a layer or the sandbox hands over is held to what a module's writes are — usable names, nothing below a link or a file, a hard link naming a file that is there — before anything is written out on the build machine; a module's hard link likewise. Removing a directory beside a sibling that continues its name (`doc`, `doc-base`) took only the directory. Every gzip member is read; an owner past 32 bits is refused rather than wrapped to root; a layer's markers reach only the layers below it, a file that replaces a directory takes its contents, and a hard link keeps the file it named when a later layer changes that name. A layer that is not gzip, or carries a global PAX header, says so. A manifest asked for by digest is checked against it (K1–K9) | this commit |
+| The base image's tree: a layer's `..` and a hard link's `..` are refused; the tree a layer or the sandbox hands over is held to what a module's writes are — usable names, nothing below a link or a file, a hard link naming a file that is there — before anything is written out on the build machine; a module's hard link likewise. Removing a directory beside a sibling that continues its name (`doc`, `doc-base`) took only the directory. Every gzip member is read; an owner past 32 bits is refused rather than wrapped to root; a layer's markers reach only the layers below it, a file that replaces a directory takes its contents, and a hard link keeps the file it named when a later layer changes that name. A layer that is not gzip, or carries a global PAX header, says so. A manifest asked for by digest is checked against it (K1–K9) | `b73e5a4` |
+| Text that reached generated files as written: `+9.9.9.9` and `/+24` passed as addresses (Rust reads `+24` as 24; dnsmasq and nftables refuse the text); a shell with a newline or a colon made a second line in `/etc/passwd`; a key with a newline made an `authorized_keys` line nothing checked. Each is refused at the check step. A `/0` prefix panicked four checks, and the property tests never generated one, nor a provider that got past level one — they do now, and fail on the old code. An upstream resolver that is this machine's own address, or its network's broadcast, is refused like the loopback; `root` is refused as an account to declare; a user named like a group the image has is refused rather than given a second group of that name (S1–S5, S9, M6) | this commit |

@@ -328,6 +328,23 @@ fn an_account_the_image_already_has_is_refused_by_name() {
 }
 
 #[test]
+fn a_name_the_image_has_as_a_group_is_refused_too() {
+    // The account's own group takes its name: `adm` would be a second `adm`
+    // in /etc/group, and a tool believes whichever line it reads first.
+    let mut rootfs = base::image();
+    let error = account::install(&mut rootfs, &Account::person("adm"))
+        .expect_err("the base image has a group adm");
+    let rendered = error.to_string();
+    assert!(rendered.contains("group called \"adm\""), "{rendered}");
+    assert_eq!(
+        line(&rootfs, "/etc/group", "adm")[2],
+        "4",
+        "the one that was there"
+    );
+    assert!(!rootfs.exists("/home/adm"), "and nothing else was made");
+}
+
+#[test]
 fn a_group_that_is_not_in_the_image_is_a_spelling_mistake_and_says_so() {
     // A group nothing created would otherwise be silently ignored: the account
     // would exist, the membership would not, and nothing would say why.

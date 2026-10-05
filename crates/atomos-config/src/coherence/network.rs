@@ -8,7 +8,9 @@ use serde_saphyr::Spanned;
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{ConfigError, Location};
-use crate::schema::{Config, Network, Role, networks::parse_cidr, networks::parse_range};
+use crate::schema::{
+    Config, Network, Role, networks::mask, networks::parse_cidr, networks::parse_range,
+};
 
 /// Every network check, in the order a reader would ask the questions.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
@@ -248,7 +250,7 @@ fn provider_addresses_are_host_addresses(path: &str, config: &Config) -> Result<
             ))
         } else {
             let address = u32::from_be_bytes(octets);
-            let mask = u32::MAX << (32 - u32::from(prefix));
+            let mask = mask(prefix);
             if address == address & mask {
                 Some("this is the network address, which no host holds".to_owned())
             } else if address == (address & mask) | !mask {
@@ -289,7 +291,7 @@ fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), ConfigErro
         .iter()
         .filter_map(|n| {
             let (octets, prefix) = parse_cidr(&n.address.value)?;
-            let mask = u32::MAX << (32 - u32::from(prefix));
+            let mask = mask(prefix);
             Some((n, u32::from_be_bytes(octets) & mask, mask))
         })
         .collect();
@@ -446,7 +448,7 @@ fn dhcp_belongs_to_networks_we_serve(path: &str, config: &Config) -> Result<(), 
 
 fn dhcp_ranges_sit_inside_their_network(path: &str, config: &Config) -> Result<(), ConfigError> {
     for (network, dhcp, (octets, prefix), (first, last)) in serving_networks(config) {
-        let mask = u32::MAX << (32 - u32::from(prefix));
+        let mask = mask(prefix);
         let base = u32::from_be_bytes(octets) & mask;
         if first & mask == base && last & mask == base {
             continue;

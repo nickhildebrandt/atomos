@@ -24,7 +24,8 @@ use std::collections::BTreeMap;
 use super::{Anchor, Contradiction, location};
 use crate::error::{ConfigError, Location};
 use crate::schema::{
-    Config, Role, networks::parse_cidr, networks::parse_octets, networks::parse_range,
+    Config, Role, networks::mask, networks::parse_cidr, networks::parse_octets,
+    networks::parse_range,
 };
 
 /// Every firewall check.
@@ -140,7 +141,7 @@ fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), C
     });
 
     for (group, network, (octets, prefix)) in scoped {
-        let mask = u32::MAX << (32 - u32::from(prefix));
+        let mask = mask(prefix);
         let base = u32::from_be_bytes(octets) & mask;
 
         // Level one accepted every address, so each one parses.

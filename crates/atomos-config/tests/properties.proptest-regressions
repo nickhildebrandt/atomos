@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 308046f0765c6788df506faab688a3301a2ea6dc763f482cc0e0efed5f6775aa # shrinks to source = "schema: 2\nname: a\nnetworks:\n  - name: a\n    role: provider\n    address: 192.168.1.1/0\n    public: false\n    vlan: 2\n"
+cc e585824da5d4bccf5892d5d2b28dbae871a6446af0922a44390684cdc4945600 # shrinks to source = "schema: 2\nname: a\nnetworks:\n  - name: a\n    role: provider\n    address: 192.168.1.1/0\n    public: false\n    vlan: 2\n"
+cc e47c90a631cbf69a6fc393896c7d369de7519f6be762997ab37a95c40c3f3d8d # shrinks to source = "schema: 2\nname: a\nnetworks:\n  - name: a\n    role: provider\n    address: 192.168.1.1/0\n    public: false\n    vlan: 2\n"

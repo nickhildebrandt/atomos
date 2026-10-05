@@ -252,6 +252,20 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
         });
     }
 
+    // The account's own group is named after it, so a group of that name
+    // already there would be a second one: two lines in `/etc/group`, and
+    // whichever a tool reads first is the one it believes.
+    if let Some(existing) = field(&group, &account.name, 2) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the image already has a group called {:?}, with id {existing}, and an account's \
+                 own group takes the account's name. Give the account another name",
+                account.name
+            ),
+        });
+    }
+
     let missing: Vec<&String> = account
         .groups
         .iter()

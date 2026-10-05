@@ -542,6 +542,64 @@ fn a_relative_shell_is_rejected() {
 }
 
 #[test]
+fn a_shell_that_would_end_its_field_or_its_account_is_rejected() {
+    // A newline in the shell is a second line in /etc/passwd: an account of
+    // its own, with whatever id it says and an empty password field.
+    for bad in [
+        "/bin/bash\nevil::0:0::/:/bin/sh",
+        "/bin/bash:extra",
+        "/bin/ba\tsh",
+    ] {
+        let invalid = expect_invalid(&format!("users:\n  - name: nick\n    shell: {bad:?}\n"));
+        assert_eq!(invalid.field, "users.shell", "for {bad:?}");
+        assert!(invalid.problem.contains("colon"), "{}", invalid.problem);
+    }
+}
+
+#[test]
+fn an_address_with_a_sign_in_front_is_not_an_address() {
+    // Read as numbers, `+9` is 9 -- but what goes into dnsmasq and nftables
+    // is the text, and both refuse it there.
+    for address in ["+192.168.10.1/24", "192.168.10.1/+24", "192.+168.10.1/24"] {
+        let invalid = expect_invalid(&format!(
+            "networks:\n  - name: lan\n    role: provider\n    vlan: 20\n    address: \"{address}\"\n"
+        ));
+        assert_eq!(invalid.field, "networks.address", "for {address}");
+    }
+    let invalid = expect_invalid("dns:\n  upstream: [\"+9.9.9.9\", 149.112.112.112]\n");
+    assert_eq!(invalid.field, "dns.upstream");
+}
+
+#[test]
+fn root_is_not_an_account_to_declare() {
+    let invalid = expect_invalid("users:\n  - name: root\n");
+    assert_eq!(invalid.field, "users.name");
+    assert!(
+        invalid.problem.contains("every image"),
+        "{}",
+        invalid.problem
+    );
+}
+
+#[test]
+fn a_key_on_more_than_one_line_is_rejected() {
+    // authorized_keys is read a line at a time: the second line would be one
+    // nothing here checked, options and a refused key type included.
+    // `\n` inside double quotes, which YAML reads as a newline.
+    let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyBodyForTestingOnly c\\n\
+               from=* ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY";
+    let invalid = expect_invalid(&format!(
+        "users:\n  - name: nick\n    ssh_keys:\n      - \"{key}\"\n"
+    ));
+    assert_eq!(invalid.field, "users.ssh_keys");
+    assert!(
+        invalid.problem.contains("more than one line"),
+        "{}",
+        invalid.problem
+    );
+}
+
+#[test]
 fn nologin_is_a_perfectly_good_shell() {
     let source = with_preamble("users:\n  - name: svc\n    shell: /usr/sbin/nologin\n");
     parse("test.yaml", &source).expect("a service account is still an account");

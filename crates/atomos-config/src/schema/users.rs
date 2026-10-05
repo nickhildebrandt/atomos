@@ -128,6 +128,20 @@ pub(super) fn validate(path: &str, users: &[User]) -> Result<(), ConfigError> {
 /// POSIX portable: starts with a lowercase letter or underscore, then
 /// lowercase letters, digits, underscore and hyphen, at most 32 characters.
 fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+    if name.value == "root" {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(name),
+            field: "users.name".to_owned(),
+            problem: "root is the account every image already has".to_owned(),
+            expected: "an account of its own for each person or service".to_owned(),
+            found: "\"root\"".to_owned(),
+            remedy: "name the person; an account for root itself is not declared, and logging \
+                     in as root is what the ssh block leaves out on purpose"
+                .to_owned(),
+        }
+        .at());
+    }
     if is_login_name(&name.value) {
         return Ok(());
     }
@@ -217,6 +231,22 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
         .at());
     }
 
+    // One line: `authorized_keys` is read a line at a time, so a newline inside
+    // a key is a second line nothing here has checked -- options, another key,
+    // a type this file is meant to refuse.
+    if value.chars().any(|c| c.is_control() && c != '\t') {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(key),
+            field: "users.ssh_keys".to_owned(),
+            problem: "the key is more than one line".to_owned(),
+            expected: "one key on one line, as a .pub file holds it".to_owned(),
+            found: format!("{:?}", truncate(value, 40)),
+            remedy: "give each key as its own entry in the list".to_owned(),
+        }
+        .at());
+    }
+
     let mut parts = value.split_whitespace();
     let key_type = parts.next().unwrap_or_default();
     let body = parts.next().unwrap_or_default();
@@ -257,6 +287,23 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
 }
 
 fn validate_shell(path: &str, shell: &Spanned<String>) -> Result<(), ConfigError> {
+    // `/etc/passwd` ends a field at a colon and an account at a newline: a
+    // shell with either in it would be read as more fields, or as an account
+    // of its own -- one with an empty password field and whatever id it says.
+    if shell.value.chars().any(|c| c == ':' || c.is_control()) {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(shell),
+            field: "users.shell".to_owned(),
+            problem: "a colon or a control character, which /etc/passwd reads as the end of a \
+                      field or of an account"
+                .to_owned(),
+            expected: "an absolute path such as /bin/bash or /usr/sbin/nologin".to_owned(),
+            found: format!("{:?}", truncate(&shell.value, 40)),
+            remedy: "give the path of the program alone".to_owned(),
+        }
+        .at());
+    }
     if shell.value.starts_with('/') && !shell.value.contains("..") {
         return Ok(());
     }

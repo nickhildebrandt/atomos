@@ -89,6 +89,42 @@ fn a_provider_cannot_sit_on_the_network_or_broadcast_address() {
 }
 
 #[test]
+fn a_network_of_any_size_is_checked_without_a_panic() {
+    // A /0 is a mask of nothing, not a shift past the width of the number.
+    let c = expect_contradiction(
+        "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
+         address: 10.0.0.5/0\n  - name: wan\n    role: consumer\n    address: 10.9.0.5/0\n",
+    );
+    assert!(
+        c.problem.contains("cover the same addresses"),
+        "{}",
+        c.problem
+    );
+}
+
+#[test]
+fn an_upstream_resolver_cannot_be_this_machine() {
+    // Forwarding to ourselves is the loop the loopback refusal is about, by
+    // another address: every query waits for itself and times out.
+    for (resolver, expected) in [
+        ("192.168.10.1", "this machine's own address"),
+        ("192.168.10.255", "broadcast address"),
+    ] {
+        let c = expect_contradiction(&format!(
+            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
+             address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, {resolver}]\n"
+        ));
+        assert!(
+            c.problem.contains(expected),
+            "for {resolver}: {}",
+            c.problem
+        );
+        assert_eq!(c.primary.field, "dns.upstream");
+        assert_eq!(c.related[0].field, "networks.address");
+    }
+}
+
+#[test]
 fn a_provider_needs_room_to_hand_out_addresses() {
     for address in ["192.168.10.1/31", "192.168.10.1/32"] {
         let c = expect_contradiction(&format!(

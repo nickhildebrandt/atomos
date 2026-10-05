@@ -72,6 +72,33 @@ proptest! {
 
 // --- the file as a whole -----------------------------------------------
 
+/// Up to three networks, and which of them is the public one.
+fn networks() -> impl Strategy<Value = (Vec<(String, &'static str, String, u16)>, usize)> {
+    proptest::collection::vec(
+        (
+            "[a-z][a-z0-9_]{0,8}",
+            prop_oneof![Just("provider"), Just("consumer")],
+            prop_oneof![
+                Just("dhcp".to_owned()),
+                // Every prefix length the format allows, the edges included:
+                // a /0 once panicked the coherence checks.
+                (1u8..=250, 0u8..=32).prop_map(|(o, p)| format!("192.168.{o}.1/{p}")),
+            ],
+            // A provider needs one, and one without it stops at level one:
+            // the coherence checks would never see a generated provider.
+            2u16..=4094,
+        ),
+        0..3,
+    )
+    // At most one network is the public one, and a network we provide is
+    // never it. Both are coherence rules; generating files that break them
+    // only exercises the rejection path, which the example tests already own.
+    .prop_flat_map(|networks| {
+        let len = networks.len();
+        (Just(networks), 0..=len)
+    })
+}
+
 /// Configurations that are *nearly always* valid: a well-formed skeleton with
 /// optional blocks, each at most once and in order, and messy values inside
 /// them.
@@ -91,24 +118,7 @@ fn plausible_source() -> impl Strategy<Value = String> {
         proptest::option::of(prop_oneof![Just("de_DE.UTF-8"), Just("C.UTF-8")]),
     ));
 
-    let networks = proptest::collection::vec(
-        (
-            "[a-z][a-z0-9_]{0,8}",
-            prop_oneof![Just("provider"), Just("consumer")],
-            prop_oneof![
-                Just("dhcp".to_owned()),
-                (1u8..=250, 0u8..=30).prop_map(|(o, p)| format!("192.168.{o}.1/{}", 8 + p % 20)),
-            ],
-        ),
-        0..3,
-    )
-    // At most one network is the public one, and a network we provide is
-    // never it. Both are coherence rules; generating files that break them
-    // only exercises the rejection path, which the example tests already own.
-    .prop_flat_map(|networks| {
-        let len = networks.len();
-        (Just(networks), 0..=len)
-    });
+    let networks = networks();
 
     let users = proptest::collection::vec(
         (
@@ -163,12 +173,15 @@ fn plausible_source() -> impl Strategy<Value = String> {
             let (networks, public_one) = networks;
             if !networks.is_empty() {
                 out.push_str("networks:\n");
-                for (index, (name, role, address)) in networks.into_iter().enumerate() {
+                for (index, (name, role, address, vlan)) in networks.into_iter().enumerate() {
                     let public = index == public_one && role == "consumer";
                     let _ = write!(
                         out,
                         "  - name: {name}\n    role: {role}\n    address: {address}\n    public: {public}\n"
                     );
+                    if role == "provider" {
+                        let _ = writeln!(out, "    vlan: {vlan}");
+                    }
                 }
             }
             if !users.is_empty() {
