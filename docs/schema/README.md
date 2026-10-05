@@ -48,19 +48,19 @@ accident — which is how ports get left open.
 | `system` | map | `hostname`, `timezone`, `keyboard`, `locale`, and — rarely — `country` |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`) |
-| `users` | list | `name`, `groups`, `ssh_keys`, `shell` |
+| `users` | list | `name`, `groups`, `ssh_keys`, `shell` (default `/bin/bash`) |
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` |
 | `domain` | string | The one name this instance answers to, inside and out |
 | `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve. Needed once it serves a network |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
-| `postgres` | map | `version`, `databases` |
-| `web_apps` | list | `name`, `framework`, `source`, `domain`, `reachable_from` |
-| `containers` | list | `name`, `image`, `pod`, `reachable_from` |
-| `services` | list | `name`, `description`, `command`, `isolated`, and — when something reaches it — `port` and `reachable_from` |
+| `postgres` | map | **Planned, refused today.** `version`, `databases` |
+| `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
+| `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
+| `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
-| `tests` | list | User-declared test modules, per step or global |
+| `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine, and so whether first-boot work is remembered. Defaults to `installation` |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
 | `output` | list | `uki`, `live_installer`, or both — or `qcow2`, for a `vm` and nothing else. Defaults from the target. Last in the file |
@@ -437,7 +437,8 @@ services:
     state: true
 ```
 
-Six fields and no more. There is no field for a hardening directive, for a
+Eight fields and no more — the six above, `state`, and the `user` it runs as.
+There is no field for a hardening directive, for a
 capability or for a resource limit, because the answer is the same for every
 service ([§12](../../CONTRIBUTING.md)).
 
@@ -844,12 +845,10 @@ firewall:
   groups:
     - name: printers
       network: private
-      clients:
-        - ip: 192.168.10.50
-          mac: "aa:bb:cc:dd:ee:ff"
       rate: 1000/minute            # the group together
       clients:
         - ip: 192.168.10.50
+          mac: "aa:bb:cc:dd:ee:ff"
           rate: 100/minute         # one client inside it
 
   routes:

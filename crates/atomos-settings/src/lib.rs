@@ -67,6 +67,40 @@ mod text;
 
 pub use check::Error;
 
+/// A settings file refused, and where in it.
+#[derive(Debug, thiserror::Error)]
+#[error("{}{error}", position.map(|(line, column)| format!("{line}:{column}: ")).unwrap_or_default())]
+pub struct Refused {
+    /// The line and column of what the refusal is about, when it is about one
+    /// place. A file that does not parse says its own place in the error.
+    pub position: Option<(u64, u64)>,
+    /// What is wrong.
+    pub error: Error,
+}
+
+impl Refused {
+    /// The refusal, at the place in the file the thing it names was written.
+    pub(crate) fn at(error: Error, places: &text::Places) -> Self {
+        let position = match &error {
+            Error::Unreadable { .. } => None,
+            Error::Later { .. } => places.version,
+            Error::Unusable { field, value, .. } => match *field {
+                "hostname" => places.hostname,
+                "vault.unlock" => places.unlock,
+                "networks.port" => places.ports.get(value).copied(),
+                _ => places.networks.get(value).copied(),
+            },
+            Error::Twice { what, name } if what.contains("pool") => places.pools.get(name).copied(),
+            Error::Twice { name, .. } => places.networks.get(name).copied(),
+            Error::NoNativeNetwork { port, .. } => places.ports.get(port).copied(),
+            Error::TwoNativeNetworks { second, .. } => places.networks.get(second).copied(),
+            Error::DiskTwice { disk, .. } => places.disks.get(disk).copied(),
+            Error::NoDisks { pool } => places.pools.get(pool).copied(),
+        };
+        Self { position, error }
+    }
+}
+
 /// The version this crate writes, and the only one it reads.
 ///
 /// A file from a later atomos is refused by number rather than
@@ -179,10 +213,11 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// [`Error`], naming the field and what is wrong with it.
-    pub fn read(written: &str) -> Result<Self, Error> {
-        let settings = text::read(written)?;
-        check::everything(&settings)?;
+    /// [`Refused`]: the [`Error`], naming the field and what is wrong with it,
+    /// and the line and column of what it is about (§6).
+    pub fn read(written: &str) -> Result<Self, Refused> {
+        let (settings, places) = text::read(written)?;
+        check::everything(&settings).map_err(|error| Refused::at(error, &places))?;
         Ok(settings)
     }
 

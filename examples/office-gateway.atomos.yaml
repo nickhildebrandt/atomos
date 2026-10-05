@@ -58,9 +58,9 @@ networks:
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
-# Who may reach whom. Everything not written is denied, and `allow: all` only
-# goes from a network we run out to one we merely join -- the reverse would
-# expose this network's DNS, DHCP and NTP.
+# Who may reach whom. Everything not written is denied. A route from a network
+# we run out to one we merely join is what lets its clients out; the reverse
+# would expose this network's DNS, DHCP and NTP.
 firewall:
   groups:
     - name: printers

@@ -8,9 +8,33 @@
 //! moment: it carries the comments that say what each line is for, and the order
 //! is fixed so that two machines bound the same way have identical files (§13).
 
-use serde::Deserialize;
+use std::collections::BTreeMap;
 
-use crate::{Key, Pool, Settings, Unlocking, VERSION, Wiring, check::Error};
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use crate::{Key, Pool, Refused, Settings, Unlocking, VERSION, Wiring, check::Error};
+
+/// A line and a column in the file.
+pub(crate) type Position = (u64, u64);
+
+/// Where each thing a refusal can name was written, so that the refusal can
+/// point at the line (§6). Of a name written twice, the second: that is the one
+/// the refusal is about.
+#[derive(Debug, Default)]
+pub(crate) struct Places {
+    pub(crate) version: Option<Position>,
+    pub(crate) hostname: Option<Position>,
+    pub(crate) unlock: Option<Position>,
+    pub(crate) networks: BTreeMap<String, Position>,
+    pub(crate) ports: BTreeMap<String, Position>,
+    pub(crate) pools: BTreeMap<String, Position>,
+    pub(crate) disks: BTreeMap<String, Position>,
+}
+
+fn at<T>(spanned: &Spanned<T>) -> Position {
+    (spanned.defined.line(), spanned.defined.column())
+}
 
 /// The file as `serde` sees it.
 ///
@@ -22,9 +46,9 @@ use crate::{Key, Pool, Settings, Unlocking, VERSION, Wiring, check::Error};
 #[serde(deny_unknown_fields)]
 struct File {
     /// Which version wrote it.
-    settings: u32,
+    settings: Spanned<u32>,
     /// What the machine is called.
-    hostname: String,
+    hostname: Spanned<String>,
     /// The wiring, network by network.
     #[serde(default)]
     networks: Vec<Wired>,
@@ -42,8 +66,8 @@ struct File {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Wired {
-    name: String,
-    port: String,
+    name: Spanned<String>,
+    port: Spanned<String>,
     tagged: bool,
 }
 
@@ -51,8 +75,8 @@ struct Wired {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Made {
-    pool: String,
-    disks: Vec<String>,
+    pool: Spanned<String>,
+    disks: Vec<Spanned<String>>,
     #[serde(default)]
     adopt: bool,
 }
@@ -61,7 +85,7 @@ struct Made {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Vault {
-    unlock: String,
+    unlock: Spanned<String>,
 }
 
 /// Read a settings file.
@@ -71,38 +95,71 @@ struct Vault {
 /// [`Error::Unreadable`] for something that is not this file at all,
 /// [`Error::Later`] for a version this atomos does not know, and
 /// [`Error::Unusable`] for a word where a choice was expected.
-pub(crate) fn read(written: &str) -> Result<Settings, Error> {
-    let file: File = serde_saphyr::from_str(written).map_err(|error| Error::Unreadable {
-        why: error.to_string(),
+pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
+    let file: File = serde_saphyr::from_str(written).map_err(|error| {
+        // The parser's own message carries the line and column already.
+        Refused::at(
+            Error::Unreadable {
+                why: error.to_string(),
+            },
+            &Places::default(),
+        )
     })?;
 
-    if file.settings != VERSION {
-        return Err(Error::Later {
-            wrote: file.settings,
-            known: VERSION,
-        });
+    let mut places = Places {
+        version: Some(at(&file.settings)),
+        hostname: Some(at(&file.hostname)),
+        unlock: Some(at(&file.vault.unlock)),
+        ..Places::default()
+    };
+    for wired in &file.networks {
+        places
+            .networks
+            .insert(wired.name.value.clone(), at(&wired.name));
+        places
+            .ports
+            .insert(wired.port.value.clone(), at(&wired.port));
+    }
+    for made in &file.storage {
+        places.pools.insert(made.pool.value.clone(), at(&made.pool));
+        for disk in &made.disks {
+            places.disks.insert(disk.value.clone(), at(disk));
+        }
     }
 
-    let by = match file.vault.unlock.as_str() {
+    if file.settings.value != VERSION {
+        return Err(Refused::at(
+            Error::Later {
+                wrote: file.settings.value,
+                known: VERSION,
+            },
+            &places,
+        ));
+    }
+
+    let by = match file.vault.unlock.value.as_str() {
         "passphrase" => Key::Passphrase,
         "tpm" => Key::Tpm,
         other => {
-            return Err(Error::Unusable {
-                field: "vault.unlock",
-                value: other.to_owned(),
-                expected: "passphrase, or tpm",
-            });
+            return Err(Refused::at(
+                Error::Unusable {
+                    field: "vault.unlock",
+                    value: other.to_owned(),
+                    expected: "passphrase, or tpm",
+                },
+                &places,
+            ));
         }
     };
 
-    Ok(Settings {
-        hostname: file.hostname,
+    let settings = Settings {
+        hostname: file.hostname.value,
         networks: file
             .networks
             .into_iter()
             .map(|wired| Wiring {
-                name: wired.name,
-                port: wired.port,
+                name: wired.name.value,
+                port: wired.port.value,
                 tagged: wired.tagged,
             })
             .collect(),
@@ -110,14 +167,15 @@ pub(crate) fn read(written: &str) -> Result<Settings, Error> {
             .storage
             .into_iter()
             .map(|made| Pool {
-                pool: made.pool,
-                disks: made.disks,
+                pool: made.pool.value,
+                disks: made.disks.into_iter().map(|disk| disk.value).collect(),
                 adopt: made.adopt,
             })
             .collect(),
         vault: Unlocking { by },
         layout: file.layout,
-    })
+    };
+    Ok((settings, places))
 }
 
 /// Write a settings file, comments and all.

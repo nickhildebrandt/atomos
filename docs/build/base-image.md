@@ -20,8 +20,10 @@ So a reference is expanded once, and everything afterwards works with the
 parts. A string that is passed around and re-split gets split differently in
 two places eventually.
 
-A **digest** pins content and a **tag** does not, which is why the lockfile
-holds the first.
+A **digest** pins content and a **tag** does not, which is why a build's
+manifest records the first. Nothing pins the base image between builds: what
+`stable-slim` means is asked every time, because Debian rebuilding it is how
+security updates in the base arrive (§13).
 
 ## The conversation with a registry
 

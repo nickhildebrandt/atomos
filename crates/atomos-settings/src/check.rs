@@ -115,9 +115,10 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// [`Error`], the first one found, naming the thing rather than the line: these
-/// files are written by a program and read by a person who wants to know which
-/// socket, not which byte.
+/// [`Error`], the first one found, naming the thing: a person reading it wants
+/// to know which socket. Where in the file that thing is, the line and column,
+/// [`crate::Settings::read`] adds — a file written by hand, for a machine
+/// booted over the network, is found by its line like any other (§6).
 pub(crate) fn everything(settings: &Settings) -> Result<(), Error> {
     hostname(&settings.hostname)?;
     networks(settings)?;

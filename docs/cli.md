@@ -37,11 +37,18 @@ gateway.atomos.yaml: valid
   variables:    2
     release              2.4.1                        from a literal
     revision             1d17b9b                      from /usr/bin/git rev-parse --short HEAD
+  decided:
+    resolver             whatever the network hands out   because it is on no network of its own making
+    forwarding           off                              because it is on no network of its own making
+    first boot           remembered                       because an installation, which is the default target, has a disk to remember it on
+    output               uki                              because `output` is not written, and a machine is booted from that
   steps:        10
 ```
 
 ```
 $ atomos validate examples/office-gateway.atomos.yaml
+  note: 1 name(s) a secret and there is no vault at examples/office-gateway.atomos.vault
+        the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
 examples/office-gateway.atomos.yaml: valid
   name:         office_gateway
   description:  Gateway and app host for the Berlin office
@@ -57,8 +64,6 @@ examples/office-gateway.atomos.yaml: valid
     networks             nothing brings a declared network up yet: the profiles wait for the network phase (Q-052), and so does what is served on them
     vault: references    no secret reaches the image yet; the vault's runtime half is what delivers them
   steps:        18
-  note: 1 name(s) a secret and there is no vault at examples/office-gateway.atomos.vault
-        the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
 ```
 
 The `decided:` lines are everything the configuration implies without saying
@@ -86,9 +91,13 @@ anything is built, and without a VM.
 
 The step count is always shown, because a configuration that plans no steps
 builds nothing and that is worth seeing without asking for it. Working the plan
-out needs no filesystem and no network — it is a pure function of the
-configuration and the modules ([the plan](build/plan.md)) — so `validate` can
-answer it on a machine that could not run the build.
+out needs no network: it is a function of the configuration, the modules and the
+files the configuration ships, which are read because a step's key covers what
+it reads ([the plan](build/plan.md)) — so `validate` can answer it on a machine
+that could not run the build. What `validate` does ask of the network is said
+as it does it: a variable's command runs, and the resolvers the configuration
+names are tried, with what this machine noticed printed and never a reason to
+fail.
 
 ```
 $ atomos validate examples/office-gateway.atomos.yaml --expectations
@@ -206,27 +215,31 @@ examples/office-gateway.atomos.yaml: built gw.efi
     forwarding           on                               because it serves private
     first boot           remembered                       because `target: installation` has a disk to remember it on
   from base:    3268 paths
-  steps:        17 ran, 0 from the cache
+  steps:        18 ran, 0 from the cache
     - harden the kernel, and route
     - call the machine gw01
     - speak de_DE.UTF-8
-    - install tcpdump, vim
+    - install busybox, tcpdump, vim
     - keep time in Europe/Berlin
     - create the account nick
     - copy ./motd to /etc/motd
-    - close everything but 5 opening(s) and 1 route(s)
+    - close everything but 6 opening(s) and 1 route(s)
     - say this image is office_gateway
     - install a kernel to boot
     - lay the keyboard out as de
     - make the manual pages readable
+    - run intranet
     - let nick in over ssh
     - let NetworkManager own the interfaces
     - ask 9.9.9.9 and 149.112.112.112 about the rest
     - serve the private network
     - keep the clock, and serve it on 192.168.10.0/24
-  root:         17953 paths, 240001024 bytes
-  bootable:     274353664 bytes
+  root:         18609 paths, 245571584 bytes
+  bootable:     279924736 bytes
   manifest:     gw.efi.manifest.json
+warning: storage is not built yet: no pool is made, encrypted or mounted yet, so what is written under a subvolume's mount point lives in memory and is gone at the next boot; that is the installer phase
+warning: networks is not built yet: nothing brings a declared network up yet: the profiles wait for the network phase (Q-052), and so does what is served on them
+warning: vault: references is not built yet: no secret reaches the image yet; the vault's runtime half is what delivers them
 ```
 
 Two sizes, because there are two things: the **root filesystem**, packed as a
@@ -277,7 +290,7 @@ allowed to hold one.
 
 | Option | |
 | --- | --- |
-| `--output`, `-o` | Where to write it. Defaults to `<name>.efi` in the current directory |
+| `--output`, `-o` | Where to write it. Defaults to `<name>.efi` in the current directory, and `<name>.qcow2` for `target: vm` |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to the user cache |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |
@@ -288,9 +301,9 @@ allowed to hold one.
 **What it needs:** a network, once, for the base image and for the packages the
 configuration asks for. The base image is Debian's own, `debian:stable-slim`,
 and neither the distribution nor the release is configurable
-([§12c](../CONTRIBUTING.md)). The digest it was served under is printed, because
-that is what a lockfile pins to: a tag can be moved under a build and a digest
-cannot.
+([§12c](../CONTRIBUTING.md)). The digest it was served under is printed and
+recorded in the manifest, because a tag can be moved under a build and a digest
+cannot: it is what says, later, which image this one was built on.
 
 **What it needs, the first time it installs packages:** a user namespace and a
 range in `/etc/subuid`, which is what the [sandbox](build/sandbox.md) runs in.

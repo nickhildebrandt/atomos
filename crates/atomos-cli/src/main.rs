@@ -71,7 +71,8 @@ enum Command {
         /// The configuration file to read.
         config: PathBuf,
 
-        /// Where to write the image. Defaults to `<name>.efi` here.
+        /// Where to write the image. Defaults to `<name>.efi` here, and to
+        /// `<name>.qcow2` for `target: vm`.
         #[arg(long, short)]
         output: Option<PathBuf>,
 
@@ -794,8 +795,15 @@ fn manifest_beside(image: &Path) -> PathBuf {
 fn settings_check(path: &PathBuf) -> Result<()> {
     let written =
         std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+    // Where the refusal is, the way every other error says it: file, line and
+    // column (§6).
     let settings =
-        atomos_settings::Settings::read(&written).with_context(|| format!("{}", path.display()))?;
+        atomos_settings::Settings::read(&written).map_err(|refused| match refused.position {
+            Some((line, column)) => {
+                anyhow::anyhow!("{}:{line}:{column}: {}", path.display(), refused.error)
+            }
+            None => anyhow::anyhow!("{}: {}", path.display(), refused.error),
+        })?;
 
     println!("{}: usable settings", path.display());
     println!("  hostname:     {}", settings.hostname);

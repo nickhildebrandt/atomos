@@ -127,15 +127,17 @@ fn a_file_from_a_later_atomos_is_refused_by_number() {
     let Err(error) = Settings::read("settings: 2\nhostname: box\nvault:\n  unlock: tpm\n") else {
         panic!("a version this one does not know is not a version to guess at");
     };
-    assert_eq!(error, Error::Later { wrote: 2, known: 1 });
+    assert_eq!(error.error, Error::Later { wrote: 2, known: 1 });
+    assert_eq!(error.position, Some((1, 11)), "at the version");
     assert!(error.to_string().contains("wrong socket"), "{error}");
 }
 
 #[test]
 fn something_that_is_not_a_settings_file_says_so() {
-    let Err(Error::Unreadable { .. }) = Settings::read("this is a shopping list\n") else {
+    let Err(error) = Settings::read("this is a shopping list\n") else {
         panic!("that is not settings");
     };
+    assert!(matches!(error.error, Error::Unreadable { .. }), "{error}");
 }
 
 #[test]
@@ -199,6 +201,16 @@ fn two_networks_untagged_on_one_socket_are_refused() {
         panic!("one socket cannot be two networks");
     };
     assert!(error.to_string().contains("both untagged"), "{error}");
+    // At the second of the two, which is the one that cannot be.
+    let line = source
+        .lines()
+        .position(|line| line.contains("name: private"))
+        .expect("there");
+    assert_eq!(
+        error.position.map(|(at, _)| at),
+        Some(line as u64 + 1),
+        "{error}"
+    );
 }
 
 #[test]
