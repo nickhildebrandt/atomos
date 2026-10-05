@@ -265,7 +265,7 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
     while let Some((prefix, directory)) = pending.pop() {
         for child in fs::read_dir(&directory)? {
             let child = child?;
-            let name = child.file_name().to_string_lossy().into_owned();
+            let name = text(child.file_name(), &prefix, "a name")?;
             let relative = if prefix.is_empty() {
                 name
             } else {
@@ -291,6 +291,21 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
     Rootfs::seeded(entries).map_err(io::Error::other)
 }
 
+/// A name read back as the text an image names paths with, or a refusal.
+///
+/// Not made into text by replacing what is not: two names that differ only in
+/// such bytes would become one name, and one of the two files would be gone
+/// without a word (§6a).
+fn text(raw: std::ffi::OsString, within: &str, what: &str) -> io::Result<String> {
+    raw.into_string().map_err(|raw| {
+        io::Error::other(format!(
+            "/{within} holds {what} \"{}\" that is not UTF-8, which an image cannot name; \
+             a program in the sandbox left it behind",
+            raw.as_encoded_bytes().escape_ascii()
+        ))
+    })
+}
+
 /// One thing on disk, as the image would hold it.
 fn read_entry(
     path: &Path,
@@ -304,9 +319,9 @@ fn read_entry(
     let mode = metadata.mode() & 0o7777;
 
     if metadata.is_symlink() {
-        let to = fs::read_link(path)?;
+        let to = text(fs::read_link(path)?.into_os_string(), relative, "a link to")?;
         return Ok(Entry {
-            content: Content::Symlink(to.to_string_lossy().into_owned()),
+            content: Content::Symlink(to),
             mode,
             owner,
             xattrs: BTreeMap::new(),

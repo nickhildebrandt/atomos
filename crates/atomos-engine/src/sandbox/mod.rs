@@ -802,7 +802,7 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // Opened before the chroot, like the result: afterwards the cache's own
     // directory is out of reach.
     let queue = the_package_queue(work)?;
-    give_it_a_way_to_resolve(&root);
+    let resolves = give_it_a_way_to_resolve(&root);
     rustix::process::chroot(&root).map_err(|error| Error::Unavailable {
         why: format!("the tree could not become the root: {error}"),
     })?;
@@ -843,18 +843,7 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     drop(queue);
     ran?;
 
-    // Taken away before the tree is read, so that what comes back is the image
-    // and not the machine it was built on.
-    for mount in MOUNTS {
-        let _ = rustix::mount::unmount(
-            format!("/{mount}").as_str(),
-            rustix::mount::UnmountFlags::DETACH,
-        );
-    }
-    let _ = rustix::mount::unmount(
-        format!("/{RESOLVER}").as_str(),
-        rustix::mount::UnmountFlags::DETACH,
-    );
+    take_the_system_away(resolves)?;
 
     let produced = collect(Path::new("/"), MOUNTS).map_err(at)?;
 
@@ -878,6 +867,31 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     //
     // Its contents rather than itself: this process is standing in it.
     empty(Path::new("/")).map_err(at)
+}
+
+/// Take what [`mount_the_system`] and [`give_it_a_way_to_resolve`] put in the
+/// tree back out, before the tree is read, so that what comes back is the
+/// image and not the machine it was built on.
+///
+/// Not ignored when one fails, like the package cache: the tree is emptied at
+/// the end, and emptying it through a bind still in place would delete the
+/// build machine's own `/dev` and `/sys`, and read back its resolver as the
+/// image's.
+fn take_the_system_away(resolves: bool) -> Result<(), Error> {
+    let binds = MOUNTS.iter().copied().chain(resolves.then_some(RESOLVER));
+    for place in binds {
+        rustix::mount::unmount(
+            format!("/{place}").as_str(),
+            rustix::mount::UnmountFlags::DETACH,
+        )
+        .map_err(|error| Error::Unavailable {
+            why: format!(
+                "/{place} could not be taken out of the tree: {error}. Nothing was read back, \
+                 and the tree is left as it is rather than emptied through it"
+            ),
+        })?;
+    }
+    Ok(())
 }
 
 /// Run the programs in order; the first one that fails is the answer.
@@ -998,23 +1012,18 @@ fn give_back(directory: &Path) {
     }
 }
 
-/// Put the builder's resolver over the image's, if the builder has one.
+/// Put the builder's resolver over the image's, if the builder has one, and
+/// say whether it is there -- which is what has to be taken away again.
 ///
 /// Not an error when it fails: a build machine with no `/etc/resolv.conf`, or a
 /// tree with nothing to bind onto, ends up where it would have been anyway —
 /// with an empty file, which glibc reads as "ask the local machine". What a
 /// failure here produces is a package fetch that cannot resolve the mirror, and
 /// that says so in the words the mirror's own client uses.
-fn give_it_a_way_to_resolve(root: &Path) {
+fn give_it_a_way_to_resolve(root: &Path) -> bool {
     let theirs = PathBuf::from("/").join(RESOLVER);
-    if !theirs.is_file() {
-        return;
-    }
     let target = root.join(RESOLVER);
-    if !target.is_file() {
-        return;
-    }
-    let _ = rustix::mount::mount_bind(&theirs, &target);
+    theirs.is_file() && target.is_file() && rustix::mount::mount_bind(&theirs, &target).is_ok()
 }
 
 /// Take everything out of a directory, leaving the directory.

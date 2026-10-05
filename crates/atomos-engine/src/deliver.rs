@@ -288,10 +288,14 @@ pub fn take_the_kernel(rootfs: &mut Rootfs) -> Result<Kernel, Error> {
     };
 
     let version = kernel[BOOT.len() + KERNEL.len()..].to_owned();
-    let image = rootfs
-        .read(&format!("/{kernel}"))
-        .unwrap_or_default()
-        .to_vec();
+    let image = read(
+        rootfs,
+        &format!("/{kernel}"),
+        "kernel file",
+        "it is there as a link or as a second name for another file, and the image is built from \
+         the kernel's own bytes",
+    )?
+    .to_vec();
     // A tree that refuses this is not a tree that holds a kernel, which the
     // `[kernel]` above has already established.
     let _ = rootfs.remove(&format!("/{kernel}"));
@@ -557,10 +561,14 @@ fn module(rootfs: &Rootfs, version: &str, driver: &str) -> Result<(String, Vec<u
         });
     };
     let name = path.rsplit('/').next().unwrap_or(path).to_owned();
-    let bytes = rootfs
-        .read(&format!("/{path}"))
-        .unwrap_or_default()
-        .to_vec();
+    let bytes = read(
+        rootfs,
+        &format!("/{path}"),
+        "driver file",
+        "it is there as a link or as a second name for another file, and the initramfs carries \
+         the module's own bytes",
+    )?
+    .to_vec();
     Ok((name, bytes))
 }
 

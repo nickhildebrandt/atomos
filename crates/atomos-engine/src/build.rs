@@ -161,7 +161,7 @@ pub enum Error {
 /// what goes *around* the system the configuration describes. None of them can
 /// be a field — one is a program this project ships, one is a property of the
 /// run rather than of the system, and one is on the operator's disk.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct Delivery<'a> {
     /// The program that becomes PID 1 inside the image.
     pub init: &'a [u8],
@@ -174,6 +174,28 @@ pub struct Delivery<'a> {
     pub given: &'a material::Given,
     /// The variables the configuration was rendered with, for the record.
     pub variables: &'a [crate::variables::Filled],
+}
+
+impl std::fmt::Debug for Delivery<'_> {
+    /// The keys by name and not by contents: a `dbg!` of what a build was
+    /// handed would otherwise print the operator's private halves, which the
+    /// zeroizing wrapper around each one prints as it is. And the init by its
+    /// size, which is what a person reading it wants.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Delivery")
+            .field("init", &format_args!("{} bytes", self.init.len()))
+            .field(
+                "fitting",
+                &match self.fitting {
+                    deliver::Fitting::Shipped => "shipped",
+                    deliver::Fitting::Test { .. } => "test",
+                },
+            )
+            .field("given", &self.given.keys().collect::<Vec<_>>())
+            .field("variables", &self.variables)
+            .finish()
+    }
 }
 
 /// Build an image from a configuration, and write it out.

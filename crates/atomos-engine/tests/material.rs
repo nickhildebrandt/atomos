@@ -266,3 +266,25 @@ fn nothing_generated_is_not_the_same_answer_as_a_build_that_generated_nothing() 
             .produced()
     );
 }
+
+#[test]
+fn what_a_build_is_handed_prints_without_the_keys_in_it() {
+    // The private halves are wrapped to be wiped, and the wrapper prints what
+    // it holds: a `dbg!` of the delivery would have put the operator's keys in
+    // a log.
+    let mut given = atomos_engine::material::Given::new();
+    given.insert(
+        "ssh-nick".to_owned(),
+        zeroize::Zeroizing::new("-----BEGIN OPENSSH PRIVATE KEY----- secret".to_owned()),
+    );
+    let delivery = atomos_engine::build::Delivery {
+        init: &[0u8; 4096],
+        fitting: atomos_engine::deliver::Fitting::Shipped,
+        given: &given,
+        variables: &[],
+    };
+    let printed = format!("{delivery:?}");
+    assert!(printed.contains("ssh-nick"), "{printed}");
+    assert!(!printed.contains("secret"), "{printed}");
+    assert!(printed.contains("4096 bytes"), "{printed}");
+}

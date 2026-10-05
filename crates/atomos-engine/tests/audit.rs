@@ -180,6 +180,14 @@ fn the_refusal_says_where_the_machine_writes_its_own() {
         .to_string();
     assert!(said.contains("/etc/machine-id"), "{said}");
     assert!(said.contains("first boot"), "{said}");
+
+    // And for systemd's own, not to point it at itself.
+    let image = holding("etc/machine-id", "eb4a1f1bbd9c4f0e\n");
+    let said = audit::nothing_secret(&image)
+        .expect_err("an identity")
+        .to_string();
+    assert!(!said.contains("point it at"), "{said}");
+    assert!(said.contains("Empty it"), "{said}");
 }
 
 #[test]
@@ -238,6 +246,15 @@ fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
     // And without it, the same directory is one anybody can empty.
     let mut entries = std::collections::BTreeMap::new();
     entries.insert("tmp".to_owned(), Entry::directory(0o777));
+    assert!(
+        audit::nothing_secret(&Rootfs::seeded(entries).expect("a tree the image can hold"))
+            .is_err()
+    );
+
+    // On a file the bit says nothing of the kind: 1666 is a file anybody can
+    // replace.
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert("etc/shared.conf".to_owned(), Entry::file("x", 0o1666));
     assert!(
         audit::nothing_secret(&Rootfs::seeded(entries).expect("a tree the image can hold"))
             .is_err()

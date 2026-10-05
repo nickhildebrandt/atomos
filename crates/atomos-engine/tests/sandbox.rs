@@ -31,6 +31,8 @@ fn main() -> ExitCode {
         return inside(&arguments);
     }
 
+    // `skipped: ` is the shape the pipeline reports as a named skip: a test
+    // binary with no harness has no other way to say it did not run.
     if !Path::new(SHELL).exists() {
         println!("skipped: {SHELL} is not installed, and the sandbox needs something to run");
         return ExitCode::SUCCESS;
@@ -90,7 +92,8 @@ fn main() -> ExitCode {
     // The line the pipeline counts, in the shape the harness would have
     // printed it: a test binary that reports nothing is a test binary whose
     // tests can quietly stop running.
-    println!("test result: ok. {passed} passed; {failed} failed;");
+    let verdict = if failed == 0 { "ok" } else { "FAILED" };
+    println!("test result: {verdict}. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS
     } else {

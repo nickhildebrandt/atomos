@@ -770,6 +770,10 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
         said.contains("write a file") && said.contains("--fresh"),
         "{said}"
     );
+    // Said once, as a whole chain is: as the error's cause it was said again
+    // after the remedy.
+    let chain = atomos_modulekit::said(&error);
+    assert_eq!(chain.matches("write a file").count(), 1, "{chain}");
 }
 
 #[test]

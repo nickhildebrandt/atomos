@@ -290,3 +290,28 @@ fn a_layer_naming_a_path_an_image_cannot_hold_is_refused() {
     };
     assert!(error.to_string().contains("outside"), "{error}");
 }
+
+#[test]
+fn a_mode_past_the_permission_bits_is_refused_when_the_tree_is_packed() {
+    // Every way a mode enters a tree holds it to the twelve permission bits;
+    // one past them is a damaged layer, and packed it would have been written
+    // into an inode whose type the kernel ORs in.
+    let mut entries = BTreeMap::new();
+    entries.insert(
+        "etc/odd".to_owned(),
+        Entry {
+            content: Content::File(b"x".to_vec()),
+            mode: 0o100_644,
+            owner: Owner::ROOT,
+            xattrs: BTreeMap::new(),
+        },
+    );
+    let tree = Rootfs::seeded(entries).expect("a tree the image can hold");
+    let Err(error) = atomos_engine::bootstrap::tree(&tree) else {
+        panic!("a mode with a file type in it is not a mode");
+    };
+    assert!(
+        error.to_string().contains("/etc/odd has mode 100644"),
+        "{error}"
+    );
+}

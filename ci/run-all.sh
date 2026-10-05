@@ -1383,7 +1383,10 @@ PYEOF
 #
 # Zero tests is therefore a skip, named for what is missing. Output is captured
 # and shown only on failure, because thirteen empty result blocks bury the one
-# line that matters.
+# line that matters. A test binary with no harness of its own -- the sandbox's,
+# which is both halves of itself -- says `skipped: <why>` when it cannot run,
+# and that is a named skip too, rather than a binary that counted nothing
+# among others that counted something.
 cargo_test_step() {
     local what="$1" nothing="$2"; shift 2
     if ! have_workspace; then skip "$what: no workspace yet"; return 0; fi
@@ -1401,6 +1404,10 @@ cargo_test_step() {
         fail "$what failed"
         return 1
     fi
+    local reason
+    while IFS= read -r reason; do
+        skip "$what: $reason"
+    done < <(sed -n 's/^skipped: //p' "$log")
     rm -f "$log"
     if [ "$total" -eq 0 ]; then
         skip "$what: $nothing"

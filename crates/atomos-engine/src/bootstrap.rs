@@ -272,8 +272,21 @@ fn tree_of(files: BTreeMap<String, Present>) -> Result<Rootfs, Error> {
 pub fn tree(rootfs: &Rootfs) -> Result<squashfs::Tree<'_>, Error> {
     let mut tree = squashfs::Tree::new();
     for (path, entry) in rootfs.entries() {
+        // The twelve permission bits and nothing past them, which every way a
+        // mode enters a tree already holds it to: one past them is a damaged
+        // layer, not a mode to guess at.
+        let mode = u16::try_from(entry.mode)
+            .ok()
+            .filter(|mode| mode & !0o7777 == 0)
+            .ok_or_else(|| {
+                Error::Unpackable(format!(
+                    "/{path} has mode {:o}, which is more than the permission bits a filesystem \
+                     records",
+                    entry.mode
+                ))
+            })?;
         let node = Node {
-            mode: u16::try_from(entry.mode).unwrap_or(0o644),
+            mode,
             uid: entry.owner.uid,
             gid: entry.owner.gid,
             // Not a time anything recorded: an image that carried the times of

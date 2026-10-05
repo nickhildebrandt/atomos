@@ -118,13 +118,14 @@ pub enum Carries {
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
          image was built -- so every machine built from this configuration would be that same \
-         one. Empty it, or point it at {other:?}, which the machine writes on its first boot"
+         one. {remedy}"
     )]
     Identity {
         /// The path, as the image keys it.
         path: String,
-        /// The file the machine writes for itself.
-        other: &'static str,
+        /// What to do about it, which for the file the machine writes for
+        /// itself is not to point it at itself.
+        remedy: &'static str,
     },
 }
 
@@ -144,7 +145,11 @@ pub fn nothing_secret(image: &Rootfs) -> Result<(), Carries> {
             entry.content,
             Content::Directory | Content::File(_) | Content::HardLink(_)
         );
-        if has_a_mode && entry.mode & 0o002 != 0 && entry.mode & 0o1000 == 0 {
+        // World-writable is right for one thing: a shared temporary
+        // directory, where the sticky bit lets anybody create and only the
+        // owner remove. On a file the bit means nothing of the kind.
+        let shared = matches!(entry.content, Content::Directory) && entry.mode & 0o1000 != 0;
+        if has_a_mode && entry.mode & 0o002 != 0 && !shared {
             return Err(Carries::Writable {
                 path: format!("/{path}"),
                 mode: entry.mode,
@@ -157,7 +162,13 @@ pub fn nothing_secret(image: &Rootfs) -> Result<(), Carries> {
         if AN_IDENTITY.contains(&path.as_str()) && !contents.trim_ascii().is_empty() {
             return Err(Carries::Identity {
                 path: format!("/{path}"),
-                other: "/etc/machine-id",
+                remedy: if path == "etc/machine-id" {
+                    "Empty it: an empty one is how systemd is told to make the machine's own on \
+                     its first boot"
+                } else {
+                    "Empty it, or point it at \"/etc/machine-id\", which the machine writes on \
+                     its first boot"
+                },
             });
         }
         if holds_a_private_key(contents) {

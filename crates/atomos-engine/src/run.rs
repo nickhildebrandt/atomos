@@ -92,7 +92,7 @@ pub enum Error {
     /// A step's result read back from the cache and could not be put back,
     /// part of the way through.
     #[error(
-        "step {position} of {total}, {summary:?}, could not be taken from the cache: {source}. \
+        "step {position} of {total}, {summary:?}, could not be taken from the cache: {stopped}. \
          The image is changed part of the way, so the build stops rather than run the step \
          over it. Build again with --fresh to do the step's work instead -- and report it: a \
          result that reads back whole should go back whole"
@@ -104,8 +104,10 @@ pub enum Error {
         total: usize,
         /// What it was doing, in the module's own words.
         summary: String,
-        /// Where it stopped.
-        source: crate::layer::Error,
+        /// Where it stopped. In the message rather than the error's cause,
+        /// because the remedy has to come after it -- and as a cause it would
+        /// be said twice.
+        stopped: crate::layer::Error,
     },
 
     /// A module failed.
@@ -265,11 +267,11 @@ pub fn run(
         let restored = match &stored {
             Some(stored) => cache
                 .restore(stored, image)
-                .map_err(|source| Error::Restore {
+                .map_err(|stopped| Error::Restore {
                     position,
                     total,
                     summary: step.summary.clone(),
-                    source,
+                    stopped,
                 })?,
             None => None,
         };

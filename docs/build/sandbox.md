@@ -174,7 +174,10 @@ Two details that were decided rather than found:
   going in and out, which takes longest, is each build's own and does not wait.
 - **A failed unmount stops the sandbox.** The tree is emptied at the end, and
   emptying it through a bind that is still there would empty the cache every
-  build shares. The other unmounts are best effort; this one is not.
+  build shares — or, for `/dev` and `/sys`, delete the build machine's own
+  files, and for the resolver read the build machine's back as the image's. So
+  no unmount is best effort: one that fails stops the step before anything is
+  read back, and leaves the tree as it is.
 
 `--fresh` builds without it, as it builds without the cached base image: a fresh
 build is one that distrusts what is stored. What it is worth is

@@ -291,6 +291,32 @@ fn what_an_image_cannot_carry_is_refused_by_name_rather_than_read() {
 }
 
 #[test]
+fn a_name_that_is_not_text_is_refused_rather_than_made_into_another_one() {
+    // Made into text by replacing what is not, two such names would have
+    // become one, and one of the two files would have been lost.
+    use std::os::unix::ffi::OsStrExt as _;
+    let named = Workspace::new("bytes");
+    let root = named.root();
+    fs::create_dir_all(root.join("srv")).expect("a directory");
+    fs::write(
+        root.join("srv")
+            .join(std::ffi::OsStr::from_bytes(b"caf\xe9")),
+        "x",
+    )
+    .expect("a file");
+    let error = collect(&root, &[]).expect_err("refused");
+    assert!(error.to_string().contains("/srv holds a name"), "{error}");
+
+    let linked = Workspace::new("link-bytes");
+    let root = linked.root();
+    fs::create_dir_all(&root).expect("a directory");
+    std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(b"caf\xe9"), root.join("to"))
+        .expect("a link");
+    let error = collect(&root, &[]).expect_err("refused");
+    assert!(error.to_string().contains("/to holds a link to"), "{error}");
+}
+
+#[test]
 fn what_was_mounted_into_the_tree_is_not_part_of_it() {
     let workspace = Workspace::new("skip");
     materialise(&image(), &workspace.root()).expect("written out");

@@ -209,6 +209,30 @@ fn an_image_with_no_kernel_says_so_rather_than_producing_something_unbootable() 
 }
 
 #[test]
+fn a_kernel_or_a_driver_that_is_not_a_file_of_its_own_is_named_rather_than_left_empty() {
+    // A link where the kernel is, or a module that is another name for a
+    // file, read as nothing: an empty kernel section, or an empty module, in an
+    // image that would only find out at boot.
+    let kernel_at = format!("/boot/vmlinuz-{VERSION}");
+    let mut image = bootable(CAPABLE);
+    image.remove(&kernel_at).expect("taking it out");
+    image.link(&kernel_at, "/somewhere").expect("a link");
+    let Err(error) = deliver::take_the_kernel(&mut image) else {
+        panic!("a link is not a kernel");
+    };
+    assert!(error.to_string().contains("kernel file"), "{error}");
+
+    let driver_at = format!("/usr/lib/modules/{VERSION}/kernel/fs/squashfs/squashfs.ko.xz");
+    let mut image = bootable(CAPABLE);
+    image.remove(&driver_at).expect("taking it out");
+    image.link(&driver_at, "/somewhere").expect("a link");
+    let Err(error) = deliver::ingredients(&image, &kernel()) else {
+        panic!("a link is not a driver");
+    };
+    assert!(error.to_string().contains("driver file"), "{error}");
+}
+
+#[test]
 fn an_image_with_two_kernels_says_so_rather_than_picking_one() {
     let mut image = bootable(CAPABLE);
     image
