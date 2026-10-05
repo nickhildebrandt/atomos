@@ -122,7 +122,7 @@ One name, one source, three kinds of source, and the name may then be used
 | --- | --- |
 | `value` | The file itself — any value YAML can hold: text, a number, `true`, a list, a table, tables inside a list |
 | `file` | A file on the build machine, relative to the configuration |
-| `command` | A program and its arguments, run on the build machine — with no environment it did not set, nothing on its standard input, and five minutes to finish before it is stopped and named |
+| `command` | A program and its arguments, run on the build machine — with no environment it did not set, nothing on its standard input, and five minutes to finish, output included, before it is stopped and named. Whatever it started in the background is stopped with it |
 | `working_directory` | Where that program runs. The configuration's own directory unless this says otherwise, and it may point outside it |
 | `parse` | `yaml`, beside `command` or `file`: the output is read as YAML — JSON included — and the value is a table or a list. Output that does not parse is an error at the variable, naming the command |
 

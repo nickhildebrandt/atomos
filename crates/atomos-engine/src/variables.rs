@@ -346,6 +346,48 @@ fn ran(name: &str, argv: &[String], directory: &Path) -> Result<String, Error> {
     ran_within(name, argv, directory, PATIENCE)
 }
 
+/// Read a command's two pipes on threads of their own while the caller waits:
+/// a command that filled a pipe nobody read would stop, waiting for a reader,
+/// and look like one that hangs. Each says which it was and what it read.
+fn read_both(child: &mut std::process::Child) -> std::sync::mpsc::Receiver<(usize, Vec<u8>)> {
+    let (said, heard) = std::sync::mpsc::channel();
+    for (which, pipe) in [
+        (
+            0,
+            child
+                .stdout
+                .take()
+                .map(|pipe| Box::new(pipe) as Box<dyn std::io::Read + Send>),
+        ),
+        (1, child.stderr.take().map(|pipe| Box::new(pipe) as _)),
+    ] {
+        let said = said.clone();
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            let _ = said.send((which, bytes));
+        });
+    }
+    heard
+}
+
+/// What both pipes said, standard output first, if both ended by `deadline`.
+fn heard_by(
+    heard: &std::sync::mpsc::Receiver<(usize, Vec<u8>)>,
+    deadline: Instant,
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    let mut output: [Option<Vec<u8>>; 2] = [None, None];
+    while output.iter().any(Option::is_none) {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let (which, bytes) = heard.recv_timeout(left).ok()?;
+        output[which] = Some(bytes);
+    }
+    let [stdout, stderr] = output.map(Option::unwrap_or_default);
+    Some((stdout, stderr))
+}
+
 /// [`ran`], given this long.
 fn ran_within(
     name: &str,
@@ -382,6 +424,9 @@ fn ran_within(
     command.stdin(Stdio::null());
     command.stdout(Stdio::piped());
     command.stderr(Stdio::piped());
+    // A process group of its own, so that what it starts -- a helper in the
+    // background, say -- is stopped with it rather than outliving the build.
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
 
     let unstartable = |error: std::io::Error| Error::Unstartable {
         name: name.to_owned(),
@@ -389,20 +434,19 @@ fn ran_within(
         because: error.to_string(),
     };
     let mut child = command.spawn().map_err(unstartable)?;
-    // Both read on threads of their own while this one waits: a command that
-    // filled a pipe nobody read would stop, waiting for a reader, and look like
-    // one that hangs.
-    let read = |pipe: Option<Box<dyn std::io::Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut bytes);
-            }
-            bytes
-        })
+    let group = rustix::process::Pid::from_child(&child);
+    // Everything in its group, the command included; quietly, because a group
+    // whose every member has ended is the ordinary case.
+    let stop_the_group = || {
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
     };
-    let stdout = read(child.stdout.take().map(|pipe| Box::new(pipe) as _));
-    let stderr = read(child.stderr.take().map(|pipe| Box::new(pipe) as _));
+    let slow = || Error::Slow {
+        name: name.to_owned(),
+        argv: argv.join(" "),
+        seconds: patience.as_secs(),
+    };
+
+    let heard = read_both(&mut child);
 
     let deadline = Instant::now() + patience;
     let status = loop {
@@ -410,20 +454,24 @@ fn ran_within(
             break status;
         }
         if Instant::now() >= deadline {
-            let _ = child.kill();
+            stop_the_group();
             let _ = child.wait();
-            return Err(Error::Slow {
-                name: name.to_owned(),
-                argv: argv.join(" "),
-                seconds: patience.as_secs(),
-            });
+            return Err(slow());
         }
         std::thread::sleep(Duration::from_millis(5));
     };
+    // The output against the same bound: a helper the command started can hold
+    // its output open long after the command itself has ended.
+    let heard = heard_by(&heard, deadline);
+    // And nothing it started outlives it.
+    stop_the_group();
+    let Some((stdout, stderr)) = heard else {
+        return Err(slow());
+    };
     let finished = std::process::Output {
         status,
-        stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
+        stdout,
+        stderr,
     };
 
     if !finished.status.success() {
@@ -500,6 +548,56 @@ mod tests {
             started.elapsed() < Duration::from_secs(10),
             "and it was stopped rather than waited for"
         );
+    }
+
+    #[test]
+    fn a_helper_that_holds_the_output_open_is_stopped_with_the_command() {
+        // The command ends at once; what it left in the background keeps its
+        // output open for half a minute, and the bound is on that too.
+        let started = std::time::Instant::now();
+        let Err(error) = ran_within(
+            "release",
+            &[
+                "/usr/bin/sh".to_owned(),
+                "-c".to_owned(),
+                "/usr/bin/sleep 30 & echo 1.0".to_owned(),
+            ],
+            Path::new("/"),
+            Duration::from_millis(300),
+        ) else {
+            panic!("its output was not finished within the bound");
+        };
+        assert!(matches!(error, Error::Slow { .. }), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(10), "{error}");
+    }
+
+    #[test]
+    fn what_a_command_started_does_not_outlive_it() {
+        let noted = std::env::temp_dir().join(format!("atomos-helper-{}", std::process::id()));
+        let said = ran_within(
+            "release",
+            &[
+                "/usr/bin/sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "/usr/bin/sleep 30 >/dev/null 2>&1 & echo $! > {}; echo 1.0",
+                    noted.display()
+                ),
+            ],
+            Path::new("/"),
+            Duration::from_secs(10),
+        )
+        .expect("the command itself finished");
+        assert_eq!(said.trim(), "1.0");
+        let helper = std::fs::read_to_string(&noted).expect("noted");
+        let _ = std::fs::remove_file(&noted);
+        // Killed, and reaped by whoever adopted it -- give that a moment.
+        let gone = (0..200).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            std::fs::read_to_string(format!("/proc/{}/stat", helper.trim()))
+                .map_or(true, |stat| stat.split_whitespace().nth(2) == Some("Z"))
+        });
+        assert!(gone, "the helper {} is still running", helper.trim());
     }
 
     #[test]
