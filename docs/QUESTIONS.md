@@ -1137,3 +1137,87 @@ as links (`Europe/Kiev`), all of which are fine.
 **My leaning:** 2. It is the shape `advisories` already has for a resolver
 that may not answer: said, never fatal, and decided where the answer means
 something.
+
+## Q-106 — The steps an operator edits most run before the ones that cost most
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `atomos-modulekit` (`Registry::ordered`), the module `after` lists, §13 |
+| **Status** | open — the copies are done ([0023](measurements/0023-the-copies-last.md)); the rest waits |
+
+Every step after a changed one runs again, and once a step that installs
+packages has run, nothing after it comes from the cache. Where the declared
+order leaves a choice, the registry decides by name, so the cheap steps an
+operator edits most come before the expensive ones: the hostname and the
+timezone are ready in the second round, the kernel and every service in the
+third. Measured on the example gateway, warm, with the copies already last:
+
+| Edit | Build | Steps run, of 18 |
+| --- | --- | --- |
+| Nothing | 1.35-1.43 s | 0 |
+| `motd` (a copy) | 1.4 s | 1 |
+| `system.hostname` | 72.7 s | 17 |
+| `system.timezone` | 65.1 s | 15 |
+| A user's SSH key | 71.2 s | 14 |
+
+Nothing declares that it needs the hostname or the timezone before it; `ssh`
+declares the accounts and users, because it writes their keys.
+
+1. **Leave the order to the names.** Simple; every edit above is a minute.
+2. **Name the order where it pays**, as for the copies: `hostname` and
+   `timezone` after every module that installs a package, with a test of the
+   order. Cheap edits for those two. What it risks is a maintainer script that
+   reads `/etc/hostname` or `/etc/localtime` while it installs and now sees the
+   base image's; none of the modules' packages do that I know of, and the QEMU
+   acceptance test would show what the example's do.
+3. **Order by cost in the registry**: of the modules that are ready, those that
+   install packages first, one at a time rather than a round at a time. General,
+   and every new cheap module lands late without anybody naming it — but it
+   changes the order of everything at once, and the same risk applies to every
+   pair it swaps.
+4. For the SSH key, more than an order: `ssh` would have to install the server
+   in one step and write the keys in a later one, so that a key is a cheap step
+   and the package is not reinstalled for it.
+
+**My leaning:** 2 now, with the acceptance test and the reproducibility check
+(0022) run on the new order; 4 when `ssh` is next touched; 3 only if the list in
+2 keeps growing.
+
+## Q-107 — Overflow is checked in the tests and not in the binary that ships
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `[profile.release]`, §6a, §7 |
+| **Status** | open — measured, nothing changed |
+
+The tests and the fuzz targets run in the debug profile, where an integer that
+overflows stops the program. The release binary is built without
+`overflow-checks`, Rust's default, so the same overflow there wraps and the
+build goes on with a wrong number — a length, an offset, a count in an image.
+Untrusted input is mostly handled with checked arithmetic (33 places), and the
+fuzz targets would have found an overflow on the paths they reach; what is left
+is whatever neither reaches, in the one build that matters.
+
+Measured with the release profile as it is and with `overflow-checks = true`
+(`panic = "abort"` stays, so a check that fires stops the build), on the example
+gateway, the two binaries alternating:
+
+| Build | As shipped | With overflow checks |
+| --- | --- | --- |
+| Warm, nothing changed | 1.35, 1.38, 1.40 s | 1.37, 1.39, 1.38 s |
+| After the `motd` changed (old order: 13 steps) | 64.8, 69.4, 69.5, 69.0 s | 64.2, 64.4, 64.3, 73.2 s |
+
+No difference above the noise, and the same image. A build's time is apt,
+dpkg, zstd and the cache, none of them this code; the Rust that runs is a few
+hundred milliseconds of it.
+
+1. **Check overflow in the release profile.** A wrong number in an image
+   becomes a stopped build that says where.
+2. **Leave it**, and rely on checked arithmetic where input is untrusted and on
+   the fuzz targets.
+
+**My leaning:** 1. It is the §6a direction — a build says what it cannot do —
+and it costs nothing measurable. Yours, because it changes a profile setting
+that 0012 measured as a whole.
