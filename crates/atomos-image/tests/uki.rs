@@ -503,3 +503,14 @@ fn a_stub_no_real_one_resembles_is_refused_rather_than_added_up_past_four_gigaby
     let error = assemble(&huge, &payloads()).expect_err("refused");
     assert!(error.to_string().contains("not a stub"), "{error}");
 }
+
+#[test]
+fn a_stub_cut_short_after_its_headers_is_refused_rather_than_padded() {
+    // From a damaged layer, say: the headers whole, the code gone. Padded with
+    // zeros it builds, and the firmware jumps into the zeros.
+    let mut cut = Stub::new(1, 67).bytes;
+    let keep = cut.len() - 1;
+    cut.truncate(keep);
+    let error = assemble(&cut, &payloads()).expect_err("refused");
+    assert!(error.to_string().contains("cut short"), "{error}");
+}

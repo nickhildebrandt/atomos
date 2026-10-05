@@ -405,6 +405,16 @@ impl Pe {
                     SECTION_END_LIMIT >> 20
                 )));
             }
+            // And its bytes are in the file: a stub cut short after its
+            // headers would otherwise be padded with zeros where its code was,
+            // and the firmware would jump into them with nothing said.
+            if ends[1] > raw.len() as u64 {
+                return Err(Error::Stub(format!(
+                    "section {index}'s data ends at byte {}, and the stub has {}: it was cut short",
+                    ends[1],
+                    raw.len()
+                )));
+            }
             sections.push((
                 virtual_size,
                 virtual_address,
