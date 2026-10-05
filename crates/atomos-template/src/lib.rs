@@ -44,8 +44,8 @@
 //! ## What checks the output
 //!
 //! §7's rule, unchanged: the tool that reads the rendered file says whether the
-//! file is right — `nft --check` for a ruleset, `nmcli --offline` for a keyfile,
-//! `systemd-analyze verify` for a unit. What is tested *here* is the engine's own
+//! file is right — `nft --check` for a ruleset, `NetworkManager --print-config`
+//! for its configuration, `systemd-analyze verify` for a unit. What is tested *here* is the engine's own
 //! behaviour: that a loop is a loop, that a missing name is a refusal, and that
 //! the same inputs give the same bytes.
 

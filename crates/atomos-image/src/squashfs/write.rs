@@ -19,8 +19,10 @@
 //!
 //! ## What the output is, and is not
 //!
-//! The image is written out as it is produced, never held whole in memory: a
-//! root filesystem is gigabytes and a `Vec<u8>` of it is not a design. File
+//! The image is written out as it is produced, not assembled whole and then
+//! written: [`write()`] to anything that can seek, and [`append`] at the end
+//! of the larger file it ends up inside -- the UKI, which a build holds in
+//! memory anyway -- so that it is not packed once and then copied there. File
 //! contents arrive as slices, which is what a memory map gives you, so the
 //! caller decides whether a file is read or mapped.
 //!

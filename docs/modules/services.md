@@ -21,7 +21,7 @@ configuration.
 | --- | --- | --- | --- | --- |
 | `services[].name` | string | — | yes | The unit's name and its journal identifier. 1 to 64 characters of `a-z`, `0-9` and `-`, starting with a letter. Each name once |
 | `services[].description` | string | — | yes | One line, shown by `systemctl status`. Anything printable; a line break, another control character or a backslash at the end is refused |
-| `services[].command` | string | — | yes | An absolute path and its arguments, split on whitespace and nothing else. There is no shell and no quoting: `\|`, `>`, `<`, `&`, `;`, `$`, backticks, quotes, backslashes and control characters are refused |
+| `services[].command` | string | — | yes | An absolute path and its arguments, split on whitespace and nothing else. There is no shell and no quoting: `\|`, `>`, `<`, `&`, `;`, `$`, backticks, quotes, backslashes and control characters other than a tab, which separates words like a space, are refused |
 | `services[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
 | `services[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on, for the firewall to open |
 | `services[].reachable_from` | list of network names | `[]` | no | The networks that may reach it. Declared networks only, and never the one marked `public: true` |
@@ -90,7 +90,7 @@ take any of it away:
 | `SystemCallFilter`, `SystemCallErrorNumber` | `@system-service`, `EPERM` |
 | `MemoryDenyWriteExecute` | `yes` |
 | `UMask` | `0077` |
-| `CapabilityBoundingSet` | empty: no capability at all |
+| `CapabilityBoundingSet` | empty: no capability at all — except `CAP_NET_BIND_SERVICE` for a service whose `port` is below 1024, which it then demonstrably needs, and nothing else |
 
 And a user of its own, never `root` — invented by systemd, or the named service
 user ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)).

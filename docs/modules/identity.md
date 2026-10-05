@@ -66,13 +66,15 @@ lease, in a journal, and to anything else that asks systemd who this machine is.
 An empty `/etc/machine-id` is also what makes the first boot *be* one.
 `ConditionFirstBoot=yes` is how a unit says "only on a machine that has never
 run", and the answer comes from this file. The unit that makes the machine's SSH
-host keys is one of those ([ssh](ssh.md)), so an image that inherited a machine
-ID would also be an image whose `sshd` could not start — which is how this was
-found.
+host keys was one of those, so an image that inherited a machine ID was an image
+whose `sshd` could not start — which is how this was found. That unit now asks
+whether the keys are there instead ([ssh](ssh.md)); the units Debian's packages
+ship still ask about the first boot.
 
-`/etc/atomos/target` is written directly rather than through
-[system-file](system-file.md): it is a single word read by this project's own
-first boot, and the header a system file carries would be two thirds of it.
+`/etc/atomos/target` goes through [system-file](system-file.md) as a value — a
+single word read by this project's own first boot, with no header. The empty
+`/etc/machine-id` is the one write here that does not: systemd ships it `0444`,
+and a system file is `0644` with no argument to say otherwise.
 
 ## Tests
 
@@ -170,7 +172,7 @@ target: vm
 ## See also
 
 - [hostname](hostname.md) — the other name, defaulted from the same `name`
-- [ssh](ssh.md) — the host keys that depend on the machine ID being empty
+- [ssh](ssh.md) — the host keys, which once depended on the machine ID being empty
 - [apt](apt.md) — which empties the machine ID again after every install
 - [system-file](system-file.md) — the rule `os-release` is the exception to
 - [The first boot](../planning/the-first-boot.md) — what `/etc/atomos/target` is written for

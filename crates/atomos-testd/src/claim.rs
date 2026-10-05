@@ -10,7 +10,7 @@
 //! the other half.
 //!
 //! The parser is deliberately dumb. It knows about tabs, backslashes and the
-//! first three fields; what the rest of a line means is
+//! first four fields; what the rest of a line means is
 //! [`crate::answer`]'s business, so a kind this daemon has never heard of
 //! arrives intact and is *reported* rather than dropped.
 
@@ -116,13 +116,18 @@ fn unescape(field: &str) -> String {
 mod tests {
     use super::{Claim, read};
 
-    /// The line the specification shows.
-    const DOCUMENTED: &str =
-        "area:facet\t2\tsystem.hostname:17\tfile-contains\t/etc/hostname\tgw01";
+    /// The line the specification shows, read from it: a copy here would be
+    /// a second specification, free to drift from the first.
+    fn documented() -> &'static str {
+        include_str!("../../../docs/boot/testd.md")
+            .lines()
+            .find(|line| line.starts_with("area:facet\t"))
+            .expect("the specification shows an example line")
+    }
 
     #[test]
     fn the_line_in_the_specification_reads_as_the_claim_it_describes() {
-        let (claims, unreadable) = read(DOCUMENTED);
+        let (claims, unreadable) = read(documented());
         assert!(unreadable.is_empty(), "{unreadable:?}");
         assert_eq!(
             claims,

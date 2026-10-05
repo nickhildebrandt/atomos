@@ -5,7 +5,8 @@ with `/EFI/BOOT/BOOTX64.EFI` on it is the whole requirement — which is what ma
 writing FAT32 a bounded piece of work rather than an adventure.
 
 It is needed twice. A [VM image](../planning/the-vm-target.md) is a disk with one
-such partition on it, and the installer writes an ESP on **every** disk in a pool
+such partition on it, and the installer — not built yet — is to write an ESP on
+**every** disk in a pool
 ([decision 0003](../decisions/0003-esp-on-every-pool-disk.md)), so this is shared
 work rather than one target's detour.
 

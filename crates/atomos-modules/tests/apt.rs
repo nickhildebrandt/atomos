@@ -59,7 +59,7 @@ fn run() -> ExitCode {
 #[cfg(feature = "network")]
 fn what_the_package_left(
     image: &atomos_modulekit::Rootfs,
-    before: usize,
+    base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
 ) -> Vec<(&'static str, bool)> {
     vec![
         (
@@ -76,7 +76,7 @@ fn what_the_package_left(
             // the configuration mentioned it: what is being checked is that apt
             // resolved rather than that a name was copied.
             "its dependencies came with it",
-            image.len() > before && image.entries().keys().any(|path| path.contains("libpcap")),
+            image.len() > base.len() && image.entries().keys().any(|path| path.contains("libpcap")),
         ),
         (
             "the index it was found through does not ship",
@@ -111,17 +111,9 @@ fn what_the_package_left(
             // kernel clears set-user-ID on every chown of a file -- so without
             // the mode being applied again afterwards, `su` and `mount` come
             // back as 0755 on every build that installs anything, silently.
-            "the setuid bits the base image had survive the sandbox",
-            ["/usr/bin/su", "/usr/bin/mount", "/usr/bin/passwd"]
-                .iter()
-                .all(|path| {
-                    image
-                        .entry(path)
-                        .is_some_and(|entry| entry.mode & 0o4000 != 0)
-                })
-                && image
-                    .entry("/usr/bin/chage")
-                    .is_some_and(|entry| entry.mode & 0o2000 != 0),
+            // Every one the base image had, not a few by name.
+            "every setuid and setgid file of the base image keeps its bits",
+            privileged_lost(base, image).is_some_and(|lost| lost.is_empty()),
         ),
         (
             // What `useradd` leaves behind when a package's script makes a
@@ -369,6 +361,37 @@ fn owned_by_the_builder(directory: &std::path::Path, me: u32) -> bool {
     })
 }
 
+/// Which of the base image's setuid and setgid files came back without
+/// their bits; `None` when it had none, which would make the question empty.
+fn privileged_lost(
+    base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    image: &atomos_modulekit::Rootfs,
+) -> Option<Vec<String>> {
+    let privileged: Vec<(&String, u32)> = base
+        .iter()
+        .filter(|(_, entry)| {
+            matches!(entry.content, atomos_modulekit::rootfs::Content::File(_))
+                && entry.mode & 0o6000 != 0
+        })
+        .map(|(path, entry)| (path, entry.mode & 0o6000))
+        .collect();
+    if privileged.is_empty() {
+        return None;
+    }
+    Some(
+        privileged
+            .iter()
+            .filter(|(path, bits)| {
+                image
+                    .entries()
+                    .get(path.as_str())
+                    .is_none_or(|entry| entry.mode & 0o6000 != *bits)
+            })
+            .map(|(path, _)| (*path).clone())
+            .collect(),
+    )
+}
+
 #[cfg(feature = "network")]
 fn run() -> ExitCode {
     use atomos_modulekit::{Build, Sources};
@@ -397,7 +420,6 @@ fn run() -> ExitCode {
     )
     .expect("the base image");
     let mut image = base.rootfs;
-    let before = image.len();
     // Kept so that the second run below starts from the same tree rather than
     // from a second download.
     let base_entries = image.entries().clone();
@@ -445,7 +467,7 @@ fn run() -> ExitCode {
         }
     };
 
-    for (claim, ok) in what_the_package_left(&image, before) {
+    for (claim, ok) in what_the_package_left(&image, &for_cache) {
         check(claim, ok);
     }
 

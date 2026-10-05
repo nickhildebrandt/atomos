@@ -2,10 +2,12 @@
 
 //! Talking to a registry.
 //!
-//! The only part of atomos that makes an outbound request, and the only crate
-//! §14 allows one in. Everything above it — naming an image, reading what came
-//! back, checking a blob against its digest — is pure and tested without a
-//! network. What is left here is the conversation itself.
+//! The one place with network load (§14): the only part of atomos that
+//! downloads anything. (`validate` also knocks once on each resolver the
+//! configuration names, to say which do not answer; that is a question, not a
+//! download.) Everything above it — naming an image, reading what came back,
+//! checking a blob against its digest — is pure and tested without a network.
+//! What is left here is the conversation itself.
 //!
 //! ## The conversation
 //!

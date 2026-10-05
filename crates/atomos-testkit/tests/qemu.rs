@@ -19,7 +19,7 @@
 //! A kernel and its modules, a static `busybox`, OVMF, and systemd's EFI stub.
 //! None of them is a *build* dependency — §3 is about what an operator's build
 //! reaches for, and this reaches for nothing on that path. They are what a
-//! machine needs in order to run this test at all, and the `qemu` stage checks
+//! machine needs in order to run this test at all, and the `effect` stage checks
 //! for each of them and says which is missing rather than failing here.
 //!
 //! [Measurement 0003]: ../../../docs/measurements/0003-unprivileged-boot-harness.md
@@ -101,7 +101,7 @@ impl Host {
         for path in [&firmware, &variables, &stub, &busybox] {
             assert!(
                 path.exists(),
-                "{} is missing; the qemu stage checks for it and should have skipped",
+                "{} is missing; the effect stage checks for it and should have skipped",
                 path.display()
             );
         }

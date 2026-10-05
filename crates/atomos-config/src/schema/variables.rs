@@ -11,8 +11,10 @@
 //!
 //! This one owns **what may be written**: the block, its shape, and every way it
 //! can be wrong. Resolving it — reading a file, running a command — is the
-//! engine's, because this crate reaches no process and no filesystem, and
-//! rendering is the template library's. That split is §15.7's and it is the
+//! engine's, because this crate runs no process and reads nothing a variable
+//! names (the inputs check, which looks at the files a configuration copies,
+//! is the one part of it that touches the filesystem at all), and rendering is
+//! the template library's. That split is §15.7's and it is the
 //! reason the dangerous half is one function in one file.
 //!
 //! ## Why the block is read twice

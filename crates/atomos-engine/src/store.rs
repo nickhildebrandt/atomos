@@ -49,8 +49,9 @@ use crate::layer;
 #[derive(Debug, Default, Clone)]
 pub struct Cache {
     /// What steps produced. Absent means a build that neither reads nor
-    /// writes — which is what every test and `--fresh` want, and is a real
-    /// answer rather than a disabled one.
+    /// writes — which is what most tests want, and is a real answer rather
+    /// than a disabled one. `--fresh` is not that: it keeps what it builds and
+    /// only serves nothing, which is `serves` below.
     steps: Option<Store>,
     /// What the registry served, by the digest it was served under.
     blobs: Option<Store>,

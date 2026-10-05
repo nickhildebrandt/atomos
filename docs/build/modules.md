@@ -85,8 +85,11 @@ The reading happens once, before the plan is keyed, and a step that says it
 reads something nobody gathered is refused rather than keyed as if it read
 nothing.
 
-Nothing there follows a symbolic link. A link inside a tree is copied as a
+Nothing inside a tree follows a symbolic link: a link there is copied as a
 link, because following one would let a tree pull in whatever it points at.
+The one link that is followed is the tree's own root, when the configuration
+names the tree through one — its contents are what was asked for, and a link
+in the image with the tree below it is something an image cannot hold.
 
 ## What the build generated
 
@@ -221,7 +224,7 @@ is-enabled` reads exactly the link a module removed.
 
 Every step has run, the tree is what will ship, and nothing has been packed
 yet: that is the one moment at which "this is the image" is a true statement,
-and it is where the build looks through the whole tree. Three rules today.
+and it is where the build looks through the whole tree. Four rules today.
 
 **No private key material.**
 
@@ -266,3 +269,11 @@ writes. That one becomes a link to the first, so whatever still reads the legacy
 path reads this machine's identity: a link carries nothing, and what it points
 at is written on the first boot. The audit is what notices when a third such
 file turns up — which is how the second one was found.
+
+**No unit in a packaged unit's place.** A unit file in `/etc/systemd/system`
+takes the place of the unit of the same name a package shipped under
+`/usr/lib/systemd/system`, or of a name a packaged unit is known by as an
+alias — and what the package meant to start quietly stops being started. A
+module can only ask about the packages installed before it, and the package
+that ships the unit may come later; here every package is in. It refuses,
+naming the unit and the package's file it would replace.

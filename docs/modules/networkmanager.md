@@ -107,7 +107,7 @@ machine that only joins one.
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `networks:backend` | L3 | `systemctl is-active NetworkManager.service` says `active`. One claim for the machine, made whenever `networks` is not empty: without it, every claim about a profile is about a profile nobody read |
+| `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive". One claim for the machine, made whenever `networks` is not empty: without it, every claim about a profile is about a profile nobody read |
 | `dns:the_machine_asks_whoever_answers` | L4 | On a machine that only joins networks and has a `domain`: `getent hosts <domain>` finds it, through whatever resolver the network handed out. A real lookup, because on such a machine there is nothing to look at but the answer |
 
 The claims about each profile — `networks:configured/…`, `networks:address/…`,

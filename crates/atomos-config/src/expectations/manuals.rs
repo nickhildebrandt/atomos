@@ -15,18 +15,36 @@ use super::{Check, Expectation, Level, Origin};
 
 /// What every image promises about its own documentation.
 pub(super) fn derive() -> Vec<Expectation> {
-    vec![Expectation {
-        id: "manuals:readable".to_owned(),
-        level: Level::Three,
-        origin: Origin::defaulted("manuals"),
-        check: Check::CommandOutputContains {
-            // `-w` asks where the page is rather than formatting it, which is
-            // the same question with no pager in the way.
-            argv: vec!["man".to_owned(), "-w".to_owned(), "nft".to_owned()],
-            // The path, not the name: `man` says `No manual entry for nft` when
-            // it finds nothing, and a needle that appears in the failure is a
-            // claim that proves nothing.
-            needle: "/usr/share/man/".to_owned(),
+    vec![
+        Expectation {
+            id: "manuals:readable".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("manuals"),
+            check: Check::CommandOutputContains {
+                // `-w` asks where the page is rather than formatting it, which is
+                // the same question with no pager in the way.
+                argv: vec!["man".to_owned(), "-w".to_owned(), "nft".to_owned()],
+                // The path, not the name: `man` says `No manual entry for nft` when
+                // it finds nothing, and a needle that appears in the failure is a
+                // claim that proves nothing.
+                needle: "/usr/share/man/".to_owned(),
+            },
         },
-    }]
+        // And the index the pages need is made when the image is, not by a
+        // timer on a machine that rebuilds nothing: the module unlinks it,
+        // and the machine is asked whether that held, as for apt's timers.
+        Expectation {
+            id: "manuals:not_periodic/man-db.timer".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("manuals"),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "is-enabled".to_owned(),
+                    "man-db.timer".to_owned(),
+                ],
+                needle: "disabled".to_owned(),
+            },
+        },
+    ]
 }

@@ -69,7 +69,9 @@ the image, beside it — so it is asked:
 ## Two fittings, one build
 
 The image a harness boots is the image that ships, with a serial console and
-the journal on it ([Q-021](../QUESTIONS.md)). It is one flag on the build and
+the journal on it, and the [assertion daemon](../boot/testd.md) that answers
+the configuration's claims — the daemon, the claims file it reads and the unit
+that starts it ([Q-021](../QUESTIONS.md)). It is one flag on the build and
 one enumeration in the delivery step rather than a second path through it —
 what a test proves is what an operator gets.
 

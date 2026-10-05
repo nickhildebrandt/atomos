@@ -143,7 +143,7 @@ users:
 
 **A name the base image already uses.** `backup`, `www-data`, `nobody` and the
 rest of Debian's own accounts have the shape of a login name, so the check step
-accepts them; the account module then refuses the build, because the image
+accepts them — all but `root`, which it refuses by name; the account module then refuses the build, because the image
 already has an account of that name.
 
 **A group that is not there yet.** The check step cannot see which groups the

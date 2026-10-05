@@ -12,7 +12,7 @@ question from the one it was asked.
 
 ## Why it exists
 
-Every declaration in a configuration becomes a derived expectation — 120 of them
+Every declaration in a configuration becomes a derived expectation — 121 of them
 for `examples/office-gateway.atomos.yaml`, as `atomos validate` counts them. Until something evaluates them on a
 running machine they are a list, and [§7](../../CONTRIBUTING.md) is explicit
 that reading back the file a module just wrote proves nothing: *"assert that the
@@ -28,7 +28,7 @@ the thing that asks.
 | What a command prints, and what it does not print | It can run it, on the machine, as it is now. A command that has not answered in a minute is stopped, and its claim fails naming it: one that hung would leave every claim after it unasked and the run without its summary |
 | Which keyboard layout the console has loaded | It reads the map the kernel is holding with `dumpkeys` and compares it with what `ckbcomp` makes of the named layout, key by key and letters included — the letters are what a layout is about, and `dumpkeys` writes them in the kernel's own encoding, which is read as the character. True whichever service applied it, false when nothing did, and false when either program fails: nothing to compare is not agreement |
 | Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep. Two zones that keep the same time today, Berlin and Paris, are not told apart: what is asked is the time every program reads, and the zone's name is what the `/etc/localtime` claim asks |
-| That no private key material is under a directory | It can walk it: every regular file, a text file whole and a binary by its beginning, links not followed. A directory or a file it cannot read fails the claim — what could not be looked at was not seen to hold no key. The machine's own host keys are excused only in its own `/etc/ssh` |
+| That no private key material is under a directory | It can walk it: every regular file, a text file up to 16 MiB and a binary by its beginning, links not followed, and not into `/proc`, `/sys`, `/dev` or `/run`, which are the kernel talking rather than the image. A directory or a file it cannot read fails the claim — what could not be looked at was not seen to hold no key. The machine's own host keys are excused only in its own `/etc/ssh` |
 
 | It cannot answer | Who can |
 | --- | --- |
@@ -48,6 +48,14 @@ separated by a tab:
 
 ```
 <id>	<level>	<origin>	<kind>	<field>…
+```
+
+For example, a claim at level 2 from line 17 of the configuration, that
+`/etc/hostname` holds `gw01` — the line both halves are tested against, read
+from this page:
+
+```
+area:facet	2	system.hostname:17	file-contains	/etc/hostname	gw01
 ```
 
 - **id** — `<area>:<facet>`, the same string the build prints.

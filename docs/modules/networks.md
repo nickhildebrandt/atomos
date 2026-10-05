@@ -128,7 +128,7 @@ level is the one the code assigns:
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `networks:backend` | L3 | `systemctl is-active NetworkManager.service` |
+| `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive" |
 | `networks:configured/<network>` | L2 | `nmcli` knows a connection by exactly that name |
 | `networks:address/<network>` | L2 | `nmcli` shows the address, or `auto` for `dhcp`, or `pppoe` — what the profile holds, not yet what the interface answers on |
 | `networks:served/<network>` | L1 | A `provider` network has its `interface=` line in `/etc/dnsmasq.d/10-<network>.conf` |

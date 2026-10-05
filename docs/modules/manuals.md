@@ -61,6 +61,7 @@ pay for:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
+| `manuals:not_periodic/man-db.timer` | L3 | `systemctl is-enabled man-db.timer` says `disabled` | The index is made with the image, and no timer remakes it on a machine that rebuilds nothing: the link the module removed is the one `is-enabled` reads |
 | `manuals:readable` | L3 | `man -w nft` prints a path under `/usr/share/man/` | A manual page can be found on the running machine — the pages are there *and* the reader is. `nft` because the [firewall](firewall.md) is on every machine, so its page always is too. `-w` asks where the page is rather than formatting it: the same question, with no pager in the way. The needle is the path rather than the name, because `man` says `No manual entry for nft` when it finds nothing |
 
 The claim is made about every image, from no field ("from manuals (default)").

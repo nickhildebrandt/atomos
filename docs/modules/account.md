@@ -103,8 +103,10 @@ Decided here, and no caller can change it:
   ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)).
 - **The files keep the mode and owner the image gave them.** `/etc/shadow` is
   `0640` and `root:shadow` in a Debian image; a module that rewrote it with a
-  mode of its own would be handing the password file to everybody. Lines are
-  appended, never rewritten, so the base image's own accounts stay as they were.
+  mode of its own would be handing the password file to everybody. An account's
+  own lines are appended, and of the base image's lines only one field is ever
+  touched: the member list of a group the account joins, which gains its name.
+  Every other account stays as it was.
 
 What it deliberately allows: the four files are declared **replaceable**. They
 are a registry rather than a configuration file — a package's maintainer script
@@ -150,8 +152,9 @@ account, `nick`.
 ## Pitfalls
 
 - **A name the image already has is refused at build time, not at check time.**
-  `root`, `daemon`, `nobody`, `_apt` and the rest of Debian's own accounts pass
-  `atomos validate` and stop the build, because two accounts of one name are
+  `daemon`, `nobody`, `_apt` and the rest of Debian's own accounts pass
+  `atomos validate` — all but `root`, which the check step refuses by name — and
+  stop the build, because two accounts of one name are
   the same account only by coincidence. Pick a name of your own.
 - **A group nothing created is refused at build time too.** `groups: [developers]`
   passes the check and stops the build: the configuration cannot see the image's

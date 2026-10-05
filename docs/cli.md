@@ -52,7 +52,7 @@ examples/office-gateway.atomos.yaml: valid
   description:  Gateway and app host for the Berlin office
   packages:     3
   users:        1
-  expectations: 120
+  expectations: 121
   note: the configuration names 1 secret(s), and there is no vault at examples/office-gateway.atomos.vault
         the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
   decided:
@@ -210,6 +210,8 @@ $ atomos build examples/office-gateway.atomos.yaml --output gw.efi
 examples/office-gateway.atomos.yaml: built gw.efi
   base:         sha256:520c7157b4b1c3c46fa56bac0e748ea21d60956c0512b300e3b16d8757f68e2d
   debian:       stable, which is trixie for this build
+  note: the configuration names 1 secret(s), and there is no vault at examples/office-gateway.atomos.vault
+        the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
   decided:
     resolver             this machine, on the loopback    because it serves private
     forwarding           on                               because it serves private
@@ -218,7 +220,6 @@ examples/office-gateway.atomos.yaml: built gw.efi
   steps:        18 ran, 0 from the cache
     - harden the kernel, and route
     - call the machine gw01
-    - speak de_DE.UTF-8
     - install busybox, tcpdump, vim
     - keep time in Europe/Berlin
     - create the account nick
@@ -227,6 +228,7 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - say this image is office_gateway
     - install a kernel to boot
     - lay the keyboard out as de
+    - speak de_DE.UTF-8
     - make the manual pages readable
     - run intranet
     - let nick in over ssh
@@ -234,8 +236,8 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - ask 9.9.9.9 and 149.112.112.112 about the rest
     - serve the private network
     - keep the clock, and serve it on 192.168.10.0/24
-  root:         18609 paths, 245571584 bytes
-  bootable:     279924736 bytes
+  root:         18701 paths, 245575680 bytes
+  bootable:     279944704 bytes
   manifest:     gw.efi.manifest.json
 warning: storage is not built yet: no pool is made, encrypted or mounted yet, so what is written under a subvolume's mount point lives in memory and is gone at the next boot; that is the installer phase
 warning: networks is not built yet: nothing brings a declared network up yet: the profiles wait for the network phase (Q-052), and so does what is served on them
@@ -366,7 +368,7 @@ on the machine that will use the resolver, where the answer means something.
 ```
 $ atomos validate gw.yaml
 error: gw.yaml:6:11: system.locale: missing the codeset
-  expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, or C.UTF-8
+  expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
   found:    "de_DE"
   a codeset is required, and it must be UTF-8
 ```

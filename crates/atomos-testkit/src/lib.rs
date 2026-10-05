@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The test harness: QEMU, the level hierarchy and expectation checking.
+//! The test harness that boots an image under QEMU and reads what it says.
+//! The claims it is booted for are made in `atomos-config` and answered on the
+//! machine by `atomos-testd`; this is what gets them there.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).

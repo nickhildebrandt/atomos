@@ -186,7 +186,7 @@ pub struct Sandbox {
     work: PathBuf,
     /// The program that becomes the inside of the sandbox — this binary, under
     /// another name, because only our own code can be trusted to be what runs
-    /// between `unshare` and `chroot`.
+    /// between `unshare` and `pivot_root`.
     helper: PathBuf,
     /// The argument that tells it so.
     sentinel: String,
@@ -389,7 +389,7 @@ impl Sandbox {
         let inner = std::fs::read_to_string(self.work.join(STATUS)).unwrap_or_default();
         Err(match inner.trim() {
             // Empty means the inside never got as far as running anything: the
-            // file is made before the chroot and written after the programs
+            // file is made before the root is changed and written after the programs
             // end, whichever way they end.
             "" => Error::Unavailable {
                 why: format!(
@@ -1020,7 +1020,7 @@ fn take_the_system_away(resolves: bool) -> Result<(), Error> {
 /// Run the programs in order; the first one that fails is the answer.
 ///
 /// An index that could not be updated is not a reason to try to install from
-/// it. The status goes into a file opened before the chroot: the build's own
+/// it. The status goes into a file opened before the root was changed: the build's own
 /// directory is not reachable from in here, and this is the one thing the
 /// build cannot work out for itself.
 fn run_in_order(commands: &[Vec<String>], status_file: &mut std::fs::File) -> Result<(), Error> {
@@ -1134,7 +1134,7 @@ fn give_back(directory: &Path) {
 /// Take everything out of a directory, leaving the directory.
 ///
 /// `remove_dir_all` on the directory a process is standing in is refused, and
-/// after a `chroot` that is the only directory there is.
+/// after `pivot_root` that is the only directory there is.
 fn empty(directory: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(directory)? {
         let entry = entry?;

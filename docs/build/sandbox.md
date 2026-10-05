@@ -149,9 +149,9 @@ applies it again after the `chown` — and then the extended attributes, so a
 binary's capabilities are set last.
 
 Two tests say so: one in the sandbox itself, where a fixture file goes in setuid
-and has to come back setuid, and one over a real package install, where the
-twelve setuid and setgid files the base image ships have to still be what they
-were.
+and has to come back setuid, and one over a real package install, where every
+setuid and setgid file the base image ships — eleven in Debian's slim image
+today — has to still be what it was.
 
 ## It takes its tree away again
 
@@ -201,7 +201,7 @@ against the hash the signed index names, cached or not. `apt-get autoclean`
 after each install removes what no mirror serves any more, which is what keeps
 the directory bounded.
 
-Two details that were decided rather than found:
+Three details that were decided rather than found:
 
 - **It is handed back.** apt downloads as its own `_apt` account, which on the
   host is a subordinate id the person building cannot delete files as. Before

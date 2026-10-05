@@ -134,9 +134,9 @@ is slow for a reason nobody can see.
 
 ## Where it is
 
-`$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos` — or, with neither variable set,
-`atomos` in the temporary directory, which the build says because the machine
-may clear it — and four directories in it:
+`$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos` — each only when it is an
+absolute path; with neither, the build refuses and asks for `--cache`, rather
+than guessing a directory the machine may clear — and four directories in it:
 `steps` for what steps produced (and the folded base image), `blobs` for what
 the registry served, `packages` for Debian's packages, and `sandbox` for every
 running build's working area. A cache belongs where the operating system

@@ -16,8 +16,9 @@
 //!
 //! ## What is deliberately not implemented
 //!
-//! Writing only, squashfs 4.0 little-endian, one block size, one compressor
-//! family. No device nodes, no sockets or FIFOs, no append, no modification of
+//! Writing only — [`metadata::read_block`] reads one metadata block back, for
+//! the tests that check what was written, and is no reader of images — squashfs
+//! 4.0 little-endian, one block size, one compressor family. No device nodes, no sockets or FIFOs, no append, no modification of
 //! an existing image, no legacy versions. Anything outside that is refused
 //! with a message rather than half-supported.
 //!

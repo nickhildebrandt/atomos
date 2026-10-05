@@ -23,7 +23,7 @@ explains it.
 | `variables` | Every variable the configuration was rendered with: its name, where its value came from — a literal, a path, or the command with its arguments — and the value. An input like a package version, and the one way to tell later what a command answered on the day ([§15.7](../../CONTRIBUTING.md)) |
 | `steps` | Every step of the plan in order: the module, what it did, its whole key, and whether its result came from the cache |
 | `packages` | Every package `dpkg` lists as installed, by name, with its version and architecture |
-| `warnings` | What the build had to tell a person — the same lines it printed (§6a) |
+| `warnings` | What the build had to tell a person about the image — the same lines it printed about what is not built yet, the archive's answer and what was not checked (§6a). Not that the cache could not keep a step's result: that is about the machine the build ran on, and the image is the same either way |
 
 The packages are read from the image, not from the configuration: what was
 asked for is a list of names, and what is installed is those and everything they

@@ -16,8 +16,9 @@
 //!     data: 8GiB
 //! ```
 //!
-//! One partition per pool, in the order `storage` declares them; the ESP has a
-//! fixed size of its own; the disk is the sum.
+//! One partition per pool, in the order `storage` declares them; the ESP is a
+//! gibibyte, or the UKI and room around it when that is more; the disk is the
+//! sum.
 
 use std::collections::BTreeMap;
 

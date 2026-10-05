@@ -3,10 +3,11 @@
 //! Expectations derived from the `dns` block, and from what the machine does
 //! about its own names.
 //!
-//! Two claims per resolver and one about the machine as a whole. The per-
+//! Two claims per resolver and two about the machine as a whole. The per-
 //! resolver ones are ordinary — the configuration says where to ask, and the
-//! running system asks there. The third is the one that matters: **the machine
-//! asks nowhere else**. A resolver list that is added to by whatever the
+//! running system asks there. Of the two about the machine, one is that it
+//! answers for names in the world, and the other is the one that matters:
+//! **the machine asks nowhere else**. A resolver list that is added to by whatever the
 //! network handed out is a machine that talks to a resolver nobody chose, and
 //! nothing about it looks wrong.
 

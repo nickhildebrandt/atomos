@@ -106,10 +106,9 @@ nothing else offers a switch, the second one is not reachable
 ([Q-088](../QUESTIONS.md)).
 
 **Do not write `/etc/vconsole.conf` yourself.** A file there is replaced by
-Debian's `tmpfiles` rule on the next package install. A `files` copy to
-`/etc/default/keyboard` is refused by the check step, because this module
-writes it. A copy to `/etc/vconsole.conf` is not on that list — and it is the
-very path Debian's rule replaces.
+Debian's `tmpfiles` rule on the next package install. A `files` copy to it, or
+to `/etc/default/keyboard`, is refused by the check step, because this module
+writes both — [the complete list](files.md#pitfalls) is on the `files` page.
 
 ## Example
 

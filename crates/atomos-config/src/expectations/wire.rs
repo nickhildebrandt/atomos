@@ -169,10 +169,13 @@ mod tests {
             path: "/etc/hostname".to_owned(),
             needle: "gw01".to_owned(),
         })]);
-        assert_eq!(
-            written,
-            "area:facet\t2\tsystem.hostname:17\tfile-contains\t/etc/hostname\tgw01\n"
-        );
+        // The line the specification shows, read from it rather than copied:
+        // the daemon's reader is tested against the same line.
+        let documented = include_str!("../../../../docs/boot/testd.md")
+            .lines()
+            .find(|line| line.starts_with("area:facet\t"))
+            .expect("the specification shows an example line");
+        assert_eq!(written, format!("{documented}\n"));
     }
 
     #[test]

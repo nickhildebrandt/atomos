@@ -2,8 +2,9 @@
 
 //! Expectations derived from the `files` block.
 //!
-//! Four claims per copy: the file is there, it holds what its source holds,
-//! it has the permissions asked for, and it is owned by who it should be.
+//! Five claims per copy: the file is there, it holds what its source holds,
+//! it has the permissions asked for, and its owner and its group are the ones
+//! it should have.
 //!
 //! A **recursive** copy claims two things instead: the destination is a
 //! directory, and its contents match the source tree with the dot-file answer
@@ -21,9 +22,9 @@
 use super::{Check, Expectation, Level, Origin, PathKind};
 use crate::schema::FileCopy;
 
-/// Four claims per declared copy.
+/// Five claims per declared copy.
 pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
-    let mut out = Vec::with_capacity(files.len() * 4);
+    let mut out = Vec::with_capacity(files.len() * 5);
 
     for file in files {
         let to = &file.to.value;

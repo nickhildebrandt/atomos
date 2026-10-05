@@ -40,9 +40,11 @@ Every service the block declares is also `Type=simple`, `Restart=on-failure`,
 and wanted by `multi-user.target`, through a relative link
 `multi-user.target.wants/<name>.service -> ../<name>.service`.
 
-`services.port` and `services.reachable_from` do not reach the unit at all. The
-firewall opens a port, not a service, so those two go to [the firewall](firewall.md)
-and the unit says nothing about where it may be reached from.
+`services.reachable_from` does not reach the unit at all, and `services.port`
+reaches it in one way only: a port below 1024 grants `CAP_NET_BIND_SERVICE`,
+the one capability such a service demonstrably needs. The firewall opens a
+port, not a service, so both go to [the firewall](firewall.md), and the unit
+says nothing about where it may be reached from.
 
 ### The interface other modules call
 
@@ -207,8 +209,9 @@ answers them:
 For units that `enable` linked, the acceptance boot of the office gateway
 example (`crates/atomos-cli/tests/qemu.rs`) waits for `Started ssh.service`,
 `Started chrony.service` and `Finished nftables.service` — L4. For units
-`disable` unlinked, `hardening:not_periodic/<timer>` asks `systemctl is-enabled`
-on the machine (L3).
+`disable` unlinked, `hardening:not_periodic/<timer>` for apt's and dpkg's
+timers and `manuals:not_periodic/man-db.timer` ask `systemctl is-enabled` on
+the machine (L3).
 
 ## Pitfalls
 

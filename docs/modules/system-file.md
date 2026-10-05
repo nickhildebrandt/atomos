@@ -126,12 +126,11 @@ the system read what this module wrote belong to its callers — for example
   header says so: the next build replaces it. Change the configuration.
 - **A copy under `files` does not go through this module.** It keeps the mode,
   owner and group the configuration gave it, and it is refused when it lands on
-  a path a module writes from a field: `/etc/hostname`, `/etc/localtime`,
-  `/etc/default/keyboard`, `/etc/locale.conf`, and the SSH configuration when
-  there is an `ssh` block. `/etc/hostname` is refused even without
-  `system.hostname`, because the hostname defaults to `name` and is always
-  written. Other paths a module writes are not on that list — see
-  [the firewall's pitfalls](firewall.md#pitfalls).
+  a path a module writes — [the complete list](files.md#pitfalls) is on the
+  `files` page. `/etc/hostname` is refused even without `system.hostname`,
+  because the hostname defaults to `name` and is always written. A copy onto
+  any other file a module writes is stopped by the build, which names both
+  writers.
 - **The header is a `#` comment.** `install` is for files whose grammar reads
   `#` as a comment; a file that is a value goes through `install_value`.
 - **The tree refuses rather than guesses.** A directory where a file goes, a file
