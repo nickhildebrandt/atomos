@@ -236,7 +236,7 @@ yours to know.
 
 ---
 
-## Proposed, not implemented — the manifest's name, in §13
+## Proposed, not implemented — the manifest's name and the material's place, in §13
 
 §13 says every installed package lands in `build.manifest.json`. A fixed name
 means a second image built into the same directory overwrites the first one's
@@ -246,6 +246,18 @@ obligation, for the owner to release or refuse:**
 
 > - Every installed package lands in the build's manifest — `<image>.manifest.json`,
 >   beside the image — and in the SBOM, with its version and checksum.
+
+And one more sentence of §13 that the code no longer says: "A build hands over
+two things" puts the material "beside it in the same output directory". The CLI
+keeps it beside the **configuration** (`office-gateway.atomos.keys` for `office-gateway.atomos.yaml`, or `--keys`), because the
+material belongs to the machine the configuration describes and has to be found
+again by the next build of it, wherever that build writes its image — an image
+written to a scratch directory would otherwise leave the keys there, and the
+next build would make new ones. The user docs say so. **Proposed:**
+
+> The CLI writes both — the image where it is told to, and that material beside
+> the configuration it was built from, where the next build of the same machine
+> finds it again — readable by its owner and nobody else.
 
 ---
 
