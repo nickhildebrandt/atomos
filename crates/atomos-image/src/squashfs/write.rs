@@ -781,6 +781,11 @@ impl<'a> Writer<'a> {
         ))
     }
 
+    /// A directory's entries, in order.
+    ///
+    /// Everything under a directory sorts together, so it is one range of the
+    /// map rather than a pass over every node: once per directory, a pass over
+    /// all of them was the writer's one quadratic loop.
     fn children_of(&self, path: &str) -> Vec<String> {
         let prefix = if path.is_empty() {
             String::new()
@@ -789,11 +794,14 @@ impl<'a> Writer<'a> {
         };
         self.layout
             .nodes
-            .keys()
+            .range::<str, _>((
+                std::ops::Bound::Included(prefix.as_str()),
+                std::ops::Bound::Unbounded,
+            ))
+            .map(|(candidate, _)| candidate)
+            .take_while(|candidate| candidate.starts_with(&prefix))
             .filter(|candidate| {
-                candidate.starts_with(&prefix)
-                    && candidate.len() > prefix.len()
-                    && !candidate[prefix.len()..].contains('/')
+                candidate.len() > prefix.len() && !candidate[prefix.len()..].contains('/')
             })
             .cloned()
             .collect()
