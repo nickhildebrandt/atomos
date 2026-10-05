@@ -275,6 +275,29 @@ fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
 
 #[test]
 #[ignore = "needs mtools; the mechanism stage runs it where that is installed"]
+fn mtools_reads_a_volume_whose_last_cluster_once_had_no_table_entry() {
+    // 507 MiB is the smallest of the sizes -- then every 513 MiB, among them
+    // sizes an ESP grows to around a large UKI -- where the table was sized
+    // for one cluster fewer than every reader counts, and mtools refused the
+    // volume as having too few sectors in its table.
+    let image = fat::write(
+        &[File {
+            path: "EFI/BOOT/BOOTX64.EFI",
+            contents: b"MZ",
+        }],
+        507 * 1024 * 2,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let at = written("odd", &image);
+    let path = at.to_string_lossy().into_owned();
+    let information = mtools(&["minfo", "-i", &path]);
+    assert!(information.contains("FAT32"), "{information}");
+    let listing = mtools(&["mdir", "-i", &path, "::/EFI/BOOT"]);
+    assert!(listing.contains("BOOTX64  EFI"), "{listing}");
+}
+
+#[test]
+#[ignore = "needs mtools; the mechanism stage runs it where that is installed"]
 fn mtools_walks_a_tree_this_writer_made() {
     // More than one file and more than one directory, because a single file in a
     // single chain is the case that works by accident.

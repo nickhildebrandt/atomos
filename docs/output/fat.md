@@ -25,9 +25,21 @@ twice, and the volume refuses to be smaller than FAT32's own floor of 65 525
 clusters: below it the specification says the volume is FAT16, and a volume that
 claims FAT32 with fewer is one some firmware will not touch.
 
-## Two things that were found by asking somebody else's implementation
+## Three things that were found by asking somebody else's implementation
 
-Both would have produced a filesystem that looks right and reads as empty:
+The first made a volume some sizes of which no reader opened:
+
+- **The table is sized to the clusters every reader counts.** A reader works
+  the cluster count out from the space the reserved sectors and both tables
+  leave. Sizing the clusters first and the table after left, at 507 MiB and
+  every 513 MiB above it — sizes an ESP grows to around a large UKI — one
+  cluster's worth of space unclaimed, which every reader counted as a cluster
+  the table had no entry for; `mtools` refused the volume. The table is now the
+  smallest that holds an entry for every cluster the space beside it makes, and
+  that count is the one written down.
+
+The other two would have produced a filesystem that looks right and reads as
+empty:
 
 - **The root directory has no `.` and `..`**, and the two slots cannot simply be
   left blank — an entry whose first byte is zero means *end of directory*, so

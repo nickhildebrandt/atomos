@@ -206,6 +206,32 @@ impl Directory {
     }
 }
 
+/// How many sectors each table takes, and how many clusters the volume has.
+///
+/// Every reader works the cluster count out from the space the tables leave --
+/// the sectors past the reserved ones and both tables, in whole clusters -- so
+/// that is the count, and the table is sized to it: the smallest table that
+/// holds an entry for every cluster the space beside it makes. Sizing the
+/// clusters first and the table after could leave a cluster's worth of space
+/// unclaimed, which every reader then counted as one more cluster than the table
+/// has an entry for.
+fn geometry(sectors: u32) -> (u32, u32) {
+    let usable = sectors.saturating_sub(RESERVED);
+    let beside = |table: u32| usable.saturating_sub(TABLES * table) / SECTORS_PER_CLUSTER;
+    let holds = |table: u32| {
+        (u64::from(beside(table)) + u64::from(FIRST_CLUSTER)) * 4
+            <= u64::from(table) * u64::from(SECTOR)
+    };
+    // Never more than the smallest that holds: a table of `t` sectors holds
+    // what the space beside it makes only once `t` is past `usable / 1026`,
+    // which is where the search starts.
+    let mut table = usable / 1026;
+    while !holds(table) {
+        table += 1;
+    }
+    (table, beside(table))
+}
+
 /// Write a FAT32 filesystem of exactly this many sectors.
 ///
 /// # Errors
@@ -223,31 +249,7 @@ pub fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
     let per_cluster = SECTOR * SECTORS_PER_CLUSTER;
     let needed = root.clusters(per_cluster, true);
 
-    // The tables and the data area share what is left after the reserved
-    // sectors, and the size of a table depends on how many clusters there are,
-    // which depends on the size of a table. Solved rather than guessed: each
-    // cluster costs four bytes of table per copy, so a cluster's true cost is
-    // its own bytes plus that.
-    let usable = sectors.saturating_sub(RESERVED);
-    let per_cluster_sectors = SECTORS_PER_CLUSTER;
-    let clusters = usable * per_cluster_sectors
-        / (per_cluster_sectors * per_cluster_sectors + TABLES * 4 / SECTOR.max(1)).max(1);
-    // The expression above is exact only when a table entry is small against a
-    // sector; compute it properly by trying the answer and shrinking.
-    let mut clusters = clusters.min(usable / SECTORS_PER_CLUSTER);
-    let mut table_sectors;
-    loop {
-        table_sectors = (clusters + FIRST_CLUSTER)
-            .saturating_mul(4)
-            .div_ceil(SECTOR);
-        if RESERVED + TABLES * table_sectors + clusters * SECTORS_PER_CLUSTER <= sectors {
-            break;
-        }
-        if clusters == 0 {
-            break;
-        }
-        clusters -= 1;
-    }
+    let (table_sectors, clusters) = geometry(sectors);
 
     if clusters < FAT32_MINIMUM_CLUSTERS {
         return Err(Error::BelowFat32 { sectors, clusters });
@@ -521,7 +523,7 @@ fn components(path: &str) -> Result<(String, Vec<String>), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::byte;
+    use super::{FIRST_CLUSTER, RESERVED, SECTOR, SECTORS_PER_CLUSTER, TABLES, byte, geometry};
 
     #[test]
     fn a_sector_past_four_gibibytes_is_where_it_is() {
@@ -529,5 +531,31 @@ mod tests {
         // multiplication in u32 wrapped round to the start of the volume.
         assert_eq!(byte(8_388_608), 4 * 1024 * 1024 * 1024);
         assert_eq!(byte(1), 512);
+    }
+
+    #[test]
+    fn the_table_holds_every_cluster_a_reader_counts_and_no_more_than_that() {
+        // Every whole MiB from the FAT32 floor to eight gigabytes, and the
+        // sectors either side of each: a reader counts the clusters from the
+        // space the tables leave, and the table has to have an entry for each.
+        for mib in 256u32..=8192 {
+            for sectors in [mib * 2048 - 1, mib * 2048, mib * 2048 + 7] {
+                let (table, clusters) = geometry(sectors);
+                let counted = (sectors - RESERVED - TABLES * table) / SECTORS_PER_CLUSTER;
+                assert_eq!(clusters, counted, "{sectors} sectors");
+                assert!(
+                    (clusters + FIRST_CLUSTER) * 4 <= table * SECTOR,
+                    "{sectors} sectors: {clusters} clusters in a {table}-sector table"
+                );
+                // And the smallest such table: one sector less would not hold
+                // what the space beside it makes.
+                let less = table - 1;
+                let beside = (sectors - RESERVED - TABLES * less) / SECTORS_PER_CLUSTER;
+                assert!(
+                    (beside + FIRST_CLUSTER) * 4 > less * SECTOR,
+                    "{sectors} sectors"
+                );
+            }
+        }
     }
 }
