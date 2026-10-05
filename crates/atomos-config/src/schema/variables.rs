@@ -54,12 +54,10 @@ use crate::error::{ConfigError, Location};
 
 /// A value written in the file: whatever YAML can hold.
 ///
-/// The order of the variants is the order they are tried in, and it is the
-/// order YAML itself resolves a scalar in: `true` is a truth before it is text,
-/// `8` is a number before it is text, `2.5` a decimal — and `2.4.1` is text,
-/// because it is none of the others.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(untagged)]
+/// Which one a scalar is, is YAML's own resolution: `true` is a truth before it
+/// is text, `8` is a number before it is text, `2.5` a decimal — and `2.4.1` is
+/// text, because it is none of the others.
+#[derive(Debug, Clone, PartialEq)]
 pub enum Datum {
     /// True or false.
     Truth(bool),
@@ -73,6 +71,88 @@ pub enum Datum {
     List(Vec<Datum>),
     /// Named values, which a loop walks in name order (§13).
     Table(BTreeMap<String, Datum>),
+}
+
+impl<'de> Deserialize<'de> for Datum {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(AnyValue)
+    }
+}
+
+/// Said of a null, which YAML can hold and a variable cannot: a template that
+/// printed it would print nothing, or `none`, where a value was meant.
+const NOTHING: &str = "a null (`~`, `null`, or a key with nothing after it) is no value a \
+                       variable can hold: write the value, or leave the entry out";
+
+/// Said of a number past what a whole number holds. As a decimal it would be
+/// rounded, and `{{ name }}` would print another number than the one written.
+const TOO_LARGE: &str = "a number beyond 9223372036854775807 either way is more than a \
+                         variable holds exactly; in quotes it is text";
+
+/// Reads one [`Datum`], whatever YAML made of it.
+///
+/// By hand rather than derived: tried variant by variant, a number too large
+/// for a whole one became a decimal that prints differently, and a null was
+/// refused in words that name this type rather than anything in the file.
+struct AnyValue;
+
+impl<'de> serde::de::Visitor<'de> for AnyValue {
+    type Value = Datum;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("text, a number, true or false, a list or a table")
+    }
+
+    fn visit_bool<E: serde::de::Error>(self, truth: bool) -> Result<Datum, E> {
+        Ok(Datum::Truth(truth))
+    }
+
+    fn visit_i64<E: serde::de::Error>(self, number: i64) -> Result<Datum, E> {
+        Ok(Datum::Number(number))
+    }
+
+    fn visit_u64<E: serde::de::Error>(self, number: u64) -> Result<Datum, E> {
+        i64::try_from(number)
+            .map(Datum::Number)
+            .map_err(|_| E::custom(TOO_LARGE))
+    }
+
+    fn visit_f64<E: serde::de::Error>(self, number: f64) -> Result<Datum, E> {
+        // 2^63: from here on every decimal is a whole number, and one a whole
+        // number cannot hold.
+        if number.abs() >= 9_223_372_036_854_775_808.0 {
+            return Err(E::custom(TOO_LARGE));
+        }
+        Ok(Datum::Decimal(number))
+    }
+
+    fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Datum, E> {
+        Ok(Datum::Text(text.to_owned()))
+    }
+
+    fn visit_string<E: serde::de::Error>(self, text: String) -> Result<Datum, E> {
+        Ok(Datum::Text(text))
+    }
+
+    fn visit_unit<E: serde::de::Error>(self) -> Result<Datum, E> {
+        Err(E::custom(NOTHING))
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut items: A) -> Result<Datum, A::Error> {
+        let mut out = Vec::new();
+        while let Some(item) = items.next_element()? {
+            out.push(item);
+        }
+        Ok(Datum::List(out))
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut entries: A) -> Result<Datum, A::Error> {
+        let mut out = BTreeMap::new();
+        while let Some((name, value)) = entries.next_entry::<String, Datum>()? {
+            out.insert(name, value);
+        }
+        Ok(Datum::Table(out))
+    }
 }
 
 /// Where a variable's value comes from.
@@ -138,10 +218,9 @@ pub enum Parse {
 pub fn structured(text: &str) -> Result<Datum, String> {
     serde_saphyr::from_str::<Datum>(text).map_err(|error| {
         let said = crate::parser_said(&error);
-        match error.location() {
-            Some(at) => format!("line {}, column {}: {said}", at.line(), at.column()),
-            None => said,
-        }
+        error.location().map_or(said.clone(), |at| {
+            format!("line {}, column {}: {said}", at.line(), at.column())
+        })
     })
 }
 

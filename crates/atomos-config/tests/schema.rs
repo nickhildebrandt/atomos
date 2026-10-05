@@ -1998,14 +1998,18 @@ fn a_comment_that_mentions_a_tag_is_not_a_variable() {
 
 #[test]
 fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
-    // The parser's own words name a type of this crate and an option of its
+    // The parser's own words named a type of this crate and an option of its
     // own, which nobody writing the file can look up.
-    use atomos_config::schema::variables::block_of;
+    use atomos_config::schema::variables::{Datum, From, block_of};
 
     for (value, said) in [
-        ("[1, ~]", "something in it is null"),
-        ("{1: a}", "a key is not text"),
+        ("[1, ~]", "a null"),
+        ("{a: }", "a null"),
         (".nan", "not a number a variable can hold"),
+        // One past the largest whole number, written as one and as a decimal:
+        // either would be rounded, and print as another number.
+        ("9223372036854775808", "in quotes it is text"),
+        ("-1e19", "in quotes it is text"),
     ] {
         let source = format!("schema: 2\nname: gw\nvariables:\n  v:\n    value: {value}\n");
         let error = block_of("gw.yaml", &source).expect_err("no value a variable can hold");
@@ -2015,6 +2019,25 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
             !message.contains("Datum") && !message.contains("reject_"),
             "for {value}: {message}"
         );
+    }
+
+    // Something YAML does not make, offered by another reader: refused, with
+    // what a value may be instead.
+    let bytes = serde::de::value::BytesDeserializer::<serde::de::value::Error>::new(b"\x00");
+    let error = <Datum as serde::Deserialize>::deserialize(bytes).expect_err("bytes are no value");
+    assert!(
+        error.to_string().contains("text, a number, true or false"),
+        "{error}"
+    );
+
+    // And the largest there is, either way, is held as it was written.
+    for (value, held) in [
+        ("9223372036854775807", Datum::Number(i64::MAX)),
+        ("-9223372036854775808", Datum::Number(i64::MIN)),
+    ] {
+        let source = format!("schema: 2\nname: gw\nvariables:\n  v:\n    value: {value}\n");
+        let variables = block_of("gw.yaml", &source).expect("a number a variable holds");
+        assert_eq!(variables["v"].value.from(), Some(From::Literal(held)));
     }
 }
 

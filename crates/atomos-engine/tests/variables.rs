@@ -706,6 +706,6 @@ fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
     )
     .expect_err("a null is no value");
     let said = error.to_string();
-    assert!(said.contains("something in it is null"), "{said}");
+    assert!(said.contains("a null"), "{said}");
     assert!(!said.contains("Datum"), "{said}");
 }
