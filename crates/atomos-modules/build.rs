@@ -74,7 +74,7 @@ fn main() {
         };
         let text = String::from_utf8_lossy(&read(file)).into_owned();
         own.insert(stem.to_owned(), hash(text.as_bytes(), START));
-        reaches.insert(stem.to_owned(), named_in(&text));
+        reaches.insert(stem.to_owned(), reached_in(&text));
         if let Some(id) = declared_id(&text) {
             identifiers.insert(stem.to_owned(), id);
         }
@@ -191,15 +191,46 @@ fn unreadable(path: &Path, error: &std::io::Error) -> ! {
 /// apt to the firewall, and with the firewall's real edge back to apt the two
 /// would be one cycle — which collapsed six modules onto one number the first
 /// time this ran. Cross-references between documents are not calls.
-fn named_in(text: &str) -> BTreeSet<String> {
+fn reached_in(text: &str) -> BTreeSet<String> {
     let code: String = text
         .lines()
         .map(|line| line.split("//").next().unwrap_or(""))
         .collect::<Vec<_>>()
         .join("\n");
+    let mut named = named_in(&code);
+    named.retain(|name| !only_by_its_identifier(&code, name));
+    named
+}
 
+/// Whether a module names another only by the identifier it answers to --
+/// `apt::ID`, in its `after` list. That orders it after the other; it runs
+/// none of the other's code, and counting it as reached made every module
+/// ordered after the package module one that installs packages. Any other
+/// path through the name -- a function, a type, a group -- still counts, which
+/// keeps the working-out on the side of counting too much (Q-082).
+fn only_by_its_identifier(code: &str, name: &str) -> bool {
+    let path = format!("{name}::");
+    let mut found = false;
+    for (at, _) in code.match_indices(&path) {
+        let longer = code[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|before| before.is_ascii_alphanumeric() || before == '_');
+        if longer {
+            continue;
+        }
+        if leading_name(&code[at + path.len()..]) != "ID" {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
+/// The modules a source names through `crate::`.
+fn named_in(code: &str) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
-    let mut rest = code.as_str();
+    let mut rest = code;
     while let Some(at) = rest.find("crate::") {
         rest = &rest[at + "crate::".len()..];
         // `crate::{a, b::{self, C}}` names `a` and `b`: one name for each

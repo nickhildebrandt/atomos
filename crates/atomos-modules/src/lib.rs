@@ -125,7 +125,10 @@ mod tests {
             "{}",
             reach("networks")
         );
-        assert!(reach("files").contains("account"), "{}", reach("files"));
-        assert!(reach("time").contains("dnsmasq"), "{}", reach("time"));
+        // And a module named only by the identifier it answers to, in an
+        // `after` list, is ordered after and not reached: the copies are owned
+        // by accounts the account module made, and run none of its code.
+        assert!(!reach("files").contains("account"), "{}", reach("files"));
+        assert!(!reach("time").contains("dnsmasq"), "{}", reach("time"));
     }
 }

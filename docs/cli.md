@@ -219,9 +219,7 @@ examples/office-gateway.atomos.yaml: built gw.efi
   from base:    3268 paths
   steps:        18 ran, 0 from the cache
     - harden the kernel, and route
-    - call the machine gw01
     - install busybox, tcpdump, vim
-    - keep time in Europe/Berlin
     - create the account nick
     - close everything but 6 opening(s) and 1 route(s)
     - say this image is office_gateway
@@ -235,6 +233,8 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - ask 9.9.9.9 and 149.112.112.112 about the rest
     - serve the private network
     - keep the clock, and serve it on 192.168.10.0/24
+    - call the machine gw01
+    - keep time in Europe/Berlin
     - copy ./motd to /etc/motd
   root:         18701 paths, 245575680 bytes
   bootable:     279944704 bytes

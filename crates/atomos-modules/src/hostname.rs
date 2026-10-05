@@ -23,6 +23,10 @@ use atomos_config::schema::at;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::systemfile::{self, SystemFile};
+use crate::{
+    apt, dnsmasq, drivers, firewall, kernel, keyboard, locale, manuals, networkmanager, networks,
+    packages, ssh, time,
+};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "hostname";
@@ -52,8 +56,29 @@ impl Module for Hostname {
 
     fn after(&self) -> &'static [&'static str] {
         // The conventions it writes through have to be registered, or the
-        // declaration that this module calls them is only a comment.
-        &[systemfile::ID]
+        // declaration that this module calls them is only a comment. And every
+        // module that installs a package comes first, though nothing here
+        // needs one (Q-106): a name is among the things a configuration's
+        // author changes most, and every step after a changed one runs again
+        // -- after this one, none of the expensive ones. A module that
+        // installs and is not named here may be placed after it, which a test
+        // of the order refuses.
+        &[
+            systemfile::ID,
+            apt::ID,
+            dnsmasq::ID,
+            drivers::ID,
+            firewall::ID,
+            kernel::ID,
+            keyboard::ID,
+            locale::ID,
+            manuals::ID,
+            networkmanager::ID,
+            networks::ID,
+            packages::ID,
+            ssh::ID,
+            time::ID,
+        ]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {

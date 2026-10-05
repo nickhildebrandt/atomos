@@ -186,6 +186,31 @@ fn the_standard_library_has_an_order_that_can_be_satisfied() {
     }
     assert!(order.contains(&"system-file"), "{order:?}");
 
+    // The name and the timezone after everything that installs a package
+    // (Q-106): every step after an edited one runs again, and these two are
+    // edited often.
+    let installing: Vec<&str> = modules
+        .iter()
+        .filter(|module| module.installs_packages())
+        .map(|module| module.id())
+        .collect();
+    for cheap in ["hostname", "timezone"] {
+        let at = order
+            .iter()
+            .position(|id| *id == cheap)
+            .expect("registered");
+        for installer in installing.iter().filter(|id| **id != cheap) {
+            let theirs = order
+                .iter()
+                .position(|id| id == installer)
+                .expect("registered");
+            assert!(
+                theirs < at,
+                "{installer} installs packages and comes after {cheap}: {order:?}"
+            );
+        }
+    }
+
     // The copies last, as their module says why: a package installed after
     // one replaces it without a word, and every step after an edited copy
     // runs again. A module added without being named there lands wherever
@@ -403,11 +428,9 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
     for installs in ["apt", "packages", "kernel"] {
         assert!(installing.contains(&installs), "{installs}: {installing:?}");
     }
-    // Not `files`: it names every other module to be ordered after them, and
-    // a module named is a module reached -- the working-out counts too much
-    // rather than too little. It changes nothing there: `files` runs after
-    // every package step, whose state its address follows anyway.
-    for writes_a_file in ["hostname", "timezone", "system-file"] {
+    // Nor a module that names the package modules only to be ordered after
+    // them -- `apt::ID` in its `after` list runs none of their code.
+    for writes_a_file in ["hostname", "timezone", "system-file", "files", "services"] {
         assert!(
             !installing.contains(&writes_a_file),
             "{writes_a_file} only writes a file: {installing:?}"

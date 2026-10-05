@@ -148,23 +148,23 @@ fn a_change_costs_the_step_it_changed_and_everything_after_it() {
 fn a_second_configuration_reuses_what_the_first_one_did() {
     // Two configurations that begin the same way share the beginning: the
     // steps are the same work under the same keys, so the second build starts
-    // where the first one got to.
+    // where the first one got to. A machine renamed is the common case, and
+    // the name is written after everything else for it (Q-106).
     let workspace = Workspace::new("shared");
     build(GATEWAY, &workspace.cache());
 
-    let (_, report) = build(
-        "schema: 2\nname: gw\nsystem:\n  hostname: gw01\n  timezone: Europe/Berlin\n\
-         \nusers:\n  - name: ada\n  - name: grace\n",
-        &workspace.cache(),
-    );
+    let (_, report) = build(&GATEWAY.replace("gw01", "gw02"), &workspace.cache());
 
     assert!(
-        report.reused.contains(&"call the machine gw01".to_owned()),
+        report.reused.contains(&"create the account ada".to_owned()),
         "the shared beginning came from the cache: {report:?}"
     );
-    assert!(
-        report.ran.contains(&"create the account grace".to_owned()),
-        "and the part that is new was done: {report:?}"
+    // The name and the timezone are the last two steps, so the timezone after
+    // it runs again too -- and nothing that installs a package.
+    assert_eq!(
+        report.ran,
+        ["call the machine gw02", "keep time in Europe/Berlin"],
+        "and only the part that is new was done: {report:?}"
     );
 }
 

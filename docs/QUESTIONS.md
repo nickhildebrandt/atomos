@@ -1012,7 +1012,7 @@ say so for the base image's directories instead. Both are yours to decide.
 | --- | --- |
 | **Date** | 2026-10-05 |
 | **Area** | `atomos-modulekit` (`Registry::ordered`), the module `after` lists, §13 |
-| **Status** | open — the copies are done ([0023](measurements/0023-the-copies-last.md)); the rest waits |
+| **Status** | answered (2026-10-06): option 2 now, built ([0024](measurements/0024-the-name-and-the-zone-late.md)); then a step-graph planner that takes in 3 and 4 — in progress |
 
 Every step after a changed one runs again, and once a step that installs
 packages has run, nothing after it comes from the cache. Where the declared
