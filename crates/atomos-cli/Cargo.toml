@@ -28,6 +28,9 @@ zeroize = "1.8.2"
 # §5 permits this edge: the acceptance test boots what this program builds, and
 # the harness that boots it is the testkit's.
 atomos-testkit = { version = "0.1.0", path = "../atomos-testkit" }
+# The acceptance test reads the record a build writes, as anything reading it
+# would. Already in the build through atomos-engine.
+serde_json = "1.0.151"
 
 [features]
 # The acceptance test needs QEMU, nested virtualisation and a network for the

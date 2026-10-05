@@ -156,6 +156,7 @@ dependencies = [
  "clap",
  "rustix",
  "secrecy",
+ "serde_json",
  "zeroize",
 ]
 

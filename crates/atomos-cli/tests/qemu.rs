@@ -14,13 +14,10 @@
 
 #![cfg(feature = "qemu")]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Duration;
 
-use atomos_engine::build::{self, Delivery};
-use atomos_engine::deliver::Fitting;
-use atomos_engine::store::Cache;
-use atomos_modulekit::Sources;
 use atomos_testkit::qemu::{Firmware, Machine, plain, workspace};
 
 /// The flagship example: two networks, a firewall with a route, packages, an
@@ -34,17 +31,17 @@ const CONFIGURATION: &str = "../../examples/office-gateway.atomos.yaml";
 /// Built by the `effect` stage before the tests run, not from inside one: a
 /// `cargo build` nested in a `cargo test` waits on the outer run's lock on the
 /// target directory.
-fn shipped(program: &str) -> Vec<u8> {
+fn shipped(program: &str) -> PathBuf {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/x86_64-unknown-linux-musl/release")
         .join(program);
-    std::fs::read(&path).unwrap_or_else(|_| {
-        panic!(
-            "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-             cargo build -p {program} --release --target x86_64-unknown-linux-musl",
-            path.display()
-        )
-    })
+    assert!(
+        path.is_file(),
+        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
+         cargo build -p {program} --release --target x86_64-unknown-linux-musl",
+        path.display()
+    );
+    path
 }
 
 #[test]
@@ -73,82 +70,102 @@ fn a_configuration_becomes_a_machine_that_starts() {
     the_one_thing_that_is_known_not_to_work(&said);
 }
 
-/// Build the flagship example the way `atomos build --test` does.
+/// Build the flagship example the way an operator builds a test image.
 fn build_the_image(at: &Path) -> Vec<u8> {
     build_from(at, CONFIGURATION)
 }
 
+/// `atomos build --test`: the program itself, from its arguments to the file
+/// and its record, with the init and the daemon a release puts beside it.
+///
+/// Into a cache of its own, so every step runs and the base image is folded
+/// again: a build from nothing but its downloads, rather than from whatever
+/// the last one left behind. The downloads are shared across runs and tests,
+/// under `target/` -- the base image's blobs and Debian's packages (Q-081),
+/// linked into that cache. Nothing in either can be stale -- a blob is checked
+/// against its digest, a package against the signed index -- and fetching
+/// them is proved by the network tests of `atomos-oci` and the apt cache test,
+/// not here.
 fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
-    let text = std::fs::read_to_string(&source).expect("the example is readable");
-    let config = atomos_config::parse(configuration, &text)
-        .unwrap_or_else(|error| panic!("the example does not check out: {error}"));
-
-    let registry = atomos_modules::registry().expect("it registers");
-    // Told which program to re-enter as the inside of the sandbox: the one
-    // this test builds, not the test binary, which would read `apt`'s
-    // arguments as its own.
-    // The downloads are shared across runs and tests, under `target/`: the
-    // base image's blobs and Debian's packages (Q-081). Nothing in either can
-    // be stale -- a blob is checked against its digest, a package against the
-    // signed index -- and fetching them is proved by the network tests of
-    // `atomos-oci` and the apt cache test, not here.
     let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
-    let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
-        at.join("sandbox"),
-        env!("CARGO_BIN_EXE_atomos"),
-        "__sandbox",
-    )
-    .expect("a sandbox of its own")
-    .with_packages(downloads.join("packages"));
-    let cache = Cache::downloads_only(&downloads).expect("a place for the downloads");
+    let cache = at.join("cache");
+    std::fs::create_dir_all(&cache).expect("a cache of its own");
+    for shared in ["blobs", "packages"] {
+        std::fs::create_dir_all(downloads.join(shared)).expect("a place for the downloads");
+        std::os::unix::fs::symlink(downloads.join(shared), cache.join(shared))
+            .expect("the downloads, linked in");
+    }
 
-    // No step result is kept or found: every step runs and the base image is
-    // folded again, so this still proves a build from nothing but its
-    // downloads, rather than from whatever the last one left behind.
-    let mut image = Vec::new();
-    let built = build::build(
-        &config,
-        &registry,
-        &Sources::new(source.parent().expect("the example is in a directory")),
-        &sandbox,
-        &cache,
-        Delivery {
-            init: &shipped("atomos-init"),
-            // The image that ships, with a serial console and the daemon that
-            // answers this image's own claims: what a harness proves has to be
-            // what an operator gets (Q-021).
-            fitting: Fitting::Test {
-                testd: &shipped("atomos-testd"),
-            },
-            // The example asks for no generated key, so there is none to have
-            // been kept from an earlier build of it.
-            given: &atomos_engine::material::Given::new(),
-            variables: &[],
-        },
-        &mut image,
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_modulekit::said(&error)));
+    let image = at.join("image");
+    let out = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .arg("build")
+        .arg(&source)
+        .arg("--test")
+        .arg("--init")
+        .arg(shipped("atomos-init"))
+        .arg("--testd")
+        .arg(shipped("atomos-testd"))
+        .arg("--cache")
+        .arg(&cache)
+        // The example asks for no generated key; were it to, the private
+        // halves would go here rather than beside the example.
+        .arg("--keys")
+        .arg(at.join("keys"))
+        .arg("--output")
+        .arg(&image)
+        .output()
+        .expect("atomos runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "the build failed:\n{said}");
 
+    let bytes = std::fs::read(&image).expect("the image is where it was asked to be");
+    the_build_said_what_it_built(&said, &bytes);
+    let record = std::fs::read_to_string(at.join("image.manifest.json"))
+        .expect("the record is beside the image");
+    the_record_is_of_this_build(&record, &bytes, &said);
+    bytes
+}
+
+/// The value after a label in the build's report: `  steps:        18 ran`.
+fn report_line<'a>(said: &'a str, label: &str) -> &'a str {
+    said.lines()
+        .find_map(|line| line.strip_prefix(&format!("  {label}:")))
+        .map_or_else(
+            || panic!("the build reports no {label}:\n{said}"),
+            str::trim,
+        )
+}
+
+/// What the report says about the file is the file.
+fn the_build_said_what_it_built(said: &str, image: &[u8]) {
     assert_eq!(
-        built.bytes,
-        image.len() as u64,
+        report_line(said, "bootable"),
+        format!("{} bytes", image.len()),
         "the size a person is told is the file they get"
     );
+    // `18706 paths, 245833728 bytes`
+    let root: u64 = report_line(said, "root")
+        .rsplit(", ")
+        .next()
+        .and_then(|bytes| bytes.strip_suffix(" bytes"))
+        .and_then(|bytes| bytes.parse().ok())
+        .unwrap_or_else(|| panic!("the root's size is a number:\n{said}"));
     assert!(
-        built.root < built.bytes,
-        "the root filesystem travels inside it: {} in {}",
-        built.root,
-        built.bytes
+        root < image.len() as u64,
+        "the root filesystem travels inside it: {root} in {}",
+        image.len()
     );
-    the_record_is_of_this_build(&built, &image);
-    image
 }
 
 /// The record a build writes beside the image (§13) is about that image and
 /// what is in it, rather than about some build.
-fn the_record_is_of_this_build(built: &atomos_engine::Built, image: &[u8]) {
-    let record = &built.manifest;
+fn the_record_is_of_this_build(record: &str, image: &[u8], said: &str) {
+    let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
     let digest = atomos_engine::keys::digest(image)
         .iter()
         .fold(String::new(), |mut out, byte| {
@@ -157,42 +174,39 @@ fn the_record_is_of_this_build(built: &atomos_engine::Built, image: &[u8]) {
             out
         });
     assert_eq!(
-        record.image.sha256, digest,
+        manifest["image"]["sha256"], digest,
         "the file it names is the file written"
     );
-    assert_eq!(record.image.bytes, image.len() as u64);
-    assert_eq!(record.base.digest, built.base);
+    assert_eq!(manifest["image"]["bytes"], image.len() as u64);
+    assert_eq!(manifest["base"]["digest"], report_line(said, "base"));
+
+    let steps = manifest["steps"].as_array().expect("a list of steps");
     assert_eq!(
-        record.steps.len(),
-        built.report.ran.len() + built.report.reused.len(),
-        "every step of the plan, once"
+        report_line(said, "steps"),
+        format!("{} ran, 0 from the cache", steps.len()),
+        "every step of the plan, once, and each one run"
     );
     assert!(
-        record.steps.iter().all(|step| !step.from_cache),
+        steps.iter().all(|step| step["from_cache"] == false),
         "nothing was kept, so nothing came from the cache"
     );
+    let packages = manifest["packages"].as_array().expect("a list of packages");
     for package in ["base-files", "systemd", "linux-image-amd64"] {
         assert!(
-            record
-                .packages
+            packages
                 .iter()
-                .any(|installed| installed.name == package),
+                .any(|installed| installed["name"] == package),
             "{package} is installed, so it is recorded"
         );
     }
     // Nothing to warn about but what the configuration declares and nothing
     // builds yet, which the record keeps as it keeps every warning.
+    let warnings = manifest["warnings"].as_array().expect("a list of warnings");
     assert!(
-        record
-            .warnings
-            .iter()
-            .all(|warning| warning.contains(" is not built yet: ")),
-        "{:?}",
-        record.warnings
-    );
-    assert!(
-        record.json().contains(&format!("\"sha256\": \"{digest}\"")),
-        "and it says so in what is written down"
+        warnings.iter().all(|warning| warning
+            .as_str()
+            .is_some_and(|w| w.contains(" is not built yet: "))),
+        "{warnings:?}"
     );
 }
 
