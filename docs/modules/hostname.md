@@ -17,7 +17,7 @@ about itself.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `system.hostname` | string | the build's `name` | no | The machine's name. Dot-separated labels of letters, digits and hyphens (RFC 1123): no label empty, longer than 63 characters, or starting or ending with a hyphen; 253 characters at most |
+| `system.hostname` | string | the build's `name` | no | The machine's name. Dot-separated labels of letters, digits and hyphens (RFC 1123): no label empty, longer than 63 characters, or starting or ending with a hyphen; 64 characters at most, which is what the kernel holds as a name |
 | `domain` | string | none | no | The one domain the whole instance answers to ([the schema](../schema/README.md)). With it, the machine's fully qualified name is `<hostname>.<domain>`. At least two labels of lowercase letters, digits and hyphens |
 
 `name` is read only when `system.hostname` is absent, and then as the

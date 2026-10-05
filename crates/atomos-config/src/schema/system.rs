@@ -110,8 +110,13 @@ impl System {
     }
 }
 
+/// The longest name the kernel holds for a machine.
+const HOST_NAME_MAX: usize = 64;
+
 /// RFC 1123: labels of letters, digits and hyphens, not starting or ending with
-/// a hyphen, at most 63 characters each.
+/// a hyphen, at most 63 characters each -- and 64 in all, which is what the
+/// kernel holds as a name: a longer one is cut or ignored, and the machine
+/// answers to something else.
 fn validate_hostname(path: &str, hostname: &Spanned<String>) -> Result<(), ConfigError> {
     let value = &hostname.value;
     let label_ok = |l: &str| {
@@ -121,7 +126,7 @@ fn validate_hostname(path: &str, hostname: &Spanned<String>) -> Result<(), Confi
             && !l.ends_with('-')
             && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
     };
-    if !value.is_empty() && value.len() <= 253 && value.split('.').all(label_ok) {
+    if !value.is_empty() && value.len() <= HOST_NAME_MAX && value.split('.').all(label_ok) {
         return Ok(());
     }
     Err(crate::error::Invalid {
@@ -131,7 +136,8 @@ fn validate_hostname(path: &str, hostname: &Spanned<String>) -> Result<(), Confi
         problem: "not a valid hostname".to_owned(),
         expected: "dot-separated labels of letters, digits and hyphens (RFC 1123)".to_owned(),
         found: format!("{value:?}"),
-        remedy: "a label may not be empty, start or end with a hyphen, or exceed 63 characters"
+        remedy: "a label may not be empty, start or end with a hyphen, or exceed 63 characters, \
+                 and the whole name is 64 characters at most"
             .to_owned(),
     }
     .at())

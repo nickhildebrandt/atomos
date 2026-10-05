@@ -237,6 +237,21 @@ fn hostnames_that_violate_rfc_1123_are_rejected() {
 }
 
 #[test]
+fn a_hostname_longer_than_the_kernel_holds_is_rejected() {
+    // Every label short enough, the whole past 64: the kernel would cut it or
+    // ignore it, and the machine would answer to something else.
+    let long = format!("{}.{}", "a".repeat(40), "b".repeat(30));
+    let invalid = expect_invalid(&format!("system:\n  hostname: {long}\n"));
+    assert_eq!(invalid.field, "system.hostname");
+    let exactly = format!("{}.{}", "a".repeat(40), "b".repeat(23));
+    parse(
+        "test.yaml",
+        &with_preamble(&format!("system:\n  hostname: {exactly}\n")),
+    )
+    .expect("64 characters is a name the kernel holds");
+}
+
+#[test]
 fn a_dotted_hostname_is_accepted() {
     let source = with_preamble("system:\n  hostname: gw01.office.example.com\n");
     parse("test.yaml", &source).expect("a fully qualified name is a hostname too");
