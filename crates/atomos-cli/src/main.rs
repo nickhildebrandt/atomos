@@ -408,9 +408,9 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
 /// file, a command on the build machine — and the configuration is rendered with
 /// the values. What is parsed, checked, planned and built is that rendered text,
 /// so there is nothing left to look up anywhere behind this function.
-fn checked(path: &PathBuf) -> Result<(String, Read)> {
+fn checked(path: &Path) -> Result<(String, Read)> {
     let display = path.display().to_string();
-    let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
+    let source = hand_written(path)?;
 
     let (resolved, rendered) = resolved(path, &display, &source)?;
     let lines = Lines {
@@ -430,6 +430,35 @@ fn checked(path: &PathBuf) -> Result<(String, Read)> {
             lines,
         },
     ))
+}
+
+/// A file a person writes, read as the text it has to be.
+///
+/// Where it is not UTF-8, the line and column of the first byte that is not:
+/// the standard library says only that there is one somewhere, and a file
+/// saved in another encoding is usually right but for one accented letter.
+fn hand_written(path: &Path) -> Result<String> {
+    let display = path.display();
+    let bytes = std::fs::read(path).with_context(|| format!("cannot read {display}"))?;
+    String::from_utf8(bytes).map_err(|error| {
+        let before = error
+            .as_bytes()
+            .get(..error.utf8_error().valid_up_to())
+            .and_then(|valid| std::str::from_utf8(valid).ok())
+            .unwrap_or_default();
+        let line = before.matches('\n').count() + 1;
+        let column = before
+            .rsplit('\n')
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .count()
+            + 1;
+        anyhow::anyhow!(
+            "{display}:{line}:{column}: not UTF-8 from here -- saved in another encoding, or \
+             not text at all; save it as UTF-8"
+        )
+    })
 }
 
 /// Whose lines the line numbers in an error are.
@@ -476,9 +505,9 @@ fn resolved(
 }
 
 /// Print the rendered configuration, and nothing else, so it can be piped.
-fn render(path: &PathBuf) -> Result<()> {
+fn render(path: &Path) -> Result<()> {
     let display = path.display().to_string();
-    let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
+    let source = hand_written(path)?;
     let (_, rendered) = resolved(path, &display, &source)?;
     {
         use std::io::Write as _;
@@ -552,7 +581,7 @@ fn say_what_was_resolved(resolved: &atomos_engine::variables::Resolved) {
     }
 }
 
-fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<()> {
+fn validate(path: &Path, show_expectations: bool, show_plan: bool) -> Result<()> {
     // Three parts, in order: syntax, coherence, then inputs. The third is the
     // only one that looks at the machine, and it is why `validate` answers
     // "would this build run through here and now" rather than "is this text
@@ -683,7 +712,7 @@ fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandb
 }
 
 fn build(
-    path: &PathBuf,
+    path: &Path,
     output: Option<&PathBuf>,
     init: Option<&PathBuf>,
     cache: Option<&PathBuf>,
@@ -968,9 +997,8 @@ fn manifest_beside(image: &Path) -> PathBuf {
 /// What it prints is the shape of the machine rather than the file's own text:
 /// somebody checking a file they wrote by hand wants to know what it *means*,
 /// and the file is right there to read.
-fn settings_check(path: &PathBuf) -> Result<()> {
-    let written =
-        std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+fn settings_check(path: &Path) -> Result<()> {
+    let written = hand_written(path)?;
     // Where the refusal is, the way every other error says it: file, line and
     // column (§6).
     let settings =
@@ -1180,7 +1208,9 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{a_file_can_go, cache_under, into_place, manifest_beside, not_an_init};
+    use super::{
+        a_file_can_go, cache_under, hand_written, into_place, manifest_beside, not_an_init,
+    };
 
     #[test]
     fn the_cache_goes_where_the_user_s_cache_is_and_nowhere_anybody_could_guess() {
@@ -1226,6 +1256,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
         assert!(image.is_file(), "the image is a file, not a link");
         assert_eq!(kept, b"somebody's");
+    }
+
+    #[test]
+    fn a_file_in_another_encoding_is_refused_where_it_stops_being_text() {
+        let path = std::env::temp_dir().join(format!("atomos-latin1-{}.yaml", std::process::id()));
+        std::fs::write(&path, b"schema: 2\nname: x\ndescription: caf\xe9\n").expect("written");
+        let said = hand_written(&path).map_err(|error| format!("{error:#}"));
+        let _ = std::fs::remove_file(&path);
+        let said = said.expect_err("Latin-1 is not UTF-8");
+        assert!(
+            said.starts_with(&format!("{}:3:17: not UTF-8", path.display())),
+            "{said}"
+        );
     }
 
     #[test]
