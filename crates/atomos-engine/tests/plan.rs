@@ -186,7 +186,8 @@ fn a_declared_order_decides_which_steps_come_first() {
 
     let plan =
         plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()).expect("a plan");
-    assert_eq!(plan::modules_used(&plan), ["apt", "files"]);
+    let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
+    assert_eq!(order, ["apt", "files"]);
 }
 
 // --- the keys ----------------------------------------------------------
@@ -427,5 +428,4 @@ fn the_steps_one_module_contributed_can_be_asked_for() {
         plan::steps_of(&plan, "apt"),
         Vec::<&atomos_engine::Planned>::new()
     );
-    assert!(plan::uses(&plan, &Users { epoch: 1 }));
 }

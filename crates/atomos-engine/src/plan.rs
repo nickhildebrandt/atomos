@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::Config;
 use atomos_modulekit::sources::{Kind, Need, Source, SourceError, Sources};
-use atomos_modulekit::{Generated, Module, Registry, Step};
+use atomos_modulekit::{Generated, Registry, Step};
 
 use crate::keys::{AuxInput, Key};
 
@@ -328,21 +328,6 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
     Ok(Plan { steps })
 }
 
-/// Which modules a plan uses, in the order they first appear.
-///
-/// For the build log and for `atomos validate`, where the useful summary of a
-/// plan is not its length but what it touches.
-#[must_use]
-pub fn modules_used(plan: &Plan) -> Vec<&'static str> {
-    let mut out: Vec<&'static str> = Vec::new();
-    for planned in &plan.steps {
-        if !out.contains(&planned.module) {
-            out.push(planned.module);
-        }
-    }
-    out
-}
-
 /// The steps one module contributes.
 #[must_use]
 pub fn steps_of<'a>(plan: &'a Plan, module: &str) -> Vec<&'a Planned> {
@@ -350,12 +335,4 @@ pub fn steps_of<'a>(plan: &'a Plan, module: &str) -> Vec<&'a Planned> {
         .iter()
         .filter(|planned| planned.module == module)
         .collect()
-}
-
-/// Whether a module contributed anything, without walking the plan twice.
-#[must_use]
-pub fn uses(plan: &Plan, module: &dyn Module) -> bool {
-    plan.steps
-        .iter()
-        .any(|planned| planned.module == module.id())
 }

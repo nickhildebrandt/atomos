@@ -107,12 +107,6 @@ pub struct Material {
 pub type Given = BTreeMap<String, Zeroizing<String>>;
 
 impl Material {
-    /// Nothing.
-    #[must_use]
-    pub fn none() -> Self {
-        Self::default()
-    }
-
     /// Everything this configuration asks a build to produce.
     ///
     /// Pure, and separate from producing it, because the caller has to know
