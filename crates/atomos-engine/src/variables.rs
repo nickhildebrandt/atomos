@@ -635,8 +635,8 @@ fn ran_within(
 ///
 /// # Errors
 ///
-/// [`atomos_template::Error`], the engine's own message: what went wrong, on
-/// which line, and the names that were in scope. Not one of this module's,
+/// [`atomos_template::Error`]: the line and column, what went wrong there, and
+/// for a name nobody declared the names there are. Not one of this module's,
 /// because nothing here went wrong: every variable was filled.
 pub fn rendered(
     display: &str,

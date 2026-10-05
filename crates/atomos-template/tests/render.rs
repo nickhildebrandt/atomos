@@ -109,11 +109,9 @@ fn a_name_nobody_set_is_a_refusal_and_not_an_empty_string() {
         panic!("a name nobody set is not an empty string");
     };
     assert!(matches!(error, Error::Unrenderable { .. }));
-    let said = error.to_string();
-    assert!(said.contains("sshd.j2"), "it names the template: {said}");
-    assert!(
-        said.contains("address") || said.contains("undefined"),
-        "and what was missing: {said}"
+    assert_eq!(
+        error.to_string(),
+        "sshd.j2:1:18: `address` is not set, and no name is"
     );
 }
 
@@ -156,8 +154,11 @@ fn a_template_that_is_not_a_template_says_where() {
     };
     assert!(matches!(error, Error::Unreadable { .. }));
     let said = error.to_string();
-    assert!(said.contains("broken.j2"), "{said}");
-    assert!(said.contains('2'), "and which line: {said}");
+    assert!(
+        said.starts_with("broken.j2:2:"),
+        "the line and column: {said}"
+    );
+    assert!(said.contains("syntax error"), "{said}");
 }
 
 #[test]
@@ -203,18 +204,64 @@ fn a_decimal_mixes_with_a_whole_number_in_arithmetic() {
 }
 
 #[test]
-fn a_failure_names_the_template_and_quotes_the_line() {
-    // Named after what it is rather than `<string>`, and with the engine's own
-    // debug information: the line, and the names that were in scope.
+fn a_name_nobody_set_is_said_beside_the_names_there_are() {
+    // A misspelling, found at a glance. The names and not their values: a
+    // value can be anything a command printed. And not the line it is on,
+    // which in a configuration can hold a secret written where a reference
+    // belongs.
+    let context = Context::new()
+        .with("who", "ada")
+        .with("secret_looking", "hunter2");
     let error = render(
-        "sshd.conf",
-        "Port 22\nListenAddress {{ nowhere }}\n",
-        &Context::new(),
+        "gw.yaml",
+        "name: gw\npassword: hunter2 {{ whom }}\n",
+        &context,
     )
     .expect_err("a name nobody set");
-    let said = error.to_string();
-    assert!(said.contains("sshd.conf:2"), "{said}");
-    assert!(said.contains("ListenAddress"), "{said}");
+    assert_eq!(
+        error.to_string(),
+        "gw.yaml:2:22: `whom` is not set; the names that are: secret_looking, who"
+    );
+
+    // Past twenty, how many more rather than all of them.
+    let mut many = Context::new();
+    for index in 0..25 {
+        many.set(format!("n{index:02}"), index);
+    }
+    let said = render("many.j2", "{{ missing }}", &many)
+        .expect_err("not among them")
+        .to_string();
+    assert!(said.contains("n19, and 5 more"), "{said}");
+    assert!(!said.contains("n20"), "{said}");
+
+    // Where the engine marks no name, the line, and still the names.
+    let said = render("split.j2", "{{ 'a' ~\n   nope }}", &context)
+        .expect_err("nope is not set")
+        .to_string();
+    assert!(
+        said.starts_with("split.j2:2: a name here is not set; the names that are"),
+        "{said}"
+    );
+}
+
+#[test]
+fn any_other_failure_says_the_expression_it_was_in() {
+    let said = render("join.j2", "{{ [1, 2] | join(1, 2, 3) }}", &Context::new())
+        .expect_err("too many")
+        .to_string();
+    assert_eq!(said, "join.j2:1:13: too many arguments, in `join(1, 2, 3)`");
+
+    // On one line, with nothing a terminal would act on, and not at any
+    // length.
+    let said = render(
+        "colour.j2",
+        &format!("{{{{ 'a\x1b[31m{}' + 1 }}}}", "b".repeat(80)),
+        &Context::new(),
+    )
+    .expect_err("text and a number")
+    .to_string();
+    assert!(!said.contains('\x1b'), "{said:?}");
+    assert!(said.ends_with("bbbb...`"), "{said}");
 }
 
 #[test]
@@ -230,7 +277,7 @@ fn a_mistake_whose_place_the_engine_cannot_draw_is_still_said() {
     ) else {
         panic!("that is not a loop");
     };
-    assert!(error.to_string().contains("users.j2"), "{error}");
+    assert!(error.to_string().starts_with("users.j2:2: "), "{error}");
 }
 
 #[test]

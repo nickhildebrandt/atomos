@@ -442,8 +442,11 @@ variables:
     let error = variables::rendered("gw.yaml", "workers: {{ name * factor + 1 }}\n", &resolved)
         .expect_err("text is not a number");
     let said = error.to_string();
-    assert!(said.contains("gw.yaml"), "{said}");
-    assert!(said.contains("workers"), "and the line itself: {said}");
+    assert!(said.starts_with("gw.yaml:1:13: "), "{said}");
+    assert!(
+        said.ends_with(", in `name * factor + 1`"),
+        "and where: {said}"
+    );
 }
 
 #[test]
@@ -583,18 +586,18 @@ users:
 
 #[test]
 fn a_name_nothing_declared_is_a_refusal_naming_the_file_and_the_line() {
-    // The engine's own message, with the line quoted and the names that were in
-    // scope listed: "undefined value" on its own would name nothing (§6).
+    // The file, line and column, and the name: "undefined value" on its own
+    // would name nothing (§6).
     let error = variables::rendered(
         "gw.yaml",
         "schema: 2\nname: gw\ndescription: \"{{ nobody }}\"\n",
         &Resolved::default(),
     )
     .expect_err("an undefined variable");
-    let said = error.to_string();
-    assert!(said.contains("undefined"), "{said}");
-    assert!(said.contains("gw.yaml:3"), "and the line: {said}");
-    assert!(said.contains("nobody"), "and the line itself: {said}");
+    assert_eq!(
+        error.to_string(),
+        "gw.yaml:3:18: `nobody` is not set, and no name is"
+    );
 }
 
 #[test]
