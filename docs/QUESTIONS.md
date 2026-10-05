@@ -839,3 +839,36 @@ you confirmed, so it is yours to keep or undo.
 **My leaning:** 1. The fixed size was chosen when nobody had measured a UKI that
 large; the growth is the same rule ("large enough for what is on it") with the
 number worked out rather than guessed.
+
+## Q-098 — Which memory allocator `atomos` uses
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `atomos-cli`, §4 (dependencies), §14 |
+| **Status** | open |
+
+A cold build of the office gateway peaks at 1.44 GB, and about 430 MB of that is
+memory the build has already freed and glibc's allocator still holds
+([measurement 0017](measurements/0017-where-a-builds-memory-goes.md)). A package
+step frees a whole tree's worth of allocations at once, and glibc keeps most of
+it in the heap rather than giving it back. On a build machine with little memory
+that is the difference between a build and an out-of-memory kill.
+
+1. **jemalloc as the global allocator** (`tikv-jemallocator`, which links
+   jemalloc's C). Measured: peak 1.20 GB as configured by default, 1.0 GB told to
+   return freed memory at once, the wall clock unchanged within the noise. A C
+   library, which §3 now allows; a dependency, which §4 asks to be justified, and
+   an allocator is a dependency every line of the program runs through.
+2. **mimalloc** (`mimalloc`, also C). Not measured yet — no build of it is on
+   this machine; the expectation is close to jemalloc.
+3. **glibc, as now.** No dependency; the peak stays where it is. glibc's own
+   remedy — a fixed `mmap_threshold` (1.21 GB measured) — can only be set from
+   inside the process through an `unsafe` call, which §3 keeps to `atomos-init`,
+   or from outside through `GLIBC_TUNABLES`, which nobody running `atomos` will
+   know to set.
+
+**My leaning:** 1, configured to return freed memory promptly, with the
+measurement repeated on the merge tier's machine. It is the largest memory
+improvement left that does not change what is built. It adds a C dependency to
+the one binary, so it is yours.
