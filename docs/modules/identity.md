@@ -40,8 +40,10 @@ cannot happen here.
 ## Prerequisites
 
 [`system-file`](system-file.md), [`apt`](apt.md) and [`packages`](packages.md).
-After the packages, because a package could bring its own opinion about
-`os-release` and the last word should be this module's.
+After the packages the configuration asked for. That is not the last word on
+`os-release`: a module that installs something of its own runs apt again later.
+What keeps the file this module's is the build's record of who wrote it — a
+package that replaces it in a later apt run is refused, naming both.
 
 Emptying the machine ID is not only this module's job. A maintainer script that
 runs `systemd-machine-id-setup` makes an identity for the sandbox, which is not

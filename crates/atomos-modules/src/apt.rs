@@ -29,7 +29,8 @@
 //!   than a hope about the machine.
 //! - **The index does not ship.** `/var/lib/apt/lists` is fifty megabytes of
 //!   something a system with no package manager will never read, and it is
-//!   taken out afterwards along with the downloaded archives and the logs.
+//!   emptied afterwards along with the downloaded archives and the logs; the
+//!   directories, which are apt's own, stay.
 //!
 //! ## There is no lockfile
 //!
@@ -46,7 +47,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::Config;
-use atomos_modulekit::rootfs::Entry;
+use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::systemfile::{self, SystemFile};
@@ -102,15 +103,24 @@ const APT_GET: &str = "/usr/bin/apt-get";
 /// creates a service account: `/etc/passwd-` and its three siblings are the
 /// previous contents of files this project writes itself, which makes them a
 /// record of the build rather than part of the machine.
-const NOT_SHIPPED: &[&str] = &[
+///
+/// The directories among them are the packages' own — `apt` ships the first
+/// three, `libc-bin`, `man-db` and `debconf` the others — so they stay, and
+/// what is in them goes (§12a, Q-055): every file and link, and no directory,
+/// which keeps the ones a package ships beneath them, such as `partial/`.
+const EMPTIED: &[&str] = &[
     "/var/lib/apt/lists",
     "/var/cache/apt/archives",
     "/var/log/apt",
-    "/var/log/dpkg.log",
-    "/var/log/alternatives.log",
     "/var/cache/ldconfig",
     "/var/cache/man",
     "/var/cache/debconf",
+];
+
+/// The rest of it: files no package ships, which go whole.
+const NOT_SHIPPED: &[&str] = &[
+    "/var/log/dpkg.log",
+    "/var/log/alternatives.log",
     "/etc/passwd-",
     "/etc/group-",
     "/etc/shadow-",
@@ -149,9 +159,8 @@ const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 ///   growing for as long as the machine is up.
 ///
 /// The cron scripts beside them are the same two jobs again, for a machine with
-/// `cron` installed. Nothing installs cron here, and a file that would run
-/// `apt-get update` the day somebody does is residue worth removing rather than
-/// a fallback worth keeping.
+/// `cron` installed. They are files the packages ship, so they stay (§12a) and
+/// are neutralised instead: see `APT_SETTINGS`.
 ///
 /// `fstrim.timer` is deliberately **left alone**: there is nothing to trim in a
 /// squashfs, and there will be something to trim on the data partition.
@@ -363,6 +372,9 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
             .remove(path)
             .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;
     }
+    for directory in EMPTIED {
+        empty(build.image, directory)?;
+    }
 
     // After every install rather than once, because installing anything may
     // upgrade `apt` itself, and its maintainer script enables its timers again.
@@ -453,7 +465,7 @@ fn taken(
         // What this module corrects after every run is this module's own doing
         // and not a package's: the machine identity a maintainer script made,
         // and the things a system with no package manager never reads.
-        if corrected(path) {
+        if corrected(path, before) {
             continue;
         }
         if build.image.entries().get(path) == Some(before) {
@@ -481,15 +493,36 @@ fn taken(
     Ok(())
 }
 
-/// Whether this module rewrites or removes a path after every run.
-fn corrected(path: &str) -> bool {
-    let under = |root: &str| {
-        let root = root.trim_start_matches('/');
-        path == root || path.starts_with(&format!("{root}/"))
-    };
+/// Take every file and link beneath `directory` out, and leave every directory.
+fn empty(image: &mut Rootfs, directory: &str) -> Result<(), Error> {
+    let files: Vec<String> = image
+        .entries()
+        .iter()
+        .filter(|(path, entry)| beneath(directory, path) && entry.content != Content::Directory)
+        .map(|(path, _)| format!("/{path}"))
+        .collect();
+    for path in files {
+        image
+            .remove(&path)
+            .map_err(|source| Error::tree(ID, format!("emptying {directory}"), source))?;
+    }
+    Ok(())
+}
+
+/// Whether `path`, as the tree names it, lies strictly beneath `root`.
+fn beneath(root: &str, path: &str) -> bool {
+    path.strip_prefix(root.trim_start_matches('/'))
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Whether this module rewrites or removes a path, which held `before`, after
+/// every run.
+fn corrected(path: &str, before: &Entry) -> bool {
+    let under = |root: &str| path == root.trim_start_matches('/') || beneath(root, path);
     path == crate::identity::MACHINE_ID.trim_start_matches('/')
         || path == crate::identity::DBUS_MACHINE_ID.trim_start_matches('/')
         || NOT_SHIPPED.iter().any(|root| under(root))
+        || (before.content != Content::Directory && EMPTIED.iter().any(|root| beneath(root, path)))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
         || NOT_OUR_DECISION.iter().any(|root| under(root))
         || NOT_ON_THIS_MACHINE

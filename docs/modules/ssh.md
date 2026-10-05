@@ -105,9 +105,12 @@ leave behind:
   `ssh.service.wants`, so the keys exist before anything answers with them. Its
   unit asks `ConditionFirstBoot`, which is a question about the machine; the
   question here is about the keys. A drop-in,
-  `/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf`, resets that
-  condition and asks `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key`
-  instead. It was found by booting an image whose `sshd` said
+  `/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf`, resets the
+  unit's conditions — an empty one resets all of them, not the one named — and
+  asks the packaged unit's other two again (`ConditionPathIsReadWrite=/etc/ssh`,
+  `ConditionPathIsSymbolicLink=!/etc/ssh`), with
+  `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` in place of the first
+  boot. It was found by booting an image whose `sshd` said
   `no hostkeys available -- exiting`, five times.
 - **No account by accident.** `AllowUsers` names each granted account; an
   account with keys and no grant cannot be written in the first place.
@@ -134,7 +137,7 @@ about either.
 | The algorithm lines are written, and nothing with `hmac-sha1` or `cbc` | Not left to the distribution |
 | `AllowUsers nick`, and `backup` — an account that exists and was not granted — nowhere | A key is not a permission |
 | No `etc/ssh/ssh_host_*` left in the image | The one thing a host key may never be is shared |
-| `ssh.service.wants/sshd-keygen.service` exists, and the drop-in resets `ConditionFirstBoot=` and asks `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` | The machine makes its own keys, on any boot that has none |
+| `ssh.service.wants/sshd-keygen.service` exists, and the drop-in resets the conditions, asks the packaged unit's other two again, and `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` | The machine makes its own keys, on any boot that has none |
 | `/usr/lib/openssh/sftp-server` and `/etc/ssh/sshd_config` are still there | A file a package installed is not this project's to delete |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
 | A generated public key is the line in `/home/nick/.ssh/authorized_keys`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |

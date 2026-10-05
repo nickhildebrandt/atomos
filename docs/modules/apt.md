@@ -106,7 +106,10 @@ What every install carries, and no caller can leave out
 | A package may not take our files | The anti-clobber check below |
 
 What is taken back out after every install, because a system with no package
-manager never reads it:
+manager never reads it. The directories among it are the packages' own, so they
+stay and are emptied: every file and link goes, and every directory — the ones
+a package ships beneath them too, such as `partial/` — stays
+([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)):
 
 | Path | Why it does not ship |
 | --- | --- |
@@ -146,7 +149,7 @@ and what it checks is what the module decides:
 | `nothing_may_ask_a_question` | The fixed environment |
 | `the_image_says_where_its_packages_came_from`, `the_sources_name_the_release_the_image_actually_is` | One mirror and its security archive, the codename read from the image, all four components, `Signed-By` |
 | `how_a_package_is_installed_is_this_projects_decision` | The base image's files are gone; ours are there; the manual pages are not excluded |
-| `what_a_system_with_no_package_manager_will_never_read_does_not_ship` | The index, the archives and the logs are gone |
+| `what_a_system_with_no_package_manager_will_never_read_does_not_ship` | The index, the archives and the logs are gone; the directories apt ships stay |
 | `asking_for_nothing_installs_nothing_and_writes_nothing`, `an_image_that_does_not_say_what_it_is_gets_no_packages`, `a_build_with_no_sandbox_says_so_rather_than_installing_nothing` | The edges, each refused or skipped by name |
 | `the_base_module_says_so_if_a_step_ever_reaches_it` | A step that reached it is refused, naming `apt::install` |
 

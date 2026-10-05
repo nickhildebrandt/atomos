@@ -303,7 +303,9 @@ impl Device {
 /// of them needs `ProtectSystem` relaxed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Directories {
-    /// Under `/var/lib`. Survives a reboot.
+    /// Under `/var/lib`. Survives a reboot where `/var/lib` is on disk; on a
+    /// machine whose writable layer is in memory it goes with the rest
+    /// ([Q-093](../../../docs/QUESTIONS.md)).
     pub state: Vec<String>,
     /// Under `/var/cache`. May be thrown away.
     pub cache: Vec<String>,

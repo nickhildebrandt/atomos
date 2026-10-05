@@ -53,7 +53,9 @@ pay for:
   sandbox. It is a database of inode numbers and timestamps of a tree that will
   not exist again — the same shape as `ldconfig`'s cache, which made every image
   differ from the last — and `man` finds a page without it. The package module
-  takes it out after every install, so it never reaches the image.
+  empties the directory after every install, so the index never reaches the
+  image; the directory itself is `man-db`'s and stays
+  ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
 
 ## Tests
 
@@ -65,8 +67,9 @@ The claim is made about every image, from no field ("from manuals (default)").
 
 The module's own tests (`crates/atomos-modules/tests/manuals.rs`) are L1,
 against a sandbox that leaves behind what `man-db` leaves behind: the reader is
-asked for, the timer the package enabled is off, `/var/cache/man` does not reach
-the image, and the step says what it is for.
+asked for, the timer the package enabled is off, the index in `/var/cache/man`
+does not reach the image while the directory does, and the step says what it is
+for.
 
 ## Pitfalls
 

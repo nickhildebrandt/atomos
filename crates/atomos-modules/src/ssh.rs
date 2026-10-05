@@ -253,7 +253,12 @@ impl Module for Ssh {
                            # about the machine. The question here is about the keys: this image\n\
                            # ships none, because a host key made while building would be the\n\
                            # same on every machine built from one configuration.\n\
+                           #\n\
+                           # An empty condition resets every condition of the unit, not that\n\
+                           # one, so the two others the packaged unit has are asked again.\n\
                            ConditionFirstBoot=\n\
+                           ConditionPathIsReadWrite=/etc/ssh\n\
+                           ConditionPathIsSymbolicLink=!/etc/ssh\n\
                            ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key\n"
                     .to_owned(),
                 because: "the host keys this image does not ship".to_owned(),

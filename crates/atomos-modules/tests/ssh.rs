@@ -288,6 +288,14 @@ fn the_unit_that_makes_the_keys_asks_about_the_keys() {
         written.contains("ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key"),
         "{written}"
     );
+    // An empty condition resets every one of them, so the packaged unit's
+    // other two are asked again rather than lost.
+    for kept in [
+        "\nConditionPathIsReadWrite=/etc/ssh\n",
+        "\nConditionPathIsSymbolicLink=!/etc/ssh\n",
+    ] {
+        assert!(written.contains(kept), "{kept:?} was lost: {written}");
+    }
 }
 
 #[test]

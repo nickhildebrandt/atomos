@@ -132,9 +132,11 @@ fn nothing_rebuilds_an_index_that_nothing_changes() {
 fn the_index_built_in_the_sandbox_does_not_travel() {
     // It is a database of inode numbers and timestamps of a tree that will not
     // exist again -- the same shape as ldconfig's cache, which made every image
-    // differ from the last one.
+    // differ from the last one. The directory is man-db's own, so it stays
+    // (§12a).
     let image = build(&Installing::default());
-    assert!(!image.exists("/var/cache/man"));
+    assert!(!image.exists("/var/cache/man/index.db"));
+    assert!(image.exists("/var/cache/man"));
 }
 
 #[test]

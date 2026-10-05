@@ -64,6 +64,7 @@ impl Sandbox for Recording {
         for leftover in [
             "/var/lib/apt/lists/deb.debian.org_dists_trixie_Release",
             "/var/cache/apt/archives/vim_2%3a9.1.deb",
+            "/var/cache/apt/archives/partial/vim_2%3a9.1.deb",
             "/var/log/apt/history.log",
             "/var/log/dpkg.log",
         ] {
@@ -330,12 +331,22 @@ fn what_a_system_with_no_package_manager_will_never_read_does_not_ship() {
     let image = build(TWO, &sandbox);
 
     for gone in [
-        "/var/lib/apt/lists",
-        "/var/cache/apt/archives",
-        "/var/log/apt",
+        "/var/lib/apt/lists/deb.debian.org_dists_trixie_Release",
+        "/var/cache/apt/archives/vim_2%3a9.1.deb",
+        "/var/cache/apt/archives/partial/vim_2%3a9.1.deb",
+        "/var/log/apt/history.log",
         "/var/log/dpkg.log",
     ] {
         assert!(!image.exists(gone), "{gone} is still in the image");
+    }
+    // The directories are the packages' own, so they stay, the ones beneath
+    // them too (§12a).
+    for kept in [
+        "/var/lib/apt/lists",
+        "/var/cache/apt/archives/partial",
+        "/var/log/apt",
+    ] {
+        assert!(image.exists(kept), "{kept} went with what was in it");
     }
 }
 

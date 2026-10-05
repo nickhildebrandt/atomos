@@ -80,11 +80,18 @@ fn what_the_package_left(
         ),
         (
             "the index it was found through does not ship",
-            !image.exists("/var/lib/apt/lists"),
+            !holds_files(image, "/var/lib/apt/lists"),
         ),
         (
             "and neither do the archives it was unpacked from",
-            !image.exists("/var/cache/apt/archives"),
+            !holds_files(image, "/var/cache/apt/archives"),
+        ),
+        (
+            // Emptied, not removed: they are apt's own, `partial/` included
+            // (§12a).
+            "the directories apt ships stay",
+            image.exists("/var/lib/apt/lists/partial")
+                && image.exists("/var/cache/apt/archives/partial"),
         ),
         (
             "the binary belongs to root, as the package says",
@@ -127,7 +134,7 @@ fn what_the_package_left(
             // Two copies of a one-and-a-half-megabyte template database, for
             // questions nothing will ask again.
             "the answers dpkg asked for while installing do not ship",
-            !image.exists("/var/cache/debconf"),
+            !holds_files(image, "/var/cache/debconf"),
         ),
         (
             // Debian's presets enable a daily apt upgrade on any machine that
@@ -298,7 +305,8 @@ fn through_the_cache(
             ),
             (
                 "and nothing of it is in the image".to_owned(),
-                !one.exists("/var/cache/apt/archives") && !two.exists("/var/lib/apt/lists"),
+                !holds_files(&one, "/var/cache/apt/archives")
+                    && !holds_files(&two, "/var/lib/apt/lists"),
             ),
         ],
         (first, second) => [first, second]
@@ -309,6 +317,15 @@ fn through_the_cache(
     };
     let _ = std::fs::remove_dir_all(&packages);
     claims
+}
+
+/// Whether anything but a directory lies beneath `directory`.
+#[cfg(feature = "network")]
+fn holds_files(image: &atomos_modulekit::Rootfs, directory: &str) -> bool {
+    let within = format!("{}/", directory.trim_start_matches('/'));
+    image.entries().iter().any(|(path, entry)| {
+        path.starts_with(&within) && entry.content != atomos_modulekit::rootfs::Content::Directory
+    })
 }
 
 /// A downloaded package in the cache, as the inode and time that would change

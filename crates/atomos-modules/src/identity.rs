@@ -155,8 +155,10 @@ impl Module for Identity {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After the packages, because a package could in principle bring its
-        // own opinion about this file and the last word should be ours.
+        // After the packages the configuration asked for. Not the last word on
+        // the file: a module that installs something of its own later runs
+        // apt again -- which is why §12a's check, which refuses a package that
+        // replaces a file of ours, is what keeps this one ours.
         &[systemfile::ID, apt::ID, crate::packages::ID]
     }
 

@@ -62,7 +62,10 @@ impl Module for Locale {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID]
+        // After the packages the configuration asked for, as every module that
+        // installs one of its own is: two apt runs in one build should be in
+        // an order somebody can predict.
+        &[systemfile::ID, apt::ID, crate::packages::ID]
     }
 
     fn replaceable(&self) -> &'static [&'static str] {

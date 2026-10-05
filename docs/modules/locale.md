@@ -31,8 +31,10 @@ in the list of ones that can be built.
 
 ## Prerequisites
 
-[`system-file`](system-file.md), through which the files and the link are made.
-Nothing is installed.
+[`system-file`](system-file.md), through which the files and the link are made,
+and [`apt`](apt.md), through which `locales` is installed for any locale other
+than `C.UTF-8` — after the configuration's own [`packages`](packages.md), as
+every module that installs something of its own is.
 
 ## Declared ports
 
