@@ -66,7 +66,7 @@ use atomos_config::schema::at;
 use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::apt;
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile::{self, SystemFile, SystemLink};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "identity";
@@ -107,7 +107,10 @@ pub(crate) const DBUS_MACHINE_ID: &str = "/var/lib/dbus/machine-id";
 ///
 /// [`Error::Tree`] naming the path.
 pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
-    // The mode systemd ships, so that nothing but the first boot writes it.
+    // The mode systemd ships, so that nothing but the first boot writes it --
+    // and the one write here that does not go through `systemfile`, whose
+    // files are 0644 with no argument to say otherwise. This is not a file
+    // that describes the system; it is the absence of an identity.
     image
         .write(MACHINE_ID, b"", 0o444)
         .map_err(|source| Error::tree(ID, "emptying the machine id", source))?;
@@ -121,9 +124,16 @@ pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
         image
             .remove(DBUS_MACHINE_ID)
             .map_err(|source| Error::tree(ID, "taking D-Bus's machine id away", source))?;
-        image
-            .link(DBUS_MACHINE_ID, MACHINE_ID)
-            .map_err(|source| Error::tree(ID, "pointing D-Bus at the machine id", source))?;
+        systemfile::link(
+            image,
+            &SystemLink {
+                path: DBUS_MACHINE_ID.to_owned(),
+                target: MACHINE_ID.to_owned(),
+                because: "D-Bus reads the machine id systemd makes on the first boot, rather \
+                          than one made in the build"
+                    .to_owned(),
+            },
+        )?;
     }
     Ok(())
 }
@@ -239,16 +249,18 @@ impl Module for Identity {
                     .to_owned(),
             });
         };
-        // Written directly rather than through `systemfile`, which is the one
-        // place in this module that is not about a configuration file: this is a
-        // single word that our own first boot reads, and the header
-        // `systemfile` puts on a file it writes would be two thirds of it. The
-        // claim compares the whole file, because "how does this image reach its
-        // machine" has one answer.
-        build
-            .image
-            .write(TARGET, format!("{target}\n").as_bytes(), 0o644)
-            .map_err(|source| Error::tree(ID, "saying how this image is delivered", source))?;
+        // A value rather than a configuration file: one word our own first
+        // boot reads, so no header. The claim compares the whole file, because
+        // "how does this image reach its machine" has one answer.
+        systemfile::install_value(
+            build.image,
+            &SystemFile {
+                path: TARGET.to_owned(),
+                contents: target.clone(),
+                because: "how this image reaches its machine, which the first boot reads"
+                    .to_owned(),
+            },
+        )?;
 
         forget_the_machine(build.image)
     }
