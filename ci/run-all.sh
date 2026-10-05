@@ -111,8 +111,13 @@ rust_sources() {
 # The second half matters: a file deleted but not yet staged is still "cached",
 # and a check that read it would open nothing and report whatever an empty file
 # lacks. That happened on the first rename.
+#
+# Not the crates under third_party/: other people's releases, carried with a fix
+# (third_party/README.md). They are held to being the release plus the patch,
+# by check_carried_fixes, and to nothing this repository asks of its own code.
 tracked_files() {
     git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -z -- "$@" \
+        ':(exclude,glob)third_party/*/**' \
         | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|" \
         | while IFS= read -r path; do [ -f "$path" ] && printf '%s\n' "$path"; done
 }
@@ -1248,14 +1253,145 @@ check_dependency_docs() {
     note "$documented direct dependency declaration(s), each with a decision entry"
 }
 
+# §4: a fix carried for a dependency is the published release plus one patch,
+# and nothing else. Checked against the release's own archive -- the one cargo
+# keeps, or crates.io's -- under the checksum written down beside it, so that
+# the copy cannot drift into code nobody reviewed as a patch. In the merge tier,
+# also whether a newer stable release is out than the one last checked: the fix
+# is carried until a release has it, and that is only noticed by asking.
+check_carried_fixes() {
+    local readme="$REPO_ROOT/third_party/README.md"
+    if [ ! -f "$readme" ]; then
+        note "no fix carried for a dependency"
+        return
+    fi
+    have_python "carried fixes" || return
+    if ! command -v patch >/dev/null 2>&1; then
+        skip "carried fixes: patch is not installed"
+        return
+    fi
+    local line verdict message
+    while IFS= read -r line; do
+        verdict="${line%% *}"
+        message="${line#* }"
+        case "$verdict" in
+            OK) note "$message" ;;
+            SKIP) skip "carried fixes: $message" ;;
+            FAIL)
+                fail "${message%%|*}"
+                action "${message#*|}" ;;
+        esac
+    done < <(python3 - "$REPO_ROOT" "$TIER" <<'PYEOF'
+import filecmp, hashlib, io, json, os, re, subprocess, sys, tarfile, tempfile
+import urllib.request
+
+root, tier = sys.argv[1], sys.argv[2]
+ROW = re.compile(
+    r"^\| `([a-z0-9_-]+)` \| ([0-9][^ |]*) \| `([0-9a-f]{64})` \| \[`([^`]+)`\]\([^)]+\) \| ([0-9][^ |]*) \|$"
+)
+rows = [ROW.match(line) for line in open(os.path.join(root, "third_party/README.md"))]
+rows = [row.groups() for row in rows if row]
+if not rows:
+    print("FAIL third_party/README.md lists no carried crate|a row per crate: name, release, checksum, patch, release checked")
+
+
+def archive(name, version):
+    """The release as published: cargo's copy if it has one, else crates.io's."""
+    home = os.environ.get("CARGO_HOME", os.path.expanduser("~/.cargo"))
+    cache = os.path.join(home, "registry", "cache")
+    for index in sorted(os.listdir(cache)) if os.path.isdir(cache) else []:
+        candidate = os.path.join(cache, index, f"{name}-{version}.crate")
+        if os.path.isfile(candidate):
+            return open(candidate, "rb").read()
+    url = f"https://static.crates.io/crates/{name}/{name}-{version}.crate"
+    request = urllib.request.Request(url, headers={"User-Agent": "atomos-ci"})
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        return answer.read()
+
+
+def tree(top):
+    return sorted(
+        os.path.relpath(os.path.join(directory, file), top)
+        for directory, _, files in os.walk(top)
+        for file in files
+    )
+
+
+def newest_stable(name):
+    prefix = {1: f"1/{name}", 2: f"2/{name}", 3: f"3/{name[0]}/{name}"}.get(
+        len(name), f"{name[:2]}/{name[2:4]}/{name}"
+    )
+    request = urllib.request.Request(
+        f"https://index.crates.io/{prefix}", headers={"User-Agent": "atomos-ci"}
+    )
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        releases = [json.loads(line) for line in answer.read().decode().splitlines() if line]
+    stable = [r["vers"] for r in releases if "-" not in r["vers"] and not r.get("yanked")]
+    return max(stable, key=lambda v: tuple(int(part) for part in v.split(".")))
+
+
+for name, version, checksum, patch, checked in rows:
+    copy = os.path.join(root, "third_party", name)
+    try:
+        published = archive(name, version)
+    except OSError as error:
+        print(f"SKIP {name} {version}: the release is neither in cargo's cache nor reachable ({error})")
+        continue
+    if hashlib.sha256(published).hexdigest() != checksum:
+        print(f"FAIL {name} {version}: the release's archive does not have the checksum written down|"
+              "third_party/README.md names the checksum Cargo.lock had for the release")
+        continue
+    with tempfile.TemporaryDirectory() as scratch:
+        with tarfile.open(fileobj=io.BytesIO(published), mode="r:gz") as unpacked:
+            unpacked.extractall(scratch, filter="data")
+        release = os.path.join(scratch, f"{name}-{version}")
+        applied = subprocess.run(
+            ["patch", "--quiet", "--forward", "-p1", "-d", release,
+             "-i", os.path.join(root, "third_party", patch)],
+            capture_output=True, text=True,
+        )
+        if applied.returncode != 0:
+            print(f"FAIL {name}: {patch} does not apply to the release|{applied.stdout.strip()[:200]}")
+            continue
+        theirs, ours = tree(release), tree(copy)
+        differ = sorted(set(theirs) ^ set(ours)) + [
+            path for path in sorted(set(theirs) & set(ours))
+            if not filecmp.cmp(os.path.join(release, path), os.path.join(copy, path), shallow=False)
+        ]
+        if differ:
+            print(f"FAIL third_party/{name} is not {name} {version} plus {patch}: {', '.join(differ[:5])}|"
+                  f"a change to the copy is a change to {patch}: regenerate it from the release")
+            continue
+    print(f"OK third_party/{name} is {name} {version} plus {patch}")
+    if tier == "merge":
+        try:
+            newest = newest_stable(name)
+        except (OSError, ValueError, KeyError) as error:
+            print(f"SKIP {name}: crates.io could not be asked for its newest release ({error})")
+            continue
+        if newest != checked:
+            print(f"FAIL {name} {newest} is out, and the fix carried for it was checked against {checked}|"
+                  f"third_party/README.md says what to do: drop the copy if {newest} has the fix, "
+                  "or write it down as checked")
+        else:
+            print(f"OK {name} {checked} is still the newest stable release")
+PYEOF
+)
+}
+
 stage_deps() {
     check_dependency_docs
+    check_carried_fixes
     cargo_step "cargo deny"  cargo-deny  cargo deny check || true
     cargo_step "cargo audit" cargo-audit cargo audit || true
     # cargo-machete rather than cargo-udeps: the latter needs nightly, which §2
     # forbids. --with-metadata resolves crates whose package name differs from
     # the name they are imported under, which is this tool's one sharp edge.
-    cargo_step "cargo machete" cargo-machete cargo machete --with-metadata || true
+    # Our own crates and the fuzz targets, by name: a walk of the whole tree
+    # also finds the crates under third_party/, whose dependencies are their
+    # authors' business.
+    cargo_step "cargo machete" cargo-machete \
+        cargo machete --with-metadata "$REPO_ROOT/crates" "$REPO_ROOT/fuzz" || true
 
     # fuzz/ resolves its own dependency graph, so the workspace run does not
     # see it. Nothing there is linked into an image, which is what §11's

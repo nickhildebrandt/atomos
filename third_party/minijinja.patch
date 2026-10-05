@@ -1,0 +1,66 @@
+diff -ruN a/src/value/object.rs b/src/value/object.rs
+--- a/src/value/object.rs
++++ b/src/value/object.rs
+@@ -305,13 +305,29 @@
+             // for either sequences or iterables, a length is needed, otherwise we
+             // don't want to risk iteration during printing and fall back to the
+             // debug print.
+-            ObjectRepr::Seq | ObjectRepr::Iterable if self.enumerator_len().is_some() => {
++            ObjectRepr::Seq | ObjectRepr::Iterable
++                if self.enumerator_len().is_some() && f.alternate() =>
++            {
+                 let mut dbg = f.debug_list();
+                 for value in self.try_iter().into_iter().flatten() {
+                     dbg.entry(&value);
+                 }
+                 dbg.finish()
+             }
++            // atomos: the same as `debug_list`, but stopping at the first write
++            // that fails. `debug_list` keeps the error and goes on taking
++            // entries, so a sequence repeated a billion times was walked to its
++            // end long after the output had refused to take any more of it.
++            ObjectRepr::Seq | ObjectRepr::Iterable if self.enumerator_len().is_some() => {
++                ok!(f.write_str("["));
++                for (index, value) in self.try_iter().into_iter().flatten().enumerate() {
++                    if index > 0 {
++                        ok!(f.write_str(", "));
++                    }
++                    ok!(fmt::Debug::fmt(&value, f));
++                }
++                f.write_str("]")
++            }
+             _ => {
+                 write!(f, "{self:?}")
+             }
+diff -ruN a/src/value/ops.rs b/src/value/ops.rs
+--- a/src/value/ops.rs
++++ b/src/value/ops.rs
+@@ -372,6 +372,19 @@
+         )
+     }));
+ 
++    // atomos: the length is checked, as a repeated string's is: unchecked it
++    // was a panic where overflow is checked and a wrong length where it is not.
++    let total = ok!(len.checked_mul(n).ok_or_else(|| {
++        Error::new(
++            ErrorKind::InvalidOperation,
++            "repeated sequence is too long",
++        )
++    }));
++    // atomos: an empty sequence repeated is empty, answered at once rather than
++    // as `n` turns of nothing -- one instruction that neither fuel nor a bound
++    // on the output sees.
++    let n = if total == 0 { 0 } else { n };
++
+     // This is not optimal.  We only query the enumerator for the length once
+     // but we support repeated iteration.  We could both lie about our length
+     // here and we could actually deal with an object that changes how much
+@@ -379,7 +392,7 @@
+     // improve on this here.
+     Ok(Value::make_object_iterable(seq.clone(), move |seq| {
+         Box::new(LenIterWrap(
+-            len * n,
++            total,
+             (0..n).flat_map(move |_| {
+                 seq.try_iter().unwrap_or_else(|| {
+                     Box::new(

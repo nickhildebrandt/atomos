@@ -317,3 +317,50 @@ fn what_a_template_renders_to_is_bounded() {
     };
     assert!(error.to_string().contains("16 MiB"), "{error}");
 }
+
+/// What rendering said, or a failure if it had not said it in half a minute:
+/// the faults below were waits without end, and a test of one that came back
+/// would wait without end too.
+fn within_half_a_minute(template: &'static str) -> Result<String, String> {
+    let (said, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ =
+            said.send(render("repeat.j2", template, &Context::new()).map_err(|e| e.to_string()));
+    });
+    heard
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .unwrap_or_else(|_| panic!("{template} is still rendering after half a minute"))
+}
+
+#[test]
+fn a_sequence_repeated_past_what_a_length_can_hold_is_refused() {
+    // Found by fuzzing (Q-104): the engine multiplied the length unchecked, a
+    // panic where overflow is checked -- the release build, now -- and a wrong
+    // length where it is not. The fix is carried in third_party/minijinja.
+    let said = within_half_a_minute("{{ (1, 2) * 18446744073709551615 }}").expect_err("too long");
+    assert!(said.contains("repeated sequence is too long"), "{said}");
+}
+
+#[test]
+fn an_empty_sequence_repeated_is_empty_at_once() {
+    // An empty sequence repeated 3 * 10^18 times was that many turns of
+    // nothing, inside one instruction neither bound sees.
+    assert_eq!(
+        within_half_a_minute("{{ 0 * (1,) * 3000000000000000000 }}"),
+        Ok("[]".to_owned())
+    );
+}
+
+#[test]
+fn a_long_sequence_stops_where_the_output_does() {
+    // Printing went on walking the sequence after the bound on the output had
+    // refused the rest of it: a billion entries after the first sixteen
+    // mebibytes, or 10^19 for a longer one.
+    for template in [
+        "{{ (1, 2) * 1000000000 }}",
+        "{{ (1, 2) * 9223372036854775807 }}",
+    ] {
+        let said = within_half_a_minute(template).expect_err("past the bound");
+        assert!(said.contains("16 MiB"), "{template}: {said}");
+    }
+}

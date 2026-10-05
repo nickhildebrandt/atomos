@@ -17,6 +17,10 @@ atomos-modulekit = { path = "../crates/atomos-modulekit" }
 atomos-oci = { path = "../crates/atomos-oci" }
 atomos-settings = { path = "../crates/atomos-settings" }
 
+# The workspace's, repeated: a project of its own resolves its own patches.
+[patch.crates-io]
+minijinja = { path = "../third_party/minijinja" }
+
 [[bin]]
 name = "parse_config"
 path = "targets/parse_config.rs"

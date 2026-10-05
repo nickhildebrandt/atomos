@@ -25,7 +25,13 @@ members = [
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
-exclude = ["fuzz"]
+# third_party/ holds other people's crates, carried with a fix until a release
+# has it: built as dependencies, never held to this workspace's rules.
+exclude = ["fuzz", "third_party/minijinja"]
+
+# A fix carried for a dependency, until a release has it (third_party/README.md).
+[patch.crates-io]
+minijinja = { path = "third_party/minijinja" }
 
 [workspace.package]
 version = "0.1.0"
