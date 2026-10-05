@@ -25,10 +25,10 @@ the thing that asks.
 | --- | --- |
 | A file's contents, mode, owner, group | It is on the machine, looking at the machine |
 | Where a symbolic link points | The same |
-| What a command prints, and what it does not print | It can run it, on the machine, as it is now |
+| What a command prints, and what it does not print | It can run it, on the machine, as it is now. A command that has not answered in a minute is stopped, and its claim fails naming it: one that hung would leave every claim after it unasked and the run without its summary |
 | Which keyboard layout the console has loaded | It reads the map the kernel is holding with `dumpkeys` and compares it with what `ckbcomp` makes of the named layout. True whichever service applied it, false when nothing did |
 | Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep |
-| That no private key material is under a directory | It can walk it |
+| That no private key material is under a directory | It can walk it: every regular file, a text file whole and a binary by its beginning, links not followed. A directory or a file it cannot read fails the claim — what could not be looked at was not seen to hold no key. The machine's own host keys are excused only in its own `/etc/ssh` |
 
 | It cannot answer | Who can |
 | --- | --- |

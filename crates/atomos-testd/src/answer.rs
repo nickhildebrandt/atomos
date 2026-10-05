@@ -149,8 +149,11 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
         },
 
         ("no-private-keys", [root]) => match private_key_under(Path::new(root)) {
-            Some(found) => Answer::Failed(format!("{found} looks like a private key")),
-            None => Answer::Ok,
+            Ok(Some(found)) => Answer::Failed(format!("{found} looks like a private key")),
+            Ok(None) => Answer::Ok,
+            // What could not be looked at is not something that was seen to
+            // hold no key.
+            Err(why) => Answer::Failed(why),
         },
 
         ("timezone", [zone]) => in_this_zone(zone),
@@ -400,22 +403,70 @@ fn characters(keymap: &str) -> std::collections::BTreeMap<u16, u32> {
     found
 }
 
+/// How long a command a claim runs may take.
+///
+/// Every claim's command answers in well under a second on a machine that
+/// works; one that has not answered in this long is a question that will not
+/// be answered, and waiting on it would leave every claim after it unasked and
+/// the run without the summary a harness waits for.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// What a command printed, out and err together.
 ///
 /// Both streams, because a program that answers on standard error has still
 /// answered — and a claim about what a machine says should not depend on which
 /// file descriptor it said it on.
 fn output_of(argv: &[&str]) -> Result<String, String> {
+    output_within(argv, PATIENCE)
+}
+
+/// [`output_of`], with how long it may take as an argument, so that a test
+/// of the limit does not wait a minute.
+fn output_within(argv: &[&str], patience: std::time::Duration) -> Result<String, String> {
+    use std::io::Read as _;
+    use std::process::Stdio;
+
     let (program, arguments) = argv
         .split_first()
         .ok_or("a command with no program in it")?;
-    let produced = Command::new(program)
+    let mut child = Command::new(program)
         .args(arguments)
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|error| format!("{program} could not be run: {error}"))?;
 
-    let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
-    said.push_str(&String::from_utf8_lossy(&produced.stderr));
+    // Read while it runs: a program that fills a pipe nobody empties waits
+    // for ever, and so would this.
+    let drain = |pipe: Option<Box<dyn std::io::Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut said = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut said);
+            }
+            said
+        })
+    };
+    let out = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<_>));
+    let err = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<_>));
+
+    let started = std::time::Instant::now();
+    while child.try_wait().ok().flatten().is_none() {
+        if started.elapsed() > patience {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!(
+                "{} did not answer within {} seconds",
+                argv.join(" "),
+                patience.as_secs()
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    let mut said = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
+    said.push_str(&String::from_utf8_lossy(&err.join().unwrap_or_default()));
     Ok(said)
 }
 
@@ -446,23 +497,30 @@ const NOT_THE_IMAGE: &[&str] = &["/proc", "/sys", "/dev", "/run"];
 /// called `ssh_host_something` somewhere else is excused.
 const THE_MACHINES_OWN: &[(&str, &str)] = &[("/etc/ssh", "ssh_host_")];
 
-/// Whether this is a file the machine is supposed to have made for itself.
-fn the_machines_own(path: &Path) -> bool {
+/// Whether this is a file the machine is supposed to have made for itself:
+/// in that directory of the tree being asked about, not in one of the same
+/// name further down -- a root filesystem kept inside this one has an
+/// `etc/ssh` of its own, and a key there is not this machine's.
+fn the_machines_own(root: &Path, path: &Path) -> bool {
     let Some((directory, name)) = path.parent().zip(path.file_name()) else {
         return false;
     };
     THE_MACHINES_OWN.iter().any(|(within, called)| {
-        directory.ends_with(within.trim_start_matches('/'))
+        directory == root.join(within.trim_start_matches('/'))
             && name.to_string_lossy().starts_with(called)
     })
 }
 
 /// The first file under a directory that looks like private key material.
 ///
-/// Only the beginning of each file is read: every format that matters says so
-/// in its first line, and reading whole files under `/` would be reading the
-/// whole machine.
-fn private_key_under(root: &Path) -> Option<String> {
+/// A text file is read whole, a binary by its beginning (see
+/// [`holds_a_private_key`]). A directory or a file that cannot be read is an
+/// answer of its own: what could not be looked at was not seen to hold no
+/// key, and a claim about it is not a pass.
+fn private_key_under(root: &Path) -> Result<Option<String>, String> {
+    let unreadable = |path: &Path, error: std::io::Error| {
+        format!("{} could not be looked at: {error}", path.display())
+    };
     let mut left = vec![root.to_path_buf()];
     while let Some(directory) = left.pop() {
         if NOT_THE_IMAGE
@@ -471,33 +529,31 @@ fn private_key_under(root: &Path) -> Option<String> {
         {
             continue;
         }
-        let Ok(entries) = std::fs::read_dir(&directory) else {
-            continue;
-        };
-        for entry in entries.filter_map(Result::ok) {
+        let entries =
+            std::fs::read_dir(&directory).map_err(|error| unreadable(&directory, error))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| unreadable(&directory, error))?;
             let path = entry.path();
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_symlink() {
-                // Followed neither for the walk nor for the read: a link into
-                // a directory already being walked is a walk that does not
-                // end.
-                continue;
-            }
+            let kind = entry
+                .file_type()
+                .map_err(|error| unreadable(&path, error))?;
             if kind.is_dir() {
                 left.push(path);
                 continue;
             }
-            if the_machines_own(&path) {
+            // Regular files alone. A link is followed neither for the walk nor
+            // for the read -- one into a directory already being walked is a
+            // walk that does not end -- and a pipe, a socket or a device holds
+            // no key, and opening a pipe waits for a writer that never comes.
+            if !kind.is_file() || the_machines_own(root, &path) {
                 continue;
             }
-            if holds_a_private_key(&path) {
-                return Some(path.to_string_lossy().into_owned());
+            if holds_a_private_key(&path).map_err(|error| unreadable(&path, error))? {
+                return Ok(Some(path.to_string_lossy().into_owned()));
             }
         }
     }
-    None
+    Ok(None)
 }
 
 /// Whether a file holds a private key in a text form keys are kept in.
@@ -506,24 +562,22 @@ fn private_key_under(root: &Path) -> Option<String> {
 /// read whole for a line that opens a key, because in a bundle the key comes
 /// after the certificates; a binary is asked about its beginning alone,
 /// because a library that reads keys carries the same words as a constant.
-fn holds_a_private_key(path: &Path) -> bool {
+fn holds_a_private_key(path: &Path) -> std::io::Result<bool> {
     use std::io::Read as _;
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return false;
-    };
+    let mut file = std::fs::File::open(path)?;
     let mut beginning = vec![0u8; ENOUGH];
-    let read = file.read(&mut beginning).unwrap_or(0);
+    let read = file.read(&mut beginning)?;
     beginning.truncate(read);
     if beginning.contains(&0) {
-        return String::from_utf8_lossy(&beginning).contains(PRIVATE_KEY);
+        return Ok(String::from_utf8_lossy(&beginning).contains(PRIVATE_KEY));
     }
     let mut rest = Vec::new();
-    let _ = file.take(TEXT_LIMIT).read_to_end(&mut rest);
+    file.take(TEXT_LIMIT).read_to_end(&mut rest)?;
     beginning.extend_from_slice(&rest);
-    beginning.split(|byte| *byte == b'\n').any(|line| {
+    Ok(beginning.split(|byte| *byte == b'\n').any(|line| {
         let line = line.trim_ascii();
         line.starts_with(b"-----BEGIN ") && line.ends_with(PRIVATE_KEY.as_bytes())
-    })
+    }))
 }
 
 /// A value short enough to put in a line of a report.
@@ -807,7 +861,7 @@ mod tests {
 
         assert_eq!(
             super::private_key_under(&root),
-            None,
+            Ok(None),
             "a host key in /etc/ssh is what a machine that works looks like"
         );
 
@@ -816,8 +870,66 @@ mod tests {
         let other = ssh.join("service.key");
         std::fs::write(&other, "-----BEGIN PRIVATE KEY-----\nsomething else\n")
             .expect("a writable file");
-        let found = super::private_key_under(&root).expect("the other key is found");
+        let found = super::private_key_under(&root)
+            .expect("readable")
+            .expect("the other key is found");
         assert!(found.ends_with("service.key"), "{found}");
+    }
+
+    #[test]
+    fn what_cannot_be_looked_at_is_not_a_pass() {
+        // A root that is not there, or is a file rather than a directory, was
+        // seen to hold no key by nobody.
+        for root in ["/nonexistent/root", "/etc/hostname"] {
+            let Answer::Failed(why) = about(&claim("no-private-keys", &[root])) else {
+                panic!("{root} could not be looked in");
+            };
+            assert!(why.contains("could not be looked at"), "{why}");
+        }
+    }
+
+    #[test]
+    fn a_host_key_in_a_root_filesystem_kept_inside_this_one_is_not_excused() {
+        // The machine's own keys are the ones in its own /etc/ssh; a tree
+        // kept inside it has an etc/ssh of its own, and a key there was put
+        // there by something.
+        let scratch = directory("nested-hostkey");
+        let nested = scratch.directory.join("var/lib/machines/c/etc/ssh");
+        std::fs::create_dir_all(&nested).expect("a writable temporary directory");
+        std::fs::write(
+            nested.join("ssh_host_ed25519_key"),
+            "-----BEGIN OPENSSH PRIVATE KEY-----\nshipped\n",
+        )
+        .expect("a writable file");
+        let found = super::private_key_under(&scratch.directory)
+            .expect("readable")
+            .expect("a key that is not this machine's");
+        assert!(found.contains("var/lib/machines"), "{found}");
+    }
+
+    #[test]
+    fn a_pipe_in_the_walk_is_passed_rather_than_waited_on() {
+        // Opening a pipe waits for a writer; one under the root would have
+        // held the daemon until it was killed, with no summary.
+        let scratch = directory("pipe");
+        let made = std::process::Command::new("mkfifo")
+            .arg(scratch.directory.join("a-pipe"))
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        assert_eq!(super::private_key_under(&scratch.directory), Ok(None));
+    }
+
+    #[test]
+    fn a_command_that_does_not_answer_is_stopped_and_named() {
+        let started = std::time::Instant::now();
+        let why = super::output_within(&["sleep", "30"], std::time::Duration::from_secs(1))
+            .expect_err("it does not finish in time");
+        assert!(
+            why.contains("sleep 30 did not answer within 1 seconds"),
+            "{why}"
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
     }
 
     #[test]
@@ -836,7 +948,7 @@ mod tests {
             "#!/bin/sh\ngrep -q -- '-----BEGIN PRIVATE KEY-----' \"$1\"\n",
         )
         .expect("written");
-        assert_eq!(super::private_key_under(&root), None);
+        assert_eq!(super::private_key_under(&root), Ok(None));
 
         let certificate = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
         std::fs::write(
@@ -847,7 +959,9 @@ mod tests {
             ),
         )
         .expect("written");
-        let found = super::private_key_under(&root).expect("the bundle's key is found");
+        let found = super::private_key_under(&root)
+            .expect("readable")
+            .expect("the bundle's key is found");
         assert!(found.ends_with("site.pem"), "{found}");
         let _ = std::fs::remove_dir_all(&root);
     }
