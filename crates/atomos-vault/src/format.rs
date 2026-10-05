@@ -60,6 +60,20 @@ pub enum Error {
         asked: Cost,
     },
 
+    /// A key derivation no machine finishes.
+    #[error(
+        "the key derivation asks for m={}, t={}, p={}, and the most this project derives with \
+         is m={}, t={}, p={}. The cost is read before anything in the vault can be checked, so \
+         a damaged or rewritten header would otherwise hold the command for hours rather than \
+         fail",
+        asked.m_cost, asked.t_cost, asked.p_cost,
+        Cost::CEILING.m_cost, Cost::CEILING.t_cost, Cost::CEILING.p_cost
+    )]
+    Excessive {
+        /// What the header asked for, or the caller.
+        asked: Cost,
+    },
+
     /// A name a vault cannot hold.
     #[error(
         "{name:?} is not a usable entry name: {why}. A name is 1 to {LONGEST_NAME} characters \
@@ -206,7 +220,13 @@ pub(crate) fn read(written: &str) -> Result<File, Error> {
         let sealed = Base64::decode_vec(sealed).map_err(|_| Error::Damaged {
             what: format!("the entry {name:?} is not base64"),
         })?;
-        entries.insert(name.to_owned(), sealed);
+        // Twice is damage, not an update: a merge that kept both lines would
+        // otherwise open with whichever came last, and say nothing.
+        if entries.insert(name.to_owned(), sealed).is_some() {
+            return Err(Error::Damaged {
+                what: format!("the entry {name:?} is in it twice"),
+            });
+        }
     }
 
     Ok(File {

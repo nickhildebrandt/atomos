@@ -102,6 +102,50 @@ fn a_cheaper_derivation_in_the_header_is_refused_rather_than_used() {
 }
 
 #[test]
+fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
+    // The cost is read before anything in the vault can be checked: a header
+    // asking for four billion passes would hold the command for hours.
+    let (_, written) = two_entries();
+    let endless = written.replace("t=3", "t=4294967295");
+
+    let started = std::time::Instant::now();
+    let Err(error) = Vault::open(&endless, &phrase("a long passphrase")) else {
+        panic!("a vault that costly is not one to open");
+    };
+    assert!(matches!(error, Error::Excessive { .. }), "{error}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+
+    let Err(error) = Vault::create(
+        &phrase("a long passphrase"),
+        Cost {
+            m_cost: Cost::CEILING.m_cost + 1,
+            ..Cost::DEFAULT
+        },
+    ) else {
+        panic!("nor one to make");
+    };
+    assert!(matches!(error, Error::Excessive { .. }), "{error}");
+}
+
+#[test]
+fn an_entry_written_twice_is_damage_rather_than_an_update() {
+    // A merge that kept both lines would otherwise open with whichever came
+    // last.
+    let (_, written) = two_entries();
+    let line = written
+        .lines()
+        .find(|line| line.starts_with("wlan_office\t"))
+        .expect("the entry")
+        .to_owned();
+    let twice = format!("{written}{line}\n");
+
+    let Err(error) = Vault::open(&twice, &phrase("a long passphrase")) else {
+        panic!("one name, two secrets");
+    };
+    assert!(error.to_string().contains("in it twice"), "{error}");
+}
+
+#[test]
 fn a_header_that_was_edited_at_all_stops_the_vault_opening() {
     // Even an edit that raises the cost: the header is associated data, so a
     // different header is a different key.

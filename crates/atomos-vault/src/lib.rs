@@ -74,12 +74,31 @@ impl Cost {
         p_cost: 4,
     };
 
+    /// The most a derivation may ask for: four times the default's memory,
+    /// ten times its passes, sixteen times its lanes. A header is read before
+    /// anything it guards can be checked, and one asking for more than any
+    /// vault this project writes is damage, or somebody's attempt to hold the
+    /// command for hours.
+    pub const CEILING: Self = Self {
+        m_cost: 4_194_304,
+        t_cost: 30,
+        p_cost: 64,
+    };
+
     /// Whether this is at or above [`Self::FLOOR`] in every parameter.
     #[must_use]
     pub fn is_sound(self) -> bool {
         self.m_cost >= Self::FLOOR.m_cost
             && self.t_cost >= Self::FLOOR.t_cost
             && self.p_cost >= Self::FLOOR.p_cost
+    }
+
+    /// Whether this is at or below [`Self::CEILING`] in every parameter.
+    #[must_use]
+    pub fn is_bounded(self) -> bool {
+        self.m_cost <= Self::CEILING.m_cost
+            && self.t_cost <= Self::CEILING.t_cost
+            && self.p_cost <= Self::CEILING.p_cost
     }
 }
 
@@ -120,6 +139,9 @@ impl Vault {
     pub fn create(passphrase: &SecretBox<str>, cost: Cost) -> Result<Self, Error> {
         if !cost.is_sound() {
             return Err(Error::Weak { asked: cost });
+        }
+        if !cost.is_bounded() {
+            return Err(Error::Excessive { asked: cost });
         }
         let header = format::header(cost, &seal::random::<16>()?);
         // Derived here although nothing is written yet: a passphrase that
@@ -227,8 +249,10 @@ impl Vault {
 
     /// The vault as it is written down.
     ///
-    /// Deterministic: the same content is the same bytes, whatever order the
-    /// entries were put in (§13).
+    /// The entries in name order, whatever order they were put in, each as it
+    /// was sealed. The master key's wrapping is sealed afresh on every write,
+    /// with a nonce of its own, so two writes of the same content differ in
+    /// that line and in no other.
     ///
     /// # Errors
     ///

@@ -66,6 +66,9 @@ pub(crate) fn derive(
     if !cost.is_sound() {
         return Err(Error::Weak { asked: cost });
     }
+    if !cost.is_bounded() {
+        return Err(Error::Excessive { asked: cost });
+    }
 
     let parameters =
         Params::new(cost.m_cost, cost.t_cost, cost.p_cost, Some(KEY)).map_err(|error| {

@@ -69,8 +69,8 @@ pub(crate) fn create(config: &Path) -> Result<()> {
     let passphrase = asked_for("a passphrase for the new vault")?;
     if secrecy::ExposeSecret::expose_secret(&passphrase).is_empty() {
         anyhow::bail!(
-            "an empty passphrase locks nothing. Type one -- or, from a script, put one on \
-             standard input"
+            "an empty passphrase locks nothing. Type one -- or, from a script, put it on \
+             standard input twice, a line each, as it is asked for twice"
         );
     }
     let again = asked_for("the same passphrase again")?;
@@ -96,6 +96,14 @@ pub(crate) fn set(config: &Path, entry: &str) -> Result<()> {
     let mut vault = open(path, &passphrase)?;
 
     let secret = asked_for(&format!("the secret for {entry:?}"))?;
+    // Nothing typed, or standard input that ended: an empty entry would be
+    // delivered to a machine as its secret, and fail there instead of here.
+    if secrecy::ExposeSecret::expose_secret(&secret).is_empty() {
+        anyhow::bail!(
+            "nothing was given for {entry:?} -- an empty line, or standard input that ended -- \
+             and an empty secret is not one. Nothing in the vault was changed"
+        );
+    }
     let bytes = SecretBox::new(Box::new(
         secrecy::ExposeSecret::expose_secret(&secret)
             .as_bytes()
@@ -196,10 +204,21 @@ fn write(path: &Path, vault: &Vault, passphrase: &SecretBox<str>) -> Result<()> 
     // half-written: a crash between two writes would otherwise leave a file
     // that opens and is missing entries.
     let beside = path.with_extension("vault.new");
+    // Made new, never reused: a file already there -- left by a crash, or put
+    // there -- keeps the mode and the owner it has when it is opened, and a
+    // link there is followed, so the secrets would land where it points. What
+    // is there goes first, and the new file is created exclusively, which
+    // does not follow a link.
+    match std::fs::remove_file(&beside) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            return Err(error)
+                .with_context(|| format!("cannot clear {} to write the vault", beside.display()));
+        }
+        _ => {}
+    }
     let mut file = std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(&beside)
         .with_context(|| format!("cannot write {}", beside.display()))?;

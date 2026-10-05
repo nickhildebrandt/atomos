@@ -220,3 +220,65 @@ fn an_entry_that_is_not_there_says_where_to_look() {
     assert!(!ok, "{said}");
     assert!(said.contains("atomos vault list gw.atomos.yaml"), "{said}");
 }
+
+#[test]
+fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
+    // A crash, or somebody else, can leave the file the vault is written to
+    // before it is moved into place. Reused, it would keep its own mode; a
+    // link there would take the secrets to wherever it points.
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let at = workspace("leftover");
+    run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+
+    let readable = at.join("gw.atomos.vault.new");
+    std::fs::write(&readable, "left over").expect("written");
+    std::fs::set_permissions(&readable, std::fs::Permissions::from_mode(0o644)).expect("set");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &[PHRASE, "hunter2"],
+    );
+    assert!(ok, "{said}");
+    let mode = std::fs::metadata(at.join("gw.atomos.vault"))
+        .expect("the vault")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600, "the vault is the owner's alone");
+
+    let elsewhere = at.join("elsewhere");
+    std::fs::write(&elsewhere, "not the vault").expect("written");
+    std::os::unix::fs::symlink(&elsewhere, &readable).expect("a link");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "wlan_office"],
+        &[PHRASE, "hunter3"],
+    );
+    assert!(ok, "{said}");
+    assert_eq!(
+        std::fs::read_to_string(&elsewhere).expect("still there"),
+        "not the vault",
+        "the link was not followed"
+    );
+}
+
+#[test]
+fn an_empty_secret_is_refused_and_changes_nothing() {
+    // Standard input that ends where the secret should be: an empty entry
+    // would reach the machine as its secret, and fail there.
+    let at = workspace("empty-secret");
+    run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    let before = std::fs::read_to_string(at.join("gw.atomos.vault")).expect("the vault");
+
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &[PHRASE],
+    );
+    assert!(!ok, "{said}");
+    assert!(said.contains("not one"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(at.join("gw.atomos.vault")).expect("the vault"),
+        before
+    );
+}

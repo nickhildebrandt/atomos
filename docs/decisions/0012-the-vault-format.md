@@ -35,7 +35,9 @@ the reason:
 - **The names are readable without the passphrase**, which is exactly what the
   master prompt asks for: `atomos validate` resolves every `vault:` reference
   against a vault it cannot open.
-- **A diff is a diff.** A vault that changed by one entry shows as one line.
+- **A diff is a diff.** A vault that changed by one entry shows as that line,
+  and the master key's line, which is sealed afresh with a new nonce on every
+  write.
 - **Nothing is hidden in an offset.** There is no binary layout to get wrong,
   and no reader that has to be fed a length before it can start.
 - **It is deterministic.** Entries are written in name order, so the same

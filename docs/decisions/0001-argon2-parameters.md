@@ -38,6 +38,12 @@ there on unlock, never assumed**. This is what makes the cost raisable later
 without breaking existing vaults, and it lets an old vault be re-wrapped at the
 new cost on its next successful unlock.
 
+*As built (2026-10-05):* nothing re-wraps yet. A vault keeps the cost it was made
+with, which is still read from its header and still held to the floor — and, so
+that a damaged or rewritten header cannot hold a command for hours, to a ceiling
+of four times the default's memory, ten times its passes and sixteen times its
+lanes.
+
 ### Hard floor
 
 RFC 9106's second recommended option: `m` = 64 MiB, `t` = 3, `p` = 4. Anything
@@ -61,6 +67,10 @@ the number is not later mistaken for an arbitrary choice and quietly "fixed".
 
 Fast, insecure parameters exist only behind `#[cfg(test)]` and must be
 unreachable from a release build. The `contract` stage checks this.
+
+*As built (2026-10-05):* there are none. The floor is refused in tests as it is
+everywhere, so the vault's tests derive at the floor's cost, and there is
+nothing a release build could reach.
 
 ## Alternatives
 
