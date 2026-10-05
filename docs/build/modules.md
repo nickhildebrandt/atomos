@@ -130,10 +130,13 @@ Two things are deliberately not guarded:
 - **What a package produced.** A step that hands the tree to the sandbox
   changes hundreds of paths that are the packages' rather than ours, so once
   the sandbox has been in a step, that step records nothing.
-- **What a cached step put back.** A layer is a set of paths with no memory of
-  which of them a module decided to write, so a restored step records nothing
-  either. The guard is therefore complete on a build that does the work —
-  every release, every acceptance run — and narrower on one that does not.
+- **What a cached step of a module that installs packages put back.** A layer
+  is a set of paths with no memory of which of them a module decided to write
+  and which a package produced, so such a step records nothing — as it records
+  nothing when it runs. Any other step that comes from the cache records what
+  it put back exactly as it would have recorded it running, so whether a second
+  writer is refused — or a module that takes another's file away — does not
+  depend on what the cache happened to hold.
 
 An expected replacement is declared by the module that wrote the file, in
 `Module::replaceable`, because that is where somebody reading the code asks why

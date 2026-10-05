@@ -12,6 +12,8 @@
 //! measurement shows it pays; a build that is hard to follow is a build nobody
 //! can debug, and that cost comes first.
 
+use std::collections::BTreeSet;
+
 use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::{Build, Registry, Rootfs, Sandbox, Sources, Written};
 
@@ -70,6 +72,21 @@ pub enum Error {
         /// The path, as the image keys it.
         path: String,
         /// The module that wrote it first.
+        first: &'static str,
+    },
+
+    /// A module took away a file another module wrote.
+    #[error(
+        "{module} removes /{path}, which {first} wrote. One file has one writer (§11c): whether \
+         the machine has it would depend on the order the steps ran in. Leave it to {first}, \
+         which is where the configuration decides it"
+    )]
+    Removes {
+        /// The module that removed it.
+        module: &'static str,
+        /// The path, as the image keys it.
+        path: String,
+        /// The module that wrote it.
         first: &'static str,
     },
 
@@ -147,6 +164,44 @@ pub struct Report {
     pub unstored: Vec<Unstored>,
 }
 
+/// One place per thing (§11c): a file another module wrote is that module's,
+/// and writing over it — or taking it away — decides silently which of the
+/// two the machine gets, by the order the steps happen to run in. A directory
+/// two modules write into is not that: it is where both of them put things.
+fn one_writer(
+    module: &'static str,
+    changed: &BTreeSet<String>,
+    image: &Rootfs,
+    written: &Written,
+) -> Result<(), Error> {
+    for path in changed {
+        let Some(first) = written.guards(path) else {
+            continue;
+        };
+        if first == module {
+            continue;
+        }
+        match image.entries().get(path).map(|entry| &entry.content) {
+            Some(Content::Directory) => {}
+            Some(_) => {
+                return Err(Error::Overwrites {
+                    module,
+                    path: path.to_owned(),
+                    first,
+                });
+            }
+            None => {
+                return Err(Error::Removes {
+                    module,
+                    path: path.to_owned(),
+                    first,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Run every step of a plan.
 ///
 /// # Errors
@@ -214,16 +269,19 @@ pub fn run(
                     summary: step.summary.clone(),
                     source,
                 })?,
-            None => false,
+            None => None,
         };
-        if restored {
-            // Nothing recorded: a layer is a set of paths with no memory of
-            // which of them a module decided to write and which a package
-            // produced, so guarding them would guard `/etc/ld.so.cache`. The
-            // guard is therefore complete on a build that does the work --
-            // every release, every acceptance run -- and narrower on one that
-            // does not, which is the trade §12's rule is worth. (What the layer
-            // changed is already forgotten: restoring takes it.)
+        if let Some(changed) = restored {
+            // Recorded as the step would have recorded it, so that whether a
+            // second writer is refused does not depend on what was in the
+            // cache. A step that can install packages records nothing either
+            // way: a layer has no memory of which paths a module decided on
+            // and which a package produced, and the step that ran the sandbox
+            // records nothing either.
+            if !*installs {
+                one_writer(module, &changed, image, &written)?;
+                written.wrote(module, &changed);
+            }
             report.reused.push(step.summary.clone());
             report.from_cache.push(true);
             continue;
@@ -255,23 +313,7 @@ pub fn run(
             if let Some(path) = a_packaged_unit(&changed) {
                 return Err(Error::PackagedUnit { module, path });
             }
-            // One place per thing (§11c): a file another module wrote is that
-            // module's, and writing over it decides silently which of the two
-            // the machine gets -- by the order the steps happen to run in.
-            if let Some((path, first)) = changed.iter().find_map(|path| {
-                let first = written.guards(path)?;
-                let is_a_file = image
-                    .entries()
-                    .get(path)
-                    .is_some_and(|entry| !matches!(entry.content, Content::Directory));
-                (first != *module && is_a_file).then(|| (path.clone(), first))
-            }) {
-                return Err(Error::Overwrites {
-                    module,
-                    path,
-                    first,
-                });
-            }
+            one_writer(module, &changed, image, &written)?;
             written.wrote(module, &changed);
         }
         let kept = stored.map_or_else(

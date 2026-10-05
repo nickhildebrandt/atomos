@@ -23,6 +23,7 @@ fn restored(cache: &Cache, key: &Key, image: &mut Rootfs) -> bool {
     cache
         .restore(key, image)
         .unwrap_or_else(|error| panic!("{error}"))
+        .is_some()
 }
 
 /// A cache directory of its own per test.

@@ -277,36 +277,39 @@ impl Cache {
 
     /// Put a step's stored result into the image, if there is one.
     ///
-    /// Answers whether it was put back — `true` means the step does not have to
-    /// run.
+    /// Answers what it changed when it was put back — the step then does not
+    /// have to run — and `None` when there was nothing to put back.
     ///
     /// # Errors
     ///
     /// [`layer::Error::Midway`]: the layer read back whole and the image could
     /// not take it, so the image is changed part of the way. Every other way a
     /// stored result can be unusable is a miss, and leaves the image as it was.
-    pub fn restore(&self, key: &Key, image: &mut Rootfs) -> Result<bool, layer::Error> {
+    pub fn restore(
+        &self,
+        key: &Key,
+        image: &mut Rootfs,
+    ) -> Result<Option<BTreeSet<String>>, layer::Error> {
         let (Some(store), Some(address), true) = (&self.steps, self.address(key), self.serves)
         else {
-            return Ok(false);
+            return Ok(None);
         };
         let Ok(Some(bytes)) = store.get(&address) else {
-            return Ok(false);
+            return Ok(None);
         };
         let Some(layer) = opened(&bytes) else {
-            return Ok(false);
+            return Ok(None);
         };
         match layer::apply(image, layer) {
             Ok(()) => {}
             Err(midway @ layer::Error::Midway { .. }) => return Err(midway),
             // Read before anything was put back: a miss like any other.
-            Err(_) => return Ok(false),
+            Err(_) => return Ok(None),
         }
         // The changes the layer made are the step's own, and the step is not
-        // going to run; dropping them keeps the next step's layer to what the
-        // next step did.
-        image.take_changes();
-        Ok(true)
+        // going to run: taken here, so that the next step's layer is what the
+        // next step did, and handed back for the record of who wrote what.
+        Ok(Some(image.take_changes()))
     }
 
     /// Keep what a step did, so the next build does not have to do it.
