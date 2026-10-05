@@ -180,7 +180,16 @@ fn the_record_is_of_this_build(built: &atomos_engine::Built, image: &[u8]) {
             "{package} is installed, so it is recorded"
         );
     }
-    assert!(record.warnings.is_empty(), "{:?}", record.warnings);
+    // Nothing to warn about but what the configuration declares and nothing
+    // builds yet, which the record keeps as it keeps every warning.
+    assert!(
+        record
+            .warnings
+            .iter()
+            .all(|warning| warning.contains(" is not built yet: ")),
+        "{:?}",
+        record.warnings
+    );
     assert!(
         record.json().contains(&format!("\"sha256\": \"{digest}\"")),
         "and it says so in what is written down"

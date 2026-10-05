@@ -232,9 +232,12 @@ kept, including by a package that ships an example key or by a `files:` copy
 that was never meant to be in a build.
 
 It **refuses**, naming the file and what to do about it. The check is about
-contents rather than names, reads only the first bytes of each file (every
-format says so in its first line), and does not look for a secret somebody is
-hiding — it guards against one somebody forgot.
+contents rather than names. A text file is read whole for a line that opens a
+key — in a bundle the key comes after the certificates — while a line that only
+mentions the words, a script looking for them, opens nothing. A binary is asked
+about its beginning alone, because a library that reads keys carries the same
+words as a constant. It does not look for a secret somebody is hiding — it
+guards against one somebody forgot.
 
 The running machine is asked the same question, by the
 [assertion daemon](../boot/testd.md), with exactly one exemption: the host keys

@@ -422,8 +422,13 @@ fn output_of(argv: &[&str]) -> Result<String, String> {
 /// What the beginning of a private key looks like, whoever wrote it.
 const PRIVATE_KEY: &str = "PRIVATE KEY-----";
 
-/// How much of a file has to be read to see that beginning.
+/// How much of a file says whether it is text: a binary has a NUL byte in its
+/// beginning, and a key in text form has none anywhere.
 const ENOUGH: usize = 256;
+
+/// How much of a text file is read on the machine: more than any bundle of
+/// certificates and a key, and a bound on a log that happens to be text.
+const TEXT_LIMIT: u64 = 16 * 1024 * 1024;
 
 /// Directories that are the kernel talking rather than the image.
 const NOT_THE_IMAGE: &[&str] = &["/proc", "/sys", "/dev", "/run"];
@@ -487,7 +492,7 @@ fn private_key_under(root: &Path) -> Option<String> {
             if the_machines_own(&path) {
                 continue;
             }
-            if beginning_of(&path).contains(PRIVATE_KEY) {
+            if holds_a_private_key(&path) {
                 return Some(path.to_string_lossy().into_owned());
             }
         }
@@ -495,16 +500,30 @@ fn private_key_under(root: &Path) -> Option<String> {
     None
 }
 
-/// The first [`ENOUGH`] bytes of a file, as text.
-fn beginning_of(path: &Path) -> String {
+/// Whether a file holds a private key in a text form keys are kept in.
+///
+/// The build's own check, asked again of the running machine: a text file is
+/// read whole for a line that opens a key, because in a bundle the key comes
+/// after the certificates; a binary is asked about its beginning alone,
+/// because a library that reads keys carries the same words as a constant.
+fn holds_a_private_key(path: &Path) -> bool {
     use std::io::Read as _;
     let Ok(mut file) = std::fs::File::open(path) else {
-        return String::new();
+        return false;
     };
-    let mut buffer = vec![0u8; ENOUGH];
-    let read = file.read(&mut buffer).unwrap_or(0);
-    buffer.truncate(read);
-    String::from_utf8_lossy(&buffer).into_owned()
+    let mut beginning = vec![0u8; ENOUGH];
+    let read = file.read(&mut beginning).unwrap_or(0);
+    beginning.truncate(read);
+    if beginning.contains(&0) {
+        return String::from_utf8_lossy(&beginning).contains(PRIVATE_KEY);
+    }
+    let mut rest = Vec::new();
+    let _ = file.take(TEXT_LIMIT).read_to_end(&mut rest);
+    beginning.extend_from_slice(&rest);
+    beginning.split(|byte| *byte == b'\n').any(|line| {
+        let line = line.trim_ascii();
+        line.starts_with(b"-----BEGIN ") && line.ends_with(PRIVATE_KEY.as_bytes())
+    })
 }
 
 /// A value short enough to put in a line of a report.
@@ -768,6 +787,38 @@ mod tests {
         let found = super::private_key_under(&root).expect("the other key is found");
         assert!(found.ends_with("service.key"), "{found}");
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_key_after_its_certificates_is_found_and_the_words_alone_are_not() {
+        // The build's rule, asked again on the machine: a bundle with the key
+        // last is a key; a library carrying the words as a constant, and a
+        // script that looks for them, are not.
+        let root = std::env::temp_dir().join(format!("atomos-testd-bundle-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("a writable temporary directory");
+        let mut library = b"\x7fELF\x02\x01\x01\x00".to_vec();
+        library.extend_from_slice(&[0; 1024]);
+        library.extend_from_slice(b"\x00-----BEGIN PRIVATE KEY-----\x00");
+        std::fs::write(root.join("libcrypto.so.3"), library).expect("written");
+        std::fs::write(
+            root.join("check-keys"),
+            "#!/bin/sh\ngrep -q -- '-----BEGIN PRIVATE KEY-----' \"$1\"\n",
+        )
+        .expect("written");
+        assert_eq!(super::private_key_under(&root), None);
+
+        let certificate = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+        std::fs::write(
+            root.join("site.pem"),
+            format!(
+                "{}-----BEGIN PRIVATE KEY-----\nBBBB\n",
+                certificate.repeat(8)
+            ),
+        )
+        .expect("written");
+        let found = super::private_key_under(&root).expect("the bundle's key is found");
+        assert!(found.ends_with("site.pem"), "{found}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

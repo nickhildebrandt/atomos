@@ -116,18 +116,36 @@ fn a_name_that_looks_like_a_key_is_not_one() {
 }
 
 #[test]
-fn a_key_hidden_further_down_a_file_is_not_looked_for() {
-    // Deliberate, and worth pinning so that nobody widens it by accident:
-    // reading whole files would mean reading the whole image for a case that
-    // does not happen -- every format announces itself in the first line. What
-    // this is not is a search for a secret somebody is hiding; it is a guard
-    // against one somebody forgot.
-    let padding = "x".repeat(4096);
+fn a_key_after_the_certificates_in_a_bundle_is_found() {
+    // A certificate, its chain, and the key last, in one file: what lighttpd
+    // and HAProxy read, and the case in which the key is nowhere near the top.
+    let certificate = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n".repeat(8);
     let image = holding(
-        "etc/odd.txt",
-        &format!("{padding}\n-----BEGIN PRIVATE KEY-----\n"),
+        "etc/ssl/private/site.pem",
+        &format!("{certificate}-----BEGIN PRIVATE KEY-----\nBBBB\n-----END PRIVATE KEY-----\n"),
     );
-    assert!(audit::nothing_secret(&image).is_ok());
+    assert!(audit::nothing_secret(&image).is_err());
+}
+
+#[test]
+fn the_words_without_a_key_are_not_one() {
+    // A library that reads keys carries the words as a constant, and a script
+    // that looks for them carries them in a line that opens nothing: neither is
+    // a key, and refusing either would refuse every image with OpenSSL in it.
+    let mut library = b"\x7fELF\x02\x01\x01\x00".to_vec();
+    library.extend_from_slice(&[0; 4096]);
+    library.extend_from_slice(b"\x00-----BEGIN PRIVATE KEY-----\x00");
+    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+    image
+        .write("/usr/lib/x86_64-linux-gnu/libcrypto.so.3", &library, 0o644)
+        .expect("written");
+    assert!(audit::nothing_secret(&image).is_ok(), "a library");
+
+    let script = holding(
+        "usr/sbin/check-keys",
+        "#!/bin/sh\ngrep -q -- '-----BEGIN PRIVATE KEY-----' \"$1\" && echo found\n",
+    );
+    assert!(audit::nothing_secret(&script).is_ok(), "a script");
 }
 
 // --- who this machine is -----------------------------------------------

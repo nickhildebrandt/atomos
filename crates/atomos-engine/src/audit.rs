@@ -52,11 +52,28 @@ use atomos_modulekit::rootfs::Content;
 /// not be a check on a shipped image.
 const PRIVATE_KEY: &str = "PRIVATE KEY-----";
 
-/// How much of a file has to be read to see that beginning.
-///
-/// Every format that matters says so in its first line. Reading whole files
-/// would be reading the whole image, twice, for nothing.
+/// How much of a file says whether it is text: a binary has a NUL byte in its
+/// beginning, and a key in text form has none anywhere.
 const ENOUGH: usize = 256;
+
+/// Whether a file holds a private key in a text form keys are kept in.
+///
+/// A text file is read whole, a line at a time, for a line that opens a key —
+/// `-----BEGIN ... PRIVATE KEY-----` — because that is where the key in a
+/// bundle is: after the certificates, not at the top. A line that only
+/// mentions those words, a script looking for them, does not open one. A
+/// binary is asked about its beginning alone: a library that reads keys
+/// carries the same words as a constant, and that is not a key.
+fn holds_a_private_key(contents: &[u8]) -> bool {
+    let beginning = &contents[..contents.len().min(ENOUGH)];
+    if beginning.contains(&0) {
+        return String::from_utf8_lossy(beginning).contains(PRIVATE_KEY);
+    }
+    contents.split(|byte| *byte == b'\n').any(|line| {
+        let line = line.trim_ascii();
+        line.starts_with(b"-----BEGIN ") && line.ends_with(PRIVATE_KEY.as_bytes())
+    })
+}
 
 /// Where a machine writes down who it is.
 ///
@@ -143,8 +160,7 @@ pub fn nothing_secret(image: &Rootfs) -> Result<(), Carries> {
                 other: "/etc/machine-id",
             });
         }
-        let beginning = &contents[..contents.len().min(ENOUGH)];
-        if String::from_utf8_lossy(beginning).contains(PRIVATE_KEY) {
+        if holds_a_private_key(contents) {
             return Err(Carries::Secret {
                 path: format!("/{path}"),
             });
