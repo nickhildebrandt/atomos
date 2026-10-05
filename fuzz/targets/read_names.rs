@@ -8,7 +8,7 @@
 //! The first byte says which; the rest is the text.
 
 use atomos_oci::challenge::Challenge;
-use atomos_oci::{Digest, Reference};
+use atomos_oci::{Digest, Reference, Version};
 
 /// One run: parse the text as what the first byte says it is.
 fn exercise(data: &[u8]) {
@@ -20,8 +20,14 @@ fn exercise(data: &[u8]) {
     };
     match which % 3 {
         0 => {
-            if let Ok(reference) = Reference::parse(text) {
-                let _ = reference.expanded();
+            // A reference that parses holds a digest the digest's own parser
+            // takes: it is the one place a digest reaches a URL from.
+            if let Ok(Reference {
+                version: Version::Digest(digest),
+                ..
+            }) = Reference::parse(text)
+            {
+                assert!(Digest::parse(&digest).is_ok(), "{digest:?}");
             }
         }
         1 => {
