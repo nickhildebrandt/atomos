@@ -6,7 +6,8 @@ modules; they do not program (principle 2).
 Every module has a page here. The page is not generated from the code — it is
 written for a human who wants to use the module and needs to know what it will
 do to their system. CI fails when a module has no page, and when a schema field
-appears in the code but nowhere in the page (CONTRIBUTING.md §8).
+appears in the code but nowhere in [the schema's pages](../schema/README.md)
+(CONTRIBUTING.md §8).
 
 ## What a page contains
 

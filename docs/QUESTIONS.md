@@ -337,11 +337,12 @@ are about configurations the operator writes:
 
 ---
 
-## Proposed, not implemented — five places where CONTRIBUTING no longer describes the code
+## Proposed, not implemented — where CONTRIBUTING no longer describes the code
 
-Found by an audit of the code against CONTRIBUTING. Each is CONTRIBUTING lagging
-behind a decision already taken; none changes a rule's intent. **For the owner to
-release or refuse, one by one:**
+Found by audits of the code against CONTRIBUTING. Each is CONTRIBUTING lagging
+behind a decision already taken, or naming a mechanism that is not the one that
+enforces it; none changes a rule's intent. **For the owner to release or refuse,
+one by one:**
 
 1. **§5 "Shipping"** says `atomos-init`, `atomos-testd` and `atomos-vault` are
    embedded with `include_bytes!`. Q-042 decided they are separate files beside
@@ -359,8 +360,11 @@ release or refuse, one by one:**
    `atomos-testkit/src/qemu.rs` (it starts QEMU for the acceptance tests) and
    `atomos-testd/src/answer.rs` (it runs a command inside a test image when a
    test asks it to). Both are test environment, which §3 already exempts in
-   prose. Proposed: name the two in §15's list as "test environment, never on a
-   build path".
+   prose. The `contract` stage's hardening check also excepts one file:
+   `atomos-engine/src/build.rs`, which writes the test daemon's unit without the
+   baseline into a `--test` image only, because a checker the baseline confines
+   would answer a different question. Proposed: name the three in §15's list as
+   "test environment, never on a build path".
 4. **§14** says "the one place with network load is fetching container images,
    encapsulated in `atomos-oci`". Most of a build's traffic is now apt's, inside
    the sandbox, and Q-079 will add atomos's own request for the archive's state.
@@ -377,7 +381,68 @@ release or refuse, one by one:**
    `AppArmor` profile would otherwise keep from reading it"; "sshd's fragment —
    `sshd -t`, and `sshd -T` for what it would do for a declared account";
    "NetworkManager's settings — `NetworkManager --print-config` against empty
-   directories". All five run in the `mechanism` stage now.
+   directories". All five run in the `mechanism` stage now. The table's
+   existing row for "a `NetworkManager` keyfile" names `nmcli --offline
+   connection modify` (Q-056, Q-060); no keyfile is written yet — the network
+   phase writes them (Q-052) — so that row stays, and is proposed to say "when
+   the network phase writes keyfiles".
+6. **§6's enforcement** says `clippy::pedantic` denies `unwrap_used` and
+   `expect_used` outside `#[cfg(test)]`. Pedantic contains neither — both are
+   restriction lints — and switching them on flags some four hundred test
+   helpers, which clippy cannot tell from a build path. Since `64faeba` the
+   `contract` stage refuses both in every source a build compiles. Proposed:
+   "The `contract` stage refuses `unwrap` and `expect` in every source a build
+   compiles, outside `#[cfg(test)]` blocks and the test kit, which is the
+   acceptance tests' harness."
+7. **§7's enforcement** says the `contract` stage fails "when a module declares
+   a port, user, or file without at least one L3 or L4 assertion". No module
+   declares those in a form a script can read: the `Module` trait has no such
+   declaration, and ports, accounts and files reach a module as schema fields.
+   What is enforced is per field, by its full path (`5a00705`): a claim, or an
+   argued entry in the unassertable list. Proposed: "fails when a schema field —
+   by its full path — has neither a derived expectation nor an argued entry in
+   the unassertable list, and when a module is named by no test". A
+   declaration on the trait that a script could hold to an L3 or L4 claim is a
+   design of its own, for when a module declares something no field does. The
+   same paragraph's "`qemu` stage" is the `effect` stage, as in §10's
+   "self-disable" list.
+8. **§8's enforcement** says the `docs` stage verifies schema-field coverage.
+   It is the `contract` stage that does. Proposed: "The `docs` stage verifies
+   module-page coverage and link integrity; the `contract` stage, that every
+   schema field appears in `docs/schema/`."
+9. **§12c's enforcement** says the `contract` stage fails on a sources file
+   without all four components. The sources file is written during a build and
+   is in no tree a static check could read; the `mechanism` stage's
+   `the_image_says_where_its_packages_came_from` asserts the four components.
+   Proposed: "the `mechanism` stage fails when the sources file a build writes
+   does not carry all four components".
+10. **§5's direction table** is checked over normal dependencies only. Two
+    dev-dependencies point where no normal one may: `atomos-modules` on
+    `atomos-engine` (its tests plan and run a build) and `atomos-cli` on
+    `atomos-testkit`. Proposed: "The direction holds for what a build links. A
+    development dependency is in no build and may reach what its tests need",
+    and the check says so in its output.
+11. **§5 and Q-026** say `atomos-testkit` owns every acceptance test.
+    `atomos-cli/tests/qemu.rs` is one too: it builds the example configurations
+    through the engine and boots them with the test kit's driver. Proposed:
+    "`atomos-testkit` holds the harness — the QEMU driver and the pieces it
+    boots — and may depend on the crates it boots; an acceptance test lives with
+    the crate whose output it boots."
+12. **§7, "The machine says whether the binding is real"**, cites "the external
+    connection test of Q-047". Q-047 is the `pppoe:` block, and neither it nor
+    any version of it describes a connection test. Proposed: drop the citation,
+    or name where that test is described — which only you know.
+13. **§10's tool table** says `cargo-deny` checks "the no-C list". That list
+    went with §3's relaxation, as `deny.toml` says. Proposed: "Licences,
+    duplicates, advisories". And "`ci/run-all.sh` — every stage in order": with
+    no argument it runs the commit tier; the stages that boot a machine run
+    with `--tier merge`. Proposed: "the commit tier's stages in order; `--tier
+    merge` adds the ones that boot a machine".
+14. **§11** says "Every file carries the licence header"; its enforcement says
+    "a source file". Since `c39c029` the check covers Rust, the scripts and the
+    hooks. Proposed: "Every source file — Rust, the scripts, the hooks —
+    carries the licence header. Documents and data do not; the licence covers
+    them as part of the repository."
 
 ---
 
@@ -648,6 +713,13 @@ once.)
    the failures where the image is what is broken.
 3. **Drop the rescue shell**, and with it the parameter: a failed boot is
    rebooted into the previous image or reinstalled, never repaired in place.
+
+Related: CONTRIBUTING §15.3 says the rescue shell "is enabled automatically in
+`--test` runs". It is not — the test fitting's command line has no
+`atomos.rescue` — and on purpose until this is decided: with no shell in the
+initramfs it would turn a failed test boot into a halt the harness waits on
+until its time runs out, instead of a power-off it sees at once. With 1, it
+becomes useful there too, and the fitting gains it.
 
 **My leaning:** 1. The failures a rescue shell is for are the ones before the
 root is up — a driver that did not load, a squashfs that would not mount — and
