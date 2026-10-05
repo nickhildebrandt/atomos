@@ -40,7 +40,7 @@
 //! its **first three groups little-endian** and the last two as written. A table
 //! whose type GUIDs are byte-reversed looks perfectly well-formed and identifies
 //! every partition as something else, so the conversion happens in exactly one
-//! place ([`Guid::from_text`]) and the tests check it against the bytes a real
+//! place (`Guid::from_text`) and the tests check it against the bytes a real
 //! ESP has on disk.
 
 /// What a sector is, everywhere firmware is concerned.
@@ -112,7 +112,7 @@ impl Guid {
     /// Never for the constants in this module, which are the only callers a build
     /// has; a malformed literal is a mistake in this file and the panic names it.
     #[must_use]
-    pub fn from_text(text: &str) -> Self {
+    pub(crate) fn from_text(text: &str) -> Self {
         let groups: Vec<&str> = text.split('-').collect();
         assert_eq!(groups.len(), 5, "a GUID has five groups: {text:?}");
         let mut bytes = [0u8; 16];
@@ -284,13 +284,6 @@ pub struct Written {
 }
 
 impl Written {
-    /// How many sectors the front takes, and therefore the first sector a
-    /// partition may use.
-    #[must_use]
-    pub fn first_usable() -> u64 {
-        FIRST_USABLE
-    }
-
     /// How many sectors the back takes.
     #[must_use]
     pub fn reserved_at_the_end() -> u64 {

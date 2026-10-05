@@ -91,14 +91,11 @@ fn what_the_table_reserves_is_what_a_caller_lays_a_disk_out_against() {
     // goes, answered by the encoder rather than repeated by whoever builds a
     // disk: a second copy of "34" somewhere else is a disk whose first partition
     // overlaps its own table.
-    assert_eq!(gpt::Written::first_usable(), 34);
     assert_eq!(gpt::Written::reserved_at_the_end(), 33);
 
+    // LBA 0 to 33: the protective MBR, the header, and 32 sectors of entries.
     let written = gpt::write(&two()).expect("a table");
-    assert_eq!(
-        written.front.len() / 512,
-        usize::try_from(gpt::Written::first_usable()).expect("it fits")
-    );
+    assert_eq!(written.front.len() / 512, 34);
     assert_eq!(
         written.back.len() / 512,
         usize::try_from(gpt::Written::reserved_at_the_end()).expect("it fits")

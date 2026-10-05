@@ -106,10 +106,6 @@ pub enum Error {
     #[error("uki: section {0} was given twice; the firmware would read only one of them")]
     Duplicate(&'static str),
 
-    /// No payloads at all.
-    #[error("uki: no sections to append; that would copy the stub and call it an image")]
-    Empty,
-
     /// The result would not fit on an EFI System Partition.
     #[error(
         "uki: the image would be {size} bytes and the limit is {MAX_IMAGE_SIZE}. \
@@ -122,35 +118,6 @@ pub enum Error {
     },
 }
 
-/// Append `payloads` to `stub` and return the finished image.
-///
-/// Sections are laid out in the order given, each aligned as the stub's own
-/// headers require. Existing sections are untouched.
-///
-/// # Errors
-///
-/// [`Error`], which says which thing went wrong and, where it is
-/// a property of the stub rather than of the input, says that too.
-pub fn assemble(stub: &[u8], payloads: &[Payload<'_>]) -> Result<Vec<u8>, Error> {
-    assemble_within(stub, payloads, MAX_IMAGE_SIZE)
-}
-
-/// [`assemble`], with the size limit as an argument.
-///
-/// The limit exists as a parameter for one reason: the alternative way to
-/// exercise the gate is to allocate four gigabytes in a test that runs on
-/// every commit, to prove an inequality. [`MAX_IMAGE_SIZE`] is asserted
-/// separately, so nothing about the real limit goes unchecked.
-fn assemble_within(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<Vec<u8>, Error> {
-    let Some((last, before)) = payloads.split_last() else {
-        return Err(Error::Empty);
-    };
-    declared_within(stub, payloads, limit)?;
-    let (mut image, open) = open_within(stub, before, last.section, limit)?;
-    image.extend_from_slice(last.data);
-    open.close(image)
-}
-
 /// Append `payloads` to `stub`, and the start of one more section — `last` —
 /// whose contents are whatever the caller appends to the image next.
 /// [`Open::close`] then takes that as the section and finishes the headers.
@@ -161,7 +128,8 @@ fn assemble_within(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<
 ///
 /// # Errors
 ///
-/// As [`assemble`].
+/// [`Error`], which says which thing went wrong and, where it is a property of
+/// the stub rather than of the input, says that too.
 pub fn open(
     stub: &[u8],
     payloads: &[Payload<'_>],
@@ -612,7 +580,13 @@ mod tests {
     //! Everything else about this module is tested as a black box, in
     //! `tests/uki.rs`, because that is how it is used.
 
-    use super::{Error, Payload, Section, assemble_within, pe_checksum};
+    use super::{Error, Payload, Section, open_within, pe_checksum};
+
+    /// What a build makes of these, with `limit` in place of the real one.
+    fn built(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<Vec<u8>, Error> {
+        let (image, open) = open_within(stub, payloads, Section::Initrd, limit)?;
+        open.close(image)
+    }
 
     /// The smallest thing `Pe::parse` accepts, so the gate can be reached
     /// without first constructing a plausible image.
@@ -632,7 +606,7 @@ mod tests {
     #[test]
     fn a_payload_set_that_cannot_fit_is_refused_before_anything_is_built() {
         let stub = minimal_stub();
-        let error = assemble_within(
+        let error = built(
             &stub,
             &[Payload {
                 section: Section::Linux,
@@ -654,7 +628,7 @@ mod tests {
         // not. The first gate cannot see the padding, which is why there is a
         // second one after the layout is known.
         let stub = minimal_stub();
-        let error = assemble_within(
+        let error = built(
             &stub,
             &[Payload {
                 section: Section::Linux,

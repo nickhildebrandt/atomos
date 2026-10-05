@@ -12,7 +12,19 @@
 //! The real stub is exercised where the claim is about firmware rather than
 //! about bytes: the QEMU acceptance tests, which boot the result.
 
-use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, assemble, open};
+use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, open};
+
+/// What a build makes of these: every payload but the last laid out by
+/// `open`, the last appended where it was opened, and the headers finished --
+/// the one way a UKI is made.
+fn assemble(stub: &[u8], payloads: &[Payload<'_>]) -> Result<Vec<u8>, Error> {
+    let (last, before) = payloads
+        .split_last()
+        .expect("a test hands over at least one");
+    let (mut image, open) = open(stub, before, last.section)?;
+    image.extend_from_slice(last.data);
+    open.close(image)
+}
 
 /// A minimal but genuine PE32+ image: DOS stub, PE signature, COFF header,
 /// optional header, and a section table with room to spare.
@@ -360,15 +372,6 @@ fn the_same_section_twice_is_refused_rather_than_written_twice() {
     )
     .expect_err("two command lines");
     assert!(matches!(error, Error::Duplicate(".cmdline")), "{error:?}");
-}
-
-#[test]
-fn an_image_with_no_payloads_is_not_an_image() {
-    let stub = Stub::new(1, 67);
-    assert!(matches!(
-        assemble(&stub.bytes, &[]).expect_err("nothing to append"),
-        Error::Empty
-    ));
 }
 
 #[test]

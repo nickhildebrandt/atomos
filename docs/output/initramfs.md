@@ -10,7 +10,7 @@ file on a disk anywhere.
 
 ## The format is not a choice
 
-A **newc cpio archive**, optionally compressed. That is the one format the
+A **newc cpio archive**. That is the one format the
 kernel's own unpacker understands, and has been since 2.6. A 110-byte header
 of eight-digit hexadecimal fields, a NUL-terminated name, padding to four
 bytes, the data, padding to four bytes, and a final entry named `TRAILER!!!`
@@ -51,30 +51,13 @@ run          declared 1777  ->  drwxrwxrwt
 run/lock     implied        ->  drwxr-xr-x
 ```
 
-## The compressor is behind a trait, and that is not an invitation
+## Written in place, the one way
 
-zstd is linked, not written
-([decision 0008](../decisions/0008-link-libzstd.md)). The trait exists so the
-writer can be exercised without compressing anything, and so a test can watch
-what the compressor is handed. It is not a configuration point: there is no
-field anywhere that selects a compressor, and there is not going to be one
-([§11b](../../CONTRIBUTING.md)).
-
-`Stored` is the implementation that does not compress. It is for tests, and for
-the one real case where it is right — an archive the kernel unpacks from memory
-anyway, where compression costs time at boot to save nothing at rest.
-
-### The level is 19, and not because higher is better
-
-Level 19 is the highest that stays inside zstd's ordinary range, with a window
-of eight megabytes. Everything above it is the *ultra* range, which widens the
-window past what a decompressor is obliged to allocate — and the decompressor
-here is the kernel's, unpacking the archive before anything else has run. A
-smaller image that some kernels cannot unpack is not a smaller image.
-
-Within that range the answer is the top of it, because build time is cheap and
-`.efi` size is not. The window the frame actually records is asserted in the
-tests, so a later change to the level cannot quietly cross that line.
+The archive is written once, where it stays: its entries first, then the header
+of the last file — the root filesystem — whose contents the squashfs writer
+appends straight into the image, and then the trailer, once that file's size is
+known. There is no second way to write one, so every test that boots an image
+boots what ships rather than a variant of it.
 
 ## What is refused
 
@@ -83,6 +66,7 @@ tests, so a later change to the level cannot quietly cross that line.
 | A path with `.`, `..` or an empty component | The archive has no working directory for a relative name to be relative to |
 | A trailing slash | An entry is a name, not a directory listing |
 | The same path twice | The second would silently win |
+| A path beneath a file or a link | Written as the directory the path needs, the file would lose its contents without a word |
 | A file of 4 GiB or more | The header records a size in eight hexadecimal digits; this is the width of the field, not a policy |
 
 A leading slash is *dropped* rather than refused: absolute is how people write
@@ -103,13 +87,13 @@ with the right modes, sizes, owners and symlink targets.
 
 ## It is not compressed, and that is measured
 
-The writer ships zstd at level 19 and the archive atomos builds does not use
-it. Almost all of an initramfs here is the squashfs, which was already
-compressed at level 15; compressing it again buys **0.67 % for twenty-eight
-seconds of every build**
-([measurement 0007](../measurements/0007-the-initramfs-compressor.md)) and
-costs the machine the same work again at every boot. This is the case the
-`Stored` compressor was written for, and the first one to turn up.
+Almost all of an initramfs here is the squashfs, which was already compressed
+at level 15; compressing it again buys **0.67 % for twenty-eight seconds of
+every build**
+([measurement 0007](../measurements/0007-the-initramfs-compressor.md)) and costs
+the machine the same work again at every boot. The writer once offered zstd at
+level 19 behind a trait, and only the boot tests used it; they now build their
+images the way a build does, and the compressor is gone.
 
 ## The microcode goes first
 
@@ -131,4 +115,3 @@ did not run.
 
 - [The squashfs image](squashfs.md) — what it carries
 - [The UKI](uki.md) — where this ends up
-- [decision 0008](../decisions/0008-link-libzstd.md) — why the compressor is linked rather than written

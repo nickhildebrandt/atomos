@@ -62,9 +62,6 @@ const SECTOR: u64 = 512;
 /// How many entries an L2 table holds: a cluster of eight-byte entries.
 const L2_ENTRIES: u64 = CLUSTER / 8;
 
-/// How much of the virtual disk one L1 entry therefore covers.
-const PER_L1_ENTRY: u64 = L2_ENTRIES * CLUSTER;
-
 /// How many clusters one refcount block accounts for: sixteen-bit refcounts, so
 /// a cluster of them covers four times as many clusters as an L2 table does.
 const REFCOUNTS_PER_BLOCK: u64 = CLUSTER * 8 / 16;
@@ -504,10 +501,4 @@ fn l2_tables(used: &[u64], l2_needed: &[u64], layout: &Layout) -> Vec<u8> {
         }
     }
     clusters
-}
-
-/// How much of the virtual disk one L1 entry covers, for a caller laying one out.
-#[must_use]
-pub fn covered_by_one_l1_entry() -> u64 {
-    PER_L1_ENTRY
 }

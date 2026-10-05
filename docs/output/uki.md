@@ -106,7 +106,6 @@ padding is not visible in the first sum.
 
 | Refused | Because |
 | --- | --- |
-| No payloads at all | That would copy the stub and call it an image |
 | The same section twice | The firmware would read one of them and ignore the other |
 | A stub with no room in its headers | The section table grows into the space before the first section's data, and how much there is was fixed when the stub was linked — smaller payloads do not help, and the message says so |
 | Anything that is not PE32+ | Named by the part that was wrong: the MZ signature, the PE signature, the 32-bit magic, a truncated file |

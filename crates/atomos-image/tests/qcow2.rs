@@ -275,7 +275,6 @@ fn a_disk_larger_than_one_l1_entry_covers_gets_the_tables_it_needs() {
     // Five hundred and twelve mebibytes per L1 entry, so a disk of two gibibytes
     // has four — and a table that is one entry short is a disk whose end cannot
     // be addressed at all.
-    assert_eq!(qcow2::covered_by_one_l1_entry(), 512 * 1024 * 1024);
 
     let bytes = vec![0xAB; 512];
     let mut out = Vec::new();

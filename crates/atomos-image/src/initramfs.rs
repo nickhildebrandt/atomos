@@ -5,9 +5,12 @@
 //!
 //! It holds `atomos-init` — our PID 1 — the few kernel modules needed to get
 //! at a squashfs on a loop device, and the root filesystem itself. The kernel
-//! reads it as a **newc cpio archive**, optionally compressed. That is not a
-//! choice: it is the one format the kernel's own unpacker understands, and it
-//! has been that format since 2.6.
+//! reads it as a **newc cpio archive**. That is not a choice: it is the one
+//! format the kernel's own unpacker understands, and it has been that format
+//! since 2.6. Not compressed: nearly all of it is a squashfs that is
+//! compressed already, and compressing it again buys under one percent for
+//! seconds of every boot
+//! ([measurement 0007](../../../docs/measurements/0007-the-initramfs-compressor.md)).
 //!
 //! **Why we write the cpio ourselves.** The same reason as the UKI ([§3]):
 //! nothing is shelled out on a build path, so `cpio`, `find | cpio` and
@@ -47,20 +50,6 @@ struct Entry {
     content: Content,
 }
 
-impl Entry {
-    /// How many bytes of contents it carries.
-    fn body_len(&self) -> usize {
-        match &self.content {
-            Content::Directory => 0,
-            Content::File(data) => data.len(),
-            Content::Symlink(target) => target.len(),
-        }
-    }
-}
-
-/// A newc header: `070701` and thirteen eight-digit fields.
-const HEADER: usize = 110;
-
 /// What can go wrong building an archive.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -91,74 +80,6 @@ pub enum Error {
         /// How large they are.
         size: usize,
     },
-
-    /// The compressor refused.
-    #[error("initramfs: compressing with {name} failed: {why}")]
-    Compression {
-        /// Which compressor it was.
-        name: &'static str,
-        /// What it said.
-        why: String,
-    },
-}
-
-/// Something that compresses the finished archive.
-///
-/// A trait because it makes the writer testable without compressing anything,
-/// not because the compressor is meant to be configurable. The image atomos
-/// builds carries its archive uncompressed, written in place
-/// ([`Initramfs::open`]): nearly all of it is a squashfs that is compressed
-/// already ([measurement 0007](../../../docs/measurements/0007-the-initramfs-compressor.md)).
-/// An archive that is not — the boot tests' own — is compressed with zstd
-/// ([decision 0008](../../../docs/decisions/0008-link-libzstd.md)).
-pub trait Compressor {
-    /// Compress the whole archive.
-    ///
-    /// # Errors
-    ///
-    /// Whatever the underlying compressor reports, as text.
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String>;
-
-    /// What to call this in an error message.
-    fn name(&self) -> &'static str;
-}
-
-/// zstd, which is what actually ships.
-///
-/// The level is fixed rather than configurable, and it is fixed at 19 for a
-/// reason that is not "high is good": level 19 is the highest that stays
-/// inside zstd's ordinary range, with a window of eight megabytes. The levels
-/// above it are the "ultra" ones, which widen the window past what a
-/// decompressor is obliged to allocate — and the decompressor here is the
-/// kernel's, unpacking the archive before anything else has run. A smaller
-/// image that some kernels cannot unpack is not a smaller image.
-///
-/// Build time is cheap and `.efi` size is not, so within that range the answer
-/// is the top of it.
-#[derive(Debug)]
-pub struct Zstd {
-    level: i32,
-}
-
-impl Default for Zstd {
-    fn default() -> Self {
-        Self { level: 19 }
-    }
-}
-
-impl Compressor for Zstd {
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
-        // One call, with the size known. A streaming compressor writes the
-        // level's default window into the frame header because it cannot know
-        // how much is coming, and a decompressor working from a fixed
-        // workspace then refuses the frame. See the same note on the squashfs
-        // compressor, where it cost us a bootable image.
-        zstd::bulk::compress(data, self.level).map_err(|error| error.to_string())
-    }
-
-    fn name(&self) -> &'static str {
-        "zstd"
-    }
 }
 
 /// An initramfs under construction.
@@ -197,40 +118,6 @@ impl Initramfs {
         Ok(())
     }
 
-    /// Write the archive and hand it to the compressor.
-    ///
-    /// Parent directories are created for every entry that needs them, before
-    /// the entry itself. An archive whose files arrive before their
-    /// directories is one the kernel unpacks into the wrong shape, and making
-    /// the caller remember that would be making them remember a detail of a
-    /// format they should not have to read.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::TooLarge`] for a file the header cannot describe, or
-    /// [`Error::Compression`] if the compressor refuses.
-    pub fn write(&self, compressor: &dyn Compressor) -> Result<Vec<u8>, Error> {
-        // The size is known before anything is written -- every entry's
-        // header, name, contents and padding -- so the archive is one
-        // allocation rather than one that doubles as it grows.
-        let expected: usize = self
-            .entries
-            .iter()
-            .map(|entry| HEADER + entry.path.len() + entry.body_len() + 8)
-            .sum::<usize>()
-            + 1024;
-        let mut archive = Vec::with_capacity(expected);
-        Writing::new(&mut archive).entries(self)?;
-        end(&mut archive, 0);
-
-        compressor
-            .compress(&archive)
-            .map_err(|why| Error::Compression {
-                name: compressor.name(),
-                why,
-            })
-    }
-
     /// Write the archive, uncompressed, at the end of `out`, followed by the
     /// header of one more file whose contents are whatever the caller appends
     /// to `out` next. [`Open::close`] then records how much that was and ends
@@ -242,7 +129,8 @@ impl Initramfs {
     ///
     /// # Errors
     ///
-    /// As [`Self::add`] for the path, and as [`Self::write`] for the entries.
+    /// As [`Self::add`] for the path, and [`Error::Path`] for an entry beneath
+    /// a file or a link.
     pub fn open(&self, out: &mut Vec<u8>, path: &str, mode: u32) -> Result<Open, Error> {
         let path = normalise(path)?;
         if self.entries.iter().any(|entry| entry.path == path) {

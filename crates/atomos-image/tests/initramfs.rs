@@ -8,21 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use atomos_image::initramfs::{Compressor, Content, Error, Initramfs};
-
-/// The archive as it was written, which is how the image atomos builds
-/// carries it.
-struct Stored;
-
-impl Compressor for Stored {
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
-        Ok(data.to_vec())
-    }
-
-    fn name(&self) -> &'static str {
-        "none"
-    }
-}
+use atomos_image::initramfs::{Content, Error, Initramfs};
 
 /// One entry as an independent reader sees it.
 #[derive(Debug, PartialEq, Eq)]
@@ -80,10 +66,18 @@ fn parse(archive: &[u8]) -> BTreeMap<String, Read> {
     out
 }
 
+/// The file a build writes last, in place: here empty.
+const LAST: &str = "rootfs.squashfs";
+
+/// The archive a build writes of these: the entries, and then the one file
+/// written in place -- the only way an archive is written.
 fn built(build: impl FnOnce(&mut Initramfs)) -> Vec<u8> {
     let mut fs = Initramfs::new();
     build(&mut fs);
-    fs.write(&Stored).expect("a writable archive")
+    let mut out = Vec::new();
+    let open = fs.open(&mut out, LAST, 0o444).expect("a writable archive");
+    open.close(&mut out).expect("an archive that ends");
+    out
 }
 
 #[test]
@@ -141,7 +135,8 @@ fn parents_are_created_before_the_entry_that_needs_them() {
             "usr",
             "usr/lib",
             "usr/lib/modules",
-            "usr/lib/modules/loop.ko"
+            "usr/lib/modules/loop.ko",
+            LAST
         ],
         "outermost first, then the file"
     );
@@ -251,7 +246,10 @@ fn every_header_is_aligned_the_way_the_format_requires() {
         cursor += position + 6;
         found += 1;
     }
-    assert_eq!(found, 5, "four entries and a trailer");
+    assert_eq!(
+        found, 6,
+        "four entries, the file written in place, and a trailer"
+    );
 }
 
 /// The names in the order they appear.
@@ -342,18 +340,12 @@ fn with_init() -> Initramfs {
 }
 
 #[test]
-fn a_file_written_in_place_is_the_file_added_whole() {
+fn a_file_written_in_place_comes_back_whole_after_what_came_before() {
     // The root filesystem goes into the archive where it stays, after
-    // whatever comes before the archive in the buffer: the bytes have to be
-    // the ones an archive holding the file from the start would have, and its
-    // alignment has to count from the archive, not from the buffer.
+    // whatever comes before the archive in the buffer: what a reader finds
+    // is the file, with its mode, and its alignment counts from the archive,
+    // not from the buffer.
     let contents = b"a root filesystem of an odd length".repeat(7);
-    let mut whole = with_init();
-    whole
-        .add("images/root", 0o444, Content::File(contents.clone()))
-        .unwrap();
-    let expected = whole.write(&Stored).expect("a writable archive");
-
     let mut out = b"three".to_vec();
     let open = with_init()
         .open(&mut out, "/images/root", 0o444)
@@ -363,7 +355,10 @@ fn a_file_written_in_place_is_the_file_added_whole() {
 
     let (before, archive) = out.split_at(5);
     assert_eq!(before, b"three");
-    assert_eq!(archive, expected);
+    let read = parse(archive);
+    assert_eq!(read["images/root"].data, contents);
+    assert_eq!(read["images/root"].mode, 0o100_444);
+    assert_eq!(read["init"].data, b"#!/init");
 }
 
 #[test]
@@ -383,137 +378,6 @@ fn a_file_written_in_place_cannot_be_one_already_there() {
 }
 
 #[test]
-fn a_compressor_that_refuses_is_reported_by_name() {
-    struct Refuses;
-    impl Compressor for Refuses {
-        fn compress(&self, _: &[u8]) -> Result<Vec<u8>, String> {
-            Err("out of memory".to_owned())
-        }
-        fn name(&self) -> &'static str {
-            "zstd"
-        }
-    }
-
-    let mut fs = Initramfs::new();
-    fs.add("init", 0o755, Content::File(b"x".to_vec())).unwrap();
-    let error = fs.write(&Refuses).expect_err("the compressor refused");
-    let rendered = error.to_string();
-    assert!(rendered.contains("zstd"), "{rendered}");
-    assert!(rendered.contains("out of memory"), "{rendered}");
-}
-
-#[test]
-fn the_compressor_sees_the_whole_archive_and_its_output_is_what_is_returned() {
-    struct Counting;
-    impl Compressor for Counting {
-        fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
-            Ok(format!("{} bytes", data.len()).into_bytes())
-        }
-        fn name(&self) -> &'static str {
-            "counting"
-        }
-    }
-
-    let mut fs = Initramfs::new();
-    fs.add("init", 0o755, Content::File(vec![0; 1000])).unwrap();
-    let out = fs.write(&Counting).expect("a writable archive");
-    let plain = fs.write(&Stored).expect("a writable archive");
-    assert_eq!(out, format!("{} bytes", plain.len()).into_bytes());
-}
-
-// --- the compressor that ships -----------------------------------------
-
-#[test]
-fn the_shipped_compressor_produces_something_zstd_can_read_back() {
-    use atomos_image::initramfs::Zstd;
-
-    let mut fs = Initramfs::new();
-    fs.add("init", 0o755, Content::File(vec![0x41; 100_000]))
-        .unwrap();
-    let compressed = fs.write(&Zstd::default()).expect("a writable archive");
-    let plain = fs.write(&Stored).expect("a writable archive");
-
-    // The name only ever surfaces inside a compression error, which this one
-    // does not raise in any test; asserting it here is the only thing keeping
-    // it from being whatever was pasted in last.
-    assert_eq!(Zstd::default().name(), "zstd");
-
-    assert_eq!(
-        &compressed[..4],
-        &[0x28, 0xB5, 0x2F, 0xFD],
-        "not a zstd frame"
-    );
-    assert!(
-        compressed.len() * 10 < plain.len(),
-        "a hundred kilobytes of one byte compressed to {} from {}",
-        compressed.len(),
-        plain.len()
-    );
-    assert_eq!(
-        zstd::decode_all(&compressed[..]).expect("a readable frame"),
-        plain,
-        "what comes back out is not the archive that went in"
-    );
-}
-
-#[test]
-fn the_shipped_compressor_gives_the_same_bytes_twice() {
-    // §13 reaches through the compressor: a build that differed only in its
-    // compressed output would still be a build that differed.
-    use atomos_image::initramfs::Zstd;
-
-    let build = |fs: &mut Initramfs| {
-        fs.add("init", 0o755, Content::File(b"#!/bin/sh\n".to_vec()))
-            .unwrap();
-        fs.add(
-            "usr/lib/modules/loop.ko",
-            0o644,
-            Content::File(vec![7; 5000]),
-        )
-        .unwrap();
-    };
-    let mut first = Initramfs::new();
-    build(&mut first);
-    let mut second = Initramfs::new();
-    build(&mut second);
-    assert_eq!(
-        first.write(&Zstd::default()).unwrap(),
-        second.write(&Zstd::default()).unwrap()
-    );
-}
-
-#[test]
-fn the_window_stays_inside_what_a_kernel_will_allocate() {
-    // The frame header records the window size. Above zstd's ordinary range it
-    // grows past what a decompressor is obliged to provide, and the
-    // decompressor here is the kernel's, before anything else has run.
-    use atomos_image::initramfs::Zstd;
-
-    let mut fs = Initramfs::new();
-    fs.add("big", 0o644, Content::File(vec![0x5A; 2_000_000]))
-        .unwrap();
-    let compressed = fs.write(&Zstd::default()).expect("a writable archive");
-
-    // Frame_Header_Descriptor is the byte after the four-byte magic; bits 3..5
-    // are Window_Descriptor's exponent when no single-segment flag is set.
-    // Frame_Header_Descriptor is the byte after the magic. With its
-    // Single_Segment_flag clear, the next byte is the Window_Descriptor: five
-    // bits of exponent, and the window is 2^(10 + exponent) rounded up by its
-    // mantissa. With the flag set there is no window at all -- the frame is
-    // one segment and the decompressor sizes its buffer from the content.
-    let descriptor = compressed[4];
-    let window_log = if descriptor & 0b0010_0000 == 0 {
-        10 + u32::from(compressed[5] >> 3)
-    } else {
-        0
-    };
-    assert!(
-        window_log <= 23,
-        "a window of 2^{window_log} bytes is past the eight megabytes level 19 promises"
-    );
-}
-
-#[test]
 fn a_directory_named_after_what_is_in_it_still_comes_first() {
     // The kernel creates a file in a directory that is already there and
     // drops it otherwise; a directory added after its contents has to be
@@ -523,7 +387,7 @@ fn a_directory_named_after_what_is_in_it_still_comes_first() {
             .unwrap();
         fs.add("modules", 0o700, Content::Directory).unwrap();
     });
-    assert_eq!(order(&archive), ["modules", "modules/loop.ko"]);
+    assert_eq!(order(&archive), ["modules", "modules/loop.ko", LAST]);
     assert_eq!(parse(&archive)["modules"].mode, 0o040_700);
 }
 
@@ -539,7 +403,10 @@ fn nothing_can_be_beneath_a_file_or_a_link() {
         fs.add("etc/thing", 0o644, above).unwrap();
         fs.add("etc/thing/inside", 0o644, Content::File(b"?".to_vec()))
             .unwrap();
-        let said = fs.write(&Stored).expect_err("refused").to_string();
+        let said = fs
+            .open(&mut Vec::new(), LAST, 0o444)
+            .expect_err("refused")
+            .to_string();
         assert!(said.contains("etc/thing/inside"), "{said}");
         assert!(said.contains("not a directory"), "{said}");
     }

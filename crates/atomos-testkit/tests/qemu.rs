@@ -32,11 +32,11 @@
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use atomos_image::initramfs::{Content as Entry, Initramfs, Zstd as InitramfsZstd};
+use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_image::squashfs::{
     Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
 };
-use atomos_image::uki::{Payload, Section, assemble};
+use atomos_image::uki::{self, Payload, Section};
 use atomos_testkit::qemu::{Firmware, Machine, plain, workspace};
 
 /// What the host has to provide.
@@ -228,8 +228,53 @@ echo PROBE done
 $B poweroff -f
 "#;
 
+/// A UKI made the way a build makes one: the archive uncompressed, its last
+/// file written in place inside the image, and the image finished around it --
+/// so that what these tests boot is the encoding that ships, not a variant of
+/// it.
+fn uki_of(
+    host: &Host,
+    archive: &Initramfs,
+    last: (&str, u32, &[u8]),
+    os_release: &[u8],
+    cmdline: &[u8],
+) -> Vec<u8> {
+    let kernel = std::fs::read(&host.kernel).expect("the kernel is readable");
+    let stub = std::fs::read(&host.stub).expect("the stub is readable");
+    let (mut image, open) = uki::open(
+        &stub,
+        &[
+            Payload {
+                section: Section::OsRelease,
+                data: os_release,
+            },
+            Payload {
+                section: Section::Cmdline,
+                data: cmdline,
+            },
+            Payload {
+                section: Section::Uname,
+                data: host.release.as_bytes(),
+            },
+            Payload {
+                section: Section::Linux,
+                data: &kernel,
+            },
+        ],
+        Section::Initrd,
+    )
+    .expect("a usable stub");
+    let (path, mode, contents) = last;
+    let inside = archive
+        .open(&mut image, path, mode)
+        .expect("a writable archive");
+    image.extend_from_slice(contents);
+    inside.close(&mut image).expect("an archive that ends");
+    open.close(image).expect("an image that ends")
+}
+
 /// Build the UKI and put it where the firmware will find it.
-fn build_image(host: &Host, at: &Path, squashfs: Vec<u8>, reference: &[u8]) {
+fn build_image(host: &Host, at: &Path, squashfs: &[u8], reference: &[u8]) {
     let mut fs = Initramfs::new();
     fs.add("init", 0o755, Entry::File(GUEST.as_bytes().to_vec()))
         .unwrap();
@@ -239,8 +284,6 @@ fn build_image(host: &Host, at: &Path, squashfs: Vec<u8>, reference: &[u8]) {
         Entry::File(std::fs::read(&host.busybox).expect("busybox is readable")),
     )
     .unwrap();
-    fs.add("rootfs.squashfs", 0o444, Entry::File(squashfs))
-        .unwrap();
     // The same bytes a second time, so the guest can compare what the kernel
     // reads out of the squashfs against what went in -- without either side
     // having to implement a hash to answer "are these the same bytes".
@@ -261,38 +304,13 @@ fn build_image(host: &Host, at: &Path, squashfs: Vec<u8>, reference: &[u8]) {
     for directory in ["proc", "dev", "mnt", "tmp"] {
         fs.add(directory, 0o755, Entry::Directory).unwrap();
     }
-    let cpio = fs
-        .write(&InitramfsZstd::default())
-        .expect("a writable archive");
-
-    let kernel = std::fs::read(&host.kernel).expect("the kernel is readable");
-    let stub = std::fs::read(&host.stub).expect("the stub is readable");
-    let image = assemble(
-        &stub,
-        &[
-            Payload {
-                section: Section::OsRelease,
-                data: b"ID=atomos\nPRETTY_NAME=\"atomos acceptance probe\"\n",
-            },
-            Payload {
-                section: Section::Cmdline,
-                data: b"console=ttyS0 panic=1",
-            },
-            Payload {
-                section: Section::Uname,
-                data: host.release.as_bytes(),
-            },
-            Payload {
-                section: Section::Linux,
-                data: &kernel,
-            },
-            Payload {
-                section: Section::Initrd,
-                data: &cpio,
-            },
-        ],
-    )
-    .expect("a usable stub");
+    let image = uki_of(
+        host,
+        &fs,
+        ("rootfs.squashfs", 0o444, squashfs),
+        b"ID=atomos\nPRETTY_NAME=\"atomos acceptance probe\"\n",
+        b"console=ttyS0 panic=1",
+    );
 
     std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
 }
@@ -323,7 +341,7 @@ fn an_image_built_here_boots_on_real_firmware_and_a_real_kernel() {
     let host = Host::find();
     let at = workspace("boot");
     let big = noise(900_000);
-    build_image(&host, &at, root_filesystem(&big), &big);
+    build_image(&host, &at, &root_filesystem(&big), &big);
 
     let said = boot(&host, &at);
     let probe = reported(&said);
@@ -460,12 +478,6 @@ fn image_with_the_shipped_init(host: &Host, at: &Path) {
         Entry::File(std::fs::read(built_init()).expect("the init is readable")),
     )
     .unwrap();
-    fs.add(
-        "rootfs.squashfs",
-        0o444,
-        Entry::File(root_with_an_init(&host.busybox)),
-    )
-    .unwrap();
     for (name, relative) in [
         ("loop.ko.xz", "drivers/block/loop.ko.xz"),
         ("squashfs.ko.xz", "fs/squashfs/squashfs.ko.xz"),
@@ -478,39 +490,14 @@ fn image_with_the_shipped_init(host: &Host, at: &Path) {
         )
         .unwrap();
     }
-    let cpio = fs
-        .write(&InitramfsZstd::default())
-        .expect("a writable archive");
-
-    let kernel = std::fs::read(&host.kernel).expect("the kernel is readable");
-    let stub = std::fs::read(&host.stub).expect("the stub is readable");
-    let image = assemble(
-        &stub,
-        &[
-            Payload {
-                section: Section::OsRelease,
-                data: b"ID=atomos
+    let image = uki_of(
+        host,
+        &fs,
+        ("rootfs.squashfs", 0o444, &root_with_an_init(&host.busybox)),
+        b"ID=atomos
 ",
-            },
-            Payload {
-                section: Section::Cmdline,
-                data: b"console=ttyS0 panic=1 atomos.upper_size=50%",
-            },
-            Payload {
-                section: Section::Uname,
-                data: host.release.as_bytes(),
-            },
-            Payload {
-                section: Section::Linux,
-                data: &kernel,
-            },
-            Payload {
-                section: Section::Initrd,
-                data: &cpio,
-            },
-        ],
-    )
-    .expect("a usable stub");
+        b"console=ttyS0 panic=1 atomos.upper_size=50%",
+    );
     std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
 }
 
@@ -639,44 +626,17 @@ fn build_initless_image(host: &Host, at: &Path, cmdline: &str) {
         Entry::File(std::fs::read(built_init()).expect("the init is readable")),
     )
     .unwrap();
-    fs.add(
-        "bin/busybox",
-        0o755,
-        Entry::File(std::fs::read(&host.busybox).expect("busybox is readable")),
-    )
-    .unwrap();
-    let cpio = fs
-        .write(&InitramfsZstd::default())
-        .expect("a writable archive");
-
-    let kernel = std::fs::read(&host.kernel).expect("the kernel is readable");
-    let stub = std::fs::read(&host.stub).expect("the stub is readable");
-    let image = assemble(
-        &stub,
-        &[
-            Payload {
-                section: Section::OsRelease,
-                data: b"ID=atomos\n",
-            },
-            Payload {
-                section: Section::Cmdline,
-                data: cmdline.as_bytes(),
-            },
-            Payload {
-                section: Section::Uname,
-                data: host.release.as_bytes(),
-            },
-            Payload {
-                section: Section::Linux,
-                data: &kernel,
-            },
-            Payload {
-                section: Section::Initrd,
-                data: &cpio,
-            },
-        ],
-    )
-    .expect("a usable stub");
+    let image = uki_of(
+        host,
+        &fs,
+        (
+            "bin/busybox",
+            0o755,
+            &std::fs::read(&host.busybox).expect("busybox is readable"),
+        ),
+        b"ID=atomos\n",
+        cmdline.as_bytes(),
+    );
     std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
 }
 
@@ -731,12 +691,6 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     fs.add("init", 0o755, Entry::File(DISK_GUEST.as_bytes().to_vec()))
         .unwrap();
     fs.add(
-        "bin/busybox",
-        0o755,
-        Entry::File(std::fs::read(&host.busybox).expect("busybox is readable")),
-    )
-    .unwrap();
-    fs.add(
         "modules/virtio_blk.ko.xz",
         0o644,
         Entry::File(host.module("drivers/block/virtio_blk.ko.xz")),
@@ -745,38 +699,17 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     for directory in ["proc", "sys", "dev"] {
         fs.add(directory, 0o755, Entry::Directory).unwrap();
     }
-    let cpio = fs
-        .write(&InitramfsZstd::default())
-        .expect("a writable archive");
-
-    let kernel = std::fs::read(&host.kernel).expect("the kernel is readable");
-    let stub = std::fs::read(&host.stub).expect("the stub is readable");
-    let uki = assemble(
-        &stub,
-        &[
-            Payload {
-                section: Section::OsRelease,
-                data: b"ID=atomos\n",
-            },
-            Payload {
-                section: Section::Cmdline,
-                data: b"console=ttyS0 panic=1",
-            },
-            Payload {
-                section: Section::Uname,
-                data: host.release.as_bytes(),
-            },
-            Payload {
-                section: Section::Linux,
-                data: &kernel,
-            },
-            Payload {
-                section: Section::Initrd,
-                data: &cpio,
-            },
-        ],
-    )
-    .expect("a usable stub");
+    let uki = uki_of(
+        &host,
+        &fs,
+        (
+            "bin/busybox",
+            0o755,
+            &std::fs::read(&host.busybox).expect("busybox is readable"),
+        ),
+        b"ID=atomos\n",
+        b"console=ttyS0 panic=1",
+    );
 
     let guid = |last: u8| {
         let mut bytes = [0x33; 16];
