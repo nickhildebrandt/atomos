@@ -26,7 +26,7 @@
 //! [squashfs writer]: ../../atomos_image/squashfs/index.html
 
 use std::collections::BTreeMap;
-use std::io::Read as _;
+use std::io::Read;
 
 /// The prefix that marks a deletion.
 const WHITEOUT: &str = ".wh.";
@@ -154,21 +154,8 @@ pub enum Error {
     },
 }
 
-/// The tar inside a layer, refused once it passes `ceiling` bytes.
-///
-/// Every member: a gzip stream may be several one after the other, and a
-/// reader that stopped after the first would hand back part of a layer as if
-/// it were all of it.
-fn unpacked(compressed: &[u8], ceiling: u64) -> Result<Vec<u8>, Error> {
-    let mut tar = Vec::new();
-    flate2::read::MultiGzDecoder::new(compressed)
-        .take(ceiling.saturating_add(1))
-        .read_to_end(&mut tar)?;
-    if u64::try_from(tar.len()).unwrap_or(u64::MAX) > ceiling {
-        return Err(Error::TooLarge);
-    }
-    Ok(tar)
-}
+/// How much of a layer is decoded at a time.
+const DECODED_AT_ONCE: usize = 256 * 1024;
 
 /// Read one layer.
 ///
@@ -182,10 +169,43 @@ pub fn read(compressed: &[u8]) -> Result<Vec<Entry>, Error> {
             start: compressed.iter().take(4).copied().collect(),
         });
     }
-    let tar = unpacked(compressed, UNPACKED)?;
+    within_ceiling(compressed, UNPACKED)
+}
 
+/// [`read`], refusing a layer whose tar passes `ceiling` bytes.
+///
+/// The tar is read straight from the decoder rather than unpacked first: held
+/// whole beside the files it holds, Debian's base image is eighty megabytes
+/// twice. Every member of the gzip stream, because a stream may be several one
+/// after the other, and a reader that stopped after the first would hand back
+/// part of a layer as if it were all of it.
+fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<Vec<Entry>, Error> {
+    // Buffered, because the tar reader asks for a block of 512 bytes at a time
+    // and a decoder asked that often spends more time being asked than
+    // decoding.
+    let mut stream = std::io::BufReader::with_capacity(
+        DECODED_AT_ONCE,
+        flate2::read::MultiGzDecoder::new(compressed),
+    )
+    .take(ceiling.saturating_add(1));
+    let read = entries(&mut stream).and_then(|out| {
+        // What follows the archive's end counts too: the ceiling is on the
+        // whole stream.
+        std::io::copy(&mut stream, &mut std::io::sink())?;
+        Ok(out)
+    });
+    // Past the ceiling, whatever the reader made of where it was cut off -- a
+    // truncated entry, most likely -- is not the answer; the size is.
+    if stream.limit() == 0 {
+        return Err(Error::TooLarge);
+    }
+    read
+}
+
+/// The entries of a tar, as they come.
+fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
     let mut out = Vec::new();
-    let mut archive = tar::Archive::new(tar.as_slice());
+    let mut archive = tar::Archive::new(tar);
     for entry in archive.entries()? {
         let mut entry = entry?;
         let header = entry.header().clone();
@@ -253,7 +273,7 @@ pub fn read(compressed: &[u8]) -> Result<Vec<Entry>, Error> {
 }
 
 /// The extended attributes a PAX header recorded.
-fn attributes(entry: &mut tar::Entry<'_, &[u8]>) -> BTreeMap<String, Vec<u8>> {
+fn attributes(entry: &mut tar::Entry<'_, impl Read>) -> BTreeMap<String, Vec<u8>> {
     let mut out = BTreeMap::new();
     let Ok(Some(extensions)) = entry.pax_extensions() else {
         return out;
@@ -335,13 +355,16 @@ fn describe(entry_type: tar::EntryType) -> &'static str {
 /// Pure, and in memory. That is right for what it is used for — a base image
 /// is read once and packed once — and it is the thing to revisit first if a
 /// base image ever gets large enough for it to matter (Q-029).
+///
+/// The layers are taken rather than borrowed, so that every file's contents
+/// move into the tree instead of being copied there.
 #[must_use]
-pub fn flatten(layers: &[Vec<Entry>]) -> BTreeMap<String, Present> {
+pub fn flatten(layers: Vec<Vec<Entry>>) -> BTreeMap<String, Present> {
     let mut out: BTreeMap<String, Present> = BTreeMap::new();
 
     for layer in layers {
-        keep_what_links_name(&mut out, layer);
-        for entry in layer {
+        keep_what_links_name(&mut out, &layer);
+        for entry in &layer {
             match entry {
                 Entry::Present(_) => {}
                 Entry::Removed { path } => {
@@ -365,7 +388,7 @@ pub fn flatten(layers: &[Vec<Entry>]) -> BTreeMap<String, Present> {
                     let prefix = within(&present.path);
                     out.retain(|candidate, _| !candidate.starts_with(&prefix));
                 }
-                out.insert(present.path.clone(), present.clone());
+                out.insert(present.path.clone(), present);
             }
         }
     }
@@ -443,7 +466,7 @@ fn remove_under(tree: &mut BTreeMap<String, Present>, path: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, unpacked};
+    use super::{Error, within_ceiling};
 
     /// What a few kilobytes of gzip can say: two thousand zeros.
     fn zeros() -> Vec<u8> {
@@ -455,10 +478,17 @@ mod tests {
 
     #[test]
     fn a_layer_is_read_up_to_its_ceiling_and_refused_past_it() {
+        // Two thousand zeros are an empty tar -- its end marker -- and the
+        // padding after it, which counts.
         assert_eq!(
-            unpacked(&zeros(), 2000).expect("at the ceiling").len(),
-            2000
+            within_ceiling(&zeros(), 2000)
+                .expect("at the ceiling")
+                .len(),
+            0
         );
-        assert!(matches!(unpacked(&zeros(), 1999), Err(Error::TooLarge)));
+        assert!(matches!(
+            within_ceiling(&zeros(), 1999),
+            Err(Error::TooLarge)
+        ));
     }
 }

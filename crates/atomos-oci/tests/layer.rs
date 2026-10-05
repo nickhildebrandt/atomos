@@ -482,7 +482,7 @@ fn entries(items: &[(&str, &str)]) -> Vec<Entry> {
 
 fn flatten(layers: &[&[(&str, &str)]]) -> Vec<String> {
     let layers: Vec<Vec<Entry>> = layers.iter().map(|items| entries(items)).collect();
-    layer::flatten(&layers).into_keys().collect()
+    layer::flatten(layers).into_keys().collect()
 }
 
 #[test]
@@ -491,7 +491,7 @@ fn a_later_layer_replaces_what_an_earlier_one_put_there() {
         entries(&[("etc/hostname", "base")]),
         entries(&[("etc/hostname", "ours")]),
     ];
-    let tree = layer::flatten(&layers);
+    let tree = layer::flatten(layers);
     assert_eq!(
         tree["etc/hostname"].kind,
         Kind::File(b"ours".to_vec()),
@@ -555,7 +555,7 @@ fn deleting_something_that_was_never_there_is_not_an_error() {
 
 #[test]
 fn no_layers_at_all_is_an_empty_filesystem() {
-    assert!(layer::flatten(&[]).is_empty());
+    assert!(layer::flatten(Vec::new()).is_empty());
 }
 
 #[test]
@@ -573,7 +573,7 @@ fn what_a_layer_recorded_about_a_path_survives_flattening() {
         .xattrs
         .insert("security.capability".to_owned(), b"cap".to_vec());
 
-    let tree = layer::flatten(&[vec![Entry::Present(present.clone())]]);
+    let tree = layer::flatten(vec![vec![Entry::Present(present.clone())]]);
     assert_eq!(tree["usr/bin/ping"], present);
 }
 
@@ -633,17 +633,17 @@ fn a_hard_link_keeps_the_file_it_named_when_a_later_layer_changes_the_name() {
     lower.push(hard_link("bin/b", "bin/a"));
     lower.push(hard_link("bin/c", "bin/a"));
 
-    let replaced = layer::flatten(&[lower.clone(), entries(&[("bin/a", "new")])]);
+    let replaced = layer::flatten(vec![lower.clone(), entries(&[("bin/a", "new")])]);
     assert_eq!(replaced["bin/a"].kind, Kind::File(b"new".to_vec()));
     assert_eq!(replaced["bin/b"].kind, Kind::File(b"old".to_vec()));
     assert_eq!(replaced["bin/c"].kind, Kind::HardLink("bin/b".to_owned()));
 
-    let removed = layer::flatten(&[lower, entries(&[("bin/a", "removed")])]);
+    let removed = layer::flatten(vec![lower, entries(&[("bin/a", "removed")])]);
     assert!(!removed.contains_key("bin/a"));
     assert_eq!(removed["bin/b"].kind, Kind::File(b"old".to_vec()));
 
     // And a directory emptied above the file, with the link outside it.
-    let emptied = layer::flatten(&[
+    let emptied = layer::flatten(vec![
         vec![
             entries(&[("bin/a", "old")]).remove(0),
             hard_link("lib/b", "bin/a"),
@@ -654,7 +654,7 @@ fn a_hard_link_keeps_the_file_it_named_when_a_later_layer_changes_the_name() {
     assert_eq!(emptied["lib/b"].kind, Kind::File(b"old".to_vec()));
 
     // A link to nothing stays one, for the tree to refuse by name.
-    let dangling = layer::flatten(&[
+    let dangling = layer::flatten(vec![
         vec![hard_link("bin/b", "bin/missing")],
         entries(&[("bin/missing", "removed")]),
     ]);

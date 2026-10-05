@@ -11,7 +11,7 @@ use atomos_oci::layer;
 /// One run: read the layer, and fold it as the only one.
 fn exercise(data: &[u8]) {
     if let Ok(entries) = layer::read(data) {
-        let _ = layer::flatten(&[entries]);
+        let _ = layer::flatten(vec![entries]);
     }
 }
 
