@@ -65,11 +65,14 @@ Those two map somebody *else's* process, so there have to be two:
                                        makes the tree the root
                                        runs the programs
                                        reads the tree back
-  read the result         ◀───────   writes it where the build can read it
+  read the result         ◀───────   writes it into a named pipe, which the
+  while it is written                build reads as it arrives
 ```
 
 One byte each way is the whole protocol; everything else is a file in a
-directory both sides know. The inside is **this binary under another name**,
+directory both sides know — the result a named pipe among them, so that the tree
+coming back is applied while it is written rather than written to the disk and
+read again ([measurement 0021](../measurements/0021-the-tree-through-a-pipe.md)). The inside is **this binary under another name**,
 because only our own code may run between `unshare` and the programs. The commands
 reach it on its command line, one argument each, with `;;` between one command
 and the next — so a command with an argument that *is* `;;` is refused, naming

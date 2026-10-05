@@ -337,7 +337,9 @@ impl Sandbox {
             source,
         };
         let _ = std::fs::create_dir_all(&self.work);
-        for leftover in [RESULT, STATUS, READY] {
+        // Not the result: that is [`Self::run`]'s, made before this and read
+        // while it runs.
+        for leftover in [STATUS, READY] {
             let _ = std::fs::remove_file(self.work.join(leftover));
         }
 
@@ -483,27 +485,117 @@ impl Sandbox {
             )
             .map_err(at)?;
         }
-        self.enter(commands, environment)?;
-
-        // It is the whole tree written down, which for a root filesystem is a
-        // few hundred megabytes: read as it is applied rather than into memory
-        // first, and not kept -- keeping it would mean a build leaving one
-        // behind every time it ran.
-        let result = std::fs::File::open(self.work.join(RESULT)).map_err(at)?;
-        let length = result.metadata().map_err(at)?.len();
-        let _ = std::fs::remove_file(self.work.join(RESULT));
-        let mut image = Rootfs::new();
-        crate::layer::apply_from(
-            &mut image,
-            std::io::BufReader::with_capacity(1 << 20, result),
-            length,
+        // The whole tree comes back written down, which for a root filesystem
+        // is a few hundred megabytes: through a named pipe, read and applied
+        // while the inside writes it, rather than written to the disk and
+        // read back once the programs end ([measurement 0021]).
+        //
+        // [measurement 0021]: ../../../../docs/measurements/0021-the-tree-through-a-pipe.md
+        let path = self.work.join(RESULT);
+        let _ = std::fs::remove_file(&path);
+        rustix::fs::mknodat(
+            rustix::fs::CWD,
+            &path,
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::from_raw_mode(0o600),
+            0,
         )
-        .map_err(|error| Error::Io {
-            path: self.work.join(RESULT).display().to_string(),
+        .map_err(|error| at(error.into()))?;
+        // Opened before the inside starts and without waiting, so that the
+        // inside's own opening finds a reader and goes on.
+        let pipe = rustix::fs::open(
+            &path,
+            rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::CLOEXEC,
+            rustix::fs::Mode::empty(),
+        )
+        .map(std::fs::File::from)
+        .map_err(|error| at(error.into()));
+        let pipe = match pipe {
+            Ok(pipe) => pipe,
+            Err(error) => {
+                let _ = std::fs::remove_file(&path);
+                return Err(error);
+            }
+        };
+        let ended = std::sync::atomic::AtomicBool::new(false);
+        let (entered, read) = std::thread::scope(|scope| {
+            let reading = scope.spawn(|| read_back(&pipe, &ended));
+            let entered = self.enter(commands, environment);
+            ended.store(true, std::sync::atomic::Ordering::Release);
+            (
+                entered,
+                reading
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            )
+        });
+        let _ = std::fs::remove_file(&path);
+        entered?;
+        let mut image = read.map_err(|error| Error::Io {
+            path: path.display().to_string(),
             source: std::io::Error::new(std::io::ErrorKind::InvalidData, error.to_string()),
         })?;
         image.take_changes();
         Ok(image)
+    }
+}
+
+/// The tree the inside hands back, as it arrives: its length, then the layer.
+fn read_back(
+    pipe: &std::fs::File,
+    ended: &std::sync::atomic::AtomicBool,
+) -> Result<Rootfs, crate::layer::Error> {
+    let mut from = std::io::BufReader::with_capacity(
+        1 << 20,
+        Waiting {
+            pipe,
+            ended,
+            waits: false,
+        },
+    );
+    let mut length = [0u8; 8];
+    std::io::Read::read_exact(&mut from, &mut length).map_err(|_| {
+        crate::layer::Error::Truncated {
+            what: "the length of what came back",
+        }
+    })?;
+    let mut image = Rootfs::new();
+    crate::layer::apply_from(&mut image, from, u64::from_le_bytes(length))?;
+    Ok(image)
+}
+
+/// The read end of the pipe the tree comes back through.
+///
+/// Opened before anybody writes to it, so a read at first finds nobody there
+/// -- and returns nothing at once, which is not the end. Until the inside has
+/// opened it, a read waits a moment and asks again, unless the inside has
+/// already ended; once it has, a read waits for what it writes, and nothing
+/// means it is done.
+struct Waiting<'a> {
+    pipe: &'a std::fs::File,
+    ended: &'a std::sync::atomic::AtomicBool,
+    /// Whether reads wait for the writer now, rather than asking again.
+    waits: bool,
+}
+
+impl std::io::Read for Waiting<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            match std::io::Read::read(&mut &*self.pipe, buffer) {
+                // Nobody has opened it for writing yet: the inside does as it
+                // starts, a few milliseconds from now.
+                Ok(0) if !self.waits && !self.ended.load(std::sync::atomic::Ordering::Acquire) => {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                // Somebody has, and has nothing yet: from here on a read waits
+                // for it, however long the programs take.
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    rustix::fs::fcntl_setfl(self.pipe, rustix::fs::OFlags::empty())?;
+                    self.waits = true;
+                }
+                answer => return answer,
+            }
+        }
     }
 }
 
@@ -935,7 +1027,10 @@ fn first_process(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     let everything: std::collections::BTreeSet<String> =
         produced.entries().keys().cloned().collect();
     // No module wrote any of it: it is what the packages left. Written as it
-    // is encoded, so the tree is not held a second time, written down.
+    // is encoded, so the tree is not held a second time, written down; its
+    // length first, because what reads it is a pipe, which has no length.
+    let length = crate::layer::encoded_len(&produced, &everything) as u64;
+    (&result).write_all(&length.to_le_bytes()).map_err(at)?;
     crate::layer::write(
         &result,
         &produced,

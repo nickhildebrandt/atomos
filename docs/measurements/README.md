@@ -45,3 +45,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0018](0018-a-walk-per-write.md) | What did syncing every cache entry and walking the store after it cost? |
 | [0019](0019-the-audit-on-every-core.md) | What does looking through the finished tree for private keys cost? |
 | [0020](0020-the-tree-on-every-core.md) | What does the sandbox's boundary cost on a finished image's tree, path by path and on every core? |
+| [0021](0021-the-tree-through-a-pipe.md) | What does handing the tree back through a named pipe instead of a file cost? |
