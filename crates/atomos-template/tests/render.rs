@@ -216,3 +216,43 @@ fn a_failure_names_the_template_and_quotes_the_line() {
     assert!(said.contains("sshd.conf:2"), "{said}");
     assert!(said.contains("ListenAddress"), "{said}");
 }
+
+#[test]
+fn a_mistake_whose_place_the_engine_cannot_draw_is_still_said() {
+    // Found by fuzzing: a loop with no name before `in` leaves the engine an
+    // error whose span ends before it starts, and drawing it subtracted the
+    // start from the end -- a crash in the middle of saying what went wrong.
+    let context = Context::new().with("admins", Value::List(vec![Value::Text("ada".to_owned())]));
+    let Err(error) = render(
+        "users.j2",
+        "users:\n{%- for       in admins %}\n  - name: {{ admin.name }}\n{%- endfor %}\n",
+        &context,
+    ) else {
+        panic!("that is not a loop");
+    };
+    assert!(error.to_string().contains("users.j2"), "{error}");
+}
+
+#[test]
+fn a_template_that_works_without_end_is_stopped() {
+    // A hundred million turns of a loop are a line to write and an afternoon
+    // to wait: the engine is given a bound on its work, and says so.
+    let Err(error) = render(
+        "loop.j2",
+        "{% for a in range(10000) %}{% for b in range(10000) %}{% endfor %}{% endfor %}",
+        &Context::new(),
+    ) else {
+        panic!("a hundred million turns");
+    };
+    assert!(error.to_string().contains("fuel"), "{error}");
+}
+
+#[test]
+fn what_a_template_renders_to_is_bounded() {
+    // One instruction, twenty megabytes: the bound on the work does not see it,
+    // the bound on what comes out does.
+    let Err(error) = render("big.j2", "{{ 'x' * 20000000 }}", &Context::new()) else {
+        panic!("twenty megabytes");
+    };
+    assert!(error.to_string().contains("16 MiB"), "{error}");
+}

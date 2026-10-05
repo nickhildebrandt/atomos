@@ -207,6 +207,10 @@ pub fn render(what: &str, template: &str, context: &Context) -> Result<String, E
     environment.set_auto_escape_callback(|_| minijinja::AutoEscape::None);
     // A name nobody set is a refusal rather than an empty string.
     environment.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
+    // A bound on the work, so that a template is an answer and not a wait: a
+    // loop over a sequence repeated a billion times is a few characters to
+    // write, and without a bound it ran for as long as anybody let it.
+    environment.set_fuel(Some(FUEL));
     // Keep the newline a template file ends with: a configuration file without
     // a final newline is one some parsers read and others do not.
     environment.set_keep_trailing_newline(true);
@@ -222,8 +226,23 @@ pub fn render(what: &str, template: &str, context: &Context) -> Result<String, E
             why: error.to_string(),
         })?;
 
+    let mut out = Capped {
+        out: Vec::new(),
+        passed: false,
+    };
+    let rendered =
+        rendered.render_captured_to(Value::Table(context.values.clone()).engine(), &mut out);
+    if out.passed {
+        return Err(Error::Unrenderable {
+            what: what.to_owned(),
+            why: format!(
+                "what it renders to passed {} MiB, which no file this project writes comes near",
+                LARGEST >> 20
+            ),
+        });
+    }
     rendered
-        .render(Value::Table(context.values.clone()).engine())
+        .map(|_| String::from_utf8_lossy(&out.out).into_owned())
         .map_err(|error| Error::Unrenderable {
             what: what.to_owned(),
             // The engine's own message says what went wrong and on which line
@@ -235,11 +254,74 @@ pub fn render(what: &str, template: &str, context: &Context) -> Result<String, E
         })
 }
 
+/// How much work a template may make the engine do: far past any file this
+/// project renders -- a loop over ten thousand hosts is a few hundred thousand
+/// -- and far short of a wait.
+const FUEL: u64 = 50_000_000;
+
+/// How long what a template renders to may be: the files this project writes
+/// are kilobytes, and a configuration that renders past this is not one
+/// anybody wrote.
+const LARGEST: usize = 16 << 20;
+
+/// Where a template renders to, refusing past [`LARGEST`].
+///
+/// Printing a sequence repeated a billion times is one instruction to the
+/// engine, and the bound on the work does not see it; the bound on what comes
+/// out does.
+struct Capped {
+    out: Vec<u8>,
+    /// Whether the bound was reached, which the engine reports only as a
+    /// write that failed.
+    passed: bool,
+}
+
+impl std::io::Write for Capped {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if self.out.len() + bytes.len() > LARGEST {
+            self.passed = true;
+            return Err(std::io::Error::other("past the bound"));
+        }
+        self.out.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// The engine's message, and the lines around the failure when it has them.
 fn explained(error: &minijinja::Error) -> String {
+    // Not when the place it names runs backwards: the engine's own drawing of
+    // it subtracts the start from the end, and a span the parser left that way
+    // was a crash in the middle of saying what went wrong.
+    if error.range().is_some_and(|range| range.end < range.start) {
+        return error.to_string();
+    }
     // Trimmed rather than tested: an error with no debug information is the
     // message and nothing after it either way.
     format!("{error}\n{}", error.display_debug_info())
         .trim_end()
         .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Capped, LARGEST};
+    use std::io::Write as _;
+
+    #[test]
+    fn the_bound_on_what_comes_out_is_the_bound_and_not_a_byte_less() {
+        let mut out = Capped {
+            out: Vec::new(),
+            passed: false,
+        };
+        out.write_all(&vec![b'x'; LARGEST]).expect("up to it");
+        out.flush().expect("nothing to flush");
+        assert!(!out.passed);
+        assert!(out.write_all(b"x").is_err(), "a byte past it");
+        assert!(out.passed);
+        assert_eq!(out.out.len(), LARGEST);
+    }
 }

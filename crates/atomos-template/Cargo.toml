@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-minijinja = { version = "2.24.0", default-features = false, features = ["builtins", "debug", "serde"] }
+minijinja = { version = "2.24.0", default-features = false, features = ["builtins", "debug", "fuel", "serde"] }
 thiserror = "2.0.20"
 
 [lints]
