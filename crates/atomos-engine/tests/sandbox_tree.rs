@@ -172,8 +172,8 @@ fn everything_in_the_image_lands_on_disk_the_way_it_was_described() {
         fs::read(root.join("etc/hostname")).expect("read"),
         b"gw01\n"
     );
-    assert_eq!(mode(&root.join("etc/hostname")), 0o644);
-    assert_eq!(mode(&root.join("usr/bin/thing")), 0o755);
+    // No mode yet: the modes are set inside, after the owner, from the
+    // manifest -- once, and after anything that would clear a bit.
     assert_eq!(
         fs::read_link(root.join("bin")).expect("the link"),
         PathBuf::from("usr/bin")
@@ -206,6 +206,36 @@ fn everything_in_the_image_lands_on_disk_the_way_it_was_described() {
 }
 
 #[test]
+fn a_directory_the_image_keeps_read_only_still_gets_what_is_in_it() {
+    // Its mode is set after the owner, inside, once everything is written:
+    // set while writing, it refused the files that go in it.
+    use std::os::unix::fs::PermissionsExt as _;
+    let workspace = Workspace::new("read-only");
+    let mut tree = image();
+    tree.put("/opt", Entry::directory(0o755).owned_by(us()))
+        .expect("a directory");
+    tree.put("/opt/sealed", Entry::directory(0o555).owned_by(us()))
+        .expect("a directory");
+    tree.put(
+        "/opt/sealed/inside",
+        Entry::file("kept\n", 0o444).owned_by(us()),
+    )
+    .expect("a file in it");
+    let manifest = materialise(&tree, &workspace.root()).expect("written out");
+    take_ownership(&workspace.root(), &manifest).expect("applied");
+
+    let read = collect(&workspace.root(), &[]);
+    // Writable again, so the workspace can be taken away.
+    let _ = fs::set_permissions(
+        workspace.root().join("opt/sealed"),
+        fs::Permissions::from_mode(0o755),
+    );
+    let read = read.expect("read back");
+    assert_eq!(read.entry("/opt/sealed").expect("there").mode, 0o555);
+    assert_eq!(read.read("/opt/sealed/inside").expect("read"), b"kept\n");
+}
+
+#[test]
 fn writing_the_same_image_out_twice_is_writing_it_out() {
     // A second run over a work directory that is still there is a run, not a
     // failure -- the links are the part that would refuse.
@@ -230,6 +260,7 @@ fn what_is_on_disk_comes_back_as_the_image_it_was() {
 
     assert_eq!(read.read("/etc/hostname").expect("read"), b"gw01\n");
     assert_eq!(read.entry("/etc/hostname").expect("there").mode, 0o644);
+    assert_eq!(read.entry("/usr/bin/thing").expect("there").mode, 0o755);
     assert_eq!(read.entry("/etc/shadow").expect("there").owner, us());
     assert_eq!(
         read.entry("/bin").expect("there").content,
@@ -360,15 +391,6 @@ fn a_manifest_that_stops_in_the_middle_is_refused() {
     // with fewer entries rather than a failure, so what is checked is the one
     // that cannot be: a byte short of the end.
     assert!(Manifest::decode(&bytes[..bytes.len() - 1]).is_err());
-}
-
-fn mode(path: &std::path::Path) -> u32 {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::metadata(path)
-        .expect("it is there")
-        .permissions()
-        .mode()
-        & 0o7777
 }
 
 #[test]

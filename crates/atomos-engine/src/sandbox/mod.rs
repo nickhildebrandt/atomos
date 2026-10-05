@@ -62,6 +62,7 @@ use std::process::{Command, Stdio};
 
 use atomos_modulekit::Rootfs;
 
+use tree::empty;
 pub use tree::{Belongs, Manifest, collect, materialise, take_ownership};
 
 /// What the two halves call the files they share.
@@ -1129,22 +1130,6 @@ fn give_back(directory: &Path) {
             let _ = std::os::unix::fs::lchown(&path, Some(0), Some(0));
         }
     }
-}
-
-/// Take everything out of a directory, leaving the directory.
-///
-/// `remove_dir_all` on the directory a process is standing in is refused, and
-/// after `pivot_root` that is the only directory there is.
-fn empty(directory: &Path) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(directory)? {
-        let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            std::fs::remove_dir_all(entry.path())?;
-        } else {
-            std::fs::remove_file(entry.path())?;
-        }
-    }
-    Ok(())
 }
 
 /// What [`mount_the_system`] put in the tree that has to come out again.

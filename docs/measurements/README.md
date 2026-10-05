@@ -44,3 +44,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0017](0017-where-a-builds-memory-goes.md) | Where does a build's memory go, and how much of it is the allocator? |
 | [0018](0018-a-walk-per-write.md) | What did syncing every cache entry and walking the store after it cost? |
 | [0019](0019-the-audit-on-every-core.md) | What does looking through the finished tree for private keys cost? |
+| [0020](0020-the-tree-on-every-core.md) | What does the sandbox's boundary cost on a finished image's tree, path by path and on every core? |

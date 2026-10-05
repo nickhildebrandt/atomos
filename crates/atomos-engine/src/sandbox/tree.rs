@@ -140,6 +140,46 @@ fn truncated() -> io::Error {
     )
 }
 
+/// `work` for every item, on every core, answered in the items' order.
+///
+/// A tree going in and out of the sandbox is tens of thousands of paths, each
+/// a question of its own to the filesystem, and asking them one after another
+/// was most of what a package step cost besides the packages
+/// ([measurement 0020]). Strided rather than in runs, so that a directory of
+/// large files does not fall to one core; and answered in order, so that the
+/// first error is the one a single pass would have stopped at, and anything
+/// decided by order is decided the same.
+///
+/// [measurement 0020]: ../../../../docs/measurements/0020-the-tree-on-every-core.md
+fn on_every_core<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let cores = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(items.len().max(1));
+    let work = &work;
+    let mut out: Vec<Option<R>> = std::iter::repeat_with(|| None).take(items.len()).collect();
+    std::thread::scope(|scope| {
+        let shares: Vec<_> = (0..cores)
+            .map(|first| {
+                scope.spawn(move || {
+                    (first..items.len())
+                        .step_by(cores)
+                        .map(|index| (index, work(&items[index])))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        for share in shares {
+            let answered = share
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            for (index, answer) in answered {
+                out[index] = Some(answer);
+            }
+        }
+    });
+    out.into_iter().flatten().collect()
+}
+
 /// Write the image into a directory, as whoever is running.
 ///
 /// Answers the manifest of everything it could not apply.
@@ -155,30 +195,21 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
     // before `usr/bin/thing`. So they are made afterwards, when everything
     // they could name is there.
     let mut links: Vec<(&String, &String)> = Vec::new();
+    // Files and links once every directory is there, on every core.
+    let mut leaves: Vec<(&String, Leaf<'_>)> = Vec::new();
 
-    // Otherwise in path order, so a directory exists before what goes in it:
-    // the image keeps its entries sorted and a parent sorts before its
-    // children.
+    // Directories in path order, so a directory exists before what goes in
+    // it: the image keeps its entries sorted and a parent sorts before its
+    // children. No mode is set on anything here: what the builder writes is
+    // given away inside the sandbox, which sets every mode after the owner
+    // ([`take_ownership`]) -- and a directory the image keeps read-only would
+    // otherwise refuse what goes into it.
     for (path, entry) in image.entries() {
-        let target = root.join(path);
         match &entry.content {
-            Content::Directory => {
-                fs::create_dir_all(&target).map_err(at(path))?;
-                fs::set_permissions(&target, fs::Permissions::from_mode(entry.mode))
-                    .map_err(at(path))?;
-            }
-            Content::File(contents) => {
-                fs::write(&target, contents).map_err(at(path))?;
-                fs::set_permissions(&target, fs::Permissions::from_mode(entry.mode))
-                    .map_err(at(path))?;
-            }
-            Content::Symlink(to) => {
-                // Replaced rather than added to: a second run over the same
-                // work directory is a run, not a failure.
-                let _ = fs::remove_file(&target);
-                std::os::unix::fs::symlink(to, &target).map_err(at(path))?;
-            }
+            Content::Directory => fs::create_dir_all(root.join(path)).map_err(at(path))?,
             Content::HardLink(to) => links.push((path, to)),
+            Content::File(contents) => leaves.push((path, Leaf::File(contents))),
+            Content::Symlink(to) => leaves.push((path, Leaf::Symlink(to))),
         }
         manifest.entries.push(Belongs {
             path: path.clone(),
@@ -199,12 +230,34 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
         });
     }
 
+    on_every_core(&leaves, |(path, leaf)| {
+        let target = root.join(path);
+        match leaf {
+            Leaf::File(contents) => fs::write(&target, contents),
+            // Replaced rather than added to: a second run over the same work
+            // directory is a run, not a failure.
+            Leaf::Symlink(to) => {
+                let _ = fs::remove_file(&target);
+                std::os::unix::fs::symlink(to, &target)
+            }
+        }
+        .map_err(at(path))
+    })
+    .into_iter()
+    .collect::<io::Result<()>>()?;
+
     for (path, to) in links {
         let target = root.join(path);
         let _ = fs::remove_file(&target);
         fs::hard_link(root.join(to), &target).map_err(at(path))?;
     }
     Ok(manifest)
+}
+
+/// What [`materialise`] writes once every directory is there.
+enum Leaf<'a> {
+    File(&'a [u8]),
+    Symlink(&'a str),
 }
 
 /// Apply what only the inside of the sandbox can: ownership and attributes.
@@ -215,36 +268,43 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
 /// [`materialise`] moments earlier, so a failure here is the sandbox not
 /// being what it was supposed to be.
 pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
-    for belongs in &manifest.entries {
-        let target = root.join(&belongs.path);
-        // Never follows a link: the link's own ownership is what a root
-        // filesystem records, and following one would give away the ownership
-        // of whatever it points at.
-        let at = at(&belongs.path);
-        std::os::unix::fs::lchown(&target, Some(belongs.owner.uid), Some(belongs.owner.gid))
-            .map_err(&at)?;
+    // Each path on its own, every core at once: one path's owner, mode and
+    // attributes are still set in that order, by one thread.
+    on_every_core(&manifest.entries, |belongs| belong(root, belongs))
+        .into_iter()
+        .collect()
+}
 
-        // And the mode *after* it. `chown(2)` clears set-user-ID and
-        // set-group-ID on every file it touches -- the kernel asks for it
-        // unconditionally for anything that is not a directory -- so a tree
-        // written and then given away loses every setuid bit the base image
-        // had. `su`, `mount` and `passwd` came back as 0755 on every build that
-        // installed a package, and nothing said so.
-        if let Some(mode) = belongs.mode {
-            fs::set_permissions(&target, fs::Permissions::from_mode(mode)).map_err(&at)?;
-        }
+/// One path given to whom the manifest says.
+fn belong(root: &Path, belongs: &Belongs) -> io::Result<()> {
+    let target = root.join(&belongs.path);
+    // Never follows a link: the link's own ownership is what a root
+    // filesystem records, and following one would give away the ownership
+    // of whatever it points at.
+    let at = at(&belongs.path);
+    std::os::unix::fs::lchown(&target, Some(belongs.owner.uid), Some(belongs.owner.gid))
+        .map_err(&at)?;
 
-        for (name, value) in &belongs.xattrs {
-            // A capability on a binary is the case that matters, and setting
-            // one needs CAP_SETFCAP -- which is exactly what being root inside
-            // this namespace is for. After the mode, because a mode is a thing
-            // the kernel may take a privilege away for and an attribute is not.
-            // On the path itself, like the owner: this runs before the root
-            // is changed, and followed, an absolute link would put the
-            // attribute on the build machine's file.
-            rustix::fs::lsetxattr(&target, name, value, rustix::fs::XattrFlags::empty())
-                .map_err(|error| at(io::Error::from(error)))?;
-        }
+    // And the mode *after* it. `chown(2)` clears set-user-ID and
+    // set-group-ID on every file it touches -- the kernel asks for it
+    // unconditionally for anything that is not a directory -- so a tree
+    // written and then given away loses every setuid bit the base image
+    // had. `su`, `mount` and `passwd` came back as 0755 on every build that
+    // installed a package, and nothing said so.
+    if let Some(mode) = belongs.mode {
+        fs::set_permissions(&target, fs::Permissions::from_mode(mode)).map_err(&at)?;
+    }
+
+    for (name, value) in &belongs.xattrs {
+        // A capability on a binary is the case that matters, and setting
+        // one needs CAP_SETFCAP -- which is exactly what being root inside
+        // this namespace is for. After the mode, because a mode is a thing
+        // the kernel may take a privilege away for and an attribute is not.
+        // On the path itself, like the owner: this runs before the root
+        // is changed, and followed, an absolute link would put the
+        // attribute on the build machine's file.
+        rustix::fs::lsetxattr(&target, name, value, rustix::fs::XattrFlags::empty())
+            .map_err(|error| at(io::Error::from(error)))?;
     }
     Ok(())
 }
@@ -285,16 +345,83 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
         }
     }
 
+    // Read on every core; what order decides -- which of two names for one
+    // inode is the file -- decided in order afterwards.
+    let found: Vec<(String, PathBuf)> = found.into_iter().collect();
+    let read = on_every_core(&found, |(relative, path)| {
+        read_entry(path, relative).map_err(at(relative))
+    });
     let mut inodes: BTreeMap<(u64, u64), String> = BTreeMap::new();
     let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
-    for (relative, path) in found {
-        let entry = read_entry(&path, &relative, &mut inodes).map_err(at(&relative))?;
+    for ((relative, path), read) in found.into_iter().zip(read) {
+        let (entry, inode) = read?;
+        let entry = match inode {
+            // A file with more than one name is a hard link, and which name
+            // is the file is decided by which one comes first in path order
+            // (§13). Its contents are read for that one only.
+            Some(key) => {
+                if let Some(first) = inodes.get(&key) {
+                    Entry {
+                        content: Content::HardLink(first.clone()),
+                        ..entry
+                    }
+                } else {
+                    inodes.insert(key, relative.clone());
+                    Entry {
+                        content: Content::File(fs::read(&path).map_err(at(&relative))?),
+                        ..entry
+                    }
+                }
+            }
+            None => entry,
+        };
         entries.insert(relative, entry);
     }
     // What came back is the sandbox's own filesystem, walked without
     // following a link, so nothing in it is below one; held to the rule
     // anyway, because it is what the next step writes out again.
     Rootfs::seeded(entries).map_err(io::Error::other)
+}
+
+/// Take everything out of a directory, leaving the directory.
+///
+/// `remove_dir_all` on the directory a process is standing in is refused, and
+/// after `pivot_root` that is the only directory there is. Its contents, then:
+/// every file on every core, and the directories after them, deepest first, a
+/// level at a time -- a tree is tens of thousands of names, and taking them
+/// away one after another was as long as writing them ([measurement 0020]).
+///
+/// [measurement 0020]: ../../../../docs/measurements/0020-the-tree-on-every-core.md
+///
+/// # Errors
+///
+/// [`io::Error`] from the first thing that could not be taken away.
+pub(crate) fn empty(directory: &Path) -> io::Result<()> {
+    let mut files = Vec::new();
+    let mut directories: Vec<(usize, PathBuf)> = Vec::new();
+    let mut pending = vec![(1, directory.to_path_buf())];
+    while let Some((depth, here)) = pending.pop() {
+        for child in fs::read_dir(&here)? {
+            let child = child?;
+            // Not followed: a link is taken away as itself.
+            if child.file_type()?.is_dir() {
+                pending.push((depth + 1, child.path()));
+                directories.push((depth, child.path()));
+            } else {
+                files.push(child.path());
+            }
+        }
+    }
+    on_every_core(&files, |file| fs::remove_file(file))
+        .into_iter()
+        .collect::<io::Result<()>>()?;
+    directories.sort_by_key(|(depth, _)| std::cmp::Reverse(*depth));
+    for level in directories.chunk_by(|(one, _), (other, _)| one == other) {
+        on_every_core(level, |(_, directory)| fs::remove_dir(directory))
+            .into_iter()
+            .collect::<io::Result<()>>()?;
+    }
+    Ok(())
 }
 
 /// An error, said about the image path it happened at: a tree is a hundred
@@ -318,12 +445,10 @@ fn text(raw: std::ffi::OsString, within: &str, what: &str) -> io::Result<String>
     })
 }
 
-/// One thing on disk, as the image would hold it.
-fn read_entry(
-    path: &Path,
-    relative: &str,
-    inodes: &mut BTreeMap<(u64, u64), String>,
-) -> io::Result<Entry> {
+/// One thing on disk, as the image would hold it -- except a file with more
+/// than one name, whose contents wait for [`collect`] to say whether this name
+/// is the file or a link to it, and which comes with its inode.
+fn read_entry(path: &Path, relative: &str) -> io::Result<(Entry, Option<(u64, u64)>)> {
     use std::os::unix::fs::MetadataExt as _;
 
     let metadata = path.symlink_metadata()?;
@@ -332,12 +457,15 @@ fn read_entry(
 
     if metadata.is_symlink() {
         let to = text(fs::read_link(path)?.into_os_string(), relative, "a link to")?;
-        return Ok(Entry {
-            content: Content::Symlink(to),
-            mode,
-            owner,
-            xattrs: BTreeMap::new(),
-        });
+        return Ok((
+            Entry {
+                content: Content::Symlink(to),
+                mode,
+                owner,
+                xattrs: BTreeMap::new(),
+            },
+            None,
+        ));
     }
 
     // A pipe, a socket or a device node is something a running machine makes,
@@ -352,36 +480,30 @@ fn read_entry(
 
     let xattrs = attributes(path)?;
     if metadata.is_dir() {
-        return Ok(Entry {
-            content: Content::Directory,
-            mode,
-            owner,
-            xattrs,
-        });
-    }
-
-    // A file with more than one name is a hard link, and which name is the
-    // file is decided by which one was read first -- the tree is read in path
-    // order, so that is the first in it (§13).
-    if metadata.nlink() > 1 {
-        let key = (metadata.dev(), metadata.ino());
-        if let Some(first) = inodes.get(&key) {
-            return Ok(Entry {
-                content: Content::HardLink(first.clone()),
+        return Ok((
+            Entry {
+                content: Content::Directory,
                 mode,
                 owner,
                 xattrs,
-            });
-        }
-        inodes.insert(key, relative.to_owned());
+            },
+            None,
+        ));
     }
-
-    Ok(Entry {
-        content: Content::File(fs::read(path)?),
-        mode,
-        owner,
-        xattrs,
-    })
+    let named_twice = metadata.nlink() > 1;
+    Ok((
+        Entry {
+            content: Content::File(if named_twice {
+                Vec::new()
+            } else {
+                fs::read(path)?
+            }),
+            mode,
+            owner,
+            xattrs,
+        },
+        named_twice.then(|| (metadata.dev(), metadata.ino())),
+    ))
 }
 
 /// The extended attributes an image carries: a file's capabilities, which a
@@ -456,5 +578,37 @@ mod tests {
         ] {
             assert!(!carried(host), "{host}");
         }
+    }
+}
+
+#[cfg(test)]
+mod inside {
+    //! What runs only inside the sandbox, where a test's coverage cannot be
+    //! written back out: asked here, of a directory of a test's own.
+
+    use super::empty;
+    use std::fs;
+
+    #[test]
+    fn emptying_takes_everything_and_follows_no_link_out() {
+        let at = std::env::temp_dir().join(format!("atomos-empty-{}", std::process::id()));
+        let outside = std::env::temp_dir().join(format!("atomos-kept-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&at);
+        let _ = fs::remove_dir_all(&outside);
+        fs::create_dir_all(at.join("usr/lib/deep/er")).expect("directories");
+        fs::create_dir_all(&outside).expect("a directory outside");
+        fs::write(outside.join("precious"), b"stays").expect("a file outside");
+        fs::write(at.join("usr/lib/deep/er/file"), b"x").expect("a file");
+        fs::write(at.join("top"), b"x").expect("a file");
+        std::os::unix::fs::symlink(&outside, at.join("usr/elsewhere")).expect("a link out");
+        std::os::unix::fs::symlink("/nonexistent", at.join("dangling")).expect("a link");
+
+        empty(&at).expect("emptied");
+        let left: Vec<_> = fs::read_dir(&at).expect("still there").collect();
+        let kept = fs::read(outside.join("precious"));
+        let _ = fs::remove_dir_all(&at);
+        let _ = fs::remove_dir_all(&outside);
+        assert!(left.is_empty(), "{left:?}");
+        assert_eq!(kept.expect("what a link pointed at"), b"stays");
     }
 }
