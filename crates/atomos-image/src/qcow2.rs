@@ -62,6 +62,11 @@ const SECTOR: u64 = 512;
 /// How many entries an L2 table holds: a cluster of eight-byte entries.
 const L2_ENTRIES: u64 = CLUSTER / 8;
 
+/// The largest disk a qcow2 file of these clusters can describe so that QEMU
+/// opens it: its L1 table may take 32 MiB, eight bytes an entry, and every
+/// entry covers a cluster's worth of L2 entries, each a cluster.
+pub const LARGEST: u64 = (32 << 20) / 8 * L2_ENTRIES * CLUSTER;
+
 /// How many clusters one refcount block accounts for: sixteen-bit refcounts, so
 /// a cluster of them covers four times as many clusters as an L2 table does.
 const REFCOUNTS_PER_BLOCK: u64 = CLUSTER * 8 / 16;
@@ -123,6 +128,18 @@ pub enum Error {
     #[error("a disk of no sectors is not a disk")]
     Empty,
 
+    /// A disk larger than a qcow2 file can describe to the programs that
+    /// read one.
+    #[error(
+        "a disk of {sectors} sectors is larger than {} bytes, the most a qcow2 disk can be \
+         and still be opened: QEMU refuses one whose table of tables is past 32 MiB",
+        LARGEST
+    )]
+    TooLarge {
+        /// How many sectors were asked for.
+        sectors: u64,
+    },
+
     /// Something that does not fit on the disk it is on.
     #[error(
         "an extent at byte {at} is {length} bytes long, and the disk holds {bytes}. A disk \
@@ -178,7 +195,13 @@ pub fn write(disk: &Disk<'_>, out: &mut impl Write) -> Result<Packed, Error> {
     if disk.sectors == 0 {
         return Err(Error::Empty);
     }
-    let bytes = disk.sectors * SECTOR;
+    let bytes = disk
+        .sectors
+        .checked_mul(SECTOR)
+        .filter(|bytes| *bytes <= LARGEST)
+        .ok_or(Error::TooLarge {
+            sectors: disk.sectors,
+        })?;
     checked(disk, bytes)?;
 
     // Which clusters of the virtual disk have anything in them. A cluster of

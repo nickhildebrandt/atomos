@@ -2289,6 +2289,8 @@ fn a_size_is_a_whole_number_and_a_binary_unit_and_large_enough_for_a_filesystem(
     for (size, problem) in [
         ("8GB", "not a size"),
         ("64MiB", "smaller than a filesystem"),
+        // Past what a qcow2 disk can be and still be opened.
+        ("1025TiB", "larger than a virtual machine's disk"),
     ] {
         let source = VM.replace("data: 8GiB", &format!("data: {size}"));
         let Err(ConfigError::Invalid(invalid)) = atomos_config::parse("vm.yaml", &source) else {

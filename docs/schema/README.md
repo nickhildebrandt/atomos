@@ -283,8 +283,10 @@ The sizes are under `vm`, **at the level of the image and not on the pool**
 `storage` says how many disks a pool needs and nothing more; a virtual machine's
 disk is made by the build, and how large each partition is belongs to that one
 image. A size is a whole number and a binary unit — `512MiB`, `8GiB` — and at
-least 128 MiB, because btrfs makes no filesystem much smaller. `8G` and `8GB` are
-refused: one of them means a power of ten and the other might.
+least 128 MiB, because btrfs makes no filesystem much smaller; all the pools
+together are a pebibyte at most, because the disk is a qcow2 file and QEMU opens
+none past two. `8G` and `8GB` are refused: one of them means a power of ten and
+the other might.
 
 A VM with no pools is a disk with only the ESP — stateless, for a pipeline runner
 that is thrown away — and **repeats its first-boot work every time**; with a pool

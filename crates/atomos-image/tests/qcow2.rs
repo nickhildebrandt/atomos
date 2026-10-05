@@ -194,6 +194,31 @@ fn the_same_disk_twice_is_the_same_bytes() {
 }
 
 #[test]
+fn a_disk_larger_than_a_qcow2_can_be_opened_at_is_refused() {
+    // QEMU refuses a file whose table of tables is past 32 MiB; a disk past
+    // that, or one whose size does not fit in a count of bytes at all, is
+    // refused here rather than written for nobody to open.
+    let mut out = Vec::new();
+    for sectors in [qcow2::LARGEST / 512 + 1, u64::MAX / 2] {
+        assert!(
+            matches!(
+                qcow2::write(
+                    &Disk {
+                        sectors,
+                        extents: &[]
+                    },
+                    &mut out
+                ),
+                Err(Error::TooLarge { .. })
+            ),
+            "{sectors} sectors"
+        );
+    }
+    assert!(out.is_empty(), "nothing was written");
+    assert_eq!(qcow2::LARGEST, 2 << 50, "two pebibytes");
+}
+
+#[test]
 fn a_disk_that_could_not_be_described_is_refused() {
     let bytes = vec![0xAB; 1024];
     let mut out = Vec::new();

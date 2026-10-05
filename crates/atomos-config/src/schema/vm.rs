@@ -36,6 +36,17 @@ use crate::error::ConfigError;
 /// still holds.
 pub const MINIMUM_POOL: u64 = 128 * 1024 * 1024;
 
+/// What to do about a size that is not one, or is too small to hold a
+/// filesystem.
+const UNIT: &str = "write the unit: KiB, MiB, GiB or TiB. A number alone, or GB, leaves it \
+                    open whether a thousand or 1024 was meant, and btrfs cannot make a \
+                    filesystem much under 110 MiB";
+
+/// The most the pools of one virtual machine may come to together: a
+/// pebibyte. The disk they are on is a qcow2 file, and QEMU opens none past two
+/// pebibytes; the rest is room for the EFI System Partition and the table.
+pub const LARGEST_DISK: u64 = 1 << 50;
+
 /// The units a size is written in: powers of two, and nothing without one.
 const UNITS: &[(&str, u64)] = &[
     ("KiB", 1 << 10),
@@ -75,24 +86,33 @@ pub fn size_of(text: &str) -> Option<u64> {
 ///
 /// The first [`ConfigError::Invalid`] found.
 pub(super) fn validate(path: &str, vm: &Vm) -> Result<(), ConfigError> {
+    let mut together = 0u64;
     for (pool, size) in &vm.pools {
-        let problem = match size_of(&size.value) {
-            None => "not a size",
-            Some(bytes) if bytes < MINIMUM_POOL => "smaller than a filesystem can be",
-            Some(_) => continue,
+        let (problem, remedy) = match size_of(&size.value) {
+            None => ("not a size", UNIT),
+            Some(bytes) if bytes < MINIMUM_POOL => ("smaller than a filesystem can be", UNIT),
+            Some(bytes) => {
+                together = together.saturating_add(bytes);
+                if together <= LARGEST_DISK {
+                    continue;
+                }
+                (
+                    "with the pools before it, larger than a virtual machine's disk can be",
+                    "a pebibyte for all the pools together is the most: the disk is a qcow2 \
+                     file, and QEMU opens none past two",
+                )
+            }
         };
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(size),
             field: format!("vm.pools.{pool}"),
             problem: problem.to_owned(),
-            expected: "a whole number and a binary unit, at least 128MiB: 512MiB, 8GiB, 2TiB"
+            expected: "a whole number and a binary unit, at least 128MiB, and 1024TiB at most \
+                       for all the pools together: 512MiB, 8GiB, 2TiB"
                 .to_owned(),
             found: format!("{:?}", size.value),
-            remedy: "write the unit: KiB, MiB, GiB or TiB. A number alone, or GB, leaves it \
-                     open whether a thousand or 1024 was meant, and btrfs cannot make a \
-                     filesystem much under 110 MiB"
-                .to_owned(),
+            remedy: remedy.to_owned(),
         }
         .at());
     }
