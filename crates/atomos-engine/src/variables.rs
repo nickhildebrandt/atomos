@@ -193,6 +193,20 @@ pub enum Error {
         why: String,
     },
 
+    /// More than any value a configuration holds.
+    #[error(
+        "the variable {name:?} reads {from}, which gave more than {} MiB. A value a \
+         configuration holds is a version, a list, a table; this is not one, and reading on \
+         would hold whatever it gives",
+        LARGEST >> 20
+    )]
+    TooMuch {
+        /// The variable.
+        name: String,
+        /// The file or the command, as the log names it.
+        from: String,
+    },
+
     /// A value that is not one a template can use.
     #[error("the variable {name:?} is {what}")]
     Unusable {
@@ -258,6 +272,7 @@ fn where_it_failed(variable: &Spanned<Variable>, error: &Error) -> Location {
     let program = || declared.command.as_ref().and_then(|argv| argv.first());
     let part = match error {
         Error::Unreadable { .. } => declared.file.as_ref().map(at),
+        Error::TooMuch { .. } => declared.file.as_ref().or_else(program).map(at),
         Error::Nowhere { .. } => declared.working_directory.as_ref().map(at),
         Error::Unparsable { .. } => declared.parse.as_ref().map(at),
         Error::Unstartable { .. }
@@ -299,12 +314,8 @@ fn filled(name: &str, variable: &Variable, beside: &Path) -> Result<(Value, Stri
             // Without a leading `./`, which beside a configuration named
             // without a directory would read `././VERSION` in the message.
             let whole = beside.join(path.strip_prefix("./").unwrap_or(&path));
-            let read_text = std::fs::read_to_string(&whole).map_err(|error| Error::Unreadable {
-                name: name.to_owned(),
-                path: whole.display().to_string(),
-                because: error.to_string(),
-            })?;
             let from = format!("the file {path}");
+            let read_text = text_of(name, &whole, &from)?;
             (read(&read_text, &from)?, from)
         }
         Source::Command {
@@ -319,6 +330,57 @@ fn filled(name: &str, variable: &Variable, beside: &Path) -> Result<(Value, Stri
             (read(&printed, &from)?, from)
         }
     })
+}
+
+/// The most a file or a command may give a variable: far past any version,
+/// list or table a configuration holds, and far short of what hurts the
+/// machine a build runs on. A command printing without end, or `/dev/zero`,
+/// would otherwise be held until the memory runs out.
+const LARGEST: u64 = 16 << 20;
+
+/// What a file holds, as text, if it is a file and not too large to be a
+/// value.
+///
+/// Opened without waiting: a named pipe opened for reading waits for
+/// somebody to write, which may be never. And refused unless it is a regular
+/// file, because a device or a pipe is read for as long as it gives.
+fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
+    use rustix::fs::{Mode, OFlags};
+    use std::io::Read as _;
+
+    let unreadable = |because: String| Error::Unreadable {
+        name: name.to_owned(),
+        path: whole.display().to_string(),
+        because,
+    };
+    let file = rustix::fs::open(
+        whole,
+        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map(std::fs::File::from)
+    .map_err(|error| unreadable(std::io::Error::from(error).to_string()))?;
+    let is_a_file = file
+        .metadata()
+        .map_err(|error| unreadable(error.to_string()))?
+        .is_file();
+    if !is_a_file {
+        return Err(unreadable(
+            "it is not a file but a device or a pipe, which gives for as long as it likes"
+                .to_owned(),
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.take(LARGEST + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| unreadable(error.to_string()))?;
+    if bytes.len() as u64 > LARGEST {
+        return Err(Error::TooMuch {
+            name: name.to_owned(),
+            from: from.to_owned(),
+        });
+    }
+    String::from_utf8(bytes).map_err(|_| unreadable("it is not UTF-8 text".to_owned()))
 }
 
 /// A value written in the file, as the renderer holds it.
@@ -393,8 +455,16 @@ fn ran(name: &str, argv: &[String], directory: &Path) -> Result<String, Error> {
 
 /// Read a command's two pipes on threads of their own while the caller waits:
 /// a command that filled a pipe nobody read would stop, waiting for a reader,
-/// and look like one that hangs. Each says which it was and what it read.
-fn read_both(child: &mut std::process::Child) -> std::sync::mpsc::Receiver<(usize, Vec<u8>)> {
+/// and look like one that hangs. Each says which it was and what it read --
+/// [`LARGEST`] and one byte more at most, and it raises `too_much` when it
+/// got that far, so that the caller stops the command rather than waiting
+/// for it.
+fn read_both(
+    child: &mut std::process::Child,
+    too_much: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> std::sync::mpsc::Receiver<(usize, Vec<u8>)> {
+    use std::io::Read as _;
+
     let (said, heard) = std::sync::mpsc::channel();
     for (which, pipe) in [
         (
@@ -407,10 +477,14 @@ fn read_both(child: &mut std::process::Child) -> std::sync::mpsc::Receiver<(usiz
         (1, child.stderr.take().map(|pipe| Box::new(pipe) as _)),
     ] {
         let said = said.clone();
+        let too_much = std::sync::Arc::clone(too_much);
         std::thread::spawn(move || {
             let mut bytes = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut bytes);
+            if let Some(pipe) = pipe {
+                let _ = std::io::Read::take(pipe, LARGEST + 1).read_to_end(&mut bytes);
+            }
+            if bytes.len() as u64 > LARGEST {
+                too_much.store(true, std::sync::atomic::Ordering::Relaxed);
             }
             let _ = said.send((which, bytes));
         });
@@ -491,10 +565,21 @@ fn ran_within(
         seconds: patience.as_secs(),
     };
 
-    let heard = read_both(&mut child);
+    let too_much = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let heard = read_both(&mut child, &too_much);
 
     let deadline = Instant::now() + patience;
     let status = loop {
+        // Before the exit status: a command that printed too much and ended is
+        // refused for the first, not let through for the second.
+        if too_much.load(std::sync::atomic::Ordering::Relaxed) {
+            stop_the_group();
+            let _ = child.wait();
+            return Err(Error::TooMuch {
+                name: name.to_owned(),
+                from: argv.join(" "),
+            });
+        }
         if let Some(status) = child.try_wait().map_err(unstartable)? {
             break status;
         }

@@ -121,8 +121,8 @@ One name, one source, three kinds of source, and the name may then be used
 | Key | Where the value comes from |
 | --- | --- |
 | `value` | The file itself — any value YAML can hold: text, a number, `true`, a list, a table, tables inside a list. Not a null, which would print as nothing where a value was meant, and not a number past 9223372036854775807 either way, which would be rounded and print as another number: in quotes, either is text |
-| `file` | A file on the build machine, relative to the configuration |
-| `command` | A program and its arguments, run on the build machine — with no environment it did not set, nothing on its standard input, and five minutes to finish, output included, before it is stopped and named. Whatever it started in the background is stopped with it |
+| `file` | A file on the build machine, relative to the configuration: a regular file — a device or a named pipe gives for as long as it likes, and is refused — of at most 16 MiB |
+| `command` | A program and its arguments, run on the build machine — with no environment it did not set, nothing on its standard input, and five minutes to finish, output included, before it is stopped and named. Whatever it started in the background is stopped with it. At most 16 MiB on either of its outputs: past that it is stopped too, because a value is a version, a list or a table and not whatever a program prints |
 | `working_directory` | Where that program runs. The configuration's own directory unless this says otherwise, and it may point outside it |
 | `parse` | `yaml`, beside `command` or `file`: the output is read as YAML — JSON included — and the value is a table or a list, held to the same rule as a `value`. Output that does not parse is an error at the variable, naming the command |
 

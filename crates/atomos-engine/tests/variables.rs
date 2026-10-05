@@ -265,6 +265,63 @@ variables:
 }
 
 #[test]
+fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
+    // A named pipe opened for reading waits for a writer that never comes,
+    // and a device gives for as long as it likes: neither is a value.
+    let directory = beside("not-a-file");
+    rustix::fs::mknodat(
+        rustix::fs::CWD,
+        directory.join("pipe"),
+        rustix::fs::FileType::Fifo,
+        rustix::fs::Mode::from_raw_mode(0o600),
+        0,
+    )
+    .expect("a named pipe");
+    for (path, column) in [("./pipe", 11), ("/dev/zero", 11)] {
+        let error = variables::resolve(
+            "gw.yaml",
+            &block(&format!("variables:\n  v:\n    file: {path}\n")),
+            &directory,
+        )
+        .expect_err("not a file");
+        let said = error.to_string();
+        assert!(said.starts_with(&format!("gw.yaml:3:{column}: ")), "{said}");
+        assert!(said.contains("not a file"), "{said}");
+    }
+}
+
+#[test]
+fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from() {
+    // A file a byte past the bound, and a command that prints without end:
+    // neither is held until the memory runs out, and the command is stopped
+    // rather than waited for.
+    let directory = beside("too-much");
+    std::fs::File::create(directory.join("large"))
+        .and_then(|file| file.set_len((16 << 20) + 1))
+        .expect("a large file");
+    let started = std::time::Instant::now();
+    for (source, at) in [
+        ("file: ./large", "gw.yaml:3:11: "),
+        ("command: [/usr/bin/yes]", "gw.yaml:3:15: "),
+        ("command: [/usr/bin/sh, -c, 'yes >&2']", "gw.yaml:3:15: "),
+    ] {
+        let error = variables::resolve(
+            "gw.yaml",
+            &block(&format!("variables:\n  v:\n    {source}\n")),
+            &directory,
+        )
+        .expect_err("more than a value");
+        let said = error.to_string();
+        assert!(said.starts_with(at), "{said}");
+        assert!(said.contains("more than 16 MiB"), "{said}");
+    }
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(60),
+        "stopped, not waited for"
+    );
+}
+
+#[test]
 fn a_file_that_cannot_be_read_names_the_file_and_the_variable() {
     let directory = beside("unreadable");
     let error = variables::resolve(
