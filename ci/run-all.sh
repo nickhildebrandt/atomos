@@ -1211,10 +1211,6 @@ stage_docs() {
     RUSTDOCFLAGS=-Dwarnings cargo_step "cargo doc" cargo cargo doc --workspace --no-deps
 }
 
-# §8: the examples in the documentation are real. Every fenced YAML block that
-# looks like a whole configuration -- it starts with `schema:` -- is put
-# through the check step. An example that goes stale fails the build, which is
-# the only way prose about a field stays true.
 # §8: an example that goes stale fails the build.
 #
 # The YAML blocks are checked by running them through the check step. This does
@@ -1227,13 +1223,14 @@ stage_docs() {
 # an error on a file the repository does not contain is showing a shape, not a
 # result, and running it would fail for the wrong reason.
 check_documented_transcripts() {
-    local binary="$REPO_ROOT/target/debug/atomos"
     transcripts_shown=0
-    if [ ! -x "$binary" ]; then
-        if ! cargo_step "building the cli for the transcripts" cargo \
-             cargo build --quiet -p atomos-cli; then
-            return
-        fi
+    # Built every time, which costs nothing when it is up to date: a binary
+    # left from an earlier checkout would be compared with the prose instead
+    # of the code that is being committed, and could pass a transcript the
+    # code no longer prints.
+    if ! cargo_step "building the cli for the transcripts" cargo \
+         cargo build --quiet -p atomos-cli; then
+        return
     fi
 
     local checked=0
