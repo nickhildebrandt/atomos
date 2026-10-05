@@ -177,11 +177,14 @@ const ALWAYS: &[(&str, &str)] = &[
     ("net.ipv4.conf.all.arp_filter", "1"),
     ("net.ipv4.conf.default.arp_filter", "1"),
     // Redirects are a way to be told where to send traffic by somebody who
-    // does not get to decide that.
-    ("net.ipv4.conf.all.accept_redirects", "0"),
-    ("net.ipv4.conf.default.accept_redirects", "0"),
-    ("net.ipv4.conf.all.send_redirects", "0"),
-    ("net.ipv4.conf.default.send_redirects", "0"),
+    // does not get to decide that. On every interface, by name or not: the
+    // kernel sends one when `all` *or* the interface says so, and takes one
+    // the same way on a machine that does not forward -- and an interface that
+    // exists when this file is read was made with the kernel's own 1, which
+    // `default` does not reach. `*` is every one systemd-sysctl finds, `all`
+    // and `default` among them, so those made later start at 0 too.
+    ("net.ipv4.conf.*.accept_redirects", "0"),
+    ("net.ipv4.conf.*.send_redirects", "0"),
     // Source routing lets the sender pick the path, which is a way around
     // every rule that depends on where a packet arrived.
     ("net.ipv4.conf.all.accept_source_route", "0"),

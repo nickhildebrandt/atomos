@@ -73,6 +73,26 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         })
         .collect();
 
+    // And on every interface, not only `all`: the kernel sends a redirect when
+    // `all` or the interface says so, and the interfaces that exist at boot
+    // were made before any setting was read. `lo` is always one of them.
+    for direction in ["accept", "send"] {
+        out.push(Expectation {
+            id: format!("hardening:redirects/{direction}/everywhere"),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandOutputExcludes {
+                argv: vec![
+                    "sysctl".to_owned(),
+                    "--all".to_owned(),
+                    "--pattern".to_owned(),
+                    format!("^net\\.ipv4\\.conf\\..*\\.{direction}_redirects$"),
+                ],
+                needle: "= 1".to_owned(),
+            },
+        });
+    }
+
     // Forwarding is the one setting the configuration decides, and it decides
     // it without a field: a machine that runs a network of its own is a
     // router, and one that does not is not.

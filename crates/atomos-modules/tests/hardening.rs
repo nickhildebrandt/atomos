@@ -65,8 +65,14 @@ fn every_image_is_hardened_without_being_asked() {
         "net.ipv4.tcp_syncookies = 1",
         "net.ipv4.conf.all.rp_filter = 1",
         "net.ipv4.conf.default.rp_filter = 1",
-        "net.ipv4.conf.all.accept_redirects = 0",
-        "net.ipv4.conf.all.send_redirects = 0",
+        "net.ipv4.conf.default.arp_filter = 1",
+        // Every interface, those there at boot included, which `all` and
+        // `default` alone do not reach.
+        "net.ipv4.conf.*.accept_redirects = 0",
+        "net.ipv4.conf.*.send_redirects = 0",
+        "net.ipv4.conf.default.accept_source_route = 0",
+        "net.ipv6.conf.all.disable_ipv6 = 1",
+        "net.ipv6.conf.default.disable_ipv6 = 1",
         "net.ipv4.conf.all.accept_source_route = 0",
         "net.ipv4.conf.all.log_martians = 1",
         "kernel.randomize_va_space = 2",
@@ -94,6 +100,21 @@ fn ipv6_is_off_rather_than_partially_supported() {
         settings.contains("net.ipv6.conf.default.disable_ipv6 = 1"),
         "{settings}"
     );
+}
+
+/// Whether a sysctl file sets `key` to `value`, read as systemd-sysctl reads
+/// it: a `*` in a key stands for any one part of the name.
+fn written(settings: &str, key: &str, value: &str) -> bool {
+    settings.lines().any(|line| {
+        line.split_once(" = ").is_some_and(|(pattern, set)| {
+            set == value
+                && pattern.split('.').count() == key.split('.').count()
+                && pattern
+                    .split('.')
+                    .zip(key.split('.'))
+                    .all(|(part, name)| part == "*" || part == name)
+        })
+    })
 }
 
 #[test]
@@ -124,12 +145,26 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             {
                 continue;
             }
+            // Every interface's value, asked of all of them at once: what says
+            // so is the line for every one.
+            if let Some(direction) = rest
+                .strip_prefix("redirects/")
+                .and_then(|rest| rest.strip_suffix("/everywhere"))
+            {
+                let line = format!("net.ipv4.conf.*.{direction}_redirects = 0");
+                assert!(
+                    settings.lines().any(|written| written == line),
+                    "hardening:{rest} claims no interface has it, and the image does not say \
+                     so:\n{settings}"
+                );
+                continue;
+            }
             let Check::CommandOutputContains { argv, needle } = &claim.check else {
                 panic!("{} is not a sysctl claim any more", claim.id);
             };
             let key = argv.last().expect("the setting it asks about");
             assert!(
-                settings.contains(&format!("{key} = {needle}")),
+                written(&settings, key, needle),
                 "hardening:{rest} claims {key} is {needle}, and the image does not say so:\n\
                  {settings}"
             );
