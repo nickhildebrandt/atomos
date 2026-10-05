@@ -1040,8 +1040,35 @@ check_no_configuration_from_code() {
     note "$inspected module and engine source(s) write no configuration for the parser"
 }
 
+check_no_unwrap() {
+    # §6: outside test code nothing calls `unwrap` or `expect`. A panic is an
+    # error with no file, no line and no remedy, and the message §6 asks for
+    # is exactly what it skips. Clippy's own lints would say the same, but
+    # they cannot tell a test helper from a build path, so the rule is held
+    # here, on the code a build compiles.
+    #
+    # The test kit is the one crate excepted: it is the harness the acceptance
+    # tests drive, in no image, and a test that cannot start its machine has
+    # nothing better to do than stop and say why. One path.
+    local harness="crates/atomos-testkit/"
+    local inspected=0
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        case "$relpath" in "$harness"*) continue ;; esac
+        inspected=$((inspected + 1))
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            fail "$relpath:$line can panic where it should say what went wrong (§6)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+            action "return the error with the file, the line and the remedy; or show the case cannot arise and handle it anyway"
+        done < <(production_code "$file" | grep -nE '\.unwrap\(\)|\.expect\(' || true)
+    done < <(tracked_files 'crates/*/src/*.rs')
+    note "$inspected source(s) outside the test kit call neither unwrap nor expect outside tests"
+}
+
 stage_contract() {
     check_language
+    check_no_unwrap
     check_no_configuration_from_code
     check_no_external_commands
     check_modules_resolve_nothing

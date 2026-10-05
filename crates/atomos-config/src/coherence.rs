@@ -141,7 +141,7 @@ fn nothing_asks_upstream_when_nothing_serves_dns(
     path: &str,
     config: &Config,
 ) -> Result<(), ConfigError> {
-    let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
+    let Some(block) = &config.dns else {
         return Ok(());
     };
     if config
@@ -152,15 +152,18 @@ fn nothing_asks_upstream_when_nothing_serves_dns(
         return Ok(());
     }
 
-    let first = dns
+    // The first resolver -- level one refuses a block with fewer than two --
+    // and the block itself should that ever change, rather than a panic.
+    let at = block
+        .value
         .upstream
         .first()
-        .expect("level one refuses a block with fewer than two resolvers");
+        .map_or_else(|| location(block), location);
     Err(Contradiction {
         path: path.to_owned(),
         problem: "resolvers are declared and nothing on this machine serves DNS".to_owned(),
         primary: Anchor {
-            location: location(first),
+            location: at,
             field: "dns.upstream".to_owned(),
             note: "these are asked by a resolver this machine does not run".to_owned(),
         },
