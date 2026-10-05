@@ -1,0 +1,7 @@
+schema: 2
+variables:
+  # {{ a }} is the release
+  a:
+    value: one
+# use {{ a }} below
+name: gw

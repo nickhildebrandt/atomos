@@ -1,0 +1,6 @@
+schema: 2
+name: gw
+variables:
+  release:
+    value: 2.4.1
+description: "gateway {{ release }}"

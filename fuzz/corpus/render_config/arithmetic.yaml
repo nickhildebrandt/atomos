@@ -1,0 +1,8 @@
+schema: 2
+name: gw
+variables:
+  cores:
+    value: 4
+  factor:
+    value: 2
+description: "workers {{ cores * factor + 1 }}"
