@@ -82,7 +82,14 @@ step as old as the build that kept it is not something to serve quietly.
 
 That chain is what makes a hit safe in the middle of a build: whether the image
 reached this state by being restored or by doing the work, it is the same
-state. Hits and misses interleave without ceremony.
+state. Hits and misses interleave without ceremony — with one exception. A step
+that installs packages and runs rather than coming from the cache — its result
+made room for, or never kept — ran against the archive as it is now, so the
+tree after it is not the one the later results were made on. From that step on,
+nothing comes from the cache: a later result is what its step changed on the
+old tree, and laid over the new one it would mix the two, an old package
+database over new files. A test evicts one such result and checks that the step
+after it runs too.
 
 ## And the image it was packed into
 

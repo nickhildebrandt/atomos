@@ -265,6 +265,12 @@ pub fn run(
     // archive as well as on its key: everything after it is built on whatever
     // that step installed (Q-082).
     let mut past_packages = false;
+    // Whether a step that installs packages has run rather than come from the
+    // cache -- its result was gone, or could not be kept. From then on nothing
+    // comes from the cache: a result is what a step changed on the tree it ran
+    // on, and a package step that ran again ran against the archive as it is
+    // now, so the tree after it is not the one the later results were made on.
+    let mut installed_afresh = false;
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
         let Planned {
@@ -287,16 +293,18 @@ pub fn run(
         // Asked before the module is, because a step whose result is known is
         // a step whose module is never called at all.
         let restored = match &stored {
-            Some(stored) => cache
-                .restore(stored, image)
-                .map_err(|stopped| Error::Restore {
-                    position,
-                    total,
-                    summary: step.summary.clone(),
-                    declared: step.declared.clone().map(Box::new),
-                    stopped,
-                })?,
-            None => None,
+            Some(stored) if !installed_afresh => {
+                cache
+                    .restore(stored, image)
+                    .map_err(|stopped| Error::Restore {
+                        position,
+                        total,
+                        summary: step.summary.clone(),
+                        declared: step.declared.clone().map(Box::new),
+                        stopped,
+                    })?
+            }
+            _ => None,
         };
         if let Some(by_module) = restored {
             // Recorded as the step would have recorded it, so that whether a
@@ -333,6 +341,7 @@ pub fn run(
         // module's to guard -- but a module that also ran the sandbox wrote
         // its own files as well, and those are checked and recorded as any
         // other module's (§11c).
+        installed_afresh |= *installs;
         let by_module = image.by_modules().clone();
         let changed = image.take_changes();
         if let Some(path) = a_packaged_unit(&by_module) {

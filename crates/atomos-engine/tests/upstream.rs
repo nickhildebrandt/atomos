@@ -184,6 +184,49 @@ fn a_build_that_asked_nothing_keeps_everything_under_its_key_alone() {
     assert_eq!(cache.beyond(None).stored_under(&key, true), None);
 }
 
+#[test]
+fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
+    // The step that installs lost its result -- the cache made room, say --
+    // and runs again, against the archive as it is now. The step after it was
+    // kept, but as a change to the tree the old run left; laid over the new
+    // one it would mix the two (an old dpkg database over new files), so it
+    // runs as well.
+    let workspace = Workspace::new("evicted");
+    let registry = three();
+    build(&registry, &workspace.cache());
+
+    let installs = entries_of(&workspace)
+        .into_iter()
+        .find(|entry| {
+            let bytes = std::fs::read(entry).expect("readable");
+            let says = |what: &[u8]| bytes.windows(what.len()).any(|window| window == what);
+            says(b"etc/installs") && !says(b"etc/after")
+        })
+        .expect("the installing step's result was kept");
+    std::fs::remove_file(installs).expect("evicted");
+
+    let again = build(&registry, &workspace.cache());
+    assert_eq!(again.reused, ["write before"], "before it, nothing moves");
+    assert_eq!(again.ran, ["write installs", "write after"]);
+}
+
+/// Every entry in a workspace's step store.
+fn entries_of(workspace: &Workspace) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![workspace.0.join("steps")];
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory).expect("readable").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
 // --- asking -------------------------------------------------------------
 
 /// A module that installs from an outside and answers as it is told to,
