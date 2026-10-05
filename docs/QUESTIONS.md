@@ -1103,3 +1103,37 @@ hangs or stops on a file written to make it do so, not a way in.
 **My leaning:** 2 and 1 together — report it, and carry the fix until a release
 has it, because a fuzz target that keeps finding a known crash stops being
 read. Carrying a third party's code is yours to allow.
+
+## Q-105 — A misspelled timezone is found by the build, not by validate
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `atomos-config` (`system.timezone`), the `timezone` module, §6, §14 |
+| **Status** | open — nothing built |
+
+`system.timezone: Europe/Berlinn` passes `atomos validate`: the schema refuses
+only what cannot be a zone name (a path, `..`), and whether the zone exists is
+decided by the `timezone` module against the image's own
+`/usr/share/zoneinfo`. That is the right authority — the zones are Debian's
+tzdata, which can be newer than anything this repository carries — and the
+module's refusal is clear. But it comes after the base image and the packages,
+and `validate` says "valid" about a file whose build will stop.
+
+The crate already carries tzdata's `zone.tab` for the wireless country, and an
+oracle holds it against the build machine's tzdata. `zone.tab` has the zones
+with a country; it does not have `UTC`, `Etc/*` or the old names tzdata keeps
+as links (`Europe/Kiev`), all of which are fine.
+
+1. **Leave it at the build.** One authority, no list to keep; the cost is the
+   time until the timezone step.
+2. **A note at validate** when the zone is in neither `zone.tab` nor tzdata's
+   list of links and `Etc/` zones — copied into the crate beside `zone.tab` and
+   held by the same oracle. Never a refusal: a zone newer than the copy is
+   real, and the build is where that is decided.
+3. **Refuse at validate** against the copied list. Earlier, and wrong for every
+   zone tzdata adds after the copy was taken.
+
+**My leaning:** 2. It is the shape `advisories` already has for a resolver
+that may not answer: said, never fatal, and decided where the answer means
+something.
