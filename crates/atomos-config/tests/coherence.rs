@@ -1825,7 +1825,9 @@ fn a_service_that_may_be_reached_has_to_say_on_which_port() {
     // to open and nothing to check afterwards.
     let c = expect_contradiction(&svc("    isolated: false\n    reachable_from: [private]\n"));
     assert_eq!(c.primary.field, "services.reachable_from");
-    assert_eq!(c.related[0].field, "services.port");
+    // The missing port has no line, so nothing is pointed at in its name.
+    assert!(c.related.is_empty(), "{c}");
+    assert!(c.primary.note.contains("no `port`"), "{}", c.primary.note);
 }
 
 #[test]

@@ -682,13 +682,10 @@ fn a_reachable_service_says_on_which_port(path: &str, config: &Config) -> Result
             primary: Anchor {
                 location: location(network),
                 field: "services.reachable_from".to_owned(),
-                note: format!("names {:?}", network.value),
+                note: format!("names {:?}, and no `port` is written", network.value),
             },
-            related: vec![Anchor {
-                location: location(&service.name),
-                field: "services.port".to_owned(),
-                note: "and there is no port".to_owned(),
-            }],
+            // The other half is the absent `port`, which has no line.
+            related: Vec::new(),
             remedy: "the firewall opens a port, not a service. Without one there is nothing \
                      to open and nothing to check afterwards"
                 .to_owned(),
