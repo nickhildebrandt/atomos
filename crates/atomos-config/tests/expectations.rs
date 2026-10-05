@@ -2190,3 +2190,88 @@ fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
         "{argv:?}"
     );
 }
+
+// --- the words a claim looks for -----------------------------------------
+
+/// The check a claim makes, by its id.
+fn check_of(expectations: &[atomos_config::expectations::Expectation], id: &str) -> Check {
+    expectations
+        .iter()
+        .find(|e| e.id == id)
+        .unwrap_or_else(|| panic!("no claim {id}"))
+        .check
+        .clone()
+}
+
+fn argv(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+#[test]
+fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
+    // The needle is the claim. "active" is inside "inactive", "Data, " is in
+    // every profile, and "default" is in every default route: each would
+    // pass on a machine where the claim is false. So each is pinned whole.
+    let expectations = derive(&config(indoc! {"
+        schema: 2
+        name: gw
+        target: installation
+        networks:
+          - name: private
+            role: provider
+            vlan: 70
+            address: 192.168.10.1/24
+          - name: external
+            role: consumer
+            address: dhcp
+            public: true
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        services:
+          - name: metrics
+            description: A thing
+            command: /usr/bin/thing --flag
+            isolated: true
+    "}));
+    let running = |unit: &str| Check::CommandOutputContains {
+        argv: argv(&["systemctl", "show", "--property=ActiveState", unit]),
+        needle: "ActiveState=active".to_owned(),
+    };
+    assert_eq!(
+        check_of(&expectations, "services:running/metrics"),
+        running("metrics.service")
+    );
+    assert_eq!(
+        check_of(&expectations, "networks:backend"),
+        running("NetworkManager.service")
+    );
+    assert_eq!(
+        check_of(&expectations, "networks:public/external"),
+        Check::CommandOutputContains {
+            argv: argv(&["ip", "route", "show", "default"]),
+            needle: "external".to_owned(),
+        }
+    );
+    assert_eq!(
+        check_of(&expectations, "target:first_boot_runs_once"),
+        Check::CommandOutputContains {
+            argv: argv(&["systemctl", "cat", "atomos-first-boot.service"]),
+            needle: "ConditionPathExists=".to_owned(),
+        }
+    );
+
+    for (integrity, profile) in [(true, "Data, RAID1"), (false, "Data, single")] {
+        let expectations = derive(&config(&format!(
+            "schema: 2\nname: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
+             enforce_integrity: {integrity}\n      subvolumes:\n        - name: srv\n          \
+             mount: /srv\n"
+        )));
+        assert_eq!(
+            check_of(&expectations, "storage:integrity/data"),
+            Check::CommandOutputContains {
+                argv: argv(&["btrfs", "filesystem", "df", "/srv"]),
+                needle: profile.to_owned(),
+            }
+        );
+    }
+}

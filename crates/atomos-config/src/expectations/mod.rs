@@ -124,7 +124,11 @@ pub enum Check {
         /// The suffix the target must end with.
         suffix: String,
     },
-    /// Running this command yields output containing this substring.
+    /// Running this command yields output containing this substring,
+    /// whatever its exit status: `systemctl is-enabled` answers `disabled`
+    /// and exits 1, and that answer is the one asked for. So the needle has
+    /// to be the whole answer -- `ActiveState=active`, not `active`, which
+    /// "inactive" holds too.
     CommandOutputContains {
         /// Argument vector, without a shell.
         argv: Vec<String>,
