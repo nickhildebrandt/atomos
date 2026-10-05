@@ -10,9 +10,10 @@
 //! **If any of that fails, the machine stops.** There is no shell. A root
 //! shell that appears by itself on a physical console is a back door, not a
 //! convenience — anyone holding the machine gets root without holding a
-//! credential. The rescue shell exists, and is reachable only by putting
-//! `atomos.rescue` on the kernel command line, which is a decision someone
-//! made rather than a door that was already open (master prompt section 17).
+//! credential. The rescue shell is reachable only by putting `atomos.rescue` on
+//! the kernel command line, which is a decision someone made rather than a door
+//! that was already open (master prompt section 17) — and only from an
+//! initramfs that carries a shell, which a shipped one does not yet (Q-094).
 //!
 //! Carries `deny` rather than `forbid` because it holds the one syscall module
 //! the project allows `unsafe` in — `forbid` cannot be lifted from inside the
@@ -64,10 +65,7 @@ fn main() {
 /// all: the point of the rescue shell is the boots that go wrong, and refusing
 /// to look for it because something else failed would be exactly backwards.
 fn wants_rescue() -> bool {
-    std::fs::read_to_string("/proc/cmdline")
-        .ok()
-        .and_then(|cmdline| boot::parse(&cmdline).ok())
-        .is_some_and(|options| options.rescue)
+    std::fs::read_to_string("/proc/cmdline").is_ok_and(|cmdline| boot::asks_for_rescue(&cmdline))
 }
 
 /// Start a shell instead of stopping, when the command line asked for one.
@@ -127,15 +125,18 @@ fn report(problem: &Failure, rescue: bool) {
     ));
 }
 
-/// Say something where it will be seen.
+/// Say something where it will be seen: on the console, once.
 ///
-/// Both places, because they are not the same: the console is where somebody
-/// looking at the machine will see it, and standard error is where it lands if
-/// something is capturing this — which is what the test harness does.
+/// The kernel hands PID 1 the console as its standard error when it can open
+/// it, so writing to both would say everything twice. `/dev/console` is asked
+/// for first, because before `/dev` is mounted there may be no console to have
+/// been handed; standard error is what is left when it cannot be opened.
 fn announce(message: &str) {
-    eprint!("{message}");
-    if let Ok(mut console) = std::fs::OpenOptions::new().write(true).open("/dev/console") {
-        let _ = console.write_all(message.as_bytes());
+    match std::fs::OpenOptions::new().write(true).open("/dev/console") {
+        Ok(mut console) => {
+            let _ = console.write_all(message.as_bytes());
+        }
+        Err(_) => eprint!("{message}"),
     }
 }
 

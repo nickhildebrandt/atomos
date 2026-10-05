@@ -147,14 +147,21 @@ mod raw {
         io::Error::last_os_error()
     }
 
-    /// `reboot(2)`, to stop rather than to restart.
+    /// `reboot(2)`, to halt: the processor stops and the screen keeps what
+    /// was last written to it.
+    ///
+    /// Not a power-off. What stops a boot is a message for the person in front
+    /// of the machine, and a machine that switches itself off takes the message
+    /// with it a moment after it appeared.
     pub(super) fn halt() -> ! {
         // SAFETY: a constant the kernel recognises, with no arguments to get
-        // wrong. It does not return; the loop is there because the compiler
-        // cannot know that.
-        unsafe { libc::reboot(libc::RB_POWER_OFF) };
+        // wrong.
+        unsafe { libc::reboot(libc::RB_HALT_SYSTEM) };
+        // Only reached if the kernel refused, and PID 1 may not end: an init
+        // that exits is a kernel panic, which scrolls the message away. So it
+        // waits, without spending the processor on it.
         loop {
-            std::hint::spin_loop();
+            std::thread::sleep(std::time::Duration::from_secs(3600));
         }
     }
 }

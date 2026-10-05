@@ -43,10 +43,11 @@ There is no shell. A root shell that appears by itself on a physical console is
 a back door, not a convenience: anyone holding the machine gets root without
 holding a credential.
 
-What happens instead is a message — on the console, where somebody standing in
-front of the machine will see it, and on standard error, where a test harness
-captures it — saying what was being attempted and what went wrong, in words.
-Then the machine halts.
+What happens instead is a message on the console — once: the console is also
+the init's standard error — saying what was being attempted and what went
+wrong, in words. Then the machine halts: the processor stops and the screen
+keeps the message. It does not switch itself off, which would take the message
+with it a moment after it appeared.
 
 ```
 atomos-init: cannot start this system.
@@ -66,7 +67,14 @@ to mount, so a shell from inside it would not be there.
 
 If `atomos.rescue` was asked for and there is no shell in the initramfs either,
 that is said as well. A rescue shell that was requested and quietly did not
-appear is worse than one that was never offered.
+appear is worse than one that was never offered. **And that is every image built
+today:** the initramfs a build ships holds the init, the drivers and the root
+filesystem, and no shell — the boot tests that see the shell start put one in
+themselves. Whether a shipped image should carry one is
+[Q-094](../QUESTIONS.md).
+
+`atomos.rescue` is read on its own: a wrong value in another parameter is one
+of the failures it is for, and does not switch it off.
 
 ## The processor it needs
 

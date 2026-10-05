@@ -80,15 +80,29 @@ impl Default for Options {
 /// value that is there and wrong. Silently falling back to the default would
 /// mean a machine that boots with a setting nobody chose.
 pub(crate) fn parse(cmdline: &str) -> Result<Options, String> {
-    let mut options = Options::default();
+    let mut options = Options {
+        rescue: asks_for_rescue(cmdline),
+        ..Options::default()
+    };
     for token in cmdline.split_ascii_whitespace() {
-        match token.split_once('=') {
-            Some((UPPER_SIZE, value)) => options.upper_size = parse_size(value)?,
-            None if token == RESCUE => options.rescue = true,
-            _ => {}
+        if let Some((UPPER_SIZE, value)) = token.split_once('=') {
+            options.upper_size = parse_size(value)?;
         }
     }
     Ok(options)
+}
+
+/// Whether the command line asks for the rescue shell, by name and as a bare
+/// word.
+///
+/// On its own rather than only through [`parse`]: the boots the rescue shell
+/// is for are the ones where something is wrong, and a wrong value in another
+/// parameter is one of them — refusing to see `atomos.rescue` because of it
+/// would turn the shell off exactly when it was asked for.
+pub(crate) fn asks_for_rescue(cmdline: &str) -> bool {
+    cmdline
+        .split_ascii_whitespace()
+        .any(|token| token == RESCUE)
 }
 
 /// `80%`, or a byte count with an optional `K`, `M` or `G`.
@@ -211,6 +225,17 @@ mod tests {
                 "the message must show what a good value looks like: {error}"
             );
         }
+    }
+
+    #[test]
+    fn the_rescue_shell_is_asked_for_even_beside_a_parameter_that_is_wrong() {
+        let cmdline = "quiet atomos.upper_size=4GB atomos.rescue";
+        assert!(parse(cmdline).is_err(), "the size is wrong");
+        assert!(
+            super::asks_for_rescue(cmdline),
+            "and the shell is still asked for"
+        );
+        assert!(!super::asks_for_rescue("quiet atomos.upper_size=4G"));
     }
 
     #[test]

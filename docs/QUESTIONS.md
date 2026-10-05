@@ -602,3 +602,39 @@ promised the opposite, and now says what happens (fixed with this entry).
    persistence to whoever declares storage.
 
 **My leaning:** 1. It refuses files that are accepted now, so it is yours.
+
+## Q-094 — A rescue shell in a shipped image
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `atomos-init`, the initramfs a build delivers, master prompt section 17 |
+| **Status** | open |
+
+`atomos.rescue` on the kernel command line is meant to open a root shell when
+the boot fails, from the *initramfs*, because the image may be what failed. The
+init looks for `/bin/sh` or `/bin/busybox` there. A shipped initramfs holds the
+microcode, the init, three drivers and the root filesystem — no shell. So on
+every image built today, `atomos.rescue` says "there is no shell in the
+initramfs" and the machine halts. The boot tests that show the shell starting
+put busybox into the initramfs themselves. (Fixed with this entry: a wrong value
+in another parameter no longer switches `atomos.rescue` off, the failure halts
+rather than powers off so the message stays on the screen, and it is printed
+once.)
+
+1. **Ship a static busybox in every initramfs.** About a megabyte, from Debian's
+   `busybox-static` — a package the build fetches like any other, from the same
+   archive. Reachable only with `atomos.rescue`, which needs access to the boot
+   loader's command line — and with Secure Boot and a signed UKI, the command
+   line is part of what is signed, so it is not something a passer-by adds.
+2. **Fall back to the image's own shell** when the failure came after the root
+   filesystem was mounted, and to nothing before. No extra file, and no shell for
+   the failures where the image is what is broken.
+3. **Drop the rescue shell**, and with it the parameter: a failed boot is
+   rebooted into the previous image or reinstalled, never repaired in place.
+
+**My leaning:** 1. The failures a rescue shell is for are the ones before the
+root is up — a driver that did not load, a squashfs that would not mount — and
+those are exactly the ones 2 cannot help with. With a signed UKI the parameter
+cannot be added by anyone who could not already replace the image. It adds a
+file to every image, so it is yours.

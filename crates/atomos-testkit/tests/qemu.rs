@@ -569,9 +569,11 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
     // message is several lines and a read that caught only the beginning would
     // make the negative assertion below true for the wrong reason.
     let said = boot_expecting_failure(&host, &at, &["if you need one."]);
-    assert!(
-        said.contains("cannot start this system"),
-        "no message a person could act on:\n{said}"
+    assert_eq!(
+        said.matches("cannot start this system").count(),
+        1,
+        "no message a person could act on, or the same one twice -- the console is the \
+         init's standard error as well:\n{said}"
     );
     assert!(
         said.contains("while: putting /rootfs.squashfs behind a loop device")
