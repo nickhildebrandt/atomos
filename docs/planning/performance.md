@@ -21,6 +21,10 @@ a gain (§13).
 | Compressed blocks kept by what they hold (Q-028) | A warm build of the example from 5.2 s to 1.9 s; packing was 3.5 s of it. The image is byte-identical | [measurement 0013](../measurements/0013-packing-the-image.md) |
 | The folded base image kept in the step store (Q-076) | About 160 ms more: 0.89 s to 0.73 s; image byte-identical | [measurement 0011](../measurements/0011-the-kept-base-tree.md) |
 | The initramfs is not compressed a second time | 28 s of every build for 0.67 % of the image | [measurement 0007](../measurements/0007-the-initramfs-compressor.md) |
+| A directory's entries found by range rather than by a pass over the whole tree | A warm build of the example from 2.00 s to 1.86 s; image byte-identical | `a54f002`; wall time of a warm build |
+| The packed root filesystem held fewer times: the archive sized before it is written, the squashfs compressed and written a window at a time, the tree let go once it is packed, and finally the image packed where it stays inside the initramfs inside the UKI | Peak memory of a warm build from 1570 MiB to 918 MiB; 1.35 s to 1.22 s for the last step alone. Image byte-identical at every step | `e5d757f`, `4f1cdb5`, `cf9bffa`; `getrusage` of the child, old and new binaries alternating |
+| Kept layers checked on every core, read from behind their header, and the image hashed while it is written | A warm build from 2.17 s to 1.84 s, on a machine under memory pressure; image byte-identical. Old entries are misses once | `b3df5a5`; old and new binaries alternating on separate caches |
+| The registry asked where tokens come from only once per machine | 1.83 s to 1.70 s: one refused request less, three round trips to Docker Hub | `70312df`; old and new binaries alternating |
 
 ## Candidates, not yet measured
 
