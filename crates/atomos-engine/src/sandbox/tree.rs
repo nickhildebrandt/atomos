@@ -301,6 +301,16 @@ fn read_entry(
         });
     }
 
+    // A pipe, a socket or a device node is something a running machine makes,
+    // not something an image carries -- and reading a pipe as a file would
+    // wait for a writer that never comes.
+    if !metadata.is_dir() && !metadata.is_file() {
+        return Err(io::Error::other(format!(
+            "/{relative} is a pipe, a socket or a device node, which an image does not carry; \
+             a program in the sandbox left it behind"
+        )));
+    }
+
     let xattrs = attributes(path)?;
     if metadata.is_dir() {
         return Ok(Entry {

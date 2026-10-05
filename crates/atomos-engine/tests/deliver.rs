@@ -213,7 +213,7 @@ fn an_image_with_no_kernel_says_so_rather_than_producing_something_unbootable() 
     let Err(error) = deliver::take_the_kernel(&mut image) else {
         panic!("an image with no kernel is not something to assemble");
     };
-    assert!(error.to_string().contains("0 kernel(s)"), "{error}");
+    assert!(matches!(error, deliver::Error::NoKernel), "{error}");
     assert!(error.to_string().contains("`kernel` module"), "{error}");
 }
 
@@ -227,7 +227,13 @@ fn an_image_with_two_kernels_says_so_rather_than_picking_one() {
     let Err(error) = deliver::take_the_kernel(&mut image) else {
         panic!("picking one of two kernels is a decision nobody made");
     };
-    assert!(error.to_string().contains("2 kernel(s)"), "{error}");
+    let said = error.to_string();
+    assert!(said.contains("2 kernels"), "{said}");
+    assert!(
+        said.contains("/boot/vmlinuz-6.12.0-other-amd64"),
+        "it names them: {said}"
+    );
+    assert!(said.contains("take out"), "and says what to do: {said}");
 }
 
 #[test]

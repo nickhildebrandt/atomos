@@ -149,6 +149,10 @@ pub enum Error {
     /// A test image could not be fitted out.
     #[error("fitting the image out for a test: {0}")]
     Fitting(Box<rootfs::PathError>),
+
+    /// The finished image could not be written where it goes.
+    #[error("writing the image out")]
+    Writing(#[source] std::io::Error),
 }
 
 /// What a build needs that no configuration can say.
@@ -239,7 +243,7 @@ pub fn build<W: Write>(
     let bytes = if virtual_machine {
         disk::write(&vm_disk(config, &bootable), &mut out)?.bytes
     } else {
-        out.write_all(&bootable).map_err(squashfs::Error::from)?;
+        out.write_all(&bootable).map_err(Error::Writing)?;
         bootable.len() as u64
     };
 

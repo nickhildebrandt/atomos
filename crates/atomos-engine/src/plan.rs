@@ -122,7 +122,8 @@ pub enum Error {
     /// is exactly the defect auxiliary inputs exist to prevent, so it is said
     /// rather than papered over.
     #[error(
-        "planning: {module} reads {name:?} and nothing gathered it. The plan and the sources it          was derived from do not match"
+        "planning: {module} reads {name:?} and nothing gathered it. The plan and the sources it \
+         was derived from do not match"
     )]
     Ungathered {
         /// Which module.

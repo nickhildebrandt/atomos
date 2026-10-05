@@ -235,6 +235,20 @@ fn two_names_in_two_directories_are_decided_by_path_order_too() {
 }
 
 #[test]
+fn what_an_image_cannot_carry_is_refused_by_name_rather_than_read() {
+    // A socket here; a pipe would be the same, and reading one as a file
+    // would wait for a writer that never comes.
+    let workspace = Workspace::new("socket");
+    let root = workspace.root();
+    fs::create_dir_all(root.join("run")).expect("a directory");
+    let _listening =
+        std::os::unix::net::UnixListener::bind(root.join("run/a.sock")).expect("a socket");
+
+    let error = collect(&root, &[]).expect_err("refused");
+    assert!(error.to_string().contains("/run/a.sock"), "{error}");
+}
+
+#[test]
 fn what_was_mounted_into_the_tree_is_not_part_of_it() {
     let workspace = Workspace::new("skip");
     materialise(&image(), &workspace.root()).expect("written out");

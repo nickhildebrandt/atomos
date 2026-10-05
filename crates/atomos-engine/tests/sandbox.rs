@@ -50,6 +50,10 @@ fn main() -> ExitCode {
         ("what the program did comes back", comes_back),
         ("the machine it ran on does not", not_the_machine),
         ("nor does its name", not_the_machine_s_name),
+        (
+            "what is left that an image cannot carry is refused after the programs ran",
+            left_a_pipe,
+        ),
         ("a program that fails is a step that fails", refused),
         ("several programs run in order", in_order),
         (
@@ -287,6 +291,17 @@ fn not_the_machine_s_name(work: &Path) {
         produced.read("/seen").expect("written"),
         b"sandboxed\n",
         "the name in the image's /etc/hostname"
+    );
+}
+
+/// A pipe left in the tree is refused when the tree is read back -- not waited
+/// on, as reading it as a file would -- and the build says the programs ran.
+fn left_a_pipe(work: &Path) {
+    let error = run(work, "mkfifo /etc/a-pipe").expect_err("refused");
+    let said = error.to_string();
+    assert!(
+        said.contains("ran, and the sandbox failed afterwards"),
+        "the failure came after the programs, and says so: {said}"
     );
 }
 

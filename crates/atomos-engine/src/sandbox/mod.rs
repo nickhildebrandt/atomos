@@ -364,17 +364,23 @@ impl Sandbox {
         let inner = std::fs::read_to_string(self.work.join(STATUS)).unwrap_or_default();
         Err(match inner.trim() {
             // Empty means the inside never got as far as running anything: the
-            // file is made before the chroot and written after the program
-            // ends.
-            written if !written.is_empty() => Error::Refused {
-                program,
-                status: written.to_owned(),
-            },
-            _ => Error::Unavailable {
+            // file is made before the chroot and written after the programs
+            // end, whichever way they end.
+            "" => Error::Unavailable {
                 why: format!(
                     "the sandbox stopped before it ran {program} ({status}); what it was doing \
                      is on its standard error"
                 ),
+            },
+            RAN => Error::Unavailable {
+                why: format!(
+                    "{program} and everything after it ran, and the sandbox failed afterwards, \
+                     handing the tree back ({status}); what it was doing is on its standard error"
+                ),
+            },
+            written => Error::Refused {
+                program,
+                status: written.to_owned(),
             },
         })
     }
@@ -907,8 +913,13 @@ fn run_in_order(commands: &[Vec<String>], status_file: &mut std::fs::File) -> Re
             });
         }
     }
+    // Said, so that a failure after this point is not taken for one before it.
+    let _ = status_file.write_all(RAN.as_bytes());
     Ok(())
 }
+
+/// What the inside writes down when every program succeeded.
+const RAN: &str = "ran";
 
 /// Bind the package cache over the tree, when the build has one.
 ///

@@ -182,15 +182,26 @@ const BUILT_IN: &[(&str, &str)] = &[("CONFIG_SQUASHFS_ZSTD", "read this image's 
 /// What can go wrong turning an image into something bootable.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The image holds no kernel, or more than one.
+    /// The image holds no kernel.
     #[error(
-        "the image holds {found} kernel(s) under /boot and a Unified Kernel Image needs exactly \
-         one: the `kernel` module installs it, so an image without one is a build that did not \
-         run that step"
+        "the image holds no kernel under /boot, and a Unified Kernel Image needs one: the \
+         `kernel` module installs it, so an image without one is a build that did not run that \
+         step"
     )]
-    Kernel {
-        /// How many were found.
-        found: usize,
+    NoKernel,
+
+    /// The image holds more than one kernel.
+    #[error(
+        "the image holds {} kernels under /boot -- {} -- and a Unified Kernel Image holds \
+         exactly one. The `kernel` module installs Debian's; another came with a package the \
+         configuration names (a linux-image-* or something that depends on one), and that \
+         package is the one to take out",
+        found.len(),
+        found.join(", ")
+    )]
+    Kernels {
+        /// The kernels, by their paths.
+        found: Vec<String>,
     },
 
     /// Something the image was expected to carry is not in it.
@@ -256,7 +267,8 @@ pub struct Kernel {
 ///
 /// # Errors
 ///
-/// [`Error::Kernel`] when the image holds no kernel, or more than one.
+/// [`Error::NoKernel`] when the image holds no kernel, [`Error::Kernels`] when
+/// it holds more than one.
 pub fn take_the_kernel(rootfs: &mut Rootfs) -> Result<Kernel, Error> {
     let kernels: Vec<String> = rootfs
         .entries()
@@ -264,10 +276,14 @@ pub fn take_the_kernel(rootfs: &mut Rootfs) -> Result<Kernel, Error> {
         .filter(|path| path.starts_with(BOOT) && path[BOOT.len()..].starts_with(KERNEL))
         .cloned()
         .collect();
-    let [kernel] = &kernels[..] else {
-        return Err(Error::Kernel {
-            found: kernels.len(),
-        });
+    let kernel = match &kernels[..] {
+        [] => return Err(Error::NoKernel),
+        [kernel] => kernel,
+        _ => {
+            return Err(Error::Kernels {
+                found: kernels.iter().map(|path| format!("/{path}")).collect(),
+            });
+        }
     };
 
     let version = kernel[BOOT.len() + KERNEL.len()..].to_owned();
