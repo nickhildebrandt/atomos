@@ -78,7 +78,7 @@ pub(crate) fn create(config: &Path) -> Result<()> {
 
     let vault = Vault::create(&passphrase, Cost::DEFAULT).context("making the vault")?;
     write(path, &vault)?;
-    println!("{}: a vault with nothing in it", path.display());
+    say!("{}: a vault with nothing in it", path.display());
     Ok(())
 }
 
@@ -114,7 +114,7 @@ pub(crate) fn set(config: &Path, entry: &str) -> Result<()> {
     vault.put(entry, &bytes).context("putting it in")?;
 
     write(path, &vault)?;
-    println!("{}: {entry} is in the vault", path.display());
+    say!("{}: {entry} is in the vault", path.display());
     Ok(())
 }
 
@@ -136,7 +136,7 @@ pub(crate) fn remove(config: &Path, entry: &str) -> Result<()> {
         );
     }
     write(path, &vault)?;
-    println!("{}: {entry} is gone", path.display());
+    say!("{}: {entry} is gone", path.display());
     Ok(())
 }
 
@@ -153,12 +153,12 @@ pub(crate) fn list(config: &Path) -> Result<()> {
     let path = &existing(config)?;
     let names = names(path)?;
     if names.is_empty() {
-        println!("{}: a vault with nothing in it", path.display());
+        say!("{}: a vault with nothing in it", path.display());
         return Ok(());
     }
-    println!("{}: {} entr(ies)", path.display(), names.len());
+    say!("{}: {} entr(ies)", path.display(), names.len());
     for name in names {
-        println!("  {name}");
+        say!("  {name}");
     }
     Ok(())
 }
@@ -249,7 +249,7 @@ fn asked_for(what: &str) -> Result<SecretBox<str>> {
         let quiet = silence(&input)?;
         let read = input.read_line(&mut line);
         restore(&input, &quiet);
-        println!();
+        say!();
         read.context("reading the passphrase")?;
     } else {
         input

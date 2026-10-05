@@ -18,6 +18,26 @@ use atomos_engine::upstream::Asked;
 use atomos_modulekit::Sources;
 use clap::{Parser, Subcommand};
 
+/// A line of what a command says, on standard output.
+///
+/// A reader that stopped listening -- `atomos validate --expectations | head`
+/// -- ends the command the way it ends every other tool, with the status a
+/// shell reports for a pipe that closed, rather than a panic over the rest of
+/// the report. Everything a command has to leave behind is in place before it
+/// says anything, so nothing is lost by stopping there.
+macro_rules! say {
+    ($($line:tt)*) => {{
+        use std::io::Write as _;
+        if writeln!(std::io::stdout(), $($line)*).is_err() {
+            std::process::exit(crate::THE_READER_IS_GONE);
+        }
+    }};
+}
+
+/// What a shell reports for a command a closed pipe stopped: 128 and the
+/// signal's number, 13.
+const THE_READER_IS_GONE: i32 = 141;
+
 /// Build a bootable system image from one declarative file.
 #[derive(Debug, Parser)]
 #[command(name = "atomos", version, about, long_about = None)]
@@ -315,25 +335,35 @@ fn beside(configuration: &Path, ending: &str) -> PathBuf {
 /// A vault that **is** there and does not hold a name is an error: that is a
 /// reference to something that does not exist, which is the same kind of
 /// mistake as a network nobody declared.
-fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result<()> {
+///
+/// Answers what to say about it, which the command says after its own first
+/// line rather than before it.
+fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result<Vec<String>> {
     let references = config.references();
     if references.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
+    // Names, not the places they are named: one secret two fields refer to is
+    // one secret.
+    let names = references
+        .iter()
+        .map(|reference| reference.entry)
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
 
     let beside = vault::beside(path);
     if !beside.exists() {
-        println!(
-            "  note: the configuration names {} secret(s), and there is no vault at {}",
-            references.len(),
-            beside.display()
-        );
-        println!(
-            "        the names would be checked against it without a passphrase; \
-             `atomos vault init {}` makes one",
-            path.display()
-        );
-        return Ok(());
+        return Ok(vec![
+            format!(
+                "  note: the configuration names {names} secret(s), and there is no vault at {}",
+                beside.display()
+            ),
+            format!(
+                "        the names would be checked against it without a passphrase; \
+                 `atomos vault init {}` makes one",
+                path.display()
+            ),
+        ]);
     }
 
     let held = vault::names(&beside)?;
@@ -355,11 +385,9 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
             reference.entry
         );
     }
-    println!(
-        "  secrets:      {} name(s), all in the vault",
-        references.len()
-    );
-    Ok(())
+    Ok(vec![format!(
+        "  secrets:      {names} name(s), all in the vault"
+    )])
 }
 
 /// Read a configuration, resolve it, and check it, the way `validate` does.
@@ -394,12 +422,13 @@ fn checked(path: &PathBuf) -> Result<(String, Read)> {
         }
     })?;
     inputs::check(&config, path)?;
-    secrets(&display, &config, path)?;
+    let secrets = secrets(&display, &config, path)?;
     Ok((
         display,
         Read {
             config,
             variables: resolved,
+            secrets,
         },
     ))
 }
@@ -422,7 +451,12 @@ fn render(path: &PathBuf) -> Result<()> {
     let display = path.display().to_string();
     let source = std::fs::read_to_string(path).with_context(|| format!("cannot read {display}"))?;
     let (_, rendered) = resolved(path, &display, &source)?;
-    print!("{rendered}");
+    {
+        use std::io::Write as _;
+        if std::io::stdout().write_all(rendered.as_bytes()).is_err() {
+            std::process::exit(THE_READER_IS_GONE);
+        }
+    }
     Ok(())
 }
 
@@ -436,6 +470,8 @@ struct Read {
     config: atomos_config::Config,
     /// Every variable, and where its value came from.
     variables: atomos_engine::variables::Resolved,
+    /// What there is to say about the secrets it names.
+    secrets: Vec<String>,
 }
 
 /// Print every decision the configuration implies without saying so (§6a).
@@ -444,11 +480,13 @@ struct Read {
 /// to somebody who asked for it is a silent one for everybody else.
 fn say_what_was_decided(config: &atomos_config::Config) {
     let decided = atomos_config::decisions::derive(config);
-    println!("  decided:");
+    say!("  decided:");
     for decision in &decided {
-        println!(
+        say!(
             "    {:<20} {:<32} because {}",
-            decision.about, decision.decided, decision.because
+            decision.about,
+            decision.decided,
+            decision.because
         );
     }
 }
@@ -461,9 +499,9 @@ fn say_what_is_not_built(config: &atomos_config::Config) {
     if unbuilt.is_empty() {
         return;
     }
-    println!("  not built yet:");
+    say!("  not built yet:");
     for part in &unbuilt {
-        println!("    {:<20} {}", part.about, part.instead);
+        say!("    {:<20} {}", part.about, part.instead);
     }
 }
 
@@ -472,11 +510,13 @@ fn say_what_was_resolved(resolved: &atomos_engine::variables::Resolved) {
     if resolved.how.is_empty() {
         return;
     }
-    println!("  variables:    {}", resolved.how.len());
+    say!("  variables:    {}", resolved.how.len());
     for filled in &resolved.how {
-        println!(
+        say!(
             "    {:<20} {:<28} from {}",
-            filled.name, filled.value, filled.from
+            filled.name,
+            filled.value,
+            filled.from
         );
     }
 }
@@ -490,14 +530,17 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
     let config = &read.config;
     let claims = expectations::derive(config);
 
-    println!("{display}: valid");
-    println!("  name:         {}", config.name.value);
+    say!("{display}: valid");
+    say!("  name:         {}", config.name.value);
     if let Some(description) = config.description.as_ref().map(|d| &d.value) {
-        println!("  description:  {description}");
+        say!("  description:  {description}");
     }
-    println!("  packages:     {}", config.packages.len());
-    println!("  users:        {}", config.users.len());
-    println!("  expectations: {}", claims.len());
+    say!("  packages:     {}", config.packages.len());
+    say!("  users:        {}", config.users.len());
+    say!("  expectations: {}", claims.len());
+    for line in &read.secrets {
+        say!("{line}");
+    }
     say_what_was_resolved(&read.variables);
     say_what_was_decided(config);
     say_what_is_not_built(config);
@@ -517,17 +560,17 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
         .context("reading what the build would read")?;
     let plan = atomos_engine::plan::derive(config, &registry, &aux)
         .context("working out what a build would do")?;
-    println!("  steps:        {}", plan.len());
+    say!("  steps:        {}", plan.len());
 
     if show_plan {
-        println!();
+        say!();
         for (index, planned) in plan.steps.iter().enumerate() {
             // The key is what the cache stores the result under, shortened to
             // its beginning: the whole thing is sixty-four characters and
             // nobody reads past the first few, while the full one is in the
             // manifest -- where the beginning is what finds it.
             let key = planned.key.to_string();
-            println!(
+            say!(
                 "  {:>3}. {:<14} {:<44} {}",
                 index + 1,
                 planned.module,
@@ -546,19 +589,19 @@ fn validate(path: &PathBuf, show_expectations: bool, show_plan: bool) -> Result<
             || advisory.field.clone(),
             |line| format!("{}:{line}", advisory.field),
         );
-        println!();
-        println!("  note: {}", advisory.noticed);
-        println!("        from {where_it_is}; {}", advisory.because);
+        say!();
+        say!("  note: {}", advisory.noticed);
+        say!("        from {where_it_is}; {}", advisory.because);
     }
 
     if show_expectations {
-        println!();
+        say!();
         for claim in &claims {
             let origin = match claim.origin.line {
                 Some(line) => format!("{}:{line}", claim.origin.field),
                 None => format!("{} (default)", claim.origin.field),
             };
-            println!(
+            say!(
                 "  {:<34} level {:<5} from {origin}",
                 claim.id,
                 format!("{:?}", claim.level)
@@ -651,7 +694,14 @@ fn build(
     // machine nobody can reach, and whatever is said or written about the
     // build afterwards -- a report into a closed pipe, a full disk for the
     // manifest -- must not be able to come between the two (§13).
-    let (built, written) = into_place(target, |file| {
+    // The record of this build goes beside the image and is named after it, so
+    // that two images built into one directory each keep their own (§13). It
+    // is written whole before the image takes its place and put beside it
+    // right after, so that nothing said afterwards -- into a closed pipe, onto
+    // a full disk -- can leave a new image beside the last one's record.
+    let record = manifest_beside(target);
+    let record_partial = partial(&record);
+    let placed = into_place(target, |file| {
         let built = atomos_engine::build::build(
             config,
             &registry,
@@ -672,27 +722,46 @@ fn build(
         .context("building the image")?;
         let written = material::keep(&kept_in, &built.material)
             .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
+        {
+            use std::io::Write as _;
+            made_new(&record_partial)?
+                .write_all(built.manifest.json().as_bytes())
+                .with_context(|| format!("cannot write {}", record_partial.display()))?;
+        }
         Ok((built, written))
+    });
+    let (built, written) = match placed {
+        Ok(done) => done,
+        Err(error) => {
+            let _ = std::fs::remove_file(&record_partial);
+            return Err(error);
+        }
+    };
+    std::fs::rename(&record_partial, &record).with_context(|| {
+        format!(
+            "the image is in place, and its record could not be put beside it at {}",
+            record.display()
+        )
     })?;
 
-    say_what_was_built(&display, target, config, &read.variables, &built)?;
+    say_what_was_built(&display, target, &read, &built, &record);
 
     // The second half of what this build delivers, said last and said plainly:
     // this is the only moment the private half exists anywhere the operator can
     // reach, and a build that wrote it silently is a build after which somebody
     // deletes a directory they needed (§6a, §13).
     if !built.material.is_empty() {
-        println!("  keys:         {}", kept_in.display());
+        say!("  keys:         {}", kept_in.display());
         for (name, _) in built.material.pairs() {
             let how = if built.material.fresh().iter().any(|made| made == name) {
                 "made now -- this is the only copy of the private half"
             } else {
                 "kept from an earlier build"
             };
-            println!("    - {name}: {how}");
+            say!("    - {name}: {how}");
         }
         for path in &written {
-            println!("    + {}", path.display());
+            say!("    + {}", path.display());
         }
     }
 
@@ -709,38 +778,41 @@ fn build(
 fn say_what_was_built(
     display: &str,
     target: &Path,
-    config: &atomos_config::Config,
-    variables: &atomos_engine::variables::Resolved,
+    read: &Read,
     built: &atomos_engine::Built,
-) -> Result<()> {
-    println!("{display}: built {}", target.display());
-    println!("  base:         {}", built.base);
+    record: &Path,
+) {
+    say!("{display}: built {}", target.display());
+    say!("  base:         {}", built.base);
     if !built.release.is_empty() {
-        println!(
+        say!(
             "  debian:       stable, which is {} for this build",
             built.release
         );
     }
     match &built.upstream {
         Asked::Nothing => {}
-        Asked::Answered { source, .. } => println!("  archive:      {source}, asked now"),
+        Asked::Answered { source, .. } => say!("  archive:      {source}, asked now"),
         Asked::Remembered { source, .. } | Asked::Unknown { source, .. } => {
-            println!("  archive:      {source}, NOT ANSWERED -- see the warning below");
+            say!("  archive:      {source}, NOT ANSWERED -- see the warning below");
         }
     }
-    say_what_was_resolved(variables);
-    say_what_was_decided(config);
-    println!("  from base:    {} paths", built.from_base);
-    println!(
+    for line in &read.secrets {
+        say!("{line}");
+    }
+    say_what_was_resolved(&read.variables);
+    say_what_was_decided(&read.config);
+    say!("  from base:    {} paths", built.from_base);
+    say!(
         "  steps:        {} ran, {} from the cache",
         built.report.ran.len(),
         built.report.reused.len()
     );
     for summary in &built.report.ran {
-        println!("    - {summary}");
+        say!("    - {summary}");
     }
     for summary in &built.report.reused {
-        println!("    = {summary}");
+        say!("    = {summary}");
     }
     // Not a failure -- the image is there -- but not silence either: a build
     // that caches nothing looks exactly like one that is slow for a reason
@@ -751,19 +823,13 @@ fn say_what_was_built(
             unstored.summary, unstored.why
         );
     }
-    println!(
+    say!(
         "  root:         {} paths, {} bytes",
-        built.entries, built.root
+        built.entries,
+        built.root
     );
-    println!("  bootable:     {} bytes", built.bytes);
-
-    // The record of this build, beside the image and named after it, so that
-    // two images built into one directory each keep their own (§13).
-    let record = manifest_beside(target);
-    std::fs::write(&record, built.manifest.json())
-        .with_context(|| format!("cannot write {}", record.display()))?;
-    println!("  manifest:     {}", record.display());
-    Ok(())
+    say!("  bootable:     {} bytes", built.bytes);
+    say!("  manifest:     {}", record.display());
 }
 
 /// Write an image beside where it goes, and put it there only once it is whole.
@@ -774,24 +840,8 @@ fn say_what_was_built(
 /// same filesystem, so the rename is atomic — and renamed over the old one at
 /// the end, or removed if the build did not finish.
 fn into_place<T>(target: &Path, write: impl FnOnce(&mut std::fs::File) -> Result<T>) -> Result<T> {
-    let mut name = target.file_name().unwrap_or_default().to_os_string();
-    name.push(".partial");
-    let partial = target.with_file_name(name);
-    // Whatever has that name is the leftover of a build that did not finish --
-    // or a link put there to have the image written through it, which is why
-    // the name is cleared and then made new rather than opened.
-    match std::fs::remove_file(&partial) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            return Err(error).with_context(|| format!("cannot remove {}", partial.display()));
-        }
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&partial)
-        .with_context(|| format!("cannot write {}", partial.display()))?;
+    let partial = partial(target);
+    let mut file = made_new(&partial)?;
     // On the disk before it has the name: a crash after the rename would
     // otherwise leave an image of the right name and no content where the last
     // working one was.
@@ -815,6 +865,35 @@ fn into_place<T>(target: &Path, write: impl FnOnce(&mut std::fs::File) -> Result
             Err(error)
         }
     }
+}
+
+/// Where a file is written until it is whole: beside it, under its name with
+/// `.partial` after it -- the same filesystem, so that putting it in place is a
+/// rename.
+fn partial(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".partial");
+    path.with_file_name(name)
+}
+
+/// A file made new at `path`.
+///
+/// Whatever has that name is the leftover of a build that did not finish --
+/// or a link put there to have this written through it, which is why the name
+/// is cleared and then made new rather than opened.
+fn made_new(path: &Path) -> Result<std::fs::File> {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot remove {}", path.display()));
+        }
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .with_context(|| format!("cannot write {}", path.display()))
 }
 
 /// Where the record of an image goes: beside it, under its whole file name, so
@@ -843,9 +922,9 @@ fn settings_check(path: &PathBuf) -> Result<()> {
             None => anyhow::anyhow!("{}: {}", path.display(), refused.error),
         })?;
 
-    println!("{}: usable settings", path.display());
-    println!("  hostname:     {}", settings.hostname);
-    println!(
+    say!("{}: usable settings", path.display());
+    say!("  hostname:     {}", settings.hostname);
+    say!(
         "  vault:        opened by {}",
         match settings.vault.by {
             atomos_settings::Key::Passphrase => "a passphrase on the console",
@@ -854,9 +933,9 @@ fn settings_check(path: &PathBuf) -> Result<()> {
     );
 
     if settings.networks.is_empty() {
-        println!("  networks:     none bound yet");
+        say!("  networks:     none bound yet");
     } else {
-        println!("  networks:     {}", settings.networks.len());
+        say!("  networks:     {}", settings.networks.len());
         for wiring in &settings.networks {
             // The port's own name as well, because that is what a VLAN sits on
             // and the thing somebody is usually checking.
@@ -868,21 +947,21 @@ fn settings_check(path: &PathBuf) -> Result<()> {
             } else {
                 "untagged, and the socket answers to this name".to_owned()
             };
-            println!("    - {:<12} {} ({how})", wiring.name, wiring.port);
+            say!("    - {:<12} {} ({how})", wiring.name, wiring.port);
         }
     }
 
     if settings.storage.is_empty() {
-        println!("  storage:      no pool bound yet");
+        say!("  storage:      no pool bound yet");
     } else {
-        println!("  storage:      {}", settings.storage.len());
+        say!("  storage:      {}", settings.storage.len());
         for pool in &settings.storage {
             let how = if pool.adopt {
                 "adopted, not created"
             } else {
                 "created here"
             };
-            println!(
+            say!(
                 "    - {:<12} {} disk(s), {how}: {}",
                 pool.pool,
                 pool.disks.len(),
@@ -891,9 +970,10 @@ fn settings_check(path: &PathBuf) -> Result<()> {
         }
     }
 
-    match &settings.layout {
-        Some(layout) => println!("  layout:       {layout}"),
-        None => println!("  layout:       none recorded, so no storage was installed against it"),
+    if let Some(layout) = &settings.layout {
+        say!("  layout:       {layout}");
+    } else {
+        say!("  layout:       none recorded, so no storage was installed against it");
     }
     Ok(())
 }

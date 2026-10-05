@@ -1287,16 +1287,29 @@ verify_transcript() {
 
     local actual
     actual="$("$REPO_ROOT/target/debug/atomos" "${arguments[@]}" 2>&1)"
-    local line
+    # In order, not only present: a transcript whose lines the tool now prints
+    # in another order shows a report nobody gets.
+    local -a said=()
+    mapfile -t said <<<"$actual"
+    local line at=0 found index
     while IFS= read -r line; do
         [ -z "${line// }" ] && continue
         case "$line" in *...*) continue ;; esac
-        if ! grep -qF -- "$line" <<<"$actual"; then
-            fail "$(rel "$doc") shows a line \`$command\` no longer prints (§8)"
+        found=-1
+        for ((index = at; index < ${#said[@]}; index++)); do
+            if [[ "${said[index]}" == *"$line"* ]]; then found=$index; break; fi
+        done
+        if [ "$found" -lt 0 ]; then
+            if grep -qF -- "$line" <<<"$actual"; then
+                fail "$(rel "$doc") shows a line \`$command\` prints, in another place (§8)"
+            else
+                fail "$(rel "$doc") shows a line \`$command\` no longer prints (§8)"
+            fi
             note "  shown:  $line"
             action "run it and paste what it says now; a transcript that has drifted looks like evidence"
             return 0
         fi
+        at=$((found + 1))
     done <<<"$block"
     return 0
 }

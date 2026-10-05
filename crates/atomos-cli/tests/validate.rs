@@ -176,3 +176,31 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     let _ = std::fs::remove_dir_all(&at);
     assert!(out.status.success(), "{said}");
 }
+
+#[test]
+fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
+    // One secret two fields refer to is one secret; and what is said about it
+    // comes after the line saying which file this is, not before it.
+    let at = std::env::temp_dir().join(format!("atomos-secrets-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "schema: 2\nname: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
+         address: pppoe\n    pppoe:\n      username: ISP-user\n      \
+         password: vault:shared\n  - name: lte\n    role: consumer\n    \
+         address: pppoe\n    pppoe:\n      username: LTE-user\n      \
+         password: vault:shared\n",
+    )
+    .expect("a configuration");
+    let out = atomos()
+        .args(["validate", "gw.atomos.yaml"])
+        .current_dir(&at)
+        .output()
+        .expect("it runs");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(out.status.success(), "{said}");
+    assert!(said.starts_with("gw.atomos.yaml: valid"), "{said}");
+    assert!(said.contains("names 1 secret(s)"), "{said}");
+}
