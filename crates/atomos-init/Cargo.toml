@@ -13,5 +13,10 @@ repository.workspace = true
 # sysinfo(2). Linked, never invoked (§3, decision 0007).
 libc = "0.2.180"
 
+[dev-dependencies]
+# The kernel command line is a parser boundary (§7), and this crate is a
+# program the fuzz crate cannot link: its parser is asked on every run instead.
+proptest = { version = "1.8.0", default-features = false, features = ["std"] }
+
 [lints]
 workspace = true

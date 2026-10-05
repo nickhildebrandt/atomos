@@ -230,6 +230,53 @@ pub(crate) const INIT_CANDIDATES: &[&str] = &[
 mod tests {
     use super::{DEFAULT_UPPER_SHARE, Options, UpperSize, parse};
 
+    proptest::proptest! {
+        #[test]
+        fn any_command_line_is_read_without_a_panic(cmdline in "\\PC*") {
+            // Whatever the bootloader was given: quotes left open, an `=`
+            // first, a lone quote, anything. A refusal is an answer; a panic
+            // in PID 1 is a machine that does not boot.
+            let _ = parse(&cmdline);
+            let _ = super::asks_for_rescue(&cmdline);
+        }
+
+        #[test]
+        fn plain_words_are_the_parameters_they_look_like(
+            words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
+            gaps in proptest::collection::vec("[ \t]{1,3}", 8),
+        ) {
+            // Without a quote anywhere, the kernel's way is splitting at
+            // whitespace and then at the first `=`.
+            let cmdline: String = words
+                .iter()
+                .zip(&gaps)
+                .flat_map(|(word, gap)| [word.as_str(), gap.as_str()])
+                .collect();
+            let read: Vec<(&str, Option<&str>)> = super::parameters(&cmdline).collect();
+            let expected: Vec<(&str, Option<&str>)> = words
+                .iter()
+                .map(|word| match word.split_once('=') {
+                    Some((name, value)) => (name, Some(value)),
+                    None => (word.as_str(), None),
+                })
+                .collect();
+            proptest::prop_assert_eq!(read, expected);
+        }
+
+        #[test]
+        fn a_quoted_value_with_spaces_is_one_value(
+            name in "[a-z.]{1,8}",
+            value in "[a-z0-9 ]{0,12}",
+        ) {
+            let cmdline = format!("ro {name}=\"{value}\" quiet");
+            let read: Vec<(&str, Option<&str>)> = super::parameters(&cmdline).collect();
+            proptest::prop_assert_eq!(
+                read,
+                vec![("ro", None), (name.as_str(), Some(value.as_str())), ("quiet", None)]
+            );
+        }
+    }
+
     #[test]
     fn a_quoted_value_is_read_the_way_the_kernel_reads_it() {
         // `/proc/cmdline` keeps the quotes the kernel took off; a value
