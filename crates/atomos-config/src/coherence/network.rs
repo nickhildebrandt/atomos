@@ -9,7 +9,8 @@ use serde_saphyr::Spanned;
 use super::{Anchor, Contradiction, location};
 use crate::error::{ConfigError, Location};
 use crate::schema::{
-    Config, Network, Role, networks::mask, networks::parse_cidr, networks::parse_range,
+    Config, Network, Role, drivers::Driver, networks::mask, networks::parse_cidr,
+    networks::parse_range,
 };
 
 /// Every network check, in the order a reader would ask the questions.
@@ -32,6 +33,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     dhcp_ranges_sit_inside_their_network(path, config)?;
     dhcp_ranges_do_not_include_us(path, config)?;
     wlan_belongs_to_networks_we_join(path, config)?;
+    wlan_needs_a_wireless_card(path, config)?;
     Ok(())
 }
 
@@ -540,6 +542,58 @@ fn wlan_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), C
         .at());
     }
     Ok(())
+}
+
+/// A wireless network needs a wireless card, and which hardware a machine has
+/// is something the configuration says -- `drivers` -- never something a
+/// module works out from another block (Q-096). Without `wifi` nothing
+/// installs what authenticates, the firmware, or the table of where a card may
+/// transmit, and no wireless country is derived.
+fn wlan_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), ConfigError> {
+    if config
+        .drivers
+        .iter()
+        .any(|driver| driver.value == Driver::Wifi)
+    {
+        return Ok(());
+    }
+    let Some((network, wlan)) = config
+        .networks
+        .iter()
+        .find_map(|network| network.wlan.as_ref().map(|wlan| (network, wlan)))
+    else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?} joins a wireless network, and `drivers` does not say the machine has a \
+             wireless card",
+            network.name.value
+        ),
+        primary: Anchor {
+            location: location(&wlan.ssid),
+            field: "networks.wlan.ssid".to_owned(),
+            note: format!("joining {:?}", wlan.ssid.value),
+        },
+        // Where `drivers` is written, the line that would say it; where it is
+        // not, there is no line to point at.
+        related: config
+            .drivers
+            .first()
+            .map(|first| Anchor {
+                location: location(first),
+                field: "drivers".to_owned(),
+                note: "names the machine's hardware, without wifi".to_owned(),
+            })
+            .into_iter()
+            .collect(),
+        remedy: "add `wifi` to `drivers`: it brings the firmware, what authenticates with the \
+                 network, and the table of where a card may transmit. Which hardware a machine \
+                 has is something the configuration says"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// Networks that hand out addresses, with everything already parsed.

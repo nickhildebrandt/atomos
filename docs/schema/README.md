@@ -767,9 +767,14 @@ statement that somebody found out rather than a default nobody chose.
 ### Joining a wireless network
 
 A `consumer` network may be a wireless one. Two fields, and no more: the
-network's name as it is broadcast, and where the passphrase comes from.
+network's name as it is broadcast, and where the passphrase comes from. The
+machine has to say it has a wireless card — `wifi` under `drivers` — or the
+block is refused: which hardware a machine has is something the configuration
+says, and `wifi` is what brings the firmware, what authenticates, and the table
+of where a card may transmit.
 
 ```yaml
+drivers: [wifi]
 networks:
   - name: office
     role: consumer

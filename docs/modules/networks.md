@@ -249,7 +249,8 @@ networks:
 
 A branch gateway that uses every field the block has: two networks it runs,
 a PPPoE uplink with the VLAN its provider insists on, a wireless network it
-joins as a fallback, and a printer that keeps its address.
+joins as a fallback — on a machine that says it has a wireless card, without
+which a `wlan` block is refused (Q-096) — and a printer that keeps its address.
 
 ```yaml
 schema: 2
@@ -258,6 +259,7 @@ system:
   hostname: gw02
 description: Gateway for the Hamburg branch
 domain: branch.example.com
+drivers: [wifi]
 
 networks:
   - name: private

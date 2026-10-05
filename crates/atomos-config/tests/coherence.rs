@@ -1173,6 +1173,7 @@ fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
 #[test]
 fn joining_a_wireless_network_is_accepted() {
     accepts(&nets(indoc! {"
+        drivers: [wifi]
         networks:
           - name: office
             role: consumer
@@ -1181,6 +1182,41 @@ fn joining_a_wireless_network_is_accepted() {
               ssid: OfficeNet
               passphrase: vault:office_wifi
     "}));
+}
+
+#[test]
+fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
+    // Q-096: the hardware a machine has is something the configuration says.
+    // Without `wifi` nothing installs the firmware, what authenticates, or the
+    // table of where a card may transmit.
+    let wlan = indoc! {"
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: OfficeNet
+              passphrase: vault:office_wifi
+    "};
+
+    // With other hardware named, that line is pointed at as the one to add to.
+    let refused = expect_contradiction(&nets(&format!("drivers: [audio]\n{wlan}")));
+    assert_eq!(refused.primary.field, "networks.wlan.ssid");
+    assert_eq!(refused.primary.location.line, 9);
+    assert!(
+        refused.problem.contains("\"office\""),
+        "{}",
+        refused.problem
+    );
+    assert!(refused.remedy.contains("`wifi`"), "{}", refused.remedy);
+    assert_eq!(refused.related.len(), 1);
+    assert_eq!(refused.related[0].field, "drivers");
+    assert_eq!(refused.related[0].location.line, 3);
+
+    // With no `drivers` at all, there is no line to point at but the network.
+    let refused = expect_contradiction(&nets(wlan));
+    assert_eq!(refused.primary.field, "networks.wlan.ssid");
+    assert_eq!(refused.related, []);
 }
 
 // --- firewall ----------------------------------------------------------

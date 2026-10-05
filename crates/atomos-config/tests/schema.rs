@@ -1216,6 +1216,7 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
             wlan:
               ssid: OfficeNet
               passphrase: hunter2
+        drivers: [wifi]
     "});
     let ConfigError::Invalid(invalid) = parse("t.yaml", &source).expect_err("rejected") else {
         panic!("expected a validation error, which quotes no source line");
@@ -1295,7 +1296,7 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
     }
     for good in ["vault:wifi-psk", "vault:wifi_psk2"] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {good:?}\n"
+            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {good:?}\ndrivers: [wifi]\n"
         ));
         parse("t.yaml", &source).unwrap_or_else(|error| panic!("{good}: {error}"));
     }
@@ -1311,6 +1312,7 @@ fn a_vault_reference_keeps_its_entry_name() {
             wlan:
               ssid: OfficeNet
               passphrase: vault:office_wifi
+        drivers: [wifi]
     "});
     let config = parse("t.yaml", &source).expect("should parse");
     let wlan = config.networks[0].wlan.as_ref().expect("wlan");
@@ -1814,7 +1816,8 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
         "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
          pppoe:\n      username: ISP-user\n      password: vault:pppoe_isp\n  \
          - name: office\n    role: consumer\n    address: dhcp\n    \
-         wlan:\n      ssid: Office 5GHz\n      passphrase: vault:office_wifi\n",
+         wlan:\n      ssid: Office 5GHz\n      passphrase: vault:office_wifi\n\
+         drivers: [wifi]\n",
     );
     let config = parse("t.yaml", &source).expect("it parses");
 

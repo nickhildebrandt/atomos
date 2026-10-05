@@ -814,6 +814,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
     let expectations = derive(&config(indoc! {"
         schema: 2
         name: laptop
+        drivers: [wifi]
         networks:
           - name: office
             role: consumer

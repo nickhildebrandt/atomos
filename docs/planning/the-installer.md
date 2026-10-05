@@ -137,6 +137,14 @@ them — and the refusal names the disk, its size and what it would have to hold
 It is a pure function of the sizes, so it is tested without a disk and reused by
 the command-line path that does the same work without the installer.
 
+**It checks that a wireless card works** when the image joins a wireless
+network (the owner, with Q-096). The configuration only says the machine has
+one — `wifi` under `drivers`, without which a `wlan` block is refused — and only
+the installer has the machine in front of it: a card is there, the firmware
+loads, and it sees networks. Where it does not, the operator is told at least,
+before the installer is done — not first at boot, when the network does not
+come up.
+
 **Needs first:** steps 1, 2 and 4.
 
 ### 6. Update — and the rule that it changes nothing
