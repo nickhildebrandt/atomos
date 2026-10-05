@@ -47,7 +47,7 @@ gateway.atomos.yaml: valid
 
 ```
 $ atomos validate examples/office-gateway.atomos.yaml
-  note: 1 name(s) a secret and there is no vault at examples/office-gateway.atomos.vault
+  note: the configuration names 1 secret(s), and there is no vault at examples/office-gateway.atomos.vault
         the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
 examples/office-gateway.atomos.yaml: valid
   name:         office_gateway

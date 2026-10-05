@@ -298,7 +298,7 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
     let beside = vault::beside(path);
     if !beside.exists() {
         println!(
-            "  note: {} name(s) a secret and there is no vault at {}",
+            "  note: the configuration names {} secret(s), and there is no vault at {}",
             references.len(),
             beside.display()
         );
