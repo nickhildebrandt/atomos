@@ -285,6 +285,15 @@ directory is ever overwritten; a file that is there and is not a key stops the
 build and names itself ([decision
 0013](decisions/0013-generated-key-material.md)).
 
+A key found there is trusted the way `ssh` trusts its own: it is a file, not a
+link, it belongs to whoever is building and nobody else can read it, and nobody
+else can write to the directory — its group only where that group is the
+builder's own. Anything else stops the build before it starts, saying which and
+how to fix it, because a key somebody else could have put there is a key the
+image would let in. So does the public half of a key whose private half is gone,
+and so does a key file that appears while a build is making that key: the
+image would trust a key nobody has, and is not put in place.
+
 `validate` makes no key, which is why it can be run on a machine that is not
 allowed to hold one.
 
@@ -294,7 +303,7 @@ allowed to hold one.
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to the user cache |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |
-| `--fresh` | Do every step again and fetch everything again — the base image and every package — and keep what they produce, so the next build is warm |
+| `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
 | `--test` | The same image with a serial console, the journal on it, and the [daemon](boot/testd.md) that answers this image's own claims |
 | `--testd` | Where that daemon is. Defaults to `atomos-testd` beside this program |
 

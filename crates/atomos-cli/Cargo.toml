@@ -20,7 +20,7 @@ atomos-modules = { version = "0.1.0", path = "../atomos-modules" }
 atomos-settings = { version = "0.1.0", path = "../atomos-settings" }
 atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
 clap = { version = "4.6.7", features = ["derive"] }
-rustix = { version = "1.1.5", features = ["termios", "stdio"] }
+rustix = { version = "1.1.5", features = ["termios", "stdio", "fs", "process"] }
 secrecy = "0.10.3"
 zeroize = "1.8.2"
 

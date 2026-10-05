@@ -25,7 +25,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use atomos_engine::material::{Given, Material, Want};
 use zeroize::Zeroizing;
 
@@ -45,25 +45,120 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
 /// for it. Nothing else in the directory is read: a file this build does not
 /// want is the operator's business.
 ///
+/// What is there is trusted only the way `ssh` trusts its own keys: a file of
+/// its own, not a link, belonging to whoever is building and readable by
+/// nobody else, in a directory nobody else can write to. A key somebody else
+/// could have put there is a key the image would let in.
+///
 /// # Errors
 ///
-/// If a file is there and cannot be read. Not being there is not an error.
+/// If a file is there and cannot be read or is not to be trusted, or if the
+/// public half of a key is there without its private half. Not being there is
+/// not an error.
 pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given> {
     let mut found = Given::new();
+    let owner = rustix::process::geteuid();
+    // Followed: `--keys` may name a link to the directory the operator keeps.
+    // Writable by its group only where that group is the builder's own, which
+    // is how a umask of 002 with a group per user leaves every directory --
+    // the same exception Debian makes to `ssh`'s own check.
+    if let Ok(kept) = std::fs::metadata(directory) {
+        use std::os::unix::fs::MetadataExt as _;
+        let own_group = kept.gid() == rustix::process::getegid().as_raw();
+        let forbidden = if own_group { 0o002 } else { 0o022 };
+        trusted(directory, &kept, owner, forbidden, "written to")?;
+    }
     for want in wanted {
         let path = directory.join(&want.name);
-        match std::fs::read_to_string(&path) {
-            Ok(contents) => {
-                found.insert(want.name.clone(), Zeroizing::new(contents));
+        let Some(mut file) = unlinked(&path)? else {
+            let public = directory.join(format!("{}.pub", want.name));
+            if std::fs::symlink_metadata(&public).is_ok() {
+                bail!(
+                    "{} is there and {} is not: the public half of a key whose private half \
+                     is gone. A new pair would be made, and its public half could not be \
+                     written beside it. Put the private half back, or remove the public one",
+                    public.display(),
+                    path.display()
+                );
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(error)
-                    .with_context(|| format!("reading the key at {}", path.display()));
-            }
+            continue;
+        };
+        let metadata = file
+            .metadata()
+            .with_context(|| format!("reading the key at {}", path.display()))?;
+        if !metadata.is_file() {
+            bail!(
+                "{} is not a file: a private key is kept as a file of its own",
+                path.display()
+            );
         }
+        trusted(&path, &metadata, owner, 0o077, "read")?;
+        let mut contents = Zeroizing::new(String::new());
+        std::io::Read::read_to_string(&mut file, &mut contents)
+            .with_context(|| format!("reading the key at {}", path.display()))?;
+        found.insert(want.name.clone(), contents);
     }
     Ok(found)
+}
+
+/// The file at `path`, opened without following a link, or `None` if nothing
+/// is there.
+///
+/// Opened rather than looked at first, so that what is checked is the file that
+/// is read: a link put in its place between the two would otherwise be read
+/// through.
+fn unlinked(path: &Path) -> Result<Option<std::fs::File>> {
+    use rustix::fs::{Mode, OFlags};
+
+    match rustix::fs::open(
+        path,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    ) {
+        Ok(descriptor) => Ok(Some(std::fs::File::from(descriptor))),
+        Err(rustix::io::Errno::NOENT) => Ok(None),
+        Err(rustix::io::Errno::LOOP) => bail!(
+            "{} is a link: a private key is kept as a file of its own, and a link would make \
+             this build trust whatever it points at",
+            path.display()
+        ),
+        Err(error) => Err(std::io::Error::from(error))
+            .with_context(|| format!("reading the key at {}", path.display())),
+    }
+}
+
+/// Refuse a key or its directory that somebody other than the builder owns,
+/// or that the mode in `forbidden` lets others `may` -- read a key, write to
+/// the directory.
+fn trusted(
+    path: &Path,
+    metadata: &std::fs::Metadata,
+    owner: rustix::process::Uid,
+    forbidden: u32,
+    may: &str,
+) -> Result<()> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    if metadata.uid() != owner.as_raw() {
+        bail!(
+            "{} belongs to user {}, not to the one building ({}): a key somebody else could \
+             have put there is a key the image would let in",
+            path.display(),
+            metadata.uid(),
+            owner.as_raw()
+        );
+    }
+    let mode = metadata.mode() & 0o777;
+    if mode & forbidden != 0 {
+        bail!(
+            "{} can be {may} by others (mode {mode:o}), so the key material in it cannot be \
+             trusted. `chmod {:o} {}` makes it the builder's alone",
+            path.display(),
+            mode & !forbidden,
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 /// Write everything the build produced that is not already there.
@@ -74,7 +169,10 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given> {
 /// # Errors
 ///
 /// If the directory or a file cannot be made. A file that is already there is
-/// left exactly as it is — it is the key that was read and used again.
+/// left exactly as it is — it is the key that was read and used again — unless
+/// this build made that key: then something else put a file there since it
+/// looked, and the image, which trusts the key this build made, must not be put
+/// in place with nobody holding it.
 pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>> {
     if material.is_empty() {
         return Ok(Vec::new());
@@ -83,6 +181,7 @@ pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>
 
     let mut written = Vec::new();
     for (name, pair) in material.pairs() {
+        let made_now = material.fresh().iter().any(|made| made == name);
         // The private half at 0600, and the public one beside it: a public key
         // is what gets pasted into somebody else's `authorized_keys`, and
         // having to open a private key file to read it out is how private keys
@@ -97,6 +196,14 @@ pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>
         ] {
             if write(&path, contents.as_bytes(), mode)? {
                 written.push(path);
+            } else if made_now {
+                bail!(
+                    "{} appeared while this build was making the key it names. The image \
+                     trusts the key this build made, and nobody would have it, so the image \
+                     is not put in place; another build at the same time is the likely \
+                     cause",
+                    path.display()
+                );
             }
         }
     }
@@ -302,15 +409,70 @@ mod tests {
         let on_disk = std::fs::read(directory.0.join("ssh-nick")).expect("it is there");
 
         // A second build that made a new key anyway -- which is what would
-        // happen if somebody moved the directory and put it back.
+        // happen if somebody moved the directory and put it back, or if two
+        // builds ran at once. The key on disk stays, and the build stops: its
+        // image trusts the key it made, which nobody would have.
         let second = Material::produced(&wanted(), &super::Given::new()).expect("another key");
-        let written = keep(&directory.0, &second).expect("it is not written");
-
-        assert!(written.is_empty(), "nothing was written: {written:?}");
+        let said = format!("{:#}", keep(&directory.0, &second).expect_err("refused"));
+        assert!(said.contains("not put in place"), "{said}");
         assert_eq!(
             std::fs::read(directory.0.join("ssh-nick")).expect("still there"),
             on_disk
         );
+
+        // A build that read the key and used it again writes nothing, and
+        // that is not an error.
+        let given = given(&directory.0, &wanted()).expect("it is read");
+        let again = Material::produced(&wanted(), &given).expect("the same key");
+        assert_eq!(
+            keep(&directory.0, &again).expect("kept"),
+            Vec::<std::path::PathBuf>::new()
+        );
+    }
+
+    #[test]
+    fn a_link_where_a_key_belongs_is_not_followed() {
+        // A dangling link read as "nothing there" made a fresh key the
+        // writer then could not write; one that points somewhere would have
+        // made the build trust whatever it points at.
+        let directory = Directory::new("link");
+        std::fs::create_dir_all(&directory.0).expect("made");
+        std::os::unix::fs::symlink("/nonexistent/key", directory.0.join("ssh-nick"))
+            .expect("a link");
+        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+        assert!(said.contains("is a link"), "{said}");
+    }
+
+    #[test]
+    fn a_key_or_directory_others_can_touch_is_not_trusted() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = Directory::new("open");
+        let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
+        keep(&directory.0, &material).expect("it is written");
+
+        let key = directory.0.join("ssh-nick");
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("opened");
+        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+        assert!(said.contains("can be read by others"), "{said}");
+        assert!(said.contains("chmod 600"), "and says how: {said}");
+
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("closed");
+        std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(0o777))
+            .expect("opened");
+        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+        std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(0o700))
+            .expect("closed again");
+        assert!(said.contains("can be written to by others"), "{said}");
+    }
+
+    #[test]
+    fn a_public_half_without_its_private_half_stops_the_build_before_it_starts() {
+        let directory = Directory::new("orphan");
+        std::fs::create_dir_all(&directory.0).expect("made");
+        std::fs::write(directory.0.join("ssh-nick.pub"), "ssh-ed25519 AAAA old\n")
+            .expect("written");
+        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+        assert!(said.contains("private half is gone"), "{said}");
     }
 
     #[test]

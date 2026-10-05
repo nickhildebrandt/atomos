@@ -30,13 +30,7 @@ ureq = { version = "3.4.2", default-features = false, features = [
     "rustls-no-provider",
     "_ring",
     "platform-verifier",
-    "gzip",
 ] }
-
-[dev-dependencies]
-flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
-serde_json = "1.0.145"
-tar = "0.4.46"
 
 [features]
 # Talking to a real registry. Off by default so that an ordinary test run needs

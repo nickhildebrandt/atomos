@@ -34,6 +34,14 @@ const WHITEOUT: &str = ".wh.";
 /// The name that marks a directory as emptied.
 const OPAQUE: &str = ".wh..wh..opq";
 
+/// The most a layer may unpack to.
+///
+/// Debian's slim image unpacks to about eighty megabytes. A layer past two
+/// gigabytes is not a base image anybody meant, and reading on would hold in
+/// memory whatever a registry sent: a few kilobytes of gzip can unpack to more
+/// than a machine has.
+const UNPACKED: u64 = 2 << 30;
+
 /// What a layer does to one path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
@@ -88,6 +96,14 @@ pub enum Error {
     #[error("reading a layer")]
     Malformed(#[from] std::io::Error),
 
+    /// The layer unpacks to more than two gigabytes.
+    #[error(
+        "reading a layer: it unpacks to more than {} MiB, which no base image this project \
+         builds on comes near. Something other than the image meant was sent",
+        UNPACKED >> 20
+    )]
+    TooLarge,
+
     /// The bytes are not gzip-compressed.
     #[error(
         "reading a layer: it is not gzip-compressed (it begins {start:02x?}). The images \
@@ -138,6 +154,22 @@ pub enum Error {
     },
 }
 
+/// The tar inside a layer, refused once it passes `ceiling` bytes.
+///
+/// Every member: a gzip stream may be several one after the other, and a
+/// reader that stopped after the first would hand back part of a layer as if
+/// it were all of it.
+fn unpacked(compressed: &[u8], ceiling: u64) -> Result<Vec<u8>, Error> {
+    let mut tar = Vec::new();
+    flate2::read::MultiGzDecoder::new(compressed)
+        .take(ceiling.saturating_add(1))
+        .read_to_end(&mut tar)?;
+    if u64::try_from(tar.len()).unwrap_or(u64::MAX) > ceiling {
+        return Err(Error::TooLarge);
+    }
+    Ok(tar)
+}
+
 /// Read one layer.
 ///
 /// # Errors
@@ -150,11 +182,7 @@ pub fn read(compressed: &[u8]) -> Result<Vec<Entry>, Error> {
             start: compressed.iter().take(4).copied().collect(),
         });
     }
-    let mut tar = Vec::new();
-    // Every member: a gzip stream may be several one after the other, and a
-    // reader that stopped after the first would hand back part of a layer as
-    // if it were all of it.
-    flate2::read::MultiGzDecoder::new(compressed).read_to_end(&mut tar)?;
+    let tar = unpacked(compressed, UNPACKED)?;
 
     let mut out = Vec::new();
     let mut archive = tar::Archive::new(tar.as_slice());
@@ -411,4 +439,26 @@ fn within(path: &str) -> String {
 fn remove_under(tree: &mut BTreeMap<String, Present>, path: &str) {
     let prefix = within(path);
     tree.retain(|candidate, _| candidate != path && !candidate.starts_with(&prefix));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, unpacked};
+
+    /// What a few kilobytes of gzip can say: two thousand zeros.
+    fn zeros() -> Vec<u8> {
+        use std::io::Write as _;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&[0u8; 2000]).expect("in memory");
+        encoder.finish().expect("in memory")
+    }
+
+    #[test]
+    fn a_layer_is_read_up_to_its_ceiling_and_refused_past_it() {
+        assert_eq!(
+            unpacked(&zeros(), 2000).expect("at the ceiling").len(),
+            2000
+        );
+        assert!(matches!(unpacked(&zeros(), 1999), Err(Error::TooLarge)));
+    }
 }

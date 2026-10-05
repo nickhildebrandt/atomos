@@ -756,7 +756,20 @@ fn into_place<T>(target: &Path, write: impl FnOnce(&mut std::fs::File) -> Result
     let mut name = target.file_name().unwrap_or_default().to_os_string();
     name.push(".partial");
     let partial = target.with_file_name(name);
-    let mut file = std::fs::File::create(&partial)
+    // Whatever has that name is the leftover of a build that did not finish --
+    // or a link put there to have the image written through it, which is why
+    // the name is cleared and then made new rather than opened.
+    match std::fs::remove_file(&partial) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot remove {}", partial.display()));
+        }
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&partial)
         .with_context(|| format!("cannot write {}", partial.display()))?;
     // On the disk before it has the name: a crash after the rename would
     // otherwise leave an image of the right name and no content where the last
@@ -767,11 +780,15 @@ fn into_place<T>(target: &Path, write: impl FnOnce(&mut std::fs::File) -> Result
         Ok(done)
     });
     match written {
-        Ok(done) => {
-            std::fs::rename(&partial, target)
-                .with_context(|| format!("putting {} in place", target.display()))?;
-            Ok(done)
-        }
+        Ok(done) => match std::fs::rename(&partial, target) {
+            Ok(()) => Ok(done),
+            Err(error) => {
+                // Hundreds of megabytes nobody asked for, beside an image that
+                // was not replaced.
+                let _ = std::fs::remove_file(&partial);
+                Err(error).with_context(|| format!("putting {} in place", target.display()))
+            }
+        },
         Err(error) => {
             let _ = std::fs::remove_file(&partial);
             Err(error)
@@ -928,9 +945,10 @@ const MUSL: &str = "x86_64-unknown-linux-musl";
 /// Why a file cannot be the init, or `None` if nothing is wrong with it.
 ///
 /// Two questions only, and both are about the file rather than about what it
-/// does: is it an ELF executable for this architecture, and does it ask for an
-/// interpreter. A program that asks for one asks for a file the initramfs does
-/// not have.
+/// does: is it an ELF executable for x86-64 -- 64-bit, little-endian, a program
+/// rather than a library or an object, for that machine -- and does it ask for
+/// an interpreter. A program that asks for one asks for a file the initramfs
+/// does not have.
 fn not_an_init(binary: &[u8]) -> Option<&'static str> {
     // Nothing here may read past the end of a file somebody handed us, and
     // nothing may read a file it could not understand as usable: every way of
@@ -944,6 +962,9 @@ fn not_an_init(binary: &[u8]) -> Option<&'static str> {
     if binary.get(4) != Some(&2) {
         return Some("it is not a 64-bit binary");
     }
+    if binary.get(5) != Some(&1) {
+        return Some("it is not a little-endian binary");
+    }
 
     let at = |offset: usize, width: usize| -> Option<u64> {
         let bytes = binary.get(offset..offset.checked_add(width)?)?;
@@ -953,6 +974,20 @@ fn not_an_init(binary: &[u8]) -> Option<&'static str> {
         }
         Some(value)
     };
+
+    // A position-independent program is a shared object by type, which is
+    // what a static-pie build for musl is; an object file or a core is not
+    // something to run.
+    match at(0x10, 2) {
+        Some(2 | 3) => {}
+        Some(_) => return Some("it is not a program: an object file, or a core dump"),
+        None => return Some("its header stops in the middle"),
+    }
+    // EM_X86_64. A binary for another machine is the failure this check is
+    // here for: it would be found only by a machine that does not boot.
+    if at(0x12, 2) != Some(62) {
+        return Some("it is not a binary for x86-64");
+    }
 
     // Where the program headers are, how large each one is, and how many.
     let Some(((offset, size), count)) = at(0x20, 8).zip(at(0x36, 2)).zip(at(0x38, 2)) else {
@@ -986,6 +1021,51 @@ mod tests {
     //! part of the image: the init it puts inside one.
 
     use super::{into_place, manifest_beside, not_an_init};
+
+    #[test]
+    fn a_link_where_the_image_is_written_is_not_written_through() {
+        // `<image>.partial` as a link to somebody's file: opened, the file would
+        // have been overwritten with the image and the image renamed into a link.
+        let directory =
+            std::env::temp_dir().join(format!("atomos-place-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("made");
+        let precious = directory.join("precious");
+        std::fs::write(&precious, b"somebody's").expect("written");
+        let target = directory.join("gw.efi");
+        std::os::unix::fs::symlink(&precious, directory.join("gw.efi.partial")).expect("a link");
+
+        into_place(&target, |file| {
+            use std::io::Write as _;
+            file.write_all(b"the image").map_err(Into::into)
+        })
+        .expect("placed");
+        let image = std::fs::symlink_metadata(&target).expect("there");
+        let kept = std::fs::read(&precious).expect("still there");
+        let _ = std::fs::remove_dir_all(&directory);
+        assert!(image.is_file(), "the image is a file, not a link");
+        assert_eq!(kept, b"somebody's");
+    }
+
+    #[test]
+    fn an_image_that_cannot_be_put_in_place_leaves_nothing_behind() {
+        // A directory where the image goes: the rename fails, and the partial
+        // file goes with it.
+        let directory =
+            std::env::temp_dir().join(format!("atomos-place-dir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let target = directory.join("gw.efi");
+        std::fs::create_dir_all(target.join("inside")).expect("made");
+
+        let placed = into_place(&target, |file| {
+            use std::io::Write as _;
+            file.write_all(b"the image").map_err(Into::into)
+        });
+        let left = directory.join("gw.efi.partial").exists();
+        let _ = std::fs::remove_dir_all(&directory);
+        assert!(placed.is_err(), "a directory is not replaced by an image");
+        assert!(!left, "and the partial image is gone");
+    }
 
     #[test]
     fn a_build_that_fails_leaves_the_last_image_where_it_was() {
@@ -1039,6 +1119,10 @@ mod tests {
         let mut binary = vec![0u8; 0x40 + program_headers.len() * 56];
         binary[..4].copy_from_slice(b"\x7fELF");
         binary[4] = 2;
+        binary[5] = 1;
+        // ET_DYN, as a static-pie build is, for x86-64.
+        binary[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
+        binary[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
         binary[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
         binary[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
         let count = u16::try_from(program_headers.len()).expect("a few");
@@ -1083,6 +1167,39 @@ mod tests {
                 .expect("refused")
                 .contains("64-bit"),
             "the stub this goes with is linuxx64"
+        );
+    }
+
+    #[test]
+    fn a_binary_for_another_machine_or_not_a_program_is_refused() {
+        // A static aarch64 build of the init passes every other question and
+        // fails only when a machine does not boot.
+        for (offset, value, said) in [
+            (0x12, 183u16, "x86-64"),
+            (0x10, 1, "not a program"),
+            (0x10, 4, "not a program"),
+        ] {
+            let mut other = elf(&[1]);
+            other[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+            let why = not_an_init(&other).expect("refused");
+            assert!(why.contains(said), "{why}");
+        }
+        let mut big = elf(&[1]);
+        big[5] = 2;
+        assert!(
+            not_an_init(&big)
+                .expect("refused")
+                .contains("little-endian")
+        );
+        // An ET_EXEC program, as a static build without PIE is, is one.
+        let mut executable = elf(&[1]);
+        executable[0x10..0x12].copy_from_slice(&2u16.to_le_bytes());
+        assert_eq!(not_an_init(&executable), None);
+        // And the header cut off before the type.
+        assert!(
+            not_an_init(&elf(&[1])[..0x11])
+                .expect("refused")
+                .contains("middle")
         );
     }
 
