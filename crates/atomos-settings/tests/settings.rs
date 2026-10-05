@@ -75,18 +75,18 @@ fn a_file_read_and_written_again_is_the_same_bytes() {
 
 #[test]
 fn text_yaml_would_read_as_something_else_comes_back_as_written() {
-    // Written plain, a serial with a comma came back as two disks, a pool with
-    // ` #` in its name came back cut off at the comment, and a `]` made the
-    // reader refuse the writer's own file.
+    // Written plain, a serial with a comma came back as two disks, one with
+    // ` #` in it came back cut off at the comment, and a `]` made the reader
+    // refuse the writer's own file.
     let mut settings = gateway();
     settings.storage = vec![Pool {
-        pool: "data #x".to_owned(),
+        pool: "data".to_owned(),
         disks: vec![
             "WD 123, X9".to_owned(),
+            "WD #x".to_owned(),
             "S1]".to_owned(),
             "12345".to_owned(),
             "a\"b\\c".to_owned(),
-            "tab\there".to_owned(),
         ],
         adopt: false,
     }];
@@ -96,6 +96,33 @@ fn text_yaml_would_read_as_something_else_comes_back_as_written() {
         Settings::read(&written).expect("it reads what it wrote"),
         settings,
         "{written}"
+    );
+}
+
+#[test]
+fn a_value_cannot_write_a_line_of_its_own() {
+    // The reader refuses a control character in a serial, but the writer is
+    // handed values by a program, and a newline written raw would be a field
+    // the file never had: here, a layout nobody installed against.
+    let mut settings = gateway();
+    settings.storage[0].disks = vec!["S1\nlayout: forged".to_owned()];
+    settings.layout = None;
+    let written = settings.written();
+    assert!(
+        !written
+            .lines()
+            .any(|line| line.starts_with("layout: forged")),
+        "{written}"
+    );
+    let Err(error) = Settings::read(&written) else {
+        panic!("a serial with a newline in it is no disk there is");
+    };
+    let Error::Unusable { field, value, .. } = &error.error else {
+        panic!("{error}");
+    };
+    assert_eq!(
+        (*field, value.as_str()),
+        ("storage.disks", "S1\nlayout: forged")
     );
 }
 
@@ -346,6 +373,67 @@ fn a_network_with_no_name_is_refused() {
 }
 
 #[test]
+fn a_name_no_image_could_have_given_is_refused() {
+    // The image declares the names and the settings only bind them, so a name
+    // the image's rule refuses is a binding to nothing in any image.
+    for (rest, field) in [
+        (
+            "networks:\n  - name: Private\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
+            "networks.name",
+        ),
+        (
+            "networks:\n  - name: sixteen_letters_\n    port: a4:bb:6d:00:1f:01\n    \
+             tagged: false\n",
+            "networks.name",
+        ),
+        (
+            "storage:\n  - pool: my-data\n    disks: [S1]\n",
+            "storage.pool",
+        ),
+    ] {
+        let Err(error) = Settings::read(&bare(rest)) else {
+            panic!("{rest:?} names nothing an image has");
+        };
+        let Error::Unusable { field: named, .. } = &error.error else {
+            panic!("{error}");
+        };
+        assert_eq!(*named, field);
+        assert!(
+            error.to_string().contains("starting with a letter"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn a_control_character_is_refused_rather_than_printed_back() {
+    // `settings check` prints serials and the layout as they were written. A
+    // serial comes through udev, which leaves nothing unprintable in it, so an
+    // escape sequence here is no disk there is -- and refusing it is what keeps
+    // the printout from being one.
+    for (rest, field) in [
+        (
+            "storage:\n  - pool: data\n    disks: [\"S1\\e[2J\"]\n",
+            "storage.disks",
+        ),
+        ("layout: \"0e5c\\a\"\n", "layout"),
+    ] {
+        let Err(error) = Settings::read(&bare(rest)) else {
+            panic!("{rest:?} has a control character in it");
+        };
+        let Error::Unusable { field: named, .. } = &error.error else {
+            panic!("{error}");
+        };
+        assert_eq!(*named, field);
+        // And the refusal itself shows it escaped.
+        assert!(
+            !error.to_string().chars().any(char::is_control),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
 fn one_disk_in_two_pools_is_refused() {
     // Two pools writing to one disk is the data of both gone, and the file is
     // where that is still free to fix.
@@ -356,7 +444,7 @@ fn one_disk_in_two_pools_is_refused() {
     let Err(error) = Settings::read(&source) else {
         panic!("a disk belongs to one pool");
     };
-    assert!(error.to_string().contains("SERIAL2"), "{error}");
+    assert!(error.to_string().contains("\"SERIAL2\""), "{error}");
     assert!(error.to_string().contains("data"), "{error}");
 }
 

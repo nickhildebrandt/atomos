@@ -106,7 +106,7 @@ pub enum Error {
 
     /// One disk in two pools.
     #[error(
-        "the disk {disk} is in the pool {first:?} and in {second:?}. A disk belongs to one pool; \
+        "the disk {disk:?} is in the pool {first:?} and in {second:?}. A disk belongs to one pool; \
          two pools writing to one disk is the data of both gone"
     )]
     DiskTwice {
@@ -156,15 +156,42 @@ pub(crate) fn everything(settings: &Settings) -> Result<(), Error> {
     hostname(&settings.hostname)?;
     networks(settings)?;
     storage(settings)?;
-    if settings.layout.as_deref() == Some("") {
+    if let Some(layout) = &settings.layout
+        && (layout.is_empty() || !printable(layout))
+    {
         return Err(Error::Unusable {
             field: "layout",
-            value: String::new(),
+            value: layout.clone(),
             expected: "the checksum of the layout the machine was installed against, or no \
                        `layout` at all before there is any storage",
         });
     }
     Ok(())
+}
+
+/// A name the image could have given, by the rule the image's own schema
+/// holds its names to.
+///
+/// The settings only *bind* names; the image declared them. So a name that
+/// rule refuses is a binding to nothing in any image, and it is cheaper to say
+/// that now than when the installer looks for it. The two rules are written
+/// twice because this crate depends on nothing (Q-054), and
+/// `the_names_settings_take_are_the_names_an_image_gives` keeps them one rule.
+fn named_by_an_image(value: &str, longest: usize) -> bool {
+    let mut chars = value.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && value.len() <= longest
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+/// Free text the machine reports and a terminal can show.
+///
+/// A serial number comes from the disk's own firmware through udev, which
+/// replaces anything unprintable before it gets that far, so a control
+/// character here is no disk there is. Refusing it also means that what
+/// `settings check` prints back is only ever what was written.
+fn printable(value: &str) -> bool {
+    !value.chars().any(char::is_control)
 }
 
 /// A name the kernel and DNS will both take.
@@ -219,11 +246,14 @@ fn networks(settings: &Settings) -> Result<(), Error> {
     let mut ports: BTreeMap<&str, (Option<&str>, usize)> = BTreeMap::new();
 
     for wiring in &settings.networks {
-        if wiring.name.is_empty() {
+        // Fifteen: the name becomes an interface's, and the kernel holds those
+        // to fifteen bytes.
+        if !named_by_an_image(&wiring.name, 15) {
             return Err(Error::Unusable {
                 field: "networks.name",
                 value: wiring.name.clone(),
-                expected: "the name the image gave the network",
+                expected: "the name the image gave the network: 1 to 15 characters of a-z, \
+                           0-9 and underscore, starting with a letter",
             });
         }
         port(&wiring.port)?;
@@ -265,11 +295,12 @@ fn storage(settings: &Settings) -> Result<(), Error> {
     let mut disks: BTreeMap<&str, &str> = BTreeMap::new();
 
     for pool in &settings.storage {
-        if pool.pool.is_empty() {
+        if !named_by_an_image(&pool.pool, 32) {
             return Err(Error::Unusable {
                 field: "storage.pool",
-                value: String::new(),
-                expected: "the name the image gave the pool",
+                value: pool.pool.clone(),
+                expected: "the name the image gave the pool: 1 to 32 characters of a-z, 0-9 \
+                           and underscore, starting with a letter",
             });
         }
         if !pools.insert(pool.pool.as_str()) {
@@ -284,11 +315,11 @@ fn storage(settings: &Settings) -> Result<(), Error> {
             });
         }
         for disk in &pool.disks {
-            if disk.is_empty() {
+            if disk.is_empty() || !printable(disk) {
                 return Err(Error::Unusable {
                     field: "storage.disks",
-                    value: String::new(),
-                    expected: "a disk's serial number",
+                    value: disk.clone(),
+                    expected: "a disk's serial number, which has no control characters in it",
                 });
             }
             if let Some(first) = disks.insert(disk.as_str(), pool.pool.as_str()) {

@@ -95,8 +95,8 @@ update which would change it is a barrier rather than a surprise.
 
 What atomos writes puts every name, serial and the layout in double quotes, so
 that whatever is in them reads back as itself — a serial with a comma in it
-would otherwise come back as two disks, and a name with ` #` in it cut off at
-the comment. A file written by hand may leave the quotes out where nothing in
+would otherwise come back as two disks, and one with ` #` in it cut off at the
+comment. A file written by hand may leave the quotes out where nothing in
 the value means anything to YAML, as above.
 
 ## What the file cannot say
@@ -115,7 +115,9 @@ somebody is still standing in front of the machine.
 | One network bound twice, or one pool listed twice | Two entries for one thing are the same thing only by coincidence |
 | One disk in two pools | Two pools writing to one disk is the data of both gone |
 | A pool made of no disks | That is not a pool |
-| An empty pool name, disk serial or layout | None of them is something a machine can have nothing of |
+| A network or pool name the image could not have given | The image declares the names and this file only binds them, so it holds them to the image's rule: 1 to 15 characters of `a-z0-9_` starting with a letter for a network (it becomes an interface name), 1 to 32 for a pool. A copy of the rule, because this crate depends on nothing, and a test that asks both the same question |
+| An empty disk serial or layout | Neither is something a machine can have nothing of |
+| A control character in a serial or the layout | udev leaves nothing unprintable in a serial, so it is no disk there is — and refusing it is what keeps `settings check` printing back only what was written |
 | A field nobody knows | An option somebody misspelled is a binding they think they made |
 
 Whether the hardware is actually *there* is not a question a file can answer.

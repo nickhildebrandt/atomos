@@ -114,3 +114,74 @@ fn a_file_that_is_not_there_says_which_one() {
     assert!(!ok, "{said}");
     assert!(said.contains("nothing.yaml"), "{said}");
 }
+
+/// Whether the image refused the name itself, rather than something else the
+/// snippet leaves out: a network with no `dns` block is a contradiction of its
+/// own, and not one this is asking about.
+fn refuses_the_name(
+    parsed: &Result<atomos_config::Config, atomos_config::ConfigError>,
+    field: &str,
+) -> bool {
+    matches!(parsed, Err(atomos_config::ConfigError::Invalid(invalid)) if invalid.field == field)
+}
+
+#[test]
+fn the_names_settings_take_are_the_names_an_image_gives() {
+    // The settings crate depends on nothing, so it holds the image's naming rule
+    // in a copy of its own. A copy that drifted would accept a binding to a
+    // name no image can have, or refuse one an image does; this is where both
+    // crates are in reach to be asked the same question.
+    let long = |n: usize| "n".repeat(n);
+    let names = [
+        "wan".to_owned(),
+        "guest_2".to_owned(),
+        "a".to_owned(),
+        long(15),
+        long(16),
+        long(32),
+        long(33),
+        String::new(),
+        "Wan".to_owned(),
+        "1wan".to_owned(),
+        "_wan".to_owned(),
+        "wan-1".to_owned(),
+        "wan.1".to_owned(),
+        "wan 1".to_owned(),
+        "w\u{e4}n".to_owned(),
+    ];
+    for name in &names {
+        let image = atomos_config::parse(
+            "image.yaml",
+            &format!(
+                "schema: 2\nname: t\nnetworks:\n  - name: {name:?}\n    role: provider\n    \
+                 vlan: 140\n    address: 192.168.10.1/24\n"
+            ),
+        );
+        let settings = atomos_settings::Settings::read(&format!(
+            "settings: 1\nhostname: box\nnetworks:\n  - name: {name:?}\n    port: \
+             a4:bb:6d:00:1f:01\n    tagged: false\nvault:\n  unlock: tpm\n"
+        ));
+        assert_eq!(
+            refuses_the_name(&image, "networks.name"),
+            settings.is_err(),
+            "the network {name:?}: the image says {image:?}, the settings {settings:?}"
+        );
+
+        let image = atomos_config::parse(
+            "image.yaml",
+            &format!(
+                "schema: 2\nname: t\nstorage:\n  pools:\n    - name: {name:?}\n      disks: 2\n      \
+                 subvolumes:\n        - name: srv\n          mount: /srv\n"
+            ),
+        );
+        let settings = atomos_settings::Settings::read(&format!(
+            "settings: 1\nhostname: box\nstorage:\n  - pool: {name:?}\n    disks: [S1]\n\
+             vault:\n  unlock: tpm\n"
+        ));
+        assert_eq!(
+            refuses_the_name(&image, "storage.pools.name"),
+            settings.is_err(),
+            "the pool {name:?}: the image says {image:?}, the settings {settings:?}"
+        );
+    }
+}

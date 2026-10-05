@@ -224,9 +224,10 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
 /// backslash and every control character escaped.
 ///
 /// Every value that is text is written this way, whatever it holds: plain,
-/// a serial with a comma in it came back as two disks, a pool with ` #` in its
-/// name came back cut off at the comment, and a `]` made the reader refuse the
-/// writer's own file.
+/// a serial with a comma in it came back as two disks, one with ` #` in it came
+/// back cut off at the comment, and a `]` made the reader refuse the writer's
+/// own file. A control character the reader refuses is still escaped, so that
+/// a newline in a value cannot write a line of its own.
 fn quoted(text: &str) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(text.len() + 2);
