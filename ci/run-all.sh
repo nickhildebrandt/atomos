@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 #
 # The pipeline. One script, run locally and — once there is a platform to run it
 # on — by whatever calls it there. CONTRIBUTING.md §10: a check that exists only
@@ -116,13 +117,8 @@ tracked_files() {
         | while IFS= read -r path; do [ -f "$path" ] && printf '%s\n' "$path"; done
 }
 
-# Everything §1 applies to: prose, sources and configuration alike.
-repo_texts() {
-    tracked_files '*.rs' '*.md' '*.toml' '*.sh' '*.yml' '*.yaml'
-}
-
 # The workspace crates, and only those: §5 governs the direction between them.
-# A cargo project outside the workspace -- fuzz/ is one -- is not a fourteenth
+# A cargo project outside the workspace -- fuzz/ is one -- is not an eighteenth
 # crate and must not be reported as one.
 crate_manifests() {
     tracked_files 'crates/*/Cargo.toml'
@@ -222,11 +218,14 @@ check_one_commit_message() {
         fail "$label: subject is ${#subject} characters, the limit is $COMMIT_SUBJECT_MAX (§9)"
         action "shorten the subject; the detail belongs in the body, which says why"
     fi
-    if grep -qiE 'co-authored-by:.*(claude|gpt|copilot|assistant|anthropic|openai)' <<<"$message"; then
+    # Any trailer that credits someone -- Co-Authored-By, Assisted-by,
+    # Generated-by, Signed-off-by -- naming a model, an assistant or the
+    # company behind one.
+    if grep -qiE '^[a-z][a-z-]*-by:.*\b(claude|gpt|chatgpt|copilot|assistant|anthropic|openai|gemini|llm|ai)\b' <<<"$message"; then
         fail "$label: carries an AI co-author trailer (§9, without exception)"
         action "remove the trailer and amend the commit"
     fi
-    if grep -qiE 'generated with .*(claude|copilot|chatgpt)|🤖' <<<"$message"; then
+    if grep -qiE '\b(generated|written|authored|assisted|created|made) (with|by|using) [^.]*\b(claude|chatgpt|gpt-?[0-9.]*|copilot|gemini|openai|anthropic|an? (ai|llm|language model))\b|\bai[- ](generated|assisted|written|authored)\b|🤖' <<<"$message"; then
         fail "$label: mentions AI authorship (§9, without exception)"
         action "remove the reference and amend the commit"
     fi
@@ -251,22 +250,55 @@ stage_commit() {
 # Stage: contract — the paragraphs that are pure static properties of the tree
 # ---------------------------------------------------------------------------
 
+# §1's narrow allowlist: proper names that must be spelled correctly. The tz
+# database's country table spells four countries -- the Aland Islands, Cote
+# d'Ivoire, Curacao and Reunion -- with the letters their names have, and it
+# is read as it ships rather than transliterated. Adding a path here is a
+# visible diff.
+LANGUAGE_ALLOWLIST=("crates/atomos-config/data/iso3166.tab")
+
 check_language() {
-    # §1: English throughout, no exempt path. Non-ASCII *letters* are the
-    # signal; typographic characters are fine in English prose.
+    # §1: English throughout. Non-ASCII *letters* are the signal; typographic
+    # characters are fine in English prose. Every file in the tree that is
+    # text, whatever it is called -- a hook, a fixture, a data table.
     local read=0
     while IFS= read -r file; do
-        read=$((read + 1))
         local relpath; relpath="$(rel "$file")"
-        # The licence is a verbatim legal text; it is not ours to reword.
-        [ "$relpath" = "LICENSE" ] && continue
-        local hits; hits="$(grep -nP '(?=[^\x00-\x7F])\p{L}' "$file" 2>/dev/null | head -3)"
+        local allowed entry
+        allowed=0
+        for entry in "${LANGUAGE_ALLOWLIST[@]}"; do [ "$relpath" = "$entry" ] && allowed=1; done
+        [ "$allowed" -eq 1 ] && continue
+        # -I: a binary file -- a fuzz corpus entry, a compressed layer -- is
+        # not a text in any language.
+        grep -qI . "$file" 2>/dev/null || continue
+        read=$((read + 1))
+        local hits; hits="$(grep -nIP '(?=[^\x00-\x7F])\p{L}' "$file" 2>/dev/null | head -3)"
         [ -z "$hits" ] && continue
         fail "$relpath contains non-ASCII letters (§1: English throughout, no exempt path)"
         while IFS= read -r hit; do note "$hit"; done <<<"$hits"
         action "rewrite the passage in English"
-    done < <(repo_texts)
-    note "$read documents and sources are English throughout"
+    done < <(tracked_files)
+    note "$read text files are English throughout"
+}
+
+# The current stable Rust release, as the release server says, or nothing.
+#
+# rustup asks the server about a stable toolchain it has, and answers "up to
+# date: V" or "update available: V -> W". Without one it says nothing about
+# stable, so the server's own manifest is asked instead. Whether the local
+# stable is current is not the question -- an up-to-date stable beside an old
+# pin is exactly what has to fail.
+current_stable() {
+    local line=""
+    command -v rustup >/dev/null 2>&1 && line="$(timeout 60 rustup check 2>/dev/null | grep -E '^stable-')"
+    case "$line" in
+        *"->"*) sed -E 's/.*-> ([0-9]+\.[0-9]+\.[0-9]+).*/\1/' <<<"$line"; return ;;
+        *"up to date"*) sed -E 's/.*up to date ?: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/' <<<"$line"; return ;;
+    esac
+    command -v curl >/dev/null 2>&1 || return 0
+    { curl -sf --max-time 30 https://static.rust-lang.org/dist/channel-rust-stable.toml || true; } \
+        | awk '/^\[pkg\.rust\]$/ { found = 1; next }
+               found && /^version = / { match($0, /[0-9]+\.[0-9]+\.[0-9]+/); print substr($0, RSTART, RLENGTH); exit }'
 }
 
 check_toolchain() {
@@ -286,15 +318,14 @@ check_toolchain() {
         *) fail "toolchain channel \"$channel\" is not a recognised stable version (§2)" ;;
     esac
 
-    if command -v rustup >/dev/null 2>&1; then
-        local rustup_report; rustup_report="$(rustup check 2>/dev/null)"
-        if grep -qE '^stable-.*update available' <<<"$rustup_report"; then
-            local latest; latest="$(rustup check 2>/dev/null | grep -E '^stable-' | sed -E 's/.*-> ([0-9.]+).*/\1/')"
-            fail "pinned to $channel but current stable is $latest (§2: the MSRV is current stable)"
-            action "rustup update stable, then raise the pin in its own commit"
-        fi
+    local latest; latest="$(current_stable)"
+    if [ -z "$latest" ]; then
+        skip "toolchain currency: the current stable release could not be learned (no network, or neither rustup nor curl)"
+    elif [ "$channel" = "$latest" ]; then
+        note "and $latest is the current stable release"
     else
-        skip "toolchain currency: rustup is unavailable"
+        fail "pinned to $channel but current stable is $latest (§2: the MSRV is current stable)"
+        action "rustup update stable, then raise the pin in its own commit"
     fi
 
     while IFS= read -r file; do
@@ -305,7 +336,8 @@ check_toolchain() {
 }
 
 check_license_headers() {
-    # §11: every source file carries the licence notice.
+    # §11: every source file carries the licence notice -- the scripts and the
+    # hooks as well as the Rust, in each one's comment syntax.
     local carried=0
     while IFS= read -r file; do
         local opening; opening="$(head -5 "$file")"
@@ -314,9 +346,12 @@ check_license_headers() {
             continue
         fi
         fail "$(rel "$file") is missing the SPDX licence header (§11)"
-        action "add: // SPDX-License-Identifier: Apache-2.0"
-    done < <(rust_sources)
-    note "$carried Rust sources carry the licence notice"
+        case "$file" in
+            *.rs) action "add: // SPDX-License-Identifier: Apache-2.0" ;;
+            *) action "add, below the #! line: # SPDX-License-Identifier: Apache-2.0" ;;
+        esac
+    done < <(rust_sources; tracked_files '*.sh' '.githooks/*')
+    note "$carried sources and scripts carry the licence notice"
 }
 
 check_anyhow() {
@@ -435,7 +470,7 @@ check_dependency_direction() {
             if [ "${entry%%:*}" = "$crate" ]; then allowed="${entry#*: }"; found=1; break; fi
         done
         if [ "$found" -eq 0 ]; then
-            fail "$(rel "$manifest") declares crate \"$crate\", not one of the fourteen in §5"
+            fail "$(rel "$manifest") declares crate \"$crate\", not one of the seventeen in §5"
             action "either rename it or amend §5 and this table together"
             continue
         fi
@@ -523,7 +558,11 @@ check_test_levels() {
         local id; id="$(sed -nE 's/^pub const ID: &str = "([^"]+)".*/\1/p' "$module" | head -1)"
         [ -z "$id" ] && continue
         inspected=$((inspected + 1))
-        grep -rq "\"$id\"\|$id" "$tests" 2>/dev/null && continue
+        # Named means the id as a string or the module by its Rust path -- not
+        # the letters anywhere: `time` was "named" by every `timeout`.
+        local stem; stem="$(basename "$module" .rs)"
+        grep -rqF "\"$id\"" "$tests" 2>/dev/null && continue
+        grep -rqE "atomos_modules::(\{[^}]*\b)?$stem\b" "$tests" 2>/dev/null && continue
         fail "module \"$id\" is named by no test (§7)"
         action "no module without tests; a module nothing names is one nothing exercises"
     done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
@@ -880,15 +919,17 @@ check_no_external_commands() {
     #
     # Tests are exempt: a test runs on our machines and may invoke a reference
     # implementation as an oracle. A build runs on the operator's and may not.
-    local pattern='process::Command|process::Child|Command::new|\bexecvp?e?\b|posix_spawn'
+    local pattern='process::Command|process::Child|Command::new|\bexec(v|vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn'
     # The handover is not an invocation. §3 forbids a build depending on another
     # program being installed; `atomos-init` is PID 1 on the target and its last
     # act is to *become* the real init -- no child, no PATH lookup, and nothing
     # to be installed that the image did not put there. The master prompt names
     # `exec` among the five calls it is allowed. So the syscall module keeps the
     # bans that are about starting a program and loses the one that is about
-    # replacing this one.
-    local handover_pattern='process::Command|process::Child|Command::new|posix_spawn'
+    # replacing this one -- for `execv` alone, as decision 0009 grants it: an
+    # absolute path, so no `execvp` and its PATH lookup, and no other member of
+    # the family.
+    local handover_pattern='process::Command|process::Child|Command::new|\bexec(vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn'
 
     # The sandbox is the other side of the same distinction (§3, §15.4, §15.5).
     # What it starts is not a program the build hopes is installed: it is a copy

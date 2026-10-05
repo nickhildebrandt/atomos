@@ -1,4 +1,4 @@
-# The fourteen crates exist from day one, even while empty. Cutting a grown
+# The seventeen crates exist from day one, even while empty. Cutting a grown
 # monolith into crates afterwards does not work: by the time you try,
 # everything depends on everything. CONTRIBUTING.md §5.
 

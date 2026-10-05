@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # CONTRIBUTING.md §9 — catch a malformed commit message before it exists,
 # rather than after. Enable with:
 #   git config core.hooksPath .githooks
