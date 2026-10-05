@@ -19,9 +19,18 @@
 //! Quay and one somebody runs themselves all answer the same challenge with
 //! different addresses.
 //!
+//! The first two steps say only where tokens come from, which a registry says
+//! the same way every time, and the registry may be on another continent. So
+//! the caller may hand in the address an earlier conversation ended at
+//! ([`Client::tokens_from`]), and the conversation then starts at step 3. If
+//! that address no longer gives a token the registry takes, the registry
+//! refuses the request and the conversation goes on from step 2, as it would
+//! have.
+//!
 //! The token is kept for the life of the pull and no longer. It is a bearer
 //! credential for one repository with pull rights; writing it anywhere would
-//! turn a thing that expires in minutes into a thing on a disk.
+//! turn a thing that expires in minutes into a thing on a disk. Where it came
+//! from is an address, which the registry hands to anybody who asks.
 
 use std::time::Duration;
 
@@ -133,6 +142,11 @@ pub struct Client {
     registry: String,
     repository: String,
     token: Option<String>,
+    /// Where an earlier conversation got its tokens, to ask before the first
+    /// request rather than after the registry refuses it.
+    expected: Option<String>,
+    /// Where the token in use came from.
+    issuer: Option<String>,
 }
 
 impl std::fmt::Debug for Client {
@@ -144,6 +158,7 @@ impl std::fmt::Debug for Client {
             .field("registry", &self.registry)
             .field("repository", &self.repository)
             .field("authenticated", &self.token.is_some())
+            .field("issuer", &self.issuer)
             .finish_non_exhaustive()
     }
 }
@@ -192,7 +207,27 @@ impl Client {
             registry: reference.registry.clone(),
             repository: reference.repository.clone(),
             token: None,
+            expected: None,
+            issuer: None,
         }
+    }
+
+    /// Ask this address for a token before the first request: where an
+    /// earlier conversation with this registry, about this repository, got
+    /// its tokens ([`Self::token_source`]).
+    #[must_use]
+    pub fn tokens_from(self, address: String) -> Self {
+        Self {
+            expected: Some(address),
+            ..self
+        }
+    }
+
+    /// Where the token in use came from, once there is one: what to hand
+    /// [`Self::tokens_from`] next time.
+    #[must_use]
+    pub fn token_source(&self) -> Option<&str> {
+        self.issuer.as_deref()
     }
 
     /// Fetch the manifest or index a reference names.
@@ -282,6 +317,15 @@ impl Client {
         doing: &str,
         limit: u64,
     ) -> Result<(String, Vec<u8>), Error> {
+        if let Some(address) = self.expected.take() {
+            // Whatever goes wrong here -- the address has moved, the answer is
+            // not a token -- the request goes out without one, and the
+            // registry's refusal says where to ask instead.
+            if let Ok(token) = self.token_at(&address, &address) {
+                self.token = Some(token);
+                self.issuer = Some(address);
+            }
+        }
         let response = self.send(url, accept, doing, limit)?;
         if response.0 != 401 {
             return finish(response, doing);
@@ -298,16 +342,18 @@ impl Client {
                 header,
             });
         };
-        self.token = Some(self.token_from(&challenge)?);
+        let address = challenge.token_url();
+        self.token = Some(self.token_at(&address, &challenge.realm)?);
+        self.issuer = Some(address);
         let retried = self.send(url, accept, doing, limit)?;
         finish(retried, doing)
     }
 
-    /// Ask a token endpoint for a token.
-    fn token_from(&self, challenge: &Challenge) -> Result<String, Error> {
-        let url = challenge.token_url();
-        let doing = format!("asking {} for a token", challenge.realm);
-        let (status, body, _, _) = self.send(&url, "application/json", &doing, MANIFEST_LIMIT)?;
+    /// Ask a token endpoint for a token, naming it as `realm` if it fails.
+    fn token_at(&self, address: &str, realm: &str) -> Result<String, Error> {
+        let doing = format!("asking {realm} for a token");
+        let (status, body, _, _) =
+            self.send(address, "application/json", &doing, MANIFEST_LIMIT)?;
         if status != 200 {
             return Err(Error::Status {
                 doing,

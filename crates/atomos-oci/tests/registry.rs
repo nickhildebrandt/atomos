@@ -107,3 +107,34 @@ fn asking_for_something_that_is_not_there_says_what_the_registry_answered() {
         "and what came back: {rendered}"
     );
 }
+
+#[test]
+fn where_tokens_come_from_is_learned_once_and_asked_first_after_that() {
+    // A tag that is not there: the conversation is the same, and an answer of
+    // "no such manifest" is not one a registry counts against a quota.
+    let reference = Reference::parse("debian:no-such-tag-exists-here").expect("a usable reference");
+    let mut first = Client::new(&reference);
+    let _ = first.document(&reference.version);
+    let source = first
+        .token_source()
+        .expect("the registry said where tokens come from")
+        .to_owned();
+
+    // Asked first, and taken: the registry answers the question rather than
+    // refusing it, and the address stays what it was.
+    let mut second = Client::new(&reference).tokens_from(source.clone());
+    let Err(error) = second.document(&reference.version) else {
+        panic!("that tag does not exist");
+    };
+    assert!(error.to_string().contains("404"), "{error}");
+    assert_eq!(second.token_source(), Some(source.as_str()));
+
+    // An address that gives no token is a request without one, and the
+    // registry's refusal says where to ask instead.
+    let mut third = Client::new(&reference).tokens_from("https://127.0.0.1:9/token".to_owned());
+    let Err(error) = third.document(&reference.version) else {
+        panic!("that tag does not exist");
+    };
+    assert!(error.to_string().contains("404"), "{error}");
+    assert_eq!(third.token_source(), Some(source.as_str()));
+}

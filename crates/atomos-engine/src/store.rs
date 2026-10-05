@@ -263,6 +263,45 @@ impl Cache {
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
+    /// Where a registry last handed out tokens for a repository, for the next
+    /// conversation to ask first ([`atomos_oci::Client::tokens_from`]).
+    ///
+    /// An address the registry gives anybody who asks, not a token: a wrong
+    /// one costs the conversation the round trip it was kept to save, and
+    /// nothing else.
+    #[must_use]
+    pub fn token_source(&self, registry: &str, repository: &str) -> Option<String> {
+        if !self.serves {
+            return None;
+        }
+        let under = token_source_under(registry, repository);
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        String::from_utf8(opened(&bytes)?.to_vec()).ok()
+    }
+
+    /// Keep where a registry handed out tokens for a repository.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal: the next build asks the
+    /// registry where, as it would have.
+    pub fn remember_token_source(
+        &self,
+        registry: &str,
+        repository: &str,
+        address: &str,
+    ) -> Result<(), String> {
+        let Some(store) = &self.steps else {
+            return Ok(());
+        };
+        store
+            .put(
+                &token_source_under(registry, repository),
+                &sealed(address.as_bytes()),
+            )
+            .map_err(|error| atomos_modulekit::said(&error))
+    }
+
     /// Where a step's result is kept: its key, on this cache's base, by the
     /// code that ran it.
     fn address(&self, key: &Key) -> Option<String> {
@@ -620,6 +659,16 @@ fn base_key(digest: &str) -> String {
 /// outside as its module names it.
 fn remembered_under(source: &str) -> String {
     named(&[b"atomos upstream last answered", source.as_bytes()])
+}
+
+/// Where a registry's token address is kept: its own domain, the registry and
+/// the repository, because a token is for one repository.
+fn token_source_under(registry: &str, repository: &str) -> String {
+    named(&[
+        b"atomos registry tokens from",
+        registry.as_bytes(),
+        repository.as_bytes(),
+    ])
 }
 
 /// A name in the store: the fields, each with its length in front so none can

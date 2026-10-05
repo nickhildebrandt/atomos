@@ -40,6 +40,15 @@ A `401` is the **first half of the conversation**, not a failure. The HTTP
 client has to be told that, or the headers naming where to get a token never
 arrive and every anonymous pull ends as "authentication atomos cannot provide".
 
+The first half says only where tokens come from, which a registry says the same
+way every time — and Docker Hub's registry is a hundred milliseconds away from
+a build machine in Europe, three round trips for a refusal. So where the tokens
+came from is kept in the cache, per registry and repository, and the next build
+starts at step 3. An address that no longer gives a token the registry takes is
+a refused request, and the conversation goes on from step 2 as it would have.
+What is kept is the address the registry hands to anybody who asks; never the
+token.
+
 Trust comes from the machine's own certificate store, not a bundle compiled
 into the binary: a vendored list ages on its own schedule, while the operator's
 store is what they maintain and what every other tool on the machine honours.
@@ -107,9 +116,10 @@ served an old tree. A warm build therefore neither unpacks nor folds a layer
 
 What a **tag** means is asked every time: the index `stable-slim` names today is
 not kept, because a tag can move and that is the question a build has to ask
-afresh ([§13](../../CONTRIBUTING.md)). A warm build is therefore three requests — the challenge, the
-token, the index — and nothing else when the tag has not moved
-([measurement 0010](../measurements/0010-the-manifest-by-digest.md)).
+afresh ([§13](../../CONTRIBUTING.md)). A warm build is therefore two requests — the token and
+the index — and nothing else when the tag has not moved
+([measurement 0010](../measurements/0010-the-manifest-by-digest.md)); the first
+build on a machine asks for the challenge too.
 
 ## A layer is read as data
 

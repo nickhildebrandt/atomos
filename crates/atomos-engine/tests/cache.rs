@@ -438,6 +438,47 @@ fn a_kept_tree_that_does_not_match_the_hash_noted_for_it_is_folded_again() {
 }
 
 #[test]
+fn where_a_registry_hands_out_tokens_is_kept_per_repository() {
+    let workspace = Workspace::new("token-source");
+    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let address = "https://auth.example/token?scope=repository:library/debian:pull";
+    assert_eq!(
+        cache.token_source("registry.example", "library/debian"),
+        None
+    );
+
+    cache
+        .remember_token_source("registry.example", "library/debian", address)
+        .expect("kept");
+    assert_eq!(
+        cache
+            .token_source("registry.example", "library/debian")
+            .as_deref(),
+        Some(address)
+    );
+    assert_eq!(
+        cache.token_source("registry.example", "library/other"),
+        None,
+        "a token is for one repository"
+    );
+    assert_eq!(
+        Cache::fresh(&workspace.0)
+            .expect("a usable cache")
+            .token_source("registry.example", "library/debian"),
+        None,
+        "a fresh build asks the registry where"
+    );
+
+    let none = Cache::none();
+    none.remember_token_source("registry.example", "library/debian", address)
+        .expect("nowhere to keep it");
+    assert_eq!(
+        none.token_source("registry.example", "library/debian"),
+        None
+    );
+}
+
+#[test]
 fn a_build_with_no_cache_keeps_no_base_tree() {
     let cache = Cache::none();
     cache

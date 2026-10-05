@@ -91,10 +91,26 @@ pub struct Base {
 /// [`Error`], naming which part of the pull failed.
 pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error> {
     let reference = Reference::parse(reference)?;
+    let remembered = cache.token_source(&reference.registry, &reference.repository);
     let mut client = Client::new(&reference);
+    if let Some(address) = remembered.clone() {
+        client = client.tokens_from(address);
+    }
 
     let (document, digest) = client.document(&reference.version)?;
     let mut unkept = Vec::new();
+    // Kept only when it is news: a write to the cache is a walk of it, and the
+    // registry says the same thing on almost every build.
+    if let Some(source) = client.token_source()
+        && remembered.as_deref() != Some(source)
+        && let Err(why) =
+            cache.remember_token_source(&reference.registry, &reference.repository, source)
+    {
+        unkept.push(Unstored {
+            summary: "where the registry hands out tokens".to_owned(),
+            why,
+        });
+    }
     let (manifest, digest) = match document {
         Document::Manifest(manifest) => (manifest, digest),
         Document::Index(index) => {
