@@ -1,0 +1,75 @@
+# Audit of 2026-10-05, third pass — the crates the first two did not reach
+
+The configuration's schema and its claims, the modules, the module kit, the
+base image's reader, the cache, the template language, the vault, the settings
+file, the daemon that answers claims and the test kit. Five reviews, read
+against CONTRIBUTING; every item is checked against the code before anything is
+changed, and one that turns out to be a decision goes to
+[the log](../QUESTIONS.md). This page goes when every line is done.
+
+Items are named by where they were found: **K** the module kit, the base image
+reader, the cache and the templates; **S** the schema and its coherence; **M**
+the modules; **V** the vault, settings, daemon and test kit; **E** the claims.
+
+## Open — what can make a wrong image, or let something out
+
+| # | What | Where |
+| --- | --- | --- |
+| S1 | `+9.9.9.9` and `/+24` pass as addresses, and the text goes into dnsmasq and nftables as written | `schema/networks.rs` |
+| S2 | `users.shell` goes into `/etc/passwd` unescaped: a newline makes a second account | `schema/users.rs` |
+| S3 | A newline inside an SSH key makes an `authorized_keys` line nothing checked | `schema/users.rs` |
+| S4 | A `/0` prefix panics in the coherence checks | `coherence/network.rs`, `coherence/firewall.rs` |
+| S5 | An upstream resolver may be this machine's own address | `schema/dns.rs` |
+| S6, M3 | A service may take the name of a packaged unit and replace it | `schema/services.rs` |
+| S7 | A secret typed where a reference belongs can be printed by a parse error's context lines | `lib.rs` |
+| S9 | A user called `root` passes the check and fails the build | `schema/users.rs` |
+| M1 | Two served networks get one network's router, DNS, NTP and domain from dnsmasq | `modules/dnsmasq.rs` |
+| M2 | A group's set can collide with a rate-limit set, and then no ruleset loads | `modules/firewall.rs` |
+| M4 | dnsmasq answers the gateway's own name with `127.0.1.1` | `modules/dnsmasq.rs`, `hostname.rs` |
+| M5 | The module epoch misses grouped `use crate::{…}` imports and the template crate | `modules/build.rs` |
+| M6 | A user named like an existing group gets a second group of that name | `modules/account.rs` |
+| M7 | A time zone that is a directory passes the check | `modules/timezone.rs` |
+| V1 | `no-private-keys` answers ok for a root it cannot list | `testd/answer.rs` |
+| V2 | The host-key exemption matches `etc/ssh` at any depth | `testd/answer.rs` |
+| V3 | The vault's mode is set only when its file is created, and links are followed | `cli/vault.rs` |
+| V4 | The daemon hangs on a pipe in the key walk, and commands have no time limit | `testd/answer.rs` |
+| V5 | A command's exit status is ignored by command claims | `testd/answer.rs` |
+
+## Open — claims that cannot fail, or fail on a machine that works
+
+| # | What | Where |
+| --- | --- | --- |
+| E1 | `hardening:blocked/not_squashfs` asks `modprobe --dry-run` of a module that is always loaded | `expectations/hardening.rs` |
+| E2 | `target:first_boot_runs_once` asks `systemctl show` for a condition it does not print | `expectations/delivery.rs` |
+| E3 | Port claims carry no protocol and are derived for UDP services | `expectations/firewall.rs`, `mod.rs` |
+| E4 | `networks:wlan_secret_not_in_image` reads a file nothing writes, and passes on the error | `expectations/networks.rs` |
+| E5 | `packages:none_half_installed` excludes only `unpacked` | `expectations/packages.rs` |
+| E6 | Group and host name needles match inside longer words | `expectations/users.rs`, `system.rs` |
+| E7 | The no-password claims pass an empty password field | `expectations/users.rs`, `system.rs` |
+| E8 | `services:state` fails for a service with a dynamic user, whose state directory is a link | `expectations/services.rs` |
+| E9 | `AllowUsers` needles match a prefix of another user's name | `expectations/ssh.rs` |
+| E10 | The resolver and NTP reachability claims across a route contradict the baseline's local-address drop | `expectations/firewall.rs` |
+| E11 | The PPPoE address claim's needle is never printed | `expectations/networks.rs` |
+| E12 | The storage claims pass when their command fails | `expectations/storage.rs` |
+| E13 | Two origins name a field and point at another line | `expectations/files.rs`, `firewall.rs` |
+| E14 | Users claims are labelled L3 and are reports of databases | `expectations/users.rs` and others |
+| V6 | The time zone claim compares offsets: Paris passes for Berlin | `testd/answer.rs` |
+
+## Open — what misleads, and what is untidy
+
+| # | What | Where |
+| --- | --- | --- |
+| K10–K14 | Docs that describe other code: the digest message, the step's canonical form, `Sources`, the config blob, the cache's oversized entry and its staging leftovers | `oci`, `modulekit`, `cache` |
+| K15 | Public items only tests use; a test that cannot fail; a digest checked twice, once badly | `oci`, `template` |
+| S8 | Two firewall refusals ignore ports and rate | `coherence/firewall.rs` |
+| S10 | A WLAN network without the `wifi` driver | `coherence/network.rs` |
+| S11–S15 | Remedies that lead into another refusal, errors at the wrong line, a comment after `variables` refused, a library's remedy shown to the operator, smaller untidiness | `atomos-config` |
+| M8–M14 | Stale or wrong comments and pages (ssh conditions, locale, cron, state, os-release), package directories removed, public items, unit fields unescaped | `atomos-modules` |
+| V7–V15 | Duplicate vault entries, an empty secret, the settings writer's quoting, the test kit's escape sequences, version messages, vault docs, tests that cannot fail, the cost ceiling, untidiness | `vault`, `settings`, `testkit`, `testd` |
+| E15 | Untidiness in the claims | `atomos-config` |
+
+## Done
+
+| What | Commit |
+| --- | --- |
+| The base image's tree: a layer's `..` and a hard link's `..` are refused; the tree a layer or the sandbox hands over is held to what a module's writes are — usable names, nothing below a link or a file, a hard link naming a file that is there — before anything is written out on the build machine; a module's hard link likewise. Removing a directory beside a sibling that continues its name (`doc`, `doc-base`) took only the directory. Every gzip member is read; an owner past 32 bits is refused rather than wrapped to root; a layer's markers reach only the layers below it, a file that replaces a directory takes its contents, and a hard link keeps the file it named when a later layer changes that name. A layer that is not gzip, or carries a global PAX header, says so. A manifest asked for by digest is checked against it (K1–K9) | this commit |

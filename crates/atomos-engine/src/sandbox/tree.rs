@@ -276,7 +276,10 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
         let entry = read_entry(&path, &relative, &mut inodes)?;
         entries.insert(relative, entry);
     }
-    Ok(Rootfs::seeded(entries))
+    // What came back is the sandbox's own filesystem, walked without
+    // following a link, so nothing in it is below one; held to the rule
+    // anyway, because it is what the next step writes out again.
+    Rootfs::seeded(entries).map_err(io::Error::other)
 }
 
 /// One thing on disk, as the image would hold it.

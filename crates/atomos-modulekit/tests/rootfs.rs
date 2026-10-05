@@ -127,7 +127,8 @@ fn a_directory_that_is_already_there_keeps_what_it_is() {
             Entry::directory(0o700).owned_by(Owner::user(1, 1)),
         )]
         .into(),
-    );
+    )
+    .expect("a tree the image can hold");
     rootfs.directory("/etc", 0o755, Owner::ROOT).expect("again");
 
     assert_eq!(at(&rootfs, "/etc").mode, 0o700);
@@ -215,6 +216,26 @@ fn what_was_taken_out_is_gone_with_everything_under_it() {
 }
 
 #[test]
+fn a_sibling_whose_name_goes_on_does_not_stop_the_removal_half_way() {
+    // `doc-base` sorts between `doc` and `doc/`: '-' comes before '/'. A
+    // removal that stopped at the first name not under the directory would
+    // stop there and leave the directory's contents behind it.
+    let mut rootfs = Rootfs::new();
+    for path in [
+        "/usr/share/doc/pkg/copyright",
+        "/usr/share/doc-base/pkg",
+        "/usr/share/doc.d/x",
+    ] {
+        rootfs.write(path, b"x", 0o644).expect("written");
+    }
+
+    assert_eq!(rootfs.remove("/usr/share/doc").expect("removable"), 3);
+    assert!(!rootfs.exists("/usr/share/doc/pkg/copyright"));
+    assert!(rootfs.exists("/usr/share/doc-base/pkg"));
+    assert!(rootfs.exists("/usr/share/doc.d/x"));
+}
+
+#[test]
 fn an_image_that_becomes_another_one_knows_what_that_changed() {
     // For a step whose work happened somewhere else -- in the sandbox, where a
     // program nobody here controls rewrote the tree. What comes back is the
@@ -227,19 +248,23 @@ fn an_image_that_becomes_another_one_knows_what_that_changed() {
             ("etc/motd".to_owned(), Entry::file("old\n", 0o644)),
         ]
         .into(),
-    );
+    )
+    .expect("a tree the image can hold");
     image.take_changes();
 
-    image.becomes(Rootfs::seeded(
-        [
-            ("etc".to_owned(), Entry::directory(0o755)),
-            // Changed.
-            ("etc/hostname".to_owned(), Entry::file("gw01\n", 0o644)),
-            // Added. And etc/motd is gone.
-            ("usr/bin/vim".to_owned(), Entry::file("ELF", 0o755)),
-        ]
-        .into(),
-    ));
+    image.becomes(
+        Rootfs::seeded(
+            [
+                ("etc".to_owned(), Entry::directory(0o755)),
+                // Changed.
+                ("etc/hostname".to_owned(), Entry::file("gw01\n", 0o644)),
+                // Added. And etc/motd is gone.
+                ("usr/bin/vim".to_owned(), Entry::file("ELF", 0o755)),
+            ]
+            .into(),
+        )
+        .expect("a tree the image can hold"),
+    );
 
     assert_eq!(
         image.take_changes().into_iter().collect::<Vec<_>>(),
@@ -300,7 +325,8 @@ fn a_path_through_a_symbolic_link_is_refused_and_the_link_is_named() {
             },
         )]
         .into(),
-    );
+    )
+    .expect("a tree the image can hold");
 
     let Err(PathError::ThroughLink { path, link, target }) =
         rootfs.write("/lib/systemd/system/thing.service", b"x", 0o644)
@@ -367,6 +393,7 @@ fn a_directory_cannot_be_made_where_something_else_already_is() {
     let mut rootfs = Rootfs::seeded(
         [
             ("etc/hostname".to_owned(), Entry::file("gw\n", 0o644)),
+            ("usr/bin/dash".to_owned(), Entry::file("a shell", 0o755)),
             (
                 "bin".to_owned(),
                 Entry {
@@ -387,7 +414,8 @@ fn a_directory_cannot_be_made_where_something_else_already_is() {
             ),
         ]
         .into(),
-    );
+    )
+    .expect("a tree the image can hold");
 
     for (path, what) in [
         ("/etc/hostname", "a file"),
@@ -406,6 +434,9 @@ fn a_link_cannot_replace_something_that_is_not_a_link() {
     let mut rootfs = Rootfs::new();
     rootfs
         .write("/etc/hostname", b"gw\n", 0o644)
+        .expect("write");
+    rootfs
+        .write("/usr/bin/dash", b"a shell", 0o755)
         .expect("write");
     rootfs
         .put(
@@ -435,17 +466,21 @@ fn a_path_through_a_hard_link_is_refused_like_a_path_through_a_file() {
     // through a file -- and the message says which, because the two are fixed
     // differently.
     let mut rootfs = Rootfs::seeded(
-        [(
-            "usr/bin/sh".to_owned(),
-            Entry {
-                content: Content::HardLink("usr/bin/dash".to_owned()),
-                mode: 0o755,
-                owner: Owner::ROOT,
-                xattrs: BTreeMap::new(),
-            },
-        )]
+        [
+            ("usr/bin/dash".to_owned(), Entry::file("a shell", 0o755)),
+            (
+                "usr/bin/sh".to_owned(),
+                Entry {
+                    content: Content::HardLink("usr/bin/dash".to_owned()),
+                    mode: 0o755,
+                    owner: Owner::ROOT,
+                    xattrs: BTreeMap::new(),
+                },
+            ),
+        ]
         .into(),
-    );
+    )
+    .expect("a tree the image can hold");
 
     let Err(PathError::ThroughFile { part, what, .. }) =
         rootfs.write("/usr/bin/sh/thing", b"x", 0o644)
@@ -547,7 +582,8 @@ fn an_image_that_was_seeded_carries_what_it_was_seeded_with() {
             ),
         ]
         .into(),
-    );
+    )
+    .expect("a tree the image can hold");
 
     assert_eq!(rootfs.len(), 2);
     assert!(!rootfs.is_empty());
@@ -567,4 +603,87 @@ fn an_empty_image_is_empty() {
     let rootfs = Rootfs::new();
     assert!(rootfs.is_empty());
     assert_eq!(rootfs.len(), 0);
+}
+
+#[test]
+fn a_tree_from_outside_is_held_to_what_a_module_is_held_to() {
+    // A layer is somebody else's tar file, and the tree is written out onto
+    // the build machine as it stands: a name with `..` in it, a file below a
+    // link, a hard link to something that is not there would each be written
+    // somewhere the tree does not describe.
+    let link = |target: &str| Entry {
+        content: Content::Symlink(target.to_owned()),
+        mode: 0o777,
+        owner: Owner::ROOT,
+        xattrs: BTreeMap::new(),
+    };
+    let hard = |target: &str| Entry {
+        content: Content::HardLink(target.to_owned()),
+        mode: 0o755,
+        owner: Owner::ROOT,
+        xattrs: BTreeMap::new(),
+    };
+    let refused = |entries: Vec<(&str, Entry)>| {
+        Rootfs::seeded(
+            entries
+                .into_iter()
+                .map(|(path, entry)| (path.to_owned(), entry))
+                .collect(),
+        )
+        .expect_err("not a tree the image can hold")
+    };
+
+    assert!(matches!(
+        refused(vec![("../outside", Entry::file("x", 0o644))]),
+        PathError::Unusable { .. }
+    ));
+    assert!(matches!(
+        refused(vec![("etc//passwd", Entry::file("x", 0o644))]),
+        PathError::Unusable { .. }
+    ));
+    let error = refused(vec![("/etc/passwd", Entry::file("x", 0o644))]);
+    assert!(
+        error
+            .to_string()
+            .contains("not written the way the image writes names"),
+        "{error}"
+    );
+    let error = refused(vec![
+        ("evil", link("../../outside")),
+        ("evil/through", Entry::file("x", 0o644)),
+    ]);
+    assert!(
+        matches!(&error, PathError::ThroughFile { part, .. } if part == "evil"),
+        "{error}"
+    );
+    let error = refused(vec![("usr/bin/sh", hard("/etc/passwd"))]);
+    assert!(matches!(error, PathError::Unlinked { .. }), "{error}");
+    let error = refused(vec![
+        ("usr/bin", Entry::directory(0o755)),
+        ("usr/bin/sh", hard("usr/bin")),
+    ]);
+    assert!(
+        error.to_string().contains("not a file in the image"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_hard_link_a_module_makes_names_a_file_that_is_there() {
+    let mut rootfs = Rootfs::new();
+    let link = Entry {
+        content: Content::HardLink("usr/bin/dash".to_owned()),
+        mode: 0o755,
+        owner: Owner::ROOT,
+        xattrs: BTreeMap::new(),
+    };
+    let error = rootfs
+        .put("/usr/bin/sh", link.clone())
+        .expect_err("nothing to link to yet");
+    assert!(matches!(error, PathError::Unlinked { .. }), "{error}");
+
+    rootfs
+        .write("/usr/bin/dash", b"a shell", 0o755)
+        .expect("written");
+    rootfs.put("/usr/bin/sh", link).expect("now there is");
 }

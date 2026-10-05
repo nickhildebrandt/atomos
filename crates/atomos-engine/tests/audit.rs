@@ -16,12 +16,17 @@ fn holding(path: &str, contents: &str) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert("etc".to_owned(), Entry::directory(0o755));
     entries.insert(path.to_owned(), Entry::file(contents, 0o600));
-    Rootfs::seeded(entries)
+    Rootfs::seeded(entries).expect("a tree the image can hold")
 }
 
 #[test]
 fn an_image_with_nothing_in_it_carries_no_secret() {
-    assert!(audit::nothing_secret(&Rootfs::seeded(std::collections::BTreeMap::new())).is_ok());
+    assert!(
+        audit::nothing_secret(
+            &Rootfs::seeded(std::collections::BTreeMap::new()).expect("a tree the image can hold")
+        )
+        .is_ok()
+    );
 }
 
 #[test]
@@ -101,7 +106,8 @@ fn a_name_that_looks_like_a_key_is_not_one() {
     // The check is about contents. A directory called `private` and a link
     // called `id_ed25519` are not secrets, and treating a name as evidence is
     // how a check earns a reputation for crying wolf.
-    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+    let mut image =
+        Rootfs::seeded(std::collections::BTreeMap::new()).expect("a tree the image can hold");
     image
         .directory(
             "/etc/ssl/private",
@@ -135,7 +141,8 @@ fn the_words_without_a_key_are_not_one() {
     let mut library = b"\x7fELF\x02\x01\x01\x00".to_vec();
     library.extend_from_slice(&[0; 4096]);
     library.extend_from_slice(b"\x00-----BEGIN PRIVATE KEY-----\x00");
-    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+    let mut image =
+        Rootfs::seeded(std::collections::BTreeMap::new()).expect("a tree the image can hold");
     image
         .write("/usr/lib/x86_64-linux-gnu/libcrypto.so.3", &library, 0o644)
         .expect("written");
@@ -187,7 +194,8 @@ fn an_empty_machine_id_is_what_an_image_is_supposed_to_have() {
 fn a_link_carries_no_identity() {
     // Which is why D-Bus's copy becomes one: whatever reads the legacy path
     // reads this machine's identity, and the image carries nothing.
-    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+    let mut image =
+        Rootfs::seeded(std::collections::BTreeMap::new()).expect("a tree the image can hold");
     image
         .write("/etc/machine-id", b"", 0o444)
         .expect("the empty one");
@@ -207,7 +215,7 @@ fn a_file_anybody_may_write_to_is_refused() {
         Entry::file("anything at all\n", 0o666),
     );
     let Err(audit::Carries::Writable { path, mode }) =
-        audit::nothing_secret(&Rootfs::seeded(entries))
+        audit::nothing_secret(&Rootfs::seeded(entries).expect("a tree the image can hold"))
     else {
         panic!("0666 is a file any account can replace");
     };
@@ -223,12 +231,17 @@ fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
     entries.insert("tmp".to_owned(), Entry::directory(0o1777));
     entries.insert("var/tmp".to_owned(), Entry::directory(0o1777));
     entries.insert("dev/shm".to_owned(), Entry::directory(0o1777));
-    assert!(audit::nothing_secret(&Rootfs::seeded(entries)).is_ok());
+    assert!(
+        audit::nothing_secret(&Rootfs::seeded(entries).expect("a tree the image can hold")).is_ok()
+    );
 
     // And without it, the same directory is one anybody can empty.
     let mut entries = std::collections::BTreeMap::new();
     entries.insert("tmp".to_owned(), Entry::directory(0o777));
-    assert!(audit::nothing_secret(&Rootfs::seeded(entries)).is_err());
+    assert!(
+        audit::nothing_secret(&Rootfs::seeded(entries).expect("a tree the image can hold"))
+            .is_err()
+    );
 }
 
 #[test]
@@ -237,7 +250,8 @@ fn a_symbolic_link_is_not_a_thing_with_a_mode() {
     // of what it points at. A check that took the link's own mode seriously
     // would refuse `/bin`, `/etc/localtime` and two hundred others in any
     // Debian image -- which is how a rule like this gets switched off.
-    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+    let mut image =
+        Rootfs::seeded(std::collections::BTreeMap::new()).expect("a tree the image can hold");
     image.link("/bin", "usr/bin").expect("the link Debian has");
     image
         .link("/etc/localtime", "/usr/share/zoneinfo/UTC")
@@ -299,7 +313,8 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     let aux = plan::Auxiliary::new();
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
-    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+    let mut image =
+        Rootfs::seeded(std::collections::BTreeMap::new()).expect("a tree the image can hold");
     let Err(error) = run::run(
         &plan,
         &registry,

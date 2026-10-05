@@ -70,7 +70,7 @@ impl Sandbox for Packaging {
                 Entry::file("Include /etc/ssh/sshd_config.d/*.conf\n", 0o644),
             );
         }
-        Ok(Rootfs::seeded(entries))
+        Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
     }
 }
 

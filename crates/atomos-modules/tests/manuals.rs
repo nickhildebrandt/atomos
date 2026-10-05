@@ -75,7 +75,7 @@ impl Sandbox for Installing {
                 },
             );
         }
-        Ok(Rootfs::seeded(entries))
+        Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
     }
 }
 

@@ -498,7 +498,8 @@ fn a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_e
     // The other half of enabling, and it exists because Debian's presets enable
     // a great deal that a machine built rather than administered has no use for
     // — a daily `apt` upgrade above all.
-    let mut image = Rootfs::seeded(std::collections::BTreeMap::new());
+    let mut image =
+        Rootfs::seeded(std::collections::BTreeMap::new()).expect("a tree the image can hold");
 
     assert!(
         !systemd::disable(&mut image, "apt-daily.timer", "timers.target").expect("nothing to do"),

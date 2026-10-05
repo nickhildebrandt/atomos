@@ -218,7 +218,7 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
                 "etc/machine-id".to_owned(),
                 atomos_modulekit::rootfs::Entry::file("0123456789abcdef0123456789abcdef", 0o444),
             );
-            Ok(Rootfs::seeded(entries))
+            Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
         }
     }
 

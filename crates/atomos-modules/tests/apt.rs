@@ -180,7 +180,7 @@ fn install_of(
 ) -> Result<atomos_modulekit::Rootfs, atomos_modulekit::Error> {
     use atomos_modulekit::{Build, Sources};
 
-    let mut image = atomos_modulekit::Rootfs::seeded(entries);
+    let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
     atomos_modules::apt::install(
         &mut Build {
             image: &mut image,

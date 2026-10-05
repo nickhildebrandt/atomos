@@ -204,6 +204,19 @@ pub enum PathError {
         /// What is there.
         what: &'static str,
     },
+
+    /// A hard link to something that is not a file in the image.
+    #[error(
+        "rootfs: {path:?} is a hard link to {target:?}, which is not a file in the image. \
+         A hard link is another name for a file that is there; one to anything else would \
+         be written somewhere this tree does not describe"
+    )]
+    Unlinked {
+        /// The link.
+        path: String,
+        /// What it names.
+        target: String,
+    },
 }
 
 impl Rootfs {
@@ -213,21 +226,52 @@ impl Rootfs {
         Self::default()
     }
 
-    /// An image that already contains something — the base image's layers,
-    /// folded together, which is the only caller.
+    /// An image that already contains something: the base image's layers
+    /// folded together, or a tree read back from the build sandbox.
     ///
     /// Takes the entries rather than copying them: a Debian root filesystem is
-    /// several hundred megabytes.
-    #[must_use]
-    pub fn seeded(entries: BTreeMap<String, Entry>) -> Self {
-        Self {
+    /// several hundred megabytes. And holds them to what every other way in
+    /// holds a path to, because these come from outside — a layer is somebody
+    /// else's tar file — and the tree is later written out onto the build
+    /// machine as it stands: every name is one the image can hold, nothing is
+    /// below a link or a file, and a hard link names a file that is there.
+    ///
+    /// # Errors
+    ///
+    /// [`PathError`], naming the first entry that breaks one of those.
+    pub fn seeded(entries: BTreeMap<String, Entry>) -> Result<Self, PathError> {
+        for (key, entry) in &entries {
+            let path = format!("/{key}");
+            if key_of(&path)? != *key {
+                return Err(PathError::Unusable {
+                    path,
+                    why: "a name that is not written the way the image writes names",
+                });
+            }
+            let mut ancestors = key.match_indices('/').map(|(at, _)| &key[..at]);
+            if let Some(blocked) = ancestors.find(|ancestor| {
+                entries
+                    .get(*ancestor)
+                    .is_some_and(|above| !matches!(above.content, Content::Directory))
+            }) {
+                return Err(PathError::ThroughFile {
+                    path,
+                    part: blocked.to_owned(),
+                    what: "not a directory",
+                });
+            }
+            if let Content::HardLink(target) = &entry.content {
+                linked(&entries, &path, target)?;
+            }
+        }
+        Ok(Self {
             entries,
             // What the base image brought is not something a step did, so it
             // is not a change: the first step's layer holds what that step
             // wrote and nothing else.
             changed: BTreeSet::new(),
             from_outside: false,
-        }
+        })
     }
 
     /// What has changed since the last [`Self::take_changes`], without taking
@@ -329,6 +373,9 @@ impl Rootfs {
             // A file, a hard link, a directory over a directory, or nothing:
             // all of them are replaced, which is what a second build does.
             _ => {}
+        }
+        if let Content::HardLink(target) = &entry.content {
+            linked(&self.entries, path, target)?;
         }
         self.parents(&key);
         self.changed.insert(key.clone());
@@ -501,10 +548,18 @@ impl Rootfs {
     pub fn remove(&mut self, path: &str) -> Result<usize, PathError> {
         let key = self.reachable(path)?;
         let under = format!("{key}/");
+        // The path itself, and then everything from `key/` on: not one scan
+        // from `key`, because a sibling such as `doc-base` sorts between `doc`
+        // and `doc/`, and a scan that stopped at it would leave the contents.
         let doomed: Vec<String> = self
             .entries
-            .range(key.clone()..)
-            .take_while(|(path, _)| **path == key || path.starts_with(&under))
+            .get_key_value(&key)
+            .into_iter()
+            .chain(
+                self.entries
+                    .range(under.clone()..)
+                    .take_while(|(path, _)| path.starts_with(&under)),
+            )
             .map(|(path, _)| path.clone())
             .collect();
         for path in &doomed {
@@ -601,6 +656,18 @@ pub fn key_of(path: &str) -> Result<String, PathError> {
         return refuse("a `.` or `..` component; the image is not walked, it is named");
     }
     Ok(key.to_owned())
+}
+
+/// Whether a hard link's target is a file in the image, by the key it is
+/// stored under.
+fn linked(entries: &BTreeMap<String, Entry>, path: &str, target: &str) -> Result<(), PathError> {
+    match entries.get(target).map(|entry| &entry.content) {
+        Some(Content::File(_)) => Ok(()),
+        _ => Err(PathError::Unlinked {
+            path: path.to_owned(),
+            target: target.to_owned(),
+        }),
+    }
 }
 
 /// The last component of a key, for a message about the thing itself.

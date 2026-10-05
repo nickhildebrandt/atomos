@@ -253,6 +253,12 @@ impl Client {
         // A manifest is a small JSON document; a registry sending a megabyte
         // of it is not answering the question that was asked.
         let (media_type, body) = self.get(&url, &manifest::accepted(), &doing, MANIFEST_LIMIT)?;
+        // Asked for by digest, it has to be what the digest names, as a blob
+        // does; asked for by tag, its digest is what this finds out.
+        let body = match version {
+            Version::Digest(digest) => digest::verified(&Digest::parse(digest)?, body)?,
+            Version::Tag(_) => body,
+        };
         let rendered = render(&<sha2::Sha256 as sha2::Digest>::digest(&body));
         Ok((manifest::read(&media_type, &body)?, rendered))
     }

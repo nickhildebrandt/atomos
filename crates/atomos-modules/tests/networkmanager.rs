@@ -36,7 +36,7 @@ impl Sandbox for Installing {
         for command in commands {
             asked.extend(command.iter().cloned());
         }
-        Ok(Rootfs::seeded(image.entries().clone()))
+        Ok(Rootfs::seeded(image.entries().clone()).expect("a tree the image can hold"))
     }
 }
 

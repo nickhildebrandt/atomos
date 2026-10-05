@@ -88,6 +88,38 @@ pub enum Error {
     #[error("reading a layer")]
     Malformed(#[from] std::io::Error),
 
+    /// The bytes are not gzip-compressed.
+    #[error(
+        "reading a layer: it is not gzip-compressed (it begins {start:02x?}). The images \
+         atomos builds on publish their layers as gzip, and another compression is another \
+         image than the one meant"
+    )]
+    NotGzip {
+        /// Its first bytes, to tell zstd or plain tar from noise.
+        start: Vec<u8>,
+    },
+
+    /// A name that leaves the image, or a hard link that does.
+    #[error("the layer contains {path:?}, which {why}")]
+    Unsafe {
+        /// The name as the layer wrote it.
+        path: String,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+
+    /// An owner past what a file's owner can be.
+    #[error(
+        "the layer contains {path:?}, owned by {id}, which is past what an owner can be; \
+         taken as it is it would wrap to another owner, and to root at the edge"
+    )]
+    Owner {
+        /// Where it is.
+        path: String,
+        /// The owner as recorded.
+        id: u64,
+    },
+
     /// Something the image format allows and atomos does not carry.
     ///
     /// Device nodes, sockets and FIFOs. The build sandbox cannot create them
@@ -113,15 +145,23 @@ pub enum Error {
 /// [`Error`], naming the path where the layer contains something that cannot
 /// be carried.
 pub fn read(compressed: &[u8]) -> Result<Vec<Entry>, Error> {
+    if !compressed.starts_with(&[0x1f, 0x8b]) {
+        return Err(Error::NotGzip {
+            start: compressed.iter().take(4).copied().collect(),
+        });
+    }
     let mut tar = Vec::new();
-    flate2::read::GzDecoder::new(compressed).read_to_end(&mut tar)?;
+    // Every member: a gzip stream may be several one after the other, and a
+    // reader that stopped after the first would hand back part of a layer as
+    // if it were all of it.
+    flate2::read::MultiGzDecoder::new(compressed).read_to_end(&mut tar)?;
 
     let mut out = Vec::new();
     let mut archive = tar::Archive::new(tar.as_slice());
     for entry in archive.entries()? {
         let mut entry = entry?;
         let header = entry.header().clone();
-        let path = normalise(&entry.path()?.to_string_lossy());
+        let path = normalise(&entry.path()?.to_string_lossy())?;
 
         if let Some(entry) = whiteout(&path) {
             out.push(entry);
@@ -143,20 +183,20 @@ pub fn read(compressed: &[u8]) -> Result<Vec<Entry>, Error> {
                     .map(|target| target.to_string_lossy().into_owned())
                     .unwrap_or_default(),
             ),
-            tar::EntryType::Link => Kind::HardLink(
-                header
+            tar::EntryType::Link => Kind::HardLink(normalise(
+                &header
                     .link_name()?
-                    .map(|target| normalise(&target.to_string_lossy()))
+                    .map(|target| target.to_string_lossy().into_owned())
                     .unwrap_or_default(),
-            ),
+            )?),
             tar::EntryType::Regular => {
                 let mut contents = Vec::new();
                 entry.read_to_end(&mut contents)?;
                 Kind::File(contents)
             }
-            // PAX headers are not listed here because they never arrive: they
-            // carry the metadata of the entry that follows, and the reader
-            // applies and consumes them before an entry is handed over.
+            // A PAX header for one entry never arrives here: the reader applies
+            // it to the entry that follows and hands that one over. A global
+            // one does arrive, and is refused below by name.
             other => {
                 return Err(Error::Unsupported {
                     path,
@@ -165,12 +205,19 @@ pub fn read(compressed: &[u8]) -> Result<Vec<Entry>, Error> {
             }
         };
 
+        let owner = |id: u64| {
+            u32::try_from(id).map_err(|_| Error::Owner {
+                path: path.clone(),
+                id,
+            })
+        };
+        let (uid, gid) = (owner(header.uid()?)?, owner(header.gid()?)?);
         out.push(Entry::Present(Present {
             path,
             kind,
             mode: header.mode()? & 0o7777,
-            uid: u32::try_from(header.uid()?).unwrap_or(0),
-            gid: u32::try_from(header.gid()?).unwrap_or(0),
+            uid,
+            gid,
             xattrs: attributes(&mut entry),
         }));
     }
@@ -194,12 +241,24 @@ fn attributes(entry: &mut tar::Entry<'_, &[u8]>) -> BTreeMap<String, Vec<u8>> {
     out
 }
 
-/// A path as the image stores it: no leading slash, no `./`.
-fn normalise(path: &str) -> String {
-    path.trim_start_matches("./")
-        .trim_start_matches('/')
-        .trim_end_matches('/')
-        .to_owned()
+/// A path as the image stores it: no leading slash, no `.` and no empty
+/// component — and no `..`, which names something outside the image however
+/// it is read.
+fn normalise(path: &str) -> Result<String, Error> {
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                return Err(Error::Unsafe {
+                    path: path.to_owned(),
+                    why: "climbs out of the directory it is in with `..`",
+                });
+            }
+            part => parts.push(part),
+        }
+    }
+    Ok(parts.join("/"))
 }
 
 /// Whether a path is a deletion marker, and what it deletes.
@@ -226,6 +285,10 @@ fn describe(entry_type: tar::EntryType) -> &'static str {
         tar::EntryType::Block => "block device",
         tar::EntryType::Char => "character device",
         tar::EntryType::Fifo => "named pipe",
+        tar::EntryType::XGlobalHeader => {
+            "global PAX header, whose defaults for every entry after it this reader does not \
+             apply"
+        }
         // Continuous files, GNU's long-name records and sparse entries. None
         // of them belongs in a root filesystem, and naming each would be a
         // list that has to be kept up with the format.
@@ -237,7 +300,9 @@ fn describe(entry_type: tar::EntryType) -> &'static str {
 ///
 /// This is what an image *is*: not the layers, but what is left after each has
 /// been applied over the one before it. A later layer replaces a path, removes
-/// it, or empties a directory it owns.
+/// it, or empties a directory it owns — and its markers reach only what the
+/// layers below it put there, never what it puts there itself, which is what
+/// the image format says.
 ///
 /// Pure, and in memory. That is right for what it is used for — a base image
 /// is read once and packed once — and it is the thing to revisit first if a
@@ -247,11 +312,10 @@ pub fn flatten(layers: &[Vec<Entry>]) -> BTreeMap<String, Present> {
     let mut out: BTreeMap<String, Present> = BTreeMap::new();
 
     for layer in layers {
+        keep_what_links_name(&mut out, layer);
         for entry in layer {
             match entry {
-                Entry::Present(present) => {
-                    out.insert(present.path.clone(), present.clone());
-                }
+                Entry::Present(_) => {}
                 Entry::Removed { path } => {
                     // A directory is removed with everything under it: the
                     // marker names the directory, and a tree left behind
@@ -259,22 +323,92 @@ pub fn flatten(layers: &[Vec<Entry>]) -> BTreeMap<String, Present> {
                     remove_under(&mut out, path);
                 }
                 Entry::Emptied { path } => {
-                    let prefix = if path.is_empty() {
-                        String::new()
-                    } else {
-                        format!("{path}/")
-                    };
                     // The directory itself stays; what was inside it does not.
+                    let prefix = within(path);
                     out.retain(|candidate, _| !candidate.starts_with(&prefix));
                 }
+            }
+        }
+        for entry in layer {
+            if let Entry::Present(present) = entry {
+                // Something that is not a directory where a directory was:
+                // what was inside it is gone with it.
+                if present.kind != Kind::Directory {
+                    let prefix = within(&present.path);
+                    out.retain(|candidate, _| !candidate.starts_with(&prefix));
+                }
+                out.insert(present.path.clone(), present.clone());
             }
         }
     }
     out
 }
 
+/// Before a layer changes a file that hard links below it name, give the
+/// first such link the file as it was, and point the others at that one.
+///
+/// A hard link is another name for the same file, not for whatever is at a
+/// name: a layer that replaces or removes `bin/a` leaves `bin/b`, linked to
+/// it, as it was — but a link stored as "the file at `bin/a`" would follow the
+/// name to the new file, or to nothing.
+fn keep_what_links_name(out: &mut BTreeMap<String, Present>, layer: &[Entry]) {
+    let touched = |path: &str| {
+        layer.iter().any(|entry| match entry {
+            Entry::Present(present) => {
+                present.path == path
+                    || (present.kind != Kind::Directory && path.starts_with(&within(&present.path)))
+            }
+            Entry::Removed { path: removed } => {
+                removed == path || path.starts_with(&within(removed))
+            }
+            Entry::Emptied { path: emptied } => path.starts_with(&within(emptied)),
+        })
+    };
+    // By the file they name: the first link, in path order, and the others.
+    let mut links: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
+    for (path, present) in out.iter() {
+        if let Kind::HardLink(target) = &present.kind
+            && touched(target)
+            && !touched(path)
+        {
+            links
+                .entry(target.clone())
+                .and_modify(|(_, rest)| rest.push(path.clone()))
+                .or_insert_with(|| (path.clone(), Vec::new()));
+        }
+    }
+    for (target, (first, rest)) in links {
+        // A link to nothing stays one, and the tree refuses it later by name.
+        let Some(file) = out.get(&target).cloned() else {
+            continue;
+        };
+        out.insert(
+            first.clone(),
+            Present {
+                path: first.clone(),
+                ..file
+            },
+        );
+        for name in rest {
+            if let Some(link) = out.get_mut(&name) {
+                link.kind = Kind::HardLink(first.clone());
+            }
+        }
+    }
+}
+
+/// The prefix everything inside a directory starts with; everything, for the
+/// image root.
+fn within(path: &str) -> String {
+    if path.is_empty() {
+        String::new()
+    } else {
+        format!("{path}/")
+    }
+}
+
 /// Remove a path and anything below it.
 fn remove_under(tree: &mut BTreeMap<String, Present>, path: &str) {
-    let prefix = format!("{path}/");
+    let prefix = within(path);
     tree.retain(|candidate, _| candidate != path && !candidate.starts_with(&prefix));
 }

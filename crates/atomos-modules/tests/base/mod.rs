@@ -102,7 +102,7 @@ pub(crate) fn image() -> Rootfs {
             .or_insert_with(|| Entry::directory(0o755));
     }
 
-    Rootfs::seeded(entries)
+    Rootfs::seeded(entries).expect("a tree the image can hold")
 }
 
 /// The directory a configuration would have come with.
@@ -129,6 +129,6 @@ impl Sandbox for Nothing {
         _: &[Vec<String>],
         _: &std::collections::BTreeMap<String, String>,
     ) -> Result<Rootfs, Refusal> {
-        Ok(Rootfs::seeded(image.entries().clone()))
+        Ok(Rootfs::seeded(image.entries().clone()).expect("a tree the image can hold"))
     }
 }

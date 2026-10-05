@@ -356,7 +356,8 @@ fn a_range_with_nothing_left_in_it_says_which_range_and_how_far() {
         use std::fmt::Write as _;
         let _ = writeln!(full, "svc{id}:x:{id}:{id}::/nonexistent:/usr/sbin/nologin");
     }
-    let mut rootfs = Rootfs::seeded([("etc/passwd".to_owned(), Entry::file(full, 0o644))].into());
+    let mut rootfs = Rootfs::seeded([("etc/passwd".to_owned(), Entry::file(full, 0o644))].into())
+        .expect("a tree the image can hold");
 
     let error = account::install(&mut rootfs, &Account::service("one-more"))
         .expect_err("there is no id left to give");
@@ -394,7 +395,8 @@ fn a_file_that_does_not_end_in_a_newline_still_gets_its_line() {
             Entry::file("root:x:0:0:root:/root:/bin/bash", 0o644),
         )]
         .into(),
-    );
+    )
+    .expect("a tree the image can hold");
 
     install(&mut rootfs, &Account::person("ada"));
     assert_eq!(line(&rootfs, "/etc/passwd", "root")[6], "/bin/bash");

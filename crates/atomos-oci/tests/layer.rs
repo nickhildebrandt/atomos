@@ -310,19 +310,117 @@ fn something_the_image_cannot_carry_is_refused_and_named() {
 
 #[test]
 fn bytes_that_are_not_a_layer_are_a_message_rather_than_a_panic() {
-    for bytes in [&b""[..], b"not gzip at all", &[0x1f, 0x8b, 0x08, 0x00]] {
+    // Not gzip at all -- a plain tar, a zstd layer -- is said as that, with
+    // the bytes it starts with; gzip that breaks off is a malformed layer.
+    for bytes in [&b""[..], b"not gzip at all", b"\x28\xb5\x2f\xfd"] {
         let Err(error) = layer::read(bytes) else {
             panic!("{bytes:?} is not a layer");
         };
-        assert!(matches!(error, Error::Malformed(_)), "{error:?}");
+        assert!(matches!(error, Error::NotGzip { .. }), "{error:?}");
+        assert!(error.to_string().contains("not gzip"), "{error}");
     }
+    let Err(error) = layer::read(&[0x1f, 0x8b, 0x08, 0x00]) else {
+        panic!("a gzip header and nothing else is not a layer");
+    };
+    assert!(matches!(error, Error::Malformed(_)), "{error:?}");
 }
 
 #[test]
 fn an_empty_layer_is_empty_rather_than_an_error() {
     // Images contain them: a layer whose whole content was metadata.
     assert_eq!(read(&Layer::new().build()), Vec::<Entry>::new());
-    assert_eq!(BTreeMap::<String, Vec<u8>>::new().len(), 0);
+}
+
+/// A tar entry whose name is written into the header as it is, `..` and
+/// all: the tar library refuses to write one, and a layer from somewhere
+/// else does not ask it.
+fn raw_entry(name: &str, kind: tar::EntryType, link: &str, uid: u64) -> Vec<u8> {
+    let mut header = tar::Header::new_gnu();
+    header.set_entry_type(kind);
+    header.set_mode(0o644);
+    header.set_size(0);
+    header.set_uid(uid);
+    header.set_gid(0);
+    let bytes = header.as_mut_bytes();
+    bytes[..name.len()].copy_from_slice(name.as_bytes());
+    bytes[157..157 + link.len()].copy_from_slice(link.as_bytes());
+    header.set_cksum();
+    header.as_bytes().to_vec()
+}
+
+fn gzip(tar: &[u8]) -> Vec<u8> {
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(tar).expect("compress");
+    encoder.finish().expect("finish")
+}
+
+#[test]
+fn a_name_that_climbs_out_of_the_image_is_refused() {
+    // The first package step writes the tree out onto the build machine, and
+    // `..` there is the build machine.
+    for (name, kind, link) in [
+        ("../escaped", tar::EntryType::Regular, ""),
+        ("etc/../../escaped", tar::EntryType::Regular, ""),
+        ("usr/bin/sh", tar::EntryType::Link, "../../etc/passwd"),
+    ] {
+        let mut tar = raw_entry(name, kind, link, 0);
+        tar.extend_from_slice(&[0; 1024]);
+        let Err(error) = layer::read(&gzip(&tar)) else {
+            panic!("{name} -> {link:?} should be refused");
+        };
+        assert!(matches!(error, Error::Unsafe { .. }), "{error:?}");
+        assert!(error.to_string().contains("`..`"), "{error}");
+    }
+}
+
+#[test]
+fn an_owner_past_what_an_owner_can_be_is_refused_rather_than_wrapped() {
+    // Wrapped, 4294967296 is 0: a setuid file would be setuid root.
+    let mut tar = raw_entry("usr/bin/thing", tar::EntryType::Regular, "", 1 << 32);
+    tar.extend_from_slice(&[0; 1024]);
+    let Err(error) = layer::read(&gzip(&tar)) else {
+        panic!("an owner of 2^32 should be refused");
+    };
+    assert!(
+        matches!(&error, Error::Owner { path, id } if path == "usr/bin/thing" && *id == 1 << 32),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_layer_compressed_in_several_members_is_read_to_its_end() {
+    // gzip allows several streams one after the other, and a reader that
+    // stopped after the first would hand back part of the layer as all of it.
+    let tar = Layer::new()
+        .file("etc/one", 0o644, b"1")
+        .file("etc/two", 0o644, b"2")
+        .0
+        .into_inner()
+        .expect("finish the tar");
+    let (first, rest) = tar.split_at(1024);
+    let mut compressed = gzip(first);
+    compressed.extend(gzip(rest));
+
+    let entries = read(&compressed);
+    present(&entries, "etc/one");
+    present(&entries, "etc/two");
+}
+
+#[test]
+fn a_global_header_is_refused_by_its_own_name() {
+    let mut header = tar::Header::new_ustar();
+    header.set_entry_type(tar::EntryType::XGlobalHeader);
+    header.set_mode(0o644);
+    header.set_size(0);
+    header.set_cksum();
+    let mut builder = tar::Builder::new(Vec::new());
+    builder
+        .append_data(&mut header, "pax_global_header", &[][..])
+        .expect("append");
+    let Err(error) = layer::read(&gzip(&builder.into_inner().expect("finish"))) else {
+        panic!("a global header is not applied, so it is refused");
+    };
+    assert!(error.to_string().contains("global PAX header"), "{error}");
 }
 
 #[test]
@@ -488,6 +586,82 @@ fn a_layer_can_empty_the_image_root_itself() {
         &[("", "emptied"), ("etc/hostname", "ours")],
     ]);
     assert_eq!(paths, ["etc/hostname"]);
+}
+
+#[test]
+fn a_layer_s_markers_reach_only_the_layers_below_it() {
+    // What the image format says: a whiteout in a layer removes what lower
+    // layers put there, never what the same layer adds -- whichever comes
+    // first in the tar.
+    let paths = flatten(&[
+        &[("etc/old", "base"), ("etc", "dir")],
+        &[
+            ("etc/new", "ours"),
+            ("etc", "emptied"),
+            ("etc/gone", "removed"),
+        ],
+    ]);
+    assert_eq!(paths, ["etc", "etc/new"]);
+}
+
+#[test]
+fn a_file_where_a_directory_was_takes_its_contents_with_it() {
+    let paths = flatten(&[
+        &[("opt/thing", "dir"), ("opt/thing/inside", "base")],
+        &[("opt/thing", "now a file")],
+    ]);
+    assert_eq!(paths, ["opt/thing"]);
+}
+
+fn hard_link(path: &str, target: &str) -> Entry {
+    Entry::Present(atomos_oci::layer::Present {
+        path: path.to_owned(),
+        kind: Kind::HardLink(target.to_owned()),
+        mode: 0o644,
+        uid: 0,
+        gid: 0,
+        xattrs: BTreeMap::new(),
+    })
+}
+
+#[test]
+fn a_hard_link_keeps_the_file_it_named_when_a_later_layer_changes_the_name() {
+    // A hard link is another name for one file, not for whatever is at a
+    // name: replacing or removing `bin/a` leaves `bin/b` and `bin/c` as they
+    // were, still one file between them.
+    let mut lower = entries(&[("bin/a", "old")]);
+    lower.push(hard_link("bin/b", "bin/a"));
+    lower.push(hard_link("bin/c", "bin/a"));
+
+    let replaced = layer::flatten(&[lower.clone(), entries(&[("bin/a", "new")])]);
+    assert_eq!(replaced["bin/a"].kind, Kind::File(b"new".to_vec()));
+    assert_eq!(replaced["bin/b"].kind, Kind::File(b"old".to_vec()));
+    assert_eq!(replaced["bin/c"].kind, Kind::HardLink("bin/b".to_owned()));
+
+    let removed = layer::flatten(&[lower, entries(&[("bin/a", "removed")])]);
+    assert!(!removed.contains_key("bin/a"));
+    assert_eq!(removed["bin/b"].kind, Kind::File(b"old".to_vec()));
+
+    // And a directory emptied above the file, with the link outside it.
+    let emptied = layer::flatten(&[
+        vec![
+            entries(&[("bin/a", "old")]).remove(0),
+            hard_link("lib/b", "bin/a"),
+        ],
+        entries(&[("bin", "emptied")]),
+    ]);
+    assert!(!emptied.contains_key("bin/a"));
+    assert_eq!(emptied["lib/b"].kind, Kind::File(b"old".to_vec()));
+
+    // A link to nothing stays one, for the tree to refuse by name.
+    let dangling = layer::flatten(&[
+        vec![hard_link("bin/b", "bin/missing")],
+        entries(&[("bin/missing", "removed")]),
+    ]);
+    assert_eq!(
+        dangling["bin/b"].kind,
+        Kind::HardLink("bin/missing".to_owned())
+    );
 }
 
 #[test]

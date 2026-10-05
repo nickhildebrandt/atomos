@@ -68,7 +68,7 @@ impl Sandbox for Packaging {
                 );
             }
         }
-        Ok(Rootfs::seeded(entries))
+        Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
     }
 }
 

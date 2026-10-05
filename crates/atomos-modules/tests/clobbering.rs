@@ -32,7 +32,7 @@ impl Sandbox for Overwriting {
     ) -> Result<Rootfs, Refusal> {
         let mut entries = image.entries().clone();
         entries.insert(self.path.to_owned(), self.with.clone());
-        Ok(Rootfs::seeded(entries))
+        Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
     }
 }
 

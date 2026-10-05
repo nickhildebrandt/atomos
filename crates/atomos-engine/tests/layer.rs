@@ -32,6 +32,7 @@ fn before() -> Rootfs {
         ]
         .into(),
     )
+    .expect("a tree the image can hold")
 }
 
 /// Everything one step did, applied to a second copy of the same image.

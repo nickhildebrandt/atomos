@@ -61,6 +61,11 @@ pub enum Error {
     /// The image names something a tree cannot hold.
     #[error("the base image: {0}")]
     Unpackable(String),
+
+    /// The folded layers are not a tree the image can hold: a name below a
+    /// link, a hard link to nothing.
+    #[error("the base image")]
+    Tree(#[from] atomos_modulekit::rootfs::PathError),
 }
 
 /// A root filesystem, and what it came from.
@@ -157,7 +162,7 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
         layers.push(layer::read(&bytes)?);
     }
 
-    let rootfs = tree_of(layer::flatten(&layers));
+    let rootfs = tree_of(layer::flatten(&layers))?;
     // A cache that cannot be written does not stop a build that has the tree
     // in hand; it is said, because the next build folds it again.
     if let Err(why) = cache.keep_base_tree(&digest, &rootfs) {
@@ -224,7 +229,7 @@ const NOT_A_DESCRIPTION: &[&str] = &["etc/resolv.conf"];
 /// emptied on the way through: the `resolv.conf` naming Cloudflare, which
 /// would otherwise be every machine's resolver (Q-035). The reasoning is
 /// beside the list.
-fn tree_of(files: BTreeMap<String, Present>) -> Rootfs {
+fn tree_of(files: BTreeMap<String, Present>) -> Result<Rootfs, Error> {
     let entries = files
         .into_iter()
         .map(|(path, present)| {
@@ -245,7 +250,7 @@ fn tree_of(files: BTreeMap<String, Present>) -> Rootfs {
             (path, entry)
         })
         .collect();
-    Rootfs::seeded(entries)
+    Ok(Rootfs::seeded(entries)?)
 }
 
 /// The image as a tree the packer can write.

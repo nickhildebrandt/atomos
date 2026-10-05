@@ -53,7 +53,8 @@ impl Sandbox for Recording {
             .clone_from(environment);
 
         // What a real one hands back: the whole tree as the program left it.
-        let mut produced = Rootfs::seeded(image.entries().clone());
+        let mut produced =
+            Rootfs::seeded(image.entries().clone()).expect("a tree the image can hold");
         for (path, contents) in &self.installs {
             produced
                 .restore(path, Entry::file(contents.clone(), 0o755))
