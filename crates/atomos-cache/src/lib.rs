@@ -49,6 +49,11 @@ const MAGIC: &[u8; 8] = b"atomosC1";
 /// How long the header is: the magic, then the payload's length.
 const HEADER: usize = MAGIC.len() + 8;
 
+/// How old a half-written file has to be before it is taken for one a crash
+/// left: far longer than any write, short enough that the leftovers of a
+/// crash do not outlive a day.
+const ABANDONED: std::time::Duration = std::time::Duration::from_hours(24);
+
 /// How much the store may keep.
 ///
 /// A package step's layer is tens of megabytes and every other step's is a
@@ -222,6 +227,7 @@ impl Store {
     /// Quiet, and deliberately so: a cache that could not tidy itself is a
     /// cache that is too large, which is worth nobody's build failing over.
     pub fn tidy(&self) {
+        self.abandoned();
         let mut kept: Vec<(std::time::SystemTime, u64, PathBuf)> = Vec::new();
         let mut total = 0u64;
 
@@ -262,6 +268,30 @@ impl Store {
             }
             if std::fs::remove_file(&path).is_ok() {
                 total -= size;
+            }
+        }
+    }
+
+    /// Take away what a write left half-done long ago.
+    ///
+    /// A write lasts seconds and renames its file away when it is done, so a
+    /// file in the staging directory a day old is one a crash or a killed
+    /// build left -- never an entry, never read, and without this never
+    /// counted against the ceiling or removed.
+    fn abandoned(&self) {
+        let day_ago = std::time::SystemTime::now() - ABANDONED;
+        // What cannot be looked at is left alone, as in `tidy`.
+        for child in std::fs::read_dir(self.staging())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let old = child
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .is_ok_and(|modified| modified < day_ago);
+            if old {
+                let _ = std::fs::remove_file(child.path());
             }
         }
     }

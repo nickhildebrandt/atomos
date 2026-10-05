@@ -149,6 +149,31 @@ fn nothing_is_left_behind_in_staging() {
     assert!(staging.is_empty(), "{staging:?}");
 }
 
+#[test]
+fn what_a_crash_left_half_written_goes_when_the_store_is_tidied() {
+    // A write that never finished leaves its file in staging, where nothing
+    // reads it and the ceiling never counted it. A day old, it is that; a
+    // fresh one may be a write another build is in the middle of.
+    let workspace = Workspace::new("abandoned");
+    let store = workspace.store();
+    let staging = workspace.0.join("staging");
+    let abandoned = staging.join("4242-0");
+    let in_progress = staging.join("4242-1");
+    fs::write(&abandoned, b"half a layer").expect("written");
+    fs::write(&in_progress, b"half a layer").expect("written");
+    fs::File::options()
+        .write(true)
+        .open(&abandoned)
+        .and_then(|file| {
+            file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_hours(48))
+        })
+        .expect("made old");
+
+    store.tidy();
+    assert!(!abandoned.exists(), "the crash's leftover goes");
+    assert!(in_progress.exists(), "a write in progress stays");
+}
+
 // --- everything else is a miss -----------------------------------------
 
 #[test]
@@ -328,10 +353,11 @@ fn reading_an_entry_is_using_it() {
 }
 
 #[test]
-fn an_entry_larger_than_the_whole_ceiling_is_still_written_once() {
-    // Tidying happens after the write, so an entry is never refused for being
-    // the one that would not fit -- a build that produced it should be able to
-    // use it, even if the next one throws it away.
+fn an_entry_larger_than_the_whole_ceiling_does_not_stay() {
+    // Tidying happens after the write and takes what has gone longest unused
+    // first, so the entry just written is the last to go: it never pushes
+    // itself out -- unless it alone is larger than everything the store may
+    // keep, and then the write succeeds and the entry is gone again.
     let workspace = Workspace::new("oversized");
     let store = Store::with_ceiling(&workspace.0, 100).expect("a tiny cache");
 

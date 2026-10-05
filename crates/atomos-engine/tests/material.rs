@@ -245,7 +245,11 @@ fn a_module_sees_the_public_half_and_there_is_nowhere_for_the_other_one() {
 
     assert_eq!(generated.public("ssh-nick"), Some(pair.public()));
     assert!(generated.produced(), "this came from a build");
-    assert_eq!(generated.names(), ["ssh-nick"]);
+    assert_eq!(
+        generated.public("ssh-somebody-else"),
+        None,
+        "and nothing else"
+    );
 }
 
 #[test]

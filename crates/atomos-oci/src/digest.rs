@@ -12,8 +12,6 @@
 //! An unverified layer is arbitrary code in the image, delivered over a
 //! connection somebody else terminates.
 
-use std::fmt::Write as _;
-
 use sha2::{Digest as _, Sha256};
 
 /// A digest as registries write it: `sha256:` and sixty-four hexadecimal
@@ -42,15 +40,12 @@ pub enum Error {
     /// that they are not what was expected, and printing the digest of
     /// unverified bytes invites somebody to trust it.
     #[error(
-        "the blob {expected} does not hash to its own name. It was served as {actual}, \
-         so either the registry sent something else or the download was corrupted. \
-         Nothing from it is used"
+        "the blob {expected} does not hash to its own name, so either the registry sent \
+         something else or the download was corrupted. Nothing from it is used"
     )]
     Mismatch {
         /// What was asked for.
         expected: String,
-        /// What arrived.
-        actual: String,
     },
 }
 
@@ -129,13 +124,8 @@ pub fn verified(expected: &Digest, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
     if actual == expected.bytes {
         return Ok(bytes);
     }
-    let mut rendered = String::from("sha256:");
-    for byte in actual {
-        let _ = write!(rendered, "{byte:02x}");
-    }
     Err(Error::Mismatch {
         expected: expected.rendered.clone(),
-        actual: rendered,
     })
 }
 
@@ -172,11 +162,14 @@ mod tests {
         let Err(error) = verified(&digest, b"not empty".to_vec()) else {
             panic!("the wrong bytes should be refused");
         };
-        let Error::Mismatch { expected, actual } = &error else {
+        let Error::Mismatch { expected } = &error else {
             panic!("expected a mismatch, got {error:?}");
         };
         assert_eq!(expected, EMPTY);
-        assert_ne!(actual, EMPTY);
+        assert!(
+            !error.to_string().contains("5a800fc6"),
+            "and the digest of bytes nobody should trust is not printed: {error}"
+        );
         assert!(
             error.to_string().contains("Nothing from it is used"),
             "the message has to say what happened next: {error}"

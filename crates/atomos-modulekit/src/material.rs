@@ -75,10 +75,4 @@ impl Generated {
     pub fn is_empty(&self) -> bool {
         self.halves.is_empty()
     }
-
-    /// Every name there is one for, in order.
-    #[must_use]
-    pub fn names(&self) -> Vec<&str> {
-        self.halves.keys().map(String::as_str).collect()
-    }
 }

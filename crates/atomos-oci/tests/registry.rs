@@ -16,6 +16,7 @@
 
 use atomos_oci::digest::Digest;
 use atomos_oci::manifest::Document;
+use atomos_oci::reference::Version;
 use atomos_oci::{Client, Reference};
 
 /// The base image atomos builds on. Not configurable (§11b): which
@@ -44,7 +45,7 @@ fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::Manifest {
     let entry = index.for_this_machine().expect("amd64 is published");
 
     let (document, _) = client
-        .document(&reference.pinned(&entry.digest).version)
+        .document(&Version::Digest(entry.digest.clone()))
         .expect("the registry answers");
     let Document::Manifest(image) = document else {
         panic!("an index entry names a manifest");

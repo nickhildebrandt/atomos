@@ -231,12 +231,6 @@ impl Settings {
         text::write(self)
     }
 
-    /// Which port a network is on, and whether it is tagged there.
-    #[must_use]
-    pub fn wiring_of(&self, network: &str) -> Option<&Wiring> {
-        self.networks.iter().find(|wiring| wiring.name == network)
-    }
-
     /// The untagged network on a port, which is the name that port answers to.
     ///
     /// What a tagged network's `parent` is: the port carries exactly one
@@ -248,14 +242,5 @@ impl Settings {
             .iter()
             .find(|wiring| wiring.port == port && !wiring.tagged)
             .map(|wiring| wiring.name.as_str())
-    }
-
-    /// Which disks a pool is made of.
-    #[must_use]
-    pub fn disks_of(&self, pool: &str) -> Option<&[String]> {
-        self.storage
-            .iter()
-            .find(|entry| entry.pool == pool)
-            .map(|entry| entry.disks.as_slice())
     }
 }

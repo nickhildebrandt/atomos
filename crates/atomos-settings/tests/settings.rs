@@ -108,16 +108,17 @@ fn the_port_answers_to_the_name_of_its_untagged_network() {
     );
     assert_eq!(settings.port_is_called("a4:bb:6d:00:1f:09"), None);
 
-    let guests = settings.wiring_of("guests").expect("it is bound");
+    let guests = settings
+        .networks
+        .iter()
+        .find(|wiring| wiring.name == "guests")
+        .expect("it is bound");
     assert!(guests.tagged);
     assert_eq!(
         settings.port_is_called(&guests.port),
         Some("private"),
         "so the VLAN device hangs off `private`"
     );
-    assert_eq!(settings.wiring_of("nothing"), None);
-    assert_eq!(settings.disks_of("data").map(<[String]>::len), Some(2));
-    assert_eq!(settings.disks_of("other"), None);
 }
 
 // --- what is refused ---------------------------------------------------

@@ -159,18 +159,6 @@ impl Context {
     pub fn set(&mut self, name: impl Into<String>, value: impl Into<Value>) {
         self.values.insert(name.into(), value.into());
     }
-
-    /// Whether a name is set.
-    #[must_use]
-    pub fn holds(&self, name: &str) -> bool {
-        self.values.contains_key(name)
-    }
-
-    /// Every name in it, in order.
-    #[must_use]
-    pub fn names(&self) -> Vec<&str> {
-        self.values.keys().map(String::as_str).collect()
-    }
 }
 
 /// Why a template did not render.

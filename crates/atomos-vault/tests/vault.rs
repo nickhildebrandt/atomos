@@ -55,7 +55,11 @@ fn what_went_in_comes_out_again() {
 
     assert_eq!(seen(&opened, "wlan_office"), b"the wireless passphrase");
     assert_eq!(seen(&opened, "pppoe-isp"), b"hunter2");
-    assert_eq!(opened.entries(), ["pppoe-isp", "wlan_office"]);
+    assert_eq!(
+        Vault::names(&written).expect("the names"),
+        ["pppoe-isp", "wlan_office"],
+        "and nothing else"
+    );
 }
 
 #[test]
@@ -216,10 +220,8 @@ fn an_entry_can_be_replaced_and_taken_out() {
         .expect("replaced");
     assert_eq!(seen(&vault, "pppoe-isp"), b"a new password");
 
-    assert!(vault.holds("wlan_office"));
     assert!(vault.remove("wlan_office"));
     assert!(!vault.remove("wlan_office"), "it was already gone");
-    assert!(!vault.holds("wlan_office"));
 
     let Err(error) = vault.get("wlan_office") else {
         panic!("it is gone");

@@ -230,21 +230,9 @@ impl Vault {
         })
     }
 
-    /// Whether an entry is there, without opening it.
-    #[must_use]
-    pub fn holds(&self, name: &str) -> bool {
-        self.entries.contains_key(name)
-    }
-
     /// Take an entry out. Answers whether there was one.
     pub fn remove(&mut self, name: &str) -> bool {
         self.entries.remove(name).is_some()
-    }
-
-    /// Every name in this vault, in order.
-    #[must_use]
-    pub fn entries(&self) -> Vec<&str> {
-        self.entries.keys().map(String::as_str).collect()
     }
 
     /// The vault as it is written down.

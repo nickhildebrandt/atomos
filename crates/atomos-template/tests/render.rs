@@ -88,13 +88,11 @@ fn the_same_template_and_values_give_the_same_bytes() {
 }
 
 #[test]
-fn a_context_says_what_is_in_it() {
+fn a_name_set_again_is_replaced() {
     let mut context = Context::new().with("a", 1);
     context.set("b", "two");
-    assert!(context.holds("a"));
-    assert!(!context.holds("c"));
-    assert_eq!(context.names(), ["a", "b"]);
-    // And setting a name again replaces it: two values under one name is a
+    assert_eq!(rendered("{{ a }} {{ b }}", &context), "1 two");
+    // Setting a name again replaces it: two values under one name is a
     // template that means one of them and a reader who cannot tell which.
     context.set("a", 2);
     assert_eq!(rendered("{{ a }}", &context), "2");

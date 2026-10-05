@@ -169,10 +169,14 @@ property of the tool and not of a system somebody is describing, and a cache
 with a setting is a cache somebody sets too high once and never looks at again.
 
 "Used" means **read as well as written**, so the entry every build wants stays
-and the one nothing has asked for since goes. Tidying happens after a write
-rather than before it, so an entry is never refused for being the one that
-would not fit — a build that produced something should be able to use it, even
-if the next build throws it away.
+and the one nothing has asked for since goes. Tidying happens after a write and
+takes what has gone longest unused first, so the entry just written is the last
+to go: a write never pushes itself out — unless the entry alone is larger than
+the whole ceiling, which is written and gone again.
+
+A write that never finished — a crash, a killed build — leaves its file in the
+staging directory, where nothing reads it. Tidying takes away what is a day
+old there, so the leftovers of a crash count for no more than a day.
 
 ## Related
 

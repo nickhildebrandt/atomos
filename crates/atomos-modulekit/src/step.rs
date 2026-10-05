@@ -83,6 +83,10 @@ impl Step {
     #[must_use]
     pub fn canonical(&self) -> Vec<u8> {
         let mut out = Vec::new();
+        // Each half counted before it starts: both are pairs of fields, and
+        // without the counts an input `b` of `file` and a file read called `b`
+        // would be the same bytes in the same place.
+        out.extend_from_slice(&(self.inputs.len() as u64).to_le_bytes());
         for (key, value) in &self.inputs {
             push_field(&mut out, key.as_bytes());
             push_field(&mut out, value.as_bytes());
@@ -96,6 +100,7 @@ impl Step {
         // happened to name them in.
         let mut needs: Vec<&Need> = self.needs.iter().collect();
         needs.sort();
+        out.extend_from_slice(&(needs.len() as u64).to_le_bytes());
         for need in needs {
             push_field(&mut out, need.name.as_bytes());
             // Written out rather than derived from the type's own rendering:
@@ -147,6 +152,18 @@ mod tests {
             .with("to", "/a")
             .with("mode", "0777");
         assert_ne!(sneaky.canonical(), plain.canonical());
+    }
+
+    #[test]
+    fn an_input_cannot_be_written_to_look_like_something_read() {
+        // Inputs and what is read are both pairs; without each half counted,
+        // an input `b` of `file` rendered as reading the file `b`.
+        use crate::sources::Need;
+        let input = Step::new("files", "copy").with("a", "1").with("b", "file");
+        let read = Step::new("files", "copy")
+            .with("a", "1")
+            .reading(Need::file("b"));
+        assert_ne!(input.canonical(), read.canonical());
     }
 
     #[test]

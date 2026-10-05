@@ -4,15 +4,24 @@
 //!
 //! A configuration refers to files — a message of the day, a certificate, a
 //! whole directory of static pages — and those files live beside it on the
-//! build machine. This is the only way a module reaches them, for the same
-//! reason [`crate::rootfs`] is the only way it reaches the image: a handle
-//! that cannot leave the directory cannot be made to leave it.
+//! build machine, or at an absolute path on it. This is the only way a module
+//! reaches them, for the same reason [`crate::rootfs`] is the only way it
+//! reaches the image: what a step reads is then always something it named.
 //!
-//! ## Nothing here follows a symbolic link
+//! A relative path cannot climb out of the configuration's directory: `..` is
+//! refused, because it makes the build depend on where the file was checked
+//! out. An absolute one is read where it is — a certificate in `/etc/ssl` is a
+//! real case.
 //!
-//! A link inside a tree is copied **as a link**. Following one would let a
-//! tree pull in whatever it points at — `/etc/shadow`, a mount, the whole
-//! home directory — which is the class of surprise `..` is refused for.
+//! ## A link named, or found in a tree, is not followed
+//!
+//! What is named, and everything a tree holds, is read as what it is: a link
+//! is copied **as a link**. Following one inside a tree would let it pull in
+//! whatever it points at — `/etc/shadow`, a mount, the whole home directory —
+//! which is the class of surprise `..` is refused for. The directories *above*
+//! a named path are resolved by the operating system, as they are for every
+//! program the operator runs, and a tree whose root is named through a link
+//! is walked where the link points.
 //!
 //! ## What a step reads, it declares
 //!
@@ -136,7 +145,7 @@ impl Sources {
         Self { root: root.into() }
     }
 
-    /// Read one thing, without following a link.
+    /// Read one thing, without following it if it is a link.
     ///
     /// # Errors
     ///

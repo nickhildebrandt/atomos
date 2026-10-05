@@ -73,12 +73,12 @@ impl Reference {
         // appear in a tag, and a digest contains a `:` that would otherwise
         // read as the start of one.
         let (name, version) = match reference.split_once('@') {
-            Some((name, digest)) => {
-                if !digest.starts_with("sha256:") || digest.len() != 71 {
-                    return refuse("the part after @ is not a sha256 digest");
-                }
-                (name, Version::Digest(digest.to_owned()))
-            }
+            // The digest's own rule, hexadecimal included: one that is not
+            // would otherwise reach a URL.
+            Some((name, digest)) => match crate::digest::Digest::parse(digest) {
+                Ok(_) => (name, Version::Digest(digest.to_owned())),
+                Err(_) => return refuse("the part after @ is not a sha256 digest"),
+            },
             None => split_tag(reference)?,
         };
 
@@ -97,28 +97,6 @@ impl Reference {
             repository,
             version,
         })
-    }
-
-    /// The reference as it would be written back, fully expanded.
-    #[must_use]
-    pub fn expanded(&self) -> String {
-        match &self.version {
-            Version::Tag(tag) => format!("{}/{}:{tag}", self.registry, self.repository),
-            Version::Digest(digest) => format!("{}/{}@{digest}", self.registry, self.repository),
-        }
-    }
-
-    /// The same image, pinned to a digest.
-    ///
-    /// What a lockfile stores: a tag can be moved under a build, and a digest
-    /// cannot (§13).
-    #[must_use]
-    pub fn pinned(&self, digest: &str) -> Self {
-        Self {
-            registry: self.registry.clone(),
-            repository: self.repository.clone(),
-            version: Version::Digest(digest.to_owned()),
-        }
     }
 }
 
@@ -179,10 +157,6 @@ mod tests {
         assert_eq!(reference.registry, "registry-1.docker.io");
         assert_eq!(reference.repository, "library/debian");
         assert_eq!(reference.version, Version::Tag("latest".to_owned()));
-        assert_eq!(
-            reference.expanded(),
-            "registry-1.docker.io/library/debian:latest"
-        );
     }
 
     #[test]
@@ -226,16 +200,6 @@ mod tests {
         let reference = parse(&format!("debian@{digest}"));
         assert_eq!(reference.version, Version::Digest(digest.to_owned()));
         assert_eq!(reference.repository, "library/debian");
-        assert!(reference.expanded().ends_with(digest));
-    }
-
-    #[test]
-    fn pinning_replaces_the_tag_and_keeps_everything_else() {
-        let digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        let pinned = parse("ghcr.io/atomos/base:v1").pinned(digest);
-        assert_eq!(pinned.registry, "ghcr.io");
-        assert_eq!(pinned.repository, "atomos/base");
-        assert_eq!(pinned.version, Version::Digest(digest.to_owned()));
     }
 
     #[test]
@@ -245,6 +209,10 @@ mod tests {
             ("debian:", "no tag after it"),
             ("debian@sha256:short", "not a sha256 digest"),
             ("debian@md5:0123", "not a sha256 digest"),
+            (
+                "debian@sha256:../../../../etc/passwd/0123456789abcdef0123456789abcdef0123456789a",
+                "not a sha256 digest",
+            ),
             ("ghcr.io/", "no repository"),
             ("ghcr.io/a//b", "empty path component"),
         ] {

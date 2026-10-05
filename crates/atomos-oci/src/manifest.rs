@@ -81,8 +81,8 @@ pub struct Index {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Manifest {
     /// The image configuration, which carries the environment and the entry
-    /// point. Not used to build a root filesystem, and fetched anyway because
-    /// its digest is the image's identity.
+    /// point. Not used to build a root filesystem, and not fetched: what
+    /// names the image a build is on is the manifest's own digest.
     pub config: Descriptor,
     /// The layers, oldest first. Applying them in this order and no other is
     /// what makes a root filesystem.

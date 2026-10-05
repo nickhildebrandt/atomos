@@ -1,6 +1,6 @@
 [package]
 name = "atomos-cache"
-description = "Content-addressed layer cache and its backends"
+description = "Content-addressed store for what a build has already done"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
