@@ -19,7 +19,7 @@ use atomos_config::schema::at;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::packages;
-use crate::systemd::{self, Directories, Network, Restart, Service};
+use crate::systemd::{self, Capability, Directories, Network, Restart, Service};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "services";
@@ -75,6 +75,13 @@ impl Module for Services {
                 if let Some(user) = &service.user {
                     step = step.with("user", &user.value);
                 }
+                // Whether it listens below 1024, which only a service granted
+                // the right to may do -- and which it then demonstrably needs
+                // (§12). Not the port itself: that reaches the firewall, not
+                // the unit.
+                if service.port.as_ref().is_some_and(|port| port.value < 1024) {
+                    step = step.with("privileged_port", "true");
+                }
                 step
             })
             .collect())
@@ -103,6 +110,10 @@ impl Module for Services {
         let state = step
             .inputs
             .get("state")
+            .is_some_and(|value| value == "true");
+        let privileged_port = step
+            .inputs
+            .get("privileged_port")
             .is_some_and(|value| value == "true");
 
         // A unit a package installed under this name: one written to
@@ -150,6 +161,11 @@ impl Module for Services {
             },
             restart: Restart::OnFailure,
             user,
+            capabilities: if privileged_port {
+                vec![Capability::BindPrivilegedPort]
+            } else {
+                Vec::new()
+            },
             ..Service::new(name.clone(), description.clone()).running(&argv)
         }
         .wanted_by("multi-user.target");

@@ -223,10 +223,12 @@ services:
 build looks for the command's path in the image. A typo is a unit that fails at
 boot — which `services:running` is there to notice.
 
-**A port below 1024 cannot be bound.** The service runs as a user of its own
-with an empty capability bounding set, and this block cannot grant the
-capability that binding a privileged port needs. The check step accepts
-`port: 80`; the service then fails to listen on it.
+**A port below 1024 is the one capability a service is given.** The service
+runs as a user of its own with an empty capability bounding set, and listening
+below 1024 needs `CAP_NET_BIND_SERVICE`. A service whose `port` is below 1024
+demonstrably needs it (§12), so its unit grants exactly that one; every other
+service's set stays empty. Which port it is does not reach the unit — the
+firewall opens it — so moving from 8080 to 9090 does not rebuild the service.
 
 **Writable means `/var/lib/<name>`, and only with `state: true`.** With
 `ProtectSystem=strict` and `ProtectHome=yes`, everything but that and a private

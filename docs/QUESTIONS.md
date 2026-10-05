@@ -911,3 +911,38 @@ programs read every file in name order, and decide by order:
 
 **My leaning:** 1. It is the only one that keeps "no switch" true without a race
 over file names, and it refuses something that is accepted today, so it is yours.
+
+## Q-100 — An old entry put back into a vault
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-05 |
+| **Area** | `atomos-vault`, [decision 0012](decisions/0012-the-vault-format.md) |
+| **Status** | open |
+
+Each entry is sealed with its own name as associated data, and the master key
+with the header — so an entry cannot be renamed or moved into another vault.
+But nothing binds an entry to **this version** of its own vault: the master key
+never changes between writes, so anybody who can write the file can put back
+an older line for the same name — from git history, since decision 0012 expects
+vaults to be committed — and `get` opens it. A password that was rotated
+because it leaked comes back, and nothing notices.
+
+1. **A seal over the whole file** — a MAC, keyed from the master key, over the
+   header and every entry in order, on a last line of its own; a vault whose
+   seal does not match refuses to open. Changing one line means sealing the file
+   again, which needs the passphrase. A new format version, and an upgrade the
+   CLI does on the next write.
+2. **A write counter in each entry's associated data**, raised on every write and
+   kept in the header. Catches a single line put back; not a whole file put back.
+3. **Leave it**, and say in the vault's page that the file's history is part of
+   what has to be protected.
+
+Neither 1 nor 2 stops the **whole file** being put back to an older version —
+that needs a counter kept somewhere else, such as the TPM the runtime half
+already uses.
+
+**My leaning:** 1. It is the change that makes "the vault says what it says"
+true of the file as a whole, it costs one line, and a vault is written rarely
+enough that sealing it whole each time costs nothing anybody would notice. It
+changes the format decision 0012 settled, so it is yours.
