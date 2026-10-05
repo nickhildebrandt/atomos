@@ -16,7 +16,7 @@
 //! | LBA 0 | A **protective MBR**: one partition of type `0xEE` covering the disk, so that a tool which only understands MBR sees "something owns all of this" rather than free space |
 //! | LBA 1 | The **primary header**: where the entries are, how many, how big, and two CRCs |
 //! | LBA 2 onwards | The **entry array**: 128 bytes per partition, 128 entries by convention |
-//! | Second-to-last | The **backup entry array** |
+//! | The 32 sectors before the last | The **backup entry array** |
 //! | Last LBA | The **backup header**, which is the primary with two fields swapped |
 //!
 //! The backup is not optional. A disk with only a primary header is one that

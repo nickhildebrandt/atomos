@@ -18,8 +18,8 @@
 //!
 //! **That is the one thing in this file that changes what a build produces
 //! rather than only how it is written**: a cluster of zeroes is not allocated at
-//! all, so a 64 MiB disk with a 32 MiB ESP on it is a file of a few hundred
-//! kilobytes.
+//! all, so a disk is a file the size of what is on it -- the UKI and the
+//! filesystem's own tables -- rather than the size of its partitions.
 //!
 //! ## What a qcow2 is, in the order it is written
 //!
@@ -349,8 +349,8 @@ fn clusters_with_something_in_them(disk: &Disk<'_>, bytes: u64) -> Vec<u64> {
             }
             // Zeroes are not written: an unallocated cluster reads as zeroes, so
             // a cluster that holds nothing but them is a cluster the file does
-            // not need. This is what makes a qcow2 of a 256 MiB ESP a few
-            // hundred kilobytes.
+            // not need. This is what keeps an ESP's free space and an empty
+            // data partition out of the file.
             if holds_anything(disk, index) {
                 used.push(index);
             }

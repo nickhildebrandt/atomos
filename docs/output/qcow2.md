@@ -15,8 +15,9 @@ A raw image is that size on disk and that size to copy. A qcow2 holds only the
 clusters that have something in them, and everything else reads as zeroes because
 the format says an unallocated cluster does. **That is the one thing in this
 encoder that changes what a build produces** rather than only how it is written: a
-cluster of zeroes is not allocated, so a 64 MiB disk with a 32 MiB ESP on it is a
-file of a few hundred kilobytes.
+cluster of zeroes is not allocated, so a disk is a file the size of what is on it —
+the UKI and the filesystem's own tables — rather than the size of its partitions:
+an ESP's free space and an empty data partition take nothing.
 
 ## The layout, which is `qemu-img`'s own
 

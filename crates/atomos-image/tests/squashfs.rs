@@ -703,3 +703,54 @@ fn no_block_asks_for_a_bigger_window_than_the_kernel_will_give_it() {
         "every frame should size its window from the data; {with_window} declared one instead"
     );
 }
+
+fn hard_link(target: &str) -> Node<'static> {
+    Node {
+        mode: 0o644,
+        uid: 0,
+        gid: 0,
+        mtime: 0,
+        xattrs: Vec::new(),
+        content: Content::HardLink(target.to_owned()),
+    }
+}
+
+/// What writing `tree` says, if it refuses.
+fn refusal(tree: &Tree<'_>) -> String {
+    let mut out = std::io::Cursor::new(Vec::new());
+    write(tree, &mut out, &Zstd::default())
+        .expect_err("refused")
+        .to_string()
+}
+
+#[test]
+fn a_hard_link_is_refused_naming_what_it_names_and_why() {
+    // Its target named as written rather than as the empty path it became,
+    // and a directory that is there because something is in it called one
+    // rather than missing.
+    let mut tree = Tree::new();
+    tree.add("etc/link", hard_link("../escape")).unwrap();
+    let said = refusal(&tree);
+    assert!(
+        said.contains("\"../escape\", which is not a usable path"),
+        "{said}"
+    );
+
+    let mut tree = Tree::new();
+    tree.add("srv/data/file", file(0o644, b"x")).unwrap();
+    tree.add("etc/link", hard_link("srv/data")).unwrap();
+    let said = refusal(&tree);
+    assert!(said.contains("which is a directory"), "{said}");
+}
+
+#[test]
+fn nothing_can_be_beneath_a_file() {
+    // Written, it was an inode nothing listed: a directory entry in a
+    // directory that has no inode of its own.
+    let mut tree = Tree::new();
+    tree.add("etc/hostname", file(0o644, b"gw\n")).unwrap();
+    tree.add("etc/hostname/inside", file(0o644, b"?")).unwrap();
+    let said = refusal(&tree);
+    assert!(said.contains("etc/hostname/inside"), "{said}");
+    assert!(said.contains("not a directory"), "{said}");
+}

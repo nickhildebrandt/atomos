@@ -388,6 +388,7 @@ impl<'a> Writer<'a> {
     }
 
     fn run<W: Write + Seek>(mut self, out: &mut W) -> Result<(), Error> {
+        self.check_beneath()?;
         self.check_links()?;
         self.assign_numbers();
 
@@ -469,6 +470,27 @@ impl<'a> Writer<'a> {
         u32::try_from(self.numbers.len()).unwrap_or(u32::MAX)
     }
 
+    /// Nothing is beneath a file or a link: the directory listing it would be
+    /// in is one no inode has, and what is written for it is unreachable.
+    fn check_beneath(&self) -> Result<(), Error> {
+        for path in self.layout.nodes.keys() {
+            let below_a_file = ancestors(path).iter().any(|above| {
+                self.layout
+                    .nodes
+                    .get(above)
+                    .and_then(|resolved| resolved.node)
+                    .is_some_and(|node| !matches!(node.content, Content::Directory))
+            });
+            if below_a_file {
+                return Err(Error::Path {
+                    path: path.clone(),
+                    why: "something above it is a file or a link, not a directory",
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// A hard link must name a file that is already there.
     fn check_links(&mut self) -> Result<(), Error> {
         let links: Vec<(String, String)> = self
@@ -483,17 +505,22 @@ impl<'a> Writer<'a> {
             })
             .collect();
 
-        for (link, target) in links {
+        for (link, written) in links {
             let refuse = |why| {
                 Err(Error::Link {
                     link: link.clone(),
-                    target: target.clone(),
+                    target: written.clone(),
                     why,
                 })
             };
-            match self.layout.nodes.get(&target).and_then(|r| r.node) {
+            let Ok(target) = normalise(&written) else {
+                return refuse("is not a usable path");
+            };
+            match self.layout.nodes.get(&target).map(|resolved| resolved.node) {
                 None => return refuse("is not in the image"),
-                Some(node) => match node.content {
+                // There only because something is beneath it.
+                Some(None) => return refuse("is a directory"),
+                Some(Some(node)) => match node.content {
                     Content::File(_) => {}
                     Content::HardLink(_) => return refuse("is itself a hard link"),
                     _ => return refuse("is not a regular file"),
@@ -501,6 +528,10 @@ impl<'a> Writer<'a> {
             }
             if let Some(resolved) = self.layout.nodes.get_mut(&target) {
                 resolved.links += 1;
+            }
+            // From here on by the path the tree knows it by.
+            if let Some(resolved) = self.layout.nodes.get_mut(&link) {
+                resolved.links_to = Some(target);
             }
         }
         Ok(())
@@ -1071,8 +1102,10 @@ impl<'a> From<&'a Tree<'a>> for Layout<'a> {
                     links: 1,
                 });
             }
+            // As written: whether it is a usable path at all is asked with
+            // the rest of the tree's shape, and the refusal names it as given.
             let links_to = match &node.content {
-                Content::HardLink(target) => Some(normalise(target).unwrap_or_default()),
+                Content::HardLink(target) => Some(target.clone()),
                 _ => None,
             };
             nodes.insert(

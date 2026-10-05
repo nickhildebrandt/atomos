@@ -249,7 +249,7 @@ impl Initramfs {
             return Err(Error::Duplicate(path));
         }
         let mut writing = Writing::new(out);
-        writing.entries(self)?.parents(self, &path);
+        writing.entries(self)?.parents(self, &path)?;
         let (start, inode) = (writing.start, writing.inode);
         let size = out.len() + SIZE_FIELD;
         header(out, start, &path, 0o100_000 | (mode & 0o7777), 0, inode);
@@ -318,7 +318,7 @@ impl<'o> Writing<'o> {
     /// Every entry, each after the directories above it.
     fn entries(&mut self, archive: &Initramfs) -> Result<&mut Self, Error> {
         for entry in &archive.entries {
-            self.parents(archive, &entry.path);
+            self.parents(archive, &entry.path)?;
             if !self.written.insert(entry.path.clone()) {
                 // Already written, as the directory above an earlier entry.
                 continue;
@@ -348,19 +348,27 @@ impl<'o> Writing<'o> {
     /// Every directory above a path not written yet, outermost first — as the
     /// entry that names it, when there is one, wherever in the list it was
     /// added, and as an implied one otherwise.
-    fn parents(&mut self, archive: &Initramfs, path: &str) {
+    ///
+    /// A file or a link above it is refused: written as the directory the path
+    /// needs, it would lose its contents without a word, and written as what
+    /// it is, the path would have nowhere to be.
+    fn parents(&mut self, archive: &Initramfs, path: &str) -> Result<(), Error> {
         for parent in parents(path) {
+            let named = archive.entries.iter().find(|named| named.path == parent);
+            if named.is_some_and(|named| !matches!(named.content, Content::Directory)) {
+                return Err(Error::Path {
+                    path: path.to_owned(),
+                    why: "something above it is a file or a link, not a directory",
+                });
+            }
             if !self.written.insert(parent.to_owned()) {
                 continue;
             }
-            let mode = archive
-                .entries
-                .iter()
-                .find(|named| named.path == parent)
-                .map_or(0o040_755, |named| 0o040_000 | named.mode);
+            let mode = named.map_or(0o040_755, |named| 0o040_000 | named.mode);
             header(self.out, self.start, parent, mode, 0, self.inode);
             self.inode += 1;
         }
+        Ok(())
     }
 }
 

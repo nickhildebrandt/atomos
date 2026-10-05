@@ -526,3 +526,21 @@ fn a_directory_named_after_what_is_in_it_still_comes_first() {
     assert_eq!(order(&archive), ["modules", "modules/loop.ko"]);
     assert_eq!(parse(&archive)["modules"].mode, 0o040_700);
 }
+
+#[test]
+fn nothing_can_be_beneath_a_file_or_a_link() {
+    // Written as the directory the path needs, the file lost its contents
+    // without a word.
+    for above in [
+        Content::File(b"contents".to_vec()),
+        Content::Symlink("elsewhere".to_owned()),
+    ] {
+        let mut fs = Initramfs::new();
+        fs.add("etc/thing", 0o644, above).unwrap();
+        fs.add("etc/thing/inside", 0o644, Content::File(b"?".to_vec()))
+            .unwrap();
+        let said = fs.write(&Stored).expect_err("refused").to_string();
+        assert!(said.contains("etc/thing/inside"), "{said}");
+        assert!(said.contains("not a directory"), "{said}");
+    }
+}
