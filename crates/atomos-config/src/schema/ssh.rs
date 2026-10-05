@@ -22,11 +22,13 @@ use crate::error::ConfigError;
 #[serde(deny_unknown_fields)]
 pub struct Ssh {
     /// The networks the service answers on. Naming none is a contradiction: a
-    /// service reachable from nowhere is a service nobody asked for.
-    pub reachable_from: Vec<Spanned<String>>,
+    /// service reachable from nowhere is a service nobody asked for. Where the
+    /// list itself was written, too, so that an empty one can be pointed at.
+    pub reachable_from: Spanned<Vec<Spanned<String>>>,
 
-    /// The accounts allowed in, and where each one's key comes from.
-    pub users: Vec<SshUser>,
+    /// The accounts allowed in, and where each one's key comes from; where
+    /// the list was written, for the same reason.
+    pub users: Spanned<Vec<SshUser>>,
 }
 
 /// One account permitted to log in.
@@ -65,18 +67,10 @@ pub enum KeySource {
 ///
 /// Returns the first [`ConfigError::Invalid`] found.
 pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), ConfigError> {
-    if ssh.reachable_from.is_empty() {
-        // An empty list has no line of its own, so the error points at the
-        // first thing in the block that does.
-        let location = ssh
-            .users
-            .first()
-            .map_or(crate::error::Location { line: 0, column: 0 }, |u| {
-                at(&u.name)
-            });
+    if ssh.reachable_from.value.is_empty() {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
-            location,
+            location: at(&ssh.reachable_from),
             field: "ssh.reachable_from".to_owned(),
             problem: "no network named".to_owned(),
             expected: "at least one network the service answers on".to_owned(),
@@ -88,14 +82,14 @@ pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), ConfigError> {
         .at());
     }
 
-    if ssh.users.is_empty() {
+    if ssh.users.value.is_empty() {
         // The same shape the other way round: a server on, and nobody it lets
         // in. Worse than it looks, because the list is what becomes
         // `AllowUsers` -- with no names there is no such line, and sshd then
         // restricts no account by name at all.
         return Err(crate::error::Invalid {
             path: path.to_owned(),
-            location: at(&ssh.reachable_from[0]),
+            location: at(&ssh.users),
             field: "ssh.users".to_owned(),
             problem: "no account named".to_owned(),
             expected: "at least one account that may log in".to_owned(),
@@ -107,8 +101,8 @@ pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), ConfigError> {
         .at());
     }
 
-    let mut seen: Vec<&str> = Vec::with_capacity(ssh.users.len());
-    for user in &ssh.users {
+    let mut seen: Vec<&str> = Vec::with_capacity(ssh.users.value.len());
+    for user in &ssh.users.value {
         if seen.contains(&user.name.value.as_str()) {
             return Err(crate::error::Invalid {
                 path: path.to_owned(),

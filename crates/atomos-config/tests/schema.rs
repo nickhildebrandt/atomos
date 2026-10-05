@@ -549,11 +549,24 @@ fn an_ssh_block_that_lets_nobody_in_is_refused() {
          ssh:\n  reachable_from: [private]\n  users: []\n",
     );
     assert_eq!(invalid.field, "ssh.users");
+    // An empty list has no entry to point at, so the error points at the list
+    // (two lines below where the body starts: the preamble comes first).
+    assert_eq!((invalid.location.line, invalid.location.column), (10, 10));
     assert!(
         invalid.remedy.contains("restrict no account"),
         "{}",
         invalid.remedy
     );
+}
+
+#[test]
+fn an_ssh_block_reachable_from_nowhere_points_at_the_empty_list() {
+    let invalid = expect_invalid(
+        "users:\n  - name: nick\n\
+         ssh:\n  reachable_from: []\n  users:\n    - name: nick\n      keys: generate\n",
+    );
+    assert_eq!(invalid.field, "ssh.reachable_from");
+    assert_eq!((invalid.location.line, invalid.location.column), (6, 19));
 }
 
 #[test]

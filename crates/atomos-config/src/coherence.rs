@@ -275,7 +275,7 @@ fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), Conf
     let Some(ssh) = &config.ssh else {
         return Ok(());
     };
-    for wanted in &ssh.reachable_from {
+    for wanted in &ssh.reachable_from.value {
         if config.networks.iter().any(|n| n.name.value == wanted.value) {
             continue;
         }
@@ -323,7 +323,7 @@ fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), 
     let Some(ssh) = &config.ssh else {
         return Ok(());
     };
-    for wanted in &ssh.reachable_from {
+    for wanted in &ssh.reachable_from.value {
         let Some(public) = config
             .networks
             .iter()
@@ -503,6 +503,7 @@ fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), Confi
             .as_ref()
             .and_then(|ssh| {
                 ssh.users
+                    .value
                     .iter()
                     .find(|granted| granted.name.value == user.name.value)
             })
@@ -774,8 +775,8 @@ fn resolve_granted_accounts<'a>(
     let Some(ssh) = &config.ssh else {
         return Ok(Vec::new());
     };
-    let mut pairs = Vec::with_capacity(ssh.users.len());
-    for granted in &ssh.users {
+    let mut pairs = Vec::with_capacity(ssh.users.value.len());
+    for granted in &ssh.users.value {
         if let Some(account) = config
             .users
             .iter()
@@ -888,10 +889,12 @@ fn keys_are_served_by_something(path: &str, config: &Config) -> Result<(), Confi
         let Some(first_key) = account.ssh_keys.first() else {
             continue;
         };
-        let granted = config
-            .ssh
-            .as_ref()
-            .is_some_and(|ssh| ssh.users.iter().any(|u| u.name.value == account.name.value));
+        let granted = config.ssh.as_ref().is_some_and(|ssh| {
+            ssh.users
+                .value
+                .iter()
+                .any(|u| u.name.value == account.name.value)
+        });
         if granted {
             continue;
         }

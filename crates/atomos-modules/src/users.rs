@@ -195,7 +195,7 @@ fn keys_for(
     };
 
     let asked_to_generate = config.ssh.as_ref().is_some_and(|ssh| {
-        ssh.users.iter().any(|granted| {
+        ssh.users.value.iter().any(|granted| {
             granted.name.value == user.name.value && granted.keys.value == KeySource::Generate
         })
     });

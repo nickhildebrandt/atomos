@@ -117,6 +117,7 @@ impl Material {
             return Vec::new();
         };
         ssh.users
+            .value
             .iter()
             .filter(|granted| granted.keys.value == KeySource::Generate)
             .map(|granted| Want {

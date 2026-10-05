@@ -483,7 +483,7 @@ fn openings(config: &Config) -> Vec<Opening> {
     }
 
     if let Some(ssh) = &config.ssh {
-        for network in &ssh.reachable_from {
+        for network in &ssh.reachable_from.value {
             out.push(Opening {
                 from: network.value.clone(),
                 protocol: Protocol::Tcp,

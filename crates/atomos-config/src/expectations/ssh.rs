@@ -49,7 +49,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     let mut out = Vec::new();
 
-    for wanted in &ssh.reachable_from {
+    for wanted in &ssh.reachable_from.value {
         out.push(Expectation {
             id: format!("ssh:reachable/{}", wanted.value),
             level: Level::Four,
@@ -66,11 +66,15 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     // "reachable from private" into a statement with content.
     let unnamed = Origin::written(
         "ssh.reachable_from",
-        ssh.reachable_from.first().map(|first| first.defined.line()),
+        ssh.reachable_from
+            .value
+            .first()
+            .map(|first| first.defined.line()),
     );
     for network in &config.networks {
         if ssh
             .reachable_from
+            .value
             .iter()
             .any(|w| w.value == network.name.value)
         {
@@ -96,7 +100,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
 fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     let mut out = Vec::new();
 
-    for granted in &ssh.users {
+    for granted in &ssh.users.value {
         let name = &granted.name.value;
         // sshd's own reading, and the account's line exactly: `AllowUsers
         // bob` is in `AllowUsers bobby`.
@@ -126,10 +130,18 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     // in. Without this, adding an account quietly adds a way in.
     let left_out = Origin::written(
         "ssh.users",
-        ssh.users.first().map(|first| first.name.defined.line()),
+        ssh.users
+            .value
+            .first()
+            .map(|first| first.name.defined.line()),
     );
     for account in &config.users {
-        if ssh.users.iter().any(|u| u.name.value == account.name.value) {
+        if ssh
+            .users
+            .value
+            .iter()
+            .any(|u| u.name.value == account.name.value)
+        {
             continue;
         }
         out.push(Expectation {
