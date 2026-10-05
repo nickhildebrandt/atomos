@@ -28,8 +28,8 @@ use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
 
 /// What the bytes start with, so that something else is refused rather than
-/// decoded into an image.
-const MAGIC: &[u8; 8] = b"atomosL1";
+/// decoded into an image. The second version marks which paths a module wrote.
+const MAGIC: &[u8; 8] = b"atomosL2";
 
 /// What kind of thing an entry records.
 const GONE: u8 = 0;
@@ -37,6 +37,12 @@ const FILE: u8 = 1;
 const DIRECTORY: u8 = 2;
 const SYMLINK: u8 = 3;
 const HARD_LINK: u8 = 4;
+
+/// Set in an entry's kind when a module wrote the path itself, rather than a
+/// package in the sandbox: which module wrote which file is checked against
+/// these (§11c), and a step from the cache has to say the same as one that
+/// ran.
+const BY_A_MODULE: u8 = 0x80;
 
 /// Why a layer could not be read back.
 ///
@@ -77,23 +83,31 @@ pub enum Error {
     },
 }
 
-/// Everything a step did, in the order the image keeps it.
+/// Everything a step did, in the order the image keeps it, with what its
+/// module wrote itself marked as such.
 #[must_use]
-pub fn encode(image: &Rootfs, changed: &BTreeSet<String>) -> Vec<u8> {
+pub fn encode(image: &Rootfs, changed: &BTreeSet<String>, by_module: &BTreeSet<String>) -> Vec<u8> {
     let mut out = Vec::with_capacity(MAGIC.len() + changed.len() * 64);
     out.extend_from_slice(MAGIC);
 
     for path in changed {
         field(&mut out, path.as_bytes());
+        let mark = if by_module.contains(path) {
+            BY_A_MODULE
+        } else {
+            0
+        };
         match image.entries().get(path) {
-            None => out.push(GONE),
+            None => out.push(GONE | mark),
             Some(entry) => {
-                out.push(match entry.content {
-                    Content::File(_) => FILE,
-                    Content::Directory => DIRECTORY,
-                    Content::Symlink(_) => SYMLINK,
-                    Content::HardLink(_) => HARD_LINK,
-                });
+                out.push(
+                    mark | match entry.content {
+                        Content::File(_) => FILE,
+                        Content::Directory => DIRECTORY,
+                        Content::Symlink(_) => SYMLINK,
+                        Content::HardLink(_) => HARD_LINK,
+                    },
+                );
                 out.extend_from_slice(&entry.mode.to_le_bytes());
                 out.extend_from_slice(&entry.owner.uid.to_le_bytes());
                 out.extend_from_slice(&entry.owner.gid.to_le_bytes());
@@ -134,8 +148,14 @@ pub fn encode(image: &Rootfs, changed: &BTreeSet<String>) -> Vec<u8> {
 /// [`Error::Midway`] if the image could not take what read back, which leaves
 /// it changed part of the way; any other [`Error`] if the bytes are not a
 /// layer this version reads, which leaves it untouched.
-pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<(), Error> {
-    let Said { gone, kept } = read(bytes)?;
+///
+/// Answers which of the paths the step's module wrote itself.
+pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<BTreeSet<String>, Error> {
+    let Said {
+        gone,
+        kept,
+        by_module,
+    } = read(bytes)?;
     let midway = |path: &str, why: &atomos_modulekit::rootfs::PathError| Error::Midway {
         path: path.to_owned(),
         why: why.to_string(),
@@ -153,7 +173,7 @@ pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<(), Error> {
             .restore(&absolute(&path), entry)
             .map_err(|why| midway(&path, &why))?;
     }
-    Ok(())
+    Ok(by_module)
 }
 
 /// Everything a layer says, in the order it says it.
@@ -162,6 +182,8 @@ struct Said {
     gone: Vec<String>,
     /// The entries it left, with their paths.
     kept: Vec<(String, Entry)>,
+    /// Which of either the step's module wrote itself.
+    by_module: BTreeSet<String>,
 }
 
 fn read(bytes: &[u8]) -> Result<Said, Error> {
@@ -172,7 +194,7 @@ fn read(bytes: &[u8]) -> Result<Said, Error> {
         bytes,
         at: MAGIC.len(),
     };
-    let (mut gone, mut kept) = (Vec::new(), Vec::new());
+    let (mut gone, mut kept, mut by_module) = (Vec::new(), Vec::new(), BTreeSet::new());
 
     while !reader.done() {
         let path = reader.string("a path")?;
@@ -184,7 +206,11 @@ fn read(bytes: &[u8]) -> Result<Said, Error> {
                 why: why.to_string(),
             });
         }
-        let kind = reader.byte("a kind")?;
+        let marked = reader.byte("a kind")?;
+        let kind = marked & !BY_A_MODULE;
+        if marked & BY_A_MODULE != 0 {
+            by_module.insert(path.clone());
+        }
         if kind == GONE {
             gone.push(path);
             continue;
@@ -218,7 +244,11 @@ fn read(bytes: &[u8]) -> Result<Said, Error> {
             },
         ));
     }
-    Ok(Said { gone, kept })
+    Ok(Said {
+        gone,
+        kept,
+        by_module,
+    })
 }
 
 /// A layer names paths the way the image keeps them; the image is written

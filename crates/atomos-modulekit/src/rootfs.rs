@@ -151,12 +151,12 @@ pub struct Rootfs {
     /// root filesystem.
     changed: BTreeSet<String>,
 
-    /// Whether what is in `changed` came from somebody else's software.
-    ///
-    /// Set when the tree is replaced by what the sandbox handed back, and
-    /// cleared with the changes. What it is for is in
-    /// [`Self::came_from_outside`].
-    from_outside: bool,
+    /// What a module wrote through this tree since somebody last asked: the
+    /// part of `changed` that was decided here, as against what came back
+    /// from somebody else's software in the sandbox. Which module writes which
+    /// file is checked against this (§11c), whether or not the step also ran
+    /// the sandbox.
+    by_modules: BTreeSet<String>,
 }
 
 /// Why a path was refused.
@@ -270,7 +270,7 @@ impl Rootfs {
             // is not a change: the first step's layer holds what that step
             // wrote and nothing else.
             changed: BTreeSet::new(),
-            from_outside: false,
+            by_modules: BTreeSet::new(),
         })
     }
 
@@ -291,19 +291,34 @@ impl Rootfs {
     /// whether it is still in the image or not — what is at it now is what the
     /// step left there, and nothing there is what the step removed.
     pub fn take_changes(&mut self) -> BTreeSet<String> {
-        self.from_outside = false;
+        self.by_modules.clear();
         std::mem::take(&mut self.changed)
     }
 
-    /// Whether what changed since the last [`Self::take_changes`] came from
-    /// outside this build.
-    ///
-    /// True once a step has handed the tree to the sandbox and taken it back:
-    /// from then on, what is in the changed set is the packages' work and not
-    /// a module's decision, and the build treats it accordingly.
+    /// What modules wrote through this tree since the last
+    /// [`Self::take_changes`] -- not what the sandbox handed back, which is
+    /// somebody else's software's work, and not what was put back from the
+    /// cache, which is a state that already existed.
     #[must_use]
-    pub fn came_from_outside(&self) -> bool {
-        self.from_outside
+    pub fn by_modules(&self) -> &BTreeSet<String> {
+        &self.by_modules
+    }
+
+    /// Take back the record of what modules wrote, to what it was before.
+    ///
+    /// For code that writes on the packages' behalf -- configuring the
+    /// package manager, handing the tree to the sandbox, tidying what comes
+    /// back. What it does is a change of the step's, and it is not a module's
+    /// decision about a file: every module that installs anything does the
+    /// same, and none of them owns it.
+    pub fn by_modules_as_before(&mut self, before: BTreeSet<String>) {
+        self.by_modules = before;
+    }
+
+    /// A change a module made: the step's, and the module's own.
+    fn wrote(&mut self, key: &str) {
+        self.changed.insert(key.to_owned());
+        self.by_modules.insert(key.to_owned());
     }
 
     /// Everything in the image, in path order, for the packer.
@@ -378,7 +393,7 @@ impl Rootfs {
             linked(&self.entries, path, target)?;
         }
         self.parents(&key);
-        self.changed.insert(key.clone());
+        self.wrote(&key);
         self.entries.insert(key, entry);
         Ok(())
     }
@@ -392,11 +407,10 @@ impl Rootfs {
     /// out here rather than guessed at, so that the step's cached layer holds
     /// what the step did and not a copy of a root filesystem.
     pub fn becomes(&mut self, other: Self) {
-        // Remembered so that the build does not mistake what somebody else's
-        // software produced for something a module decided to write: a step
-        // that hands the tree to the sandbox changes hundreds of paths that
-        // are the packages' rather than ours (§12).
-        self.from_outside = true;
+        // Changes, and not a module's: what somebody else's software produced
+        // is not something a module decided to write, and a step that hands
+        // the tree to the sandbox changes hundreds of paths that are the
+        // packages' rather than ours (§12).
         for (path, entry) in &other.entries {
             if self.entries.get(path) != Some(entry) {
                 self.changed.insert(path.clone());
@@ -457,7 +471,7 @@ impl Rootfs {
             None => {}
         }
         self.parents(&key);
-        self.changed.insert(key.clone());
+        self.wrote(&key);
         self.entries
             .insert(key, Entry::directory(mode).owned_by(owner));
         Ok(())
@@ -493,7 +507,7 @@ impl Rootfs {
             Some(Content::HardLink(_)) => return occupied("a hard link"),
         }
         self.parents(&key);
-        self.changed.insert(key.clone());
+        self.wrote(&key);
         self.entries.insert(
             key,
             Entry {
@@ -564,7 +578,7 @@ impl Rootfs {
             .collect();
         for path in &doomed {
             self.entries.remove(path);
-            self.changed.insert(path.clone());
+            self.wrote(path);
         }
         Ok(doomed.len())
     }

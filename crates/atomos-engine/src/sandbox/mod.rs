@@ -862,7 +862,12 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
         produced.entries().keys().cloned().collect();
     let mut result = result;
     result
-        .write_all(&crate::layer::encode(&produced, &everything))
+        // No module wrote any of it: it is what the packages left.
+        .write_all(&crate::layer::encode(
+            &produced,
+            &everything,
+            &std::collections::BTreeSet::new(),
+        ))
         .map_err(at)?;
     result.flush().map_err(at)?;
 

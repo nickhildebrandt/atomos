@@ -298,6 +298,18 @@ pub struct Request {
 /// [`Error::Sandboxed`] if `apt-get` refused or there was nowhere to run it,
 /// [`Error::Tree`] if the image would not take the sources file.
 pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
+    // What this does -- the package manager's configuration, the sandbox, the
+    // residue it tidies afterwards -- is the packages' side of the step, which
+    // every module that installs anything shares. What the calling module
+    // writes itself is what it answers for (§11c), and that stays recorded.
+    let before = build.image.by_modules().clone();
+    let installed = install_packages(build, request);
+    build.image.by_modules_as_before(before);
+    installed
+}
+
+/// [`install`], with every write recorded as a module's.
+fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     let mut packages = request.packages.clone();
     packages.sort_unstable();
     packages.dedup();
@@ -407,14 +419,13 @@ fn guarded(build: &Build<'_>) -> BTreeMap<String, Entry> {
         .into_iter()
         .map(str::to_owned)
         .chain(
-            // What this step has written so far, unless the sandbox has
-            // already been here -- from then on the changed set is the
+            // What modules have written in this step so far -- not what an
+            // earlier run of the sandbox in it brought, which is the
             // packages' work rather than a module's decision.
             build
                 .image
-                .changes()
+                .by_modules()
                 .iter()
-                .filter(|_| !build.image.came_from_outside())
                 // A path its module declared replaceable is expected to go,
                 // whether an earlier step wrote it or this one did.
                 .filter(|path| build.written.permitted_by(path).is_none())

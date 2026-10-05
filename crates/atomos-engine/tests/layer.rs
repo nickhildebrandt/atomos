@@ -40,7 +40,7 @@ fn round_trip(step: impl FnOnce(&mut Rootfs)) -> (Rootfs, Rootfs) {
     let mut worked = before();
     step(&mut worked);
     let changed = worked.take_changes();
-    let bytes = layer::encode(&worked, &changed);
+    let bytes = layer::encode(&worked, &changed, &changed);
 
     let mut restored = before();
     layer::apply(&mut restored, &bytes).expect("a layer this version wrote");
@@ -175,7 +175,7 @@ fn the_same_change_is_the_same_bytes() {
             )
             .expect("written");
         let changed = image.take_changes();
-        layer::encode(&image, &changed)
+        layer::encode(&image, &changed, &changed)
     };
     assert_eq!(encode(), encode());
 }
@@ -212,7 +212,7 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
         )
         .expect("written");
     let changed = image.take_changes();
-    let whole = layer::encode(&image, &changed);
+    let whole = layer::encode(&image, &changed, &changed);
 
     for length in 9..whole.len() {
         let mut restored = before();
@@ -227,7 +227,7 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
 /// A forged layer: a path, a kind, and whatever follows it.
 fn forged(path: &[u8], kind: u8, tail: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
-    out.extend_from_slice(b"atomosL1");
+    out.extend_from_slice(b"atomosL2");
     out.extend_from_slice(&(path.len() as u64).to_le_bytes());
     out.extend_from_slice(path);
     out.push(kind);
@@ -274,7 +274,7 @@ fn a_layer_naming_a_path_an_image_cannot_hold_is_refused() {
     // Nothing this project writes produces one; a file somebody put in the
     // cache directory by hand would.
     let mut forged = Vec::new();
-    forged.extend_from_slice(b"atomosL1");
+    forged.extend_from_slice(b"atomosL2");
     let path = b"../outside";
     forged.extend_from_slice(&(path.len() as u64).to_le_bytes());
     forged.extend_from_slice(path);

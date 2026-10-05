@@ -125,18 +125,21 @@ module compares what came back out of the sandbox against it. A build in which
 a package replaced one of our files **fails**, naming the file, the module that
 wrote it and the package run that took it.
 
-Two things are deliberately not guarded:
+What is recorded is what a module **wrote itself**, through the tree:
 
-- **What a package produced.** A step that hands the tree to the sandbox
-  changes hundreds of paths that are the packages' rather than ours, so once
-  the sandbox has been in a step, that step records nothing.
-- **What a cached step of a module that installs packages put back.** A layer
-  is a set of paths with no memory of which of them a module decided to write
-  and which a package produced, so such a step records nothing — as it records
-  nothing when it runs. Any other step that comes from the cache records what
-  it put back exactly as it would have recorded it running, so whether a second
-  writer is refused — or a module that takes another's file away — does not
-  depend on what the cache happened to hold.
+- **Not what a package produced.** A step that hands the tree to the sandbox
+  changes hundreds of paths that are the packages' rather than ours. The tree
+  keeps what a module wrote apart from what came back from the sandbox, so a
+  module that installs something and writes its own configuration — the
+  firewall's ruleset, its unit's link — is recorded for its own files and for
+  nothing a package brought.
+- **Not the package manager's own work.** What `apt` writes on every install —
+  its configuration, and what it tidies after the sandbox — is shared by every
+  module that installs anything, and owned by none of them.
+- **A step from the cache records the same as one that ran.** A layer marks
+  which of its paths the step's module wrote itself, so whether a second writer
+  is refused — or a module that takes another's file away — does not depend on
+  what the cache happened to hold.
 
 An expected replacement is declared by the module that wrote the file, in
 `Module::replaceable`, because that is where somebody reading the code asks why

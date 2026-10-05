@@ -14,7 +14,6 @@
 
 use std::collections::BTreeSet;
 
-use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::{Build, Registry, Rootfs, Sandbox, Sources, Written};
 
 use crate::plan::{Plan, Planned};
@@ -181,8 +180,11 @@ fn one_writer(
         if first == module {
             continue;
         }
-        match image.entries().get(path).map(|entry| &entry.content) {
-            Some(Content::Directory) => {}
+        // A directory is not among what a module is recorded writing unless
+        // it made one where none was -- writing into one, or making one that
+        // is there, records nothing -- so one here is a guarded path turned
+        // into a directory: written over like any other.
+        match image.entries().get(path) {
             Some(_) => {
                 return Err(Error::Overwrites {
                     module,
@@ -271,17 +273,13 @@ pub fn run(
                 })?,
             None => None,
         };
-        if let Some(changed) = restored {
+        if let Some(by_module) = restored {
             // Recorded as the step would have recorded it, so that whether a
             // second writer is refused does not depend on what was in the
-            // cache. A step that can install packages records nothing either
-            // way: a layer has no memory of which paths a module decided on
-            // and which a package produced, and the step that ran the sandbox
-            // records nothing either.
-            if !*installs {
-                one_writer(module, &changed, image, &written)?;
-                written.wrote(module, &changed);
-            }
+            // cache: the layer marks which of its paths the module wrote
+            // itself, whether or not the step also ran the sandbox.
+            one_writer(module, &by_module, image, &written)?;
+            written.wrote(module, &by_module);
             report.reused.push(step.summary.clone());
             report.from_cache.push(true);
             continue;
@@ -303,19 +301,19 @@ pub fn run(
             })?;
 
         // Asked before the changes are taken, because taking them clears it.
-        let by_a_module = !image.came_from_outside();
+        // What the module wrote itself, and not what came back from the
+        // sandbox: a package writing its own units is not a module writing
+        // into the packages' place (§12a), and a package's file is no
+        // module's to guard -- but a module that also ran the sandbox wrote
+        // its own files as well, and those are checked and recorded as any
+        // other module's (§11c).
+        let by_module = image.by_modules().clone();
         let changed = image.take_changes();
-        if by_a_module {
-            // §12a's check, and the record is already here: what a *module*
-            // wrote is exactly what this asks about. A package writing its own
-            // units is not this -- after the sandbox has been in a step, the
-            // changes are the packages' and nothing is recorded.
-            if let Some(path) = a_packaged_unit(&changed) {
-                return Err(Error::PackagedUnit { module, path });
-            }
-            one_writer(module, &changed, image, &written)?;
-            written.wrote(module, &changed);
+        if let Some(path) = a_packaged_unit(&by_module) {
+            return Err(Error::PackagedUnit { module, path });
         }
+        one_writer(module, &by_module, image, &written)?;
+        written.wrote(module, &by_module);
         let kept = stored.map_or_else(
             || {
                 Err(
@@ -324,7 +322,7 @@ pub fn run(
                         .to_owned(),
                 )
             },
-            |stored| cache.keep(&stored, image, &changed),
+            |stored| cache.keep(&stored, image, &changed, &by_module),
         );
         if let Err(why) = kept {
             report.unstored.push(Unstored {

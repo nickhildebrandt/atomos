@@ -16,6 +16,7 @@ use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step};
 enum Does {
     Write,
     Remove,
+    MakeDirectory,
 }
 
 /// A module that writes or removes one path, after the modules named.
@@ -50,6 +51,11 @@ impl Module for Touches {
         let done = match self.does {
             Does::Write => build.image.write(self.path, self.id.as_bytes(), 0o644),
             Does::Remove => build.image.remove(self.path).map(|_| ()),
+            Does::MakeDirectory => {
+                build
+                    .image
+                    .directory(self.path, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+            }
         };
         done.map_err(|source| atomos_modulekit::Error::tree(self.id, "touching", source))
     }
@@ -107,7 +113,7 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     first.write("/etc/one", b"first", 0o644).expect("written");
     let changed = first.take_changes();
     cache
-        .keep(&plan.steps[0].key, &first, &changed)
+        .keep(&plan.steps[0].key, &first, &changed, &changed)
         .expect("kept");
 
     let warm = run_on(&registry, &cache).expect_err("refused warm as well");
@@ -211,10 +217,205 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
         .expect("written");
     let changed = second.take_changes();
     cache
-        .keep(&plan.steps[1].key, &second, &changed)
+        .keep(&plan.steps[1].key, &second, &changed, &changed)
         .expect("kept");
 
     let ran = run_on(&registry, &cache).unwrap_or_else(|error| panic!("{error}"));
     let _ = std::fs::remove_dir_all(&workspace);
     assert_eq!(ran.reused, ["touch /etc/shared/two"], "{ran:?}");
+}
+
+/// A module whose step hands the tree to the sandbox -- what came back holds
+/// a package's file -- and also writes a file of its own.
+struct InstallsAndWrites;
+
+impl Module for InstallsAndWrites {
+    fn id(&self) -> &'static str {
+        "installs"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        true
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::Config,
+        _: &atomos_modulekit::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        Ok(vec![Step::new("installs", "install, and write its own")])
+    }
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+        let tree = |source| atomos_modulekit::Error::tree("installs", "writing", source);
+        let mut produced = Rootfs::new();
+        produced
+            .write("/etc/from-a-package", b"the package's", 0o644)
+            .map_err(tree)?;
+        build.image.becomes(produced);
+        build
+            .image
+            .write("/etc/ours", b"the module's", 0o644)
+            .map_err(tree)
+    }
+}
+
+fn after_the_installing_one(path: &'static str) -> Registry {
+    let mut registry = Registry::new();
+    registry
+        .add(Box::new(InstallsAndWrites))
+        .expect("registers");
+    registry
+        .add(Box::new(Touches {
+            id: "second",
+            after: &["installs"],
+            path,
+            does: Does::Write,
+        }))
+        .expect("registers");
+    registry
+}
+
+#[test]
+fn what_a_module_wrote_is_its_own_even_in_a_step_that_ran_the_sandbox() {
+    // The module wrote /etc/ours itself; that the same step also ran the
+    // sandbox does not make the file the packages'.
+    let error = run_on(&after_the_installing_one("/etc/ours"), &Cache::none())
+        .expect_err("a second writer");
+    assert!(
+        matches!(
+            &error,
+            run::Error::Overwrites {
+                first: "installs",
+                ..
+            }
+        ),
+        "{error}"
+    );
+
+    // What a package brought is nobody's to guard here.
+    run_on(
+        &after_the_installing_one("/etc/from-a-package"),
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+}
+
+#[test]
+fn and_a_step_from_the_cache_says_the_same() {
+    // The layer marks which of its paths the module wrote, so the second
+    // writer is refused warm as it is cold.
+    let workspace =
+        std::env::temp_dir().join(format!("atomos-one-writer-installs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&workspace);
+    let cache = Cache::at(&workspace)
+        .expect("a usable cache")
+        .on("sha256:the-stand-in-base");
+    let registry = after_the_installing_one("/etc/ours");
+    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
+
+    // What the first step did, as it would have been kept.
+    let mut first = Rootfs::new();
+    let mut produced = Rootfs::new();
+    produced
+        .write("/etc/from-a-package", b"the package's", 0o644)
+        .expect("written");
+    first.becomes(produced);
+    first
+        .write("/etc/ours", b"the module's", 0o644)
+        .expect("written");
+    let by_module = first.by_modules().clone();
+    let changed = first.take_changes();
+    cache
+        .keep(&plan.steps[0].key, &first, &changed, &by_module)
+        .expect("kept");
+
+    let warm = run_on(&registry, &cache).expect_err("refused warm as well");
+    let _ = std::fs::remove_dir_all(&workspace);
+    assert!(
+        matches!(
+            &warm,
+            run::Error::Overwrites {
+                first: "installs",
+                ..
+            }
+        ),
+        "{warm}"
+    );
+}
+
+#[test]
+fn two_modules_making_one_directory_are_both_accepted() {
+    // A directory is where things go, not a thing either of them owns -- also
+    // when each made it explicitly rather than by writing into it.
+    let mut registry = Registry::new();
+    for module in [
+        Touches {
+            id: "first",
+            after: &[],
+            path: "/srv/data",
+            does: Does::MakeDirectory,
+        },
+        Touches {
+            id: "second",
+            after: &["first"],
+            path: "/srv/data",
+            does: Does::MakeDirectory,
+        },
+    ] {
+        registry.add(Box::new(module)).expect("registers");
+    }
+    run_on(&registry, &Cache::none()).unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// A module that takes a file away and puts a directory in its place.
+struct MakesItADirectory;
+
+impl Module for MakesItADirectory {
+    fn id(&self) -> &'static str {
+        "second"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn after(&self) -> &'static [&'static str] {
+        &["first"]
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::Config,
+        _: &atomos_modulekit::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        Ok(vec![Step::new("second", "make it a directory")])
+    }
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+        let tree = |source| atomos_modulekit::Error::tree("second", "replacing", source);
+        build.image.remove("/etc/one").map_err(tree)?;
+        build
+            .image
+            .directory("/etc/one", 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+            .map_err(tree)
+    }
+}
+
+#[test]
+fn a_file_another_module_wrote_is_not_turned_into_a_directory_either() {
+    let mut registry = Registry::new();
+    registry
+        .add(Box::new(Touches {
+            id: "first",
+            after: &[],
+            path: "/etc/one",
+            does: Does::Write,
+        }))
+        .expect("registers");
+    registry
+        .add(Box::new(MakesItADirectory))
+        .expect("registers");
+    let error = run_on(&registry, &Cache::none()).expect_err("written over");
+    assert!(matches!(error, run::Error::Overwrites { .. }), "{error}");
 }

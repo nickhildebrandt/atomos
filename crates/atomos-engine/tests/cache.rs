@@ -89,7 +89,9 @@ fn a_step_whose_result_was_kept_does_not_have_to_run() {
     let cache = on_base(&workspace);
     let (image, changed) = stepped();
 
-    cache.keep(&key(), &image, &changed).expect("kept");
+    cache
+        .keep(&key(), &image, &changed, &changed)
+        .expect("kept");
 
     let mut fresh = Rootfs::new();
     assert!(restored(&cache, &key(), &mut fresh));
@@ -106,7 +108,7 @@ fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
     let (image, changed) = stepped();
 
     cache
-        .keep(&key(), &image, &changed)
+        .keep(&key(), &image, &changed, &changed)
         .expect("nowhere to keep it");
     assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
@@ -125,7 +127,9 @@ fn an_entry_that_is_not_what_was_kept_is_a_miss_rather_than_a_failure() {
     let workspace = Workspace::new("damaged");
     let cache = on_base(&workspace);
     let (image, changed) = stepped();
-    cache.keep(&key(), &image, &changed).expect("kept");
+    cache
+        .keep(&key(), &image, &changed, &changed)
+        .expect("kept");
 
     let entry = only_entry(&workspace);
     let mut bytes = fs::read(&entry).expect("readable");
@@ -151,7 +155,9 @@ fn a_large_entry_is_checked_in_every_part_of_it() {
         .write("/usr/lib/large", &large, 0o644)
         .expect("written");
     let changed = image.take_changes();
-    cache.keep(&key(), &image, &changed).expect("kept");
+    cache
+        .keep(&key(), &image, &changed, &changed)
+        .expect("kept");
 
     let mut warm = Rootfs::new();
     assert!(restored(&cache, &key(), &mut warm));
@@ -172,7 +178,7 @@ fn what_one_build_kept_another_build_finds() {
     let (image, changed) = stepped();
 
     on_base(&workspace)
-        .keep(&key(), &image, &changed)
+        .keep(&key(), &image, &changed, &changed)
         .expect("kept");
 
     let mut fresh = Rootfs::new();
@@ -187,7 +193,7 @@ fn two_steps_are_two_entries_and_neither_answers_for_the_other() {
     let (image, changed) = stepped();
 
     cache
-        .keep(&crate_key(b"one"), &image, &changed)
+        .keep(&crate_key(b"one"), &image, &changed, &changed)
         .expect("kept");
     assert!(!restored(&cache, &crate_key(b"two"), &mut Rootfs::new()));
 }
@@ -215,7 +221,9 @@ fn a_directory_that_became_a_link_comes_back_as_one() {
     image.remove("/opt").expect("removed");
     image.link("/opt", "/srv").expect("linked");
     let changed = image.take_changes();
-    cache.keep(&key(), &image, &changed).expect("kept");
+    cache
+        .keep(&key(), &image, &changed, &changed)
+        .expect("kept");
 
     let mut warm = base();
     assert!(restored(&cache, &key(), &mut warm));
@@ -240,7 +248,9 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
     image.take_changes();
     image.remove("/opt/thing").expect("removed");
     let changed = image.take_changes();
-    cache.keep(&key(), &image, &changed).expect("kept");
+    cache
+        .keep(&key(), &image, &changed, &changed)
+        .expect("kept");
 
     let mut elsewhere = Rootfs::new();
     elsewhere.link("/opt", "/srv").expect("linked");
@@ -257,7 +267,7 @@ fn a_step_built_on_one_base_is_not_served_on_another() {
     let workspace = Workspace::new("other-base");
     let (image, changed) = stepped();
     on_base(&workspace)
-        .keep(&key(), &image, &changed)
+        .keep(&key(), &image, &changed, &changed)
         .expect("kept");
 
     let moved = Cache::at(&workspace.0)
@@ -274,7 +284,7 @@ fn a_cache_not_told_its_base_keeps_nothing_and_says_so() {
     let (image, changed) = stepped();
 
     let why = cache
-        .keep(&key(), &image, &changed)
+        .keep(&key(), &image, &changed, &changed)
         .expect_err("refused, and reported");
     assert!(why.contains("base image"), "{why}");
     assert!(!restored(&cache, &key(), &mut Rootfs::new()));
@@ -296,7 +306,7 @@ fn a_layer_read_back_is_the_change_that_was_written() {
     // The two halves in one place: what the engine keeps is what the engine
     // encodes, so a hit is the same bytes a miss would have produced.
     let (image, changed) = stepped();
-    let bytes = layer::encode(&image, &changed);
+    let bytes = layer::encode(&image, &changed, &changed);
 
     let mut fresh = Rootfs::new();
     layer::apply(&mut fresh, &bytes).expect("a layer");
@@ -365,7 +375,9 @@ fn steps_and_blobs_do_not_share_a_key_space() {
     let cache = on_base(&workspace);
 
     let (image, changed) = stepped();
-    cache.keep(&key(), &image, &changed).expect("kept");
+    cache
+        .keep(&key(), &image, &changed, &changed)
+        .expect("kept");
 
     let collided = atomos_oci::Digest::parse(&format!("sha256:{}", key()))
         .expect("a step key is the same shape as a digest");
@@ -518,7 +530,7 @@ fn a_build_that_shares_only_its_downloads_keeps_blobs_and_no_step() {
 
     let (image, changed) = stepped();
     cache
-        .keep(&key(), &image, &changed)
+        .keep(&key(), &image, &changed, &changed)
         .expect("nowhere to keep it");
     assert!(!restored(&cache, &key(), &mut Rootfs::new()));
     cache
@@ -534,7 +546,9 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     let workspace = Workspace::new("fresh");
     let fresh = Cache::fresh(&workspace.0).expect("a usable cache").on(BASE);
     let (image, changed) = stepped();
-    fresh.keep(&key(), &image, &changed).expect("kept");
+    fresh
+        .keep(&key(), &image, &changed, &changed)
+        .expect("kept");
     let bytes = b"a layer of a base image".to_vec();
     let digest = digest_of(&bytes);
     fresh.keep_blob(&digest, &bytes).expect("kept");
@@ -736,7 +750,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     kept.remove("/opt/thing").expect("removed");
     let changed = kept.take_changes();
     cache
-        .keep(&plan.steps[0].key, &kept, &changed)
+        .keep(&plan.steps[0].key, &kept, &changed, &changed)
         .expect("kept");
 
     let mut image = Rootfs::new();
@@ -765,7 +779,9 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
     let workspace = Workspace::new("foreign");
     let cache = on_base(&workspace);
     let (image, changed) = stepped();
-    cache.keep(&key(), &image, &changed).expect("kept");
+    cache
+        .keep(&key(), &image, &changed, &changed)
+        .expect("kept");
 
     // Framed the way the store frames an entry, sealed the way the engine
     // seals one of less than a mebibyte -- the hash of its length and of its

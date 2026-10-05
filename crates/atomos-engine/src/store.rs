@@ -316,8 +316,9 @@ impl Cache {
 
     /// Put a step's stored result into the image, if there is one.
     ///
-    /// Answers what it changed when it was put back — the step then does not
-    /// have to run — and `None` when there was nothing to put back.
+    /// Answers what the step's module wrote itself, as the layer marks it --
+    /// the step then does not have to run, and is recorded as it would have
+    /// been running -- and `None` when there was nothing to put back.
     ///
     /// # Errors
     ///
@@ -339,16 +340,17 @@ impl Cache {
         let Some(layer) = opened(&bytes) else {
             return Ok(None);
         };
-        match layer::apply(image, layer) {
-            Ok(()) => {}
+        let by_module = match layer::apply(image, layer) {
+            Ok(by_module) => by_module,
             Err(midway @ layer::Error::Midway { .. }) => return Err(midway),
             // Read before anything was put back: a miss like any other.
             Err(_) => return Ok(None),
-        }
+        };
         // The changes the layer made are the step's own, and the step is not
         // going to run: taken here, so that the next step's layer is what the
-        // next step did, and handed back for the record of who wrote what.
-        Ok(Some(image.take_changes()))
+        // next step did.
+        image.take_changes();
+        Ok(Some(by_module))
     }
 
     /// Keep what a step did, so the next build does not have to do it.
@@ -363,6 +365,7 @@ impl Cache {
         key: &Key,
         image: &Rootfs,
         changed: &BTreeSet<String>,
+        by_module: &BTreeSet<String>,
     ) -> Result<(), String> {
         let Some(store) = &self.steps else {
             return Ok(());
@@ -375,7 +378,7 @@ impl Cache {
             );
         };
         store
-            .put(&address, &sealed(&layer::encode(image, changed)))
+            .put(&address, &sealed(&layer::encode(image, changed, by_module)))
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
@@ -426,7 +429,7 @@ impl Cache {
         store
             .put(
                 &base_key(digest),
-                &sealed(&layer::encode(tree, &everything)),
+                &sealed(&layer::encode(tree, &everything, &BTreeSet::new())),
             )
             .map_err(|error| atomos_modulekit::said(&error))
     }
