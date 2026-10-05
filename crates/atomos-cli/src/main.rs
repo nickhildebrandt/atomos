@@ -701,6 +701,7 @@ fn build(
 
     let default = default_output(config);
     let target = output.unwrap_or(&default);
+    a_file_can_go(target)?;
     let registry = atomos_modules::registry().context("building the module registry")?;
 
     // A build that is told to be fresh still keeps what it produces: the point
@@ -906,6 +907,23 @@ fn into_place<T>(target: &Path, write: impl FnOnce(&mut std::fs::File) -> Result
             Err(error)
         }
     }
+}
+
+/// Whether one file can take the place of what is at `target`.
+///
+/// Asked before anything is built, made or opened: a directory of that name
+/// would otherwise refuse the image only at the rename that puts it in place,
+/// after the whole build. A link to a directory is not one -- the rename
+/// replaces the link.
+fn a_file_can_go(target: &Path) -> Result<()> {
+    if std::fs::symlink_metadata(target).is_ok_and(|found| found.is_dir()) {
+        anyhow::bail!(
+            "{} is a directory, and what goes there is one file: name the file, inside the \
+             directory if that is where it belongs",
+            target.display()
+        );
+    }
+    Ok(())
 }
 
 /// Where a file is written until it is whole: beside it, under its name with
@@ -1162,7 +1180,7 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{cache_under, into_place, manifest_beside, not_an_init};
+    use super::{a_file_can_go, cache_under, into_place, manifest_beside, not_an_init};
 
     #[test]
     fn the_cache_goes_where_the_user_s_cache_is_and_nowhere_anybody_could_guess() {
@@ -1211,17 +1229,37 @@ mod tests {
     }
 
     #[test]
+    fn only_a_directory_is_no_place_for_an_image() {
+        let directory =
+            std::env::temp_dir().join(format!("atomos-place-early-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(directory.join("out")).expect("made");
+        std::fs::write(directory.join("last.efi"), b"the last image").expect("written");
+        std::os::unix::fs::symlink(directory.join("out"), directory.join("link")).expect("a link");
+
+        let said = a_file_can_go(&directory.join("out")).map_err(|error| format!("{error:#}"));
+        let others =
+            ["last.efi", "link", "new.efi"].map(|name| a_file_can_go(&directory.join(name)));
+        let _ = std::fs::remove_dir_all(&directory);
+        assert!(said.expect_err("refused").contains("is a directory"));
+        for (name, other) in ["an image", "a link", "nothing"].iter().zip(others) {
+            assert!(other.is_ok(), "{name} is replaced");
+        }
+    }
+
+    #[test]
     fn an_image_that_cannot_be_put_in_place_leaves_nothing_behind() {
-        // A directory where the image goes: the rename fails, and the partial
-        // file goes with it.
+        // A directory made where the image goes while it was being built: the
+        // rename fails, and the partial file goes with it.
         let directory =
             std::env::temp_dir().join(format!("atomos-place-dir-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("made");
         let target = directory.join("gw.efi");
-        std::fs::create_dir_all(target.join("inside")).expect("made");
 
         let placed = into_place(&target, |file| {
             use std::io::Write as _;
+            std::fs::create_dir_all(target.join("inside")).expect("made meanwhile");
             file.write_all(b"the image").map_err(Into::into)
         });
         let left = directory.join("gw.efi.partial").exists();

@@ -301,7 +301,7 @@ allowed to hold one.
 
 | Option | |
 | --- | --- |
-| `--output`, `-o` | Where to write it. Defaults to `<name>.efi` in the current directory, and `<name>.qcow2` for `target: vm` |
+| `--output`, `-o` | Where to write it. Defaults to `<name>.efi` in the current directory, and `<name>.qcow2` for `target: vm`. A file, never a directory: one there is refused before the build starts |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |
