@@ -552,11 +552,46 @@ mod tests {
         }
     }
 
-    /// A file of this test's own, with these contents.
-    fn file(name: &str, contents: &str) -> String {
-        let path = std::env::temp_dir().join(format!("atomos-testd-{name}"));
+    /// A directory of one test's own, or a file in one, gone when the test
+    /// is. Named by the process as well, so that two runs at once do not
+    /// write over each other's.
+    struct Scratch {
+        directory: std::path::PathBuf,
+        path: String,
+    }
+
+    impl std::ops::Deref for Scratch {
+        type Target = str;
+
+        fn deref(&self) -> &str {
+            &self.path
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.directory);
+        }
+    }
+
+    fn directory(name: &str) -> Scratch {
+        let directory =
+            std::env::temp_dir().join(format!("atomos-testd-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("a writable temporary directory");
+        Scratch {
+            path: directory.to_string_lossy().into_owned(),
+            directory,
+        }
+    }
+
+    /// A file called `name`, with these contents, in a directory of its own.
+    fn file(name: &str, contents: &str) -> Scratch {
+        let mut scratch = directory(name);
+        let path = scratch.directory.join(name);
         std::fs::write(&path, contents).expect("a writable temporary directory");
-        path.to_string_lossy().into_owned()
+        scratch.path = path.to_string_lossy().into_owned();
+        scratch
     }
 
     #[test]
@@ -670,9 +705,8 @@ mod tests {
     #[test]
     fn a_link_that_points_where_it_should() {
         let target = file("link-target", "x");
-        let path = std::env::temp_dir().join("atomos-testd-link");
-        let _ = std::fs::remove_file(&path);
-        std::os::unix::fs::symlink(&target, &path).expect("a symbolic link");
+        let path = target.directory.join("link");
+        std::os::unix::fs::symlink(&*target, &path).expect("a symbolic link");
         let path = path.to_string_lossy().into_owned();
 
         assert_eq!(
@@ -696,7 +730,7 @@ mod tests {
     fn a_mode_that_is_not_the_one_claimed_says_the_one_it_is() {
         use std::os::unix::fs::PermissionsExt as _;
         let path = file("mode", "x");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640))
+        std::fs::set_permissions(&*path, std::fs::Permissions::from_mode(0o640))
             .expect("a settable mode");
 
         assert_eq!(about(&claim("file-mode", &[&path, "640"])), Answer::Ok);
@@ -728,7 +762,7 @@ mod tests {
         // well: looked up as a name, 33 would be "www-data" and never "33".
         use std::os::unix::fs::MetadataExt as _;
         let path = file("numeric", "x");
-        let metadata = std::fs::metadata(&path).expect("there");
+        let metadata = std::fs::metadata(&*path).expect("there");
         let (uid, gid) = (metadata.uid().to_string(), metadata.gid().to_string());
 
         assert_eq!(about(&claim("file-owner", &[&path, &uid])), Answer::Ok);
@@ -742,16 +776,13 @@ mod tests {
 
     #[test]
     fn a_private_key_under_the_directory_is_found_and_named() {
-        let directory = std::env::temp_dir().join("atomos-testd-keys/deeper");
-        std::fs::create_dir_all(&directory).expect("a writable temporary directory");
-        let key = directory.join("id_ed25519");
+        let root = directory("keys");
+        let deeper = root.directory.join("deeper");
+        std::fs::create_dir_all(&deeper).expect("a writable temporary directory");
+        let key = deeper.join("id_ed25519");
         std::fs::write(&key, "-----BEGIN OPENSSH PRIVATE KEY-----\nnot really\n")
             .expect("a writable file");
 
-        let root = std::env::temp_dir()
-            .join("atomos-testd-keys")
-            .to_string_lossy()
-            .into_owned();
         let Answer::Failed(why) = about(&claim("no-private-keys", &[&root])) else {
             panic!("there is one, two directories down");
         };
@@ -766,13 +797,14 @@ mod tests {
         // The claim would otherwise fail on every machine that works: the image
         // ships no host key, `sshd` makes one the first time it starts, and by
         // the time anything asks, it is there (master prompt section 25).
-        let ssh = std::env::temp_dir().join("atomos-testd-hostkey/etc/ssh");
+        let scratch = directory("hostkey");
+        let root = scratch.directory.clone();
+        let ssh = root.join("etc/ssh");
         std::fs::create_dir_all(&ssh).expect("a writable temporary directory");
         let host = ssh.join("ssh_host_ed25519_key");
         std::fs::write(&host, "-----BEGIN OPENSSH PRIVATE KEY-----\nmade here\n")
             .expect("a writable file");
 
-        let root = std::env::temp_dir().join("atomos-testd-hostkey");
         assert_eq!(
             super::private_key_under(&root),
             None,
@@ -786,8 +818,6 @@ mod tests {
             .expect("a writable file");
         let found = super::private_key_under(&root).expect("the other key is found");
         assert!(found.ends_with("service.key"), "{found}");
-
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

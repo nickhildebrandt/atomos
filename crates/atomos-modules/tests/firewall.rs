@@ -890,7 +890,12 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         let sandbox = Recording::default();
         let written = rules(&build(source, &sandbox));
 
-        let path = std::env::temp_dir().join("atomos-nftables-oracle.conf");
+        // Named by the process, so that two runs at once do not check each
+        // other's ruleset; gone again once it has been checked.
+        let path = std::env::temp_dir().join(format!(
+            "atomos-nftables-oracle-{}.conf",
+            std::process::id()
+        ));
         std::fs::write(&path, &written).expect("a writable temporary directory");
 
         let asked = std::process::Command::new("unshare")
@@ -906,6 +911,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
             .arg(&path)
             .output()
             .expect("unshare and nft are installed; the mechanism stage checks for them");
+        let _ = std::fs::remove_file(&path);
 
         assert!(
             asked.status.success(),

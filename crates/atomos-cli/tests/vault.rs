@@ -6,15 +6,16 @@
 //! tested is the part with a person in front of it: what it asks for, what it
 //! refuses, and what it leaves on the disk.
 
+mod common;
+
+use common::Workspace;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 /// A directory of this test's own, with a configuration in it.
-fn workspace(name: &str) -> PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-vault-{name}"));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a writable temporary directory");
+fn workspace(name: &str) -> Workspace {
+    let at = Workspace::new(&format!("vault-{name}"));
     std::fs::write(
         at.join("gw.atomos.yaml"),
         "schema: 2\nname: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \

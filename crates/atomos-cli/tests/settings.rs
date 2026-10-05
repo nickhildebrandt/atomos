@@ -8,14 +8,14 @@
 //! front of it: what it says about a machine, and what it says about a file that
 //! would leave one unable to come up.
 
+mod common;
+
+use common::Workspace;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn workspace(name: &str) -> PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-settings-cli-{name}"));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a writable temporary directory");
-    at
+fn workspace(name: &str) -> Workspace {
+    Workspace::new(&format!("settings-{name}"))
 }
 
 fn written(at: &Path, contents: &str) -> PathBuf {

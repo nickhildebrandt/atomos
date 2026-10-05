@@ -10,14 +10,15 @@
 //! one, and a check that quietly made a key would be a check nobody could run
 //! on a laptop.
 
-use std::path::{Path, PathBuf};
+mod common;
+
+use common::Workspace;
+use std::path::Path;
 use std::process::Command;
 
 /// A directory of this test's own, with a configuration that asks for a key.
-fn workspace(name: &str) -> PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-keys-cli-{name}"));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a writable temporary directory");
+fn workspace(name: &str) -> Workspace {
+    let at = Workspace::new(&format!("keys-{name}"));
     std::fs::write(
         at.join("gw.atomos.yaml"),
         "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 30\n    \
