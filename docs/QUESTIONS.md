@@ -311,11 +311,15 @@ only?
 | --- | --- |
 | **Date** | 2026-10-04 |
 | **Area** | §14b, decision 0016 (the resolution phase); "Performance is a standing job: both paths" |
-| **Status** | open — nothing changed |
+| **Status** | open — a fixed bound is built, because §13 asks for one; its number and a field are yours |
 
 A variable with `command:` runs that command once, before anything is built and
-on every `validate`. It runs with no deadline (`Command::output`), and the
-commands run one after another. Under the new principle — waits are bounded
+on every `validate`. It ran with no deadline (`Command::output`), and the
+commands run one after another. (Built since, from the fourth review pass: §13
+says waits are bounded deliberately, so every command now has **five minutes**
+before it is stopped and named, its output read while it runs. Five rather than
+the sixty seconds below, so that no configuration that works today stops
+working before this is answered; the number is one line, and there is no field.) Under the new principle — waits are bounded
 deliberately, independent work does not wait — both are worth deciding, and both
 are about configurations the operator writes:
 

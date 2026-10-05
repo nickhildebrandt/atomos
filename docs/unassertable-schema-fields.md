@@ -26,6 +26,10 @@ inconvenient. In practice that is three cases:
 - it is a **container** whose children carry every claim, so asserting the
   container would only assert that its children exist.
 
+Each field is written as the path a configuration writes it under:
+`variables.file`, not `file`. The check compares whole paths, so a field is
+never excused by another one that happens to share its last name.
+
 ## The list
 
 | Field | Reason it cannot be asserted |
@@ -36,15 +40,30 @@ inconvenient. In practice that is three cases:
 | `files` | A container, not a setting. Every claim comes from the copies in it: each is asserted to exist, to hold what its source holds, and to carry the declared mode, owner and group. |
 | `dns` | A container, not a setting. It holds only `upstream`, and every claim comes from the resolvers in it — each written down, each reached, and that the machine asks nowhere else. |
 | `firewall` | A container, not a setting. Every claim comes from the rules in it — and from the pairs no rule mentions, since everything not written is denied and that is checked too. |
-| `clients` | A container, not a setting. Every claim comes from the clients in it — each address, and each hardware address where one is given. |
-| `wlan` | A container, not a setting. Its two fields carry the claims: the SSID the connection joins, and — the one that matters — that the passphrase never became a literal anywhere in the image. |
+| `firewall.groups` | A container, not a setting. Every claim comes from the groups in it — that each one's set exists, holds its clients and nothing else, and is held to its rate. |
+| `firewall.groups.clients` | A container, not a setting. Every claim comes from the clients in it — each address, and each hardware address where one is given. |
+| `networks.pppoe` | A container, not a setting. Its fields carry the claims: the user name the connection logs in with, that the password is asked of the agent rather than stored, and the authentication it insists on. |
+| `networks.wlan` | A container, not a setting. Its two fields carry the claims: the SSID the connection joins, and — the one that matters — that the passphrase never became a literal anywhere in the image. |
 | `storage` | A container, not a setting. It holds only `pools`, and every claim comes from the pools and their subvolumes. |
-| `pools` | A container, as above: the list carries no value of its own. |
-| `subvolumes` | A container, as above. |
+| `storage.pools` | A container, as above: the list carries no value of its own. |
+| `storage.pools.subvolumes` | A container, as above. |
+| `vm` | A container, not a setting. It holds only `pools`, and every claim comes from the partitions in it — each at the size written, as the running kernel sees it on its disk. |
 | `system` | A container, not a setting. It carries no value of its own; every claim comes from the four fields inside it, each of which is asserted twice — once against the file and once against the running system. Asserting the block itself would mean asserting that its children exist, which is what they already do. |
 | `services` | A container, not a setting. The list carries no value; every claim comes from the services in it — that the unit exists and carries the command that was written, that the service is running, that it keeps state where it said it would, and that it is reachable from exactly the networks it named and from no others. |
 | `variables` | Resolved before anything is built and gone by the time there is an image (§14b). What a variable *did* is asserted where it was used: it filled a field, and that field carries its own claim — a variable in `description` is checked as the `PRETTY_NAME` in `os-release`. A claim about the block itself could only repeat the value the build already substituted, which is asserting our own arithmetic. |
-| `value` | The literal half of a variable, and unassertable for the same reason: the trace it leaves is whatever field it filled. |
-| `file` | Where a variable's value is read from **on the build machine**. That file is not in the image and does not exist on the target, so nothing in the finished system could be observed to differ; what the value became is asserted wherever it was used. |
-| `working_directory` | Where a variable's command runs on the build machine. Build-time behaviour with no trace in the artefact: two directories that produce the same value produce the same image, and the value itself is claimed where it was used. It is in the build log because that is where a person traces it. |
-| `parse` | How a variable's output is read on the build machine. Like the rest of a variable it is gone by the time there is an image; what the value became is claimed wherever it was used. |
+| `variables.value` | The literal half of a variable, and unassertable for the same reason: the trace it leaves is whatever field it filled. |
+| `variables.file` | Where a variable's value is read from **on the build machine**. That file is not in the image and does not exist on the target, so nothing in the finished system could be observed to differ; what the value became is asserted wherever it was used. |
+| `variables.command` | The command a variable's value is read from, run **on the build machine** before anything is built. It is not in the image and does not run on the target; what its output became is claimed wherever it was used. |
+| `variables.working_directory` | Where a variable's command runs on the build machine. Build-time behaviour with no trace in the artefact: two directories that produce the same value produce the same image, and the value itself is claimed where it was used. It is in the build log because that is where a person traces it. |
+| `variables.parse` | How a variable's output is read on the build machine. Like the rest of a variable it is gone by the time there is an image; what the value became is claimed wherever it was used. |
+
+## Asserted, but named by another field
+
+A claim names one field as its origin, and the check looks for that name. A
+claim about two fields at once names only one of them, so the other is listed
+here — not because it cannot be asserted, but so the claim that asserts it is
+written down where the check can see it.
+
+| Field | The claim that asserts it |
+| --- | --- |
+| `firewall.routes.to` | `firewall:routes/<from>-><to>`, which tests that traffic from one network reaches the other. It is a claim about the pair, and it names `firewall.routes.from` — the first line of the entry — as its origin. The narrowing claims on the same entry (`ports`, `only`, `rate`) approach the service on the `to` side, so a wrong destination fails those too. |

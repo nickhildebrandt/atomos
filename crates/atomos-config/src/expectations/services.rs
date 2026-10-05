@@ -170,25 +170,26 @@ fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectati
     let Some(port) = &service.port else {
         return Vec::new();
     };
-    let named: Vec<&str> = service
-        .reachable_from
-        .iter()
-        .map(|network| network.value.as_str())
-        .collect();
-
     config
         .networks
         .iter()
         .map(|network| {
             let from = &network.name.value;
-            let permitted = named.contains(&from.as_str());
+            // A permitted network points at the line that named it; a closed
+            // one at the port, since nothing was written about that network
+            // and the port is what is being kept from it.
+            let naming = service.reachable_from.iter().find(|n| &n.value == from);
+            let permitted = naming.is_some();
             Expectation {
                 id: format!(
                     "services:{}/{name}/from/{from}",
                     if permitted { "reachable" } else { "closed" }
                 ),
                 level: Level::Four,
-                origin: Origin::declared("services.port", port.defined.line()),
+                origin: naming.map_or_else(
+                    || Origin::declared("services.port", port.defined.line()),
+                    |n| Origin::declared("services.reachable_from", n.defined.line()),
+                ),
                 // Approached on the address the service is asked on from that
                 // network: its own.
                 check: if permitted {

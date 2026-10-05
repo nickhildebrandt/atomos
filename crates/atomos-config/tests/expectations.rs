@@ -1617,6 +1617,11 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
             port: Port::tcp(9100),
         }
     );
+    // A failure points at the line that named the network...
+    assert_eq!(
+        (reachable.origin.field.as_str(), reachable.origin.line),
+        ("services.reachable_from", Some(18))
+    );
 
     let closed = expectations
         .iter()
@@ -1629,6 +1634,11 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
             on: "guests".to_owned(),
             port: Port::tcp(9100),
         }
+    );
+    // ...and, for a network nobody named, at the port being kept from it.
+    assert_eq!(
+        (closed.origin.field.as_str(), closed.origin.line),
+        ("services.port", Some(17))
     );
 }
 
@@ -2027,7 +2037,7 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
     };
     assert_eq!(path, "/sys/block/vda/vda2/size");
     assert_eq!(content, &(8_u64 * 1024 * 1024 * 1024 / 512).to_string());
-    assert_eq!(partition.origin.field, "vm");
+    assert_eq!(partition.origin.field, "vm.pools");
     assert_eq!(partition.origin.line, Some(12));
 
     // With a data partition it remembers its first boot (Q-071).

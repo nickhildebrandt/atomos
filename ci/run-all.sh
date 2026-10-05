@@ -132,6 +132,16 @@ crate_roots() { rust_sources | grep -E '/src/(lib|main)\.rs$' || true; }
 
 have_workspace() { [ -f "$REPO_ROOT/Cargo.toml" ]; }
 
+# The checks that read code, pages or reports with a few lines of Python. With
+# no interpreter each would find nothing, and nothing found reads as a pass --
+# the coverage check would count every core file as covered. So its absence is
+# a named skip, like any other tool's.
+have_python() {
+    command -v python3 >/dev/null 2>&1 && return 0
+    skip "$1: python3 is not installed"
+    return 1
+}
+
 # Run a cargo-based step, or say plainly why it did not run. A tool that is
 # absent is reported as skipped, never silently passed.
 cargo_step() {
@@ -532,6 +542,7 @@ check_hardening() {
 }
 
 check_argon2_floor() {
+    have_python "the Argon2 floor" || return
     # Decision 0001 / §12: fast, insecure key-derivation parameters exist only
     # behind #[cfg(test)] and must be unreachable from a release build. The
     # floor is RFC 9106's second recommended option: m = 64 MiB, t = 3, p = 4.
@@ -610,6 +621,7 @@ for path in sys.argv[1:]:
 # question for a reader; whether it exists at all is a question a script can
 # answer, and the two failures are different sizes.
 check_documented_schema_fields() {
+    have_python "documented schema fields" || return
     local schema="$REPO_ROOT/crates/atomos-config/src/schema"
     local pages="$REPO_ROOT/docs/schema"
     [ -d "$schema" ] && [ -d "$pages" ] || { note "no schema documentation yet"; return; }
@@ -636,16 +648,21 @@ check_documented_schema_fields() {
     note "$documented schema field(s) appear in the documentation"
 }
 
-# Every field of every struct the schema deserialises, as a dotted path.
-# Shared by the checks that ask different questions about the same list.
+# Every field of every struct the schema deserialises, as the dotted path a
+# configuration writes it under: `firewall.routes.to`, not `to`. Shared by the
+# checks that ask different questions about the same list.
+#
+# The path is walked from `Config` down through the field types, because a
+# leaf alone is ambiguous: `to` was "covered" by `files.to` while nothing
+# claimed anything about a route's destination.
 schema_fields() {
     python3 - "$1" <<'PYEOF'
 import os, re, sys
 
-FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*[^=]")
+FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*([^=].*?),?\s*$")
 RENAME = re.compile(r'#\[serde\([^)]*rename\s*=\s*"([^"]+)"')
 
-out = set()
+structs = {}
 for dirpath, _, names in os.walk(sys.argv[1]):
     for n in names:
         if not n.endswith(".rs"):
@@ -654,28 +671,53 @@ for dirpath, _, names in os.walk(sys.argv[1]):
             text = open(os.path.join(dirpath, n), encoding="utf-8").read()
         except (OSError, UnicodeDecodeError):
             continue
-        bodies = [
-            m.group(1)
-            for m in re.finditer(r"struct\s+\w+\s*\{(.*?)\n\}", text, re.S)
-            if "Deserialize" in text[max(0, m.start() - 400):m.start()].rsplit("}", 1)[-1]
-        ]
-        for body in bodies:
-            pending = None
-            for line in body.splitlines():
+        # Only structs serde fills in are schema shapes. A value type with a
+        # hand-written Deserialize -- or none at all -- has fields that never
+        # appear in the YAML.
+        for m in re.finditer(r"struct\s+(\w+)(?:<[^>]*>)?\s*\{(.*?)\n\}", text, re.S):
+            if "Deserialize" not in text[max(0, m.start() - 400):m.start()].rsplit("}", 1)[-1]:
+                continue
+            fields, pending = [], None
+            for line in m.group(2).splitlines():
                 r = RENAME.search(line)
                 if r:
                     pending = r.group(1)
                     continue
-                m = FIELD.match(line)
-                if m:
-                    out.add(pending or m.group(1))
+                f = FIELD.match(line)
+                if f:
+                    fields.append((pending or f.group(1), f.group(2)))
                     pending = None
-for field in sorted(out):
-    print(field)
+            structs[m.group(1)] = fields
+
+paths, reached = set(), set()
+
+def walk(name, prefix, chain):
+    reached.add(name)
+    for field, kind in structs.get(name, []):
+        path = prefix + field
+        paths.add(path)
+        # The schema struct a field holds, through whatever wraps it:
+        # `Vec<Spanned<Route>>` is a list of routes.
+        inner = [t for t in re.findall(r"[A-Z]\w*", kind) if t in structs and t not in chain]
+        if inner:
+            walk(inner[0], path + ".", chain | {inner[0]})
+
+walk("Config", "", {"Config"})
+# A struct the walk never reached is read on its own -- the variables block is
+# parsed before the rest of the file is renderable -- and its fields are
+# top-level ones. Walked as a root rather than dropped: if that guess is ever
+# wrong, its fields show up under paths nothing claims and the checks fail,
+# which is the direction a guess should fail in.
+for name in sorted(set(structs) - reached):
+    walk(name, "", {name})
+
+for path in sorted(paths):
+    print(path)
 PYEOF
 }
 
 check_expectation_coverage() {
+    have_python "expectation coverage" || return
     # CONTRIBUTING.md §7 / master prompt section 23: every schema field either
     # produces at least one derived expectation, or is listed as unassertable
     # with a reason. A field in neither place is a silent gap -- nothing breaks
@@ -693,54 +735,32 @@ check_expectation_coverage() {
         return
     fi
 
+    local fields
+    fields="$(schema_fields "$schema")" || {
+        fail "the schema fields could not be listed"
+        action "run the walk in schema_fields by hand to see why"
+        return
+    }
+
     local uncovered
-    uncovered="$(python3 - "$schema" "$derivation" "$exempt" <<'PYEOF'
+    uncovered="$(FIELDS="$fields" python3 - "$derivation" "$exempt" <<'PYEOF'
 import os, re, sys
 
-schema_dir, derivation_dir, exempt_file = sys.argv[1], sys.argv[2], sys.argv[3]
+derivation_dir, exempt_file = sys.argv[1], sys.argv[2]
 
-# A field is covered when the derivation names its *path* in a string literal:
-# "system.hostname", "name". That is the same string §6 requires an expectation
-# to carry so a failure can point at the declaration, so the check binds to
+# A field is covered when the derivation names its path in a string literal:
+# "system.hostname". That is the same string §6 requires an expectation to
+# carry so a failure can point at the declaration, so the check binds to
 # something the code has to get right anyway -- rather than to the field name
-# appearing anywhere, which a `use` path or a comment would satisfy.
-FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*[^=]")
-RENAME = re.compile(r'#\[serde\([^)]*rename\s*=\s*"([^"]+)"')
+# appearing anywhere, which a `use` path or a comment would satisfy. The whole
+# path, not its last part: `services.command` says nothing about a variable's
+# `command`.
+#
 # An escape is stepped over rather than stopped at: a literal with `\n` in it
 # would otherwise end the match early and pair every quote after it wrongly.
 # Any character after the backslash, a newline too -- a string continued on
 # the next line is a backslash and a newline.
 LITERAL = re.compile(r'"((?:[^"\\]|\\[\s\S])*)"')
-
-fields = set()
-for dirpath, _, names in os.walk(schema_dir):
-    for n in names:
-        if not n.endswith(".rs"):
-            continue
-        try:
-            text = open(os.path.join(dirpath, n), encoding="utf-8").read()
-        except (OSError, UnicodeDecodeError):
-            continue
-        # Only structs serde fills in are schema shapes. A value type with a
-        # hand-written Deserialize -- or none at all -- has fields that never
-        # appear in the YAML, and demanding an expectation for those would be
-        # demanding one for an implementation detail.
-        bodies = [
-            m.group(1)
-            for m in re.finditer(r"struct\s+\w+\s*\{(.*?)\n\}", text, re.S)
-            if "Deserialize" in text[max(0, m.start() - 400):m.start()].rsplit("}", 1)[-1]
-        ]
-        for body in bodies:
-            pending = None
-            for line in body.splitlines():
-                r = RENAME.search(line)
-                if r:
-                    pending = r.group(1)
-                    continue
-                m = FIELD.match(line)
-                if m:
-                    fields.add((m.group(1),) if pending is None else (m.group(1), pending))
-                    pending = None
 
 claimed = set()
 for dirpath, _, names in os.walk(derivation_dir):
@@ -751,21 +771,16 @@ for dirpath, _, names in os.walk(derivation_dir):
             text = open(os.path.join(dirpath, n), encoding="utf-8").read()
         except (OSError, UnicodeDecodeError):
             continue
-        for lit in LITERAL.findall(text):
-            if lit and re.fullmatch(r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*", lit):
-                claimed.add(lit.rsplit(".", 1)[-1])
+        claimed.update(LITERAL.findall(text))
 
 try:
-    exempt = open(exempt_file, encoding="utf-8").read()
+    exempt = set(re.findall(r"`([a-z_][a-z0-9_.]*)`", open(exempt_file, encoding="utf-8").read()))
 except OSError:
-    exempt = ""
+    exempt = set()
 
-for spellings in sorted(fields):
-    if any(f in claimed for f in spellings):
-        continue
-    if any(re.search(r"`" + re.escape(f) + r"`", exempt) for f in spellings):
-        continue
-    print(spellings[-1])
+for field in os.environ["FIELDS"].split():
+    if field not in claimed and field not in exempt:
+        print(field)
 PYEOF
 )"
 
@@ -1092,6 +1107,7 @@ stage_deps() {
 # turns somebody else's outage into our failed build, and the thing it would
 # catch -- a site reorganising -- is not something this repository can fix.
 check_links() {
+    have_python "internal links" || return
     local report
     report="$(tracked_files '*.md' \
         | xargs --no-run-if-empty python3 -c '
@@ -1315,13 +1331,17 @@ verify_transcript() {
 }
 
 check_documented_examples() {
+    have_python "documented examples" || return
     if ! have_workspace; then
         skip "documented examples: no workspace yet"
         return
     fi
+    # Built every time, as for the transcripts: a binary left from an earlier
+    # checkout would validate the examples against code that is not the code
+    # being committed.
     local validate="$REPO_ROOT/target/debug/atomos"
-    if [ ! -x "$validate" ] && ! cargo build -p atomos-cli >/dev/null 2>&1; then
-        skip "documented examples: the CLI did not build"
+    if ! cargo build --quiet -p atomos-cli >/dev/null 2>&1; then
+        fail "documented examples: the CLI did not build"
         return
     fi
 
@@ -1682,6 +1702,7 @@ stage_coverage() {
         skip "core coverage: cargo-llvm-cov is not installed"
         return
     fi
+    have_python "core coverage" || return
 
     cargo llvm-cov --workspace --fail-under-lines 80 >/dev/null 2>&1 \
         || fail "workspace line coverage is below the threshold (§7)"

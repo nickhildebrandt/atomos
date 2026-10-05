@@ -124,7 +124,7 @@ fn partitions(config: &Config) -> Vec<Expectation> {
             Some(Expectation {
                 id: format!("target:vm/partition/{}", pool.name.value),
                 level: Level::Two,
-                origin: Origin::declared("vm", size.defined.line()),
+                origin: Origin::declared("vm.pools", size.defined.line()),
                 check: Check::FileEquals {
                     path: format!("/sys/block/vda/vda{number}/size"),
                     content: (bytes / 512).to_string(),
