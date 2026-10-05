@@ -8,28 +8,37 @@
 //! checked offline against what the build wrote.
 
 use super::{Check, Expectation, Level, Origin};
-use crate::schema::{Config, Target};
+use crate::schema::{Artefact, Config, Target};
 
 /// One claim per artefact, plus two for the first-boot behaviour.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
 
-    for artefact in config.artefacts() {
+    // What was written, each from its own line; or what the target makes
+    // when nothing was.
+    let asked: Vec<(Artefact, Origin)> = if config.output.is_empty() {
+        config
+            .artefacts()
+            .into_iter()
+            .map(|artefact| (artefact, Origin::defaulted("output")))
+            .collect()
+    } else {
+        config
+            .output
+            .iter()
+            .map(|written| {
+                (
+                    written.value,
+                    Origin::declared("output", written.defined.line()),
+                )
+            })
+            .collect()
+    };
+    for (artefact, origin) in asked {
         out.push(Expectation {
             id: format!("output:built/{}", artefact.as_str()),
             level: Level::One,
-            origin: if config.output.is_empty() {
-                Origin::defaulted("output")
-            } else {
-                Origin::declared(
-                    "output",
-                    config
-                        .output
-                        .iter()
-                        .find(|a| a.value == artefact)
-                        .map_or(0, |a| a.defined.line()),
-                )
-            },
+            origin,
             check: Check::ArtefactExists {
                 kind: artefact.as_str().to_owned(),
             },

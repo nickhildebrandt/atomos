@@ -19,8 +19,6 @@
 pub(crate) struct Claim {
     /// `<area>:<facet>`, the same string the build prints.
     pub(crate) id: String,
-    /// How much passing it proves: 1 to 4.
-    pub(crate) level: u8,
     /// Where it came from: `<field>:<line>`, or `<field>:-` for a default.
     pub(crate) origin: String,
     /// What kind of check it is.
@@ -70,17 +68,15 @@ fn one(line: &str) -> Result<Claim, String> {
         ));
     };
 
-    let level = match level.as_str() {
-        "1" => 1,
-        "2" => 2,
-        "3" => 3,
-        "4" => 4,
-        other => return Err(format!("a level of {other:?}, which is not 1, 2, 3 or 4")),
-    };
+    // Checked, and not kept: how much a claim proves is the build's to
+    // report, and nothing here answers differently for one level than another.
+    // A line with something else there is not a line the build wrote.
+    if !matches!(level.as_str(), "1" | "2" | "3" | "4") {
+        return Err(format!("a level of {level:?}, which is not 1, 2, 3 or 4"));
+    }
 
     Ok(Claim {
         id: id.clone(),
-        level,
         origin: origin.clone(),
         kind: kind.clone(),
         fields: rest.to_vec(),
@@ -132,7 +128,6 @@ mod tests {
             claims,
             vec![Claim {
                 id: "area:facet".to_owned(),
-                level: 2,
                 origin: "system.hostname:17".to_owned(),
                 kind: "file-contains".to_owned(),
                 fields: vec!["/etc/hostname".to_owned(), "gw01".to_owned()],

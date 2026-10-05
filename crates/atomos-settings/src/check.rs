@@ -39,6 +39,19 @@ pub enum Error {
         known: u32,
     },
 
+    /// A version before the first this crate reads.
+    #[error(
+        "these settings say version {wrote}, which is older than any this atomos reads (it \
+         knows {known}). A binding read wrongly is a machine that comes up on the wrong socket, \
+         so this is refused rather than guessed at"
+    )]
+    Earlier {
+        /// The version in the file.
+        wrote: u32,
+        /// The version this crate knows.
+        known: u32,
+    },
+
     /// A value nothing can be made of.
     #[error("{field} is {value:?}, and has to be {expected}")]
     Unusable {
@@ -57,7 +70,7 @@ pub enum Error {
     )]
     Twice {
         /// What kind of thing.
-        what: &'static str,
+        what: Named,
         /// Its name.
         name: String,
     },
@@ -111,6 +124,24 @@ pub enum Error {
     },
 }
 
+/// What a settings file names, and so may name twice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Named {
+    /// A network's wiring.
+    Network,
+    /// A pool's disks.
+    Pool,
+}
+
+impl std::fmt::Display for Named {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Network => "the network",
+            Self::Pool => "the pool",
+        })
+    }
+}
+
 /// Check everything a file can contradict on its own.
 ///
 /// # Errors
@@ -122,7 +153,16 @@ pub enum Error {
 pub(crate) fn everything(settings: &Settings) -> Result<(), Error> {
     hostname(&settings.hostname)?;
     networks(settings)?;
-    storage(settings)
+    storage(settings)?;
+    if settings.layout.as_deref() == Some("") {
+        return Err(Error::Unusable {
+            field: "layout",
+            value: String::new(),
+            expected: "the checksum of the layout the machine was installed against, or no \
+                       `layout` at all before there is any storage",
+        });
+    }
+    Ok(())
 }
 
 /// A name the kernel and DNS will both take.
@@ -187,7 +227,7 @@ fn networks(settings: &Settings) -> Result<(), Error> {
         port(&wiring.port)?;
         if !seen.insert(wiring.name.as_str()) {
             return Err(Error::Twice {
-                what: "the network",
+                what: Named::Network,
                 name: wiring.name.clone(),
             });
         }
@@ -223,9 +263,16 @@ fn storage(settings: &Settings) -> Result<(), Error> {
     let mut disks: BTreeMap<&str, &str> = BTreeMap::new();
 
     for pool in &settings.storage {
+        if pool.pool.is_empty() {
+            return Err(Error::Unusable {
+                field: "storage.pool",
+                value: String::new(),
+                expected: "the name the image gave the pool",
+            });
+        }
         if !pools.insert(pool.pool.as_str()) {
             return Err(Error::Twice {
-                what: "the pool",
+                what: Named::Pool,
                 name: pool.pool.clone(),
             });
         }
@@ -235,6 +282,13 @@ fn storage(settings: &Settings) -> Result<(), Error> {
             });
         }
         for disk in &pool.disks {
+            if disk.is_empty() {
+                return Err(Error::Unusable {
+                    field: "storage.disks",
+                    value: String::new(),
+                    expected: "a disk's serial number",
+                });
+            }
             if let Some(first) = disks.insert(disk.as_str(), pool.pool.as_str()) {
                 return Err(Error::DiskTwice {
                     disk: disk.clone(),

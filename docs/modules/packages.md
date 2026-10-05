@@ -87,7 +87,7 @@ The claims, derived from the block and answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `packages:installed/<name>` | L2 | `dpkg-query -W -f='${Status}'` says `install ok installed` |
+| `packages:installed/<name>` | L2 | `dpkg-query -W -f='[${Status}]'` says `[install ok installed]` — in brackets, so that `deinstall ok installed`, a package somebody asked to remove, does not pass for it |
 | `packages:listed/<name>` | L1 | `/var/lib/dpkg/status` has an entry for it |
 | `packages:none_half_installed` | L2 | Every package on the machine is installed, removed with its configuration kept, or not there — none `unpacked`, `half-configured`, `half-installed` or waiting on a trigger, the states in which apt can report success and the package breaks at first boot |
 

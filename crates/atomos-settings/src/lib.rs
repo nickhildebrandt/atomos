@@ -65,7 +65,7 @@
 mod check;
 mod text;
 
-pub use check::Error;
+pub use check::{Error, Named};
 
 /// A settings file refused, and where in it.
 #[derive(Debug, thiserror::Error)]
@@ -83,15 +83,24 @@ impl Refused {
     pub(crate) fn at(error: Error, places: &text::Places) -> Self {
         let position = match &error {
             Error::Unreadable { .. } => None,
-            Error::Later { .. } => places.version,
+            Error::Later { .. } | Error::Earlier { .. } => places.version,
             Error::Unusable { field, value, .. } => match *field {
                 "hostname" => places.hostname,
                 "vault.unlock" => places.unlock,
+                "layout" => places.layout,
                 "networks.port" => places.ports.get(value).copied(),
+                "storage.pool" => places.pools.get(value).copied(),
+                "storage.disks" => places.disks.get(value).copied(),
                 _ => places.networks.get(value).copied(),
             },
-            Error::Twice { what, name } if what.contains("pool") => places.pools.get(name).copied(),
-            Error::Twice { name, .. } => places.networks.get(name).copied(),
+            Error::Twice {
+                what: Named::Pool,
+                name,
+            } => places.pools.get(name).copied(),
+            Error::Twice {
+                what: Named::Network,
+                name,
+            } => places.networks.get(name).copied(),
             Error::NoNativeNetwork { port, .. } => places.ports.get(port).copied(),
             Error::TwoNativeNetworks { second, .. } => places.networks.get(second).copied(),
             Error::DiskTwice { disk, .. } => places.disks.get(disk).copied(),
@@ -223,9 +232,10 @@ impl Settings {
 
     /// The settings as they are written down.
     ///
-    /// Deterministic: the same settings are the same bytes, whatever order they
-    /// were assembled in (§13). Two machines that were bound the same way have
-    /// identical files, which is what makes a difference worth looking at.
+    /// Deterministic: the same settings, in the same order, are the same bytes
+    /// (§13), and reading them back gives the same settings. Two machines bound
+    /// the same way by the same installer have identical files, which is what
+    /// makes a difference worth looking at.
     #[must_use]
     pub fn written(&self) -> String {
         text::write(self)

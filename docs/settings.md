@@ -93,6 +93,12 @@ byte in it alone.
 storage block's business, and this file only has to say what it was, so that an
 update which would change it is a barrier rather than a surprise.
 
+What atomos writes puts every name, serial and the layout in double quotes, so
+that whatever is in them reads back as itself — a serial with a comma in it
+would otherwise come back as two disks, and a name with ` #` in it cut off at
+the comment. A file written by hand may leave the quotes out where nothing in
+the value means anything to YAML, as above.
+
 ## What the file cannot say
 
 Reading and checking are one step: a file that parses and then contradicts
@@ -101,14 +107,15 @@ somebody is still standing in front of the machine.
 
 | Refused | Because |
 | --- | --- |
-| A version this atomos does not know | A binding read wrongly is a machine that comes up on the wrong socket |
+| A version this atomos does not know, later or earlier | A binding read wrongly is a machine that comes up on the wrong socket. The version is read before anything else, so a later file with a field this one has never heard of says so by its number |
 | A hostname the kernel would not take | One label, `a-z0-9-`, not starting or ending with a hyphen, and not a fully qualified name — the domain is the image's |
 | A port that is not a hardware address | Six lowercase hex pairs, so that what the installer writes into a `.link` file matches |
 | Two untagged networks on one socket | Untagged traffic has no tag to tell it apart; one socket cannot be two networks |
 | A socket with only tagged networks | It would have no name for the tagged ones to sit on (§11c) |
-| One network bound twice | Two entries for one thing are the same thing only by coincidence |
+| One network bound twice, or one pool listed twice | Two entries for one thing are the same thing only by coincidence |
 | One disk in two pools | Two pools writing to one disk is the data of both gone |
 | A pool made of no disks | That is not a pool |
+| An empty pool name, disk serial or layout | None of them is something a machine can have nothing of |
 | A field nobody knows | An option somebody misspelled is a binding they think they made |
 
 Whether the hardware is actually *there* is not a question a file can answer.

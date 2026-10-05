@@ -30,15 +30,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         id: format!("base:{facet}"),
         level: Level::Two,
         origin: Origin::defaulted("base"),
-        check: Check::CommandOutputContains {
-            argv: vec![
-                "dpkg-query".to_owned(),
-                "-W".to_owned(),
-                "-f=${Status}".to_owned(),
-                package.to_owned(),
-            ],
-            needle: "install ok installed".to_owned(),
-        },
+        check: super::installed(package),
     };
 
     let mut out = vec![

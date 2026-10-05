@@ -99,14 +99,20 @@ itself.
 
 ## What it says
 
-One line per claim on standard output, and a summary:
+One line per claim on standard output — the answer, the claim, where in the
+configuration it came from in brackets, and after a tab what there is to say
+about it — and a summary:
 
 ```
-TESTD ok       system:hostname/live
-TESTD failed   dns:reaches/9.9.9.9	nothing in the output matched "198.41.0.4"
-TESTD elsewhere ssh:reachable/private	a port is answered from a network, not from here
+TESTD ok system:hostname/live [system.hostname:4]
+TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"
+TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here
 TESTD summary 41 answered, 1 failed, 45 elsewhere
 ```
+
+A line of the claims file it cannot read is a failure of its own,
+`TESTD failed <line 7>` and why; a claims file it cannot open is
+`TESTD nothing <path> could not be read`, and nothing else is said.
 
 The exit status is zero when nothing failed. A claim reported as `elsewhere` is
 not a failure here and is not a pass anywhere: the harness that *can* answer it

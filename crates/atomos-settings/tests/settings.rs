@@ -61,11 +61,42 @@ fn what_was_written_is_what_comes_back() {
 }
 
 #[test]
-fn the_same_settings_are_the_same_bytes() {
+fn a_file_read_and_written_again_is_the_same_bytes() {
     // §13, and the reason it matters for this file in particular: two machines
     // bound the same way have identical files, so a difference between two of
-    // them is a difference worth looking at.
-    assert_eq!(gateway().written(), gateway().written());
+    // them is a difference worth looking at -- and a file that changed by being
+    // read and saved would be a difference nobody made.
+    let written = gateway().written();
+    let again = Settings::read(&written)
+        .expect("it reads what it wrote")
+        .written();
+    assert_eq!(again, written);
+}
+
+#[test]
+fn text_yaml_would_read_as_something_else_comes_back_as_written() {
+    // Written plain, a serial with a comma came back as two disks, a pool with
+    // ` #` in its name came back cut off at the comment, and a `]` made the
+    // reader refuse the writer's own file.
+    let mut settings = gateway();
+    settings.storage = vec![Pool {
+        pool: "data #x".to_owned(),
+        disks: vec![
+            "WD 123, X9".to_owned(),
+            "S1]".to_owned(),
+            "12345".to_owned(),
+            "a\"b\\c".to_owned(),
+            "tab\there".to_owned(),
+        ],
+        adopt: false,
+    }];
+    settings.layout = Some("true".to_owned());
+    let written = settings.written();
+    assert_eq!(
+        Settings::read(&written).expect("it reads what it wrote"),
+        settings,
+        "{written}"
+    );
 }
 
 #[test]
@@ -131,6 +162,51 @@ fn a_file_from_a_later_atomos_is_refused_by_number() {
     assert_eq!(error.error, Error::Later { wrote: 2, known: 1 });
     assert_eq!(error.position, Some((1, 11)), "at the version");
     assert!(error.to_string().contains("wrong socket"), "{error}");
+
+    // With a field this one has never heard of, which is what a later version
+    // is likely to have: the version is what says so, not the field.
+    let Err(error) = Settings::read(
+        "settings: 2\nhostname: box\nvault:\n  unlock: tpm\nuplink:\n  backup: lte\n",
+    ) else {
+        panic!("a version this one does not know is not a version to guess at");
+    };
+    assert_eq!(error.error, Error::Later { wrote: 2, known: 1 }, "{error}");
+}
+
+#[test]
+fn an_empty_name_serial_or_layout_is_refused_where_it_was_written() {
+    for (rest, named, line) in [
+        (
+            "storage:\n  - pool: \"\"\n    disks: [a]\n",
+            "storage.pool",
+            6,
+        ),
+        (
+            "storage:\n  - pool: data\n    disks: [\"\"]\n",
+            "storage.disks",
+            7,
+        ),
+        ("layout: \"\"\n", "layout", 5),
+    ] {
+        let Err(error) = Settings::read(&bare(rest)) else {
+            panic!("{named} empty is not a {named}");
+        };
+        let Error::Unusable { field, .. } = &error.error else {
+            panic!("{error}");
+        };
+        assert_eq!(*field, named);
+        assert_eq!(error.position.map(|(at, _)| at), Some(line), "{error}");
+    }
+}
+
+#[test]
+fn a_version_before_the_first_is_not_called_later() {
+    let Err(error) = Settings::read("settings: 0\nhostname: box\nvault:\n  unlock: tpm\n") else {
+        panic!("no atomos wrote version 0");
+    };
+    assert_eq!(error.error, Error::Earlier { wrote: 0, known: 1 });
+    assert_eq!(error.position, Some((1, 11)), "at the version");
+    assert!(!error.to_string().contains("later"), "{error}");
 }
 
 #[test]

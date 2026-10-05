@@ -639,7 +639,6 @@ mod tests {
     fn claim(kind: &str, fields: &[&str]) -> Claim {
         Claim {
             id: "area:facet".to_owned(),
-            level: 2,
             origin: "field:1".to_owned(),
             kind: kind.to_owned(),
             fields: fields.iter().map(|field| (*field).to_owned()).collect(),

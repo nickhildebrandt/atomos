@@ -174,7 +174,7 @@ impl Machine {
     /// Everything the machine has said so far.
     #[must_use]
     pub fn said(&self) -> String {
-        std::fs::read_to_string(&self.serial).unwrap_or_default()
+        heard(&self.serial)
     }
 
     /// Wait until the machine has stopped itself, and return what it said.
@@ -249,6 +249,15 @@ impl Drop for Machine {
     }
 }
 
+/// What the serial line has carried so far, as text.
+///
+/// Lossy rather than strict: a boot writes whatever a driver or a program
+/// sends to the console, and one byte that is not UTF-8 would otherwise turn
+/// the whole log into nothing -- a wait that times out holding an empty log.
+fn heard(serial: &Path) -> String {
+    String::from_utf8_lossy(&std::fs::read(serial).unwrap_or_default()).into_owned()
+}
+
 /// What a machine said, without the terminal's own half of it.
 ///
 /// A boot is coloured: systemd writes `Welcome to \e[1m<name>\e[0m!`, and a
@@ -258,15 +267,29 @@ impl Drop for Machine {
 ///
 /// Two shapes are recognised, because those are the two a Linux console
 /// writes: a control sequence, which ends at the first character between `@`
-/// and `~`, and an operating-system command, which ends at a bell.
+/// and `~`, and an operating-system command, which ends at a bell or at the
+/// string terminator `ESC \` -- the one systemd writes after a hyperlink.
 #[must_use]
 pub fn plain(said: &str) -> String {
     const ESCAPE: char = '\u{1b}';
     const BELL: char = '\u{7}';
 
     let mut out = String::with_capacity(said.len());
-    let mut characters = said.chars();
-    while let Some(character) = characters.next() {
+    let mut characters = said.chars().peekable();
+    // An escape read inside a command that it ended, whose own sequence is
+    // still to come. A loop rather than a call, because a log is not trusted
+    // to be short.
+    let mut escaped = false;
+    loop {
+        let character = if escaped {
+            escaped = false;
+            ESCAPE
+        } else {
+            match characters.next() {
+                Some(character) => character,
+                None => break,
+            }
+        };
         if character != ESCAPE {
             if character != '\r' {
                 out.push(character);
@@ -282,8 +305,14 @@ pub fn plain(said: &str) -> String {
                 }
             }
             Some(']') => {
-                for inside in characters.by_ref() {
+                while let Some(inside) = characters.next() {
                     if inside == BELL {
+                        break;
+                    }
+                    if inside == ESCAPE {
+                        // `ESC \` ends the command; any other escape ends it
+                        // too, and starts a sequence of its own.
+                        escaped = characters.next_if_eq(&'\\').is_none();
                         break;
                     }
                 }
@@ -315,7 +344,32 @@ pub fn workspace(name: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::plain;
+    use super::{heard, plain};
+
+    #[test]
+    fn a_command_ends_at_the_string_terminator_as_well_as_at_a_bell() {
+        // systemd 257 writes hyperlinks and its context markers as
+        // `ESC ] ... ESC \`; read as ending only at a bell, everything after
+        // the first one was taken for part of it.
+        assert_eq!(
+            plain("start\n\u{1b}]3008;start=x\u{1b}\\login: \u{1b}]8;;file:///\u{1b}\\PROBE done"),
+            "start\nlogin: PROBE done"
+        );
+        // An escape that is not the terminator ends the command and is a
+        // sequence of its own.
+        assert_eq!(plain("a\u{1b}]0;title\u{1b}[1mb"), "ab");
+        assert_eq!(plain("a\u{1b}]0;never ended\u{1b}"), "a");
+    }
+
+    #[test]
+    fn a_byte_that_is_not_text_does_not_take_the_rest_with_it() {
+        let path = std::env::temp_dir().join(format!("atomos-heard-{}", std::process::id()));
+        std::fs::write(&path, b"before \xff after\nPROBE done\n").expect("a writable directory");
+        let said = heard(&path);
+        let _ = std::fs::remove_file(&path);
+        assert!(said.contains("PROBE done"), "{said:?}");
+        assert!(said.starts_with("before "), "{said:?}");
+    }
 
     #[test]
     fn what_is_left_is_the_words() {

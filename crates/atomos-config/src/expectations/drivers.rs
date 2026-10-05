@@ -57,15 +57,7 @@ pub(super) fn derive(
             id: format!("drivers:{name}/installed"),
             level: Level::Two,
             origin: origin.clone(),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "dpkg-query".to_owned(),
-                    "-W".to_owned(),
-                    "-f=${Status}".to_owned(),
-                    keystone(driver).to_owned(),
-                ],
-                needle: "install ok installed".to_owned(),
-            },
+            check: super::installed(keystone(driver)),
         });
 
         match driver {

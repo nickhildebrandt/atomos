@@ -89,7 +89,13 @@ pub(crate) fn derive(
     Ok(SecretBox::new(Box::new(*key)))
 }
 
-/// Seal something, with a fresh nonce in front of it.
+/// Seal something, with a fresh nonce in front of it, bound to `about`.
+///
+/// The one thing this file decides that is not an algorithm: every sealing is
+/// bound to something that says *where it belongs* -- an entry to its own name,
+/// the master key to the header it sits under. So a line moved between vaults,
+/// or a name changed in an editor, fails to open rather than opening as
+/// something else.
 pub(crate) fn seal(
     key: &SecretBox<[u8; KEY]>,
     plain: &[u8],
@@ -142,12 +148,6 @@ pub(crate) fn unseal(
     Ok(SecretBox::new(Box::new(plain)))
 }
 
-/// The one thing this file decides that is not an algorithm.
-///
-/// Every sealing is bound to something that says *where it belongs*: an entry
-/// to its own name, the master key to the header it sits under. So a line
-/// moved between vaults, or a name changed in an editor, fails to open rather
-/// than opening as something else.
 #[cfg(test)]
 mod tests {
     use super::{KEY, seal, unseal};

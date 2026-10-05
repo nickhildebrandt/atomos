@@ -69,25 +69,31 @@ fn pool_claims(pool: &Pool) -> Vec<Expectation> {
     } else {
         Origin::defaulted("storage.pools.enforce_integrity")
     };
-    out.push(Expectation {
-        id: format!("storage:integrity/{name}"),
-        level: Level::Three,
-        origin: integrity_origin,
-        // Mirrored, asked for as such: `RAID1` is also the start of RAID10 and
-        // RAID1C3, all of them mirrored. Not "anything but single", which a
-        // DUP profile -- two copies on one disk -- would have passed.
-        check: if pool.enforce_integrity.value {
-            Check::CommandOutputContains {
-                argv: btrfs_df(pool),
-                needle: "Data, RAID1".to_owned(),
-            }
-        } else {
-            Check::CommandOutputContains {
-                argv: btrfs_df(pool),
-                needle: "Data, single".to_owned(),
-            }
-        },
-    });
+    // `btrfs filesystem df` needs a mount point rather than a label, so the
+    // pool's first subvolume stands in for the pool -- and the check step
+    // refuses a pool with none, which would have no mount point to ask.
+    out.extend(pool.subvolumes.first().map(|first| {
+        Expectation {
+            id: format!("storage:integrity/{name}"),
+            level: Level::Three,
+            origin: integrity_origin,
+            // Mirrored, asked for as such: `RAID1` is also the start of RAID10
+            // and RAID1C3, all of them mirrored. Not "anything but single",
+            // which a DUP profile -- two copies on one disk -- would have
+            // passed.
+            check: Check::CommandOutputContains {
+                argv: ["btrfs", "filesystem", "df", first.mount.value.as_str()]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: if pool.enforce_integrity.value {
+                    "Data, RAID1"
+                } else {
+                    "Data, single"
+                }
+                .to_owned(),
+            },
+        }
+    }));
 
     out.push(Expectation {
         id: format!("storage:encrypted/{name}"),
@@ -162,21 +168,6 @@ fn btrfs_show(name: &str) -> Vec<String> {
         "filesystem".to_owned(),
         "show".to_owned(),
         name.to_owned(),
-    ]
-}
-
-/// `btrfs filesystem df` needs a mount point rather than a label, so the
-/// pool's first subvolume stands in for the pool.
-fn btrfs_df(pool: &Pool) -> Vec<String> {
-    let mount = pool
-        .subvolumes
-        .first()
-        .map_or("/", |s| s.mount.value.as_str());
-    vec![
-        "btrfs".to_owned(),
-        "filesystem".to_owned(),
-        "df".to_owned(),
-        mount.to_owned(),
     ]
 }
 

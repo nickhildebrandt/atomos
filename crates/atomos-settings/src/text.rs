@@ -30,6 +30,7 @@ pub(crate) struct Places {
     pub(crate) ports: BTreeMap<String, Position>,
     pub(crate) pools: BTreeMap<String, Position>,
     pub(crate) disks: BTreeMap<String, Position>,
+    pub(crate) layout: Option<Position>,
 }
 
 fn at<T>(spanned: &Spanned<T>) -> Position {
@@ -59,7 +60,7 @@ struct File {
     vault: Vault,
     /// The storage layout this machine was installed against.
     #[serde(default)]
-    layout: Option<String>,
+    layout: Option<Spanned<String>>,
 }
 
 /// One network's socket.
@@ -88,14 +89,46 @@ struct Vault {
     unlock: Spanned<String>,
 }
 
+/// Just the version, read before anything else.
+///
+/// A later atomos may have added a field, and what says so is the version, not
+/// the field it added: read strictly first, such a file would be "not a
+/// settings file".
+#[derive(Debug, Deserialize)]
+struct JustTheVersion {
+    settings: Spanned<u32>,
+}
+
 /// Read a settings file.
 ///
 /// # Errors
 ///
 /// [`Error::Unreadable`] for something that is not this file at all,
-/// [`Error::Later`] for a version this atomos does not know, and
-/// [`Error::Unusable`] for a word where a choice was expected.
+/// [`Error::Later`] or [`Error::Earlier`] for a version this atomos does not
+/// know, and [`Error::Unusable`] for a word where a choice was expected.
 pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
+    if let Ok(version) = serde_saphyr::from_str::<JustTheVersion>(written)
+        && version.settings.value != VERSION
+    {
+        let wrote = version.settings.value;
+        let error = if wrote > VERSION {
+            Error::Later {
+                wrote,
+                known: VERSION,
+            }
+        } else {
+            Error::Earlier {
+                wrote,
+                known: VERSION,
+            }
+        };
+        let places = Places {
+            version: Some(at(&version.settings)),
+            ..Places::default()
+        };
+        return Err(Refused::at(error, &places));
+    }
+
     let file: File = serde_saphyr::from_str(written).map_err(|error| {
         // The parser's own message carries the line and column already.
         Refused::at(
@@ -110,6 +143,7 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
         version: Some(at(&file.settings)),
         hostname: Some(at(&file.hostname)),
         unlock: Some(at(&file.vault.unlock)),
+        layout: file.layout.as_ref().map(at),
         ..Places::default()
     };
     for wired in &file.networks {
@@ -125,16 +159,6 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
         for disk in &made.disks {
             places.disks.insert(disk.value.clone(), at(disk));
         }
-    }
-
-    if file.settings.value != VERSION {
-        return Err(Refused::at(
-            Error::Later {
-                wrote: file.settings.value,
-                known: VERSION,
-            },
-            &places,
-        ));
     }
 
     let by = match file.vault.unlock.value.as_str() {
@@ -173,9 +197,36 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
             })
             .collect(),
         vault: Unlocking { by },
-        layout: file.layout,
+        layout: file.layout.map(|layout| layout.value),
     };
     Ok((settings, places))
+}
+
+/// Text as YAML reads it back unchanged: in double quotes, with the quote, the
+/// backslash and every control character escaped.
+///
+/// Every value that is text is written this way, whatever it holds: plain,
+/// a serial with a comma in it came back as two disks, a pool with ` #` in its
+/// name came back cut off at the comment, and a `]` made the reader refuse the
+/// writer's own file.
+fn quoted(text: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for character in text.chars() {
+        match character {
+            '"' | '\\' => {
+                out.push('\\');
+                out.push(character);
+            }
+            control if control.is_control() => {
+                let _ = write!(out, "\\u{:04x}", u32::from(control));
+            }
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// Write a settings file, comments and all.
@@ -193,7 +244,7 @@ pub(crate) fn write(settings: &Settings) -> String {
          \n\
          # What this machine is called. Asked for once, at installation.\n\
          hostname: {}",
-        settings.hostname
+        quoted(&settings.hostname)
     );
 
     if !settings.networks.is_empty() {
@@ -206,8 +257,8 @@ pub(crate) fn write(settings: &Settings) -> String {
         );
         let _ = writeln!(out, "networks:");
         for wiring in &settings.networks {
-            let _ = writeln!(out, "  - name: {}", wiring.name);
-            let _ = writeln!(out, "    port: {}", wiring.port);
+            let _ = writeln!(out, "  - name: {}", quoted(&wiring.name));
+            let _ = writeln!(out, "    port: {}", quoted(&wiring.port));
             let _ = writeln!(out, "    tagged: {}", wiring.tagged);
         }
     }
@@ -221,8 +272,9 @@ pub(crate) fn write(settings: &Settings) -> String {
         );
         let _ = writeln!(out, "storage:");
         for pool in &settings.storage {
-            let _ = writeln!(out, "  - pool: {}", pool.pool);
-            let _ = writeln!(out, "    disks: [{}]", pool.disks.join(", "));
+            let disks: Vec<String> = pool.disks.iter().map(|disk| quoted(disk)).collect();
+            let _ = writeln!(out, "  - pool: {}", quoted(&pool.pool));
+            let _ = writeln!(out, "    disks: [{}]", disks.join(", "));
             let _ = writeln!(out, "    adopt: {}", pool.adopt);
         }
     }
@@ -242,7 +294,8 @@ pub(crate) fn write(settings: &Settings) -> String {
             "\n# The storage layout this machine was installed against. An \
              update that would\n\
              # change it is a barrier, never a surprise.\n\
-             layout: {layout}"
+             layout: {}",
+            quoted(layout)
         );
     }
     out

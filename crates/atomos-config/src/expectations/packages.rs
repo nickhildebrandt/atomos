@@ -24,15 +24,7 @@ pub(super) fn derive(packages: &[Spanned<String>]) -> Vec<Expectation> {
             id: format!("packages:installed/{name}"),
             level: Level::Two,
             origin: origin.clone(),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "dpkg-query".to_owned(),
-                    "-W".to_owned(),
-                    "-f=${Status}".to_owned(),
-                    name.clone(),
-                ],
-                needle: "install ok installed".to_owned(),
-            },
+            check: super::installed(name),
         });
 
         out.push(Expectation {

@@ -103,7 +103,9 @@ pub enum Error {
 }
 
 /// A vault as it was read, before anything is opened.
-#[derive(Debug)]
+///
+/// No `Debug`: it holds the wrapped key and every ciphertext, which the vault's
+/// own `Debug` keeps out of logs for a reason.
 pub(crate) struct File {
     /// The parameter line, which is also what the master key is sealed
     /// against.
@@ -357,6 +359,8 @@ mod tests {
         assert_eq!(lines[0], MAGIC);
         assert_eq!(lines[1], a_header());
         assert_eq!(lines.len(), 5);
+        // In name order, whatever order they were added in: the entries are a
+        // map ordered by name, so the same entries are the same bytes.
         assert!(lines[3].starts_with("first\t"), "in name order: {written}");
         assert!(lines[4].starts_with("second\t"), "{written}");
 
@@ -364,21 +368,6 @@ mod tests {
         assert_eq!(back.entries.len(), 2);
         assert_eq!(back.entries["first"], vec![1u8; 8]);
         assert_eq!(back.wrapped, vec![9u8; 8]);
-    }
-
-    #[test]
-    fn the_same_entries_in_another_order_are_the_same_bytes() {
-        let mut one = BTreeMap::new();
-        one.insert("a".to_owned(), vec![1u8]);
-        one.insert("b".to_owned(), vec![2u8]);
-        let mut other = BTreeMap::new();
-        other.insert("b".to_owned(), vec![2u8]);
-        other.insert("a".to_owned(), vec![1u8]);
-
-        assert_eq!(
-            write(&a_header(), &[0u8; 4], &one),
-            write(&a_header(), &[0u8; 4], &other)
-        );
     }
 
     #[test]

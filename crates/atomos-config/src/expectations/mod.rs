@@ -31,8 +31,6 @@ mod system;
 mod users;
 pub mod wire;
 
-use std::fmt;
-
 use crate::schema::{Config, Port};
 
 /// How much a check proves (§7).
@@ -342,13 +340,17 @@ pub struct Expectation {
     pub check: Check,
 }
 
-impl fmt::Display for Expectation {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{} (level {:?}, from {})",
-            self.id, self.level, self.origin.field
-        )
+/// That dpkg installed a package, and was asked to.
+///
+/// The status in brackets, so that the needle is the whole of it:
+/// `deinstall ok installed` -- a package somebody asked to remove -- holds
+/// `install ok installed` as a part.
+fn installed(package: &str) -> Check {
+    Check::CommandOutputContains {
+        argv: ["dpkg-query", "-W", "-f=[${Status}]", package]
+            .map(str::to_owned)
+            .to_vec(),
+        needle: "[install ok installed]".to_owned(),
     }
 }
 
