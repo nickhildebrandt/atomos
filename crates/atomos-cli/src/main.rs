@@ -100,8 +100,10 @@ enum Command {
         for_a_test: bool,
 
         /// The daemon that answers this image's own claims, for `--test`.
-        /// Defaults to `atomos-testd` beside this program.
-        #[arg(long)]
+        /// Defaults to `atomos-testd` beside this program. Refused without
+        /// `--test`, rather than ignored: an image without a daemon is not
+        /// what somebody who named one asked for.
+        #[arg(long, requires = "for_a_test")]
         testd: Option<PathBuf>,
     },
 
@@ -239,14 +241,26 @@ fn run(cli: &Cli) -> Result<()> {
 /// The user's cache directory, by the convention every other tool on the
 /// machine follows: a cache is something the operating system may clear, and
 /// putting it where the operating system expects is what makes that true.
-fn default_cache() -> PathBuf {
-    let base = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
-        .unwrap_or_else(std::env::temp_dir);
+/// Without either variable that says where that is, the temporary directory
+/// — which is said, because a cache there is one the next reboot may take
+/// (§6a).
+fn default_cache() -> (PathBuf, Option<String>) {
+    let (base, said) = match (std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME")) {
+        (Some(cache), _) => (PathBuf::from(cache), None),
+        (None, Some(home)) => (PathBuf::from(home).join(".cache"), None),
+        (None, None) => {
+            let temporary = std::env::temp_dir();
+            let said = format!(
+                "neither XDG_CACHE_HOME nor HOME is set, so the cache is under {}, which the \
+                 machine may clear; --cache names another place",
+                temporary.display()
+            );
+            (temporary, Some(said))
+        }
+    };
     // The root of all four -- `steps`, `blobs`, `packages`, `sandbox` -- which
     // the cache and the sandbox name for themselves.
-    base.join("atomos")
+    (base.join("atomos"), said)
 }
 
 /// The directory the configuration lives in, which is where the files it
@@ -552,7 +566,7 @@ fn default_output(config: &atomos_config::Config) -> PathBuf {
 /// but not for a build told to be fresh: that is a build that distrusts what is
 /// stored, and it fetches the base image again too.
 fn sandbox_for(cache: Option<&PathBuf>, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
-    let root = cache.cloned().unwrap_or_else(default_cache);
+    let root = cache.cloned().unwrap_or_else(|| default_cache().0);
     let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
         .context("preparing the build sandbox")?;
     Ok(if fresh {
@@ -585,7 +599,13 @@ fn build(
 
     // A build that is told to be fresh still keeps what it produces: the point
     // of it is to distrust what is stored, not to stop storing.
-    let root = cache.cloned().unwrap_or_else(default_cache);
+    let root = cache.cloned().unwrap_or_else(|| {
+        let (root, said) = default_cache();
+        if let Some(said) = said {
+            eprintln!("note: {said}");
+        }
+        root
+    });
     let store = if fresh {
         Cache::fresh(root)
     } else {

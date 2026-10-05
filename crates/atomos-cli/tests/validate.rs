@@ -131,3 +131,21 @@ fn the_plan_shows_the_beginning_of_each_key() {
         );
     }
 }
+
+#[test]
+fn a_daemon_named_for_an_image_that_carries_none_is_refused() {
+    // --testd without --test used to be ignored: an image without the daemon,
+    // built for somebody who named one.
+    let out = atomos()
+        .args([
+            "build",
+            "../../examples/runner.atomos.yaml",
+            "--testd",
+            "/nowhere/atomos-testd",
+        ])
+        .output()
+        .expect("run");
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--test"), "{stderr}");
+}
