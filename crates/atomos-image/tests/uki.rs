@@ -466,3 +466,37 @@ fn a_section_name_cannot_be_misspelled() {
         assert!(name.len() <= 8, "{name} does not fit a PE section name");
     }
 }
+
+#[test]
+fn what_a_stub_carries_past_its_last_section_is_refused_rather_than_cut_off() {
+    // A certificate table sits there in a signed stub, and the first new
+    // section would have gone over it, leaving the security directory
+    // pointing into a payload.
+    let mut signed = Stub::new(1, 67).bytes;
+    signed.extend_from_slice(&[0x30; 64]);
+    let error = assemble(&signed, &payloads()).expect_err("it would be cut off");
+    assert!(
+        error.to_string().contains("64 bytes past its last section"),
+        "{error}"
+    );
+
+    // Zero padding is nothing to lose.
+    let mut padded = Stub::new(1, 67).bytes;
+    padded.extend_from_slice(&[0; 512]);
+    assemble(&padded, &payloads()).expect("the padding goes");
+}
+
+#[test]
+fn a_stub_no_real_one_resembles_is_refused_rather_than_added_up_past_four_gigabytes() {
+    // A section that ends near the top of a u32 was added to and aligned
+    // without a check, and in a release build that wraps.
+    let mut far = Stub::new(1, 67).bytes;
+    put32(&mut far, SECTION_TABLE + 12, 0xFFFF_F000);
+    let error = assemble(&far, &payloads()).expect_err("refused");
+    assert!(error.to_string().contains("ends past"), "{error}");
+
+    let mut huge = Stub::new(1, 67).bytes;
+    huge.resize(17 << 20, 0);
+    let error = assemble(&huge, &payloads()).expect_err("refused");
+    assert!(error.to_string().contains("not a stub"), "{error}");
+}

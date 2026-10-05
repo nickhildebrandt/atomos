@@ -110,6 +110,8 @@ padding is not visible in the first sum.
 | The same section twice | The firmware would read one of them and ignore the other |
 | A stub with no room in its headers | The section table grows into the space before the first section's data, and how much there is was fixed when the stub was linked — smaller payloads do not help, and the message says so |
 | Anything that is not PE32+ | Named by the part that was wrong: the MZ signature, the PE signature, the 32-bit magic, a truncated file |
+| A stub with something past its last section | The first new section goes there and would cut it off — a certificate table, in a stub signed for its own use, and the security directory would then point into a payload. A UKI is made from the unsigned stub and signed as a whole. Zero padding is cut off without a word |
+| A stub over 16 MiB, or one whose sections end past 2 GiB | No real stub comes near either, and refusing them is what keeps the offsets read out of one from wrapping when they are added up |
 | An image past the size limit | As above |
 
 ## What is checked

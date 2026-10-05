@@ -200,6 +200,19 @@ fn open_within(
     declared_within(stub, payloads, limit)?;
 
     let pe = Pe::parse(stub)?;
+    // What lies past the stub's last section would be cut off where the first
+    // new section goes: a certificate table, which a stub signed for its own
+    // use carries there, and which the UKI's own signature replaces. Zero
+    // padding is nothing to lose.
+    let tail = stub.get(pe.end_of_data() as usize..).unwrap_or_default();
+    if tail.iter().any(|&byte| byte != 0) {
+        return Err(Error::Stub(format!(
+            "{} bytes past its last section, which adding sections would cut off -- a \
+             signature, by where it is. A UKI is made from the unsigned stub and signed as a \
+             whole",
+            tail.len()
+        )));
+    }
     // Checked before anything is written, and the count comes back narrowed:
     // everything below can then add sections without another fallible
     // conversion in the middle of building the file.
@@ -310,6 +323,13 @@ impl Open {
 const CHARACTERISTICS: u32 = 0x0000_0040 | 0x4000_0000;
 
 /// Size of one `IMAGE_SECTION_HEADER`.
+/// The largest stub read: well past any real one, and small enough that
+/// nothing added to an offset in it runs past a u32.
+const STUB_LIMIT: usize = 16 << 20;
+
+/// Where a stub's sections may end, in memory and in the file.
+const SECTION_END_LIMIT: u64 = 1 << 31;
+
 const SECTION_HEADER_SIZE: u32 = 40;
 
 /// What we are about to write into the section table.
@@ -339,9 +359,22 @@ struct Pe {
 
 impl Pe {
     fn parse(raw: &[u8]) -> Result<Self, Error> {
+        // Small, so that every offset read out of it is small: Debian's stub is
+        // ninety kilobytes, and with the file under this, a header offset plus
+        // anything the format adds to it cannot run past what a u32 holds.
+        if raw.len() > STUB_LIMIT {
+            return Err(Error::Stub(format!(
+                "{} bytes, which is not a stub: Debian's is under a hundred kilobytes",
+                raw.len()
+            )));
+        }
         let at = |offset: u32, len: u32| -> Result<&[u8], Error> {
-            let (start, end) = (offset as usize, (offset + len) as usize);
-            raw.get(start..end)
+            let start = u64::from(offset);
+            let end = start + u64::from(len);
+            usize::try_from(start)
+                .ok()
+                .zip(usize::try_from(end).ok())
+                .and_then(|(start, end)| raw.get(start..end))
                 .ok_or_else(|| Error::Stub(format!("truncated at offset {offset}")))
         };
         let u16_at = |offset: u32| -> Result<u16, Error> {
@@ -391,6 +424,19 @@ impl Pe {
             let virtual_address = u32_at(entry + 12)?;
             let size_of_raw_data = u32_at(entry + 16)?;
             let pointer_to_raw_data = u32_at(entry + 20)?;
+            // Where each section ends is added up and aligned below; a stub
+            // whose sections end past this is not one, and refusing it here
+            // is what keeps that arithmetic from wrapping.
+            let ends = [
+                u64::from(virtual_address) + u64::from(virtual_size),
+                u64::from(pointer_to_raw_data) + u64::from(size_of_raw_data),
+            ];
+            if ends.iter().any(|&end| end > SECTION_END_LIMIT) {
+                return Err(Error::Stub(format!(
+                    "section {index} ends past {} MiB, which no stub's does",
+                    SECTION_END_LIMIT >> 20
+                )));
+            }
             sections.push((
                 virtual_size,
                 virtual_address,

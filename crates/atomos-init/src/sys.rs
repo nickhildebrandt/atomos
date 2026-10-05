@@ -336,3 +336,49 @@ pub(crate) fn exec(path: &Path) -> io::Error {
 pub(crate) fn halt() -> ! {
     raw::halt()
 }
+
+#[cfg(test)]
+mod tests {
+    //! The preconditions every `unsafe` above rests on, each pinned by a test
+    //! that fails if it stops holding (§3). The calls that change the machine
+    //! -- mounting, loading a driver, changing root, halting -- are not made
+    //! here; what is shown is that each one refuses what would break its
+    //! precondition before the call, or comes back as an error rather than
+    //! anything worse when the kernel refuses.
+
+    use super::raw;
+    use std::os::fd::OwnedFd;
+    use std::path::Path;
+
+    #[test]
+    fn a_string_with_a_nul_in_it_never_reaches_a_syscall() {
+        // Every pointer handed over is a C string's: one with a NUL inside it
+        // would be cut short where the caller did not mean it to end.
+        let refused = raw::mount("proc\0x", Path::new("/proc"), "proc", 0, "");
+        assert!(refused.is_err());
+        let refused = raw::mount("proc", Path::new("/pr\0oc"), "proc", 0, "");
+        assert!(refused.is_err());
+        let error = raw::exec(Path::new("/sbin/in\0it"));
+        assert!(error.to_string().contains("NUL"), "{error}");
+        assert!(raw::enter_root(Path::new("/mnt/mer\0ged")).is_err());
+    }
+
+    #[test]
+    fn a_root_that_is_not_there_is_entered_no_further_than_the_first_step() {
+        // The first call is a chdir: if it fails, nothing is moved and nothing
+        // is chrooted, and the process is where it was.
+        let here = std::env::current_dir().expect("a working directory");
+        assert!(raw::enter_root(Path::new("/nonexistent/atomos-merged")).is_err());
+        assert_eq!(std::env::current_dir().expect("still one"), here);
+    }
+
+    #[test]
+    fn a_descriptor_the_kernel_will_not_take_comes_back_as_an_error() {
+        // The calls borrow an open descriptor for their length; one that is
+        // open but not what the call wants is the kernel's to refuse, and the
+        // refusal arrives as an error.
+        let null = OwnedFd::from(std::fs::File::open("/dev/null").expect("/dev/null"));
+        assert!(raw::load_module(&null, 0).is_err());
+        assert!(raw::ioctl(&null, super::LOOP_CTL_GET_FREE, 0).is_err());
+    }
+}

@@ -35,6 +35,9 @@ const LOWER: &str = "/mnt/lower";
 /// Where the writable layer lives.
 const UPPER: &str = "/mnt/upper";
 
+/// Where a rescue shell is looked for in the initramfs.
+const SHELLS: [&str; 2] = ["/bin/sh", "/bin/busybox"];
+
 /// Where the two are seen as one.
 const MERGED: &str = "/mnt/merged";
 
@@ -44,10 +47,14 @@ fn main() {
     // before mounting anything was the first version of this, and it found no
     // command line at all -- so `atomos.rescue` did nothing, silently, which
     // is the shape of defect this whole file is written against.
-    let mounted = mount_pseudo_filesystems();
-    let rescue = mounted.is_ok() && wants_rescue();
+    let proc = mount_pseudo("proc", "/proc", "proc", sys::Pseudo::Inert);
+    let rescue = proc.is_ok() && wants_rescue();
 
-    if let Err(problem) = mounted.and_then(|()| run()) {
+    let booted = proc
+        .and_then(|()| mount_pseudo("sysfs", "/sys", "sysfs", sys::Pseudo::Inert))
+        .and_then(|()| mount_pseudo("devtmpfs", "/dev", "devtmpfs", sys::Pseudo::Devices))
+        .and_then(|()| run());
+    if let Err(problem) = booted {
         // Everything after this point is about the person standing in front of
         // the machine, who has no journal to read and no shell to get one
         // from.
@@ -75,7 +82,7 @@ fn wants_rescue() -> bool {
 /// is said rather than silently becoming a halt — a rescue shell that was
 /// asked for and did not appear is worse than one that was never offered.
 fn start_rescue_shell() {
-    for candidate in ["/bin/sh", "/bin/busybox"] {
+    for candidate in SHELLS {
         let path = Path::new(candidate);
         if !path.exists() {
             continue;
@@ -112,11 +119,17 @@ impl Failure {
 }
 
 /// Say what happened, and what happens next.
+///
+/// The rescue shell is offered only where there is one: a shipped initramfs
+/// carries none (Q-094), and telling somebody to ask for one there sends them
+/// to reboot for nothing.
 fn report(problem: &Failure, rescue: bool) {
     let ending = if rescue {
         "A rescue shell was asked for on the kernel command line and follows."
-    } else {
+    } else if SHELLS.iter().any(|shell| Path::new(shell).exists()) {
         "The machine will stop. There is no shell here on purpose; boot with\n         atomos.rescue on the kernel command line if you need one."
+    } else {
+        "The machine will stop. There is no shell here on purpose."
     };
     announce(&format!(
         "\natomos-init: cannot start this system.\n\
@@ -150,6 +163,11 @@ fn run() -> Result<(), Failure> {
     load_drivers()?;
     mount_root(options.upper_size)?;
     carry_over_pseudo_filesystems()?;
+    // Kept whole when the rescue shell was asked for: it lives here, for the
+    // boots that go wrong after this point.
+    if !options.rescue {
+        free_the_initramfs();
+    }
 
     sys::enter_root(Path::new(MERGED))
         .map_err(|error| Failure::new(format!("entering the new root at {MERGED}"), error))?;
@@ -157,26 +175,24 @@ fn run() -> Result<(), Failure> {
     hand_over()
 }
 
-/// `/proc`, `/sys` and `/dev`, which nothing else works without.
+/// One of `/proc`, `/sys` and `/dev`, which nothing else works without.
 ///
-/// `/dev` is a devtmpfs rather than a static set of nodes: the loop device
-/// does not exist until the kernel is asked for one, and a node that has to be
-/// created by hand is a node whose major and minor numbers are written down
-/// somewhere they can go stale.
-fn mount_pseudo_filesystems() -> Result<(), Failure> {
-    // With the flags systemd gives them, because these are the mounts the
-    // running system keeps: systemd does not mount what is already mounted.
-    for (source, target, filesystem, pseudo) in [
-        ("proc", "/proc", "proc", sys::Pseudo::Inert),
-        ("sysfs", "/sys", "sysfs", sys::Pseudo::Inert),
-        ("devtmpfs", "/dev", "devtmpfs", sys::Pseudo::Devices),
-    ] {
-        std::fs::create_dir_all(target)
-            .map_err(|error| Failure::new(format!("making {target}"), error))?;
-        sys::mount_pseudo(source, Path::new(target), filesystem, pseudo)
-            .map_err(|error| Failure::new(format!("mounting {filesystem} at {target}"), error))?;
-    }
-    Ok(())
+/// With the flags systemd gives them, because these are the mounts the running
+/// system keeps: systemd does not mount what is already mounted. `/dev` is a
+/// devtmpfs rather than a static set of nodes: the loop device does not exist
+/// until the kernel is asked for one, and a node that has to be created by
+/// hand is a node whose major and minor numbers are written down somewhere
+/// they can go stale.
+fn mount_pseudo(
+    source: &str,
+    target: &str,
+    filesystem: &str,
+    pseudo: sys::Pseudo,
+) -> Result<(), Failure> {
+    std::fs::create_dir_all(target)
+        .map_err(|error| Failure::new(format!("making {target}"), error))?;
+    sys::mount_pseudo(source, Path::new(target), filesystem, pseudo)
+        .map_err(|error| Failure::new(format!("mounting {filesystem} at {target}"), error))
 }
 
 /// The three drivers, in order.
@@ -259,6 +275,47 @@ fn carry_over_pseudo_filesystems() -> Result<(), Failure> {
             .map_err(|error| Failure::new(format!("carrying /{name} into the new root"), error))?;
     }
     Ok(())
+}
+
+/// Take the initramfs's own files away before the machine is handed over.
+///
+/// It stays mounted underneath the new root for as long as the machine runs,
+/// and what is in it -- the microcode the kernel has already applied, this
+/// program, the drivers it has loaded -- would hold that memory for nothing:
+/// twenty megabytes and more. Everything goes but `/mnt`, where the root is
+/// mounted; the image file there stays alive, held by the loop device. As
+/// util-linux's `switch_root` does, and like it never across into another
+/// filesystem.
+///
+/// Not a reason to stop the boot when something cannot be taken away, and not
+/// silence either: what stays is said, with what it costs.
+fn free_the_initramfs() {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let (Ok(root), Ok(entries)) = (std::fs::metadata("/"), std::fs::read_dir("/")) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if entry.file_name() == "mnt" || metadata.dev() != root.dev() {
+            continue;
+        }
+        let freed = if metadata.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+        if let Err(error) = freed {
+            announce(&format!(
+                "atomos-init: {} could not be freed ({error}); the machine starts with that \
+                 much less memory\n",
+                path.display()
+            ));
+        }
+    }
 }
 
 /// Become the real init.
