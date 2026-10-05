@@ -253,7 +253,15 @@ impl Client {
 
         // A manifest is a small JSON document; a registry sending a megabyte
         // of it is not answering the question that was asked.
-        let (media_type, body) = self.get(&url, &manifest::accepted(), &doing, MANIFEST_LIMIT)?;
+        let Answer {
+            media_type, body, ..
+        } = self.get(
+            Method::Get,
+            &url,
+            &manifest::accepted(),
+            &doing,
+            MANIFEST_LIMIT,
+        )?;
         // Asked for by digest, it has to be what the digest names, as a blob
         // does; asked for by tag, its digest is what this finds out.
         let body = match version {
@@ -262,6 +270,41 @@ impl Client {
         };
         let rendered = render(&<sha2::Sha256 as sha2::Digest>::digest(&body));
         Ok((manifest::read(&media_type, &body)?, rendered))
+    }
+
+    /// What a tag names now, asked without fetching it: the digest, media type
+    /// and size of the manifest or index, from the headers of a `HEAD`.
+    ///
+    /// What a tag means has to be asked on every build (§13), and a registry
+    /// counts every manifest it serves against how often an address may pull
+    /// -- Docker Hub's anonymous limit is a few dozen an hour -- but not a
+    /// `HEAD`. So a build that already holds what the tag names fetches
+    /// nothing at all: the answer is a digest, and what a digest names can be
+    /// kept like a layer. `None` when the registry does not say the digest,
+    /// which the protocol leaves to it; the caller then asks with
+    /// [`Client::document`] as before.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], naming what was being asked for.
+    pub fn named(&mut self, tag: &str) -> Result<Option<Descriptor>, Error> {
+        let url = format!(
+            "https://{}/v2/{}/manifests/{tag}",
+            self.registry, self.repository
+        );
+        let doing = format!("asking what {}:{tag} names", self.repository);
+        let answer = self.get(Method::Head, &url, &manifest::accepted(), &doing, 0)?;
+        // A digest that is not one is a registry not saying, not a registry
+        // to be believed.
+        let Some(digest) = answer.digest.and_then(|said| Digest::parse(&said).ok()) else {
+            return Ok(None);
+        };
+        Ok(Some(Descriptor {
+            media_type: answer.media_type,
+            digest: digest.to_string(),
+            size: answer.length.unwrap_or(MANIFEST_LIMIT),
+            platform: None,
+        }))
     }
 
     /// Fetch the manifest an index entry names, as the bytes it was served as.
@@ -285,7 +328,9 @@ impl Client {
         );
         let doing = format!("fetching the manifest {wanted}");
         let limit = entry.size.saturating_add(1).min(MANIFEST_LIMIT);
-        let (_, body) = self.get(&url, &entry.media_type, &doing, limit)?;
+        let body = self
+            .get(Method::Get, &url, &entry.media_type, &doing, limit)?
+            .body;
         Ok(digest::verified(&wanted, body)?)
     }
 
@@ -312,18 +357,21 @@ impl Client {
         // limit is reached, and reading to the end always tries one more. With
         // the bare size a blob of exactly the right length is rejected, which
         // is every blob.
-        let (_, body) = self.get(&url, "*/*", &doing, size.saturating_add(1))?;
+        let body = self
+            .get(Method::Get, &url, "*/*", &doing, size.saturating_add(1))?
+            .body;
         Ok(digest::verified(wanted, body)?)
     }
 
     /// One request, acquiring a token first if the registry asks for one.
     fn get(
         &mut self,
+        method: Method,
         url: &str,
         accept: &str,
         doing: &str,
         limit: u64,
-    ) -> Result<(String, Vec<u8>), Error> {
+    ) -> Result<Answer, Error> {
         if let Some(address) = self.expected.take() {
             // Whatever goes wrong here -- the address has moved, the answer is
             // not a token -- the request goes out without one, and the
@@ -333,8 +381,8 @@ impl Client {
                 self.issuer = Some(address);
             }
         }
-        let response = self.send(url, accept, doing, limit, self.token.as_deref())?;
-        if response.0 != 401 {
+        let response = self.send(method, url, accept, doing, limit, self.token.as_deref())?;
+        if response.status != 401 {
             return finish(response, doing);
         }
 
@@ -342,7 +390,7 @@ impl Client {
         // attempt is the last: a registry that answers 401 to a token it just
         // issued is one atomos cannot talk to, and retrying would only make
         // that take longer to find out.
-        let header = response.3.unwrap_or_default();
+        let header = response.challenge.unwrap_or_default();
         let Some(challenge) = Challenge::parse(&header) else {
             return Err(Error::Unauthenticated {
                 registry: self.registry.clone(),
@@ -352,7 +400,7 @@ impl Client {
         let address = challenge.token_url();
         self.token = Some(self.token_at(&address, &challenge.realm)?);
         self.issuer = Some(address);
-        let retried = self.send(url, accept, doing, limit, self.token.as_deref())?;
+        let retried = self.send(method, url, accept, doing, limit, self.token.as_deref())?;
         finish(retried, doing)
     }
 
@@ -363,8 +411,14 @@ impl Client {
     /// the one the registry has just refused.
     fn token_at(&self, address: &str, realm: &str) -> Result<String, Error> {
         let doing = format!("asking {realm} for a token");
-        let (status, body, _, _) =
-            self.send(address, "application/json", &doing, MANIFEST_LIMIT, None)?;
+        let Answer { status, body, .. } = self.send(
+            Method::Get,
+            address,
+            "application/json",
+            &doing,
+            MANIFEST_LIMIT,
+            None,
+        )?;
         if status != 200 {
             return Err(Error::Status {
                 doing,
@@ -388,19 +442,21 @@ impl Client {
             })
     }
 
-    /// Status, body, media type, and the authentication challenge if there was
-    /// one, asked with `bearer` if there is one.
+    /// One request, asked with `bearer` if there is one.
     fn send(
         &self,
+        method: Method,
         url: &str,
         accept: &str,
         doing: &str,
         limit: u64,
         bearer: Option<&str>,
-    ) -> Result<(u16, Vec<u8>, String, Option<String>), Error> {
-        let mut request = self
-            .agent
-            .get(url)
+    ) -> Result<Answer, Error> {
+        let request = match method {
+            Method::Get => self.agent.get(url),
+            Method::Head => self.agent.head(url),
+        };
+        let mut request = request
             .config()
             .timeout_recv_body(Some(body_budget(limit)))
             .build()
@@ -413,20 +469,36 @@ impl Client {
         let mut response = request.call().map_err(failed)?;
 
         let status = response.status().as_u16();
-        let media_type = header(&response, "content-type");
-        let challenge = response
-            .headers()
-            .get("www-authenticate")
-            .and_then(|value| value.to_str().ok())
-            .map(ToOwned::to_owned);
+        let said = |name| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .map(ToOwned::to_owned)
+        };
+        let media_type = said("content-type").unwrap_or_default();
+        let challenge = said("www-authenticate");
+        let digest = said("docker-content-digest");
+        let length = said("content-length").and_then(|length| length.parse().ok());
 
-        let body = response
-            .body_mut()
-            .with_config()
-            .limit(limit)
-            .read_to_vec()
-            .map_err(failed)?;
-        Ok((status, body, media_type, challenge))
+        // A `HEAD` has no body to read, and its limit says so.
+        let body = match method {
+            Method::Get => response
+                .body_mut()
+                .with_config()
+                .limit(limit)
+                .read_to_vec()
+                .map_err(failed)?,
+            Method::Head => Vec::new(),
+        };
+        Ok(Answer {
+            status,
+            body,
+            media_type,
+            challenge,
+            digest,
+            length,
+        })
     }
 }
 
@@ -456,27 +528,50 @@ fn failure(doing: &str, limit: u64, source: ureq::Error) -> Error {
 
 /// Turn a finished response into a body, or into an error that says what the
 /// registry answered.
-fn finish(
-    response: (u16, Vec<u8>, String, Option<String>),
-    doing: &str,
-) -> Result<(String, Vec<u8>), Error> {
-    let (status, body, media_type, _) = response;
-    if status == 200 {
+fn finish(mut answer: Answer, doing: &str) -> Result<Answer, Error> {
+    if answer.status == 200 {
         // The media type may carry parameters; only the type itself decides
         // how the body is read.
-        let media_type = media_type
+        answer.media_type = answer
+            .media_type
             .split(';')
             .next()
             .unwrap_or_default()
             .trim()
             .to_owned();
-        return Ok((media_type, body));
+        return Ok(answer);
     }
     Err(Error::Status {
         doing: doing.to_owned(),
-        status,
-        detail: detail_of(&body),
+        status: answer.status,
+        detail: detail_of(&answer.body),
     })
+}
+
+/// How a request asks.
+#[derive(Debug, Clone, Copy)]
+enum Method {
+    /// For what it says.
+    Get,
+    /// For what its headers say, which a registry does not count as a pull.
+    Head,
+}
+
+/// What came back from one request.
+#[derive(Debug)]
+struct Answer {
+    /// The status.
+    status: u16,
+    /// The body; empty for a `HEAD`.
+    body: Vec<u8>,
+    /// What the body is, as the registry says it.
+    media_type: String,
+    /// Where tokens come from, when the registry refused without one.
+    challenge: Option<String>,
+    /// The digest of the manifest it named, which a registry may say.
+    digest: Option<String>,
+    /// How long the body is, or would be for a `HEAD`.
+    length: Option<u64>,
 }
 
 /// Whatever the registry said about why, if it said anything readable.
@@ -491,15 +586,6 @@ fn detail_of(body: &[u8]) -> String {
     // that is ugly.
     let shown: String = trimmed.chars().take(200).collect();
     format!(": {shown}")
-}
-
-fn header(response: &ureq::http::Response<ureq::Body>, name: &str) -> String {
-    response
-        .headers()
-        .get(name)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default()
-        .to_owned()
 }
 
 /// A digest as registries write it.

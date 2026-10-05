@@ -19,7 +19,7 @@ use atomos_image::squashfs::{self, Attribute, Node};
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_oci::layer::{self, Kind, Present};
-use atomos_oci::{Client, Digest, Document, Reference, manifest};
+use atomos_oci::{Client, Digest, Document, Reference, Version, manifest};
 
 use crate::store::Unstored;
 
@@ -102,8 +102,23 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
         client = client.tokens_from(address);
     }
 
-    let (document, digest) = client.document(&reference.version)?;
     let mut unkept = Vec::new();
+    // What the tag means is asked every time (§13), with a HEAD a registry
+    // does not count as a pull; what it names is addressed by digest, so it is
+    // kept like a layer and a warm build fetches no manifest at all. A
+    // registry that does not say the digest is asked the old way.
+    let named = match &reference.version {
+        Version::Tag(tag) => client.named(tag)?,
+        Version::Digest(_) => None,
+    };
+    let (document, digest) = match named {
+        Some(entry) => {
+            let wanted = Digest::parse(&entry.digest)?;
+            let bytes = kept(cache, &wanted, &mut unkept, || client.manifest(&entry))?;
+            (manifest::read(&entry.media_type, &bytes)?, entry.digest)
+        }
+        None => client.document(&reference.version)?,
+    };
     // Kept only when it is news: a write to the cache is a walk of it, and the
     // registry says the same thing on almost every build.
     if let Some(source) = client.token_source()
@@ -162,7 +177,7 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
         layers.push(layer::read(&bytes)?);
     }
 
-    let rootfs = tree_of(layer::flatten(&layers))?;
+    let rootfs = tree_of(layer::flatten(layers))?;
     // A cache that cannot be written does not stop a build that has the tree
     // in hand; it is said, because the next build folds it again.
     if let Err(why) = cache.keep_base_tree(&digest, &rootfs) {

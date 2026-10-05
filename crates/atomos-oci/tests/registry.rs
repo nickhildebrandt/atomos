@@ -27,37 +27,44 @@ const BASE: &str = "debian:stable-slim";
 /// Walk from a tag to the manifest for this machine, once.
 ///
 /// One walk rather than one per test: a registry rate-limits anonymous
-/// callers, and a test suite that asks the same three questions separately
-/// spends that quota on repetition.
+/// callers -- every manifest it serves counts, a `HEAD` does not -- and a test
+/// suite that asks the same questions separately spends that quota on
+/// repetition. Two manifests are fetched here.
 fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::Manifest {
-    // An index, because Debian is published for several machines.
+    let Version::Tag(tag) = &reference.version else {
+        panic!("the base image is named by a tag");
+    };
+    // What a build asks first, and the only thing a warm one asks: the
+    // digest, from the headers alone.
+    let named = client
+        .named(tag)
+        .expect("the registry answers")
+        .expect("Docker Hub says the digest of what a tag names");
+    assert!(
+        named.digest.starts_with("sha256:") && named.digest.len() == 71,
+        "the digest a build's record names: {}",
+        named.digest
+    );
+
+    // An index, because Debian is published for several machines -- and the
+    // same one the headers named, fetched the way a registry that does not
+    // say the digest is asked.
     let (document, digest) = client
         .document(&reference.version)
         .expect("the registry answers");
-    assert!(
-        digest.starts_with("sha256:") && digest.len() == 71,
-        "the digest a build's record names: {digest}"
-    );
-
+    assert_eq!(digest, named.digest, "the headers name what the tag serves");
     let Document::Index(index) = document else {
         panic!("debian is published as an index; a manifest here means the shape changed");
     };
     let entry = index.for_this_machine().expect("amd64 is published");
 
-    let (document, _) = client
-        .document(&Version::Digest(entry.digest.clone()))
-        .expect("the registry answers");
-    let Document::Manifest(image) = document else {
-        panic!("an index entry names a manifest");
-    };
-
-    // The same manifest asked for by the digest the index named: the bytes a
-    // build keeps, checked against that digest on the way in.
+    // The manifest the index names, as the bytes a build keeps, checked
+    // against the digest on the way in.
     let bytes = client.manifest(entry).expect("the manifest verifies");
-    let Ok(Document::Manifest(kept)) = atomos_oci::manifest::read(&entry.media_type, &bytes) else {
+    let Ok(Document::Manifest(image)) = atomos_oci::manifest::read(&entry.media_type, &bytes)
+    else {
         panic!("the bytes read back as the manifest the entry announced");
     };
-    assert_eq!(kept.layers, image.layers);
     image
 }
 

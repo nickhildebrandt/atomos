@@ -115,12 +115,17 @@ source that folds it, so neither a moved tag nor a change to the folding is
 served an old tree. A warm build therefore neither unpacks nor folds a layer
 ([measurement 0011](../measurements/0011-the-kept-base-tree.md)).
 
-What a **tag** means is asked every time: the index `stable-slim` names today is
-not kept, because a tag can move and that is the question a build has to ask
-afresh ([§13](../../CONTRIBUTING.md)). A warm build is therefore two requests — the token and
-the index — and nothing else when the tag has not moved
-([measurement 0010](../measurements/0010-the-manifest-by-digest.md)); the first
-build on a machine asks for the challenge too.
+What a **tag** means is asked every time, because a tag can move and that is
+the question a build has to ask afresh ([§13](../../CONTRIBUTING.md)) — but it is
+asked with a `HEAD`, whose headers carry the digest of what the tag names. A
+registry counts every manifest it serves against how often an address may pull,
+and Docker Hub's anonymous allowance is a few dozen an hour; it does not count
+a `HEAD`. What the digest names is kept like a layer, so a warm build is two
+requests — the token and the `HEAD` — fetches no manifest at all when the tag
+has not moved, and spends none of the allowance
+([measurement 0010](../measurements/0010-the-manifest-by-digest.md)). The first
+build on a machine asks for the challenge too, and a registry that does not say
+the digest in its headers is asked for the index by tag, as before.
 
 ## A layer is read as data
 
