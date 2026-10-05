@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Every claim that reads back a file atomos writes holds for the file the
-//! modules write.
+//! Every claim about a path holds for the image the modules write.
 //!
 //! A claim's needle and the line it looks for live in two crates, and they
 //! drift apart without a word: dnsmasq's range line gained a tag, its claim
@@ -13,11 +12,108 @@
 
 mod base;
 
-use atomos_config::expectations::{self, Check};
+use std::collections::BTreeSet;
+
+use atomos_config::expectations::{self, Check, PathKind};
+use atomos_modulekit::rootfs::{Content, Rootfs};
+
+/// Whether `wanted` -- a name, or an id as a number -- is the name `id` has
+/// in the image's own account or group file, as the daemon on the machine
+/// decides it. `None` when the image holds no such file to ask.
+fn named(image: &Rootfs, id: u32, database: &str, wanted: &str) -> Option<bool> {
+    if let Ok(number) = wanted.parse::<u32>() {
+        return Some(number == id);
+    }
+    let contents = String::from_utf8_lossy(image.read(database)?).into_owned();
+    Some(contents.lines().any(|line| {
+        let mut parts = line.split(':');
+        let name = parts.next();
+        let number = parts.nth(1).and_then(|number| number.parse::<u32>().ok());
+        name == Some(wanted) && number == Some(id)
+    }))
+}
+
+/// What a claim about a path says of the image, the way the daemon on the
+/// machine answers it: a link is what it is, not what it points at, when the
+/// claim is about what is there; mode and owners follow it, and a claim on a
+/// link is then left to the booted machine. `None` for a path a module did
+/// not write, and for claims a file cannot answer.
+fn holds(image: &Rootfs, check: &Check) -> Option<bool> {
+    let text = |path: &str| {
+        image
+            .read(path)
+            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+    };
+    let not_a_link = |path: &str| {
+        image
+            .entry(path)
+            .filter(|entry| !matches!(entry.content, Content::Symlink(_)))
+    };
+    match check {
+        Check::FileContains { path, needle } => text(path).map(|found| found.contains(needle)),
+        Check::FileEquals { path, content } => text(path).map(|found| found.trim() == content),
+        Check::PathIs { path, kind } => image.entry(path).map(|entry| match kind {
+            PathKind::Anything => true,
+            PathKind::File => matches!(entry.content, Content::File(_) | Content::HardLink(_)),
+            PathKind::Directory => matches!(entry.content, Content::Directory),
+        }),
+        Check::SymlinkTargetEndsWith { path, suffix } => {
+            image.entry(path).map(|entry| match &entry.content {
+                Content::Symlink(target) => target.ends_with(suffix.as_str()),
+                _ => false,
+            })
+        }
+        Check::FileMode { path, bits } => {
+            not_a_link(path).map(|entry| entry.mode & 0o7777 == *bits)
+        }
+        Check::FileOwner { path, owner } => {
+            named(image, not_a_link(path)?.owner.uid, "/etc/passwd", owner)
+        }
+        Check::FileGroup { path, group } => {
+            named(image, not_a_link(path)?.owner.gid, "/etc/group", group)
+        }
+        _ => None,
+    }
+}
+
+/// The path a claim asks about, when it asks about one.
+fn path_of(check: &Check) -> Option<&str> {
+    match check {
+        Check::FileContains { path, .. }
+        | Check::FileEquals { path, .. }
+        | Check::PathIs { path, .. }
+        | Check::SymlinkTargetEndsWith { path, .. }
+        | Check::FileMode { path, .. }
+        | Check::FileOwner { path, .. }
+        | Check::FileGroup { path, .. } => Some(path),
+        _ => None,
+    }
+}
+
+/// Where an image built in process has nothing to ask, and a booted one has:
+/// what the kernel shows of itself, and what the package manager wrote while
+/// it installed. Anywhere else, a claim about a path no module wrote is a
+/// claim about the wrong path -- which is the drift this file is for.
+fn only_a_running_machine_has(path: &str) -> bool {
+    path.starts_with("/proc/") || path.starts_with("/sys/") || path == "/var/lib/dpkg/status"
+}
+
+/// Which kind of claim, for saying which kinds were asked.
+fn kind(check: &Check) -> &'static str {
+    match check {
+        Check::FileContains { .. } | Check::FileEquals { .. } => "contents",
+        Check::PathIs { .. } => "path",
+        Check::SymlinkTargetEndsWith { .. } => "link",
+        Check::FileMode { .. } => "mode",
+        Check::FileOwner { .. } | Check::FileGroup { .. } => "owner",
+        _ => "other",
+    }
+}
 
 #[test]
 fn every_file_claim_holds_for_the_files_the_modules_write() {
     let mut asked = 0;
+    let mut kinds: BTreeSet<&'static str> = BTreeSet::new();
     let mut wrong = Vec::new();
     for example in [
         "office-gateway.atomos.yaml",
@@ -25,31 +121,32 @@ fn every_file_claim_holds_for_the_files_the_modules_write() {
         "kiosk.atomos.yaml",
     ] {
         let (config, image) = base::example(example);
-        let text = |path: &str| {
-            image
-                .read(path)
-                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-        };
         for claim in expectations::derive(&config) {
-            let holds = match &claim.check {
-                Check::FileContains { path, needle } => {
-                    text(path).map(|found| found.contains(needle))
-                }
-                Check::FileEquals { path, content } => {
-                    text(path).map(|found| found.trim() == content)
-                }
-                _ => None,
-            };
-            match holds {
+            match holds(&image, &claim.check) {
                 // Not written by a module: a package brings it, and the booted
                 // machine is asked.
-                None => {}
-                Some(true) => asked += 1,
+                None => {
+                    if let Some(path) = path_of(&claim.check)
+                        && !only_a_running_machine_has(path)
+                    {
+                        wrong.push(format!(
+                            "{example}: {} asks about {path}, which nothing in the image is",
+                            claim.id
+                        ));
+                    }
+                }
+                Some(true) => {
+                    asked += 1;
+                    kinds.insert(kind(&claim.check));
+                }
                 Some(false) => wrong.push(format!("{example}: {} does not hold", claim.id)),
             }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    for kind in ["contents", "path", "link", "owner"] {
+        assert!(kinds.contains(kind), "no {kind} claim was asked: {kinds:?}");
+    }
     assert!(
         asked >= 20,
         "only {asked} file claims were asked: the examples stopped reaching the modules"
