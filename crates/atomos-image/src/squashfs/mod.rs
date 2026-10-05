@@ -43,10 +43,10 @@ mod write;
 /// Something that compresses a block.
 ///
 /// The same seam as the initramfs has, and for the same reason: it makes the
-/// writer testable without compressing anything, and it is where the
-/// differential test against `mksquashfs` runs across
-/// ([decision 0005]). It is not a configuration point — there is no field
-/// anywhere that selects a compressor.
+/// writer testable without compressing anything. It is not a configuration
+/// point — there is no field anywhere that selects a compressor, and the
+/// differential test against `mksquashfs` ([decision 0005]) runs with the one
+/// that ships.
 ///
 /// `Sync`, because blocks are compressed on every core
 /// ([measurement 0004]). A compressor that could not be shared would be one

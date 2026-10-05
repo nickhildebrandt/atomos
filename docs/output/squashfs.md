@@ -123,7 +123,13 @@ from the writer** — two implementations written from each other agree with eac
 other about a format neither reads correctly.
 
 And then across an implementation boundary: a second set of tests hands the
-image to `unsquashfs` and checks what it says. Those are marked `#[ignore]` and
+image to `unsquashfs` and checks what it says — and one hands the same tree,
+described once, to `mksquashfs` as well, the differential test decision 0005
+asks for. Not the same bytes: the compression and the packing of small files
+into fragments are each writer's own. The same filesystem: the reference reader
+lists the same names in the same order with the same types, modes, owners,
+sizes and link targets, counts the same inodes and ids, and unpacks the same
+contents and the same attribute. Those are marked `#[ignore]` and
 run by the `mechanism` stage when the tool is installed, because a test that
 failed on a machine without it would make `squashfs-tools` a dependency of the
 test suite — which is exactly what [§3](../../CONTRIBUTING.md) moved it out of.
