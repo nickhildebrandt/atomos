@@ -95,9 +95,10 @@ after it runs too.
 
 Packing the tree is most of a warm build — compressing 240 MB at zstd level 15
 again, block by block ([measurement 0013](../measurements/0013-packing-the-image.md)).
-So the compressed blocks are kept too, each under the hash of what it holds and
-the compressor's description (libzstd's version and the level), sealed like
-every other entry. A block whose bytes are the same is found rather than
+So the compressed blocks are kept too, each under the hash of what it holds, the
+compressor's description (libzstd's version and the level) and a number computed
+from the source of the compressor that calls libzstd, sealed like every other
+entry. A block whose bytes are the same is found rather than
 compressed; a changed file is a changed block and nothing else moves; and the
 image is byte for byte what a cold build writes, because a block another libzstd
 made has another name. A build told to be fresh compresses everything and keeps

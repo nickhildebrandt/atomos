@@ -498,6 +498,7 @@ impl Compressor for Remembering<'_> {
         };
         let name = named(&[
             b"atomos compressed block",
+            &crate::epoch::BLOCKS.to_le_bytes(),
             self.described.as_bytes(),
             &keys::digest(data),
         ]);

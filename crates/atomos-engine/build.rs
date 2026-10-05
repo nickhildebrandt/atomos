@@ -20,6 +20,9 @@ use std::path::{Path, PathBuf};
 const MAKES_THE_TREE: &[&str] = &[
     "src/bootstrap.rs",
     "src/layer.rs",
+    // Which extended attributes the folded tree keeps is decided where the
+    // sandbox decides what it hands back, so that the two agree.
+    "src/sandbox/tree.rs",
     "../atomos-oci/src",
     "../atomos-modulekit/src",
 ];
@@ -31,8 +34,17 @@ const MAKES_THE_TREE: &[&str] = &[
 /// back, once) changes what every package step produces.
 const MAKES_A_STEP: &[&str] = &["src/sandbox", "src/layer.rs", "../atomos-modulekit/src"];
 
+/// The source that decides a kept compressed block besides libzstd's version
+/// and the level, which its name already says: the compressor that calls
+/// libzstd -- a frame written with other parameters is another block.
+const MAKES_A_BLOCK: &[&str] = &["../atomos-image/src/squashfs/mod.rs"];
+
 fn main() {
-    for source in MAKES_THE_TREE.iter().chain(MAKES_A_STEP) {
+    for source in MAKES_THE_TREE
+        .iter()
+        .chain(MAKES_A_STEP)
+        .chain(MAKES_A_BLOCK)
+    {
         println!("cargo:rerun-if-changed={source}");
     }
     let generated = format!(
@@ -41,9 +53,13 @@ fn main() {
          pub(crate) const BASE_TREE: u64 = {};\n\
          /// What every kept step is addressed by besides its key: the source\n\
          /// that runs a step and writes its result down, and the package version.\n\
-         pub(crate) const STEPS: u64 = {};\n",
+         pub(crate) const STEPS: u64 = {};\n\
+         /// What every kept compressed block is named by besides libzstd's\n\
+         /// version and the level: the source of the compressor that calls it.\n\
+         pub(crate) const BLOCKS: u64 = {};\n",
         literal(epoch_of(MAKES_THE_TREE)),
         literal(epoch_of(MAKES_A_STEP)),
+        literal(epoch_of(MAKES_A_BLOCK)),
     );
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     std::fs::write(out.join("epoch.rs"), generated).expect("a writable output directory");
