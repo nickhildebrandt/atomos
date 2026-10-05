@@ -115,9 +115,11 @@ pub(super) fn validate(path: &str, users: &[User]) -> Result<(), ConfigError> {
         for group in &user.groups {
             validate_group(path, group)?;
         }
+        super::once(path, &user.groups, "users.groups", "group")?;
         for key in &user.ssh_keys {
             validate_ssh_key(path, key)?;
         }
+        super::once(path, &user.ssh_keys, "users.ssh_keys", "key")?;
         if let Some(shell) = &user.shell {
             validate_shell(path, shell)?;
         }

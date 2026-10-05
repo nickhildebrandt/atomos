@@ -81,6 +81,12 @@ pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), ConfigError> {
         }
         .at());
     }
+    super::once(
+        path,
+        &ssh.reachable_from.value,
+        "ssh.reachable_from",
+        "network",
+    )?;
 
     if ssh.users.value.is_empty() {
         // The same shape the other way round: a server on, and nobody it lets

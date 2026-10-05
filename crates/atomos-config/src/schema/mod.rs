@@ -456,6 +456,43 @@ pub fn at<T>(spanned: &Spanned<T>) -> Location {
     }
 }
 
+/// Each entry of a list once, refused at the second.
+///
+/// Not harmful in itself -- the second adds nothing -- but almost always the
+/// visible half of a mistake, so it is said rather than quietly merged.
+///
+/// # Errors
+///
+/// [`ConfigError::Invalid`] at the second time it is said.
+pub(crate) fn once<T: PartialEq + std::fmt::Debug>(
+    path: &str,
+    list: &[Spanned<T>],
+    field: &str,
+    what: &str,
+) -> Result<(), ConfigError> {
+    for (index, entry) in list.iter().enumerate() {
+        if list[..index]
+            .iter()
+            .any(|earlier| earlier.value == entry.value)
+        {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(entry),
+                field: field.to_owned(),
+                problem: format!("the same {what} twice"),
+                expected: format!("each {what} once"),
+                found: format!("{:?}", entry.value),
+                remedy: "delete one of them: naming it twice adds nothing, and a list with a \
+                         repeat in it is usually two lists merged where the other said \
+                         something else as well"
+                    .to_owned(),
+            }
+            .at());
+        }
+    }
+    Ok(())
+}
+
 /// One place a configuration names a secret.
 ///
 /// What the check step resolves against the vault, and what the build hands to

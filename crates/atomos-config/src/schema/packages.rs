@@ -21,7 +21,7 @@ pub(super) fn validate(path: &str, packages: &[Spanned<String>]) -> Result<(), C
     for package in packages {
         validate_one(path, package)?;
     }
-    Ok(())
+    super::once(path, packages, "packages", "package")
 }
 
 /// Debian policy: at least two characters, lowercase letters, digits, and

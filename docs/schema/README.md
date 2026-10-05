@@ -595,6 +595,12 @@ error: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to
 **Level one** is syntax: the file parses, fields exist, types match, unknown
 fields are rejected.
 
+A list that names one thing twice — a package, a group, a key, a network
+something is reachable from — is refused at the second. The repeat adds
+nothing on its own; what it usually shows is two lists merged by hand, where
+the other one said something else as well, and that is worth a second look
+before anything is built.
+
 **Level two** is coherence: does the file make sense as a whole? These are the
 errors that do not announce themselves, because both halves are individually
 valid:

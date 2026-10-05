@@ -131,6 +131,12 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), ConfigErr
         if let Some(port) = &service.port {
             validate_port(path, port)?;
         }
+        super::once(
+            path,
+            &service.reachable_from,
+            "services.reachable_from",
+            "network",
+        )?;
     }
     Ok(())
 }

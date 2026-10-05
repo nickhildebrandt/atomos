@@ -2211,3 +2211,46 @@ fn the_network_around_an_address_clears_the_host_part() {
     );
     assert_eq!(subnet("dhcp"), None);
 }
+
+#[test]
+fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
+    // Harmless as a rule -- the second adds nothing -- and almost always the
+    // visible half of two lists merged where the other said something else.
+    let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse a";
+    let network = "networks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
+                   address: 192.168.10.1/24\n";
+    for (body, field, line) in [
+        ("packages: [vim, curl, vim]\n".to_owned(), "packages", 3),
+        (
+            "users:\n  - name: nick\n    groups: [sudo, adm, sudo]\n".to_owned(),
+            "users.groups",
+            5,
+        ),
+        (
+            format!("users:\n  - name: nick\n    ssh_keys:\n      - {key}\n      - {key}\n"),
+            "users.ssh_keys",
+            7,
+        ),
+        (
+            format!(
+                "{network}ssh:\n  reachable_from: [private, private]\n  users:\n    \
+                 - name: nick\n      keys: generate\n"
+            ),
+            "ssh.reachable_from",
+            9,
+        ),
+        (
+            format!(
+                "{network}services:\n  - name: m\n    description: d\n    command: /usr/bin/m\n    \
+                 isolated: false\n    port: 9100\n    reachable_from: [private, private]\n"
+            ),
+            "services.reachable_from",
+            14,
+        ),
+    ] {
+        let invalid = expect_invalid(&body);
+        assert_eq!(invalid.field, field, "for {body:?}");
+        assert_eq!(invalid.location.line, line, "the second, for {field}");
+        assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
+    }
+}
