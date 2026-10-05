@@ -63,7 +63,7 @@ use atomos_config::Config;
 use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::apt::{self, Request};
-use crate::systemd;
+use crate::systemd::{self, Conditions};
 use crate::systemfile::{self, SystemFile};
 use crate::{account, packages, users};
 
@@ -80,10 +80,6 @@ const UNIT: &str = "ssh.service";
 /// build time. It is `WantedBy=ssh.service`, so that is where it is enabled:
 /// the keys exist before anything answers with them.
 const KEYGEN: &str = "sshd-keygen.service";
-
-/// Where this project corrects the one thing that unit asks the wrong
-/// question about.
-const KEYGEN_DROP_IN: &str = "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf";
 
 /// Where this project's settings go.
 const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
@@ -244,24 +240,22 @@ impl Module for Ssh {
 
         take_away_what_the_package_brought(build.image)?;
 
-        systemfile::install(
+        systemd::condition(
             build.image,
-            &SystemFile {
-                path: KEYGEN_DROP_IN.to_owned(),
-                contents: "[Unit]\n\
-                           # The packaged unit runs only on a first boot, which is a question\n\
-                           # about the machine. The question here is about the keys: this image\n\
-                           # ships none, because a host key made while building would be the\n\
-                           # same on every machine built from one configuration.\n\
-                           #\n\
-                           # An empty condition resets every condition of the unit, not that\n\
-                           # one, so the two others the packaged unit has are asked again.\n\
-                           ConditionFirstBoot=\n\
-                           ConditionPathIsReadWrite=/etc/ssh\n\
-                           ConditionPathIsSymbolicLink=!/etc/ssh\n\
-                           ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key\n"
-                    .to_owned(),
-                because: "the host keys this image does not ship".to_owned(),
+            &Conditions {
+                unit: KEYGEN,
+                because: &[
+                    "The packaged unit runs only on a first boot, which is a question",
+                    "about the machine. The question here is about the keys: this image",
+                    "ships none, because a host key made while building would be the",
+                    "same on every machine built from one configuration.",
+                ],
+                // The packaged unit's two others, asked again.
+                asked: &[
+                    ("ConditionPathIsReadWrite", "/etc/ssh"),
+                    ("ConditionPathIsSymbolicLink", "!/etc/ssh"),
+                    ("ConditionPathExists", "!/etc/ssh/ssh_host_ed25519_key"),
+                ],
             },
         )?;
         systemd::enable(build.image, KEYGEN, UNIT)?;

@@ -51,6 +51,7 @@ and the unit says nothing about where it may be reached from.
 | `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md), in a fixed order so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)), and links it into each target in `wanted_by` |
 | `enable(rootfs, unit, target)` | Links a unit a package shipped, under `/usr/lib/systemd/system`, into `<target>.wants` |
 | `disable(rootfs, unit, target)` | Removes that link, and says whether there was one — a unit nothing enabled is not an error |
+| `condition(rootfs, &Conditions)` | Replaces the conditions of a unit a package shipped, in a drop-in `<unit>.d/10-atomos.conf`: an empty condition first, which resets every condition the unit had, then each one it is to ask. A caller lists the whole set — there is no way to drop one condition and keep the others by accident |
 
 `Service::new(name, description)` starts at the closed end of everything: it
 runs as a dynamic user, reaches no network, writes nowhere, is granted nothing
@@ -87,7 +88,11 @@ Today the `services` block is the only caller of `install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md) and [dnsmasq](dnsmasq.md) for the units their
 packages ship; `disable` by [apt](apt.md) and [manuals](manuals.md) for timers a
-package enabled.
+package enabled; `condition` by [ssh](ssh.md), for the unit that makes the host
+keys. `condition` refuses, naming the unit, a name that is not a unit's, a
+directive that is not a condition, a reason that is not one line, and a value
+that is empty, has a space at either end, ends in a backslash or holds a
+control character; a `%` is doubled, since systemd reads it as a specifier.
 
 ## Prerequisites
 
@@ -177,11 +182,13 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `systemd_reads_every_field_the_way_it_was_written` | oracle | systemd reads each of those back as the value it was, without a warning and without taking a colon for a link |
 | `what_a_unit_cannot_say_is_refused_rather_than_misread` | L1 | Each value a unit file has no way to say is refused, and nothing is written |
 | `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user and network loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
+| `a_drop_in_resets_the_conditions_before_it_asks_its_own`, `what_a_drop_in_cannot_say_as_it_was_given_is_refused` | L1 | `condition` writes the reasons, one empty condition, then each condition asked, a `%` doubled; each value a drop-in cannot hold as given is refused, and nothing is written |
+| `systemd_asks_exactly_the_conditions_a_drop_in_lays_over_a_unit` | oracle | With Debian's keygen unit beside the drop-in, systemd lists exactly the conditions asked — the first boot gone, the `%` a `%` |
 | `a_declared_service_becomes_a_unit_with_the_baseline_in_it`, `one_switch_in_the_configuration_decides_three_things_in_the_unit` | L1 | A `services` entry, planned and run, becomes this unit |
 
 The first group is in `crates/atomos-modules/tests/systemd.rs`, the last in
 `tests/build.rs`. They read the unit back, which is level one and proves only
-that the text is what was meant — except the three oracles, which ask systemd
+that the text is what was meant — except the four oracles, which ask systemd
 itself (§7) and run in the mechanism stage. What the machine does with it is
 claimed by the expectations the `services` block derives, answered on the booted
 machine; the office gateway example declares a service, so the acceptance boot

@@ -279,17 +279,14 @@ fn the_unit_that_makes_the_keys_asks_about_the_keys() {
         "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
     );
 
-    assert!(written.contains("[Unit]"), "{written}");
+    // The first boot is not asked: the drop-in replaces the unit's conditions
+    // whole, which the unit module's own oracle shows systemd doing.
+    assert!(!written.contains("ConditionFirstBoot"), "{written}");
     assert!(
-        written.contains("\nConditionFirstBoot=\n"),
-        "the condition is reset, not answered: {written}"
-    );
-    assert!(
-        written.contains("ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key"),
+        written.contains("\nConditionPathExists=!/etc/ssh/ssh_host_ed25519_key\n"),
         "{written}"
     );
-    // An empty condition resets every one of them, so the packaged unit's
-    // other two are asked again rather than lost.
+    // The packaged unit's other two are asked again rather than lost.
     for kept in [
         "\nConditionPathIsReadWrite=/etc/ssh\n",
         "\nConditionPathIsSymbolicLink=!/etc/ssh\n",

@@ -867,6 +867,102 @@ pub fn disable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<bool, Er
         .map_err(|source| Error::tree(ID, format!("disabling {unit} for {target}"), source))
 }
 
+/// What a unit the image already has asks before it starts, said over again
+/// by this image.
+///
+/// A drop-in can add a condition but cannot take one away, except by
+/// resetting the lot: an empty `Condition…=` line clears every condition the
+/// unit had, of every kind. So a caller states the whole set the unit is to
+/// ask from then on, and the reset is written for it -- a condition the package
+/// had and the caller did not repeat is gone because the caller left it out,
+/// never because of which kind happened to be reset.
+#[derive(Debug, Clone, Copy)]
+pub struct Conditions<'a> {
+    /// The unit, as its package named it: `sshd-keygen.service`.
+    pub unit: &'a str,
+    /// Why, written into the drop-in above the conditions, a line each.
+    pub because: &'a [&'a str],
+    /// Every condition the unit asks once the drop-in is read:
+    /// `("ConditionPathExists", "!/etc/ssh/ssh_host_ed25519_key")`.
+    pub asked: &'a [(&'a str, &'a str)],
+}
+
+/// Lay [`Conditions`] over a unit the image already has, in a drop-in of this
+/// project's own.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a unit name that is not one, a directive that
+/// is not a condition, and a value or a reason a unit file cannot hold as it
+/// was given; [`Error::Tree`], naming the drop-in.
+pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(), Error> {
+    let Conditions {
+        unit,
+        because,
+        asked,
+    } = *conditions;
+    let refused = |problem: String| Error::Unsupported {
+        module: ID,
+        problem: format!("the conditions of {unit}: {problem}"),
+    };
+    // The name becomes a directory: a unit's characters and its type, nothing
+    // that leaves the directory it is put in.
+    if !unit.contains('.')
+        || unit.starts_with('.')
+        || !unit
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b":-_.@\\".contains(&b))
+    {
+        return Err(refused("not a unit's name".to_owned()));
+    }
+    if let Some(line) = because
+        .iter()
+        .find(|line| line.chars().any(char::is_control))
+    {
+        return Err(refused(format!("{line:?} is not one line")));
+    }
+
+    let mut out = String::from("[Unit]\n");
+    for line in because {
+        let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
+    }
+    out.push_str(
+        "#\n\
+         # An empty condition resets every condition the unit had, of every kind;\n\
+         # each one it is to ask is written again after it.\n\
+         ConditionPathExists=\n",
+    );
+    for (directive, value) in asked {
+        if !directive
+            .strip_prefix("Condition")
+            .is_some_and(|kind| !kind.is_empty() && kind.bytes().all(|b| b.is_ascii_alphanumeric()))
+        {
+            return Err(refused(format!("{directive} is not a condition")));
+        }
+        // The parser trims a value and joins a line ending in a backslash to
+        // the next; `%` starts a specifier, so it is doubled.
+        if value.is_empty()
+            || value.trim() != *value
+            || value.ends_with('\\')
+            || value.chars().any(char::is_control)
+        {
+            return Err(refused(format!(
+                "{directive}={value:?} cannot be written as it is"
+            )));
+        }
+        let _ = writeln!(out, "{directive}={}", value.replace('%', "%%"));
+    }
+
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{unit}.d/10-atomos.conf"),
+            contents: out,
+            because: format!("the conditions of {unit}"),
+        },
+    )
+}
+
 /// Write a service's unit and enable it.
 ///
 /// Enabling is a symbolic link into the target's `.wants` directory, which is

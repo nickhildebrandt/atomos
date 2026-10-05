@@ -104,7 +104,8 @@ leave behind:
 - **The machine makes its own.** Debian's `sshd-keygen.service` is enabled in
   `ssh.service.wants`, so the keys exist before anything answers with them. Its
   unit asks `ConditionFirstBoot`, which is a question about the machine; the
-  question here is about the keys. A drop-in,
+  question here is about the keys. A drop-in written by
+  [`systemd-unit`](systemd-unit.md)'s `condition`,
   `/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf`, resets the
   unit's conditions — an empty one resets all of them, not the one named — and
   asks the packaged unit's other two again (`ConditionPathIsReadWrite=/etc/ssh`,
