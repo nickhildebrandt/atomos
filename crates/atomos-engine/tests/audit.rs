@@ -22,7 +22,7 @@ fn holding(path: &str, contents: &str) -> Rootfs {
 #[test]
 fn an_image_with_nothing_in_it_carries_no_secret() {
     assert!(
-        audit::nothing_secret(
+        audit::fit_to_ship(
             &Rootfs::seeded(std::collections::BTreeMap::new()).expect("a tree the image can hold")
         )
         .is_ok()
@@ -42,7 +42,7 @@ fn every_way_a_private_key_says_so_is_caught() {
         "-----BEGIN ENCRYPTED PRIVATE KEY-----",
     ] {
         let image = holding("etc/somewhere.key", &format!("{first_line}\nAAAA\n"));
-        let Err(audit::Carries::Secret { path }) = audit::nothing_secret(&image) else {
+        let Err(audit::Carries::Secret { path }) = audit::fit_to_ship(&image) else {
             panic!("{first_line} is a private key");
         };
         assert_eq!(path, "/etc/somewhere.key");
@@ -57,7 +57,7 @@ fn the_refusal_says_what_to_do_about_it() {
         "etc/ssl/private/site.key",
         "-----BEGIN PRIVATE KEY-----\nAAAA\n",
     );
-    let Err(carries) = audit::nothing_secret(&image) else {
+    let Err(carries) = audit::fit_to_ship(&image) else {
         panic!("that is a private key");
     };
     let said = carries.to_string();
@@ -95,7 +95,7 @@ fn what_is_not_a_private_key_is_not_refused() {
     ] {
         let image = holding(path, contents);
         assert!(
-            audit::nothing_secret(&image).is_ok(),
+            audit::fit_to_ship(&image).is_ok(),
             "{path} is not private key material"
         );
     }
@@ -118,7 +118,7 @@ fn a_name_that_looks_like_a_key_is_not_one() {
     image
         .link("/root/id_ed25519", "../etc/ssl/private/nothing")
         .expect("a link");
-    assert!(audit::nothing_secret(&image).is_ok());
+    assert!(audit::fit_to_ship(&image).is_ok());
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn a_key_after_the_certificates_in_a_bundle_is_found() {
         "etc/ssl/private/site.pem",
         &format!("{certificate}-----BEGIN PRIVATE KEY-----\nBBBB\n-----END PRIVATE KEY-----\n"),
     );
-    assert!(audit::nothing_secret(&image).is_err());
+    assert!(audit::fit_to_ship(&image).is_err());
 }
 
 #[test]
@@ -146,13 +146,13 @@ fn the_words_without_a_key_are_not_one() {
     image
         .write("/usr/lib/x86_64-linux-gnu/libcrypto.so.3", &library, 0o644)
         .expect("written");
-    assert!(audit::nothing_secret(&image).is_ok(), "a library");
+    assert!(audit::fit_to_ship(&image).is_ok(), "a library");
 
     let script = holding(
         "usr/sbin/check-keys",
         "#!/bin/sh\ngrep -q -- '-----BEGIN PRIVATE KEY-----' \"$1\" && echo found\n",
     );
-    assert!(audit::nothing_secret(&script).is_ok(), "a script");
+    assert!(audit::fit_to_ship(&script).is_ok(), "a script");
 }
 
 // --- who this machine is -----------------------------------------------
@@ -164,8 +164,7 @@ fn an_identity_the_build_decided_is_refused() {
     // package owns and which `dbus-uuidgen --ensure` writes.
     for path in ["etc/machine-id", "var/lib/dbus/machine-id"] {
         let image = holding(path, "eb4a1f1bbd9c4f0e8b2e1d0c6a5b4c3d\n");
-        let Err(audit::Carries::Identity { path: named, .. }) = audit::nothing_secret(&image)
-        else {
+        let Err(audit::Carries::Identity { path: named, .. }) = audit::fit_to_ship(&image) else {
             panic!("{path} is an identity this image would carry");
         };
         assert_eq!(named, format!("/{path}"));
@@ -175,7 +174,7 @@ fn an_identity_the_build_decided_is_refused() {
 #[test]
 fn the_refusal_says_where_the_machine_writes_its_own() {
     let image = holding("var/lib/dbus/machine-id", "eb4a1f1bbd9c4f0e\n");
-    let said = audit::nothing_secret(&image)
+    let said = audit::fit_to_ship(&image)
         .expect_err("an identity")
         .to_string();
     assert!(said.contains("/etc/machine-id"), "{said}");
@@ -183,7 +182,7 @@ fn the_refusal_says_where_the_machine_writes_its_own() {
 
     // And for systemd's own, not to point it at itself.
     let image = holding("etc/machine-id", "eb4a1f1bbd9c4f0e\n");
-    let said = audit::nothing_secret(&image)
+    let said = audit::fit_to_ship(&image)
         .expect_err("an identity")
         .to_string();
     assert!(!said.contains("point it at"), "{said}");
@@ -194,8 +193,8 @@ fn the_refusal_says_where_the_machine_writes_its_own() {
 fn an_empty_machine_id_is_what_an_image_is_supposed_to_have() {
     // Empty is systemd's own way of saying "make one on the first boot", so it
     // is not only allowed, it is what the identity module writes.
-    assert!(audit::nothing_secret(&holding("etc/machine-id", "")).is_ok());
-    assert!(audit::nothing_secret(&holding("etc/machine-id", "\n")).is_ok());
+    assert!(audit::fit_to_ship(&holding("etc/machine-id", "")).is_ok());
+    assert!(audit::fit_to_ship(&holding("etc/machine-id", "\n")).is_ok());
 }
 
 #[test]
@@ -210,7 +209,7 @@ fn a_link_carries_no_identity() {
     image
         .link("/var/lib/dbus/machine-id", "/etc/machine-id")
         .expect("a link");
-    assert!(audit::nothing_secret(&image).is_ok());
+    assert!(audit::fit_to_ship(&image).is_ok());
 }
 
 // --- what anybody may write to -----------------------------------------
@@ -223,7 +222,7 @@ fn a_file_anybody_may_write_to_is_refused() {
         Entry::file("anything at all\n", 0o666),
     );
     let Err(audit::Carries::Writable { path, mode }) =
-        audit::nothing_secret(&Rootfs::seeded(entries).expect("a tree the image can hold"))
+        audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold"))
     else {
         panic!("0666 is a file any account can replace");
     };
@@ -240,15 +239,14 @@ fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
     entries.insert("var/tmp".to_owned(), Entry::directory(0o1777));
     entries.insert("dev/shm".to_owned(), Entry::directory(0o1777));
     assert!(
-        audit::nothing_secret(&Rootfs::seeded(entries).expect("a tree the image can hold")).is_ok()
+        audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold")).is_ok()
     );
 
     // And without it, the same directory is one anybody can empty.
     let mut entries = std::collections::BTreeMap::new();
     entries.insert("tmp".to_owned(), Entry::directory(0o777));
     assert!(
-        audit::nothing_secret(&Rootfs::seeded(entries).expect("a tree the image can hold"))
-            .is_err()
+        audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold")).is_err()
     );
 
     // On a file the bit says nothing of the kind: 1666 is a file anybody can
@@ -256,8 +254,7 @@ fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert("etc/shared.conf".to_owned(), Entry::file("x", 0o1666));
     assert!(
-        audit::nothing_secret(&Rootfs::seeded(entries).expect("a tree the image can hold"))
-            .is_err()
+        audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold")).is_err()
     );
 }
 
@@ -273,7 +270,7 @@ fn a_symbolic_link_is_not_a_thing_with_a_mode() {
     image
         .link("/etc/localtime", "/usr/share/zoneinfo/UTC")
         .expect("and another");
-    assert!(audit::nothing_secret(&image).is_ok());
+    assert!(audit::fit_to_ship(&image).is_ok());
 }
 
 // --- what a module may not write ---------------------------------------
@@ -349,5 +346,69 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     assert!(
         said.contains("whether it starts"),
         "and it says what the module should have done instead: {said}"
+    );
+}
+
+/// A tree with units written for the machine and units a package shipped.
+fn units(written: &[(&str, bool)], shipped: &[(&str, &str)]) -> Rootfs {
+    let mut tree = Rootfs::new();
+    for (name, contents) in shipped {
+        tree.put(
+            &format!("/usr/lib/systemd/system/{name}"),
+            Entry::file(*contents, 0o644),
+        )
+        .expect("shipped");
+    }
+    for (name, as_a_file) in written {
+        let path = format!("/etc/systemd/system/{name}");
+        if *as_a_file {
+            tree.put(&path, Entry::file("[Service]\n", 0o644))
+                .expect("written");
+        } else {
+            tree.link(&path, "/usr/lib/systemd/system/ssh.service")
+                .expect("linked");
+        }
+    }
+    tree
+}
+
+#[test]
+fn a_unit_written_in_a_packaged_ones_place_is_refused() {
+    let ssh = "[Unit]\nDescription=OpenBSD Secure Shell server\n[Install]\nAlias=sshd.service\n";
+
+    // Under the name a package's unit has -- whichever came first.
+    let Err(audit::Carries::InPlaceOf { path, unit }) = audit::fit_to_ship(&units(
+        &[("chrony-wait.service", true)],
+        &[("chrony-wait.service", "")],
+    )) else {
+        panic!("a unit in the place of chrony-wait");
+    };
+    assert_eq!(
+        (path.as_str(), unit.as_str()),
+        (
+            "/etc/systemd/system/chrony-wait.service",
+            "chrony-wait.service"
+        )
+    );
+
+    // Under the name a packaged unit is known by.
+    let Err(audit::Carries::InPlaceOf { unit, .. }) =
+        audit::fit_to_ship(&units(&[("sshd.service", true)], &[("ssh.service", ssh)]))
+    else {
+        panic!("a unit in the place of ssh's alias");
+    };
+    assert_eq!(unit, "sshd.service");
+
+    // The link enabling makes for that alias is not a unit of its own, and a
+    // unit with a name of its own takes nobody's place.
+    assert!(
+        audit::fit_to_ship(&units(&[("sshd.service", false)], &[("ssh.service", ssh)])).is_ok()
+    );
+    assert!(
+        audit::fit_to_ship(&units(
+            &[("metrics.service", true)],
+            &[("ssh.service", ssh)]
+        ))
+        .is_ok()
     );
 }

@@ -229,7 +229,7 @@ pub fn build<W: Write>(
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the fitting is on, and nothing has been packed yet.
-    audit::nothing_secret(&assembled.rootfs)?;
+    audit::fit_to_ship(&assembled.rootfs)?;
 
     // What else is needed of the tree, taken before it is packed and let go.
     let ingredients = deliver::ingredients(&assembled.rootfs, &kernel)?;

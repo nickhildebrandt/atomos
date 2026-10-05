@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Three rules
+//! ## Four rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the `ssh`
@@ -36,6 +36,13 @@
 //! with the sticky bit: `/tmp`, `/var/tmp` and `/dev/shm` are `1777`, which
 //! means anybody may create and only the owner may remove. Without the sticky
 //! bit there is no such argument.
+//!
+//! **A unit in a packaged unit's place.** A unit file in `/etc/systemd/system`
+//! takes the place of the unit of the same name a package shipped under
+//! `/usr/lib/systemd/system`, or of the name a packaged unit is known by as an
+//! alias -- and what the package meant to start quietly stops being started. A
+//! module can only ask about the packages installed before it; the package
+//! that ships the unit may come later. Here every package is in.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -114,6 +121,18 @@ pub enum Carries {
         mode: u32,
     },
 
+    /// A unit written in place of one a package shipped.
+    #[error(
+        "{path:?} in the finished image takes the place of the {unit} a package installed, \
+         which would quietly stop being started. Give the service a name of its own"
+    )]
+    InPlaceOf {
+        /// The unit written, as the image keys it.
+        path: String,
+        /// The packaged unit, or the alias, it takes the place of.
+        unit: String,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -136,7 +155,7 @@ pub enum Carries {
 /// [`Carries`], naming the first such file. The first rather than all of them:
 /// the second is nearly always the same mistake, and a build that stops says
 /// what to do about one thing.
-pub fn nothing_secret(image: &Rootfs) -> Result<(), Carries> {
+pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     for (path, entry) in image.entries() {
         // A link's mode is meaningless -- every symbolic link is 0777 and the
         // kernel reads the permissions of what it points at -- so the question
@@ -174,6 +193,51 @@ pub fn nothing_secret(image: &Rootfs) -> Result<(), Carries> {
         if holds_a_private_key(contents) {
             return Err(Carries::Secret {
                 path: format!("/{path}"),
+            });
+        }
+    }
+    no_unit_in_a_packaged_ones_place(image)
+}
+
+/// Where systemd reads the units written for this machine, and where the units
+/// packages ship: systemd's own directories, not any module's.
+const WRITTEN: &str = "etc/systemd/system/";
+const SHIPPED: &str = "usr/lib/systemd/system/";
+
+/// The fourth rule: no unit file written for this machine under a name a
+/// package's unit has, as its file or as an alias.
+fn no_unit_in_a_packaged_ones_place(image: &Rootfs) -> Result<(), Carries> {
+    let directly_in = |path: &'_ str, directory: &str| -> Option<String> {
+        path.strip_prefix(directory)
+            .filter(|name| !name.contains('/'))
+            .map(str::to_owned)
+    };
+    let mut shipped = std::collections::BTreeSet::new();
+    for (path, entry) in image.entries() {
+        let Some(name) = directly_in(path, SHIPPED) else {
+            continue;
+        };
+        if let Content::File(contents) = &entry.content {
+            for line in String::from_utf8_lossy(contents).lines() {
+                if let Some(aliases) = line.trim().strip_prefix("Alias=") {
+                    shipped.extend(aliases.split_whitespace().map(str::to_owned));
+                }
+            }
+        }
+        shipped.insert(name);
+    }
+    for (path, entry) in image.entries() {
+        // A link there is what enabling makes, and an alias is a link too:
+        // only a unit file of its own takes a place.
+        if !matches!(entry.content, Content::File(_) | Content::HardLink(_)) {
+            continue;
+        }
+        if let Some(name) = directly_in(path, WRITTEN)
+            && shipped.contains(&name)
+        {
+            return Err(Carries::InPlaceOf {
+                path: format!("/{path}"),
+                unit: name,
             });
         }
     }

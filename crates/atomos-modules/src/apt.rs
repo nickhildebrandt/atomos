@@ -525,9 +525,10 @@ fn corrected(path: &str, before: &Entry) -> bool {
         || (before.content != Content::Directory && EMPTIED.iter().any(|root| beneath(root, path)))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
         || NOT_OUR_DECISION.iter().any(|root| under(root))
-        || NOT_ON_THIS_MACHINE
-            .iter()
-            .any(|(unit, target)| path == format!("etc/systemd/system/{target}.wants/{unit}"))
+        || NOT_ON_THIS_MACHINE.iter().any(|(unit, target)| {
+            path.strip_prefix(&crate::systemd::DIRECTORY[1..])
+                .is_some_and(|wants| wants == format!("/{target}.wants/{unit}"))
+        })
 }
 
 /// The sources file, in the format apt reads today.

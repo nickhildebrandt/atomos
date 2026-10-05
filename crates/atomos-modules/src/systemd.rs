@@ -46,7 +46,7 @@ pub const ID: &str = "systemd-unit";
 
 /// Where units live. `/etc`, not `/usr`, because these are this machine's
 /// units and not the distribution's.
-const DIRECTORY: &str = "/etc/systemd/system";
+pub(crate) const DIRECTORY: &str = "/etc/systemd/system";
 
 // --- what a caller describes -------------------------------------------
 
@@ -820,7 +820,7 @@ fn what_was_decided(out: &mut String, service: &Service) {
 }
 
 /// Where a package's own units live.
-const PACKAGED: &str = "/usr/lib/systemd/system";
+pub(crate) const PACKAGED: &str = "/usr/lib/systemd/system";
 
 /// Enable a unit the image already has.
 ///
