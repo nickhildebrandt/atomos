@@ -168,13 +168,19 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
     // tag to move under and nothing to go stale. What the tag means is asked
     // of the registry every time, because a tag *can* move and that is the
     // question a build has to ask afresh (§13).
+    //
+    // One allowance for the whole image, asked before each layer is fetched:
+    // the size a manifest gives is what bounds the download, and a layer held
+    // is held until they are all folded.
+    let mut allowance = layer::Allowance::whole();
     let mut layers = Vec::with_capacity(manifest.layers.len());
     for descriptor in &manifest.layers {
         let wanted = Digest::parse(&descriptor.digest)?;
+        allowance.admit(descriptor.size)?;
         let bytes = kept(cache, &wanted, &mut unkept, || {
             client.blob(&wanted, descriptor.size)
         })?;
-        layers.push(layer::read(&bytes)?);
+        layers.push(layer::read(&bytes, &mut allowance)?);
     }
 
     let rootfs = tree_of(layer::flatten(layers))?;

@@ -25,7 +25,7 @@
 //!
 //! [squashfs writer]: ../../atomos_image/squashfs/index.html
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 
 /// The prefix that marks a deletion.
@@ -34,13 +34,56 @@ const WHITEOUT: &str = ".wh.";
 /// The name that marks a directory as emptied.
 const OPAQUE: &str = ".wh..wh..opq";
 
-/// The most a layer may unpack to.
+/// The most an image may unpack to, all its layers together.
 ///
-/// Debian's slim image unpacks to about eighty megabytes. A layer past two
+/// Debian's slim image unpacks to about eighty megabytes. An image past two
 /// gigabytes is not a base image anybody meant, and reading on would hold in
 /// memory whatever a registry sent: a few kilobytes of gzip can unpack to more
-/// than a machine has.
+/// than a machine has. Together, because every layer is held until they are
+/// folded, and an index may name one layer fifty times.
 const UNPACKED: u64 = 2 << 30;
+
+/// What an image may still unpack to, as its layers are read.
+///
+/// One for the whole image, handed to each [`read`] in turn, and asked about
+/// each layer's size *before* it is fetched: the size is the registry's own
+/// claim, and it is also what bounds the download.
+#[derive(Debug)]
+pub struct Allowance {
+    /// What is left, in bytes of tar.
+    left: u64,
+}
+
+impl Allowance {
+    /// All of it, for an image none of whose layers has been read.
+    #[must_use]
+    pub fn whole() -> Self {
+        Self { left: UNPACKED }
+    }
+
+    /// Whether a layer the registry says is this large, compressed, can still
+    /// be read.
+    ///
+    /// A layer is never much larger compressed than unpacked: gzip stores what
+    /// it cannot shrink with five bytes for every block of up to 64 KiB, and a
+    /// header. So one that says it is larger than what is left plus that is
+    /// one that cannot fit, and fetching it would be holding whatever a
+    /// registry decided to send.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Declared`], naming the size.
+    pub fn admit(&self, declared: u64) -> Result<(), Error> {
+        let stored = self
+            .left
+            .saturating_add(self.left / 4096)
+            .saturating_add(4096);
+        if declared > stored {
+            return Err(Error::Declared { size: declared });
+        }
+        Ok(())
+    }
+}
 
 /// What a layer does to one path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,13 +139,27 @@ pub enum Error {
     #[error("reading a layer")]
     Malformed(#[from] std::io::Error),
 
-    /// The layer unpacks to more than two gigabytes.
+    /// The image unpacks to more than two gigabytes.
     #[error(
-        "reading a layer: it unpacks to more than {} MiB, which no base image this project \
-         builds on comes near. Something other than the image meant was sent",
+        "reading a layer: the image unpacks to more than {} MiB with it, all its layers \
+         together, which no base image this project builds on comes near. Something other \
+         than the image meant was sent",
         UNPACKED >> 20
     )]
     TooLarge,
+
+    /// A layer the registry says is larger than the image may still unpack to.
+    #[error(
+        "the image names a layer of {} MiB, compressed, which is more than an image may \
+         unpack to with it ({} MiB, all its layers together). It was not fetched: something \
+         other than the image meant is being offered",
+        size >> 20,
+        UNPACKED >> 20
+    )]
+    Declared {
+        /// The size it gave.
+        size: u64,
+    },
 
     /// The bytes are not gzip-compressed.
     #[error(
@@ -169,29 +226,33 @@ pub enum Error {
 /// How much of a layer is decoded at a time.
 const DECODED_AT_ONCE: usize = 256 * 1024;
 
-/// Read one layer.
+/// Read one layer, out of what the image may still unpack to.
 ///
 /// # Errors
 ///
 /// [`Error`], naming the path where the layer contains something that cannot
-/// be carried.
-pub fn read(compressed: &[u8]) -> Result<Vec<Entry>, Error> {
+/// be carried; [`Error::TooLarge`] when it takes the image past its
+/// allowance.
+pub fn read(compressed: &[u8], allowance: &mut Allowance) -> Result<Vec<Entry>, Error> {
     if !compressed.starts_with(&[0x1f, 0x8b]) {
         return Err(Error::NotGzip {
             start: compressed.iter().take(4).copied().collect(),
         });
     }
-    within_ceiling(compressed, UNPACKED)
+    let (entries, unpacked) = within_ceiling(compressed, allowance.left)?;
+    allowance.left -= unpacked;
+    Ok(entries)
 }
 
-/// [`read`], refusing a layer whose tar passes `ceiling` bytes.
+/// [`read`], refusing a layer whose tar passes `ceiling` bytes, and saying
+/// how many it was.
 ///
 /// The tar is read straight from the decoder rather than unpacked first: held
 /// whole beside the files it holds, Debian's base image is eighty megabytes
 /// twice. Every member of the gzip stream, because a stream may be several one
 /// after the other, and a reader that stopped after the first would hand back
 /// part of a layer as if it were all of it.
-fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<Vec<Entry>, Error> {
+fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<(Vec<Entry>, u64), Error> {
     // Buffered, because the tar reader asks for a block of 512 bytes at a time
     // and a decoder asked that often spends more time being asked than
     // decoding.
@@ -211,7 +272,7 @@ fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<Vec<Entry>, Error> 
     if stream.limit() == 0 {
         return Err(Error::TooLarge);
     }
-    read
+    Ok((read?, ceiling.saturating_add(1) - stream.limit()))
 }
 
 /// The entries of a tar, as they come.
@@ -400,8 +461,7 @@ pub fn flatten(layers: Vec<Vec<Entry>>) -> BTreeMap<String, Present> {
                 }
                 Entry::Emptied { path } => {
                     // The directory itself stays; what was inside it does not.
-                    let prefix = within(path);
-                    out.retain(|candidate, _| !candidate.starts_with(&prefix));
+                    remove_below(&mut out, path);
                 }
             }
         }
@@ -410,8 +470,7 @@ pub fn flatten(layers: Vec<Vec<Entry>>) -> BTreeMap<String, Present> {
                 // Something that is not a directory where a directory was:
                 // what was inside it is gone with it.
                 if present.kind != Kind::Directory {
-                    let prefix = within(&present.path);
-                    out.retain(|candidate, _| !candidate.starts_with(&prefix));
+                    remove_below(&mut out, &present.path);
                 }
                 out.insert(present.path.clone(), present);
             }
@@ -428,17 +487,29 @@ pub fn flatten(layers: Vec<Vec<Entry>>) -> BTreeMap<String, Present> {
 /// it, as it was — but a link stored as "the file at `bin/a`" would follow the
 /// name to the new file, or to nothing.
 fn keep_what_links_name(out: &mut BTreeMap<String, Present>, layer: &[Entry]) {
-    let touched = |path: &str| {
-        layer.iter().any(|entry| match entry {
+    // What the layer names, and what it takes everything below of -- once,
+    // rather than a pass over the layer for every link in the tree.
+    let mut named: BTreeSet<&str> = BTreeSet::new();
+    let mut below: BTreeSet<&str> = BTreeSet::new();
+    for entry in layer {
+        match entry {
             Entry::Present(present) => {
-                present.path == path
-                    || (present.kind != Kind::Directory && path.starts_with(&within(&present.path)))
+                named.insert(&present.path);
+                if present.kind != Kind::Directory {
+                    below.insert(&present.path);
+                }
             }
-            Entry::Removed { path: removed } => {
-                removed == path || path.starts_with(&within(removed))
+            Entry::Removed { path } => {
+                named.insert(path);
+                below.insert(path);
             }
-            Entry::Emptied { path: emptied } => path.starts_with(&within(emptied)),
-        })
+            Entry::Emptied { path } => {
+                below.insert(path);
+            }
+        }
+    }
+    let touched = |path: &str| {
+        named.contains(path) || directories_above(path).any(|above| below.contains(above))
     };
     // By the file they name: the first link, in path order, and the others.
     let mut links: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
@@ -483,15 +554,44 @@ fn within(path: &str) -> String {
     }
 }
 
+/// Every directory a path is inside, the image root first.
+fn directories_above(path: &str) -> impl Iterator<Item = &str> {
+    std::iter::once("").chain(
+        path.match_indices('/')
+            .map(move |(slash, _)| &path[..slash]),
+    )
+}
+
 /// Remove a path and anything below it.
 fn remove_under(tree: &mut BTreeMap<String, Present>, path: &str) {
+    tree.remove(path);
+    remove_below(tree, path);
+}
+
+/// Remove everything inside a directory, and not the directory.
+///
+/// By range: everything inside `a` sorts together, from `a/` to just before
+/// `a0`, so finding it is a lookup rather than a pass over the tree -- which,
+/// done for every file a layer brings, was a pass per file.
+fn remove_below(tree: &mut BTreeMap<String, Present>, path: &str) {
     let prefix = within(path);
-    tree.retain(|candidate, _| candidate != path && !candidate.starts_with(&prefix));
+    let inside: Vec<String> = tree
+        .range::<str, _>((
+            std::ops::Bound::Included(prefix.as_str()),
+            std::ops::Bound::Unbounded,
+        ))
+        .map(|(candidate, _)| candidate)
+        .take_while(|candidate| candidate.starts_with(&prefix))
+        .cloned()
+        .collect();
+    for candidate in inside {
+        tree.remove(&candidate);
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, within_ceiling};
+    use super::{Allowance, Error, read, within_ceiling};
 
     /// What a few kilobytes of gzip can say: two thousand zeros.
     fn zeros() -> Vec<u8> {
@@ -505,15 +605,39 @@ mod tests {
     fn a_layer_is_read_up_to_its_ceiling_and_refused_past_it() {
         // Two thousand zeros are an empty tar -- its end marker -- and the
         // padding after it, which counts.
-        assert_eq!(
-            within_ceiling(&zeros(), 2000)
-                .expect("at the ceiling")
-                .len(),
-            0
-        );
+        let (entries, unpacked) = within_ceiling(&zeros(), 2000).expect("at the ceiling");
+        assert_eq!((entries.len(), unpacked), (0, 2000));
         assert!(matches!(
             within_ceiling(&zeros(), 1999),
             Err(Error::TooLarge)
         ));
+    }
+
+    #[test]
+    fn the_ceiling_is_on_the_image_and_not_on_each_layer() {
+        // One layer named twice is two layers held: each fits, both do not.
+        let mut allowance = Allowance { left: 3000 };
+        read(&zeros(), &mut allowance).expect("the first fits");
+        assert_eq!(allowance.left, 1000);
+        assert!(matches!(
+            read(&zeros(), &mut allowance),
+            Err(Error::TooLarge)
+        ));
+    }
+
+    #[test]
+    fn a_layer_larger_than_what_is_left_is_not_fetched() {
+        // Its size is the registry's claim, and it bounds the download: a
+        // terabyte would be a terabyte held.
+        let allowance = Allowance::whole();
+        allowance.admit(80 << 20).expect("Debian's whole image");
+        // Incompressible data comes out a little larger than it went in, and
+        // a layer at the ceiling is still let through to be read.
+        allowance.admit(2 << 30).expect("the ceiling itself");
+        let Err(error) = allowance.admit(1 << 40) else {
+            panic!("a terabyte");
+        };
+        assert!(matches!(error, Error::Declared { size } if size == 1 << 40));
+        assert!(error.to_string().contains("1048576 MiB"), "{error}");
     }
 }

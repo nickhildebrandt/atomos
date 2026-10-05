@@ -139,8 +139,10 @@ pub(super) struct Xattrs {
     /// One entry per distinct set: where it starts in `pairs`, how many pairs,
     /// how many bytes.
     sets: Vec<Set>,
-    /// The sets already seen, so an identical one reuses its index.
-    seen: Vec<(Vec<Attribute>, u32)>,
+    /// The sets already seen, so an identical one reuses its index. A map,
+    /// because a tree of distinct sets -- a layer can give every file one --
+    /// would otherwise be a pass over every earlier set for each.
+    seen: BTreeMap<Vec<Attribute>, u32>,
 }
 
 /// One inode's worth of attributes, as the id table will record it.
@@ -178,8 +180,8 @@ impl Xattrs {
         sorted.sort();
         sorted.dedup();
 
-        if let Some((_, index)) = self.seen.iter().find(|(set, _)| *set == sorted) {
-            return Ok(*index);
+        if let Some(&index) = self.seen.get(&sorted) {
+            return Ok(index);
         }
 
         let at = self.pairs.len();
@@ -205,7 +207,7 @@ impl Xattrs {
             count: u32::try_from(sorted.len()).unwrap_or(u32::MAX),
             size: u32::try_from(self.pairs.len() - at).unwrap_or(u32::MAX),
         });
-        self.seen.push((sorted, index));
+        self.seen.insert(sorted, index);
         Ok(index)
     }
 
@@ -298,7 +300,34 @@ mod tests {
     //! The refusals, which need more inputs than a whole image's worth of
     //! tree would carry.
 
-    use super::Ids;
+    use super::{Attribute, Ids, Xattrs};
+
+    #[test]
+    fn a_set_of_attributes_seen_again_gets_the_index_it_had() {
+        // One entry in the table per distinct set, whichever order its
+        // attributes came in: a capability on two binaries is written once.
+        let attribute = |name: &str, value: &[u8]| Attribute {
+            name: name.as_bytes().to_vec(),
+            value: value.to_vec(),
+        };
+        let capability = attribute("security.capability", b"\x01");
+        let label = attribute("user.label", b"a");
+        let mut xattrs = Xattrs::default();
+        let both = xattrs
+            .index_of(&[capability.clone(), label.clone()])
+            .expect("a set");
+        let alone = xattrs
+            .index_of(std::slice::from_ref(&label))
+            .expect("another");
+        assert_ne!(both, alone);
+        assert_eq!(
+            xattrs
+                .index_of(&[label, capability])
+                .expect("the first again"),
+            both
+        );
+        assert_eq!(xattrs.count(), 2);
+    }
 
     #[test]
     fn an_id_seen_again_gets_the_index_it_had() {

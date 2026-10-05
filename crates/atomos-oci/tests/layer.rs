@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::io::Write as _;
 
-use atomos_oci::layer::{self, Entry, Error, Kind};
+use atomos_oci::layer::{self, Allowance, Entry, Error, Kind};
 
 /// One PAX record, prefixed by its own total length -- including the digits of
 /// the length itself, so the number has to be found rather than computed.
@@ -157,7 +157,7 @@ impl Layer {
 }
 
 fn read(layer: &[u8]) -> Vec<Entry> {
-    layer::read(layer).unwrap_or_else(|error| panic!("{error}"))
+    layer::read(layer, &mut Allowance::whole()).unwrap_or_else(|error| panic!("{error}"))
 }
 
 fn present(entries: &[Entry], path: &str) -> atomos_oci::layer::Present {
@@ -296,8 +296,10 @@ fn something_the_image_cannot_carry_is_refused_and_named() {
             "kind of file atomos does not carry",
         ),
     ] {
-        let Err(error) = layer::read(&Layer::new().device("./dev/thing", entry_type).build())
-        else {
+        let Err(error) = layer::read(
+            &Layer::new().device("./dev/thing", entry_type).build(),
+            &mut Allowance::whole(),
+        ) else {
             panic!("{expected} should be refused");
         };
         let Error::Unsupported { path, kind } = &error else {
@@ -313,13 +315,13 @@ fn bytes_that_are_not_a_layer_are_a_message_rather_than_a_panic() {
     // Not gzip at all -- a plain tar, a zstd layer -- is said as that, with
     // the bytes it starts with; gzip that breaks off is a malformed layer.
     for bytes in [&b""[..], b"not gzip at all", b"\x28\xb5\x2f\xfd"] {
-        let Err(error) = layer::read(bytes) else {
+        let Err(error) = layer::read(bytes, &mut Allowance::whole()) else {
             panic!("{bytes:?} is not a layer");
         };
         assert!(matches!(error, Error::NotGzip { .. }), "{error:?}");
         assert!(error.to_string().contains("not gzip"), "{error}");
     }
-    let Err(error) = layer::read(&[0x1f, 0x8b, 0x08, 0x00]) else {
+    let Err(error) = layer::read(&[0x1f, 0x8b, 0x08, 0x00], &mut Allowance::whole()) else {
         panic!("a gzip header and nothing else is not a layer");
     };
     assert!(matches!(error, Error::Malformed(_)), "{error:?}");
@@ -370,7 +372,7 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
         header.set_cksum();
         let mut tar = header.as_bytes().to_vec();
         tar.extend_from_slice(&[0; 1024]);
-        let Err(error) = layer::read(&gzip(&tar)) else {
+        let Err(error) = layer::read(&gzip(&tar), &mut Allowance::whole()) else {
             panic!("{} is not text", name.escape_ascii());
         };
         assert!(matches!(error, Error::NotText { .. }), "{error:?}");
@@ -389,7 +391,7 @@ fn a_name_that_climbs_out_of_the_image_is_refused() {
     ] {
         let mut tar = raw_entry(name, kind, link, 0);
         tar.extend_from_slice(&[0; 1024]);
-        let Err(error) = layer::read(&gzip(&tar)) else {
+        let Err(error) = layer::read(&gzip(&tar), &mut Allowance::whole()) else {
             panic!("{name} -> {link:?} should be refused");
         };
         assert!(matches!(error, Error::Unsafe { .. }), "{error:?}");
@@ -402,7 +404,7 @@ fn an_owner_past_what_an_owner_can_be_is_refused_rather_than_wrapped() {
     // Wrapped, 4294967296 is 0: a setuid file would be setuid root.
     let mut tar = raw_entry("usr/bin/thing", tar::EntryType::Regular, "", 1 << 32);
     tar.extend_from_slice(&[0; 1024]);
-    let Err(error) = layer::read(&gzip(&tar)) else {
+    let Err(error) = layer::read(&gzip(&tar), &mut Allowance::whole()) else {
         panic!("an owner of 2^32 should be refused");
     };
     assert!(
@@ -441,7 +443,10 @@ fn a_global_header_is_refused_by_its_own_name() {
     builder
         .append_data(&mut header, "pax_global_header", &[][..])
         .expect("append");
-    let Err(error) = layer::read(&gzip(&builder.into_inner().expect("finish"))) else {
+    let Err(error) = layer::read(
+        &gzip(&builder.into_inner().expect("finish")),
+        &mut Allowance::whole(),
+    ) else {
         panic!("a global header is not applied, so it is refused");
     };
     assert!(error.to_string().contains("global PAX header"), "{error}");
@@ -526,17 +531,21 @@ fn a_later_layer_replaces_what_an_earlier_one_put_there() {
 
 #[test]
 fn a_deletion_takes_the_path_and_everything_under_it() {
-    // A directory left half-removed is a tree nothing can reach.
+    // A directory left half-removed is a tree nothing can reach. And only
+    // what is *inside* it: the names that sort just before and just after
+    // everything below `var/cache/` are other paths.
     let paths = flatten(&[
         &[
             ("var/cache", "dir"),
             ("var/cache/apt", "dir"),
             ("var/cache/apt/pkgcache.bin", "cached"),
+            ("var/cache.d", "kept"),
+            ("var/cache2", "kept"),
             ("etc/hostname", "base"),
         ],
         &[("var/cache", "removed")],
     ]);
-    assert_eq!(paths, ["etc/hostname"]);
+    assert_eq!(paths, ["etc/hostname", "var/cache.d", "var/cache2"]);
 }
 
 #[test]
@@ -631,10 +640,15 @@ fn a_layer_s_markers_reach_only_the_layers_below_it() {
 #[test]
 fn a_file_where_a_directory_was_takes_its_contents_with_it() {
     let paths = flatten(&[
-        &[("opt/thing", "dir"), ("opt/thing/inside", "base")],
+        &[
+            ("opt/thing", "dir"),
+            ("opt/thing/inside", "base"),
+            ("opt/thing.d", "kept"),
+            ("opt/thing2", "kept"),
+        ],
         &[("opt/thing", "now a file")],
     ]);
-    assert_eq!(paths, ["opt/thing"]);
+    assert_eq!(paths, ["opt/thing", "opt/thing.d", "opt/thing2"]);
 }
 
 fn hard_link(path: &str, target: &str) -> Entry {
