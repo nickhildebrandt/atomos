@@ -412,3 +412,41 @@ fn a_unit_written_in_a_packaged_ones_place_is_refused() {
         .is_ok()
     );
 }
+
+#[test]
+fn of_several_keys_the_first_in_path_order_is_named() {
+    // Every file is read on every core, in shares: which key is named must not
+    // depend on which core got there first. Enough files that there are
+    // shares, and keys in the last of them and in an early one.
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert("etc".to_owned(), Entry::directory(0o755));
+    for index in 0..2000 {
+        entries.insert(format!("etc/f{index:05}"), Entry::file("nothing\n", 0o644));
+    }
+    let key = "-----BEGIN PRIVATE KEY-----\nAAAA\n";
+    entries.insert("etc/f01999".to_owned(), Entry::file(key, 0o600));
+    entries.insert("etc/f00123".to_owned(), Entry::file(key, 0o600));
+    let image = Rootfs::seeded(entries).expect("a tree the image can hold");
+    for _ in 0..5 {
+        let Err(audit::Carries::Secret { path }) = audit::fit_to_ship(&image) else {
+            panic!("two keys in it");
+        };
+        assert_eq!(path, "/etc/f00123");
+    }
+}
+
+#[test]
+fn a_key_in_text_that_is_not_utf8_is_found_the_long_way() {
+    // The quick question needs UTF-8; a file in another encoding with a key in
+    // it is read line by line as before, not passed over.
+    let mut contents = b"caf\xe9\n".to_vec();
+    contents.extend_from_slice(b"-----BEGIN PRIVATE KEY-----\nAAAA\n");
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert("etc".to_owned(), Entry::directory(0o755));
+    entries.insert("etc/latin1.pem".to_owned(), Entry::file(contents, 0o600));
+    let image = Rootfs::seeded(entries).expect("a tree the image can hold");
+    assert!(matches!(
+        audit::fit_to_ship(&image),
+        Err(audit::Carries::Secret { .. })
+    ));
+}

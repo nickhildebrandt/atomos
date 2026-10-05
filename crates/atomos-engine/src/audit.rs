@@ -76,6 +76,14 @@ fn holds_a_private_key(contents: &[u8]) -> bool {
     if beginning.contains(&0) {
         return String::from_utf8_lossy(beginning).contains(PRIVATE_KEY);
     }
+    // Almost no text says the words at all, and asking whether it does is a
+    // search the processor makes many bytes at a time; a line at a time is
+    // for the text that does. Text that is not UTF-8 is read the long way.
+    if let Ok(text) = std::str::from_utf8(contents)
+        && !text.contains(PRIVATE_KEY)
+    {
+        return false;
+    }
     contents.split(|byte| *byte == b'\n').any(|line| {
         let line = line.trim_ascii();
         line.starts_with(b"-----BEGIN ") && line.ends_with(PRIVATE_KEY.as_bytes())
@@ -156,6 +164,7 @@ pub enum Carries {
 /// the second is nearly always the same mistake, and a build that stops says
 /// what to do about one thing.
 pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
+    let first_key = first_holding_a_private_key(image);
     for (path, entry) in image.entries() {
         // A link's mode is meaningless -- every symbolic link is 0777 and the
         // kernel reads the permissions of what it points at -- so the question
@@ -190,13 +199,52 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
                 },
             });
         }
-        if holds_a_private_key(contents) {
+        if first_key == Some(path) {
             return Err(Carries::Secret {
                 path: format!("/{path}"),
             });
         }
     }
     no_unit_in_a_packaged_ones_place(image)
+}
+
+/// The first file, in path order, that holds a private key.
+///
+/// Every file read on every core, because reading every file is what this
+/// costs and each is a question of its own; the files in order, so that which
+/// one is named does not depend on which core got there first.
+fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
+    let files: Vec<(&String, &[u8])> = image
+        .entries()
+        .iter()
+        .filter_map(|(path, entry)| match &entry.content {
+            Content::File(contents) => Some((path, contents.as_slice())),
+            _ => None,
+        })
+        .collect();
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let share = files.len().div_ceil(cores).max(1);
+    std::thread::scope(|scope| {
+        let found: Vec<_> = files
+            .chunks(share)
+            .map(|files| {
+                scope.spawn(move || {
+                    files
+                        .iter()
+                        .find(|(_, contents)| holds_a_private_key(contents))
+                        .map(|(path, _)| *path)
+                })
+            })
+            .collect();
+        // The shares are in path order, so the first that found one has the
+        // first there is. A share that panicked is not one that found
+        // nothing, so its panic goes on.
+        found.into_iter().find_map(|share| {
+            share
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        })
+    })
 }
 
 /// Where systemd reads the units written for this machine, and where the units

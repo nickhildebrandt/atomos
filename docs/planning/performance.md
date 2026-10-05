@@ -26,6 +26,7 @@ a gain (§13).
 | Kept layers checked on every core, read from behind their header, and the image hashed while it is written | A warm build from 2.17 s to 1.84 s, on a machine under memory pressure; image byte-identical. Old entries are misses once | `b3df5a5`; old and new binaries alternating on separate caches |
 | The ESP of a `vm` disk as the pieces that hold anything, the UKI borrowed rather than copied | Writing the disk from 257 ms to 41 ms, and its peak from 866 MB to 291 MB; the same bytes out | [measurement 0016](../measurements/0016-the-esp-as-pieces.md) |
 | Cache entries written without a sync each, and the store walked only when it may be full | Five 50 MiB layers from 278 ms to about 80 ms on a store of 10 000 entries, 1.40 s to 0.30 s on one of 150 000 | [measurement 0018](../measurements/0018-a-walk-per-write.md) |
+| The finished tree looked through for private keys on every core, asking first whether a text holds the words at all | 53.6 ms to 4.9 ms of every build for the example; the same verdict | [measurement 0019](../measurements/0019-the-audit-on-every-core.md) |
 | The registry asked where tokens come from only once per machine | 1.83 s to 1.70 s: one refused request less, three round trips to Docker Hub | `70312df`; old and new binaries alternating |
 
 ## Candidates, not yet measured
