@@ -58,7 +58,7 @@ examples/office-gateway.atomos.yaml: valid
     vault: references    no secret reaches the image yet; the vault's runtime half is what delivers them
   steps:        18
   note: 1 name(s) a secret and there is no vault at examples/office-gateway.atomos.vault
-        the names would be checked against it without a passphrase; `atomos vault init` makes one
+        the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
 ```
 
 The `decided:` lines are everything the configuration implies without saying

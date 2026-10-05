@@ -41,13 +41,23 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
     path
 }
 
-/// Make a vault that does not exist yet.
+/// Make a vault that does not exist yet, beside a configuration.
 ///
 /// # Errors
 ///
-/// If one is already there — a new vault where one exists is every secret in
-/// the old one gone — or if it cannot be written.
-pub(crate) fn create(path: &Path) -> Result<()> {
+/// If the configuration is not there — a vault beside a name somebody
+/// mistyped is a vault nothing reads — if one is already there — a new vault
+/// where one exists is every secret in the old one gone — if the passphrase is
+/// empty, or if it cannot be written.
+pub(crate) fn create(config: &Path) -> Result<()> {
+    if !config.is_file() {
+        anyhow::bail!(
+            "there is no configuration at {}. A vault goes beside the configuration whose \
+             secrets it holds, and is found there by name",
+            config.display()
+        );
+    }
+    let path = &beside(config);
     if path.exists() {
         anyhow::bail!(
             "{} is already a vault. Making a new one here would take every secret in it with \
@@ -57,6 +67,12 @@ pub(crate) fn create(path: &Path) -> Result<()> {
     }
 
     let passphrase = asked_for("a passphrase for the new vault")?;
+    if secrecy::ExposeSecret::expose_secret(&passphrase).is_empty() {
+        anyhow::bail!(
+            "an empty passphrase locks nothing. Type one -- or, from a script, put one on \
+             standard input"
+        );
+    }
     let again = asked_for("the same passphrase again")?;
     if !same(&passphrase, &again) {
         anyhow::bail!("the two passphrases are not the same");
@@ -74,7 +90,8 @@ pub(crate) fn create(path: &Path) -> Result<()> {
 ///
 /// If the vault cannot be opened, the name is not usable, or the file cannot
 /// be written.
-pub(crate) fn set(path: &Path, entry: &str) -> Result<()> {
+pub(crate) fn set(config: &Path, entry: &str) -> Result<()> {
+    let path = &existing(config)?;
     let passphrase = asked_for("the vault's passphrase")?;
     let mut vault = open(path, &passphrase)?;
 
@@ -96,12 +113,17 @@ pub(crate) fn set(path: &Path, entry: &str) -> Result<()> {
 /// # Errors
 ///
 /// If the vault cannot be opened or written, or there is no such entry.
-pub(crate) fn remove(path: &Path, entry: &str) -> Result<()> {
+pub(crate) fn remove(config: &Path, entry: &str) -> Result<()> {
+    let path = &existing(config)?;
     let passphrase = asked_for("the vault's passphrase")?;
     let mut vault = open(path, &passphrase)?;
 
     if !vault.remove(entry) {
-        anyhow::bail!("the vault holds no entry called {entry:?}");
+        anyhow::bail!(
+            "the vault holds no entry called {entry:?}; `atomos vault list {}` says what it \
+             holds",
+            config.display()
+        );
     }
     write(path, &vault, &passphrase)?;
     println!("{}: {entry} is gone", path.display());
@@ -117,7 +139,8 @@ pub(crate) fn remove(path: &Path, entry: &str) -> Result<()> {
 /// # Errors
 ///
 /// If the file cannot be read or is not a vault.
-pub(crate) fn list(path: &Path) -> Result<()> {
+pub(crate) fn list(config: &Path) -> Result<()> {
+    let path = &existing(config)?;
     let names = names(path)?;
     if names.is_empty() {
         println!("{}: a vault with nothing in it", path.display());
@@ -138,7 +161,23 @@ pub(crate) fn list(path: &Path) -> Result<()> {
 pub(crate) fn names(path: &Path) -> Result<Vec<String>> {
     let written = std::fs::read_to_string(path)
         .with_context(|| format!("cannot read the vault at {}", path.display()))?;
-    Vault::names(&written).with_context(|| format!("{} is not a vault", path.display()))
+    Vault::names(&written).with_context(|| format!("reading {}", path.display()))
+}
+
+/// The vault beside a configuration, when there is one.
+///
+/// Asked before anything else — before a passphrase is typed for a vault that
+/// is not there — and answered with what makes one.
+fn existing(config: &Path) -> Result<PathBuf> {
+    let path = beside(config);
+    if !path.exists() {
+        anyhow::bail!(
+            "there is no vault at {}; `atomos vault init {}` makes one",
+            path.display(),
+            config.display()
+        );
+    }
+    Ok(path)
 }
 
 /// Open a vault, with the passphrase already asked for.

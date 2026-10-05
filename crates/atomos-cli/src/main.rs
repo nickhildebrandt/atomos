@@ -220,10 +220,10 @@ fn run(cli: &Cli) -> Result<()> {
             },
         ),
         Command::Vault { what } => match what {
-            Secrets::Init { config } => vault::create(&vault::beside(config)),
-            Secrets::Set { config, entry } => vault::set(&vault::beside(config), entry),
-            Secrets::Remove { config, entry } => vault::remove(&vault::beside(config), entry),
-            Secrets::List { config } => vault::list(&vault::beside(config)),
+            Secrets::Init { config } => vault::create(config),
+            Secrets::Set { config, entry } => vault::set(config, entry),
+            Secrets::Remove { config, entry } => vault::remove(config, entry),
+            Secrets::List { config } => vault::list(config),
         },
         Command::Settings { what } => match what {
             Machine::Check { settings } => settings_check(settings),
@@ -289,7 +289,8 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
         );
         println!(
             "        the names would be checked against it without a passphrase; \
-             `atomos vault init` makes one"
+             `atomos vault init {}` makes one",
+            path.display()
         );
         return Ok(());
     }

@@ -167,3 +167,55 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     assert!(ok, "{said}");
     assert!(said.contains("all in the vault"), "{said}");
 }
+
+#[test]
+fn a_vault_that_is_not_there_is_named_with_what_makes_one() {
+    // Before a passphrase is asked for, and with the command that answers it.
+    let at = workspace("absent");
+    for arguments in [
+        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"][..],
+        &["vault", "remove", "gw.atomos.yaml", "pppoe_isp"][..],
+        &["vault", "list", "gw.atomos.yaml"][..],
+    ] {
+        let (ok, said) = run(&at, arguments, &[]);
+        assert!(!ok, "{arguments:?}: {said}");
+        assert!(
+            said.contains("atomos vault init gw.atomos.yaml"),
+            "{arguments:?}: {said}"
+        );
+        assert!(!said.contains("passphrase"), "asked for nothing: {said}");
+    }
+}
+
+#[test]
+fn an_empty_passphrase_makes_no_vault() {
+    // A script with nothing on its standard input, or Enter pressed twice.
+    let at = workspace("empty");
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[]);
+    assert!(!ok, "{said}");
+    assert!(said.contains("empty passphrase"), "{said}");
+    assert!(!at.join("gw.atomos.vault").exists());
+}
+
+#[test]
+fn a_vault_for_a_configuration_that_is_not_there_is_refused() {
+    let at = workspace("typo");
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yml"], &[PHRASE, PHRASE]);
+    assert!(!ok, "{said}");
+    assert!(said.contains("no configuration at gw.atomos.yml"), "{said}");
+    assert!(!at.join("gw.atomos.vault").exists());
+}
+
+#[test]
+fn an_entry_that_is_not_there_says_where_to_look() {
+    let at = workspace("unknown-entry");
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(
+        &at,
+        &["vault", "remove", "gw.atomos.yaml", "nothing"],
+        &[PHRASE],
+    );
+    assert!(!ok, "{said}");
+    assert!(said.contains("atomos vault list gw.atomos.yaml"), "{said}");
+}
