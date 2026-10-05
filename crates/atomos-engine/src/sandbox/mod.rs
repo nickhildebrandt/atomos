@@ -468,13 +468,20 @@ impl Sandbox {
         }
         self.enter(commands, environment)?;
 
-        let result = std::fs::read(self.work.join(RESULT)).map_err(at)?;
         // It is the whole tree written down, which for a root filesystem is a
-        // hundred and fifty megabytes. Keeping it would mean a build leaving
-        // one behind every time it ran.
+        // few hundred megabytes: read as it is applied rather than into memory
+        // first, and not kept -- keeping it would mean a build leaving one
+        // behind every time it ran.
+        let result = std::fs::File::open(self.work.join(RESULT)).map_err(at)?;
+        let length = result.metadata().map_err(at)?.len();
         let _ = std::fs::remove_file(self.work.join(RESULT));
         let mut image = Rootfs::new();
-        crate::layer::apply(&mut image, &result).map_err(|error| Error::Io {
+        crate::layer::apply_from(
+            &mut image,
+            std::io::BufReader::with_capacity(1 << 20, result),
+            length,
+        )
+        .map_err(|error| Error::Io {
             path: self.work.join(RESULT).display().to_string(),
             source: std::io::Error::new(std::io::ErrorKind::InvalidData, error.to_string()),
         })?;
@@ -867,16 +874,15 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
 
     let everything: std::collections::BTreeSet<String> =
         produced.entries().keys().cloned().collect();
-    let mut result = result;
-    result
-        // No module wrote any of it: it is what the packages left.
-        .write_all(&crate::layer::encode(
-            &produced,
-            &everything,
-            &std::collections::BTreeSet::new(),
-        ))
-        .map_err(at)?;
-    result.flush().map_err(at)?;
+    // No module wrote any of it: it is what the packages left. Written as it
+    // is encoded, so the tree is not held a second time, written down.
+    crate::layer::write(
+        &result,
+        &produced,
+        &everything,
+        &std::collections::BTreeSet::new(),
+    )
+    .map_err(at)?;
 
     // And then the tree goes, from in here where it can: what it holds belongs
     // to ids that exist only inside this namespace, and a build that left it

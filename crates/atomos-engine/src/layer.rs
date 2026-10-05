@@ -23,6 +23,7 @@
 //! the same bytes (§13).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Read, Write};
 
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
@@ -61,6 +62,11 @@ pub enum Error {
         what: &'static str,
     },
 
+    /// A layer whose bytes could not be read, as opposed to ones that were
+    /// read and are wrong.
+    #[error("a layer that could not be read")]
+    Unread(#[source] std::io::Error),
+
     /// A layer naming something the image cannot hold.
     #[error("a layer that names {path:?}, which an image cannot hold: {why}")]
     Unusable {
@@ -87,35 +93,146 @@ pub enum Error {
 /// module wrote itself marked as such.
 #[must_use]
 pub fn encode(image: &Rootfs, changed: &BTreeSet<String>, by_module: &BTreeSet<String>) -> Vec<u8> {
-    let mut out = Vec::with_capacity(MAGIC.len() + changed.len() * 64);
-    out.extend_from_slice(MAGIC);
+    let mut out = Vec::with_capacity(encoded_len(image, changed));
+    encode_into(&mut out, image, changed, by_module);
+    out
+}
+
+/// How many bytes [`encode`] writes, worked out before it writes them.
+///
+/// A package step's layer is a few hundred megabytes, and a buffer grown as
+/// it goes copies itself each time it doubles and can end up nearly twice the
+/// size of what is in it.
+#[must_use]
+pub fn encoded_len(image: &Rootfs, changed: &BTreeSet<String>) -> usize {
+    let field = |bytes: usize| 8 + bytes;
+    MAGIC.len()
+        + changed
+            .iter()
+            .map(|path| {
+                field(path.len())
+                    + 1
+                    + image.entries().get(path).map_or(0, |entry| {
+                        12 + match &entry.content {
+                            Content::File(bytes) => field(bytes.len()),
+                            Content::Symlink(target) | Content::HardLink(target) => {
+                                field(target.len())
+                            }
+                            Content::Directory => 0,
+                        } + 8
+                            + entry
+                                .xattrs
+                                .iter()
+                                .map(|(name, value)| field(name.len()) + field(value.len()))
+                                .sum::<usize>()
+                    })
+            })
+            .sum::<usize>()
+}
+
+/// [`encode`], after whatever `out` already holds: a prefix the caller fills
+/// in afterwards, such as the hash a cache entry is sealed with, so that the
+/// layer is never copied to make room for it.
+pub fn encode_into(
+    out: &mut Vec<u8>,
+    image: &Rootfs,
+    changed: &BTreeSet<String>,
+    by_module: &BTreeSet<String>,
+) {
+    encoded(out, image, changed, by_module);
+}
+
+/// [`encode`], onto a writer as it goes rather than into memory first: what
+/// the sandbox hands back is the whole tree, and holding it written down
+/// beside the tree itself would be holding it twice.
+///
+/// # Errors
+///
+/// What the writer said.
+pub fn write(
+    to: impl Write,
+    image: &Rootfs,
+    changed: &BTreeSet<String>,
+    by_module: &BTreeSet<String>,
+) -> std::io::Result<()> {
+    let mut out = Writing {
+        to: std::io::BufWriter::with_capacity(BUFFERED, to),
+        failed: None,
+    };
+    encoded(&mut out, image, changed, by_module);
+    match out.failed {
+        Some(error) => Err(error),
+        None => out.to.flush(),
+    }
+}
+
+/// How much of a layer is written or read at a time on its way to or from a
+/// file.
+const BUFFERED: usize = 1 << 20;
+
+/// Where an encoded layer goes.
+trait Out {
+    /// Append, as far as this place can take it.
+    fn put(&mut self, bytes: &[u8]);
+}
+
+impl Out for Vec<u8> {
+    fn put(&mut self, bytes: &[u8]) {
+        self.extend_from_slice(bytes);
+    }
+}
+
+/// A writer, remembering the first thing it refused: the encoder writes in
+/// small pieces, and asking after each one would be asking a hundred thousand
+/// times what one answer at the end says.
+struct Writing<W: Write> {
+    to: W,
+    failed: Option<std::io::Error>,
+}
+
+impl<W: Write> Out for Writing<W> {
+    fn put(&mut self, bytes: &[u8]) {
+        if self.failed.is_none()
+            && let Err(error) = self.to.write_all(bytes)
+        {
+            self.failed = Some(error);
+        }
+    }
+}
+
+fn encoded(
+    out: &mut impl Out,
+    image: &Rootfs,
+    changed: &BTreeSet<String>,
+    by_module: &BTreeSet<String>,
+) {
+    out.put(MAGIC);
 
     for path in changed {
-        field(&mut out, path.as_bytes());
+        field(out, path.as_bytes());
         let mark = if by_module.contains(path) {
             BY_A_MODULE
         } else {
             0
         };
         match image.entries().get(path) {
-            None => out.push(GONE | mark),
+            None => out.put(&[GONE | mark]),
             Some(entry) => {
-                out.push(
-                    mark | match entry.content {
+                out.put(&[mark
+                    | match entry.content {
                         Content::File(_) => FILE,
                         Content::Directory => DIRECTORY,
                         Content::Symlink(_) => SYMLINK,
                         Content::HardLink(_) => HARD_LINK,
-                    },
-                );
-                out.extend_from_slice(&entry.mode.to_le_bytes());
-                out.extend_from_slice(&entry.owner.uid.to_le_bytes());
-                out.extend_from_slice(&entry.owner.gid.to_le_bytes());
+                    }]);
+                out.put(&entry.mode.to_le_bytes());
+                out.put(&entry.owner.uid.to_le_bytes());
+                out.put(&entry.owner.gid.to_le_bytes());
 
                 match &entry.content {
-                    Content::File(bytes) => field(&mut out, bytes),
+                    Content::File(bytes) => field(out, bytes),
                     Content::Symlink(target) | Content::HardLink(target) => {
-                        field(&mut out, target.as_bytes());
+                        field(out, target.as_bytes());
                     }
                     Content::Directory => {}
                 }
@@ -123,15 +240,14 @@ pub fn encode(image: &Rootfs, changed: &BTreeSet<String>, by_module: &BTreeSet<S
                 // The attributes last, because they are the part that is
                 // usually empty and the part a reader can skip over in one
                 // count.
-                out.extend_from_slice(&(entry.xattrs.len() as u64).to_le_bytes());
+                out.put(&(entry.xattrs.len() as u64).to_le_bytes());
                 for (name, value) in &entry.xattrs {
-                    field(&mut out, name.as_bytes());
-                    field(&mut out, value);
+                    field(out, name.as_bytes());
+                    field(out, value);
                 }
             }
         }
     }
-    out
 }
 
 /// Put a layer back into an image.
@@ -151,11 +267,26 @@ pub fn encode(image: &Rootfs, changed: &BTreeSet<String>, by_module: &BTreeSet<S
 ///
 /// Answers which of the paths the step's module wrote itself.
 pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<BTreeSet<String>, Error> {
+    apply_from(image, bytes, bytes.len() as u64)
+}
+
+/// [`apply`], reading the layer's `length` bytes from `from` as it goes:
+/// what the sandbox hands back is the whole tree written down, and reading it
+/// into memory before reading it would hold it twice.
+///
+/// # Errors
+///
+/// As [`apply`], and [`Error::Unread`] when `from` could not be read.
+pub fn apply_from(
+    image: &mut Rootfs,
+    from: impl Read,
+    length: u64,
+) -> Result<BTreeSet<String>, Error> {
     let Said {
         gone,
         kept,
         by_module,
-    } = read(bytes)?;
+    } = read(Reader { from, left: length })?;
     let midway = |path: &str, why: &atomos_modulekit::rootfs::PathError| Error::Midway {
         path: path.to_owned(),
         why: why.to_string(),
@@ -186,14 +317,13 @@ struct Said {
     by_module: BTreeSet<String>,
 }
 
-fn read(bytes: &[u8]) -> Result<Said, Error> {
-    if bytes.len() < MAGIC.len() || &bytes[..MAGIC.len()] != MAGIC {
-        return Err(Error::Foreign);
+fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
+    let mut magic = [0u8; MAGIC.len()];
+    match reader.fill(&mut magic, "the magic") {
+        Ok(()) if magic == *MAGIC => {}
+        Ok(()) | Err(Error::Truncated { .. }) => return Err(Error::Foreign),
+        Err(error) => return Err(error),
     }
-    let mut reader = Reader {
-        bytes,
-        at: MAGIC.len(),
-    };
     let (mut gone, mut kept, mut by_module) = (Vec::new(), Vec::new(), BTreeSet::new());
 
     while !reader.done() {
@@ -258,52 +388,62 @@ fn absolute(path: &str) -> String {
 }
 
 /// One length-prefixed field.
-fn field(out: &mut Vec<u8>, bytes: &[u8]) {
-    out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
-    out.extend_from_slice(bytes);
+fn field(out: &mut impl Out, bytes: &[u8]) {
+    out.put(&(bytes.len() as u64).to_le_bytes());
+    out.put(bytes);
 }
 
 /// Reading the same fields back, with every end-of-input a named failure
 /// rather than a panic.
-struct Reader<'a> {
-    bytes: &'a [u8],
-    at: usize,
+struct Reader<R> {
+    /// Where the layer comes from.
+    from: R,
+    /// How much of it is left, which nothing in it may promise more than.
+    left: u64,
 }
 
-impl Reader<'_> {
+impl<R: Read> Reader<R> {
     fn done(&self) -> bool {
-        self.at >= self.bytes.len()
+        self.left == 0
     }
 
-    fn take(&mut self, count: usize, what: &'static str) -> Result<&[u8], Error> {
-        let end = self
-            .at
-            .checked_add(count)
-            .ok_or(Error::Truncated { what })?;
-        let slice = self
-            .bytes
-            .get(self.at..end)
-            .ok_or(Error::Truncated { what })?;
-        self.at = end;
-        Ok(slice)
+    /// Exactly enough to fill `buffer`, out of what is left.
+    fn fill(&mut self, buffer: &mut [u8], what: &'static str) -> Result<(), Error> {
+        let wanted = buffer.len() as u64;
+        if wanted > self.left {
+            return Err(Error::Truncated { what });
+        }
+        self.from.read_exact(buffer).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::UnexpectedEof {
+                Error::Truncated { what }
+            } else {
+                Error::Unread(error)
+            }
+        })?;
+        self.left -= wanted;
+        Ok(())
     }
 
     fn byte(&mut self, what: &'static str) -> Result<u8, Error> {
-        Ok(self.take(1, what)?[0])
+        let mut byte = [0u8; 1];
+        self.fill(&mut byte, what)?;
+        Ok(byte[0])
     }
 
     fn number(&mut self, what: &'static str) -> Result<u32, Error> {
-        let bytes = self.take(4, what)?;
-        Ok(u32::from_le_bytes(bytes.try_into().unwrap_or_default()))
+        let mut bytes = [0u8; 4];
+        self.fill(&mut bytes, what)?;
+        Ok(u32::from_le_bytes(bytes))
     }
 
     fn count(&mut self, what: &'static str) -> Result<u64, Error> {
-        let bytes = self.take(8, what)?;
-        let count = u64::from_le_bytes(bytes.try_into().unwrap_or_default());
+        let mut bytes = [0u8; 8];
+        self.fill(&mut bytes, what)?;
+        let count = u64::from_le_bytes(bytes);
         // A count is a promise about how much follows; one larger than what is
         // left is a layer that ends in the middle of itself, and believing it
         // would mean allocating for something that is not there.
-        if count > self.bytes.len() as u64 {
+        if count > self.left {
             return Err(Error::Truncated { what });
         }
         Ok(count)
@@ -312,7 +452,9 @@ impl Reader<'_> {
     fn bytes(&mut self, what: &'static str) -> Result<Vec<u8>, Error> {
         let length = self.count(what)?;
         let length = usize::try_from(length).map_err(|_| Error::Truncated { what })?;
-        Ok(self.take(length, what)?.to_vec())
+        let mut bytes = vec![0u8; length];
+        self.fill(&mut bytes, what)?;
+        Ok(bytes)
     }
 
     fn string(&mut self, what: &'static str) -> Result<String, Error> {

@@ -7,7 +7,7 @@
 //! parts that are hardest to express — a path that is gone, a link that
 //! replaced a file, an attribute on a binary.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_engine::layer;
 use atomos_modulekit::Rootfs;
@@ -314,4 +314,108 @@ fn a_mode_past_the_permission_bits_is_refused_when_the_tree_is_packed() {
         error.to_string().contains("/etc/odd has mode 100644"),
         "{error}"
     );
+}
+
+#[test]
+fn a_layer_is_exactly_as_long_as_was_worked_out_before_it_was_written() {
+    // Worked out first so that a few hundred megabytes are written into one
+    // buffer of the right size: a file, a link, a directory, an attribute and
+    // a removal each count, and a length that is short by one would grow the
+    // buffer after all.
+    let mut image = before();
+    image
+        .put(
+            "/usr/bin/ping",
+            Entry::file("ELF", 0o755).with_xattr("security.capability", [1, 2, 3, 4]),
+        )
+        .expect("written");
+    image.link("/etc/alias", "/etc/hostname").expect("linked");
+    image
+        .restore(
+            "/etc/hostname.again",
+            Entry {
+                content: Content::HardLink("/etc/hostname".to_owned()),
+                ..Entry::file("", 0o644)
+            },
+        )
+        .expect("restored");
+    image.remove("/etc/motd").expect("removed");
+    let changed = image.take_changes();
+
+    let written = layer::encode(&image, &changed, &changed);
+    assert_eq!(layer::encoded_len(&image, &changed), written.len());
+    assert_eq!(written.capacity(), written.len(), "never grown on the way");
+}
+
+/// A writer that takes nothing, as a full disk does.
+struct Full;
+
+impl std::io::Write for Full {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("no space left"))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A reader that fails, as a disk with a bad sector does.
+struct Unreadable;
+
+impl std::io::Read for Unreadable {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("an input/output error"))
+    }
+}
+
+#[test]
+fn a_layer_written_as_it_goes_is_the_layer_encoded_whole() {
+    // What the sandbox writes onto its result file, against what the cache
+    // keeps: one encoding, two places it goes.
+    let (worked, _) = round_trip(|image| {
+        image
+            .put("/etc/motd", Entry::file("new\n", 0o644))
+            .expect("written");
+    });
+    let changed: BTreeSet<String> = worked.entries().keys().cloned().collect();
+    let mut written = Vec::new();
+    layer::write(&mut written, &worked, &changed, &changed).expect("into memory");
+    assert_eq!(written, layer::encode(&worked, &changed, &changed));
+}
+
+#[test]
+fn a_writer_that_refuses_is_said_rather_than_a_layer_cut_short() {
+    // Larger than the buffer, so the refusal comes while writing; and small,
+    // so it comes when the buffer is emptied at the end.
+    for size in [4 << 20, 16] {
+        let mut image = before();
+        image
+            .put("/usr/lib/big", Entry::file(vec![7u8; size], 0o644))
+            .expect("written");
+        let changed = image.take_changes();
+        let error = layer::write(Full, &image, &changed, &changed).expect_err("a full disk");
+        assert!(error.to_string().contains("no space left"), "{error}");
+    }
+}
+
+#[test]
+fn a_layer_that_cannot_be_read_is_not_mistaken_for_one_that_is_wrong() {
+    // A disk that fails is not a layer from another version, nor one that
+    // stops early: the build should say which.
+    let Err(error) = layer::apply_from(&mut before(), Unreadable, 64) else {
+        panic!("nothing could be read");
+    };
+    assert!(matches!(error, layer::Error::Unread(_)), "{error:?}");
+
+    // And bytes that end before the length they were given is a layer cut
+    // off, wherever the reader stops.
+    let (worked, _) = round_trip(|_| {});
+    let changed: BTreeSet<String> = worked.entries().keys().cloned().collect();
+    let bytes = layer::encode(&worked, &changed, &changed);
+    let cut = &bytes[..bytes.len() - 3];
+    let Err(error) = layer::apply_from(&mut before(), cut, bytes.len() as u64) else {
+        panic!("three bytes short");
+    };
+    assert!(matches!(error, layer::Error::Truncated { .. }), "{error:?}");
 }

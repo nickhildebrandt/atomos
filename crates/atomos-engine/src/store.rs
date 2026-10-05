@@ -360,7 +360,7 @@ impl Cache {
             );
         };
         store
-            .put(&address, &sealed(&layer::encode(image, changed, by_module)))
+            .put(&address, &sealed_layer(image, changed, by_module))
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
@@ -416,7 +416,7 @@ impl Cache {
         store
             .put(
                 &base_key(digest),
-                &sealed(&layer::encode(tree, &everything, &BTreeSet::new())),
+                &sealed_layer(tree, &everything, &BTreeSet::new()),
             )
             .map_err(|error| atomos_modulekit::said(&error))
     }
@@ -569,9 +569,29 @@ const NOTED: usize = 32;
 /// into an image is otherwise never found, and one check for all is simpler to
 /// justify than an exception.
 fn sealed(layer: &[u8]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(NOTED + layer.len());
-    bytes.extend_from_slice(&noted(layer));
-    bytes.extend_from_slice(layer);
+    sealed_as(layer.len(), |out| out.extend_from_slice(layer))
+}
+
+/// A layer as [`sealed`] keeps it, written straight after the room for its
+/// hash: a step's layer can be a few hundred megabytes, and sealing it by
+/// copying would hold it twice.
+fn sealed_layer(
+    image: &Rootfs,
+    changed: &BTreeSet<String>,
+    by_module: &BTreeSet<String>,
+) -> Vec<u8> {
+    sealed_as(layer::encoded_len(image, changed), |out| {
+        layer::encode_into(out, image, changed, by_module);
+    })
+}
+
+/// `length` bytes, as `write` puts them, with their hash in front.
+fn sealed_as(length: usize, write: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(NOTED + length);
+    bytes.resize(NOTED, 0);
+    write(&mut bytes);
+    let hash = noted(&bytes[NOTED..]);
+    bytes[..NOTED].copy_from_slice(&hash);
     bytes
 }
 
