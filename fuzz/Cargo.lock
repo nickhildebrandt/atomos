@@ -181,6 +181,7 @@ dependencies = [
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
+ "granit-parser",
  "minijinja",
  "thiserror",
 ]
