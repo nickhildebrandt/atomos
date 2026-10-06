@@ -25,8 +25,8 @@ prints is placed by the line the loop wrote:
 | --- | --- |
 | Where a value goes: after `key: `, after `- `, as a key, in `[…]` or `{…}` | One whole scalar: text double-quoted and escaped; a number or `true`/`false` bare; `null` for none; a list or a table as a flow collection of those |
 | Inside `"…"` | The text, escaped for the double quotes |
-| Inside `'…'` | The text, a quote doubled; a line break refused, since single quotes fold it away |
-| In a block scalar | The text, every further line at the indentation of the line it starts on |
+| Inside `'…'` | The text, a quote doubled; a line break refused, since single quotes fold it away, and so is a space at either end where the quotes span lines |
+| In a block scalar | The text, every further line at the block's indentation; a line break refused in `>`, which folds it into a space |
 | In a comment | The text on the comment's one line |
 | Anywhere else | Refused, at the value's line and column in the template, with what to write instead |
 
@@ -34,11 +34,23 @@ prints is placed by the line the loop wrote:
   quotes and refused where nothing can escape them: control characters, the byte
   order mark, line and paragraph separators, and the characters that change how
   the text around them is shown.
-- **A refusal wherever the reader cannot be sure.** After `a - ` or `text, `
-  outside brackets, a quoted value would be the tail of a longer plain scalar,
-  which a `#` inside it could cut short. Those places are refused rather than
-  guessed at. So is a value first on a block scalar's first line that is empty
-  or starts with whitespace, from which YAML would read the block's indentation.
+- **Where it lands is the parser's answer.** The rendered text, marks and all,
+  is read by the parser the configuration is read with, and a mark is where
+  that parser says it is: in a plain scalar, which it must be the whole of —
+  otherwise it is against text, `gw-{{ site }}` or `a - {{ v }}`, and refused —
+  in a quoted scalar, in a block scalar, in a comment, or where no value can be,
+  an anchor, a tag or an alias, which is refused. So is a value first on a block
+  scalar's first line that is empty or starts with whitespace, from which YAML
+  would read the block's indentation.
+- **Then it is held to what was meant.** The text with the values in it is read
+  again, and has to be the same YAML event for event: every scalar a value went
+  into holding exactly what it held with the value for the mark, a value placed
+  where a value goes reading as exactly that value, every comment the same, and
+  the parser stopping exactly where it stopped before, if it stopped. Anything
+  else is refused at the value. One difference is let through, and is YAML's
+  own: a value at the very end of a block scalar ends with the block's chomping,
+  as the block's own last line does — `|` keeps one final line break, `|-`
+  none, `|+` all — whatever the value ended with.
 - **`{% set %}` and `{% filter %}` blocks print as Jinja prints**, because what
   they make is text the template goes on to compare, filter and test; that text
   is then one value where it lands.
@@ -51,12 +63,27 @@ becomes a mark, a pair of private-use characters around a number, and once the
 text is complete each mark is replaced by its value in the form its place needs.
 An empty value is no write at all, so it is looked for with a stand-in, and a
 render where the stand-in lands in a capture is thrown away and done again with
-that value known. A value that cannot be placed is found in the template by
+that value known. The renders thrown away and the one kept share one bound on
+the work: a loop of empty values printed into captures is as many renders as
+turns, and without the shared bound ten thousand of them took seven seconds and
+a hundred thousand minutes. Now thousands of them end at the bound within a
+second, refused with what to write instead — print the value only when it is
+not empty. A value that cannot be placed is found in the template by
 rendering once more and stopping at it, which the engine then places by line
 and column — the rendered text is never quoted (0018).
 
 A configuration that holds the marking characters itself is refused at the
 character; nothing that is not a value can become a mark.
+
+**`granit-parser`** is the parser: the one `serde-saphyr` reads the
+configuration with, at the version it uses — `cargo-deny` refuses a second —
+and so a direct dependency on what was already built. The first version of this
+placed values with a reader of its own, and a review found it and the parser
+disagreeing about where a value was: a value placed as text where YAML read
+structure. With the parser itself there is nothing to disagree with.
+*Alternative:* a reader of our own, which is what failed, or `saphyr-parser`,
+which is not the parser `serde-saphyr` uses. *To drop it:* it goes when
+`serde-saphyr` changes its parser, and this follows to the new one.
 
 ## Alternatives
 
@@ -71,6 +98,11 @@ wrote the configuration.
 writes lines the template does not have, and a value's place is the line it
 ends up on.
 
+**Read the place with a reader of our own.** The first version did, and its
+idea of where a plain scalar ends, where a flow collection is, and how far a
+block reaches was not the parser's in enough corners that a review found values
+read as structure in them.
+
 ## What checks it
 
 Property tests in `atomos-template`, with the parser the configuration is read
@@ -78,7 +110,14 @@ with as the oracle: for any text — YAML's own characters, control characters,
 anything at all — printed after a key, as an entry, as a key, in a flow
 collection, inside either quotes, in a block scalar and in a comment, the YAML
 reads back as that text in that place and nothing else, or the value is refused.
-The `render_config` fuzz target runs it on every input.
+A second property puts templates together at random from YAML's own pieces —
+quotes, indicators, brackets, anchors, tags, block headers, document markers —
+and requires that the value read back as itself and the configuration as
+nothing else, against what the template reads as with a plain word for the
+value. Run as a differential over eight times three hundred thousand such
+templates and thirty-seven values against them, it found no value that changed
+the configuration's structure; the only differences left were chomping, above.
+The `render_config` fuzz target runs the renderer on every input.
 
 ## Consequences
 

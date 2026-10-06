@@ -161,6 +161,27 @@ fn an_empty_value_is_empty_text_wherever_it_goes() {
     assert_eq!(rendered(template, &with("")), "a: \"empty\"\nb: \"\"\n");
 }
 
+#[test]
+fn the_renders_that_find_empty_values_share_one_bound_on_the_work() {
+    // Each empty value in a capture is found by rendering again up to it, so a
+    // loop of them is as many renders as turns: hundreds are an instant, and
+    // a hundred thousand end at the bound -- once, not once for each render.
+    let template = |turns: usize| {
+        format!(
+            "{{% for i in range({turns}) %}}{{% set x %}}{{{{ v }}}}{{% endset %}}{{% endfor %}}\
+             k: {{{{ v }}}}\n"
+        )
+    };
+    assert_eq!(rendered(&template(300), &with("")), "k: \"\"\n");
+    let said = refused(&template(100_000), &with(""));
+    assert!(said.starts_with("a.yaml:1:"), "{said}");
+    assert!(said.contains("the whole bound on the work"), "{said}");
+    assert!(
+        said.contains("{% if v %}"),
+        "and what to write instead: {said}"
+    );
+}
+
 // --- refusals, at the value's place in the template ---------------------------
 
 #[test]
@@ -302,7 +323,10 @@ proptest! {
                 let read: BTreeMap<String, String> = read(&text);
                 prop_assert_eq!(&read["key"], &format!("<{value}>"), "{:?}", text);
             }
-            Err(error) => prop_assert!(error.to_string().contains("inside single quotes")),
+            Err(error) => {
+                let said = error.to_string();
+                prop_assert!(said.contains("inside single quotes") || said.contains("YAML would"), "{}", said);
+            }
         }
     }
 
@@ -316,7 +340,10 @@ proptest! {
                 prop_assert_eq!(&read["key"], &expected, "{:?}", text);
                 prop_assert_eq!(&read["next"], "x");
             }
-            Err(error) => prop_assert!(error.to_string().contains("inside a block scalar")),
+            Err(error) => {
+                let said = error.to_string();
+                prop_assert!(said.contains("inside a block scalar") || said.contains("YAML would"), "{}", said);
+            }
         }
     }
 
@@ -326,5 +353,132 @@ proptest! {
         let read: BTreeMap<String, String> = read(&text);
         prop_assert_eq!(read.len(), 2, "{:?}", text);
         prop_assert_eq!(&read["key"], "x");
+    }
+}
+
+// --- whatever the template around it -------------------------------------------
+
+/// Pieces of YAML, mostly what YAML treats specially, put together at random:
+/// the place a value lands is then anything at all, not only the places the
+/// tests above name.
+const PIECES: &[&str] = &[
+    "\n", "\n", "\n", "\n", " ", " ", " ", "  ", "    ", "\t", "key", "a", "b", "x y", "k2", "- ",
+    "- ", "? ", ": ", ": ", ":", ",", ", ", "\"", "\"", "'", "'", "#", " #", "|", ">", "|2", "|-",
+    ">+", "|1", "[", "]", "{", "}", "&a ", "*a", "!t ", "\\", "\\x", "---", "...", "%", "{{ v }}",
+    "{{ v }}", "{{ v }}", "{{ v }}", "key: ", "  - ",
+];
+
+/// Values that are YAML of their own, or would end what they are printed in.
+const AGAINST: &[&str] = &[
+    "x, y: z",
+    "\", b: \"c",
+    "', b: 'c",
+    "[a, b]",
+    "{p: q}",
+    "\" # z",
+    "x # y",
+    "a\nb: c",
+    "a\n- b",
+    "a\n  b: c",
+    "}",
+    "]",
+    "*a",
+    "!!int 5",
+    "5",
+    "true",
+    "null",
+    "  lead",
+    "trail  ",
+    "\\",
+    "\\x41",
+    "a\rb: c",
+    "\u{2028}",
+    "a\n\nb",
+    "\n",
+    "x: y",
+    "- z",
+    "a\n---\nb: c",
+    "a\n...\n",
+    "''",
+    "\"\"",
+    "#",
+    "a\n#c\nd: e",
+    "\t",
+    "a\n\tb",
+];
+
+/// What stands in for the value, to see what the template means.
+const STAND_IN: &str = "Zq9";
+
+/// A template of pieces, with a value in it.
+fn any_template() -> impl Strategy<Value = String> {
+    proptest::collection::vec(proptest::sample::select(PIECES), 2..18)
+        .prop_map(|pieces| pieces.concat() + "\n")
+        .prop_filter("a value in it", |template| template.contains("{{ v }}"))
+}
+
+/// What YAML read, with the stand-in replaced by the value.
+fn standing_for(read: &serde_json::Value, value: &str) -> serde_json::Value {
+    use serde_json::Value as Read;
+    match read {
+        Read::String(text) => Read::String(text.replace(STAND_IN, value)),
+        Read::Array(items) => {
+            Read::Array(items.iter().map(|item| standing_for(item, value)).collect())
+        }
+        Read::Object(entries) => Read::Object(
+            entries
+                .iter()
+                .map(|(key, item)| (key.replace(STAND_IN, value), standing_for(item, value)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// What YAML read, without the line breaks a block scalar's chomping decides
+/// at its end -- a value at the end of a block ends with the block's.
+fn unchomped(read: &serde_json::Value) -> serde_json::Value {
+    use serde_json::Value as Read;
+    match read {
+        Read::String(text) => Read::String(text.trim_end_matches('\n').to_owned()),
+        Read::Array(items) => Read::Array(items.iter().map(unchomped).collect()),
+        Read::Object(entries) => Read::Object(
+            entries
+                .iter()
+                .map(|(key, item)| (key.trim_end_matches('\n').to_owned(), unchomped(item)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 2048, ..ProptestConfig::default() })]
+
+    #[test]
+    fn whatever_the_template_around_it_a_value_is_only_itself(
+        template in any_template(),
+        value in prop_oneof![3 => proptest::sample::select(AGAINST).prop_map(str::to_owned), 1 => any_text()],
+    ) {
+        // What the template means is what it reads as with a plain word for
+        // the value; with the value, it reads as that and nothing else -- or
+        // is refused, by the renderer or by YAML.
+        prop_assume!(!value.contains(STAND_IN));
+        let read = |text: &str| serde_saphyr::from_str::<serde_json::Value>(text).ok();
+        let Some(meant) = render_yaml("a.yaml", &template, &with(STAND_IN)).ok().and_then(|text| read(&text)) else {
+            return Ok(());
+        };
+        let Ok(text) = render_yaml("a.yaml", &template, &with(&value)) else {
+            return Ok(());
+        };
+        let Some(got) = read(&text) else {
+            return Ok(());
+        };
+        let meant = standing_for(&meant, &value);
+        if template.contains(['|', '>']) {
+            prop_assert_eq!(unchomped(&got), unchomped(&meant), "{:?} rendered to {:?}", template, text);
+        } else {
+            prop_assert_eq!(got, meant, "{:?} rendered to {:?}", template, text);
+        }
     }
 }

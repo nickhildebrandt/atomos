@@ -71,6 +71,13 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+# The bound on a template's work is fifty million of the engine's instructions,
+# and the tests that reach it are the bound's tests, not the engine's: with the
+# engine unoptimised the template tests took 4.2 and 8.0 seconds, optimised 1.3
+# and 3.8.
+[profile.dev.package.minijinja]
+opt-level = 3
+
 # What is compiled is what is optimised, not how long compiling takes. Fat LTO
 # rather than thin: no difference in speed measured, and `atomos` is seven per
 # cent smaller (docs/measurements/0012-what-is-compiled.md). The processor it

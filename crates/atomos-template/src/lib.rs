@@ -263,34 +263,33 @@ pub fn render_yaml(what: &str, template: &str, context: &Context) -> Result<Stri
             why: MARKING.to_owned(),
         });
     }
-    let mut into_captures = BTreeSet::new();
+    let marks = Arc::new(Mutex::new(Marks::default()));
+    let mut environment = environment();
+    environment.add_filter("raw", |value: minijinja::Value| {
+        minijinja::Value::from_object(Raw(value.to_string()))
+    });
+    environment.set_formatter(printing(Arc::clone(&marks)));
+    // Compiled once and the values converted once, however often it renders.
+    let rendering = Rendering {
+        what,
+        template,
+        context,
+        compiled: compiled(&environment, what, template)?,
+        values: context.engine(),
+        marks,
+    };
     loop {
-        let marks = Marks {
-            into_captures: into_captures.clone(),
-            ..Marks::default()
-        };
-        match marked(what, template, context, marks)? {
-            Marked::Again(asked) => {
-                into_captures.insert(asked);
-            }
-            Marked::Text {
-                text,
-                printed,
-                asked_at,
-            } => {
-                return match yaml::placed(&text, &printed) {
-                    Ok(placed) if placed.len() <= LARGEST => Ok(placed),
-                    Ok(_) => Err(too_long(what)),
-                    Err(unplaceable) => Err(where_it_was(
-                        what,
-                        template,
-                        context,
-                        &into_captures,
-                        &asked_at,
-                        unplaceable,
-                    )),
-                };
-            }
+        if let Marked::Text {
+            text,
+            printed,
+            asked_at,
+        } = rendering.marked()?
+        {
+            return match yaml::placed(&text, &printed) {
+                Ok(placed) if placed.len() <= LARGEST => Ok(placed),
+                Ok(_) => Err(too_long(what)),
+                Err(unplaceable) => Err(rendering.where_it_was(&asked_at, unplaceable)),
+            };
         }
     }
 }
@@ -423,7 +422,7 @@ impl std::io::Write for Capped {
             } else if std::str::from_utf8(bytes)
                 .is_ok_and(|text| text.contains([yaml::OPEN, yaml::CLOSE]))
             {
-                marks.stray = true;
+                marks.stopped = Some(Stop::Stray);
                 return Err(std::io::Error::other("a character values are marked with"));
             }
         }
@@ -455,15 +454,42 @@ struct Marks {
     asked_at: Vec<usize>,
     /// What the values that reached the text hold, bounded like the text.
     held: usize,
+    /// Why this module stopped the render, if it did.
+    stopped: Option<Stop>,
     /// The empty values known to go into a capture, which are written as
-    /// nothing rather than looked for.
+    /// nothing rather than looked for. Kept from one render to the next.
     into_captures: BTreeSet<usize>,
-    /// An empty value that went into a capture this time.
-    again: Option<usize>,
+    /// The work the renders thrown away took, which the next one goes on
+    /// from: each is a render again from the start, and without a bound they
+    /// shared, a loop of empty values in captures was as many renders as
+    /// turns. Kept from one render to the next.
+    spent: u64,
     /// A value to stop at: to find where in the template a value is.
     stop: Option<usize>,
-    /// Whether a character marks are made of was written as text.
-    stray: bool,
+}
+
+/// Why a render of a configuration was stopped by this module rather than by
+/// the engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stop {
+    /// An empty value went into a capture, and the render is thrown away.
+    Again,
+    /// A character marks are made of was written as text.
+    Stray,
+}
+
+impl Marks {
+    /// Ready for the next render: what the ones before learned, kept; what
+    /// one render finds, taken.
+    fn taken(&mut self) -> Self {
+        let kept = Self {
+            into_captures: std::mem::take(&mut self.into_captures),
+            spent: self.spent,
+            stop: self.stop,
+            ..Self::default()
+        };
+        std::mem::replace(self, kept)
+    }
 }
 
 /// What a value written while nobody can tell where it goes is written as: an
@@ -479,7 +505,7 @@ fn lock(marks: &Mutex<Marks>) -> MutexGuard<'_, Marks> {
 /// A render of a configuration, with its values as marks.
 enum Marked {
     /// An empty value went into a capture, and is known to now.
-    Again(usize),
+    Again,
     /// The text, and what its marks stand for.
     Text {
         text: String,
@@ -500,7 +526,7 @@ fn printing(
 + Send
 + Sync
 + 'static {
-    move |out, _, value| {
+    move |out, engine, value| {
         if let Some(Raw(text)) = value.downcast_object_ref::<Raw>() {
             return Ok(out.write_str(text)?);
         }
@@ -516,6 +542,13 @@ fn printing(
         let mut state = lock(&marks);
         let asked = state.asked;
         state.asked += 1;
+        let spent = state.spent + engine.fuel_levels().map_or(0, |(spent, _)| spent);
+        if spent > FUEL {
+            return Err(minijinja::Error::new(
+                minijinja::ErrorKind::InvalidOperation,
+                AGAIN_AND_AGAIN,
+            ));
+        }
         if state.stop == Some(asked) {
             return Err(minijinja::Error::new(
                 minijinja::ErrorKind::InvalidOperation,
@@ -533,7 +566,9 @@ fn printing(
 
         if !state.reached {
             if looked_for {
-                state.again = Some(asked);
+                state.stopped = Some(Stop::Again);
+                state.into_captures.insert(asked);
+                state.spent = spent;
                 return Err(minijinja::Error::new(
                     minijinja::ErrorKind::InvalidOperation,
                     "an empty value in a capture",
@@ -580,75 +615,75 @@ const MARKING: &str = "U+E000 or U+E001, characters set aside for private use, w
                        configuration is rendered by marking its values with: take it out, or \
                        write it as `\\ue000` inside double quotes";
 
-/// One render of a configuration.
-fn marked(what: &str, template: &str, context: &Context, marks: Marks) -> Result<Marked, Error> {
-    let marks = Arc::new(Mutex::new(marks));
-    let mut environment = environment();
-    environment.add_filter("raw", |value: minijinja::Value| {
-        minijinja::Value::from_object(Raw(value.to_string()))
-    });
-    environment.set_formatter(printing(Arc::clone(&marks)));
-    let compiled = compiled(&environment, what, template)?;
-    let mut out = Capped::new(Some(Arc::clone(&marks)));
-    let rendered = compiled
-        .render_captured_to(context.engine(), &mut out)
-        .map(drop);
-    let marks = std::mem::take(&mut *lock(&marks));
+/// Why a configuration is refused that prints a great many empty values into
+/// captures.
+const AGAIN_AND_AGAIN: &str = "finding where the empty values it prints go took the whole bound \
+                               on the work: an empty value printed inside a `{% set %}` or \
+                               `{% filter %}` block or a macro is found by rendering again up to \
+                               it, so thousands of them are thousands of renders -- print one \
+                               only when it is not empty, `{% if v %}{{ v }}{% endif %}`";
 
-    if out.passed {
-        return Err(too_long(what));
-    }
-    if let Some(asked) = marks.again {
-        return Ok(Marked::Again(asked));
-    }
-    match rendered {
-        Ok(()) => Ok(Marked::Text {
-            text: String::from_utf8_lossy(&out.out).into_owned(),
-            printed: marks.printed,
-            asked_at: marks.asked_at,
-        }),
-        Err(error) if marks.stray => Err(Error::Unrenderable {
-            at: place(what, template, &error).0,
-            why: MARKING.to_owned(),
-        }),
-        Err(error) => Err(unrenderable(what, template, context, &error)),
-    }
+/// A configuration being rendered, as often as it takes to know where its
+/// values go.
+struct Rendering<'a, 'environment> {
+    what: &'a str,
+    template: &'a str,
+    context: &'a Context,
+    compiled: minijinja::Template<'environment, 'a>,
+    /// The context as the engine holds it.
+    values: minijinja::Value,
+    marks: Arc<Mutex<Marks>>,
 }
 
-/// The error for a value that could not be placed, at its place in the
-/// template: the template is rendered again, the same way, and stopped at the
-/// value, which the engine places.
-fn where_it_was(
-    what: &str,
-    template: &str,
-    context: &Context,
-    into_captures: &BTreeSet<usize>,
-    asked_at: &[usize],
-    unplaceable: yaml::Unplaceable,
-) -> Error {
-    let found = asked_at.get(unplaceable.mark).and_then(|&asked| {
-        marked(
-            what,
-            template,
-            context,
-            Marks {
-                into_captures: into_captures.clone(),
-                stop: Some(asked),
-                ..Marks::default()
-            },
-        )
-        .err()
-    });
-    let at = match found {
-        Some(Error::Unrenderable { at, .. } | Error::Unreadable { at, .. }) => at,
-        None => format!(
-            "{what}, line {} of what it renders to, column {}",
-            unplaceable.line, unplaceable.column
-        ),
-    };
-    Error::Unrenderable {
-        at,
-        why: unplaceable.why,
+impl Rendering<'_, '_> {
+    /// One render, with its values as marks.
+    fn marked(&self) -> Result<Marked, Error> {
+        let mut out = Capped::new(Some(Arc::clone(&self.marks)));
+        let rendered = self
+            .compiled
+            .render_captured_to(self.values.clone(), &mut out)
+            .map(drop);
+        let marks = lock(&self.marks).taken();
+
+        if out.passed {
+            return Err(too_long(self.what));
+        }
+        if marks.stopped == Some(Stop::Again) {
+            return Ok(Marked::Again);
+        }
+        match rendered {
+            Ok(()) => Ok(Marked::Text {
+                text: String::from_utf8_lossy(&out.out).into_owned(),
+                printed: marks.printed,
+                asked_at: marks.asked_at,
+            }),
+            Err(error) if marks.stopped == Some(Stop::Stray) => Err(Error::Unrenderable {
+                at: place(self.what, self.template, &error).0,
+                why: MARKING.to_owned(),
+            }),
+            Err(error) => Err(unrenderable(self.what, self.template, self.context, &error)),
+        }
+    }
+
+    /// The error for a value that could not be placed, at its place in the
+    /// template: the template is rendered again, the same way, and stopped at
+    /// the value, which the engine places.
+    fn where_it_was(&self, asked_at: &[usize], unplaceable: yaml::Unplaceable) -> Error {
+        let found = asked_at.get(unplaceable.mark).and_then(|&asked| {
+            lock(&self.marks).stop = Some(asked);
+            self.marked().err()
+        });
+        let at = match found {
+            Some(Error::Unrenderable { at, .. } | Error::Unreadable { at, .. }) => at,
+            None => format!(
+                "{}, line {} of what it renders to, column {}",
+                self.what, unplaceable.line, unplaceable.column
+            ),
+        };
+        Error::Unrenderable {
+            at,
+            why: unplaceable.why,
+        }
     }
 }
 
@@ -732,19 +767,23 @@ fn the_names_there_are(context: &Context) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Capped, Context, LARGEST, where_it_was, yaml};
-    use std::collections::BTreeSet;
+    use super::{Capped, Context, LARGEST, Rendering, compiled, environment, yaml};
     use std::io::Write as _;
 
     #[test]
     fn a_value_the_second_render_does_not_find_is_placed_in_what_was_rendered() {
         // The second render is the first one again, so it always finds the
         // value; a mark it was never asked about still gets a place.
-        let error = where_it_was(
-            "a.yaml",
-            "a: b\n",
-            &Context::new(),
-            &BTreeSet::new(),
+        let (environment, context) = (environment(), Context::new());
+        let rendering = Rendering {
+            what: "a.yaml",
+            template: "a: b\n",
+            context: &context,
+            compiled: compiled(&environment, "a.yaml", "a: b\n").expect("a template"),
+            values: context.engine(),
+            marks: std::sync::Arc::default(),
+        };
+        let error = rendering.where_it_was(
             &[],
             yaml::Unplaceable {
                 mark: 0,
