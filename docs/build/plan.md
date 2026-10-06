@@ -90,8 +90,9 @@ holds to. So a step that ran is compared with what it declared, and the build
 stops — naming the module, the step and the path — when a step:
 
 - wrote a path it did not declare — a directory made on the way to a declared
-  path, where there was none, is part of the declaration; one that was there
-  and was changed is not;
+  path, where there was none, is part of the declaration; one the step made
+  itself, with a mode and an owner of its choosing, or one that was there and
+  was changed, is not;
 - read a path it did not declare reading, before it wrote there, or the whole
   image — what it reads back after writing it is its own work, and what it read
   before is what decides whose step it has to come after;

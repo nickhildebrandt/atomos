@@ -41,8 +41,9 @@ worked out from that ([`order.rs`](../../crates/atomos-engine/src/order.rs)):
 - **Declarations are checked** when a step runs: writing or reading outside
   them, or running a program while declaring less than anywhere, stops the
   build with the path. A read is of what the step was given — before it wrote
-  there — and a directory above a declared path is the step's to make where
-  there was none, never to change where there was one. What a program reads is declared and not checked —
+  there — and a directory made on the way to a declared path, where there was
+  none, is part of the declaration; one the step made itself, or changed, is
+  not. What a program reads is declared and not checked —
   nothing short of tracing could — and is the account databases and the release
   file for every step that installs packages.
 - **Steps are split where an edit and an expense meet**: the SSH server and who

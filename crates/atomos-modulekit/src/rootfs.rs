@@ -158,9 +158,9 @@ pub struct Rootfs {
     /// the sandbox.
     by_modules: BTreeSet<String>,
 
-    /// The directories made where there were none since somebody last asked:
-    /// on the way to a path written below them, or in a tree that came back
-    /// from the sandbox. The part of `changed` that is new rather than changed.
+    /// The directories that appeared where there were none, since somebody
+    /// last asked, without a module making them itself: on the way to a path
+    /// written below them, or in a tree that came back from the sandbox.
     new_directories: BTreeSet<String>,
 
     /// What was read through this tree since somebody last asked, so that a
@@ -319,9 +319,10 @@ impl Rootfs {
         std::mem::take(&mut self.changed)
     }
 
-    /// The directories made where there were none since the last
-    /// [`Self::take_changes`] -- as against one that was there and was
-    /// changed, which is a write like any other.
+    /// The directories that appeared where there were none since the last
+    /// [`Self::take_changes`], without a module making them itself -- as
+    /// against one a module made, or one that was there and was changed,
+    /// which are writes like any other.
     #[must_use]
     pub fn new_directories(&self) -> &BTreeSet<String> {
         &self.new_directories

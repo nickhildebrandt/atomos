@@ -1604,8 +1604,9 @@ phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-ou
 **Enforcement:** a step that ran is compared with its declaration, and one that
 wrote or read outside it — or ran a program while declaring less than anywhere
 — stops the build, naming the path. A read is one of what the step was given,
-before it wrote there; a directory above a declared path is the step's to make
-where there was none, not to change where there was one. The record it is
+before it wrote there; a directory made on the way to a declared path, where
+there was none, is part of the declaration — one the step made itself, or one
+that was there and was changed, is not. The record it is
 compared with is the engine's to take: the `contract` stage fails when a
 module's code takes it. Property tests hold the order to every edge,
 to programs first and to giving the same order for the same steps however they
