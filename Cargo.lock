@@ -266,6 +266,9 @@ name = "atomos-template"
 version = "0.1.0"
 dependencies = [
  "minijinja",
+ "proptest",
+ "serde",
+ "serde-saphyr",
  "thiserror",
 ]
 

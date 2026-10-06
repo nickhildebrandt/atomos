@@ -371,7 +371,8 @@ variables:
         &resolved,
     )
     .expect("it renders");
-    assert_eq!(rendered, "count: 3\nlast: gamma\n");
+    // The last line is text, and printed as one value: in quotes (Q-101).
+    assert_eq!(rendered, "count: 3\nlast: \"gamma\"\n");
 }
 
 #[test]
@@ -682,11 +683,11 @@ variables:
     );
     let rendered = variables::rendered(
         "gw.yaml",
-        "{% if on %}{{ ratio * 4 }} {{ owner.name }}:{{ owner.uid }} {{ admins | map(attribute='name') | join(',') }}{% endif %}\n",
+        "{% if on %}a: {{ ratio * 4 }}\nb: \"{{ owner.name }}:{{ owner.uid }}\"\nc: {{ admins | map(attribute='name') | join(',') }}{% endif %}\n",
         &resolved,
     )
     .expect("it renders");
-    assert_eq!(rendered, "2.0 ada:1000 ada,grace\n");
+    assert_eq!(rendered, "a: 2.0\nb: \"ada:1000\"\nc: \"ada,grace\"\n");
 
     let logged: Vec<(&str, &str)> = resolved
         .how
@@ -725,11 +726,12 @@ variables:
     );
     let rendered = variables::rendered(
         "gw.yaml",
-        "{{ release.version }} {{ release.tags | join(',') }} {{ release.build + 1 }} {{ hosts | length }}\n",
+        "a: {{ release.version }}\nb: {{ release.tags | join(',') }}\nc: {{ release.build + 1 }}\nd: {{ hosts | length }}\n",
         &resolved,
     )
     .expect("it renders");
-    assert_eq!(rendered, "1.2 stable,lts 8 2\n");
+    // The version is text in what the command printed, and stays text.
+    assert_eq!(rendered, "a: \"1.2\"\nb: \"stable,lts\"\nc: 8\nd: 2\n");
     let logged: Vec<&str> = resolved.how.iter().map(|f| f.value.as_str()).collect();
     assert_eq!(logged, ["a list of 2", "a table of build, tags, version"]);
 }

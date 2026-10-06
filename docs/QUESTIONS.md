@@ -107,6 +107,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-095 | A pair may be open on some ports and narrowed to groups on others; a port in both is refused, and an open entry without ports carries every port. A route's rate is a named limit of its entry, shared by all its rules; the narrowing is claimed per port as a yes or no over `nft -j list ruleset`, read by the daemon — [the firewall](modules/firewall.md) |
 | Q-100 | Version 2 of the vault ends with a seal over every line above it, made with the master key; a vault whose lines are not the ones its seal was made over does not open. Version 1 is still read and is sealed on the next write — [decision 0019](decisions/0019-the-vault-sealed-whole.md) |
 | Q-098 | jemalloc through `tikv-jemallocator` as the CLI's global allocator; mimalloc measured beside it — better maintained, equal in time, a fifth more memory — and named as the fallback ([0020](decisions/0020-jemalloc.md), [0025](measurements/0025-the-allocator-three-ways.md)) |
+| Q-101 | every value printed as one YAML value, placed by where it lands in the rendered text — whole and quoted where a value goes, escaped inside quotes, indented in a block, refused against unquoted text — unless `| raw` ([0021](decisions/0021-a-value-is-one-value.md)) |
 
 ---
 
@@ -736,41 +737,6 @@ root is up — a driver that did not load, a squashfs that would not mount — a
 those are exactly the ones 2 cannot help with. With a signed UKI the parameter
 cannot be added by anyone who could not already replace the image. It adds a
 file to every image, so it is yours.
-
----
-
-## Q-101 — A variable's value can become part of the configuration's structure
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | §14b, [decision 0016](decisions/0016-the-resolution-phase.md), Q-069 |
-| **Status** | open |
-
-A configuration is rendered and the text that comes out is parsed. A value goes
-into that text as it is, so a value with YAML in it is YAML: a `file:` variable
-whose file holds `2.4.1` and then a line `ssh:` with a block under it, used as
-`description: gateway {{ release }}`, gives the rendered configuration an `ssh`
-block nobody wrote — and it validates like one. Without a line break too: a
-value `nginx, openssh-server` in `packages: [{{ name }}]` is two packages. The
-build log shows the value ("3 lines of text"), not what it did. Whoever writes
-the file or the command's output — a release script, a CI artifact — need not
-be whoever wrote the configuration.
-
-1. **Every text value printed as one YAML scalar**, quoted and escaped, unless a
-   filter in the template says otherwise (`| raw`). A value can then never be
-   structure without the file saying so. It changes how a value is written
-   inside quotes: `description: "gateway {{ release }}"` would become
-   `description: gateway {{ release }}`, and the examples would follow.
-2. **Refuse a printed value with a line break in it.** Stops the first example,
-   not the second: the renderer does not know whether it is inside a list.
-3. **Leave it**, and say in the schema that what a variable reads is part of
-   the configuration and trusted like it.
-
-**My leaning:** 1. It is the only one under which "a variable is a value" is
-true of what is built, and the loops and conditions Q-069 asked for still
-build structure — from the template, which is the file. It changes how
-templates are written, so it is yours.
 
 ---
 

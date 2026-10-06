@@ -166,8 +166,9 @@ users:
 
 None of it costs determinism: all of it happens once, in the resolution phase,
 before anything is built, and what the rest of the tool sees is the text it
-produced. `atomos render <config>` prints that text, and an error about a line of
-it says so — a loop writes lines the source does not have.
+produced. `atomos render <config>` prints that text. An error about a value
+names the line of the file it is printed on, even when a loop wrote the line
+many times over.
 
 **A command's output and a file's contents are text, unless they are a number.**
 Text written the way a number prints — `16`, `-3`, `1.5` — becomes one, so
@@ -176,6 +177,29 @@ build that stops, naming the line, rather than a string concatenated by accident
 The rule is "the way a number prints" so that a value never renders differently
 from what the command said: `0123` and `2.4.1` stay text, because as numbers
 they would print as `123` and not at all.
+
+### A value is one value
+
+What a file holds or a command prints is **text, never structure**, wherever it
+is printed (Q-101, [decision 0021](../decisions/0021-a-value-is-one-value.md)). A
+file holding `2.4.1` and then a line `ssh:` printed into `description:` is a
+description with a line break in it — not an `ssh` block — and
+`nginx, openssh-server` printed into `packages: [{{ name }}]` is one package
+with a comma in its name, which validation then refuses.
+
+| Where it is printed | What it becomes |
+| --- | --- |
+| Where a value goes — after `key: `, after `- `, as a key, in `[…]` or `{…}` | One whole value: text in double quotes, escaped; a number or `true`/`false` as it is; `null` for none; a list or a table as `[…]` or `{…}` of those |
+| Inside `"…"` or `'…'` | Part of the text there, escaped for the quotes. Single quotes cannot hold a line break, and refuse one |
+| In a block scalar, `\|` or `>` | The text, its further lines at the indentation of the line it starts on, so it cannot end the block |
+| In a comment | The text, on the comment's one line |
+| Against unquoted text — `name: gw-{{ site }}` | Refused, at the line and column of the value: the text goes in quotes, the value inside them — `name: "gw-{{ site }}"` |
+
+`{{ value | raw }}` prints a value as YAML: the one way to let a value be
+structure, and it says so where it is used. Inside a `{% set %}` or a
+`{% filter %}` block a value is printed as Jinja prints it, because what such a
+block makes is text the file goes on to use — and that text is one value where
+it is printed.
 
 ### What a variable may not do
 

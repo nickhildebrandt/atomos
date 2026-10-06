@@ -3,7 +3,8 @@
 **Date:** 2026-09-28
 **Status:** accepted — supersedes the part of
 [0016](0016-the-resolution-phase.md) that restricted a tag to a name; its
-bullet on errors is superseded by [0018](0018-what-a-template-error-says.md)
+bullet on errors is superseded by [0018](0018-what-a-template-error-says.md),
+and how a value is printed is [0021](0021-a-value-is-one-value.md)
 
 ## Context
 

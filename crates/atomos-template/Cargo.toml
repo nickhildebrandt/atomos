@@ -11,5 +11,12 @@ repository.workspace = true
 minijinja = { version = "2.24.0", default-features = false, features = ["builtins", "debug", "fuel", "serde"] }
 thiserror = "2.0.20"
 
+[dev-dependencies]
+# The oracle for what a configuration renders to: the parser it is read with
+# (Q-101). Both already in the build through atomos-config.
+proptest = { version = "1.8.0", default-features = false, features = ["std"] }
+serde = "1.0.229"
+serde-saphyr = "1.3.0"
+
 [lints]
 workspace = true

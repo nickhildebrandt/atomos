@@ -657,7 +657,7 @@ pub fn rendered(
     for (name, value) in &resolved.values {
         context.set(name, value.clone());
     }
-    atomos_template::render(display, source, &context)
+    atomos_template::render_yaml(display, source, &context)
 }
 
 #[cfg(test)]

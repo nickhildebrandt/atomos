@@ -1958,6 +1958,7 @@ stage_coverage() {
         "crates/atomos-image/src/qcow2.rs"
         "crates/atomos-image/src/disk.rs"
         "crates/atomos-template/src/lib.rs"
+        "crates/atomos-template/src/yaml.rs"
         "crates/atomos-settings/src/lib.rs"
         "crates/atomos-settings/src/check.rs"
         "crates/atomos-settings/src/text.rs"

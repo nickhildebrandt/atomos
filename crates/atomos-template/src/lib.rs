@@ -41,6 +41,15 @@
 //! It is documented and pinned by a test rather than quietly corrected, because
 //! an engine that is Jinja2 except in one place is worse than one that is Jinja2.
 //!
+//! ## The configuration, rendered as YAML
+//!
+//! [`render_yaml`] is how the configuration itself is rendered, and it differs
+//! in one thing: every value it prints is **one YAML value**, in the form the
+//! place it lands in needs, unless the template says `| raw` -- so that what a
+//! file or a command gave is never structure ([decision
+//! 0021](../../../docs/decisions/0021-a-value-is-one-value.md)). A truth it
+//! prints as a value is YAML's `true`, not Jinja's `True`.
+//!
 //! ## What checks the output
 //!
 //! §7's rule, unchanged: the tool that reads the rendered file says whether the
@@ -52,7 +61,11 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+mod yaml;
 
 /// A value a template can use.
 ///
@@ -159,6 +172,15 @@ impl Context {
     pub fn set(&mut self, name: impl Into<String>, value: impl Into<Value>) {
         self.values.insert(name.into(), value.into());
     }
+
+    /// The values as `minijinja` holds them.
+    fn engine(&self) -> minijinja::Value {
+        minijinja::Value::from_iter(
+            self.values
+                .iter()
+                .map(|(name, value)| (name.clone(), value.engine())),
+        )
+    }
 }
 
 /// Why a template did not render.
@@ -202,6 +224,79 @@ pub enum Error {
 /// [`Error::Unrenderable`] for one it cannot render — above all a name nobody
 /// set.
 pub fn render(what: &str, template: &str, context: &Context) -> Result<String, Error> {
+    let environment = environment();
+    let compiled = compiled(&environment, what, template)?;
+    let mut out = Capped::new(None);
+    let rendered = compiled
+        .render_captured_to(context.engine(), &mut out)
+        .map(drop);
+    if out.passed {
+        return Err(too_long(what));
+    }
+    rendered
+        .map(|()| String::from_utf8_lossy(&out.out).into_owned())
+        .map_err(|error| unrenderable(what, template, context, &error))
+}
+
+/// Render a configuration: as [`render`] does, with every value it prints
+/// printed as **one YAML value** (Q-101).
+///
+/// A value from a file or a command is then text wherever it lands, never
+/// structure: a key, a list entry, a block it brings with it. Where it is
+/// printed -- after `key: `, inside quotes, in a block scalar -- decides how,
+/// and a place where it could still be more than one value is refused with
+/// what to write instead; decision 0021 has the table. `| raw` is the one way to
+/// print a value as YAML, and says so where it is used.
+///
+/// Inside a `{% set %}` block or a `{% filter %}` block, a value is printed as
+/// Jinja prints it: what those make is text the template goes on to use, and
+/// that text is printed as one value where it lands.
+///
+/// # Errors
+///
+/// As [`render`], and [`Error::Unrenderable`] at the value's place in the
+/// template for a value that could be more than one where it is printed.
+pub fn render_yaml(what: &str, template: &str, context: &Context) -> Result<String, Error> {
+    if let Some(offset) = template.find([yaml::OPEN, yaml::CLOSE]) {
+        return Err(Error::Unreadable {
+            at: at_the_end_of(what, &template[..offset]),
+            why: MARKING.to_owned(),
+        });
+    }
+    let mut into_captures = BTreeSet::new();
+    loop {
+        let marks = Marks {
+            into_captures: into_captures.clone(),
+            ..Marks::default()
+        };
+        match marked(what, template, context, marks)? {
+            Marked::Again(asked) => {
+                into_captures.insert(asked);
+            }
+            Marked::Text {
+                text,
+                printed,
+                asked_at,
+            } => {
+                return match yaml::placed(&text, &printed) {
+                    Ok(placed) if placed.len() <= LARGEST => Ok(placed),
+                    Ok(_) => Err(too_long(what)),
+                    Err(unplaceable) => Err(where_it_was(
+                        what,
+                        template,
+                        context,
+                        &into_captures,
+                        &asked_at,
+                        unplaceable,
+                    )),
+                };
+            }
+        }
+    }
+}
+
+/// An engine set up the way every template here is rendered.
+fn environment<'source>() -> minijinja::Environment<'source> {
     let mut environment = minijinja::Environment::new();
 
     // Nothing is escaped: every file this project renders is read by something
@@ -221,56 +316,60 @@ pub fn render(what: &str, template: &str, context: &Context) -> Result<String, E
     // Keep the newline a template file ends with: a configuration file without
     // a final newline is one some parsers read and others do not.
     environment.set_keep_trailing_newline(true);
+    environment
+}
 
-    // In one step: a template added and then fetched is a fetch that cannot
-    // fail, and a branch that cannot be reached is a branch nothing can test.
-    // Named after what it is, so that the engine's own message and the lines
-    // it quotes say which file they are about rather than `<string>`.
-    let rendered = environment
+/// The template, compiled.
+///
+/// In one step: a template added and then fetched is a fetch that cannot
+/// fail, and a branch that cannot be reached is a branch nothing can test.
+/// Named after what it is, so that the engine's own message and the lines it
+/// quotes say which file they are about rather than `<string>`.
+fn compiled<'environment, 'source>(
+    environment: &'environment minijinja::Environment<'source>,
+    what: &'source str,
+    template: &'source str,
+) -> Result<minijinja::Template<'environment, 'source>, Error> {
+    environment
         .template_from_named_str(what, template)
         .map_err(|error| Error::Unreadable {
             at: place(what, template, &error).0,
             why: engine_said(&error),
-        })?;
-
-    let mut out = Capped {
-        out: Vec::new(),
-        passed: false,
-    };
-    let rendered =
-        rendered.render_captured_to(Value::Table(context.values.clone()).engine(), &mut out);
-    if out.passed {
-        return Err(Error::Unrenderable {
-            at: what.to_owned(),
-            why: format!(
-                "what it renders to passed {} MiB, which no file this project writes comes near",
-                LARGEST >> 20
-            ),
-        });
-    }
-    rendered
-        .map(|_| String::from_utf8_lossy(&out.out).into_owned())
-        .map_err(|error| {
-            let (at, there) = place(what, template, &error);
-            // The engine says "undefined value", and the place it gives is the
-            // name: said as the name, beside the names there are, it is a
-            // misspelling found at a glance. Only a name, though: what the
-            // engine marks can be any expression, and an expression can hold a
-            // literal -- the text of the file, which [`place`] says why no
-            // error quotes.
-            let why = if error.kind() == minijinja::ErrorKind::UndefinedError {
-                format!(
-                    "{} is not set{}",
-                    there
-                        .filter(|marked| is_a_name(marked))
-                        .map_or_else(|| "a name here".to_owned(), |name| format!("`{name}`")),
-                    the_names_there_are(context)
-                )
-            } else {
-                engine_said(&error)
-            };
-            Error::Unrenderable { at, why }
         })
+}
+
+/// The error for a template that rendered past [`LARGEST`].
+fn too_long(what: &str) -> Error {
+    Error::Unrenderable {
+        at: what.to_owned(),
+        why: format!(
+            "what it renders to passed {} MiB, which no file this project writes comes near",
+            LARGEST >> 20
+        ),
+    }
+}
+
+/// The error for a template the engine stopped rendering.
+fn unrenderable(what: &str, template: &str, context: &Context, error: &minijinja::Error) -> Error {
+    let (at, there) = place(what, template, error);
+    // The engine says "undefined value", and the place it gives is the
+    // name: said as the name, beside the names there are, it is a
+    // misspelling found at a glance. Only a name, though: what the
+    // engine marks can be any expression, and an expression can hold a
+    // literal -- the text of the file, which [`place`] says why no
+    // error quotes.
+    let why = if error.kind() == minijinja::ErrorKind::UndefinedError {
+        format!(
+            "{} is not set{}",
+            there
+                .filter(|marked| is_a_name(marked))
+                .map_or_else(|| "a name here".to_owned(), |name| format!("`{name}`")),
+            the_names_there_are(context)
+        )
+    } else {
+        engine_said(error)
+    };
+    Error::Unrenderable { at, why }
 }
 
 /// How much work a template may make the engine do: far past any file this
@@ -288,25 +387,268 @@ const LARGEST: usize = 16 << 20;
 /// Printing a sequence repeated a billion times is one instruction to the
 /// engine, and the bound on the work does not see it; the bound on what comes
 /// out does.
+///
+/// For a configuration it is also where a value printed into the text becomes
+/// a mark: the one write that reaches it while the formatter is printing a
+/// value is that value, and a value written into a capture never reaches it.
 struct Capped {
     out: Vec<u8>,
     /// Whether the bound was reached, which the engine reports only as a
     /// write that failed.
     passed: bool,
+    /// What the formatter shares with the text, for a configuration.
+    marks: Option<Arc<Mutex<Marks>>>,
+}
+
+impl Capped {
+    fn new(marks: Option<Arc<Mutex<Marks>>>) -> Self {
+        Self {
+            out: Vec::new(),
+            passed: false,
+            marks,
+        }
+    }
 }
 
 impl std::io::Write for Capped {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if self.out.len() + bytes.len() > LARGEST {
+        let mark;
+        let mut written = bytes;
+        if let Some(marks) = &self.marks {
+            let mut marks = lock(marks);
+            if marks.printing {
+                marks.reached = true;
+                mark = format!("{}{}{}", yaml::OPEN, marks.printed.len(), yaml::CLOSE);
+                written = mark.as_bytes();
+            } else if std::str::from_utf8(bytes)
+                .is_ok_and(|text| text.contains([yaml::OPEN, yaml::CLOSE]))
+            {
+                marks.stray = true;
+                return Err(std::io::Error::other("a character values are marked with"));
+            }
+        }
+        if self.out.len() + written.len() > LARGEST {
             self.passed = true;
             return Err(std::io::Error::other("past the bound"));
         }
-        self.out.extend_from_slice(bytes);
+        self.out.extend_from_slice(written);
         Ok(bytes.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
+    }
+}
+
+/// What the formatter and the text share while a configuration renders.
+#[derive(Debug, Default)]
+struct Marks {
+    /// How many values the template has printed, wherever they went.
+    asked: usize,
+    /// Whether the formatter is writing a value, and so whether a write is one.
+    printing: bool,
+    /// Whether the value being written reached the text rather than a capture.
+    reached: bool,
+    /// What each mark in the text stands for.
+    printed: Vec<yaml::Printed>,
+    /// When each mark's value was printed, counted as [`Marks::asked`] counts.
+    asked_at: Vec<usize>,
+    /// What the values that reached the text hold, bounded like the text.
+    held: usize,
+    /// The empty values known to go into a capture, which are written as
+    /// nothing rather than looked for.
+    into_captures: BTreeSet<usize>,
+    /// An empty value that went into a capture this time.
+    again: Option<usize>,
+    /// A value to stop at: to find where in the template a value is.
+    stop: Option<usize>,
+    /// Whether a character marks are made of was written as text.
+    stray: bool,
+}
+
+/// What a value written while nobody can tell where it goes is written as: an
+/// empty value is no write at all, so it is looked for with this, and a render
+/// in which it lands in a capture is thrown away.
+const LOOKED_FOR: &str = "\u{e000}";
+
+/// The marks, whoever held them last: nothing that holds them can panic.
+fn lock(marks: &Mutex<Marks>) -> MutexGuard<'_, Marks> {
+    marks.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A render of a configuration, with its values as marks.
+enum Marked {
+    /// An empty value went into a capture, and is known to now.
+    Again(usize),
+    /// The text, and what its marks stand for.
+    Text {
+        text: String,
+        printed: Vec<yaml::Printed>,
+        asked_at: Vec<usize>,
+    },
+}
+
+/// The formatter for a configuration: a value the template prints is written
+/// as Jinja writes it, and becomes a mark if it reaches the text.
+fn printing(
+    marks: Arc<Mutex<Marks>>,
+) -> impl Fn(
+    &mut minijinja::Output<'_>,
+    &minijinja::State<'_, '_>,
+    &minijinja::Value,
+) -> Result<(), minijinja::Error>
++ Send
++ Sync
++ 'static {
+    move |out, _, value| {
+        if let Some(Raw(text)) = value.downcast_object_ref::<Raw>() {
+            return Ok(out.write_str(text)?);
+        }
+        // An `if` without an `else` that was false: nothing, as Jinja prints
+        // it. A name nobody set never gets here; the engine refuses it first.
+        if value.is_undefined() {
+            return Ok(());
+        }
+        let text = value
+            .as_str()
+            .map_or_else(|| Cow::Owned(value.to_string()), Cow::Borrowed);
+
+        let mut state = lock(&marks);
+        let asked = state.asked;
+        state.asked += 1;
+        if state.stop == Some(asked) {
+            return Err(minijinja::Error::new(
+                minijinja::ErrorKind::InvalidOperation,
+                "the value looked for",
+            ));
+        }
+        let looked_for = text.is_empty() && !state.into_captures.contains(&asked);
+        state.printing = true;
+        state.reached = false;
+        drop(state);
+        let written = out.write_str(if looked_for { LOOKED_FOR } else { &text });
+        let mut state = lock(&marks);
+        state.printing = false;
+        written?;
+
+        if !state.reached {
+            if looked_for {
+                state.again = Some(asked);
+                return Err(minijinja::Error::new(
+                    minijinja::ErrorKind::InvalidOperation,
+                    "an empty value in a capture",
+                ));
+            }
+            return Ok(());
+        }
+        let mut held = state.held;
+        let printed = yaml::printed(value, &mut held)
+            .map_err(|why| minijinja::Error::new(minijinja::ErrorKind::InvalidOperation, why))?;
+        if held > LARGEST {
+            return Err(minijinja::Error::new(
+                minijinja::ErrorKind::InvalidOperation,
+                format!(
+                    "the values it prints passed {} MiB, which no configuration comes near",
+                    LARGEST >> 20
+                ),
+            ));
+        }
+        state.held = held;
+        state.printed.push(printed);
+        state.asked_at.push(asked);
+        Ok(())
+    }
+}
+
+/// What `| raw` makes of a value: its text, printed as it is wherever it
+/// lands -- YAML, if the text is.
+#[derive(Debug)]
+struct Raw(String);
+
+impl minijinja::value::Object for Raw {
+    fn repr(self: &Arc<Self>) -> minijinja::value::ObjectRepr {
+        minijinja::value::ObjectRepr::Plain
+    }
+
+    fn render(self: &Arc<Self>, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
+/// Why a configuration may not hold the characters its values are marked with.
+const MARKING: &str = "U+E000 or U+E001, characters set aside for private use, which a \
+                       configuration is rendered by marking its values with: take it out, or \
+                       write it as `\\ue000` inside double quotes";
+
+/// One render of a configuration.
+fn marked(what: &str, template: &str, context: &Context, marks: Marks) -> Result<Marked, Error> {
+    let marks = Arc::new(Mutex::new(marks));
+    let mut environment = environment();
+    environment.add_filter("raw", |value: minijinja::Value| {
+        minijinja::Value::from_object(Raw(value.to_string()))
+    });
+    environment.set_formatter(printing(Arc::clone(&marks)));
+    let compiled = compiled(&environment, what, template)?;
+    let mut out = Capped::new(Some(Arc::clone(&marks)));
+    let rendered = compiled
+        .render_captured_to(context.engine(), &mut out)
+        .map(drop);
+    let marks = std::mem::take(&mut *lock(&marks));
+
+    if out.passed {
+        return Err(too_long(what));
+    }
+    if let Some(asked) = marks.again {
+        return Ok(Marked::Again(asked));
+    }
+    match rendered {
+        Ok(()) => Ok(Marked::Text {
+            text: String::from_utf8_lossy(&out.out).into_owned(),
+            printed: marks.printed,
+            asked_at: marks.asked_at,
+        }),
+        Err(error) if marks.stray => Err(Error::Unrenderable {
+            at: place(what, template, &error).0,
+            why: MARKING.to_owned(),
+        }),
+        Err(error) => Err(unrenderable(what, template, context, &error)),
+    }
+}
+
+/// The error for a value that could not be placed, at its place in the
+/// template: the template is rendered again, the same way, and stopped at the
+/// value, which the engine places.
+fn where_it_was(
+    what: &str,
+    template: &str,
+    context: &Context,
+    into_captures: &BTreeSet<usize>,
+    asked_at: &[usize],
+    unplaceable: yaml::Unplaceable,
+) -> Error {
+    let found = asked_at.get(unplaceable.mark).and_then(|&asked| {
+        marked(
+            what,
+            template,
+            context,
+            Marks {
+                into_captures: into_captures.clone(),
+                stop: Some(asked),
+                ..Marks::default()
+            },
+        )
+        .err()
+    });
+    let at = match found {
+        Some(Error::Unrenderable { at, .. } | Error::Unreadable { at, .. }) => at,
+        None => format!(
+            "{what}, line {} of what it renders to, column {}",
+            unplaceable.line, unplaceable.column
+        ),
+    };
+    Error::Unrenderable {
+        at,
+        why: unplaceable.why,
     }
 }
 
@@ -334,6 +676,11 @@ fn place<'a>(what: &str, template: &'a str, error: &minijinja::Error) -> (String
             None,
         );
     };
+    (at_the_end_of(what, before), Some(there))
+}
+
+/// The place a text ends at, as `name:line:column`.
+fn at_the_end_of(what: &str, before: &str) -> String {
     let line = before.matches('\n').count() + 1;
     let column = before
         .rsplit('\n')
@@ -342,7 +689,7 @@ fn place<'a>(what: &str, template: &'a str, error: &minijinja::Error) -> (String
         .chars()
         .count()
         + 1;
-    (format!("{what}:{line}:{column}"), Some(there))
+    format!("{what}:{line}:{column}")
 }
 
 /// The engine's words, without the place it ends them with: [`place`] says it
@@ -385,15 +732,36 @@ fn the_names_there_are(context: &Context) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Capped, LARGEST};
+    use super::{Capped, Context, LARGEST, where_it_was, yaml};
+    use std::collections::BTreeSet;
     use std::io::Write as _;
 
     #[test]
+    fn a_value_the_second_render_does_not_find_is_placed_in_what_was_rendered() {
+        // The second render is the first one again, so it always finds the
+        // value; a mark it was never asked about still gets a place.
+        let error = where_it_was(
+            "a.yaml",
+            "a: b\n",
+            &Context::new(),
+            &BTreeSet::new(),
+            &[],
+            yaml::Unplaceable {
+                mark: 0,
+                line: 3,
+                column: 7,
+                why: "why".to_owned(),
+            },
+        );
+        assert_eq!(
+            error.to_string(),
+            "a.yaml, line 3 of what it renders to, column 7: why"
+        );
+    }
+
+    #[test]
     fn the_bound_on_what_comes_out_is_the_bound_and_not_a_byte_less() {
-        let mut out = Capped {
-            out: Vec::new(),
-            passed: false,
-        };
+        let mut out = Capped::new(None);
         out.write_all(&vec![b'x'; LARGEST]).expect("up to it");
         out.flush().expect("nothing to flush");
         assert!(!out.passed);
