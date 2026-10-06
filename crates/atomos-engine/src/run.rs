@@ -199,7 +199,14 @@ fn one_writer(
         let Some(first) = written.guards(path) else {
             continue;
         };
-        if first == module {
+        // The one exception, and it is the configuration's to make: a step
+        // that says it takes this file over (Q-099).
+        if first == module
+            || step
+                .takes_over
+                .iter()
+                .any(|taken| taken.trim_start_matches('/') == path)
+        {
             continue;
         }
         // A directory is not among what a module is recorded writing unless

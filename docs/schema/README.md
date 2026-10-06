@@ -47,7 +47,7 @@ accident — which is how ports get left open.
 | `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
 | `system` | map | `hostname`, `timezone`, `keyboard`, `locale`, and — rarely — `country` |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
-| `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`) |
+| `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` (default `/bin/bash`) |
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` |
 | `domain` | string | The one name this instance answers to, inside and out |

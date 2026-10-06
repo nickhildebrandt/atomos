@@ -74,9 +74,27 @@ pub struct FileCopy {
     /// `.git` directory into the image.
     #[serde(default)]
     pub dot_files: Option<Spanned<bool>>,
+
+    /// That this copy replaces a file atomos writes itself (Q-099).
+    ///
+    /// Every file atomos writes has one writer, and a copy over one is refused
+    /// unless the configuration says, here, that it means it -- never through a
+    /// switch on the command line. Only for one named file, never where the
+    /// hardening lives, and never over a file another block of the
+    /// configuration describes: that would be two answers in one file.
+    #[serde(default)]
+    pub replaces_atomos: Option<Spanned<bool>>,
 }
 
 impl FileCopy {
+    /// Whether this copy says it replaces a file atomos writes.
+    #[must_use]
+    pub fn replaces_atomos(&self) -> bool {
+        self.replaces_atomos
+            .as_ref()
+            .is_some_and(|replaces| replaces.value)
+    }
+
     /// Whether a whole tree is copied, which is only ever when it says so.
     #[must_use]
     pub fn is_recursive(&self) -> bool {
@@ -172,7 +190,35 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), ConfigError
     for file in files {
         validate_source(path, &file.from)?;
         super::validate_absolute_path(path, &file.to, "files.to")?;
+        if let Some(place) = where_the_hardening_lives(&file.to.value) {
+            return Err(out_of_the_hardening(
+                path,
+                at(&file.to),
+                "files.to",
+                format!("{:?}", file.to.value),
+                place,
+            ));
+        }
         validate_recursion(path, file)?;
+        if let Some(replaces) = file
+            .replaces_atomos
+            .as_ref()
+            .filter(|_| file.is_recursive())
+        {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(replaces),
+                field: "files.replaces_atomos".to_owned(),
+                problem: "a tree that replaces what atomos writes".to_owned(),
+                expected: "one named file".to_owned(),
+                found: "`recursive: true`".to_owned(),
+                remedy: "a file atomos writes is replaced only where the configuration names it: \
+                         a tree would replace however many of them it happens to hold, out of \
+                         sight. Copy that one file on its own, with `replaces_atomos`"
+                    .to_owned(),
+            }
+            .at());
+        }
         if let Some(mode) = &file.mode {
             validate_mode(path, mode)?;
         }
@@ -183,6 +229,166 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), ConfigError
         }
     }
     Ok(())
+}
+
+/// A place the hardening lives: a directory a program reads every file of, in
+/// name order, and decides by -- or the one file that says what it reads.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct HardeningPlace {
+    /// The place, as a refusal names it.
+    pub(crate) place: &'static str,
+    /// What reads it, and how that turns a copy into a switch.
+    pub(crate) read_by: &'static str,
+    /// The field a configuration says what is wanted there with, when there is
+    /// one.
+    pub(crate) instead: Option<&'static str>,
+}
+
+/// The directories, as a path is under them.
+const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
+    (
+        &["/etc/ssh/sshd_config.d"],
+        HardeningPlace {
+            place: "/etc/ssh/sshd_config.d",
+            read_by: "sshd takes the first value it reads for a setting, so a file that sorts \
+                      before atomos's undoes it",
+            instead: Some("ssh"),
+        },
+    ),
+    (
+        &[
+            "/etc/sysctl.d",
+            "/usr/lib/sysctl.d",
+            "/lib/sysctl.d",
+            "/usr/local/lib/sysctl.d",
+        ],
+        HardeningPlace {
+            place: "a sysctl.d directory",
+            read_by: "sysctl takes the last value it reads, so a file that sorts after \
+                      atomos's undoes it",
+            instead: None,
+        },
+    ),
+    (
+        &["/etc/modprobe.d", "/usr/lib/modprobe.d", "/lib/modprobe.d"],
+        HardeningPlace {
+            place: "a modprobe.d directory",
+            read_by: "modprobe reads every file there, so one can load what the blocklist \
+                      keeps out",
+            instead: Some("drivers"),
+        },
+    ),
+    (
+        &[
+            "/etc/systemd/system",
+            "/usr/lib/systemd/system",
+            "/lib/systemd/system",
+            "/etc/systemd/user",
+            "/usr/lib/systemd/user",
+        ],
+        HardeningPlace {
+            place: "a directory systemd reads units from",
+            read_by: "systemd starts what it finds there, so a unit is a service without the \
+                      baseline and a drop-in can lift the baseline from one that had it",
+            instead: Some("services"),
+        },
+    ),
+];
+
+/// The files that say what is read: one that replaced them could leave out the
+/// directory the hardening is in.
+const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
+    (
+        "/etc/ssh/sshd_config",
+        HardeningPlace {
+            place: "/etc/ssh/sshd_config",
+            read_by: "sshd reads it first, and it is what includes the directory the \
+                      hardening is in",
+            instead: Some("ssh"),
+        },
+    ),
+    (
+        "/etc/sysctl.conf",
+        HardeningPlace {
+            place: "/etc/sysctl.conf",
+            read_by: "sysctl reads it after its directories, so a value in it undoes \
+                      atomos's",
+            instead: None,
+        },
+    ),
+];
+
+/// systemd's own daemons read a `*.conf.d` directory beside their configuration
+/// the same way: every file, in name order.
+const SYSTEMD_CONF_D: HardeningPlace = HardeningPlace {
+    place: "a .conf.d directory of systemd's",
+    read_by: "systemd and its daemons read every file there in name order, and the last \
+              word wins",
+    instead: None,
+};
+
+/// Where in the image the hardening lives, if `path` is one of those places or
+/// under one (Q-099).
+///
+/// §12: the hardening has no switch, and a copy into one of these places is a
+/// switch with more steps -- a file read in name order ahead of, or after,
+/// atomos's own. Refused for every copy; what a machine legitimately needs
+/// there becomes a field of the module that owns the place (§11b).
+#[must_use]
+pub(crate) fn where_the_hardening_lives(path: &str) -> Option<&'static HardeningPlace> {
+    let path = path.trim_end_matches('/');
+    let under = |directory: &str| {
+        path == directory
+            || path
+                .strip_prefix(directory)
+                .is_some_and(|rest| rest.starts_with('/'))
+    };
+    if let Some((_, place)) = HARDENING_DIRECTORIES
+        .iter()
+        .find(|(directories, _)| directories.iter().any(|directory| under(directory)))
+    {
+        return Some(place);
+    }
+    if let Some((_, place)) = HARDENING_FILES.iter().find(|(file, _)| path == *file) {
+        return Some(place);
+    }
+    let systemd = ["/etc/systemd/", "/usr/lib/systemd/", "/lib/systemd/"]
+        .iter()
+        .find_map(|prefix| path.strip_prefix(prefix))?;
+    systemd
+        .split('/')
+        .any(|part| part.ends_with(".conf.d"))
+        .then_some(&SYSTEMD_CONF_D)
+}
+
+/// The refusal for a copy that would land where the hardening lives.
+pub(crate) fn out_of_the_hardening(
+    path: &str,
+    location: crate::Location,
+    field: &str,
+    found: String,
+    place: &HardeningPlace,
+) -> ConfigError {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location,
+        field: field.to_owned(),
+        problem: format!("a copy into {}, where the hardening lives", place.place),
+        expected: "a place outside the hardening".to_owned(),
+        found,
+        remedy: format!(
+            "{}. The hardening has no switch, and a copy there would be one (§12). {}",
+            place.read_by,
+            place.instead.map_or_else(
+                || "atomos has no field for what is wanted there yet: what a machine \
+                    legitimately needs in one of these places becomes a field of the module \
+                    that owns it"
+                    .to_owned(),
+                |field| format!("Say what is wanted with `{field}` instead"),
+            )
+        ),
+    }
+    .at()
 }
 
 /// The source is read on the build machine. It may be relative — and usually

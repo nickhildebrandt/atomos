@@ -15,6 +15,8 @@ use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step};
 #[derive(Clone, Copy)]
 enum Does {
     Write,
+    /// Write, from a step whose configuration says it takes the file over.
+    TakeOver,
     Remove,
     MakeDirectory,
 }
@@ -47,14 +49,17 @@ impl Module for Touches {
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         // Declared as a field of its own name, so a refusal can be seen to
         // say where the step that was refused was asked for.
-        Ok(vec![
-            Step::new(self.id, format!("touch {}", self.path))
-                .declared(self.id, atomos_config::Location { line: 3, column: 5 }),
-        ])
+        let step = Step::new(self.id, format!("touch {}", self.path))
+            .declared(self.id, atomos_config::Location { line: 3, column: 5 });
+        Ok(vec![if matches!(self.does, Does::TakeOver) {
+            step.taking_over(self.path)
+        } else {
+            step
+        }])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
         let done = match self.does {
-            Does::Write => build.image.write(self.path, self.id.as_bytes(), 0o644),
+            Does::Write | Does::TakeOver => build.image.write(self.path, self.id.as_bytes(), 0o644),
             Does::Remove => build.image.remove(self.path).map(|_| ()),
             Does::MakeDirectory => {
                 build
@@ -176,6 +181,16 @@ impl Module for Twice {
             .write("/etc/one", round.as_bytes(), 0o644)
             .map_err(|source| atomos_modulekit::Error::tree("twice", "writing", source))
     }
+}
+
+#[test]
+fn a_step_whose_configuration_says_it_takes_a_file_over_may() {
+    // Q-099: the one exception to one writer, and the configuration's to make
+    // -- a copy that says `replaces_atomos` -- carried as the step's own
+    // declaration of the path.
+    let report =
+        run_on(&registry(Does::TakeOver), &Cache::none()).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(report.ran.len(), 2, "{report:?}");
 }
 
 #[test]

@@ -2276,3 +2276,49 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
         );
     }
 }
+
+#[test]
+fn a_claim_about_a_file_names_the_file_and_one_about_a_program_does_not() {
+    // What decides whether a copy that replaces a file is a second answer in
+    // it (Q-099): only the claims about a file's contents or shape name one.
+    use atomos_config::expectations::{Check, PathKind};
+
+    for (check, file) in [
+        (
+            Check::FileEquals {
+                path: "/etc/a".to_owned(),
+                content: "x".to_owned(),
+            },
+            Some("/etc/a"),
+        ),
+        (
+            Check::FileContains {
+                path: "/etc/b".to_owned(),
+                needle: "x".to_owned(),
+            },
+            Some("/etc/b"),
+        ),
+        (
+            Check::PathIs {
+                path: "/etc/c".to_owned(),
+                kind: PathKind::Anything,
+            },
+            Some("/etc/c"),
+        ),
+        (
+            Check::SymlinkTargetEndsWith {
+                path: "/etc/d".to_owned(),
+                suffix: "x".to_owned(),
+            },
+            Some("/etc/d"),
+        ),
+        (
+            Check::CommandSucceeds {
+                argv: vec!["/usr/bin/true".to_owned()],
+            },
+            None,
+        ),
+    ] {
+        assert_eq!(check.file(), file, "{check:?}");
+    }
+}

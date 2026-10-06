@@ -11,7 +11,7 @@
 mod delivery;
 pub mod dns;
 pub mod drivers;
-mod files;
+pub(crate) mod files;
 pub mod firewall;
 pub mod networks;
 mod packages;

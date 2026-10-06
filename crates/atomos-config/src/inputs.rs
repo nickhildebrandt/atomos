@@ -171,6 +171,22 @@ fn check_tree(
             if !dot_files && name.starts_with('.') {
                 continue;
             }
+            // Where it lands: the copy's own place was refused before this,
+            // and something deep in the tree landing where the hardening lives
+            // is the same switch, out of sight (Q-099).
+            let landing =
+                Path::new(&file.to.value).join(child.strip_prefix(root).unwrap_or(&child));
+            if let Some(place) =
+                crate::schema::files::where_the_hardening_lives(&landing.to_string_lossy())
+            {
+                return Err(crate::schema::files::out_of_the_hardening(
+                    display,
+                    location,
+                    "files.from",
+                    format!("{} would land at {}", child.display(), landing.display()),
+                    place,
+                ));
+            }
             if metadata.is_dir() {
                 pending.push(child);
                 continue;

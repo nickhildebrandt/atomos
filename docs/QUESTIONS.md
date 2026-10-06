@@ -103,6 +103,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-105 | `validate` notes a timezone that is in neither tzdata's `zone.tab` nor its other zones and links, copied beside it and held to the machine's tzdata by an oracle; never a refusal — the image's zoneinfo decides — [the timezone module](modules/timezone.md) |
 | Q-097 | Every ESP, in every output, is one size: room for the largest UKI FAT32 can hold (4 GiB less a byte, decision 0002) and 64 MiB for the filesystem — its upper bound is its lower bound; a UKI that does not fit is refused when it is made. Supersedes Q-075's 1 GiB — CONTRIBUTING §14a |
 | Q-103 | apt's download directories are always bound — to the shared cache, or to an empty directory of the build's own — and the mount points the sandbox makes are taken away again, so a cached and a fresh build give the same image by construction; the apt test checks the base image's directories — [the sandbox](build/sandbox.md) |
+| Q-099 | A copy into sshd's, sysctl's, modprobe's or systemd's directories — the places the hardening lives — is refused with no exception, naming the field to use instead; and generally, whoever touches a file atomos writes stops the build, unless the configuration says so where it names the file: `replaces_atomos` on a single copy, for a file atomos writes of its own accord — §12 |
 
 ---
 
@@ -819,45 +820,6 @@ that is the difference between a build and an out-of-memory kill.
 measurement repeated on the merge tier's machine. It is the largest memory
 improvement left that does not change what is built. It adds a C dependency to
 the one binary, so it is yours.
-
-## Q-099 — A `files` copy into a directory the hardening lives in
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | `files`, the check step, §12, §11b |
-| **Status** | open |
-
-The check step refuses a copy onto the exact files atomos writes —
-`/etc/ssh/sshd_config.d/10-atomos.conf`, `/etc/sysctl.d/90-atomos.conf` and the
-rest — and nothing beside them. But the baseline lives in directories whose
-programs read every file in name order, and decide by order:
-
-- `sshd` takes the **first** value it reads for a setting, so
-  `/etc/ssh/sshd_config.d/00-mine.conf` with `PasswordAuthentication yes` turns
-  password logins back on, ahead of atomos's `10-atomos.conf`;
-- `sysctl` takes the **last**, so `/etc/sysctl.d/99-mine.conf` undoes any line
-  of `90-atomos.conf`;
-- a unit or a drop-in copied into `/etc/systemd/system/` is a service without
-  the baseline, or a baseline lifted from one that had it;
-- a file in `/etc/modprobe.d/` can load what the blocklist blocks.
-
-§12 says the hardening has no switch, and a copy is a switch with more steps.
-
-1. **Refuse a copy into those directories** — `/etc/ssh/sshd_config.d/`,
-   `/etc/sysctl.d/`, `/etc/modprobe.d/`, `/etc/systemd/system/` and the
-   `*.conf.d` directories systemd reads — naming the field the configuration
-   would use instead, where there is one. What an operator legitimately needs
-   there becomes a field of the module that owns the place, curated like every
-   other (§11b).
-2. **Win by order** — atomos's files named to sort first for `sshd` and last for
-   `sysctl`, plus an audit at the end of the build that every baseline setting is
-   the one that takes effect. Fragile: a name that sorts earlier than ours always
-   exists.
-3. **Allow it**, as the operator's explicit choice, and say so in the build log.
-
-**My leaning:** 1. It is the only one that keeps "no switch" true without a race
-over file names, and it refuses something that is accepted today, so it is yours.
 
 ## Q-100 — An old entry put back into a vault
 

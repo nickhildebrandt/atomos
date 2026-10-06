@@ -808,32 +808,6 @@ fn every_generated_path_is_recognised() {
 }
 
 #[test]
-fn a_copy_over_the_generated_ssh_configuration_is_rejected() {
-    let c = expect_contradiction(indoc! {"
-        schema: 2
-        name: gw
-        users:
-          - name: nick
-        networks:
-          - name: private
-            role: provider
-            vlan: 160
-            address: 192.168.10.1/24
-        ssh:
-          reachable_from: [private]
-          users:
-            - name: nick
-              keys: generate
-        files:
-          - from: ./sshd
-            to: /etc/ssh/sshd_config.d/10-atomos.conf
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "});
-    assert!(c.problem.contains("generated from ssh"), "{}", c.problem);
-}
-
-#[test]
 fn a_file_outside_every_mount_point_is_accepted() {
     // The mount check has to let the ordinary case through: a file in /etc
     // alongside a pool mounted at /srv.
@@ -2390,13 +2364,69 @@ fn a_size_on_a_virtual_machine_with_no_pools_says_there_are_none() {
 }
 
 #[test]
+fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
+    // Q-099: `replaces_atomos` lets a copy replace a file atomos writes -- not
+    // one another block of the configuration describes, which would be two
+    // answers in one file.
+    let c = expect_contradiction(
+        "schema: 2\nname: gw\nsystem:\n  hostname: gw01\nfiles:\n  - from: ./hosts\n    \
+         to: /etc/hosts\n    replaces_atomos: true\n",
+    );
+    assert!(c.remedy.contains("of its own accord"), "{}", c.remedy);
+
+    // Described by a block through its claim rather than a known path: the
+    // target the image was built for, which every image's claims check.
+    let c = expect_contradiction(
+        "schema: 2\nname: gw\nfiles:\n  - from: ./target\n    to: /etc/atomos/target\n    \
+         replaces_atomos: true\n",
+    );
+    assert!(c.problem.contains("/etc/atomos/target"), "{}", c.problem);
+    assert!(c.remedy.contains("of its own accord"), "{}", c.remedy);
+    // With the target written out, its line is pointed at as well.
+    let c = expect_contradiction(
+        "schema: 2\nname: gw\ntarget: installation\nfiles:\n  - from: ./target\n    \
+         to: /etc/atomos/target\n    replaces_atomos: true\n",
+    );
+    assert_eq!(c.related.len(), 1, "{c:?}");
+    assert_eq!(c.related[0].location.line, 3);
+
+    // What no block describes: accepted, and said with the build's decisions.
+    let config = atomos_config::parse(
+        "gw.yaml",
+        "schema: 2\nname: gw\nfiles:\n  - from: ./sources.list\n    \
+         to: /etc/apt/sources.list\n    replaces_atomos: true\n",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let replaced: Vec<_> = atomos_config::decisions::derive(&config)
+        .into_iter()
+        .filter(|decision| decision.about == "replaced")
+        .collect();
+    assert_eq!(replaced.len(), 1, "{replaced:?}");
+    assert_eq!(
+        replaced[0].decided,
+        "/etc/apt/sources.list by ./sources.list"
+    );
+    assert!(
+        replaced[0].because.contains("line 6"),
+        "{}",
+        replaced[0].because
+    );
+    // And claimed, at that line: the file is the copy's.
+    let claim = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "files:replaced/etc/apt/sources.list")
+        .expect("the replacement is claimed");
+    assert_eq!(claim.origin.field, "files.replaces_atomos");
+    assert_eq!(claim.origin.line, Some(6));
+}
+
+#[test]
 fn a_copy_onto_what_every_image_generates_is_refused_before_the_build() {
     for (to, owner) in [
         ("/etc/nftables.conf", "firewall"),
         ("/etc/hosts", "system.hostname"),
         ("/usr/lib/os-release", "name"),
         ("/etc/vconsole.conf", "system.keyboard"),
-        ("/etc/sysctl.d/90-atomos.conf", "hardening"),
     ] {
         let c = expect_contradiction(&format!(
             "schema: 2\nname: gw\nfiles:\n  - from: ./x\n    to: {to}\n"

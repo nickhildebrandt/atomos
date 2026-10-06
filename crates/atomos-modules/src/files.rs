@@ -33,7 +33,7 @@ use atomos_config::Config;
 use atomos_config::schema::at;
 use atomos_modulekit::rootfs::{Entry, Owner};
 use atomos_modulekit::sources::{Kind, Source};
-use atomos_modulekit::{Build, Error, Generated, Module, Need, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Need, Rootfs, Step, Written};
 
 use crate::{
     account, apt, dnsmasq, drivers, firewall, hardening, hostname, identity, kernel, keyboard,
@@ -125,6 +125,12 @@ impl Module for Files {
                         ),
                     )
                     .with("recursive", file.is_recursive().to_string());
+                // Only when it says so, so that every other copy keeps its key.
+                let step = if file.replaces_atomos() {
+                    step.with("replaces atomos", "true").taking_over(to)
+                } else {
+                    step
+                };
 
                 // What it reads, so that the contents reach the cache key.
                 // Without this the step would cache on the file's *name* and
@@ -143,6 +149,7 @@ impl Module for Files {
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let image = &mut *build.image;
         let sources = build.sources;
+        let written = build.written;
 
         let missing = |what: &str| Error::Unsupported {
             module: ID,
@@ -169,6 +176,7 @@ impl Module for Files {
 
         match need.kind {
             Kind::File => {
+                one_writer(written, to, !step.takes_over.is_empty())?;
                 let source = sources
                     .read(from)
                     .map_err(|error| Error::source(ID, format!("reading {from}"), error))?;
@@ -188,11 +196,41 @@ impl Module for Files {
                 place(image, to, &root, declared, owner)?;
 
                 for (relative, source) in tree {
-                    place(image, &format!("{to}/{relative}"), &source, declared, owner)?;
+                    let landing = format!("{to}/{relative}");
+                    one_writer(written, &landing, false)?;
+                    place(image, &landing, &source, declared, owner)?;
                 }
                 Ok(())
             }
         }
+    }
+}
+
+/// Whether a copy may go where it goes: over a file atomos writes only when
+/// the configuration says so where it names the file (Q-099), and with that
+/// said only over one.
+///
+/// The build's own rule would refuse the first case after the step too; this
+/// says it the way the configuration's author can act on.
+fn one_writer(written: &Written, to: &str, replaces: bool) -> Result<(), Error> {
+    match (written.guards(to.trim_start_matches('/')), replaces) {
+        (Some(module), false) => Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "{to} is a file the {module} module writes, and one file has one writer. A \
+                 copy that means to replace it says so where it names the file, with \
+                 `replaces_atomos: true`; a tree never replaces one"
+            ),
+        }),
+        (None, true) => Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "`replaces_atomos` says this copy replaces a file atomos writes, and nothing \
+                 atomos writes is at {to}. A field that claims what is not so is refused: \
+                 leave it out"
+            ),
+        }),
+        _ => Ok(()),
     }
 }
 

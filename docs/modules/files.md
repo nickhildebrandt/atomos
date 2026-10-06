@@ -19,6 +19,7 @@ that carries payload stops being readable at a glance. Each entry is one step.
 | `files[].group` | name or numeric id | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is taken as it is |
 | `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
 | `files[].dot_files` | boolean | none | with `recursive` | Whether names beginning with a dot come along. Required with `recursive: true`, refused without it |
+| `files[].replaces_atomos` | boolean | `false` | no | That this copy replaces a file atomos writes of its own accord — the one way past "one file, one writer", and only for one named file (Q-099). Refused where the hardening lives, over a file another block describes, with `recursive`, and where atomos writes nothing |
 
 What a copy carries:
 
@@ -130,13 +131,28 @@ step refuses them, naming every line involved:
 | Two copies to one `to` | The second wins, and the file does not say which is second |
 | A `to` at or under a subvolume's mount point | The copy succeeds and the mount covers it |
 | `/etc/hostname`, `/etc/localtime`, `/etc/default/keyboard`, `/etc/locale.conf` | A module writes it from the `system` block, and which one survives would depend on the order of the steps |
-| `/etc/ssh/sshd_config.d/10-atomos.conf`, with an `ssh` block | The same, for the [ssh](ssh.md) module |
-| `/etc/hosts`, `/etc/vconsole.conf`, `/usr/lib/os-release` and its link `/etc/os-release`, `/etc/machine-id`, `/etc/nftables.conf`, the hardening's sysctl and modprobe files | Every image has them, written by a module |
+| `/etc/hosts`, `/etc/vconsole.conf`, `/usr/lib/os-release` and its link `/etc/os-release`, `/etc/machine-id`, `/etc/nftables.conf` | Every image has them, written by a module |
+| Anything in `/etc/ssh/sshd_config.d/`, `sysctl.d/`, `modprobe.d/`, systemd's unit directories or its `*.conf.d` directories, and `/etc/ssh/sshd_config` or `/etc/sysctl.conf` themselves — in a tree as well | Where the hardening lives: these are read in name order, so a file there undoes the baseline, and the hardening has no switch (§12, Q-099). The refusal names the field that says what is wanted there instead — `ssh`, `drivers`, `services` — and there is no exception for these |
 | Anything under `/proc`, `/sys`, `/dev`, `/run`, `/tmp` | The kernel mounts those fresh on every boot |
 | An owner or group name the configuration does not create | The file would belong to whatever the name resolved to, which is nobody |
 
 A copy onto any other file a module writes is stopped by the build: one file has
-one writer (§11c), and the build names both.
+one writer (§11c), and the build names both. **Unless the copy says so**, where
+it names the file: `replaces_atomos: true` lets one copy replace one file atomos
+writes of its own accord — `/etc/apt/sources.list`, say — and the build prints
+it with its decisions, every time. It is the configuration's to say and never a
+command line's; it is refused for a file another block of the configuration
+describes (two answers in one file), for a tree, where the hardening lives, and
+where atomos writes nothing (a field claiming what is not so).
+
+```yaml
+schema: 2
+name: gw
+files:
+  - from: ./sources.list
+    to: /etc/apt/sources.list
+    replaces_atomos: true
+```
 
 **An account a package creates cannot be named as an owner.** `owner: www-data`
 is refused, because nothing in the configuration creates `www-data` — and

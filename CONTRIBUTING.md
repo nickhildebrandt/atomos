@@ -1185,6 +1185,24 @@ maintains.
 The rule this enforces is §11c's: one writer per thing. What is new is that the
 other writer no longer has to be one of ours to be noticed.
 
+### A file atomos manages is touched only where the configuration says so
+
+Whoever touches a file atomos writes — changes it, writes over it, takes it away
+— stops the build: another module (§11c), a package (above), a copied file.
+That is the default, and there is no switch for it on the command line. The one
+way past it is written in the configuration, where the file is named, so that
+it is visible to everybody who reads the file: `replaces_atomos: true` on a copy
+(Q-099). It is for one named file atomos writes of its own accord; a file
+another block of the configuration describes is that block's to say, and the
+places the hardening lives have no exception at all — a copy there is refused
+outright, naming the field that says what is wanted instead.
+
+**Enforcement:** the run loop's one-writer check, which lets through only a
+step that declares the path it takes over; the package module's check above;
+the `files` module's own refusal, which names the field; and the check step,
+which refuses a copy into a hardening place, in a tree as well, and a
+`replaces_atomos` over a file another block's claims describe.
+
 ### Everything has a rate limit, and nobody has to switch it on
 
 **Every service is rate limited** — the resolver, the DHCP server, the clock,

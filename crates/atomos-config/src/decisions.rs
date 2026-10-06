@@ -35,7 +35,29 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(first_boot(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
+    out.extend(replaced_by_a_copy(config));
     out
+}
+
+/// The files atomos writes that a copy replaces, as the configuration says
+/// (Q-099). Written down rather than derived -- but one of atomos's own files
+/// is not what atomos made it, and that is said every time, where every other
+/// thing a build decides is said.
+fn replaced_by_a_copy(config: &Config) -> impl Iterator<Item = Decision> + '_ {
+    config
+        .files
+        .iter()
+        .filter(|file| file.replaces_atomos())
+        .map(|file| Decision {
+            about: "replaced",
+            decided: format!("{} by {}", file.to.value, file.from.value),
+            because: format!(
+                "`replaces_atomos` says so at line {}, and atomos would write it otherwise",
+                file.replaces_atomos
+                    .as_ref()
+                    .map_or(file.to.defined.line(), |replaces| replaces.defined.line())
+            ),
+        })
 }
 
 /// Which country a wireless card is told it is in, when there is one (Q-067).

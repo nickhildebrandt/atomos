@@ -60,6 +60,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     files_do_not_overwrite_each_other(path, config)?;
     files_are_not_hidden_by_a_mount(path, config)?;
     files_do_not_fight_a_generated_file(path, config)?;
+    a_copy_replaces_only_what_no_block_describes(path, config)?;
     files_land_somewhere_that_persists(path, config)?;
     file_ownership_names_an_account_that_exists(path, config)?;
 
@@ -1287,9 +1288,81 @@ fn files_do_not_fight_a_generated_file(path: &str, config: &Config) -> Result<()
                 }],
                 None => Vec::new(),
             },
+            remedy: if file.replaces_atomos() {
+                // The field says the copy means it, and it still may not: it is
+                // for a file atomos writes of its own accord, not one this file
+                // describes somewhere else (Q-099).
+                format!(
+                    "`replaces_atomos` is for a file atomos writes of its own accord, and this \
+                     one is what {owner_field} says: two answers in one file. Remove the copy \
+                     and let {owner_field} describe it, or remove {owner_field}"
+                )
+            } else {
+                format!(
+                    "which one survives depends on the order the builder runs them in. Remove \
+                     the copy and let {owner_field} describe it, or remove {owner_field}"
+                )
+            },
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// A copy that says it replaces a file atomos writes may replace one atomos
+/// writes of its own accord -- not one another block of the configuration
+/// describes (Q-099).
+///
+/// Which files a block describes is what its claims say: every field is a
+/// claim about the machine (§7), and a claim about a file's contents or shape
+/// names the file. A copy over one would be a second answer in that file, and
+/// replacing it would leave the first block's claim checking a file the
+/// configuration chose to replace.
+fn a_copy_replaces_only_what_no_block_describes(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    let replacing: Vec<&crate::schema::FileCopy> = config
+        .files
+        .iter()
+        .filter(|file| file.replaces_atomos())
+        .collect();
+    if replacing.is_empty() {
+        return Ok(());
+    }
+    let claims = crate::expectations::derive(config);
+    for file in replacing {
+        let to = file.to.value.as_str();
+        let Some(claim) = claims.iter().find(|claim| {
+            !claim.origin.field.starts_with("files") && claim.check.file() == Some(to)
+        }) else {
+            continue;
+        };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{to} is replaced by a copy and described by {}",
+                claim.origin.field
+            ),
+            primary: Anchor {
+                location: location(&file.to),
+                field: "files.to".to_owned(),
+                note: format!("replaced by {}, as `replaces_atomos` says", file.from.value),
+            },
+            related: claim
+                .origin
+                .line
+                .map(|line| Anchor {
+                    location: Location { line, column: 1 },
+                    field: claim.origin.field.clone(),
+                    note: format!("says what is in it, which {} checks", claim.id),
+                })
+                .into_iter()
+                .collect(),
             remedy: format!(
-                "which one survives depends on the order the builder runs them in. Remove the \
-                 copy and let {owner_field} describe it, or remove {owner_field}"
+                "`replaces_atomos` is for a file atomos writes of its own accord, and this one \
+                 is what {} says: two answers in one file. Remove the copy, or say it there",
+                claim.origin.field
             ),
         }
         .at());
@@ -1330,14 +1403,12 @@ fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64
         "/usr/lib/os-release" | "/etc/os-release" | "/etc/machine-id" => {
             Some(("name", Some(config.name.defined.line())))
         }
-        "/etc/ssh/sshd_config.d/10-atomos.conf" => config.ssh.as_ref().map(|_| ("ssh", None)),
         // What every image has whatever the configuration says. The build
         // refuses any other path two steps both write; these are the ones worth
-        // refusing before anything is built.
+        // refusing before anything is built. What lives where the hardening
+        // does -- sshd's, sysctl's and modprobe's directories -- is refused
+        // before this, with the rest of those places (Q-099).
         "/etc/nftables.conf" => Some(("firewall", None)),
-        "/etc/sysctl.d/90-atomos.conf" | "/etc/modprobe.d/90-atomos-blocklist.conf" => {
-            Some(("hardening", None))
-        }
         _ => None,
     }
 }

@@ -76,6 +76,13 @@ pub struct Step {
     /// Where the configuration asked for it; nothing for the work every image
     /// gets whatever its configuration says.
     pub declared: Option<Declared>,
+
+    /// Paths this step may write although another module wrote them first,
+    /// because the configuration says so in so many words (Q-099). One file
+    /// has one writer (§11c), and these are its only exceptions: written down
+    /// in the configuration, never on a command line, and part of the key
+    /// through the input that says so.
+    pub takes_over: Vec<String>,
 }
 
 impl Step {
@@ -88,6 +95,7 @@ impl Step {
             inputs: BTreeMap::new(),
             needs: Vec::new(),
             declared: None,
+            takes_over: Vec::new(),
         }
     }
 
@@ -106,6 +114,14 @@ impl Step {
     #[must_use]
     pub fn with(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.inputs.insert(key.into(), value.into());
+        self
+    }
+
+    /// Let this step write over another module's file at `path`, as its
+    /// configuration says explicitly.
+    #[must_use]
+    pub fn taking_over(mut self, path: impl Into<String>) -> Self {
+        self.takes_over.push(path.into());
         self
     }
 

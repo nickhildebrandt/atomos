@@ -422,3 +422,68 @@ fn a_copy_onto_a_file_a_module_writes_stops_the_build() {
         "both writers named: {said}"
     );
 }
+
+/// A copy step over `to`, the way the planner makes one, saying or not saying
+/// that it replaces what atomos writes there.
+fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::Step {
+    let step = atomos_modulekit::Step::new("files", format!("copy thing to {to}"))
+        .with("from", "thing")
+        .with("to", to)
+        .with("owner", "root")
+        .with("group", "root")
+        .with("mode", "from the source")
+        .with("recursive", "false")
+        .reading(atomos_modulekit::Need::file("thing"));
+    if replaces {
+        step.with("replaces atomos", "true").taking_over(to)
+    } else {
+        step
+    }
+}
+
+/// Run one copy step on an image in which the apt module wrote `written`.
+fn copied_over(written: &str, step: &atomos_modulekit::Step) -> Result<Rootfs, String> {
+    use atomos_modulekit::Module as _;
+
+    let shipped = Shipped::new("replaces");
+    shipped.file("thing", b"ours\n", 0o644);
+    let mut record = atomos_modulekit::Written::default();
+    record.wrote("apt", &[written.trim_start_matches('/').to_owned()].into());
+    let mut image = base::image();
+    atomos_modules::files::Files
+        .run(
+            step,
+            &mut Build {
+                image: &mut image,
+                sources: &Sources::new(&shipped.0),
+                sandbox: &base::Nothing,
+                written: &record,
+            },
+        )
+        .map(|()| image)
+        .map_err(|error| atomos_modulekit::said(&error))
+}
+
+#[test]
+fn a_copy_replaces_a_file_atomos_writes_only_where_the_configuration_says_so() {
+    // Q-099: one file, one writer, and a copy is no exception unless the
+    // configuration says so where it names the file -- never on a command line.
+    let sources_list = "/etc/apt/sources.list";
+    let image = copied_over(sources_list, &a_copy_over(sources_list, true))
+        .unwrap_or_else(|said| panic!("{said}"));
+    assert_eq!(image.read(sources_list), Some(&b"ours\n"[..]));
+
+    // Without saying so: refused, naming the module and the field.
+    let said = copied_over(sources_list, &a_copy_over(sources_list, false))
+        .expect_err("not without saying so");
+    assert!(said.contains("the apt module writes"), "{said}");
+    assert!(said.contains("`replaces_atomos: true`"), "{said}");
+
+    // Saying so where atomos writes nothing: a field claiming what is not so.
+    let said =
+        copied_over(sources_list, &a_copy_over("/etc/motd", true)).expect_err("nothing to replace");
+    assert!(
+        said.contains("nothing atomos writes is at /etc/motd"),
+        "{said}"
+    );
+}

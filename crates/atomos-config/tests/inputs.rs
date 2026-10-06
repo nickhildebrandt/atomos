@@ -159,6 +159,37 @@ fn a_privilege_bit_buried_in_a_tree_is_refused_too() {
 }
 
 #[test]
+fn a_tree_that_would_land_where_the_hardening_lives_is_refused() {
+    // Q-099: the copy's own place is checked with the file; a file deep in a
+    // tree landing in sshd's directory is the same switch, out of sight -- and
+    // a file of the same name somewhere harmless is not.
+    let ws = Workspace::new("tree-hardening");
+    fs::create_dir_all(ws.0.join("etc/ssh/sshd_config.d")).expect("create dirs");
+    fs::create_dir_all(ws.0.join("srv/sshd_config.d")).expect("create dirs");
+    fs::write(ws.0.join("etc/ssh/sshd_config.d/00-mine.conf"), "x").expect("write");
+    fs::write(ws.0.join("srv/sshd_config.d/00-mine.conf"), "x").expect("write");
+
+    let invalid = expect_invalid(&ws.config(
+        "schema: 2\nname: gw\nfiles:\n  - from: ./etc\n    to: /etc\n    \
+         recursive: true\n    dot_files: false\n",
+    ));
+    assert_eq!(invalid.field, "files.from");
+    assert!(
+        invalid
+            .found
+            .ends_with("would land at /etc/ssh/sshd_config.d"),
+        "{}",
+        invalid.found
+    );
+    assert!(invalid.remedy.contains("`ssh`"), "{}", invalid.remedy);
+
+    ws.accepts(
+        "schema: 2\nname: gw\nfiles:\n  - from: ./srv\n    to: /srv\n    \
+         recursive: true\n    dot_files: false\n",
+    );
+}
+
+#[test]
 fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     // The answer decides what the copy covers, so it has to decide what the
     // check covers too -- otherwise a tree is refused for a file that was

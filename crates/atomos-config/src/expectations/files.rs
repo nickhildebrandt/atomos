@@ -4,7 +4,8 @@
 //!
 //! Five claims per copy: the file is there, it holds what its source holds,
 //! it has the permissions asked for, and its owner and its group are the ones
-//! it should have.
+//! it should have -- and a sixth for a copy that replaces a file atomos writes:
+//! that it is the copy's.
 //!
 //! A **recursive** copy claims two things instead: the destination is a
 //! directory, and its contents match the source tree with the dot-file answer
@@ -82,64 +83,92 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
             continue;
         }
 
+        out.extend(of_one_file(file));
+    }
+
+    out
+}
+
+/// The claims of one copied file: what it holds, whose it is, its mode, and --
+/// when it replaces a file atomos writes -- that it is the copy's.
+fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
+    let to = &file.to.value;
+    let mut out = Vec::with_capacity(5);
+    out.push(Expectation {
+        id: format!("files:content{to}"),
+        level: Level::One,
+        origin: Origin::declared("files.from", file.from.defined.line()),
+        check: Check::FileMatchesSource {
+            path: to.clone(),
+            source: file.from.value.clone(),
+        },
+    });
+
+    // Which of the two writers the file holds is what `replaces_atomos`
+    // decided (Q-099): the copy's, rather than what atomos would have
+    // written. Its own claim, so that a failure points at that line.
+    if let Some(replaces) = file
+        .replaces_atomos
+        .as_ref()
+        .filter(|replaces| replaces.value)
+    {
         out.push(Expectation {
-            id: format!("files:content{to}"),
+            id: format!("files:replaced{to}"),
             level: Level::One,
-            origin: Origin::declared("files.from", file.from.defined.line()),
+            origin: Origin::declared("files.replaces_atomos", replaces.defined.line()),
             check: Check::FileMatchesSource {
                 path: to.clone(),
                 source: file.from.value.clone(),
             },
         });
-
-        // With a mode declared the claim is a value; without one it is that
-        // nothing changed the source's. Both are checkable, and saying which
-        // is which is the difference between a default and a guess (§6a).
-        out.push(Expectation {
-            id: format!("files:mode{to}"),
-            level: Level::One,
-            origin: file.mode.as_ref().map_or_else(
-                || Origin::defaulted("files.mode"),
-                |m| Origin::declared("files.mode", m.defined.line()),
-            ),
-            check: match file.declared_mode() {
-                Some(bits) => Check::FileMode {
-                    path: to.clone(),
-                    bits,
-                },
-                None => Check::FileModeMatchesSource {
-                    path: to.clone(),
-                    source: file.from.value.clone(),
-                },
-            },
-        });
-
-        out.push(Expectation {
-            id: format!("files:owner{to}"),
-            level: Level::Two,
-            origin: file.owner.as_ref().map_or_else(
-                || Origin::defaulted("files.owner"),
-                |o| Origin::declared("files.owner", o.defined.line()),
-            ),
-            check: Check::FileOwner {
-                path: to.clone(),
-                owner: file.owner_or_default().to_owned(),
-            },
-        });
-
-        out.push(Expectation {
-            id: format!("files:group{to}"),
-            level: Level::Two,
-            origin: file.group.as_ref().map_or_else(
-                || Origin::defaulted("files.group"),
-                |g| Origin::declared("files.group", g.defined.line()),
-            ),
-            check: Check::FileGroup {
-                path: to.clone(),
-                group: file.group_or_default().to_owned(),
-            },
-        });
     }
 
+    // With a mode declared the claim is a value; without one it is that
+    // nothing changed the source's. Both are checkable, and saying which
+    // is which is the difference between a default and a guess (§6a).
+    out.push(Expectation {
+        id: format!("files:mode{to}"),
+        level: Level::One,
+        origin: file.mode.as_ref().map_or_else(
+            || Origin::defaulted("files.mode"),
+            |m| Origin::declared("files.mode", m.defined.line()),
+        ),
+        check: match file.declared_mode() {
+            Some(bits) => Check::FileMode {
+                path: to.clone(),
+                bits,
+            },
+            None => Check::FileModeMatchesSource {
+                path: to.clone(),
+                source: file.from.value.clone(),
+            },
+        },
+    });
+
+    out.push(Expectation {
+        id: format!("files:owner{to}"),
+        level: Level::Two,
+        origin: file.owner.as_ref().map_or_else(
+            || Origin::defaulted("files.owner"),
+            |o| Origin::declared("files.owner", o.defined.line()),
+        ),
+        check: Check::FileOwner {
+            path: to.clone(),
+            owner: file.owner_or_default().to_owned(),
+        },
+    });
+
+    out.push(Expectation {
+        id: format!("files:group{to}"),
+        level: Level::Two,
+        origin: file.group.as_ref().map_or_else(
+            || Origin::defaulted("files.group"),
+            |g| Origin::declared("files.group", g.defined.line()),
+        ),
+        check: Check::FileGroup {
+            path: to.clone(),
+            group: file.group_or_default().to_owned(),
+        },
+    });
     out
 }

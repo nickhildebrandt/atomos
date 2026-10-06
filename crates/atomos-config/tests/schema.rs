@@ -791,6 +791,75 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
     }
 }
 
+#[test]
+fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
+    // Q-099: these are read in name order, so a file there undoes the
+    // baseline -- sshd takes the first value, sysctl the last -- and the
+    // hardening has no switch (§12). Refused for every copy, with the field
+    // that says what is wanted there when one exists.
+    for (to, instead) in [
+        ("/etc/ssh/sshd_config.d/00-mine.conf", Some("`ssh`")),
+        ("/etc/ssh/sshd_config.d/10-atomos.conf", Some("`ssh`")),
+        ("/etc/ssh/sshd_config", Some("`ssh`")),
+        ("/etc/sysctl.d/99-mine.conf", None),
+        ("/usr/lib/sysctl.d/50-mine.conf", None),
+        ("/etc/sysctl.conf", None),
+        ("/etc/sysctl.d", None),
+        ("/etc/modprobe.d/allow.conf", Some("`drivers`")),
+        ("/lib/modprobe.d/allow.conf", Some("`drivers`")),
+        ("/etc/systemd/system/door.service", Some("`services`")),
+        (
+            "/etc/systemd/system/ssh.service.d/lift.conf",
+            Some("`services`"),
+        ),
+        ("/usr/lib/systemd/user/door.service", Some("`services`")),
+        ("/etc/systemd/journald.conf.d/keep.conf", None),
+        ("/usr/lib/systemd/logind.conf.d/x.conf", None),
+    ] {
+        let invalid = expect_invalid(&format!("files:\n  - from: ./x\n    to: {to}\n"));
+        assert_eq!(invalid.field, "files.to", "{to}");
+        assert!(
+            invalid.problem.contains("where the hardening lives"),
+            "{to}: {}",
+            invalid.problem
+        );
+        match instead {
+            Some(field) => assert!(invalid.remedy.contains(field), "{to}: {}", invalid.remedy),
+            None => assert!(
+                invalid.remedy.contains("no field"),
+                "{to}: {}",
+                invalid.remedy
+            ),
+        }
+    }
+
+    // Beside them, and not in them.
+    for to in [
+        "/etc/ssh/ssh_config.d/mine.conf",
+        "/etc/sysctl.d.old/x",
+        "/etc/systemd/network/10-lan.network",
+        "/etc/motd",
+    ] {
+        parse(
+            "test.yaml",
+            &with_preamble(&format!("files:\n  - from: ./x\n    to: {to}\n")),
+        )
+        .unwrap_or_else(|error| panic!("{to} is not where the hardening lives: {error}"));
+    }
+}
+
+#[test]
+fn a_tree_never_replaces_what_atomos_writes() {
+    // Q-099: replacing one of atomos's files is said where the file is named;
+    // a tree would replace however many it held, out of sight.
+    let invalid = expect_invalid(
+        "files:\n  - from: ./apt\n    to: /etc/apt\n    recursive: true\n    \
+         dot_files: false\n    replaces_atomos: true\n",
+    );
+    assert_eq!(invalid.field, "files.replaces_atomos");
+    assert_eq!(invalid.location.line, 8);
+}
+
 // --- networks ----------------------------------------------------------
 
 #[test]

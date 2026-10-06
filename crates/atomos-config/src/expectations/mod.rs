@@ -308,6 +308,21 @@ pub enum Check {
     },
 }
 
+impl Check {
+    /// The file a claim is about, when it is about one file's contents or
+    /// shape rather than about what a program says.
+    #[must_use]
+    pub fn file(&self) -> Option<&str> {
+        match self {
+            Self::FileEquals { path, .. }
+            | Self::FileContains { path, .. }
+            | Self::PathIs { path, .. }
+            | Self::SymlinkTargetEndsWith { path, .. } => Some(path),
+            _ => None,
+        }
+    }
+}
+
 /// What a path has to be for a [`Check::PathIs`] to hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathKind {
