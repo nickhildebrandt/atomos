@@ -106,6 +106,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-099 | A copy into sshd's, sysctl's, modprobe's or systemd's directories — the places the hardening lives — is refused with no exception, naming the field to use instead; and generally, whoever touches a file atomos writes stops the build, unless the configuration says so where it names the file: `replaces_atomos` on a single copy, for a file atomos writes of its own accord — §12 |
 | Q-095 | A pair may be open on some ports and narrowed to groups on others; a port in both is refused, and an open entry without ports carries every port. A route's rate is a named limit of its entry, shared by all its rules; the narrowing is claimed per port as a yes or no over `nft -j list ruleset`, read by the daemon — [the firewall](modules/firewall.md) |
 | Q-100 | Version 2 of the vault ends with a seal over every line above it, made with the master key; a vault whose lines are not the ones its seal was made over does not open. Version 1 is still read and is sealed on the next write — [decision 0019](decisions/0019-the-vault-sealed-whole.md) |
+| Q-098 | jemalloc through `tikv-jemallocator` as the CLI's global allocator; mimalloc measured beside it — better maintained, equal in time, a fifth more memory — and named as the fallback ([0020](decisions/0020-jemalloc.md), [0025](measurements/0025-the-allocator-three-ways.md)) |
 
 ---
 
@@ -735,39 +736,6 @@ root is up — a driver that did not load, a squashfs that would not mount — a
 those are exactly the ones 2 cannot help with. With a signed UKI the parameter
 cannot be added by anyone who could not already replace the image. It adds a
 file to every image, so it is yours.
-
-## Q-098 — Which memory allocator `atomos` uses
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | `atomos-cli`, §4 (dependencies), §14 |
-| **Status** | open |
-
-A cold build of the office gateway peaks at 1.44 GB, and about 430 MB of that is
-memory the build has already freed and glibc's allocator still holds
-([measurement 0017](measurements/0017-where-a-builds-memory-goes.md)). A package
-step frees a whole tree's worth of allocations at once, and glibc keeps most of
-it in the heap rather than giving it back. On a build machine with little memory
-that is the difference between a build and an out-of-memory kill.
-
-1. **jemalloc as the global allocator** (`tikv-jemallocator`, which links
-   jemalloc's C). Measured: peak 1.20 GB as configured by default, 1.0 GB told to
-   return freed memory at once, the wall clock unchanged within the noise. A C
-   library, which §3 now allows; a dependency, which §4 asks to be justified, and
-   an allocator is a dependency every line of the program runs through.
-2. **mimalloc** (`mimalloc`, also C). Not measured yet — no build of it is on
-   this machine; the expectation is close to jemalloc.
-3. **glibc, as now.** No dependency; the peak stays where it is. glibc's own
-   remedy — a fixed `mmap_threshold` (1.21 GB measured) — can only be set from
-   inside the process through an `unsafe` call, which §3 keeps to `atomos-init`,
-   or from outside through `GLIBC_TUNABLES`, which nobody running `atomos` will
-   know to set.
-
-**My leaning:** 1, configured to return freed memory promptly, with the
-measurement repeated on the merge tier's machine. It is the largest memory
-improvement left that does not change what is built. It adds a C dependency to
-the one binary, so it is yours.
 
 ---
 

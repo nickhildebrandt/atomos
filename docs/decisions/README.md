@@ -61,3 +61,4 @@ write two sentences.
 | [0017](0017-the-whole-template-language.md) | The configuration is rendered with the whole template language; a variable holds any YAML value; output is text unless it prints as a number *(the errors bullet superseded by 0018)* |
 | [0018](0018-what-a-template-error-says.md) | A template error says the file, line, column and the name nobody set, the same in every build, and nothing of the file's text |
 | [0019](0019-the-vault-sealed-whole.md) | The vault ends with a seal over every line above it; a line changed, added, taken away or put back stops it opening |
+| [0020](0020-jemalloc.md) | `atomos` allocates through jemalloc, which gives back what a build has freed: the peak halved, the time unchanged |

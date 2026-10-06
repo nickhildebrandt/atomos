@@ -8,7 +8,8 @@ much of it is the allocator rather than the build?
 allocator still holds.** Held by what the build is using, the process sits at
 540–600 MB through the steps — about the size of the image at that point — and
 peaks near 1.0 GB where a package step's tree replaces the one before it.
-Which allocator to use is [Q-098](../QUESTIONS.md).
+jemalloc gives it back, and is the allocator since
+[0025](0025-the-allocator-three-ways.md).
 
 ---
 
