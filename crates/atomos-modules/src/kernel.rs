@@ -31,6 +31,13 @@
 //! the install, the file itself if one appeared anyway. The second costs
 //! nothing when the first worked and is the difference between a hook that
 //! changed under us and thirty-six silent megabytes.
+//!
+//! Not the two other ways there are. Recording `initramfs-tools` as installed
+//! without installing it, as the first atomos did, makes dpkg's database say
+//! something that is not so (§12a). And a drop-in has nowhere to go:
+//! `update-initramfs.conf` reads no directory of drop-ins, and its
+//! `update_initramfs=no` stops an update (`-u`), not the creation (`-c`) the
+//! kernel's own hook asks for. `INITRD=No` is the switch that hook reads.
 
 use atomos_config::Config;
 use atomos_config::schema::Target;

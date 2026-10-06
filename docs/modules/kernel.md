@@ -30,6 +30,14 @@ first is somebody else's script: `INITRD=No` in the environment every package is
 installed under, which the hook reads and exits on — and, after the install, the
 removal of any `/boot/initrd.img-*` that appeared anyway.
 
+Not the two other ways there are. Recording `initramfs-tools` as installed
+without installing it — the first atomos did — makes dpkg's database say
+something that is not so (§12a). A drop-in — the pattern
+[Q-057](../QUESTIONS.md#settled) settled on — has nowhere to go: `update-initramfs.conf` reads no
+directory of drop-ins, and its `update_initramfs=no` stops an update (`-u`), not
+the creation (`-c`) the kernel's own hook asks for. `INITRD=No` is the switch
+that hook reads.
+
 ## Parameters
 
 No field of its own. One field reaches it:
