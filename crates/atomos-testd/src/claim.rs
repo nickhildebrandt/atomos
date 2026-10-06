@@ -45,7 +45,10 @@ pub(crate) fn read(contents: &str) -> (Vec<Claim>, Vec<Unreadable>) {
     let mut claims = Vec::new();
     let mut unreadable = Vec::new();
 
-    for (index, line) in contents.lines().enumerate() {
+    // At a newline and only there, which is the one character the writer ends
+    // a line with: `lines` would also take a carriage return off the end, and
+    // with it the last character of a field that ended in one.
+    for (index, line) in contents.split('\n').enumerate() {
         let number = index + 1;
         if line.trim().is_empty() {
             continue;
@@ -195,5 +198,61 @@ mod tests {
         let (claims, unreadable) = read("\n\ni\t1\tf:-\tartefact\tuki\n\n");
         assert_eq!(claims.len(), 1);
         assert_eq!(unreadable, Vec::new());
+    }
+
+    #[test]
+    fn a_field_that_ends_in_a_carriage_return_keeps_it() {
+        // A file the configuration copies, saved on Windows and without a
+        // final newline: its contents end in one, and so does the claim.
+        let (claims, _) = read("i\t2\tf:-\tfile-equals\t/etc/motd\thello\r\n");
+        assert_eq!(claims[0].fields[1], "hello\r");
+    }
+}
+
+#[cfg(test)]
+mod properties {
+    use super::{Claim, read};
+    use proptest::prelude::*;
+
+    /// A field as the build writes it, which is what `docs/boot/testd.md`
+    /// says: a backslash, a tab and a newline escaped, and nothing else.
+    fn written(field: &str) -> String {
+        field
+            .replace('\\', "\\\\")
+            .replace('\t', "\\t")
+            .replace('\n', "\\n")
+    }
+
+    /// A field: anything at all, or often the characters a line is made of.
+    fn field() -> impl Strategy<Value = String> {
+        prop_oneof![any::<String>(), "[a\\\\\t\n\r]{0,6}"]
+    }
+
+    proptest! {
+        #[test]
+        fn a_claim_written_the_way_the_specification_says_reads_back_as_itself(
+            id in field(),
+            level in 1u8..=4,
+            origin in field(),
+            kind in field(),
+            fields in proptest::collection::vec(field(), 0..5),
+        ) {
+            let line = [&id, &level.to_string(), &origin, &kind]
+                .into_iter()
+                .chain(&fields)
+                .map(|field| written(field))
+                .collect::<Vec<_>>()
+                .join("\t");
+            let (claims, unreadable) = read(&format!("{line}\n"));
+            prop_assert!(unreadable.is_empty(), "{:?}", unreadable);
+            prop_assert_eq!(claims, vec![Claim { id, origin, kind, fields }]);
+        }
+
+        #[test]
+        fn every_line_is_a_claim_or_said_to_be_none(contents in any::<String>()) {
+            let (claims, unreadable) = read(&contents);
+            let lines = contents.split('\n').filter(|line| !line.trim().is_empty()).count();
+            prop_assert_eq!(claims.len() + unreadable.len(), lines);
+        }
     }
 }

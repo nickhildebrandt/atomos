@@ -124,6 +124,7 @@ dependencies = [
  "atomos-config",
  "atomos-engine",
  "atomos-image",
+ "atomos-init",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-settings",
@@ -135,6 +136,13 @@ version = "0.1.0"
 dependencies = [
  "thiserror",
  "zstd",
+]
+
+[[package]]
+name = "atomos-init"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

@@ -13,7 +13,7 @@
 /// it, so this is a cap on the tmpfs — not an allocation. Nothing is reserved;
 /// the number is what the overlay may reach before writes start failing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum UpperSize {
+pub enum UpperSize {
     /// A share of the machine's memory. What almost every system wants,
     /// because the right number depends on the machine and not on the image.
     Percent(u8),
@@ -29,7 +29,7 @@ impl UpperSize {
     /// arithmetic means the cap follows the memory the kernel actually has
     /// rather than the number we happened to read.
     #[must_use]
-    pub(crate) fn mount_option(self) -> String {
+    pub fn mount_option(self) -> String {
         match self {
             Self::Percent(share) => format!("size={share}%"),
             Self::Bytes(bytes) => format!("size={bytes}"),
@@ -39,7 +39,7 @@ impl UpperSize {
 
 /// What the command line asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Options {
+pub struct Options {
     /// The cap on the writable layer.
     pub upper_size: UpperSize,
     /// Whether the rescue shell is reachable.
@@ -52,7 +52,7 @@ pub(crate) struct Options {
 
 /// The share of memory the writable layer may reach when nothing says
 /// otherwise.
-pub(crate) const DEFAULT_UPPER_SHARE: u8 = 80;
+pub const DEFAULT_UPPER_SHARE: u8 = 80;
 
 /// The parameter that sets the cap.
 const UPPER_SIZE: &str = "atomos.upper_size";
@@ -79,7 +79,7 @@ impl Default for Options {
 /// A message naming the parameter and what it should have looked like, for a
 /// value that is there and wrong. Silently falling back to the default would
 /// mean a machine that boots with a setting nobody chose.
-pub(crate) fn parse(cmdline: &str) -> Result<Options, String> {
+pub fn parse(cmdline: &str) -> Result<Options, String> {
     let mut options = Options {
         rescue: asks_for_rescue(cmdline),
         ..Options::default()
@@ -161,7 +161,8 @@ fn as_the_kernel_reads(token: &str, quoted: bool) -> (&str, Option<&str>) {
 /// is for are the ones where something is wrong, and a wrong value in another
 /// parameter is one of them — refusing to see `atomos.rescue` because of it
 /// would turn the shell off exactly when it was asked for.
-pub(crate) fn asks_for_rescue(cmdline: &str) -> bool {
+#[must_use]
+pub fn asks_for_rescue(cmdline: &str) -> bool {
     parameters(cmdline).any(|parameter| parameter == (RESCUE, None))
 }
 
@@ -208,19 +209,19 @@ fn parse_size(value: &str) -> Result<UpperSize, String> {
 /// front of it. Then `squashfs`, then `overlay`. A module already built into
 /// the kernel is not an error: the file is simply absent, and the driver is
 /// there anyway.
-pub(crate) const MODULES: &[&str] = &["loop", "squashfs", "overlay"];
+pub const MODULES: &[&str] = &["loop", "squashfs", "overlay"];
 
 /// Where the initramfs keeps them.
-pub(crate) const MODULE_DIRECTORY: &str = "/modules";
+pub const MODULE_DIRECTORY: &str = "/modules";
 
 /// The root filesystem, inside the initramfs.
-pub(crate) const IMAGE: &str = "/rootfs.squashfs";
+pub const IMAGE: &str = "/rootfs.squashfs";
 
 /// The candidates for the real init, in the order they are tried.
 ///
 /// A list rather than one path because the name differs between distributions
 /// and the image is not always ours to shape.
-pub(crate) const INIT_CANDIDATES: &[&str] = &[
+pub const INIT_CANDIDATES: &[&str] = &[
     "/sbin/init",
     "/lib/systemd/systemd",
     "/usr/lib/systemd/systemd",

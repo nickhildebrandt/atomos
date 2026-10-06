@@ -14,8 +14,8 @@ repository.workspace = true
 libc = "0.2.180"
 
 [dev-dependencies]
-# The kernel command line is a parser boundary (§7), and this crate is a
-# program the fuzz crate cannot link: its parser is asked on every run instead.
+# The kernel command line is a parser boundary (§7): fuzzed through the
+# library by the fuzz crate, and asked for its properties on every run.
 proptest = { version = "1.8.0", default-features = false, features = ["std"] }
 
 [lints]

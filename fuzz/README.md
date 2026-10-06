@@ -12,11 +12,15 @@ parser boundary):
 | `read_names` | An image reference, a digest, a token challenge | A configuration, a registry |
 | `read_settings` | The settings file | The installer, on the target |
 | `apply_layer` | A step's result as the cache keeps it | A disk |
+| `render_config` | A configuration's variables, rendered into it, and the result parsed | The person writing it, and the files and commands it reads |
+| `read_cmdline` | The kernel command line, read by PID 1 | The bootloader, or the person at it |
 
 The vault's file is not among them: a vault whose header parses goes on to
 derive a key with a gigabyte of memory, which no fuzzer can do millions of times
 an hour. Its reader is covered by property tests inside its own crate instead —
-the other tool §7 names — which reach it without making it an export.
+the other tool §7 names — which reach it without making it an export. So are the test daemon's readers
+— the claims file and the JSON it is asked in and reads `nft` with — which run
+only inside a test image (Q-102).
 
 They are a cargo project of their own rather than workspace members, because
 AFL builds its targets with instrumentation the rest of the tree must not

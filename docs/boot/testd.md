@@ -66,7 +66,8 @@ area:facet	2	system.hostname:17	file-contains	/etc/hostname	gw01
 
 Every field is escaped: a backslash becomes `\\`, a tab `\t`, a newline `\n`.
 Nothing else is escaped and nothing is quoted, so a parser needs no state beyond
-"the last character was a backslash".
+"the last character was a backslash". A line ends at a newline and only there:
+a carriage return is part of the field it is in.
 
 | Kind | Fields |
 | --- | --- |

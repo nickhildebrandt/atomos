@@ -1,0 +1,1 @@
+"atomos.upper_size=4G" console=ttyS0,115200n8 atomos.rescue=no

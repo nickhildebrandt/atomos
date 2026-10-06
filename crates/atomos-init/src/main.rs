@@ -22,9 +22,9 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
-mod boot;
 mod sys;
 
+use atomos_init::boot;
 use std::fmt::Display;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};

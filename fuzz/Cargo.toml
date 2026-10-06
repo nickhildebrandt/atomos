@@ -13,6 +13,7 @@ afl = "0.18.2"
 atomos-config = { path = "../crates/atomos-config" }
 atomos-engine = { path = "../crates/atomos-engine" }
 atomos-image = { path = "../crates/atomos-image" }
+atomos-init = { path = "../crates/atomos-init" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
 atomos-oci = { path = "../crates/atomos-oci" }
 atomos-settings = { path = "../crates/atomos-settings" }
@@ -52,6 +53,10 @@ path = "targets/read_settings.rs"
 [[bin]]
 name = "render_config"
 path = "targets/render_config.rs"
+
+[[bin]]
+name = "read_cmdline"
+path = "targets/read_cmdline.rs"
 
 # `cargo afl build` sets this; ordinary cargo does not, and rustc has no way to
 # know the cfg is ours rather than a typo.
