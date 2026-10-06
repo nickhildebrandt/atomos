@@ -145,8 +145,9 @@ exception and the module's contract are the same sentence. The grant is
 run something would be a second exception, argued on its own.
 
 There is now exactly one such second module, and it is argued in
-[§15.7](#15-exceptions): the template module may run a command to fill a
-variable, **never through a shell**, because a template that could reach one
+[§15.7](#15-exceptions): the resolution phase
+([decision 0016](docs/decisions/0016-the-resolution-phase.md)) may run a command
+to fill a variable, **never through a shell**, because a template that could reach one
 would reopen this door from inside the operator's own configuration.
 
 Two things are unaffected. This governs our own code, not the software in the
@@ -289,10 +290,12 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   value by running a command is the resolution phase's work (§14b),
   **rendering** with it is this crate's, and a library that could do both would
   put the one dangerous half everywhere the safe half is wanted.
-- `atomos-testkit` is the exception that proves it, and the only one:
-  **it owns every acceptance test**, so it may depend on the crates it boots —
-  `atomos-image` to build one and `atomos-init` to put inside it. A test that
-  cannot reach the thing it tests is a test somewhere else.
+- `atomos-testkit` is the exception that proves it, and the only one: **it
+  holds the harness** — the QEMU driver and the pieces it boots — so it may
+  depend on the crates it boots, `atomos-image` to build one and `atomos-init`
+  to put inside it. An acceptance test lives with the crate whose output it
+  boots: `atomos-cli`'s builds the example configurations through the program
+  and boots them with the harness.
 - Each on-target service reaches the vault for **its own secret and no other**.
   `atomos-dyndns` gets the credential for the service it updates; it cannot
   enumerate the vault and cannot read anything else in it. That is the first
@@ -300,16 +303,30 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   it is the shape every later one takes.
 
 A pull request that violates the direction is rejected by the pipeline, not by a
-reviewer.
+reviewer. The direction holds for what a build links: a development dependency
+is in no build and may reach what its tests need — `atomos-modules`' tests plan
+and run a build through `atomos-engine`, and `atomos-cli`'s boot one with
+`atomos-testkit`.
 
 ### Shipping
 
-A single binary, statically linked against **musl**. `atomos-init`,
-`atomos-testd` and `atomos-vault` are embedded with `include_bytes!`.
-Installation is `cargo install`; no Debian package is needed.
+**What is compiled is optimised, not how long compiling takes.** Everything
+this workspace compiles assumes **x86-64-v3** — AVX2, BMI1/2, FMA, MOVBE:
+`atomos` itself, which runs on build machines and gets every optimisation that
+pays, and what goes into an image. A processor without AVX2 is not one atomos
+supports. Where loading costs more than computing — `atomos-init` — size is
+optimised instead of speed. The settings live in `.cargo/config.toml` and the
+release profile, and each one is measured before it stays.
+
+A single binary, to be statically linked against **musl**. `atomos-init` and
+`atomos-testd` are separate files beside the `atomos` binary, found by it and
+never through a shell ([Q-042](docs/QUESTIONS.md#settled)); embedding them is a
+convenience for later. Installation is `cargo install`; no Debian package is
+needed.
 
 **Enforcement:** the `contract` stage parses the workspace manifests and fails
-on any forbidden edge. The rules live in one table in `ci/run-all.sh`, so adding
+on any forbidden edge, and fails when `.cargo/config.toml` does not name
+`x86-64-v3` for both targets, for Rust and for C. The rules live in one table in `ci/run-all.sh`, so adding
 a crate means updating the table — a deliberate, reviewable diff.
 
 ## §5a Shared logic is a module, not a copy
@@ -508,9 +525,10 @@ screenshots. The person has the file open; file, line and column are enough
 profile: a test that proves a message the shipped binary does not print proves
 nothing.
 
-**Enforcement:** `clippy::pedantic` denies `unwrap_used` and `expect_used`
-outside `#[cfg(test)]`. The `contract` stage fails when `anyhow` appears in any
-crate other than `atomos-cli`. Validation tests assert on the rendered message,
+**Enforcement:** the `contract` stage refuses `unwrap` and `expect` in every
+source a build compiles, outside `#[cfg(test)]` blocks and the test kit, which
+is the acceptance tests' harness. It fails when `anyhow` appears in any crate
+other than `atomos-cli`. Validation tests assert on the rendered message,
 including line and column, so a lost span breaks the build.
 
 ## §6a No silent behaviour
@@ -593,9 +611,13 @@ asking is mandatory:
 | --- | --- |
 | The squashfs image | `unsquashfs`, and a differential run against `mksquashfs` |
 | `/etc/nftables.conf` | `nft --check -f`, and the ruleset actually loading on a booted machine |
-| A systemd unit | `systemd-analyze verify`, and the unit actually starting |
+| A systemd unit | `systemd --test`, which loads it unprivileged and prints how it split every command line, and `systemd-analyze verify` — and the unit actually starting |
+| dnsmasq's fragments | `dnsmasq --test` |
+| chrony's fragment | `chronyd -p`, from a copy of the program, which Debian's `AppArmor` profile would otherwise keep from reading it |
+| sshd's fragment | `sshd -t`, and `sshd -T` for what it would do for a declared account |
+| NetworkManager's settings | `NetworkManager --print-config` against empty directories |
 | An SSH key pair | `ssh-keygen -y` derives the public half from ours and the two lines have to match; `ssh-keygen -l` says what it is |
-| A `NetworkManager` keyfile | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong |
+| A `NetworkManager` keyfile, when the network phase writes them (Q-052) | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong |
 | A Debian package name this project can ask for | `apt-cache show` against a real package index — a name without a `Version:` record is a typo, and a typo in a package list is a build that fails after it has already fetched a base image and installed half a system |
 | The module blocklist | `modprobe --showconfig` and `--dry-run` with the file, against the kernel's own `modules.dep` — every line is read, a blocked module runs `/bin/false`, and nothing that depends on a blocked module was left out |
 | A GUID partition table | `partx --show` — the partitions are where the table says |
@@ -627,9 +649,7 @@ carries traffic, the disks it just claimed are the disks it thinks they are, and
 the name it was given is the name the machine answers to. A binding it cannot
 confirm is one it refuses rather than records.
 
-This generalises the external connection test of [Q-047](docs/QUESTIONS.md) to
-everything hardware-dependent. It is the same rule as the paragraph above, one
-layer out: there, the tool that reads a file says whether the file is valid;
+It is the same rule as the paragraph above, one layer out: there, the tool that reads a file says whether the file is valid;
 here, the machine says whether the binding is real.
 
 **Enforcement:** every hardware binding the installer writes has its
@@ -757,10 +777,10 @@ Full specification: section 23 of
 [the master prompt](docs/planning/master-prompt.md).
 
 **Enforcement:** coverage thresholds in CI, with the core paths at 100 %.
-The `contract` stage fails when a module declares a port, user, or file without
-at least one L3 or L4 assertion, and when a schema field has neither a derived
-expectation nor an entry in the unassertable list. The `qemu` stage runs the L3
-and L4 tests themselves, and the `fuzz` stage fails a target that has no
+The `contract` stage fails when a schema field — by its full path — has neither
+a derived expectation nor an argued entry in the unassertable list, and when a
+module is named by no test. The `effect` stage runs the L3 and L4 tests
+themselves, and the `fuzz` stage fails a target that has no
 committed corpus.
 
 ## §8 Documentation
@@ -789,8 +809,8 @@ reachable from another. It is part of the product, not an appendix.
 - The documentation is reachable from the CLI.
 
 **Enforcement:** `cargo doc` with warnings as errors.
-The `docs` stage verifies module-page coverage, schema-field coverage, and link
-integrity.
+The `docs` stage verifies module-page coverage and link integrity; the
+`contract` stage, that every schema field appears in `docs/schema/`.
 
 ## §9 Commits and Git
 
@@ -838,7 +858,7 @@ The pipeline runs at least:
 | `cargo clippy` | `clippy::pedantic` as errors, no blanket exemptions |
 | `cargo test` | L1 and L2: the `mechanism` stage |
 | QEMU harness | L3 and L4: the `effect` stage |
-| `cargo-deny` | Licences, duplicates, the no-C list |
+| `cargo-deny` | Licences, duplicates, advisories |
 | `cargo-audit` | Known vulnerabilities |
 | `cargo-machete` | Unused dependencies |
 | Coverage | Hard thresholds, core at 100 % |
@@ -857,7 +877,8 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 
 | | |
 | --- | --- |
-| `ci/run-all.sh` | every stage in order, stopping at the first failure |
+| `ci/run-all.sh` | the commit tier's stages in order, stopping at the first failure |
+| `ci/run-all.sh --tier merge` | as above, and the stages that boot a machine |
 | `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
 | `ci/run-all.sh --list` | the stages, in execution order |
@@ -949,7 +970,8 @@ seals keys to a TPM, which is exactly what that clause is aimed at. MIT was
 ruled out because it lacks the patent grant that matters in an enterprise
 setting. Apache 2.0 solves both.
 
-Every file carries the licence header.
+Every source file — Rust, the scripts, the hooks — carries the licence header.
+Documents and data do not; the licence covers them as part of the repository.
 
 **Enforcement:** the `contract` stage fails on a source file without the
 header. `cargo-deny` verifies that no pulled-in dependency carries an
@@ -1458,8 +1480,8 @@ machine runs is the operator's decision, made by whatever module provides one;
 a desktop that runs only Wayland must not arrive with an X server it never asked
 for.
 
-**Enforcement:** the `contract` stage fails on a sources file that does not
-carry all four components, and the package module is the only place a package is
+**Enforcement:** the `mechanism` stage fails when the sources file a build
+writes does not carry all four components, and the package module is the only place a package is
 installed (§5a) — so "only additions" and "only from Debian" are properties of
 one module rather than habits spread over twenty.
 
@@ -1486,18 +1508,24 @@ randomness, and two builds from the same YAML differ in exactly those bytes and
 no others. Reproducibility is not a reason to reuse a key. It is the reason not
 to.
 
+**Enforcement:** the `effect` stage builds the flagship example twice as it
+ships, each time in a store of its own so that every step runs, and fails when
+the two images differ in one byte or their records in anything but when they
+were built.
+
 ### A build hands over two things
 
 A build produces an image **and** the cryptographic material the operator has to
 keep: the private half of a generated SSH key, a CA certificate, a WireGuard
-server key, a client certificate. The CLI writes both — the image and, beside
-it in the same output directory, that material, readable by its owner and nobody
+server key, a client certificate. The CLI writes both — the image where it is
+told to, and that material beside the configuration it was built from, where the
+next build of the same machine finds it again — readable by its owner and nobody
 else. A build is not finished until both are on disk. Material that exists only
 inside the image is material the operator cannot use; material that appeared
 only in the output of a command is material they have already lost.
 
-**A second image is an update, not a second machine.** Where the output
-directory already holds material from an earlier build, that material is read
+**A second image is an update, not a second machine.** Where that place
+already holds material from an earlier build, that material is read
 and used again rather than replaced. Otherwise an update silently rotates the
 machine's identity: every client that trusted the CA stops trusting it, every
 peer that pinned the WireGuard key drops the tunnel, and nothing in the YAML
@@ -1513,8 +1541,9 @@ The price is that the same YAML can produce a different result on a different
 day. That is not hidden — it is documented and made manageable by **recording
 obligations**:
 
-- Every installed package lands in `build.manifest.json` and in the SBOM with
-  its version and checksum.
+- Every installed package lands in the build's manifest —
+  `<image>.manifest.json`, beside the image — and in the SBOM, with its version
+  and checksum.
 - The build timestamp is recorded.
 - Any shipped image is therefore explainable after the fact, even though it is
   not bit-for-bit rebuildable.
@@ -1626,10 +1655,10 @@ waits on processes, not on network I/O; an async runtime buys nothing here and
 costs readability and debuggability. A stack trace through a synchronous call
 chain is a stack trace; through an executor it is a puzzle.
 
-The one place with network load is fetching container images. It is encapsulated
-in `atomos-oci` — either with `ureq`, or with a locally contained runtime that
-presents a synchronous interface outward. No async type crosses that crate
-boundary.
+atomos's own HTTP is encapsulated: container images in `atomos-oci`, and
+nothing else speaks HTTP without the same treatment — no async type crosses the
+crate boundary, and every wait is bounded on purpose. Most of a build's traffic
+is apt's, inside the sandbox, where apt decides.
 
 The build runs **linearly** to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
@@ -1829,7 +1858,12 @@ grants it. Until then, the rule applies.
 **An exception you grant yourself is a rule violation.**
 
 **Enforcement:** the `unsafe` and `contract` stages carry exactly these
-allowlist entries and no others. Adding an allowlist entry is a visible diff in
+allowlist entries and no others — and three more that are test environment,
+never on a build path: `atomos-testkit/src/qemu.rs` starts QEMU for the
+acceptance tests, `atomos-testd/src/answer.rs` runs a command inside a test
+image when a test asks it to, and `atomos-engine/src/build.rs` writes the test
+daemon's unit without the hardening baseline into a `--test` image only,
+because a checker the baseline confines would answer a different question. Adding an allowlist entry is a visible diff in
 `ci/run-all.sh`, which is the point.
 
 ## §16 Applicability

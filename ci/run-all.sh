@@ -508,7 +508,35 @@ check_dependency_direction() {
         fail "§5 names ${#allowed_table[@]} crates and the workspace has $crates_seen"
         action "the table here and the members in Cargo.toml are two halves of one statement; change both"
     fi
-    note "$crates_seen crates, $edges_seen internal edge(s), all permitted by §5"
+    # Normal and build dependencies only: a development dependency is in no
+    # build, and may reach what its tests need (§5).
+    note "$crates_seen crates, $edges_seen internal edge(s) a build links, all permitted by §5; development dependencies are in no build and not held to it"
+}
+
+check_processor_target() {
+    # §5: everything this workspace compiles assumes x86-64-v3, Rust and C
+    # alike, for both targets. One file says so; this keeps it saying so.
+    local config="$REPO_ROOT/.cargo/config.toml"
+    if [ ! -f "$config" ]; then
+        fail ".cargo/config.toml is gone, so nothing says which processor the code assumes (§5)"
+        return
+    fi
+    local target missing=0
+    for target in x86_64-unknown-linux-gnu x86_64-unknown-linux-musl; do
+        if ! awk -v section="[target.$target]" '
+                $0 == section { inside = 1; next }
+                /^\[/ { inside = 0 }
+                inside && /target-cpu=x86-64-v3/ { found = 1 }
+                END { exit !found }' "$config"; then
+            fail ".cargo/config.toml does not give $target target-cpu=x86-64-v3 (§5)"
+            missing=1
+        fi
+        if ! grep -qE "^CFLAGS_${target//-/_}[[:space:]]*=.*-march=x86-64-v3" "$config"; then
+            fail ".cargo/config.toml does not compile $target's C with -march=x86-64-v3 (§5)"
+            missing=1
+        fi
+    done
+    [ "$missing" -eq 0 ] && note "Rust and C assume x86-64-v3 for both targets"
 }
 
 check_cache_epoch() {
@@ -1097,6 +1125,7 @@ stage_contract() {
     check_no_async
     check_allow_comments
     check_dependency_direction
+    check_processor_target
     check_cache_epoch
     check_test_levels
     check_hardening
