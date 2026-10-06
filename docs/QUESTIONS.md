@@ -108,6 +108,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-100 | Version 2 of the vault ends with a seal over every line above it, made with the master key; a vault whose lines are not the ones its seal was made over does not open. Version 1 is still read and is sealed on the next write — [decision 0019](decisions/0019-the-vault-sealed-whole.md) |
 | Q-098 | jemalloc through `tikv-jemallocator` as the CLI's global allocator; mimalloc measured beside it — better maintained, equal in time, a fifth more memory — and named as the fallback ([0020](decisions/0020-jemalloc.md), [0025](measurements/0025-the-allocator-three-ways.md)) |
 | Q-101 | every value printed as one YAML value, placed by where it lands in the rendered text — whole and quoted where a value goes, escaped inside quotes, indented in a block, refused against unquoted text — unless `| raw` ([0021](decisions/0021-a-value-is-one-value.md)) |
+| Q-102 | atomos-init's pure half is a library the fuzz crate links, and `read_cmdline` fuzzes the kernel command line; atomos-testd's readers — the claims file and its JSON — are covered by properties, which found a carriage return lost at the end of a claim |
 
 ---
 
@@ -583,35 +584,6 @@ file to every image, so it is yours.
 
 ---
 
-## Q-102 — The parsers inside the two programs are not fuzzed
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | §7 (fuzzing at every parser boundary), §5 (the crate graph) |
-| **Status** | open — property tests are built for the one that matters most |
-
-Two parsers live inside programs rather than libraries: `atomos-init` reads the
-kernel command line, which the bootloader — and whoever can edit its entry —
-controls, and `atomos-testd` reads the claims file the build writes. The fuzz
-crate links libraries, so neither has an `afl.rs` target. The command line now
-has `proptest` properties that run with every `cargo test` (arbitrary text
-never panics; words and quoted values read back as written), which §7 names as
-the second tool, not the first.
-
-1. **A library target in each program** — `src/lib.rs` holding the parser, the
-   program using it — which the fuzz crate then links. A new edge in the crate
-   graph §5 describes.
-2. **The parsers in a small crate of their own**, which both the program and the
-   fuzz crate depend on.
-3. **Properties only**, as now for the command line.
-
-**My leaning:** 1 for `atomos-init` — PID 1 parsing an input somebody else
-controls is the case fuzzing is for — and 3 for `atomos-testd`, whose input the
-build itself writes.
-
----
-
 ## Q-106 — The steps an operator edits most run before the ones that cost most
 
 | Field | Content |
@@ -658,3 +630,40 @@ declares the accounts and users, because it writes their keys.
 (0022) run on the new order; 4 when `ssh` is next touched; 3 only if the list in
 2 keeps growing.
 
+
+---
+
+## Q-109 — The kiosk boots, and shows nothing
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-06 |
+| **Area** | `examples/kiosk.atomos.yaml`, the schema, a module that does not exist yet |
+| **Status** | open — the boot is a standing check now; what the kiosk shows is yours |
+
+The merge tier boots the kiosk example the way it is meant to boot — fetched
+over HTTP by the firmware, no disk — and every claim it makes holds but the
+network keyfiles (Q-052) and the first boot. "Does what it should" stops there,
+because the configuration asks for nothing a person would see: `chromium` is
+installed, the account `kiosk` exists, and nothing starts a browser, a display
+server, or anything on a screen. There is no field that could say so — a
+`services:` entry runs under the §12 baseline, which keeps it from the
+graphics device and the console a kiosk needs.
+
+1. **A `kiosk:` block**: `url`, and nothing else to start with. It becomes `cage`
+   (Debian's kiosk compositor for Wayland — one application, full screen, no
+   desktop) running the browser in kiosk mode, as the account the block names,
+   on the first console, started by systemd with a logind session so it gets
+   the seat — and restarted when it exits. The browser is `chromium` or
+   `firefox-esr`; my leaning is `chromium --kiosk`, which the example already
+   installs. The acceptance test would then serve a page of one colour from
+   the host and read the guest's screen through QEMU's monitor
+   (`screendump`): the page is on the screen, or the test fails. **My
+   leaning**, with `drivers:` deciding the graphics stack as it does now.
+2. **A general `session:` block** — any program, full screen, on the console.
+   Covers more than a browser, and is a second way to run a program beside
+   `services:`, with its own hardening argument for every program somebody
+   puts in it.
+3. **Leave the example as it is**: a machine that boots over the network with a
+   browser installed, and the display is somebody's next step. Then the kiosk
+   check proves the network boot and nothing about a kiosk.
