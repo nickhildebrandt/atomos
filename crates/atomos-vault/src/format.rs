@@ -14,8 +14,22 @@ use base64ct::{Base64Unpadded as Base64, Encoding as _};
 
 use crate::Cost;
 
-/// The first line of every vault, which is how one is recognised.
-pub(crate) const MAGIC: &str = "atomos vault 1";
+/// The first line of every vault written now, which is how one is recognised:
+/// version 2, sealed whole (Q-100).
+pub(crate) const MAGIC: &str = "atomos vault 2";
+
+/// The first line of a vault written before the seal. It is still read, and
+/// it becomes version 2 the next time anything in it changes.
+pub(crate) const UNSEALED: &str = "atomos vault 1";
+
+/// What the last line of a version 2 vault starts with: its seal, over every
+/// line above it. A space, which an entry line never has before its tab, so the
+/// seal can never be read as an entry -- whatever an entry is called.
+const SEAL: &str = "sealed ";
+
+/// What the seal is computed over, before the lines: so that it can never be
+/// taken for an entry's own seal, whose associated data is the entry's name.
+const SEALED_AS: &[u8] = b"atomos vault seal\n";
 
 /// What separates an entry's name from what it holds.
 ///
@@ -87,6 +101,15 @@ pub enum Error {
         why: &'static str,
     },
 
+    /// The file is not what its seal was made over.
+    #[error(
+        "the vault does not match its own seal: a line in it was changed, added, taken away, or \
+         put back from another version of the file. Nothing in it is used, because which line \
+         is not what it says cannot be told. Restore the vault from a copy that opens, or set \
+         the entries again in a new one (Q-100)"
+    )]
+    Unsealed,
+
     /// No such entry.
     #[error("the vault holds no entry called {name:?}")]
     Missing {
@@ -114,6 +137,24 @@ pub(crate) struct File {
     pub(crate) wrapped: Vec<u8>,
     /// The entries, still sealed, by name.
     pub(crate) entries: BTreeMap<String, Vec<u8>>,
+    /// The seal over the whole file, for a version 2 vault; a version 1 vault
+    /// has none.
+    pub(crate) seal: Option<Seal>,
+}
+
+/// A version 2 vault's seal, and the text it was made over.
+pub(crate) struct Seal {
+    /// The nonce and the tag.
+    pub(crate) sealed: Vec<u8>,
+    /// Every line above it, as written, under [`SEALED_AS`].
+    pub(crate) over: Vec<u8>,
+}
+
+/// What a seal is made over, for a vault's lines above it.
+pub(crate) fn covered(lines: &str) -> Vec<u8> {
+    let mut over = SEALED_AS.to_vec();
+    over.extend_from_slice(lines.as_bytes());
+    over
 }
 
 /// The header line for a cost and a salt, in PHC form.
@@ -192,53 +233,92 @@ pub(crate) fn read(written: &str) -> Result<File, Error> {
         what: what.to_owned(),
     };
 
-    let mut lines = written.lines();
-    if lines.next() != Some(MAGIC) {
-        return Err(damaged("the first line is not \"atomos vault 1\""));
-    }
-    let header = lines
-        .next()
+    // Each line with where it starts, so that the seal can be checked over
+    // exactly the text above it.
+    let mut lines = written
+        .split_inclusive('\n')
+        .scan(0, |at: &mut usize, raw: &str| {
+            let start = *at;
+            *at += raw.len();
+            Some((start, raw.strip_suffix('\n').unwrap_or(raw)))
+        });
+    let mut next = || lines.next().map(|(_, line)| line);
+    let sealed = match next() {
+        Some(MAGIC) => true,
+        Some(UNSEALED) => false,
+        _ => {
+            return Err(damaged(
+                "the first line is neither \"atomos vault 2\" nor \"atomos vault 1\"",
+            ));
+        }
+    };
+    let header = next()
         .ok_or_else(|| damaged("there is no header line"))?
         .to_owned();
     // Read for its shape here, so that a file that cannot work says so before
     // anybody is asked for a passphrase.
     let _ = parameters(&header)?;
 
-    let wrapped = lines
-        .next()
-        .ok_or_else(|| damaged("there is no master key line"))?;
+    let wrapped = next().ok_or_else(|| damaged("there is no master key line"))?;
     let wrapped =
         Base64::decode_vec(wrapped).map_err(|_| damaged("the master key line is not base64"))?;
 
     let mut entries = BTreeMap::new();
-    for (number, line) in lines.enumerate() {
+    let mut seal = None;
+    for (number, (start, line)) in lines.enumerate() {
         if line.is_empty() {
             continue;
         }
-        let (name, sealed) = line.split_once(SEPARATOR).ok_or_else(|| Error::Damaged {
+        if seal.is_some() {
+            return Err(damaged(
+                "there is something after the seal, which is the last line",
+            ));
+        }
+        if let Some(written_seal) = line.strip_prefix(SEAL) {
+            if !sealed {
+                return Err(damaged(
+                    "a version 1 vault has no seal, and this one has a line for one",
+                ));
+            }
+            seal = Some(Seal {
+                sealed: Base64::decode_vec(written_seal)
+                    .map_err(|_| damaged("the seal is not base64"))?,
+                over: covered(&written[..start]),
+            });
+            continue;
+        }
+        let (name, sealed_entry) = line.split_once(SEPARATOR).ok_or_else(|| Error::Damaged {
             what: format!("entry {} has no tab in it", number + 1),
         })?;
         usable_name(name)?;
-        let sealed = Base64::decode_vec(sealed).map_err(|_| Error::Damaged {
+        let sealed_entry = Base64::decode_vec(sealed_entry).map_err(|_| Error::Damaged {
             what: format!("the entry {name:?} is not base64"),
         })?;
         // Twice is damage, not an update: a merge that kept both lines would
         // otherwise open with whichever came last, and say nothing.
-        if entries.insert(name.to_owned(), sealed).is_some() {
+        if entries.insert(name.to_owned(), sealed_entry).is_some() {
             return Err(Error::Damaged {
                 what: format!("the entry {name:?} is in it twice"),
             });
         }
+    }
+    if sealed && seal.is_none() {
+        return Err(damaged(
+            "a version 2 vault ends with its seal, and this one does not: it was cut short, or \
+             the seal was taken away",
+        ));
     }
 
     Ok(File {
         header,
         wrapped,
         entries,
+        seal,
     })
 }
 
-/// A vault as it is written down.
+/// A vault's lines as they are written down, all but the seal: what the seal
+/// is made over, and what [`with_seal`] ends.
 pub(crate) fn write(header: &str, wrapped: &[u8], entries: &BTreeMap<String, Vec<u8>>) -> String {
     let mut out = String::with_capacity(entries.len() * 96 + 256);
     out.push_str(MAGIC);
@@ -257,6 +337,14 @@ pub(crate) fn write(header: &str, wrapped: &[u8], entries: &BTreeMap<String, Vec
         out.push('\n');
     }
     out
+}
+
+/// A vault's lines, ended with the seal made over them.
+pub(crate) fn with_seal(mut lines: String, seal: &[u8]) -> String {
+    lines.push_str(SEAL);
+    lines.push_str(&Base64::encode_string(seal));
+    lines.push('\n');
+    lines
 }
 
 /// Whether a name is one a vault can hold.
@@ -291,7 +379,7 @@ pub(crate) fn usable_name(name: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, MAGIC, header, parameters, read, usable_name, write};
+    use super::{Error, MAGIC, UNSEALED, header, parameters, read, usable_name, with_seal, write};
     use crate::Cost;
     use std::collections::BTreeMap;
 
@@ -354,26 +442,41 @@ mod tests {
         entries.insert("second".to_owned(), vec![2u8; 8]);
         entries.insert("first".to_owned(), vec![1u8; 8]);
 
-        let written = write(&a_header(), &[9u8; 8], &entries);
-        let lines: Vec<&str> = written.lines().collect();
-        assert_eq!(lines[0], MAGIC);
-        assert_eq!(lines[1], a_header());
-        assert_eq!(lines.len(), 5);
+        let lines = write(&a_header(), &[9u8; 8], &entries);
+        let written = with_seal(lines.clone(), &[3u8; 40]);
+        let read_lines: Vec<&str> = written.lines().collect();
+        assert_eq!(read_lines[0], MAGIC);
+        assert_eq!(read_lines[1], a_header());
+        assert_eq!(read_lines.len(), 6);
         // In name order, whatever order they were added in: the entries are a
         // map ordered by name, so the same entries are the same bytes.
-        assert!(lines[3].starts_with("first\t"), "in name order: {written}");
-        assert!(lines[4].starts_with("second\t"), "{written}");
+        assert!(
+            read_lines[3].starts_with("first\t"),
+            "in name order: {written}"
+        );
+        assert!(read_lines[4].starts_with("second\t"), "{written}");
+        // And the seal last, over every line above it.
+        assert!(read_lines[5].starts_with("sealed "), "{written}");
 
         let back = read(&written).expect("read back");
         assert_eq!(back.entries.len(), 2);
         assert_eq!(back.entries["first"], vec![1u8; 8]);
         assert_eq!(back.wrapped, vec![9u8; 8]);
+        let seal = back.seal.expect("a version 2 vault has its seal");
+        assert_eq!(seal.sealed, vec![3u8; 40]);
+        assert_eq!(seal.over, super::covered(&lines));
+
+        // Version 1 is read too, without one: it gets one the next time it is
+        // written.
+        let older = read(&lines.replacen(MAGIC, UNSEALED, 1)).expect("version 1");
+        assert!(older.seal.is_none());
     }
 
     #[test]
     fn a_file_that_is_not_a_vault_says_so_before_anybody_is_asked_for_a_passphrase() {
         for (broken, expected) in [
             ("something else entirely\n", "first line"),
+            ("atomos vault 2\n", "no header line"),
             ("atomos vault 1\n", "no header line"),
             (
                 "atomos vault 1\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\n",
@@ -390,6 +493,23 @@ mod tests {
             (
                 "atomos vault 1\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nname\tnot base64!\n",
                 "not base64",
+            ),
+            (
+                "atomos vault 2\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nname\tAAAA\n",
+                "ends with its seal, and this one does not",
+            ),
+            (
+                "atomos vault 2\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nsealed AAAA\n\
+                 name\tAAAA\n",
+                "something after the seal",
+            ),
+            (
+                "atomos vault 2\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nsealed not!\n",
+                "seal is not base64",
+            ),
+            (
+                "atomos vault 1\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nsealed AAAA\n",
+                "version 1 vault has no seal",
             ),
         ] {
             let Err(error) = read(broken) else {
@@ -435,7 +555,7 @@ mod properties {
 
     use proptest::prelude::*;
 
-    use super::{MAGIC, header, read, write};
+    use super::{MAGIC, UNSEALED, header, read, with_seal, write};
     use crate::Cost;
 
     /// One line of something that looks like a vault, often enough that the
@@ -443,6 +563,8 @@ mod properties {
     fn line() -> impl Strategy<Value = String> {
         prop_oneof![
             Just(MAGIC.to_owned()),
+            Just(UNSEALED.to_owned()),
+            "sealed [A-Za-z0-9+/=]{0,40}",
             "\\$argon2id\\$v=19\\$m=[0-9]{1,7},t=[0-9]{1,2},p=[0-9]{1,2}\\$[A-Za-z0-9+/]{0,30}",
             "[A-Za-z0-9+/=]{0,40}",
             "[a-z0-9_-]{0,12}\t[A-Za-z0-9+/=]{0,40}",
@@ -468,7 +590,8 @@ mod properties {
             ),
         ) {
             let written = header(Cost::FLOOR, &[7u8; 16]);
-            let file = read(&write(&written, &wrapped, &entries)).expect("it reads back");
+            let file = read(&with_seal(write(&written, &wrapped, &entries), &[5u8; 40]))
+                .expect("it reads back");
             prop_assert_eq!(file.header, written);
             prop_assert_eq!(file.wrapped, wrapped);
             prop_assert_eq!(file.entries, entries.into_iter().collect::<BTreeMap<_, _>>());

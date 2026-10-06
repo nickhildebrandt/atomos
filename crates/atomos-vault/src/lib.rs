@@ -12,11 +12,16 @@
 //! derivation is [decision 0001](../../../docs/decisions/0001-argon2-parameters.md).
 //!
 //! ```text
-//! atomos vault 1
+//! atomos vault 2
 //! $argon2id$v=19$m=1048576,t=3,p=4$c29tZSBzYWx0
 //! IhVn…                       <- the master key, wrapped
 //! wlan_office\t3sT…           <- one line per entry: name, tab, sealed value
+//! sealed 8kQw…                <- every line above, sealed with the master key
 //! ```
+//!
+//! The last line is [decision 0019](../../../docs/decisions/0019-the-vault-sealed-whole.md):
+//! without it, an entry put back from an older version of the file opened as
+//! well as it ever did.
 //!
 //! ## What this crate does not do
 //!
@@ -175,13 +180,14 @@ impl Vault {
         })
     }
 
-    /// Open a vault that was written before.
+    /// Open a vault that was written before -- a version 2 vault only if
+    /// every line is the one its seal was made over.
     ///
     /// # Errors
     ///
     /// [`Error`], and the one a caller acts on differently is
-    /// [`Error::Passphrase`]: everything else is a file that is wrong rather
-    /// than a person who typed the wrong thing.
+    /// [`Error::Passphrase`]: everything else, [`Error::Unsealed`] included, is
+    /// a file that is wrong rather than a person who typed the wrong thing.
     pub fn open(written: &str, passphrase: &SecretBox<str>) -> Result<Self, Error> {
         let file = format::read(written)?;
         let opener = seal::derive(passphrase, &file.header)?;
@@ -198,6 +204,13 @@ impl Vault {
         let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
             key.copy_from_slice(master.expose_secret());
         });
+        // The whole file, before any of it is trusted: an entry put back from
+        // an older version of the vault opens with its name as well as it ever
+        // did, and only a seal over every line says it is not this vault's
+        // (Q-100). A version 1 vault has none; the next write gives it one.
+        if let Some(sealed) = &file.seal {
+            seal::unseal(&master, &sealed.sealed, &sealed.over).map_err(|()| Error::Unsealed)?;
+        }
 
         Ok(Self {
             header: file.header,
@@ -258,8 +271,8 @@ impl Vault {
     ///
     /// The entries in name order, whatever order they were put in, each as it
     /// was sealed. The master key's wrapping is sealed afresh on every write,
-    /// with a nonce of its own, so two writes of the same content differ in
-    /// that line and in no other.
+    /// with a nonce of its own, and so is the seal over the whole file, so two
+    /// writes of the same content differ in those two lines and in no other.
     ///
     /// Sealed with the passphrase it was opened or made with, whose key was
     /// derived then.
@@ -275,6 +288,10 @@ impl Vault {
             self.master.expose_secret().as_slice(),
             self.header.as_bytes(),
         )?;
-        Ok(format::write(&self.header, &wrapped, &self.entries))
+        let lines = format::write(&self.header, &wrapped, &self.entries);
+        // Sealed whole with the master key, so that nobody without the
+        // passphrase can change, add, take away or put back a line (Q-100).
+        let sealed = seal::seal(&self.master, &[], &format::covered(&lines))?;
+        Ok(format::with_seal(lines, &sealed))
     }
 }

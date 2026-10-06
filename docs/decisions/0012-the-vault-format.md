@@ -1,7 +1,8 @@
 # 0012 — The vault: one text file, two keys, names in the clear
 
 **Date:** 2026-09-25
-**Status:** accepted
+**Status:** accepted — the file's version and its last line superseded by
+[0019](0019-the-vault-sealed-whole.md), which seals it whole
 **Paragraphs:** §4, §5, §12; master prompt section 20; [decision 0001](0001-argon2-parameters.md)
 
 ## Context

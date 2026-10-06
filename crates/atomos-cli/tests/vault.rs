@@ -72,7 +72,7 @@ fn a_vault_is_made_filled_and_listed() {
     assert!(said.contains("pppoe_isp"), "{said}");
 
     let written = std::fs::read_to_string(at.join("gw.atomos.vault")).expect("it is there");
-    assert!(written.starts_with("atomos vault 1\n"), "{written}");
+    assert!(written.starts_with("atomos vault 2\n"), "{written}");
     assert!(
         !written.contains("hunter2"),
         "and the secret is not in it:\n{written}"

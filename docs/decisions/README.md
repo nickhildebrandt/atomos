@@ -53,10 +53,11 @@ write two sentences.
 | [0004](0004-squashfs-writer.md) | *(superseded by 0005)* `mksquashfs` writes the image; `backhand` rejected on fidelity, correctness and C |
 | [0005](0005-own-squashfs-writer.md) | atomos writes squashfs itself; `mksquashfs` becomes a test oracle |
 | [0006](0006-zstd-encoder.md) | *(superseded by 0008)* The compressor is zstd, written in Rust, under measured bounds |
-| [0012](0012-the-vault-format.md) | The vault is one text file with two keys and the entry names in the clear |
+| [0012](0012-the-vault-format.md) | The vault is one text file with two keys and the entry names in the clear *(its version and last line superseded by 0019)* |
 | [0013](0013-generated-key-material.md) | A build delivers an image *and* the operator's key material, reusing what it is given |
 | [0014](0014-minijinja-for-templates.md) | MiniJinja renders templates, in a crate that can reach no process and no file |
 | [0015](0015-coarse-driver-categories.md) | Five coarse driver categories, opt-in, all from official Debian, nouveau for NVIDIA |
 | [0016](0016-the-resolution-phase.md) | Variables are a block of the central schema, resolved once before anything is parsed *(the name-only tag superseded by 0017)* |
 | [0017](0017-the-whole-template-language.md) | The configuration is rendered with the whole template language; a variable holds any YAML value; output is text unless it prints as a number *(the errors bullet superseded by 0018)* |
 | [0018](0018-what-a-template-error-says.md) | A template error says the file, line, column and the name nobody set, the same in every build, and nothing of the file's text |
+| [0019](0019-the-vault-sealed-whole.md) | The vault ends with a seal over every line above it; a line changed, added, taken away or put back stops it opening |

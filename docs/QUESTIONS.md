@@ -105,6 +105,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-103 | apt's download directories are always bound — to the shared cache, or to an empty directory of the build's own — and the mount points the sandbox makes are taken away again, so a cached and a fresh build give the same image by construction; the apt test checks the base image's directories — [the sandbox](build/sandbox.md) |
 | Q-099 | A copy into sshd's, sysctl's, modprobe's or systemd's directories — the places the hardening lives — is refused with no exception, naming the field to use instead; and generally, whoever touches a file atomos writes stops the build, unless the configuration says so where it names the file: `replaces_atomos` on a single copy, for a file atomos writes of its own accord — §12 |
 | Q-095 | A pair may be open on some ports and narrowed to groups on others; a port in both is refused, and an open entry without ports carries every port. A route's rate is a named limit of its entry, shared by all its rules; the narrowing is claimed per port as a yes or no over `nft -j list ruleset`, read by the daemon — [the firewall](modules/firewall.md) |
+| Q-100 | Version 2 of the vault ends with a seal over every line above it, made with the master key; a vault whose lines are not the ones its seal was made over does not open. Version 1 is still read and is sealed on the next write — [decision 0019](decisions/0019-the-vault-sealed-whole.md) |
 
 ---
 
@@ -767,41 +768,6 @@ that is the difference between a build and an out-of-memory kill.
 measurement repeated on the merge tier's machine. It is the largest memory
 improvement left that does not change what is built. It adds a C dependency to
 the one binary, so it is yours.
-
-## Q-100 — An old entry put back into a vault
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | `atomos-vault`, [decision 0012](decisions/0012-the-vault-format.md) |
-| **Status** | open |
-
-Each entry is sealed with its own name as associated data, and the master key
-with the header — so an entry cannot be renamed or moved into another vault.
-But nothing binds an entry to **this version** of its own vault: the master key
-never changes between writes, so anybody who can write the file can put back
-an older line for the same name — from git history, since decision 0012 expects
-vaults to be committed — and `get` opens it. A password that was rotated
-because it leaked comes back, and nothing notices.
-
-1. **A seal over the whole file** — a MAC, keyed from the master key, over the
-   header and every entry in order, on a last line of its own; a vault whose
-   seal does not match refuses to open. Changing one line means sealing the file
-   again, which needs the passphrase. A new format version, and an upgrade the
-   CLI does on the next write.
-2. **A write counter in each entry's associated data**, raised on every write and
-   kept in the header. Catches a single line put back; not a whole file put back.
-3. **Leave it**, and say in the vault's page that the file's history is part of
-   what has to be protected.
-
-Neither 1 nor 2 stops the **whole file** being put back to an older version —
-that needs a counter kept somewhere else, such as the TPM the runtime half
-already uses.
-
-**My leaning:** 1. It is the change that makes "the vault says what it says"
-true of the file as a whole, it costs one line, and a vault is written rarely
-enough that sealing it whole each time costs nothing anybody would notice. It
-changes the format decision 0012 settled, so it is yours.
 
 ---
 
