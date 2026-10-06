@@ -98,6 +98,74 @@ impl Machine {
     /// As [`Self::boot`].
     #[must_use]
     pub fn with_memory(firmware: &Firmware, esp: &Path, workspace: &Path, megabytes: u32) -> Self {
+        Self::start(
+            firmware,
+            workspace,
+            megabytes,
+            &[
+                "-drive".to_owned(),
+                format!("file=fat:rw:{},format=raw,media=disk", esp.display()),
+            ],
+        )
+    }
+
+    /// Start a machine from a disk image, the way a hypervisor runs a VM.
+    ///
+    /// The `vm` target's own shape (§14a): one qcow2 file on a `virtio` disk,
+    /// and the firmware finds the EFI System Partition on it by reading the
+    /// partition table -- nothing on the host serves anything.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::boot`].
+    #[must_use]
+    pub fn boot_disk(firmware: &Firmware, disk: &Path, workspace: &Path, megabytes: u32) -> Self {
+        Self::start(
+            firmware,
+            workspace,
+            megabytes,
+            &[
+                "-drive".to_owned(),
+                format!("file={},format=qcow2,if=virtio", disk.display()),
+            ],
+        )
+    }
+
+    /// Start a machine with no disk at all, which the firmware boots over the
+    /// network: the `network_boot` target's own shape.
+    ///
+    /// The firmware's own HTTP boot, with nothing in between -- no iPXE, no
+    /// TFTP: QEMU's network answers DHCP with `url` as the file to boot, and the
+    /// firmware fetches it from there and starts it. Its PXE boot is turned
+    /// off, because it would ask first and wait for answers nobody gives;
+    /// IPv6 too, for the same reason. `url` is as the guest sees it, which is
+    /// what [`crate::served::Served::url`] gives.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::boot`].
+    #[must_use]
+    pub fn boot_network(firmware: &Firmware, url: &str, workspace: &Path, megabytes: u32) -> Self {
+        Self::start(
+            firmware,
+            workspace,
+            megabytes,
+            &[
+                "-fw_cfg".to_owned(),
+                "name=opt/org.tianocore/IPv4PXESupport,string=n".to_owned(),
+                "-fw_cfg".to_owned(),
+                "name=opt/org.tianocore/IPv6PXESupport,string=n".to_owned(),
+                "-netdev".to_owned(),
+                // A comma ends an option to QEMU unless it is doubled.
+                format!("user,id=net,ipv6=off,bootfile={}", url.replace(',', ",,")),
+                "-device".to_owned(),
+                "virtio-net-pci,netdev=net,romfile=".to_owned(),
+            ],
+        )
+    }
+
+    /// Start a machine on the firmware, with what it boots from.
+    fn start(firmware: &Firmware, workspace: &Path, megabytes: u32, medium: &[String]) -> Self {
         let variables = workspace.join("vars.fd");
         std::fs::copy(&firmware.variables, &variables)
             .expect("the firmware variables are readable");
@@ -121,50 +189,7 @@ impl Machine {
                 "if=pflash,format=raw,unit=1,file={}",
                 variables.display()
             ))
-            .arg("-drive")
-            .arg(format!(
-                "file=fat:rw:{},format=raw,media=disk",
-                esp.display()
-            ))
-            .spawn()
-            .expect("qemu-system-x86_64 runs; the effect stage checks that it is installed");
-
-        Self { guest, serial }
-    }
-
-    /// Start a machine from a disk image, the way a hypervisor runs a VM.
-    ///
-    /// The `vm` target's own shape (§14a): one qcow2 file on a `virtio` disk,
-    /// and the firmware finds the EFI System Partition on it by reading the
-    /// partition table -- nothing on the host serves anything.
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::boot`].
-    #[must_use]
-    pub fn boot_disk(firmware: &Firmware, disk: &Path, workspace: &Path, megabytes: u32) -> Self {
-        let variables = workspace.join("vars.fd");
-        std::fs::copy(&firmware.variables, &variables)
-            .expect("the firmware variables are readable");
-        let serial = workspace.join("serial.log");
-
-        let guest = Command::new("qemu-system-x86_64")
-            .args(MACHINE)
-            .args(["-m", &megabytes.to_string()])
-            .arg("-serial")
-            .arg(format!("file:{}", serial.display()))
-            .arg("-drive")
-            .arg(format!(
-                "if=pflash,format=raw,unit=0,readonly=on,file={}",
-                firmware.code.display()
-            ))
-            .arg("-drive")
-            .arg(format!(
-                "if=pflash,format=raw,unit=1,file={}",
-                variables.display()
-            ))
-            .arg("-drive")
-            .arg(format!("file={},format=qcow2,if=virtio", disk.display()))
+            .args(medium)
             .spawn()
             .expect("qemu-system-x86_64 runs; the effect stage checks that it is installed");
 

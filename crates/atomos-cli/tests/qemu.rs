@@ -18,7 +18,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Firmware, Machine, plain, workspace};
+use atomos_testkit::qemu::{Firmware, MEMORY, Machine, plain, workspace};
+use atomos_testkit::served::Served;
 
 /// The flagship example: two networks, a firewall with a route, packages, an
 /// account, SSH, and a clock. If anything in this project does not survive
@@ -77,6 +78,11 @@ fn build_the_image(at: &Path) -> Vec<u8> {
 
 /// `atomos build --test`: the program itself, from its arguments to the file
 /// and its record, with the init and the daemon a release puts beside it.
+fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
+    built(at, configuration, true)
+}
+
+/// `atomos build`, with `--test` or as the image ships.
 ///
 /// Into a cache of its own, so every step runs and the base image is folded
 /// again: a build from nothing but its downloads, rather than from whatever
@@ -86,7 +92,7 @@ fn build_the_image(at: &Path) -> Vec<u8> {
 /// against its digest, a package against the signed index -- and fetching
 /// them is proved by the network tests of `atomos-oci` and the apt cache test,
 /// not here.
-fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
+fn built(at: &Path, configuration: &str, test: bool) -> Vec<u8> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
     let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
     let cache = at.join("cache");
@@ -98,17 +104,20 @@ fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
     }
 
     let image = at.join("image");
-    let out = Command::new(env!("CARGO_BIN_EXE_atomos"))
-        .arg("build")
-        .arg(&source)
-        .arg("--test")
+    let mut build = Command::new(env!("CARGO_BIN_EXE_atomos"));
+    build.arg("build").arg(&source);
+    if test {
+        build
+            .arg("--test")
+            .arg("--testd")
+            .arg(shipped("atomos-testd"));
+    }
+    let out = build
         .arg("--init")
         .arg(shipped("atomos-init"))
-        .arg("--testd")
-        .arg(shipped("atomos-testd"))
         .arg("--cache")
         .arg(&cache)
-        // The example asks for no generated key; were it to, the private
+        // The examples ask for no generated key; were one to, the private
         // halves would go here rather than beside the example.
         .arg("--keys")
         .arg(at.join("keys"))
@@ -466,4 +475,107 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         "something failed to start: {failures:?}"
     );
     every_claim_it_makes_about_itself(&said, VM_NOT_BUILT_YET, 30);
+}
+
+// --- the network_boot target ---------------------------------------------
+
+/// The kiosk example, which keeps nothing and is fetched over the network
+/// every time it starts.
+const KIOSK_CONFIGURATION: &str = "../../examples/kiosk.atomos.yaml";
+
+/// What the kiosk does not make true yet, and why. The same rule as
+/// [`NOT_BUILT_YET`].
+const KIOSK_NOT_BUILT_YET: &[(&str, &str)] = &[
+    (
+        "networks:configured/",
+        "there is no keyfile for the network yet: the network phase writes them (Q-052)",
+    ),
+    (
+        "networks:address/",
+        "an address lives in a keyfile, and there is none",
+    ),
+    (
+        "networks:public/",
+        "the default route is there, through the connection NetworkManager made up for the \
+         card, which is not called `office`",
+    ),
+    (
+        "target:first_boot_runs_once",
+        "what a first boot does is derived and printed, and nothing runs it yet",
+    ),
+];
+
+#[test]
+fn a_kiosk_boots_over_the_network_into_the_machine_it_describes() {
+    // The network_boot target end to end: the configuration becomes one UKI,
+    // the host serves it over HTTP, and a machine with no disk at all fetches
+    // it from the address its network handed out and starts it -- firmware,
+    // HTTP, kernel, systemd -- and then answers its own claims.
+    let at = workspace("built-kiosk");
+    let image = build_from(&at, KIOSK_CONFIGURATION);
+    assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
+    let file = at.join("kiosk.efi");
+    std::fs::write(&file, &image).expect("a file to serve");
+
+    let served = Served::start(&file);
+    let machine = Machine::boot_network(&Firmware::find(), served.url(), &at, MEMORY);
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Duration::from_secs(180),
+    ));
+
+    assert!(
+        said.contains("Start HTTP Boot over IPv4") && served.fetched() >= 1,
+        "the firmware did not fetch the image over the network:\n{}",
+        tail(&said)
+    );
+    it_handed_over(&said);
+    for what in [
+        "Welcome to Display in the entrance hall, booted over the network!",
+        "Hostname set to <kiosk01>",
+    ] {
+        assert!(said.contains(what), "{what:?} is missing:\n{}", tail(&said));
+    }
+    let failures: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("Failed to start") && !line.contains("atomos-testd"))
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "something failed to start: {failures:?}"
+    );
+    every_claim_it_makes_about_itself(&said, KIOSK_NOT_BUILT_YET, 40);
+}
+
+// --- the same bytes twice ---------------------------------------------------
+
+#[test]
+fn the_same_configuration_built_twice_is_the_same_image() {
+    // §13 as a standing check rather than a measurement: the flagship example,
+    // built twice as it ships, each time in a cache of its own so that every
+    // step runs again, is one file byte for byte -- and two records that say
+    // the same thing but when. Here rather than in a test of its own because it
+    // needs what the acceptance tests need: the archive, and a merge run's time.
+    let first = workspace("reproducible-first");
+    let second = workspace("reproducible-second");
+    let one = built(&first, CONFIGURATION, false);
+    let other = built(&second, CONFIGURATION, false);
+    assert!(
+        one == other,
+        "two builds of one configuration differ: {} and {} bytes, first at byte {:?}",
+        one.len(),
+        other.len(),
+        one.iter().zip(&other).position(|(a, b)| a != b)
+    );
+
+    let record = |at: &Path| {
+        let mut record: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(at.join("image.manifest.json")).expect("a record"),
+        )
+        .expect("the record is JSON");
+        // When it was built is the one thing a record may say differently.
+        record["built"] = serde_json::Value::Null;
+        record
+    };
+    assert_eq!(record(&first), record(&second));
 }

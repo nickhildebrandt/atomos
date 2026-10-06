@@ -10,9 +10,9 @@ repository.workspace = true
 [dependencies]
 
 [dev-dependencies]
-# §5 permits exactly this edge, and only here: atomos-testkit owns every
-# acceptance test, so it may depend on the crates it boots. A test that cannot
-# reach the thing it tests is a test somewhere else.
+# §5 permits exactly this edge, and only here: atomos-testkit holds the
+# harness, so it may depend on the crates it boots. A test that cannot reach
+# the thing it tests is a test somewhere else.
 atomos-image = { version = "0.1.0", path = "../atomos-image" }
 
 [features]
