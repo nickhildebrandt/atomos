@@ -39,6 +39,9 @@ pub mod time;
 pub mod timezone;
 pub mod users;
 
+#[cfg(test)]
+mod reach;
+
 mod epochs {
     //! What invalidates each module's cached results (§13).
     //!
@@ -125,10 +128,5 @@ mod tests {
             "{}",
             reach("networks")
         );
-        // And a module named only by the identifier it answers to, in an
-        // `after` list, is ordered after and not reached: the copies are owned
-        // by accounts the account module made, and run none of its code.
-        assert!(!reach("files").contains("account"), "{}", reach("files"));
-        assert!(!reach("time").contains("dnsmasq"), "{}", reach("time"));
     }
 }

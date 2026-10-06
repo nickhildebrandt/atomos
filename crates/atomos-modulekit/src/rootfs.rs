@@ -157,6 +157,21 @@ pub struct Rootfs {
     /// file is checked against this (§11c), whether or not the step also ran
     /// the sandbox.
     by_modules: BTreeSet<String>,
+
+    /// What was read through this tree since somebody last asked, so that a
+    /// step can be held to what it declared it reads (Q-106). Behind a lock
+    /// because reading takes `&self`, and a tree is read from several threads
+    /// at once when it is packed.
+    looked_at: std::sync::Mutex<Looked>,
+}
+
+/// What was read through a tree.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Looked {
+    /// Whether the whole tree was, through [`Rootfs::entries`].
+    pub everything: bool,
+    /// The paths that were, as the image keys them.
+    pub paths: BTreeSet<String>,
 }
 
 /// Why a path was refused.
@@ -271,6 +286,7 @@ impl Rootfs {
             // wrote and nothing else.
             changed: BTreeSet::new(),
             by_modules: BTreeSet::new(),
+            looked_at: std::sync::Mutex::default(),
         })
     }
 
@@ -321,10 +337,30 @@ impl Rootfs {
         self.by_modules.insert(key.to_owned());
     }
 
-    /// Everything in the image, in path order, for the packer.
+    /// Everything in the image, in path order, for the packer -- and for a
+    /// step, a read of all of it.
     #[must_use]
     pub fn entries(&self) -> &BTreeMap<String, Entry> {
+        self.looking().everything = true;
         &self.entries
+    }
+
+    /// What was read through this tree since the last time this was asked,
+    /// and then forgotten. The caller is the engine, once per step.
+    pub fn take_looked_at(&mut self) -> Looked {
+        std::mem::take(
+            self.looked_at
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    }
+
+    /// The record of what was read, whoever held it last: nothing that holds
+    /// it can panic.
+    fn looking(&self) -> std::sync::MutexGuard<'_, Looked> {
+        self.looked_at
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Everything in the image, taken rather than copied: for a tree that is
@@ -548,6 +584,7 @@ impl Rootfs {
     #[must_use]
     pub fn entry(&self, path: &str) -> Option<&Entry> {
         let key = self.reachable(path).ok()?;
+        self.looking().paths.insert(key.clone());
         self.entries.get(&key)
     }
 

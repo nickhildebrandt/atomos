@@ -41,7 +41,6 @@ use atomos_modulekit::{Build, Error, Generated, Module, Step};
 use crate::apt::{self, Request};
 use crate::systemd;
 use crate::systemfile::{self, SystemFile};
-use crate::{dnsmasq, packages};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "time";
@@ -74,13 +73,10 @@ impl Module for Time {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[
-            systemfile::ID,
-            systemd::ID,
-            apt::ID,
-            packages::ID,
-            dnsmasq::ID,
-        ]
+        // The conventions it writes through have to be registered, or the
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -99,7 +95,7 @@ impl Module for Time {
             format!("keep the clock, and serve it on {}", served.join(" and "))
         };
         Ok(vec![
-            Step::new(ID, summary).with("served", served.join(" ")),
+            apt::installing(Step::new(ID, summary)).with("served", served.join(" ")),
         ])
     }
 

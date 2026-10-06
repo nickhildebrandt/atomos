@@ -109,6 +109,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-098 | jemalloc through `tikv-jemallocator` as the CLI's global allocator; mimalloc measured beside it — better maintained, equal in time, a fifth more memory — and named as the fallback ([0020](decisions/0020-jemalloc.md), [0025](measurements/0025-the-allocator-three-ways.md)) |
 | Q-101 | every value printed as one YAML value, placed by where it lands in the rendered text — whole and quoted where a value goes, escaped inside quotes, indented in a block, refused against unquoted text — unless `| raw` ([0021](decisions/0021-a-value-is-one-value.md)) |
 | Q-102 | atomos-init's pure half is a library the fuzz crate links, and `read_cmdline` fuzzes the kernel command line; atomos-testd's readers — the claims file and its JSON — are covered by properties, which found a carriage return lost at the end of a claim |
+| Q-106 | the order is worked out from what each step reads and writes: a step graph, programs before files, the expensive first, contradictions an abort, every declaration checked when the step runs; the SSH server and its access, an account and its keys, are steps of their own ([0022](decisions/0022-the-order-is-worked-out.md), [0026](measurements/0026-the-order-worked-out.md)); the parallel stages are Q-110 |
 
 ---
 
@@ -584,55 +585,6 @@ file to every image, so it is yours.
 
 ---
 
-## Q-106 — The steps an operator edits most run before the ones that cost most
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | `atomos-modulekit` (`Registry::ordered`), the module `after` lists, §13 |
-| **Status** | answered (2026-10-06): option 2 now, built ([0024](measurements/0024-the-name-and-the-zone-late.md)); then a step-graph planner that takes in 3 and 4 — in progress |
-
-Every step after a changed one runs again, and once a step that installs
-packages has run, nothing after it comes from the cache. Where the declared
-order leaves a choice, the registry decides by name, so the cheap steps an
-operator edits most come before the expensive ones: the hostname and the
-timezone are ready in the second round, the kernel and every service in the
-third. Measured on the example gateway, warm, with the copies already last:
-
-| Edit | Build | Steps run, of 18 |
-| --- | --- | --- |
-| Nothing | 1.35-1.43 s | 0 |
-| `motd` (a copy) | 1.4 s | 1 |
-| `system.hostname` | 72.7 s | 17 |
-| `system.timezone` | 65.1 s | 15 |
-| A user's SSH key | 71.2 s | 14 |
-
-Nothing declares that it needs the hostname or the timezone before it; `ssh`
-declares the accounts and users, because it writes their keys.
-
-1. **Leave the order to the names.** Simple; every edit above is a minute.
-2. **Name the order where it pays**, as for the copies: `hostname` and
-   `timezone` after every module that installs a package, with a test of the
-   order. Cheap edits for those two. What it risks is a maintainer script that
-   reads `/etc/hostname` or `/etc/localtime` while it installs and now sees the
-   base image's; none of the modules' packages do that I know of, and the QEMU
-   acceptance test would show what the example's do.
-3. **Order by cost in the registry**: of the modules that are ready, those that
-   install packages first, one at a time rather than a round at a time. General,
-   and every new cheap module lands late without anybody naming it — but it
-   changes the order of everything at once, and the same risk applies to every
-   pair it swaps.
-4. For the SSH key, more than an order: `ssh` would have to install the server
-   in one step and write the keys in a later one, so that a key is a cheap step
-   and the package is not reinstalled for it.
-
-**My leaning:** 2 now, with the acceptance test and the reproducibility check
-(0022) run on the new order; 4 when `ssh` is next touched; 3 only if the list in
-2 keeps growing.
-
-
----
-
 ## Q-109 — The kiosk boots, and shows nothing
 
 | Field | Content |
@@ -667,3 +619,45 @@ graphics device and the console a kiosk needs.
 3. **Leave the example as it is**: a machine that boots over the network with a
    browser installed, and the display is somebody's next step. Then the kiosk
    check proves the network boot and nothing about a kiosk.
+
+---
+
+## Q-110 — The planner's two parallel stages: nothing to run at once yet
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-06 |
+| **Area** | Q-106, [decision 0022](decisions/0022-the-order-is-worked-out.md), §14 |
+| **Status** | open — the first stage is built; the other two are measured and not built |
+
+Q-106 asked for the planner in three stages: the deterministic order, then the
+output targets in parallel, then steps in parallel. The order is built
+([0022](decisions/0022-the-order-is-worked-out.md),
+[0026](measurements/0026-the-order-worked-out.md)). The other two have, today,
+nothing to run at once:
+
+- **Output targets.** A build makes exactly one artefact — a UKI, or for
+  `target: vm` the qcow2 that holds one — and a coherence rule (Q-075) keeps it
+  that way. The squashfs, the initramfs and the UKI are a chain, each made from
+  the one before. Several formats from one tree is Q-085, still open; once it is
+  answered, the wrappers around the one tree — raw, VHD, VMDK beside qcow2 — are
+  independent and run at once.
+- **Steps.** Every step that runs a program writes anywhere, and apt and dpkg
+  hold one lock, so those run one after another whatever the graph says. The
+  steps that only write files are the rest, and all of them together take a few
+  milliseconds: a warm build that runs nine of them takes as long as one that
+  runs none (0026). Running them at once would save less than the noise.
+
+§14 says parallelism arrives when a measurement shows it pays, and these two
+measurements say it does not yet.
+
+1. **Wait**: build the output stage with Q-085's formats, which is where it pays,
+   and leave the steps one at a time. **My leaning.**
+2. **Build both now**, as the infrastructure for later. Code that runs nothing at
+   once is code to maintain that §14 says not to write.
+3. **Change what a key depends on** — the steps a step depends on rather than the
+   one before it — so that an edit runs only what depends on it, wherever it
+   sits. That is what "fine-grained" would buy, more than threads: today the
+   order already puts every cheap step last, so the gain is the program steps
+   after an edited program, about a minute when the package list changes. It
+   changes the cache's keys for every build, and is a decision of its own.

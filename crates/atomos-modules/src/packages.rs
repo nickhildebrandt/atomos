@@ -66,7 +66,7 @@ impl Module for Packages {
         names.dedup();
 
         Ok(vec![
-            Step::new(ID, format!("install {}", names.join(", ")))
+            apt::installing(Step::new(ID, format!("install {}", names.join(", "))))
                 .with("packages", names.join(&SEPARATOR.to_string()))
                 .declared("packages", at(first)),
         ])

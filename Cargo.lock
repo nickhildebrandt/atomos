@@ -187,6 +187,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-oci",
  "atomos-template",
+ "proptest",
  "ring",
  "rustix",
  "serde",

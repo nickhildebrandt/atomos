@@ -50,3 +50,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0023](0023-the-copies-last.md) | What does a build cost after a copied file is edited, and once the copies run last? |
 | [0024](0024-the-name-and-the-zone-late.md) | What do the name, the timezone and an SSH key cost to edit, and the first two once they come late? |
 | [0025](0025-the-allocator-three-ways.md) | Do jemalloc and mimalloc give back what a build freed, and at what cost in time? |
+| [0026](0026-the-order-worked-out.md) | What does an edit cost once the order is worked out from what steps read and write? |

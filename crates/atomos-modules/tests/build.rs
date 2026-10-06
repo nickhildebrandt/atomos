@@ -185,41 +185,74 @@ fn the_standard_library_has_an_order_that_can_be_satisfied() {
         }
     }
     assert!(order.contains(&"system-file"), "{order:?}");
+}
 
-    // The name and the timezone after everything that installs a package
-    // (Q-106): every step after an edited one runs again, and these two are
-    // edited often.
-    let installing: Vec<&str> = modules
+#[test]
+fn every_program_runs_before_any_step_that_only_writes_files() {
+    // Q-106: the order is worked out from what each step reads and writes. A
+    // step that runs a program could write any file, so every one comes
+    // before every step that writes files -- the configuration's word is the
+    // last -- and the cheap steps an operator edits most end up at the end,
+    // where editing one runs nothing expensive again.
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let example = "office-gateway.atomos.yaml";
+    let config = atomos_config::parse(
+        example,
+        &std::fs::read_to_string(examples.join(example)).expect("the example"),
+    )
+    .expect("the example parses");
+    let registry = atomos_modules::registry().expect("registers");
+    let auxiliary = plan::gather(
+        &config,
+        &registry,
+        &atomos_modulekit::Sources::new(&examples),
+        &atomos_modulekit::Generated::default(),
+    )
+    .expect("what the steps read");
+    let derived =
+        || plan::derive(&config, &registry, &auxiliary).unwrap_or_else(|error| panic!("{error}"));
+    let plan = derived();
+    let steps: Vec<(&str, &str, bool)> = plan
+        .steps
         .iter()
-        .filter(|module| module.installs_packages())
-        .map(|module| module.id())
+        .map(|planned| {
+            (
+                planned.module,
+                planned.step.summary.as_str(),
+                planned.step.write_set() == &atomos_modulekit::Places::Everything,
+            )
+        })
         .collect();
-    for cheap in ["hostname", "timezone"] {
-        let at = order
-            .iter()
-            .position(|id| *id == cheap)
-            .expect("registered");
-        for installer in installing.iter().filter(|id| **id != cheap) {
-            let theirs = order
-                .iter()
-                .position(|id| id == installer)
-                .expect("registered");
-            assert!(
-                theirs < at,
-                "{installer} installs packages and comes after {cheap}: {order:?}"
-            );
-        }
-    }
 
-    // The copies last, as their module says why: a package installed after
-    // one replaces it without a word, and every step after an edited copy
-    // runs again. A module added without being named there lands wherever
-    // its name sorts.
-    assert_eq!(
-        order.last(),
-        Some(&"files"),
-        "name the new module in files' `after`: {order:?}"
+    let last_program = steps.iter().rposition(|(.., program)| *program);
+    let first_file = steps.iter().position(|(.., program)| !*program);
+    assert!(
+        last_program < first_file,
+        "a step that writes files before a program that could replace them: {steps:#?}"
     );
+    for cheap in [
+        "call the machine gw01",
+        "keep time in Europe/Berlin",
+        "let nick in over ssh",
+        "let nick log in with one key",
+        "copy ./motd to /etc/motd",
+    ] {
+        assert!(
+            steps
+                .iter()
+                .any(|(_, summary, program)| *summary == cheap && !*program),
+            "{cheap:?} is a step that writes files: {steps:#?}"
+        );
+    }
+    assert!(
+        steps
+            .iter()
+            .any(|(_, summary, program)| *summary == "install the ssh server" && *program),
+        "and the server is installed by a step of its own: {steps:#?}"
+    );
+
+    // The same configuration, the same order: static properties only.
+    assert_eq!(derived(), plan);
 }
 
 #[test]
@@ -681,10 +714,19 @@ fn a_user_step_without_what_it_needs_is_refused() {
     use atomos_modulekit::{Module as _, Step};
 
     let mut workspace = Workspace::new();
-    for missing in ["name", "shell"] {
+    // An account's step without its name or its shell, and a keys step --
+    // one that says no kind -- without its keys.
+    for (missing, kind) in [
+        ("name", Some("person")),
+        ("shell", Some("person")),
+        ("keys", None),
+    ] {
         let mut step = Step::new("users", "create the account ada")
             .with("name", "ada")
             .with("shell", "/bin/bash");
+        if let Some(kind) = kind {
+            step = step.with("kind", kind);
+        }
         step.inputs.remove(missing);
 
         let Err(error) = atomos_modules::users::Users.run(

@@ -30,7 +30,7 @@ use atomos_config::Config;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
-use crate::{packages, systemd, systemfile};
+use crate::systemd;
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "manuals";
@@ -71,11 +71,10 @@ impl Module for Manuals {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After the package module, like everything that installs through apt,
-        // and after the unit module, whose links it changes. Nothing else
-        // about the order matters: the index man-db would build from the pages
-        // does not ship (`crate::apt`), so nothing has to see every package.
-        &[systemfile::ID, systemd::ID, apt::ID, packages::ID]
+        // The conventions it writes through have to be registered, or the
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[systemd::ID, apt::ID]
     }
 
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
@@ -83,7 +82,10 @@ impl Module for Manuals {
         // documentation cannot be read is not a machine this project builds,
         // and an option for it would be an option somebody turns off to save
         // four megabytes and regrets at three in the morning.
-        Ok(vec![Step::new(ID, "make the manual pages readable")])
+        Ok(vec![apt::installing(Step::new(
+            ID,
+            "make the manual pages readable",
+        ))])
     }
 
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {

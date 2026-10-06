@@ -204,6 +204,13 @@ localise-queries
     )
 }
 
+/// The file a served network's configuration is, which the step that serves
+/// it declares it writes (Q-106).
+#[must_use]
+pub fn served_file(network: &str) -> String {
+    format!("{DIRECTORY}/10-{network}.conf")
+}
+
 /// Serve a network.
 ///
 /// The interface other modules call (§5a).
@@ -284,7 +291,7 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     systemfile::install(
         build.image,
         &SystemFile {
-            path: format!("{DIRECTORY}/10-{}.conf", served.network),
+            path: served_file(&served.network),
             contents,
             because: format!("networks.{}, which this machine serves", served.network),
         },

@@ -18,11 +18,11 @@
 
 use atomos_config::Config;
 use atomos_config::schema::{Role, at};
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::dnsmasq::{self, Reservation, Served, Upstream};
 use crate::systemfile::{self, SystemFile};
-use crate::{apt, networkmanager, packages};
+use crate::{apt, networkmanager};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "networks";
@@ -69,9 +69,10 @@ impl Module for Networks {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After the packages the configuration asked for, because serving a
-        // network means installing the thing that serves it.
-        &[dnsmasq::ID, networkmanager::ID, apt::ID, packages::ID]
+        // The conventions it writes through have to be registered, or the
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[dnsmasq::ID, networkmanager::ID, apt::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -87,7 +88,7 @@ impl Module for Networks {
             // resolver and asks itself, one that only joins takes what DHCP
             // named. It is in the step because it decides what the step writes.
             steps.push(
-                Step::new(ID, "let NetworkManager own the interfaces")
+                apt::installing(Step::new(ID, "let NetworkManager own the interfaces"))
                     .declared(
                         "networks",
                         config.networks.first().map(|network| at(&network.name)),
@@ -116,10 +117,10 @@ impl Module for Networks {
                 .map(|resolver| resolver.value.as_str())
                 .collect();
             steps.push(
-                Step::new(
+                apt::installing(Step::new(
                     ID,
                     format!("ask {} about the rest", resolvers.join(" and ")),
-                )
+                ))
                 .with("upstream", resolvers.join(" "))
                 .declared("dns", at(block)),
             );
@@ -135,6 +136,8 @@ impl Module for Networks {
                     // does not redo the first.
                     let mut step =
                         Step::new(ID, format!("serve the {} network", network.name.value))
+                            .reads_nothing()
+                            .writes(Place::path(dnsmasq::served_file(&network.name.value)))
                             .declared("networks", at(&network.name))
                             .with("network", &network.name.value)
                             .with("address", &network.address.value)

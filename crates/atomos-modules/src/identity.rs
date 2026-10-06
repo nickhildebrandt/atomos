@@ -63,9 +63,8 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::at;
-use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step};
 
-use crate::apt;
 use crate::systemfile::{self, SystemFile, SystemLink};
 
 /// The name the configuration and the build log use.
@@ -167,15 +166,23 @@ impl Module for Identity {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After the packages the configuration asked for. Not the last word on
-        // the file: a module that installs something of its own later runs
-        // apt again -- which is why §12a's check, which refuses a package that
-        // replaces a file of ours, is what keeps this one ours.
-        &[systemfile::ID, apt::ID, crate::packages::ID]
+        // The conventions it writes through have to be registered, or the
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[systemfile::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
+        // What it says lives in the release file it rewrites, and it makes the
+        // machine forget the build's identity -- both of which a package's
+        // own scripts touch too, so they are what it reads as well.
         let mut step = Step::new(ID, format!("say this image is {}", config.name.value))
+            .reads(Place::path(OS_RELEASE))
+            .reads(Place::path(DBUS_MACHINE_ID))
+            .writes(Place::path(OS_RELEASE))
+            .writes(Place::path(TARGET))
+            .writes(Place::path(MACHINE_ID))
+            .writes(Place::path(DBUS_MACHINE_ID))
             .declared("name", at(&config.name))
             .with("name", &config.name.value)
             // In the step because it decides what is written: an image that

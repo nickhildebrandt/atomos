@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a step declares it reads and writes, and what a tree says was read
+//! (Q-106).
+
+use atomos_modulekit::rootfs::Looked;
+use atomos_modulekit::{Place, Places, Rootfs, Step};
+
+fn these(places: &[Place]) -> Places {
+    places.iter().cloned().fold(Places::nothing(), Places::and)
+}
+
+#[test]
+fn a_place_is_one_path_or_a_directory_with_everything_below_it() {
+    let hostname = Place::path("/etc/hostname");
+    assert_eq!(
+        hostname,
+        Place::path("etc/hostname/"),
+        "slashes either side are the same path"
+    );
+    assert!(hostname.holds("etc/hostname"));
+    assert!(!hostname.holds("etc/hostname.old"));
+
+    let etc = Place::under("/etc/");
+    assert!(etc.holds("etc"));
+    assert!(etc.holds("etc/ssh/sshd_config"));
+    assert!(
+        !etc.holds("etcetera"),
+        "a name that starts the same is not inside it"
+    );
+    assert!(
+        Place::under("").holds("usr/bin/env"),
+        "the root holds everything"
+    );
+}
+
+#[test]
+fn two_places_meet_where_they_share_a_path() {
+    let cases = [
+        (Place::path("etc/a"), Place::path("etc/a"), true),
+        (Place::path("etc/a"), Place::path("etc/b"), false),
+        (Place::path("etc/a"), Place::under("etc"), true),
+        (Place::under("etc"), Place::path("etcetera"), false),
+        (Place::under("etc"), Place::under("etc/ssh"), true),
+        (Place::under("home/ada"), Place::under("home/grace"), false),
+    ];
+    for (one, two, meet) in cases {
+        assert_eq!(one.meets(&two), meet, "{one} and {two}");
+        assert_eq!(
+            two.meets(&one),
+            meet,
+            "{two} and {one}, the other way round"
+        );
+    }
+}
+
+#[test]
+fn everything_meets_whatever_is_something_and_nothing_meets_nothing() {
+    let motd = these(&[Place::path("etc/motd")]);
+    assert!(Places::Everything.meets(&motd));
+    assert!(motd.meets(&Places::Everything));
+    assert!(Places::Everything.meets(&Places::Everything));
+    assert!(!Places::Everything.meets(&Places::nothing()));
+    assert!(!Places::nothing().meets(&Places::Everything));
+    assert!(!motd.meets(&these(&[Place::path("etc/issue")])));
+    assert_eq!(
+        Places::Everything.and(Place::path("etc/motd")),
+        Places::Everything,
+        "everything with one more place is still everything"
+    );
+}
+
+#[test]
+fn where_two_declarations_meet_is_said_as_a_path() {
+    let ssh = these(&[Place::path("etc/hostname"), Place::under("home/ada/.ssh")]);
+    let home = these(&[Place::under("home/ada")]);
+    assert_eq!(ssh.where_it_meets(&home), "/home/ada/.ssh/…");
+    assert_eq!(ssh.where_it_meets(&Places::Everything), "/etc/hostname");
+    assert_eq!(Places::Everything.where_it_meets(&home), "/home/ada/…");
+    assert_eq!(
+        Places::Everything.where_it_meets(&Places::Everything),
+        "anywhere"
+    );
+    assert_eq!(ssh.where_it_meets(&these(&[Place::path("usr")])), "");
+}
+
+#[test]
+fn a_write_covers_the_directories_on_the_way_to_it() {
+    let keys = these(&[Place::path("home/ada/.ssh/authorized_keys")]);
+    assert!(keys.covers("home/ada/.ssh/authorized_keys"));
+    assert!(keys.covers("home/ada/.ssh"), "made on the way");
+    assert!(keys.covers("home"), "and above that");
+    assert!(!keys.covers(""), "but not the root");
+    assert!(!keys.covers("home/grace"));
+    assert!(Places::Everything.covers("anything/at/all"));
+    assert!(!Places::nothing().holds("etc"));
+}
+
+#[test]
+fn a_step_that_declares_nothing_touches_everything_and_one_that_declares_says_exactly_that() {
+    let silent = Step::new("m", "do it");
+    assert_eq!(silent.read_set(), &Places::Everything);
+    assert_eq!(silent.write_set(), &Places::Everything);
+
+    let file = Step::new("m", "write it")
+        .reads_nothing()
+        .writes(Place::path("etc/one"))
+        .writes(Place::path("etc/two"));
+    assert_eq!(file.read_set(), &Places::nothing());
+    assert_eq!(
+        file.write_set(),
+        &these(&[Place::path("etc/one"), Place::path("etc/two")])
+    );
+
+    let program = Step::new("m", "install it")
+        .reads(Place::path("etc/passwd"))
+        .writes_anything();
+    assert_eq!(program.read_set(), &these(&[Place::path("etc/passwd")]));
+    assert_eq!(program.write_set(), &Places::Everything);
+    // What a step touches decides where it runs, not what it does: the key
+    // is the same either way.
+    assert_eq!(file.canonical(), Step::new("m", "write it").canonical());
+}
+
+#[test]
+fn a_tree_remembers_what_was_read_through_it_until_it_is_asked() {
+    let mut tree = Rootfs::new();
+    tree.write("/etc/hostname", b"gw\n", 0o644)
+        .expect("written");
+    tree.link("/etc/through", "/etc").expect("linked");
+    tree.take_looked_at();
+
+    assert_eq!(tree.read("/etc/hostname"), Some(&b"gw\n"[..]));
+    assert!(!tree.exists("/etc/missing"));
+    assert!(
+        tree.entry("/etc/through/hostname").is_none(),
+        "not followed"
+    );
+    let looked = tree.take_looked_at();
+    assert!(!looked.everything);
+    assert_eq!(
+        looked.paths.into_iter().collect::<Vec<_>>(),
+        ["etc/hostname", "etc/missing"],
+        "what was asked for and is reachable, whether or not it is there"
+    );
+
+    let _ = tree.entries().len();
+    assert!(tree.take_looked_at().everything);
+    assert_eq!(
+        tree.take_looked_at(),
+        Looked::default(),
+        "and forgotten once asked"
+    );
+}

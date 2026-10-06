@@ -1961,6 +1961,7 @@ stage_coverage() {
     # counted; the list grows as they land.
     local core_paths=(
         "crates/atomos-engine/src/plan.rs"
+        "crates/atomos-engine/src/order.rs"
         "crates/atomos-engine/src/keys.rs"
         "crates/atomos-engine/src/run.rs"
         "crates/atomos-engine/src/layer.rs"

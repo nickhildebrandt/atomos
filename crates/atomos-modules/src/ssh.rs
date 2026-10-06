@@ -61,12 +61,11 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::at;
-use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step};
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Conditions};
 use crate::systemfile::{self, SystemFile};
-use crate::{account, packages, users};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "ssh";
@@ -168,17 +167,10 @@ impl Module for Ssh {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After the accounts, because the accounts are what this lets in, and
-        // after the packages so that two apt runs in one build happen in an
-        // order somebody can predict.
-        &[
-            systemfile::ID,
-            systemd::ID,
-            apt::ID,
-            packages::ID,
-            account::ID,
-            users::ID,
-        ]
+        // The conventions it writes through have to be registered, or the
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -195,29 +187,27 @@ impl Module for Ssh {
             .map(|granted| granted.name.value.as_str())
             .collect();
 
+        // Two steps: the server, which is the same for every configuration
+        // that has one, and who may log in, which is what an operator edits --
+        // a step of its own the plan can put last, so that letting somebody
+        // else in does not install the server again (Q-106).
         Ok(vec![
+            apt::installing(Step::new(ID, "install the ssh server"))
+                .declared("ssh.users", Some(at(&ssh.users))),
             Step::new(ID, format!("let {} in over ssh", allowed.join(" and ")))
+                .reads_nothing()
+                .writes(Place::path(CONFIGURATION))
                 .with("users", allowed.join(&SEPARATOR.to_string()))
                 .declared("ssh.users", Some(at(&ssh.users))),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        // The step that names who may log in writes that; the other installs
+        // the server.
         let Some(allowed) = step.inputs.get("users") else {
-            return Err(Error::Unsupported {
-                module: ID,
-                problem: "a step with no accounts in it, which the planner does not produce -- \
-                          a machine that lets nobody in has no ssh block and so no step"
-                    .to_owned(),
-            });
+            return install_the_server(build);
         };
-
-        apt::install(
-            build,
-            &Request {
-                packages: vec![PACKAGE.to_owned()],
-            },
-        )?;
 
         let mut contents = String::with_capacity(DECIDED.len() * 48);
         for (keyword, value) in DECIDED {
@@ -239,31 +229,41 @@ impl Module for Ssh {
                 because: "ssh.users, and the configuration from master prompt section 20"
                     .to_owned(),
             },
-        )?;
-
-        take_away_what_the_package_brought(build.image)?;
-
-        systemd::condition(
-            build.image,
-            &Conditions {
-                unit: KEYGEN,
-                because: &[
-                    "The packaged unit runs only on a first boot, which is a question",
-                    "about the machine. The question here is about the keys: this image",
-                    "ships none, because a host key made while building would be the",
-                    "same on every machine built from one configuration.",
-                ],
-                // The packaged unit's two others, asked again.
-                asked: &[
-                    ("ConditionPathIsReadWrite", "/etc/ssh"),
-                    ("ConditionPathIsSymbolicLink", "!/etc/ssh"),
-                    ("ConditionPathExists", "!/etc/ssh/ssh_host_ed25519_key"),
-                ],
-            },
-        )?;
-        systemd::enable(build.image, KEYGEN, UNIT)?;
-        systemd::enable(build.image, UNIT, "multi-user.target")
+        )
     }
+}
+
+/// The server, its host keys taken out again, and the unit that makes a
+/// machine's own keys on its first boot.
+fn install_the_server(build: &mut Build<'_>) -> Result<(), Error> {
+    apt::install(
+        build,
+        &Request {
+            packages: vec![PACKAGE.to_owned()],
+        },
+    )?;
+    take_away_what_the_package_brought(build.image)?;
+
+    systemd::condition(
+        build.image,
+        &Conditions {
+            unit: KEYGEN,
+            because: &[
+                "The packaged unit runs only on a first boot, which is a question",
+                "about the machine. The question here is about the keys: this image",
+                "ships none, because a host key made while building would be the",
+                "same on every machine built from one configuration.",
+            ],
+            // The packaged unit's two others, asked again.
+            asked: &[
+                ("ConditionPathIsReadWrite", "/etc/ssh"),
+                ("ConditionPathIsSymbolicLink", "!/etc/ssh"),
+                ("ConditionPathExists", "!/etc/ssh/ssh_host_ed25519_key"),
+            ],
+        },
+    )?;
+    systemd::enable(build.image, KEYGEN, UNIT)?;
+    systemd::enable(build.image, UNIT, "multi-user.target")
 }
 
 /// Take out the host keys the package's maintainer script made.

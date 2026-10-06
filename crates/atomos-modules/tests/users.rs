@@ -195,3 +195,50 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
     };
     assert!(error.to_string().contains("\"cat\""), "{error}");
 }
+
+#[test]
+fn a_persons_keys_are_a_step_of_their_own_and_no_keys_are_no_step() {
+    // A key is what an operator changes most about an account, so it is a
+    // step of its own, after every account (Q-106) -- and an account with no
+    // keys has nothing to put there.
+    let config = parse(
+        "gw.yaml",
+        "\
+schema: 2
+name: gw
+networks:
+  - name: private
+    role: provider
+    vlan: 30
+    address: 192.168.10.1/24
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+users:
+  - name: ada
+    ssh_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs one
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIt two
+  - name: grace
+ssh:
+  reachable_from: [private]
+  users:
+    - name: ada
+      keys: declared
+",
+    )
+    .expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let summaries: Vec<&str> = plan::steps_of(&plan, "users")
+        .into_iter()
+        .map(|planned| planned.step.summary.as_str())
+        .collect();
+    assert_eq!(
+        summaries,
+        [
+            "create the account ada",
+            "create the account grace",
+            "let ada log in with 2 keys"
+        ]
+    );
+}

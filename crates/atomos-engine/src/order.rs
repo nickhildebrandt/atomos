@@ -1,0 +1,640 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The order a build's steps run in: worked out, not written down (Q-106).
+//!
+//! **What must come before what** is read off the steps themselves, each of
+//! which declares what it reads and writes in the image:
+//!
+//! - a module's own steps keep the order the module gave them;
+//! - every step of a module another names in its `after` list comes first --
+//!   the fallback, for what no read or write says;
+//! - a step that takes over a file another writes comes after it;
+//! - a step that writes what another reads comes before it, unless each reads
+//!   what the other writes, which leaves the two to the choice below;
+//! - a step that runs a program -- which can write anywhere -- comes before a
+//!   step that writes files, so that the configuration's word is the last:
+//!   no package can replace a file after the step that wrote it.
+//!
+//! Those are the edges of a graph, and nothing overrides one. A graph with a
+//! cycle in it is two declarations that cannot both hold, and the plan stops
+//! with every step on the cycle and why each waits for the next.
+//!
+//! **Where that leaves a choice**, the order is chosen for what an edit costs:
+//! every step after a changed one runs again, so a step that runs a program
+//! goes before one that only writes a file -- seconds before milliseconds. A
+//! step is as urgent as the most expensive step that waits for it, so a cheap
+//! step a program needs is not left behind. Among steps equally urgent, work
+//! every image gets goes before work a configuration's line asked for, which
+//! is what an operator edits; then the module's name, then the step's place
+//! in it. Static properties only, so that the order is a function of the
+//! configuration and of nothing else (§13).
+
+use std::collections::{BTreeSet, VecDeque};
+
+use atomos_modulekit::Places;
+
+/// What the order needs to know about one step.
+#[derive(Debug, Clone)]
+pub(crate) struct Node<'a> {
+    /// The module, which ties are broken by.
+    pub(crate) module: &'static str,
+    /// Its place among the module's own steps.
+    pub(crate) index: usize,
+    /// What a person calls it, for a message about a contradiction.
+    pub(crate) summary: &'a str,
+    /// What it reads in the image.
+    pub(crate) reads: &'a Places,
+    /// What it writes there.
+    pub(crate) writes: &'a Places,
+    /// The paths it takes over from whoever wrote them (Q-099).
+    pub(crate) takes_over: &'a [String],
+    /// Whether a line of the configuration asked for it.
+    pub(crate) declared: bool,
+}
+
+/// Why one step comes before another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Because {
+    /// The module gave its steps in this order.
+    Sequence,
+    /// The later step's module names the earlier one's in its `after`.
+    After,
+    /// The later step takes over a file the earlier one writes.
+    TakesOver(String),
+    /// The earlier step writes what the later one reads, there.
+    Reads(String),
+    /// The earlier step runs a program, and the later one writes files.
+    ProgramFirst,
+}
+
+impl std::fmt::Display for Because {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sequence => write!(f, "its module gives its steps in this order"),
+            Self::After => write!(f, "its module's `after` names the other's"),
+            Self::TakesOver(path) => write!(f, "it takes over {path}, which the other writes"),
+            Self::Reads(place) => write!(f, "it reads {place}, which the other writes"),
+            Self::ProgramFirst => write!(
+                f,
+                "the other runs a program, which could write any file this one writes"
+            ),
+        }
+    }
+}
+
+/// Steps that each wait for another, which no order can satisfy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Contradiction {
+    /// Each step on the cycle, the step it waits for, and why.
+    pub(crate) waits: Vec<(String, String, Because)>,
+}
+
+/// Whether a step runs a program.
+fn runs_a_program(node: &Node<'_>) -> bool {
+    node.writes == &Places::Everything
+}
+
+/// Why `earlier` must come before `later`, if it must.
+///
+/// `after` is the later step's module's `after` list, closed over modules that
+/// have no steps of their own.
+fn must_precede(
+    earlier: &Node<'_>,
+    later: &Node<'_>,
+    after: &BTreeSet<&'static str>,
+) -> Option<Because> {
+    if earlier.module == later.module {
+        return (earlier.index + 1 == later.index).then_some(Because::Sequence);
+    }
+    if after.contains(earlier.module) {
+        return Some(Because::After);
+    }
+    if let Some(path) = later
+        .takes_over
+        .iter()
+        .find(|path| earlier.writes.holds(path.trim_start_matches('/')))
+    {
+        return Some(Because::TakesOver(path.clone()));
+    }
+    let reads = |writer: &Node<'_>, reader: &Node<'_>| writer.writes.meets(reader.reads);
+    if reads(earlier, later) && !reads(later, earlier) {
+        return Some(Because::Reads(earlier.writes.where_it_meets(later.reads)));
+    }
+    let data_the_other_way = reads(later, earlier) && !reads(earlier, later);
+    (runs_a_program(earlier)
+        && !runs_a_program(later)
+        && earlier.writes.meets(later.writes)
+        && !data_the_other_way)
+        .then_some(Because::ProgramFirst)
+}
+
+/// For every step, the steps that must come before it, and why.
+fn edges(
+    nodes: &[Node<'_>],
+    after: &dyn Fn(&str) -> BTreeSet<&'static str>,
+) -> Vec<Vec<(usize, Because)>> {
+    nodes
+        .iter()
+        .enumerate()
+        .map(|(later, node)| {
+            let after = after(node.module);
+            nodes
+                .iter()
+                .enumerate()
+                .filter(|(earlier, _)| *earlier != later)
+                .filter_map(|(earlier, other)| {
+                    must_precede(other, node, &after).map(|because| (earlier, because))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The order, as positions into `nodes`.
+///
+/// `after` answers, for a module, every module its `after` list names --
+/// directly, or through modules that have no steps of their own.
+///
+/// # Errors
+///
+/// [`Contradiction`] when the steps wait for each other in a circle.
+pub(crate) fn order(
+    nodes: &[Node<'_>],
+    after: &dyn Fn(&str) -> BTreeSet<&'static str>,
+) -> Result<Vec<usize>, Contradiction> {
+    let before = edges(nodes, after);
+    let mut followers: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
+    for (later, earlier) in before.iter().enumerate() {
+        for (earlier, _) in earlier {
+            followers[*earlier].push(later);
+        }
+    }
+    let mut waiting_for: Vec<usize> = before.iter().map(Vec::len).collect();
+
+    // Any order first, to know there is one -- and to work out, from the last
+    // step back, how urgent each is: as urgent as the most expensive step
+    // that waits for it.
+    let topological =
+        topological(&waiting_for, &followers).ok_or_else(|| contradiction(nodes, &before))?;
+    let mut urgency: Vec<u8> = nodes
+        .iter()
+        .map(|node| u8::from(!runs_a_program(node)))
+        .collect();
+    for &step in topological.iter().rev() {
+        for &follower in &followers[step] {
+            urgency[step] = urgency[step].min(urgency[follower]);
+        }
+    }
+
+    let key = |step: usize| {
+        (
+            urgency[step],
+            nodes[step].declared,
+            nodes[step].module,
+            nodes[step].index,
+            step,
+        )
+    };
+    let mut ready: BTreeSet<_> = (0..nodes.len())
+        .filter(|&step| waiting_for[step] == 0)
+        .map(key)
+        .collect();
+    let mut out = Vec::with_capacity(nodes.len());
+    while let Some((.., step)) = ready.pop_first() {
+        out.push(step);
+        for &follower in &followers[step] {
+            waiting_for[follower] -= 1;
+            if waiting_for[follower] == 0 {
+                ready.insert(key(follower));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// An order, any order, or none when there is a cycle.
+fn topological(waiting_for: &[usize], followers: &[Vec<usize>]) -> Option<Vec<usize>> {
+    let mut waiting = waiting_for.to_vec();
+    let mut ready: VecDeque<usize> = (0..waiting.len())
+        .filter(|&step| waiting[step] == 0)
+        .collect();
+    let mut out = Vec::with_capacity(waiting.len());
+    while let Some(step) = ready.pop_front() {
+        out.push(step);
+        for &follower in &followers[step] {
+            waiting[follower] -= 1;
+            if waiting[follower] == 0 {
+                ready.push_back(follower);
+            }
+        }
+    }
+    (out.len() == waiting.len()).then_some(out)
+}
+
+/// The steps on a cycle, each with the step it waits for and why.
+///
+/// Not every step that cannot be placed: one that waits only because it comes
+/// after a cycle is not part of it, and naming it sends somebody looking in
+/// the wrong place. So what could be placed is taken away until nothing more
+/// can, and a walk back along what the rest wait for finds the cycle.
+fn contradiction(nodes: &[Node<'_>], before: &[Vec<(usize, Because)>]) -> Contradiction {
+    let mut stuck: BTreeSet<usize> = (0..nodes.len()).collect();
+    loop {
+        let placeable: Vec<usize> = stuck
+            .iter()
+            .copied()
+            .filter(|&step| {
+                before[step]
+                    .iter()
+                    .all(|(earlier, _)| !stuck.contains(earlier))
+            })
+            .collect();
+        if placeable.is_empty() {
+            break;
+        }
+        for step in placeable {
+            stuck.remove(&step);
+        }
+    }
+
+    let name = |step: usize| format!("{:?} ({})", nodes[step].summary, nodes[step].module);
+    // Every step still stuck waits for another that is, so the walk always
+    // goes on until it comes back to a step it passed.
+    let mut passed: Vec<usize> = Vec::new();
+    let mut waits = Vec::new();
+    let mut step = stuck.first().copied().unwrap_or_default();
+    while !passed.contains(&step) {
+        passed.push(step);
+        let (earlier, because) = before[step]
+            .iter()
+            .find(|(earlier, _)| stuck.contains(earlier))
+            .cloned()
+            .unwrap_or((step, Because::Sequence));
+        waits.push((name(step), name(earlier), because));
+        step = earlier;
+    }
+    // From where it closed: what came before that was only the way in.
+    let start = passed
+        .iter()
+        .position(|&passed| passed == step)
+        .unwrap_or_default();
+    Contradiction {
+        waits: waits.split_off(start),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use atomos_modulekit::{Place, Places};
+
+    use super::{Because, Node, order};
+
+    fn these(places: &[Place]) -> Places {
+        places.iter().cloned().fold(Places::nothing(), Places::and)
+    }
+
+    fn node<'a>(
+        module: &'static str,
+        index: usize,
+        reads: &'a Places,
+        writes: &'a Places,
+    ) -> Node<'a> {
+        Node {
+            module,
+            index,
+            summary: module,
+            reads,
+            writes,
+            takes_over: &[],
+            declared: false,
+        }
+    }
+
+    fn none(_: &str) -> BTreeSet<&'static str> {
+        BTreeSet::new()
+    }
+
+    fn modules(nodes: &[Node<'_>], order: &[usize]) -> Vec<&'static str> {
+        order.iter().map(|&step| nodes[step].module).collect()
+    }
+
+    #[test]
+    fn a_program_comes_before_every_step_that_writes_files_whatever_the_names() {
+        let (nothing, motd) = (Places::nothing(), these(&[Place::path("etc/motd")]));
+        let nodes = [
+            node("aaa-copy", 0, &nothing, &motd),
+            node("zzz-install", 0, &nothing, &Places::Everything),
+        ];
+        let placed = order(&nodes, &none).expect("an order");
+        assert_eq!(modules(&nodes, &placed), ["zzz-install", "aaa-copy"]);
+    }
+
+    #[test]
+    fn a_step_comes_after_what_it_reads_and_a_cheap_step_a_program_needs_comes_first() {
+        // The program reads what the cheap step writes, and so waits for it --
+        // which makes the cheap step as urgent as a program: ahead of the
+        // other cheap step, though still after the program that could write
+        // what it writes.
+        let (wanted, other) = (
+            these(&[Place::path("etc/wanted")]),
+            these(&[Place::path("etc/other")]),
+        );
+        let nothing = Places::nothing();
+        let nodes = [
+            node("b-program", 0, &nothing, &Places::Everything),
+            node("c-program", 0, &wanted, &Places::Everything),
+            node("a-cheap", 0, &nothing, &wanted),
+            node("d-cheap", 0, &nothing, &other),
+        ];
+        let placed = order(&nodes, &none).expect("an order");
+        assert_eq!(
+            modules(&nodes, &placed),
+            ["b-program", "a-cheap", "c-program", "d-cheap"]
+        );
+    }
+
+    #[test]
+    fn work_every_image_gets_goes_before_work_a_line_asked_for() {
+        let (nothing, one, two) = (
+            Places::nothing(),
+            these(&[Place::path("etc/one")]),
+            these(&[Place::path("etc/two")]),
+        );
+        let mut asked = node("a-asked", 0, &nothing, &one);
+        asked.declared = true;
+        let nodes = [asked, node("b-always", 0, &nothing, &two)];
+        let placed = order(&nodes, &none).expect("an order");
+        assert_eq!(modules(&nodes, &placed), ["b-always", "a-asked"]);
+    }
+
+    #[test]
+    fn a_takeover_comes_after_the_file_it_takes_and_after_follows_modules_without_steps() {
+        let (nothing, hosts) = (Places::nothing(), these(&[Place::path("etc/hosts")]));
+        let taken = ["/etc/hosts".to_owned()];
+        let mut copy = node("a-copy", 0, &nothing, &hosts);
+        copy.takes_over = &taken;
+        let nodes = [copy, node("b-name", 0, &nothing, &hosts)];
+        let placed = order(&nodes, &none).expect("an order");
+        assert_eq!(modules(&nodes, &placed), ["b-name", "a-copy"]);
+
+        // `after` names a module with no steps, which names another: the
+        // chain holds, and the step waits for the one at the end of it.
+        let (one, two) = (
+            these(&[Place::path("etc/one")]),
+            these(&[Place::path("etc/two")]),
+        );
+        let nodes = [
+            node("a-late", 0, &nothing, &one),
+            node("z-early", 0, &nothing, &two),
+        ];
+        let after = |module: &str| -> BTreeSet<&'static str> {
+            if module == "a-late" {
+                ["helper", "z-early"].into_iter().collect()
+            } else {
+                BTreeSet::new()
+            }
+        };
+        let placed = order(&nodes, &after).expect("an order");
+        assert_eq!(modules(&nodes, &placed), ["z-early", "a-late"]);
+    }
+
+    #[test]
+    fn a_module_keeps_its_own_order() {
+        let (nothing, one) = (Places::nothing(), these(&[Place::path("etc/one")]));
+        // The second step runs a program and would otherwise go first.
+        let nodes = [
+            node("m", 0, &nothing, &one),
+            node("m", 1, &nothing, &Places::Everything),
+        ];
+        let placed = order(&nodes, &none).expect("an order");
+        assert_eq!(placed, [0, 1]);
+    }
+
+    #[test]
+    fn a_circle_is_a_contradiction_naming_its_steps_and_why_and_nothing_else() {
+        // b reads what a writes, and a's module says it comes after b's; c
+        // only waits for the circle, and is not on it.
+        let (x, y, z) = (
+            these(&[Place::path("etc/x")]),
+            these(&[Place::path("etc/y")]),
+            these(&[Place::path("etc/z")]),
+        );
+        let nothing = Places::nothing();
+        let nodes = [
+            node("a", 0, &nothing, &y),
+            node("b", 0, &y, &x),
+            node("c", 0, &y, &z),
+        ];
+        let after = |module: &str| -> BTreeSet<&'static str> {
+            match module {
+                "a" => ["b"].into_iter().collect(),
+                _ => BTreeSet::new(),
+            }
+        };
+        let circle = order(&nodes, &after).expect_err("a circle");
+        let on_it: BTreeSet<&str> = circle
+            .waits
+            .iter()
+            .map(|(step, ..)| step.as_str())
+            .collect();
+        assert_eq!(on_it, ["\"a\" (a)", "\"b\" (b)"].into_iter().collect());
+        assert!(
+            circle
+                .waits
+                .iter()
+                .any(|(.., because)| *because == Because::After),
+            "{circle:?}"
+        );
+        assert!(
+            circle
+                .waits
+                .iter()
+                .any(|(.., because)| matches!(because, Because::Reads(place) if place == "/etc/y")),
+            "{circle:?}"
+        );
+    }
+
+    #[test]
+    fn every_reason_says_itself() {
+        for (because, says) in [
+            (Because::Sequence, "gives its steps in this order"),
+            (Because::After, "`after`"),
+            (
+                Because::TakesOver("/etc/hosts".to_owned()),
+                "takes over /etc/hosts",
+            ),
+            (Because::Reads("/etc/y".to_owned()), "reads /etc/y"),
+            (Because::ProgramFirst, "runs a program"),
+        ] {
+            assert!(because.to_string().contains(says), "{because}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod properties {
+    use std::collections::BTreeSet;
+
+    use atomos_modulekit::{Place, Places};
+    use proptest::prelude::*;
+
+    use super::{Node, edges, order};
+
+    const MODULES: [&str; 5] = ["a", "b", "c", "d", "e"];
+
+    /// A few paths that overlap one another in every way a declaration can.
+    fn place() -> impl Strategy<Value = Place> {
+        prop_oneof![
+            Just(Place::path("etc/one")),
+            Just(Place::path("etc/two")),
+            Just(Place::under("etc")),
+            Just(Place::path("home/ada")),
+            Just(Place::under("home/ada/.ssh")),
+            Just(Place::path("usr/lib/os-release")),
+        ]
+    }
+
+    fn places() -> impl Strategy<Value = Places> {
+        prop_oneof![
+            1 => Just(Places::Everything),
+            4 => proptest::collection::vec(place(), 0..3)
+                .prop_map(|places| places.into_iter().fold(Places::nothing(), Places::and)),
+        ]
+    }
+
+    /// One step: its module, what it reads, what it writes, what it takes
+    /// over, and whether a line asked for it.
+    fn step() -> impl Strategy<Value = (usize, Places, Places, bool, bool)> {
+        (
+            0..MODULES.len(),
+            places(),
+            places(),
+            any::<bool>(),
+            any::<bool>(),
+        )
+    }
+
+    /// Steps, numbered within their module in the order they were made.
+    fn nodes<'a>(
+        steps: &'a [(usize, Places, Places, bool, bool)],
+        taken: &'a [String],
+    ) -> Vec<Node<'a>> {
+        let mut seen = [0usize; MODULES.len()];
+        steps
+            .iter()
+            .map(|(module, reads, writes, takes, declared)| {
+                let index = seen[*module];
+                seen[*module] += 1;
+                Node {
+                    module: MODULES[*module],
+                    index,
+                    summary: MODULES[*module],
+                    reads,
+                    writes,
+                    takes_over: if *takes { taken } else { &[] },
+                    declared: *declared,
+                }
+            })
+            .collect()
+    }
+
+    /// Every step that waits for another, directly or not.
+    fn ancestors(before: &[Vec<(usize, super::Because)>], step: usize) -> BTreeSet<usize> {
+        let mut found = BTreeSet::new();
+        let mut asking = vec![step];
+        while let Some(next) = asking.pop() {
+            for (earlier, _) in &before[next] {
+                if found.insert(*earlier) {
+                    asking.push(*earlier);
+                }
+            }
+        }
+        found
+    }
+
+    proptest! {
+        // Cheap enough to ask many times: a wrong urgency shows only in the
+        // few graphs where a program and a step that touches nothing are
+        // otherwise unrelated.
+        #![proptest_config(ProptestConfig::with_cases(4096))]
+
+        #[test]
+        fn the_order_keeps_every_edge_puts_programs_first_and_is_the_same_every_time(
+            steps in proptest::collection::vec(step(), 0..12),
+            later_modules_after in proptest::collection::vec(any::<bool>(), MODULES.len()),
+            shuffle in any::<u64>(),
+        ) {
+            let taken = ["/etc/one".to_owned()];
+            let nodes = nodes(&steps, &taken);
+            // A module may come after the ones before it in the list, which
+            // keeps `after` itself free of circles the way the registry does.
+            let after = |module: &str| -> BTreeSet<&'static str> {
+                let at = MODULES.iter().position(|name| *name == module).unwrap_or_default();
+                if later_modules_after[at] { MODULES[..at].iter().copied().collect() } else { BTreeSet::new() }
+            };
+            let before = edges(&nodes, &after);
+            match order(&nodes, &after) {
+                Ok(order) => {
+                    let mut sorted = order.clone();
+                    sorted.sort_unstable();
+                    prop_assert_eq!(sorted, (0..nodes.len()).collect::<Vec<_>>());
+                    let position = |step: usize| order.iter().position(|&s| s == step);
+                    for (later, earlier) in before.iter().enumerate() {
+                        for (earlier, because) in earlier {
+                            prop_assert!(position(*earlier) < position(later), "{:?}", because);
+                        }
+                    }
+                    // A cheaper step goes first only when a dearer one waits
+                    // for it.
+                    let class = |step: usize| u8::from(nodes[step].writes != &Places::Everything);
+                    let urgency = |step: usize| {
+                        let mut waits = vec![step];
+                        let mut most = class(step);
+                        while let Some(next) = waits.pop() {
+                            for (later, earlier) in before.iter().enumerate() {
+                                if earlier.iter().any(|(e, _)| *e == next) {
+                                    most = most.min(class(later));
+                                    waits.push(later);
+                                }
+                            }
+                        }
+                        most
+                    };
+                    for (at, &x) in order.iter().enumerate() {
+                        for &y in &order[at + 1..] {
+                            prop_assert!(
+                                urgency(x) <= urgency(y) || ancestors(&before, y).contains(&x),
+                                "{} before {} with nothing waiting", x, y
+                            );
+                        }
+                    }
+                    // The same steps given in another order: the same order
+                    // of steps, by what each is.
+                    let mut shuffled: Vec<usize> = (0..nodes.len()).collect();
+                    let mut seed = shuffle;
+                    for at in (1..shuffled.len()).rev() {
+                        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                        let other = usize::try_from(seed >> 33).unwrap_or_default() % (at + 1);
+                        shuffled.swap(at, other);
+                    }
+                    let given: Vec<Node<'_>> = shuffled.iter().map(|&step| nodes[step].clone()).collect();
+                    let again = super::order(&given, &after).map_err(|circle| TestCaseError::fail(format!("{circle:?}")))?;
+                    let identity = |nodes: &[Node<'_>], order: &[usize]| -> Vec<(&str, usize)> {
+                        order.iter().map(|&step| (nodes[step].module, nodes[step].index)).collect()
+                    };
+                    prop_assert_eq!(identity(&given, &again), identity(&nodes, &order));
+                }
+                Err(circle) => {
+                    // A circle that closes, made of real edges.
+                    prop_assert!(!circle.waits.is_empty());
+                    for (at, (_, earlier, _)) in circle.waits.iter().enumerate() {
+                        let next = &circle.waits[(at + 1) % circle.waits.len()].0;
+                        prop_assert_eq!(earlier, next);
+                    }
+                }
+            }
+        }
+    }
+}

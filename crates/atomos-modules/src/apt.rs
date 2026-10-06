@@ -48,7 +48,7 @@ use std::collections::BTreeMap;
 
 use atomos_config::Config;
 use atomos_modulekit::rootfs::{Content, Entry};
-use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step};
 
 use crate::systemfile::{self, SystemFile};
 
@@ -295,6 +295,31 @@ pub struct Request {
     /// What to install, by name. Sorted and deduplicated before anything runs,
     /// so that two configurations asking for the same set do the same work.
     pub packages: Vec<String>,
+}
+
+/// A step that installs packages, as the plan sees it (Q-106).
+///
+/// It runs programs, and a program can write anywhere. What those programs
+/// read of other steps' work is declared rather than watched -- nothing short
+/// of tracing them could see it -- and it is two things: the account
+/// databases, which every package that adds a system user reads to choose its
+/// ids, and the release this module reads to name the archive. Not the files
+/// other steps write for the machine: a package's scripts do not read the
+/// machine's name or its timezone, and taking them to would put every cheap
+/// step an operator edits in front of every expensive one.
+#[must_use]
+pub fn installing(step: Step) -> Step {
+    [
+        "etc/passwd",
+        "etc/group",
+        "etc/shadow",
+        "etc/gshadow",
+        "usr/lib/os-release",
+    ]
+    .into_iter()
+    .fold(step.writes_anything(), |step, path| {
+        step.reads(Place::path(path))
+    })
 }
 
 /// Install packages into the image.

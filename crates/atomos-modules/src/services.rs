@@ -16,9 +16,8 @@
 
 use atomos_config::Config;
 use atomos_config::schema::at;
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
-use crate::packages;
 use crate::systemd::{self, Capability, Directories, Network, Restart, Service};
 
 /// The name the configuration and the build log use.
@@ -27,6 +26,9 @@ pub const ID: &str = "services";
 /// The module.
 #[derive(Debug)]
 pub struct Services;
+
+/// What every service is started by.
+const TARGET: &str = "multi-user.target";
 
 impl Module for Services {
     fn id(&self) -> &'static str {
@@ -43,10 +45,10 @@ impl Module for Services {
 
     fn after(&self) -> &'static [&'static str] {
         // The unit module has to be registered, or "this service is written
-        // through it" is only a comment. Packages come first because a service
-        // usually runs something a package put there, and a unit pointing at a
-        // path nothing has installed fails at boot rather than at build.
-        &[systemd::ID, packages::ID]
+        // through it" is only a comment. That the program a unit runs is there
+        // needs nothing said here: a step that runs a program comes before
+        // every step that writes files (Q-106).
+        &[systemd::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -58,7 +60,19 @@ impl Module for Services {
                 // description is in the unit, so it is an input; where a
                 // reachable service may be reached from is not, because the
                 // firewall opens the port and the unit says nothing about it.
-                let mut step = Step::new(ID, format!("run {}", service.name.value))
+                let name = &service.name.value;
+                // The unit, its link, and a look at where a package would have
+                // put a unit of the same name.
+                let mut step = Step::new(ID, format!("run {name}"))
+                    .reads(Place::path(format!("{}/{name}.service", systemd::PACKAGED)))
+                    .writes(Place::path(format!(
+                        "{}/{name}.service",
+                        systemd::DIRECTORY
+                    )))
+                    .writes(Place::path(format!(
+                        "{}/{TARGET}.wants/{name}.service",
+                        systemd::DIRECTORY
+                    )))
                     .declared("services", at(&service.name))
                     .with("name", &service.name.value)
                     .with("description", &service.description.value)
@@ -166,7 +180,7 @@ impl Module for Services {
             },
             ..Service::new(name.clone(), description.clone()).running(&argv)
         }
-        .wanted_by("multi-user.target");
+        .wanted_by(TARGET);
 
         systemd::install(rootfs, &service)
     }

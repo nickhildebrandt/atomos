@@ -26,6 +26,7 @@ use atomos_modulekit::step::Declared;
 use atomos_modulekit::{Generated, Registry, Step};
 
 use crate::keys::{AuxInput, Key};
+use crate::order::Node;
 
 /// One step, with everything decided about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,6 +108,19 @@ pub enum Error {
         summary: String,
         /// Where the configuration asked for it the second time.
         declared: Option<Declared>,
+    },
+
+    /// Steps that wait for each other in a circle: two declarations that
+    /// cannot both hold (Q-106).
+    #[error(
+        "planning: these steps wait for each other, and no order satisfies them: {}. A step's \
+         declared reads or writes are wrong, or a module's `after` contradicts what its steps \
+         touch -- nothing in the plan is guessed to break the circle",
+        waiting(.waits)
+    )]
+    Contradiction {
+        /// Each step on the circle, the step it waits for, and why.
+        waits: Vec<(String, String, String)>,
     },
 
     /// Something a step says it reads could not be read.
@@ -206,6 +220,15 @@ impl Auxiliary {
     }
 }
 
+/// A circle of steps, as a message says it.
+fn waiting(waits: &[(String, String, String)]) -> String {
+    waits
+        .iter()
+        .map(|(step, earlier, because)| format!("{step} waits for {earlier}, because {because}"))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// Where the configuration asked for a step, as the part of a message that
 /// says so -- or nothing, for work every image gets.
 pub(crate) fn declared_as(declared: Option<&Declared>) -> String {
@@ -299,16 +322,24 @@ fn fold(out: &mut Vec<u8>, name: &str, source: &Source) {
 
 /// Work out everything the build will do.
 ///
+/// Every module is asked for its steps, and the order they run in is worked
+/// out from what each reads and writes (decision 0022); the key of each is
+/// then chained onto the one before it, in that order.
+///
 /// # Errors
 ///
 /// [`Error`], naming the module involved.
 pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<Plan, Error> {
-    let mut steps = Vec::new();
-    let mut key = Key::root();
+    let mut candidates: Vec<(&dyn atomos_modulekit::Module, usize, Step)> = Vec::new();
     let mut seen: BTreeMap<&'static str, Vec<Vec<u8>>> = BTreeMap::new();
-
+    // In the registry's order, which checks every `after` list names a module
+    // that is there and that the lists have no circle in them.
     for module in registry.ordered()? {
-        for step in module.steps(config, aux.generated())? {
+        for (index, step) in module
+            .steps(config, aux.generated())?
+            .into_iter()
+            .enumerate()
+        {
             let canonical = step.canonical();
             let previous = seen.entry(module.id()).or_default();
             if previous.contains(&canonical) {
@@ -319,34 +350,78 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
                 });
             }
             previous.push(canonical);
-
-            // What a step reads is part of what it is, so a step whose
-            // sources were never gathered cannot be keyed -- and a step keyed
-            // as if it read nothing is the cache defect this exists to
-            // prevent.
-            let mut inputs = Vec::with_capacity(step.needs.len());
-            for need in &step.needs {
-                let Some(digest) = aux.digest(need) else {
-                    return Err(Error::Ungathered {
-                        module: module.id(),
-                        name: need.name.clone(),
-                    });
-                };
-                inputs.push(AuxInput {
-                    name: need.name.clone(),
-                    digest,
-                });
-            }
-            key = crate::keys::derive(key, module.cache_epoch(), &step, &inputs);
-            steps.push(Planned {
-                module: module.id(),
-                step,
-                key,
-                installs: module.installs_packages(),
-            });
+            candidates.push((module, index, step));
         }
     }
+
+    let nodes: Vec<Node<'_>> = candidates
+        .iter()
+        .map(|(module, index, step)| Node {
+            module: module.id(),
+            index: *index,
+            summary: &step.summary,
+            reads: step.read_set(),
+            writes: step.write_set(),
+            takes_over: &step.takes_over,
+            declared: step.declared.is_some(),
+        })
+        .collect();
+    let after = |module: &str| before_in_registry(registry, module);
+    let order = crate::order::order(&nodes, &after).map_err(|circle| Error::Contradiction {
+        waits: circle
+            .waits
+            .into_iter()
+            .map(|(step, earlier, because)| (step, earlier, because.to_string()))
+            .collect(),
+    })?;
+
+    let mut steps = Vec::with_capacity(order.len());
+    let mut key = Key::root();
+    for position in order {
+        let (module, _, step) = &candidates[position];
+        // What a step reads is part of what it is, so a step whose sources
+        // were never gathered cannot be keyed -- and a step keyed as if it
+        // read nothing is the cache defect this exists to prevent.
+        let mut inputs = Vec::with_capacity(step.needs.len());
+        for need in &step.needs {
+            let Some(digest) = aux.digest(need) else {
+                return Err(Error::Ungathered {
+                    module: module.id(),
+                    name: need.name.clone(),
+                });
+            };
+            inputs.push(AuxInput {
+                name: need.name.clone(),
+                digest,
+            });
+        }
+        key = crate::keys::derive(key, module.cache_epoch(), step, &inputs);
+        steps.push(Planned {
+            module: module.id(),
+            step: step.clone(),
+            key,
+            installs: module.installs_packages(),
+        });
+    }
     Ok(Plan { steps })
+}
+
+/// Every module a module's `after` list names, and every module those name in
+/// theirs: a module with no steps of its own does not break the chain.
+fn before_in_registry(
+    registry: &Registry,
+    module: &str,
+) -> std::collections::BTreeSet<&'static str> {
+    let mut found = std::collections::BTreeSet::new();
+    let mut asking: Vec<&str> = vec![module];
+    while let Some(next) = asking.pop() {
+        for &earlier in registry.get(next).map_or(&[][..], |module| module.after()) {
+            if found.insert(earlier) {
+                asking.push(earlier);
+            }
+        }
+    }
+    found
 }
 
 /// The steps one module contributes.

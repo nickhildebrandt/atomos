@@ -64,11 +64,13 @@ each field:
 
 ## Prerequisites
 
-None. It declares no predecessor, and it is the module the others wait for:
-almost every module that writes a file — `systemd-unit`, `hostname`, `locale`,
-`timezone`, `keyboard`, `identity`, `hardening`, `drivers`, `kernel`, `ssh`,
-`time`, `dnsmasq`, `networkmanager`, `manuals` — declares that it runs after it
-([the plan](../build/plan.md#the-order-is-declared-by-the-modules)).
+None. It declares no predecessor, and it contributes no step, so nothing waits
+for it: the modules that write through it — `systemd-unit`, `hostname`,
+`locale`, `timezone`, `keyboard`, `identity`, `hardening`, `drivers`, `ssh`,
+`time`, `dnsmasq`, `networkmanager` — name it in their `after` list, the
+fallback that says a module whose code another calls is registered. Where their
+steps run is worked out from what each reads and writes
+([the plan](../build/plan.md#the-order-is-worked-out)).
 
 What it needs from the image is a path it can write: every directory above the
 file has to be a directory, and the tree refuses rather than follows a symbolic

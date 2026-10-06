@@ -45,13 +45,17 @@ use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 pub const ID: &str = "account";
 
 /// Where the accounts are.
-const PASSWD: &str = "/etc/passwd";
+pub(crate) const PASSWD: &str = "/etc/passwd";
 /// Where the groups are.
-const GROUP: &str = "/etc/group";
+pub(crate) const GROUP: &str = "/etc/group";
 /// Where the passwords would be, if there were any.
 const SHADOW: &str = "/etc/shadow";
 /// The same for groups.
 const GSHADOW: &str = "/etc/gshadow";
+
+/// The four files an account is written into, which a step that creates one
+/// reads and writes (Q-106).
+pub(crate) const DATABASES: [&str; 4] = [PASSWD, GROUP, SHADOW, GSHADOW];
 
 /// What a locked account's password field holds.
 ///
@@ -127,8 +131,6 @@ pub struct Account {
     pub home: Home,
     /// Groups it joins, beyond its own. Each has to exist already.
     pub groups: Vec<String>,
-    /// Public keys that may log in as it, in `authorized_keys` form.
-    pub authorized_keys: Vec<String>,
 }
 
 impl Account {
@@ -143,7 +145,6 @@ impl Account {
             shell: Shell::Login("/bin/bash".to_owned()),
             home: Home::Own,
             groups: Vec::new(),
-            authorized_keys: Vec::new(),
         }
     }
 
@@ -162,7 +163,6 @@ impl Account {
             shell: Shell::None,
             home: Home::None,
             groups: Vec::new(),
-            authorized_keys: Vec::new(),
         }
     }
 
@@ -177,13 +177,6 @@ impl Account {
     #[must_use]
     pub fn in_groups(mut self, groups: impl IntoIterator<Item = String>) -> Self {
         self.groups = groups.into_iter().collect();
-        self
-    }
-
-    /// The same account, with keys that may log in as it.
-    #[must_use]
-    pub fn with_keys(mut self, keys: impl IntoIterator<Item = String>) -> Self {
-        self.authorized_keys = keys.into_iter().collect();
         self
     }
 
@@ -227,7 +220,8 @@ impl From<Ids> for Owner {
     }
 }
 
-/// Create an account, with its group, its home and its keys.
+/// Create an account, with its group and its home -- its keys are
+/// [`authorize`]'s.
 ///
 /// The interface other modules call (§5a). It answers with the ids, because
 /// the caller that asked for an account usually has something for it to own.
@@ -342,20 +336,51 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
     Ok(ids)
 }
 
-/// The home directory, and the keys that may log in to it.
+/// The home directory.
 fn make_home(rootfs: &mut Rootfs, account: &Account, ids: Ids) -> Result<(), Error> {
     let home = account.directory();
-    let owner = Owner::from(ids);
 
     // 0700, and not an argument: a home directory nobody else can read is the
     // one nobody has to think about, and OpenSSH refuses a wider one anyway.
     rootfs
-        .directory(&home, 0o700, owner)
-        .map_err(|source| Error::tree(ID, format!("making {home}"), source))?;
+        .directory(&home, 0o700, Owner::from(ids))
+        .map_err(|source| Error::tree(ID, format!("making {home}"), source))
+}
 
-    if account.authorized_keys.is_empty() {
-        return Ok(());
+/// Let these keys log in as an account that is there: `.ssh` and
+/// `authorized_keys` in its home, owned by it.
+///
+/// Apart from creating the account, so that a key -- what an operator changes
+/// most about one -- is a step of its own the plan can put last (Q-106). The
+/// account's ids and its home are read from where creating it wrote them.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] if there is no such account or its home is not
+/// there; [`Error::Tree`] if a path is refused.
+pub fn authorize(rootfs: &mut Rootfs, name: &str, keys: &[String]) -> Result<(), Error> {
+    let passwd = read(rootfs, PASSWD);
+    let id = |index| field(&passwd, name, index).and_then(|id| id.parse::<u32>().ok());
+    let (Some(uid), Some(gid), Some(home)) = (id(2), id(3), field(&passwd, name, 5)) else {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "keys for {name:?}, and the image has no such account: an account is created \
+                 before the keys that log in as it"
+            ),
+        });
+    };
+    let home = home.to_owned();
+    if !rootfs
+        .entry(&home)
+        .is_some_and(|entry| matches!(entry.content, Content::Directory))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("keys for {name:?}, whose home {home} is not a directory"),
+        });
     }
+    let owner = Owner::user(uid, gid);
 
     let ssh = format!("{home}/.ssh");
     rootfs
@@ -363,7 +388,7 @@ fn make_home(rootfs: &mut Rootfs, account: &Account, ids: Ids) -> Result<(), Err
         .map_err(|source| Error::tree(ID, format!("making {ssh}"), source))?;
 
     let mut contents = String::new();
-    for key in &account.authorized_keys {
+    for key in keys {
         contents.push_str(key.trim());
         contents.push('\n');
     }

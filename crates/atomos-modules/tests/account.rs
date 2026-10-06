@@ -221,10 +221,13 @@ fn keys_land_where_openssh_looks_at_the_permissions_it_insists_on() {
     // Getting these wrong is a failure at the first login rather than at the
     // build, which is the worst place for it.
     let mut rootfs = base::image();
-    let ids = install(
+    let ids = install(&mut rootfs, &Account::person("ada"));
+    account::authorize(
         &mut rootfs,
-        &Account::person("ada").with_keys(["ssh-ed25519 AAAAC3Nz ada@laptop".to_owned()]),
-    );
+        "ada",
+        &["ssh-ed25519 AAAAC3Nz ada@laptop".to_owned()],
+    )
+    .expect("the keys go in");
 
     let ssh = rootfs.entry("/home/ada/.ssh").expect("the directory");
     assert_eq!((ssh.mode, ssh.owner), (0o700, Owner::from(ids)));
@@ -242,13 +245,16 @@ fn keys_land_where_openssh_looks_at_the_permissions_it_insists_on() {
 #[test]
 fn several_keys_are_several_lines_and_no_keys_is_no_file() {
     let mut rootfs = base::image();
-    install(
+    install(&mut rootfs, &Account::person("ada"));
+    account::authorize(
         &mut rootfs,
-        &Account::person("ada").with_keys([
+        "ada",
+        &[
             "ssh-ed25519 AAAA one".to_owned(),
             "ssh-ed25519 BBBB two".to_owned(),
-        ]),
-    );
+        ],
+    )
+    .expect("the keys go in");
     install(&mut rootfs, &Account::person("grace"));
 
     assert_eq!(
@@ -259,6 +265,21 @@ fn several_keys_are_several_lines_and_no_keys_is_no_file() {
         !rootfs.exists("/home/grace/.ssh"),
         "an account with no keys gets no .ssh, rather than an empty one"
     );
+}
+
+#[test]
+fn keys_for_an_account_that_is_not_there_or_has_no_home_are_refused() {
+    let mut rootfs = base::image();
+    let Err(error) = account::authorize(&mut rootfs, "nobody-here", &["k".to_owned()]) else {
+        panic!("keys for an account nobody created");
+    };
+    assert!(error.to_string().contains("no such account"), "{error}");
+
+    install(&mut rootfs, &Account::service("svc"));
+    let Err(error) = account::authorize(&mut rootfs, "svc", &["k".to_owned()]) else {
+        panic!("keys for an account with no home");
+    };
+    assert!(error.to_string().contains("is not a directory"), "{error}");
 }
 
 #[test]

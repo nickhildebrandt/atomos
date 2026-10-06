@@ -446,3 +446,99 @@ fn the_same_inputs_from_two_modules_are_two_keys() {
         "and the same module, the same key"
     );
 }
+
+// --- the order, worked out ------------------------------------------------
+
+/// A module whose one step declares what it reads and writes.
+struct Touching {
+    id: &'static str,
+    after: &'static [&'static str],
+    reads: &'static [&'static str],
+    writes: &'static [&'static str],
+}
+
+impl Module for Touching {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn after(&self) -> &'static [&'static str] {
+        self.after
+    }
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
+        let step = Step::new(self.id, format!("touch for {}", self.id)).reads_nothing();
+        let step = self.reads.iter().fold(step, |step, path| {
+            step.reads(atomos_modulekit::Place::path(path))
+        });
+        Ok(vec![self.writes.iter().fold(step, |step, path| {
+            step.writes(atomos_modulekit::Place::path(path))
+        })])
+    }
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
+    let mut registry = Registry::new();
+    for module in [
+        Touching {
+            id: "a-reader",
+            after: &[],
+            reads: &["/etc/y"],
+            writes: &["/etc/x"],
+        },
+        Touching {
+            id: "z-writer",
+            after: &[],
+            reads: &[],
+            writes: &["/etc/y"],
+        },
+    ] {
+        registry.add(Box::new(module)).expect("registers");
+    }
+    let plan = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing())
+        .unwrap_or_else(|error| panic!("{error}"));
+    let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
+    assert_eq!(order, ["z-writer", "a-reader"]);
+}
+
+#[test]
+fn declarations_that_contradict_each_other_stop_the_plan_and_say_why() {
+    // The reader's module says it comes before the writer's -- through the
+    // writer's `after` -- and the reader reads what the writer writes.
+    let mut registry = Registry::new();
+    for module in [
+        Touching {
+            id: "reader",
+            after: &[],
+            reads: &["/etc/y"],
+            writes: &["/etc/x"],
+        },
+        Touching {
+            id: "writer",
+            after: &["reader"],
+            reads: &[],
+            writes: &["/etc/y"],
+        },
+    ] {
+        registry.add(Box::new(module)).expect("registers");
+    }
+    let Err(error) = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()) else {
+        panic!("two declarations that cannot both hold");
+    };
+    let said = error.to_string();
+    assert!(matches!(error, Error::Contradiction { .. }), "{said}");
+    assert!(said.contains("\"touch for reader\" (reader) waits for \"touch for writer\" (writer), because it reads /etc/y"), "{said}");
+    assert!(
+        said.contains("because its module's `after` names the other's"),
+        "{said}"
+    );
+    assert!(said.contains("nothing in the plan is guessed"), "{said}");
+}

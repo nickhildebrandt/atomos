@@ -9,6 +9,7 @@
 #![warn(missing_docs)]
 
 pub mod build;
+pub mod effects;
 pub mod material;
 pub mod module;
 pub mod registry;
@@ -20,6 +21,7 @@ pub mod upstream;
 pub mod written;
 
 pub use build::Build;
+pub use effects::{Place, Places};
 pub use material::Generated;
 pub use module::{Error, Module};
 pub use registry::Registry;

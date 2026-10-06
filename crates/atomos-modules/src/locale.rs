@@ -24,7 +24,7 @@
 
 use atomos_config::Config;
 use atomos_config::schema::{System, at};
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::apt::{self, Request};
 use crate::systemfile::{self, SystemFile, SystemLink};
@@ -62,10 +62,10 @@ impl Module for Locale {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After the packages the configuration asked for, as every module that
-        // installs one of its own is: two apt runs in one build should be in
-        // an order somebody can predict.
-        &[systemfile::ID, apt::ID, crate::packages::ID]
+        // The conventions it writes through have to be registered, or the
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[systemfile::ID, apt::ID]
     }
 
     fn replaceable(&self) -> &'static [&'static str] {
@@ -83,17 +83,25 @@ impl Module for Locale {
             .unwrap_or(&default)
             .locale_or_default();
 
+        // A locale other than the one the C library carries is a package to
+        // install, and so a program run; the one it carries is two files.
+        let step = Step::new(ID, format!("speak {locale}"));
+        let step = if locale == atomos_config::schema::DEFAULT_LOCALE {
+            step.reads_nothing()
+                .writes(Place::path(LOCALE_CONF))
+                .writes(Place::path(DEFAULT_LOCALE))
+        } else {
+            apt::installing(step)
+        };
         Ok(vec![
-            Step::new(ID, format!("speak {locale}"))
-                .with("locale", locale)
-                .declared(
-                    "system.locale",
-                    config
-                        .system
-                        .as_ref()
-                        .and_then(|system| system.locale.as_ref())
-                        .map(at),
-                ),
+            step.with("locale", locale).declared(
+                "system.locale",
+                config
+                    .system
+                    .as_ref()
+                    .and_then(|system| system.locale.as_ref())
+                    .map(at),
+            ),
         ])
     }
 

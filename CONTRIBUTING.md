@@ -1579,6 +1579,35 @@ than a field in a file, and what goes first is what has gone longest unused.
 with anything but the computed table, and the build script that computes it
 fails the build if it cannot read a module's source.
 
+### The order is worked out, never written down
+
+Because a key is chained onto the one before it, every step after a changed one
+runs again — so the order steps run in is what an edit costs. It is **worked
+out from what each step reads and writes in the image**, not written down as
+phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-out)):
+
+- **The unit is the step.** A module whose work has a part an operator edits
+  and a part that is expensive splits them into two steps — the SSH server and
+  who may log in, an account and its keys — so that the cheap one can go last.
+- **Every step declares what it reads and writes.** A writer comes before what
+  reads it; a step that runs a program — which can write anywhere — comes before
+  every step that writes files, so the configuration's word is the last. A
+  module's `after` list is the fallback for what no read or write can say, and
+  says why.
+- **Real dependencies are never overridden.** Two declarations that cannot both
+  hold stop the plan, naming the steps and why each waits; nothing is guessed.
+- **Where the edges leave a choice, the expensive goes first**: a step is as
+  urgent as the most expensive step waiting for it; work every image gets
+  before work a configuration's line asked for; then names. Static properties
+  only, never a field — the order is a property of what the steps do.
+
+**Enforcement:** a step that ran is compared with its declaration, and one that
+wrote or read outside it — or ran a program while declaring less than anywhere
+— stops the build, naming the path. Property tests hold the order to every edge,
+to programs first and to giving the same order for the same steps however they
+are listed; the `effect` stage boots what the order builds and checks that two
+builds of the flagship example are the same bytes.
+
 ### Two caches across every build, and never a stale one
 
 Besides the store of step results there are **two global caches, shared by every

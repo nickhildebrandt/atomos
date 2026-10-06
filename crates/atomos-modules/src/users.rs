@@ -41,7 +41,7 @@
 use atomos_config::Config;
 use atomos_config::schema::KeySource;
 use atomos_config::schema::at;
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::account::{self, Account};
 
@@ -78,15 +78,15 @@ impl Module for Users {
     }
 
     fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, Error> {
-        config
+        // Every account first, and then the keys, each a step of its own: a
+        // key is what an operator changes most about an account, and on its
+        // own it is a step the plan can put last, where changing it runs
+        // nothing else again (Q-106).
+        let mut steps: Vec<Step> = config
             .users
             .iter()
             .map(|user| {
-                // Everything that decides the account, and nothing else. The
-                // keys are in here because a key that changed is an account
-                // that changed: leaving them out would let a build serve an
-                // image whose `authorized_keys` is the previous one (§13).
-                Ok(Step::new(
+                let step = Step::new(
                     ID,
                     format!(
                         "create the {} {}",
@@ -97,32 +97,78 @@ impl Module for Users {
                         },
                         user.name.value
                     ),
-                )
-                .with("name", &user.name.value)
-                // What kind of account it is, because it decides six things at
-                // once (§12b) and a step that looked the same for both would be
-                // one the cache could answer with the wrong one.
-                .with(
-                    "kind",
-                    if user.is_a_service() {
-                        "service"
-                    } else {
-                        "person"
-                    },
-                )
-                .with("shell", user.shell_or_default())
-                .with(
-                    "groups",
-                    user.groups
-                        .iter()
-                        .map(|group| group.value.as_str())
-                        .collect::<Vec<_>>()
-                        .join(&GROUP_SEPARATOR.to_string()),
-                )
-                .with("keys", keys_for(config, user, generated)?)
-                .declared("users", at(&user.name)))
+                );
+                // The four account files it reads to choose its ids and
+                // writes its lines into, and a person's home.
+                let step = account::DATABASES.iter().fold(step, |step, file| {
+                    step.reads(Place::path(file)).writes(Place::path(file))
+                });
+                let step = if user.is_a_service() {
+                    step
+                } else {
+                    step.writes(Place::path(home_of(&user.name.value)))
+                };
+                // Everything that decides the account, and nothing else.
+                step.with("name", &user.name.value)
+                    // What kind of account it is, because it decides six
+                    // things at once (§12b) and a step that looked the same
+                    // for both would be one the cache could answer with the
+                    // wrong one.
+                    .with(
+                        "kind",
+                        if user.is_a_service() {
+                            "service"
+                        } else {
+                            "person"
+                        },
+                    )
+                    .with("shell", user.shell_or_default())
+                    .with(
+                        "groups",
+                        user.groups
+                            .iter()
+                            .map(|group| group.value.as_str())
+                            .collect::<Vec<_>>()
+                            .join(&GROUP_SEPARATOR.to_string()),
+                    )
+                    .declared("users", at(&user.name))
             })
-            .collect()
+            .collect();
+
+        for user in config.users.iter().filter(|user| !user.is_a_service()) {
+            // The keys are in the step because a key that changed is a step
+            // that changed: leaving them out would let a build serve an image
+            // whose `authorized_keys` is the previous one (§13).
+            let keys = keys_for(config, user, generated)?;
+            let count = keys.lines().filter(|line| !line.is_empty()).count();
+            if count == 0 {
+                continue;
+            }
+            let name = &user.name.value;
+            let home = home_of(name);
+            steps.push(
+                Step::new(
+                    ID,
+                    format!(
+                        "let {name} log in with {}",
+                        if count == 1 {
+                            "one key".to_owned()
+                        } else {
+                            format!("{count} keys")
+                        }
+                    ),
+                )
+                // Its ids and its home, from where creating the account
+                // wrote them.
+                .reads(Place::path(account::PASSWD))
+                .reads(Place::path(&home))
+                .writes(Place::under(format!("{home}/.ssh")))
+                .with("name", name)
+                .with("keys", keys)
+                .declared("users", at(&user.name)),
+            );
+        }
+        Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -133,28 +179,27 @@ impl Module for Users {
             problem: format!("a step with no {what} in it, which the planner does not produce"),
         };
         let name = step.inputs.get("name").ok_or_else(|| missing("name"))?;
-        let shell = step.inputs.get("shell").ok_or_else(|| missing("shell"))?;
 
+        // A step that says what kind of account it is creates one; the other
+        // kind of step lets keys in.
+        let Some(kind) = step.inputs.get("kind") else {
+            let keys = step.inputs.get("keys").ok_or_else(|| missing("keys"))?;
+            return account::authorize(rootfs, name, &split(keys, '\n'));
+        };
+
+        let shell = step.inputs.get("shell").ok_or_else(|| missing("shell"))?;
         let groups = step
             .inputs
             .get("groups")
             .map(String::as_str)
             .unwrap_or_default();
-        let keys = step
-            .inputs
-            .get("keys")
-            .map(String::as_str)
-            .unwrap_or_default();
 
-        let kind = step.inputs.get("kind").ok_or_else(|| missing("kind"))?;
         let account = match kind.as_str() {
             // Six things decided in one call rather than assembled here (§12b):
             // a system id, a group of its own, no password, no shell, no home,
             // and nothing that could log in.
             "service" => Account::service(name.clone()),
-            "person" => Account::person(name.clone())
-                .with_shell(shell.clone())
-                .with_keys(split(keys, '\n')),
+            "person" => Account::person(name.clone()).with_shell(shell.clone()),
             other => {
                 return Err(Error::Unsupported {
                     module: ID,
@@ -169,6 +214,11 @@ impl Module for Users {
 
         account::install(rootfs, &account).map(|_| ())
     }
+}
+
+/// Where a person's home is, which is where `account` makes it.
+fn home_of(name: &str) -> String {
+    format!("home/{name}")
 }
 
 /// Every public key that may log in as this account, one per line.

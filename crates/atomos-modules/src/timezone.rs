@@ -21,13 +21,9 @@
 
 use atomos_config::Config;
 use atomos_config::schema::{System, at};
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::systemfile::{self, SystemLink};
-use crate::{
-    apt, dnsmasq, drivers, firewall, kernel, keyboard, locale, manuals, networkmanager, networks,
-    packages, ssh, time,
-};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "timezone";
@@ -57,29 +53,9 @@ impl Module for Timezone {
 
     fn after(&self) -> &'static [&'static str] {
         // The conventions it writes through have to be registered, or the
-        // declaration that this module calls them is only a comment. And every
-        // module that installs a package comes first, though nothing here
-        // needs one (Q-106): a timezone is among the things a configuration's
-        // author changes most, and every step after a changed one runs again
-        // -- after this one, none of the expensive ones. A module that
-        // installs and is not named here may be placed after it, which a test
-        // of the order refuses.
-        &[
-            systemfile::ID,
-            apt::ID,
-            dnsmasq::ID,
-            drivers::ID,
-            firewall::ID,
-            kernel::ID,
-            keyboard::ID,
-            locale::ID,
-            manuals::ID,
-            networkmanager::ID,
-            networks::ID,
-            packages::ID,
-            ssh::ID,
-            time::ID,
-        ]
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[systemfile::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -95,6 +71,10 @@ impl Module for Timezone {
 
         Ok(vec![
             Step::new(ID, format!("keep time in {zone}"))
+                // The zone's file comes from the base image or a package, and
+                // is looked at before the link is made to it.
+                .reads(Place::path(format!("{ZONEINFO}/{zone}")))
+                .writes(Place::path(LOCALTIME))
                 .with("timezone", zone)
                 .declared(
                     "system.timezone",

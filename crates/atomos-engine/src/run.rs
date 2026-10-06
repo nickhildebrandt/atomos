@@ -14,8 +14,13 @@
 
 use std::collections::BTreeSet;
 
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use atomos_modulekit::rootfs::Looked;
+use atomos_modulekit::sandbox::Refusal;
 use atomos_modulekit::step::Declared;
-use atomos_modulekit::{Build, Registry, Rootfs, Sandbox, Sources, Step, Written};
+use atomos_modulekit::{Build, Places, Registry, Rootfs, Sandbox, Sources, Step, Written};
 
 use crate::plan::{Plan, Planned};
 use crate::store::{Cache, Unstored};
@@ -103,6 +108,22 @@ pub enum Error {
         declared: Option<Box<Declared>>,
     },
 
+    /// A step touched the image where it did not declare it would (Q-106).
+    #[error(
+        "the {module} module {did}{}. The order steps run in is worked out from what each \
+         declares it reads and writes (Q-106), so a step that goes outside that ran where \
+         nothing checked it could: say it in the step",
+        crate::plan::declared_as(.declared.as_deref())
+    )]
+    Undeclared {
+        /// Which module.
+        module: &'static str,
+        /// What it did, and where.
+        did: String,
+        /// Where the configuration asked for the step.
+        declared: Option<Box<Declared>>,
+    },
+
     /// A step's result read back from the cache and could not be put back,
     /// part of the way through.
     #[error(
@@ -182,6 +203,120 @@ pub struct Report {
     /// silently caches nothing looks exactly like one that is slow for a
     /// reason nobody can see (§6a).
     pub unstored: Vec<Unstored>,
+}
+
+/// The sandbox, and whether a step used it: a step that ran a program can
+/// have written anywhere, and has to have said so. Whether the sandbox is
+/// ready is asked of the real one, before any step runs.
+struct Watched<'a> {
+    sandbox: &'a dyn Sandbox,
+    used: AtomicBool,
+}
+
+impl Sandbox for Watched<'_> {
+    fn run(
+        &self,
+        image: &Rootfs,
+        commands: &[Vec<String>],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, Refusal> {
+        self.used.store(true, Ordering::Relaxed);
+        self.sandbox.run(image, commands, environment)
+    }
+}
+
+/// What a step did, against what it declared (Q-106).
+///
+/// The order was worked out from the declaration, so a step that went outside
+/// it ran in an order nothing checked. A step that ran a program writes
+/// anywhere and says so; what the program read is declared and cannot be
+/// watched. A step that ran none is held to every path it wrote and read --
+/// a directory on the way to a path it writes, and a path it writes, it may
+/// read and make.
+fn as_declared(
+    step: &Step,
+    module: &'static str,
+    changed: &BTreeSet<String>,
+    looked: &Looked,
+    ran_a_program: bool,
+) -> Result<(), Error> {
+    let undeclared = |did: String| Error::Undeclared {
+        module,
+        did,
+        declared: step.declared.clone().map(Box::new),
+    };
+    let (reads, writes) = (step.read_set(), step.write_set());
+    match (ran_a_program, writes == &Places::Everything) {
+        (true, true) => return Ok(()),
+        (true, false) => {
+            return Err(undeclared(
+                "ran a program in the sandbox, which can write anywhere, and its step declares \
+                 less"
+                    .to_owned(),
+            ));
+        }
+        (false, true) => {
+            return Err(undeclared(
+                "ran no program, and its step does not say what it writes -- which a step that \
+                 runs none can"
+                    .to_owned(),
+            ));
+        }
+        (false, false) => {}
+    }
+    if let Some(path) = changed.iter().find(|path| !writes.covers(path)) {
+        return Err(undeclared(format!(
+            "wrote /{path}, which its step does not declare"
+        )));
+    }
+    if looked.everything && reads != &Places::Everything {
+        return Err(undeclared(
+            "read the whole image, and its step declares less".to_owned(),
+        ));
+    }
+    if let Some(path) = looked
+        .paths
+        .iter()
+        .find(|path| !reads.holds(path) && !writes.covers(path))
+    {
+        return Err(undeclared(format!(
+            "read /{path}, which its step does not declare"
+        )));
+    }
+    Ok(())
+}
+
+/// What a step that ran changed -- all of it, and what its module wrote itself
+/// -- once the step is held to every rule a step is: no package's unit written
+/// over (§12a), one writer per file (§11c), and what it declared it touches
+/// (Q-106).
+///
+/// What the module wrote itself is asked before the changes are taken, because
+/// taking them clears it. Not what came back from the sandbox: a package
+/// writing its own units is not a module writing into the packages' place, and
+/// a package's file is no module's to guard -- but a module that also ran the
+/// sandbox wrote its own files as well, and those are checked and recorded as
+/// any other module's.
+fn held_to_the_rules(
+    step: &Step,
+    module: &'static str,
+    image: &mut Rootfs,
+    written: &Written,
+    ran_a_program: bool,
+) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
+    let looked = image.take_looked_at();
+    let by_module = image.by_modules().clone();
+    let changed = image.take_changes();
+    if let Some(path) = a_packaged_unit(&by_module) {
+        return Err(Error::PackagedUnit {
+            module,
+            path,
+            declared: step.declared.clone().map(Box::new),
+        });
+    }
+    one_writer(step, module, &by_module, image, written)?;
+    as_declared(step, module, &changed, &looked, ran_a_program)?;
+    Ok((changed, by_module))
 }
 
 /// One place per thing (§11c): a file another module wrote is that module's,
@@ -325,10 +460,16 @@ pub fn run(
             continue;
         }
 
+        // What was read before the step is nobody's step's.
+        image.take_looked_at();
+        let watched = Watched {
+            sandbox,
+            used: AtomicBool::new(false),
+        };
         let mut build = Build {
             image,
             sources,
-            sandbox,
+            sandbox: &watched,
             written: &written,
         };
         implementation
@@ -341,24 +482,14 @@ pub fn run(
                 source,
             })?;
 
-        // Asked before the changes are taken, because taking them clears it.
-        // What the module wrote itself, and not what came back from the
-        // sandbox: a package writing its own units is not a module writing
-        // into the packages' place (§12a), and a package's file is no
-        // module's to guard -- but a module that also ran the sandbox wrote
-        // its own files as well, and those are checked and recorded as any
-        // other module's (§11c).
         installed_afresh |= *installs;
-        let by_module = image.by_modules().clone();
-        let changed = image.take_changes();
-        if let Some(path) = a_packaged_unit(&by_module) {
-            return Err(Error::PackagedUnit {
-                module,
-                path,
-                declared: step.declared.clone().map(Box::new),
-            });
-        }
-        one_writer(step, module, &by_module, image, &written)?;
+        let (changed, by_module) = held_to_the_rules(
+            step,
+            module,
+            image,
+            &written,
+            watched.used.load(Ordering::Relaxed),
+        )?;
         written.wrote(module, &by_module);
         let kept = stored.map_or_else(
             || {

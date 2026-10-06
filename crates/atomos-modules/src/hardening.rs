@@ -49,7 +49,7 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::Role;
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::systemfile::{self, SystemFile};
 
@@ -241,6 +241,9 @@ impl Module for Hardening {
                     "harden the kernel"
                 },
             )
+            .reads_nothing()
+            .writes(Place::path(SYSCTL))
+            .writes(Place::path(BLOCKLIST))
             .with("forwards", routes.to_string()),
         ])
     }

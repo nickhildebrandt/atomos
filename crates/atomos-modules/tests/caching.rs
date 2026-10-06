@@ -148,23 +148,35 @@ fn a_change_costs_the_step_it_changed_and_everything_after_it() {
 fn a_second_configuration_reuses_what_the_first_one_did() {
     // Two configurations that begin the same way share the beginning: the
     // steps are the same work under the same keys, so the second build starts
-    // where the first one got to. A machine renamed is the common case, and
-    // the name is written after everything else for it (Q-106).
+    // where the first one got to. A machine renamed is the common case.
     let workspace = Workspace::new("shared");
     build(GATEWAY, &workspace.cache());
 
-    let (_, report) = build(&GATEWAY.replace("gw01", "gw02"), &workspace.cache());
+    let renamed = GATEWAY.replace("gw01", "gw02");
+    let (_, report) = build(&renamed, &workspace.cache());
 
-    assert!(
-        report.reused.contains(&"create the account ada".to_owned()),
-        "the shared beginning came from the cache: {report:?}"
-    );
-    // The name and the timezone are the last two steps, so the timezone after
-    // it runs again too -- and nothing that installs a package.
+    // Every step that runs a program came from the cache: the name is a step
+    // that writes files, and every one of those runs after every program
+    // (Q-106). What ran again is the name and the cheap steps after it.
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(
+        &parse("gw.yaml", &renamed).expect("the fixture parses"),
+        &registry,
+        &plan::Auxiliary::new(),
+    )
+    .expect("a plan");
+    for planned in &plan.steps {
+        let program = planned.step.write_set() == &atomos_modulekit::Places::Everything;
+        let summary = &planned.step.summary;
+        assert!(
+            !program || report.reused.contains(summary),
+            "{summary} runs a program and ran again: {report:?}"
+        );
+    }
     assert_eq!(
-        report.ran,
-        ["call the machine gw02", "keep time in Europe/Berlin"],
-        "and only the part that is new was done: {report:?}"
+        report.ran.first().map(String::as_str),
+        Some("call the machine gw02"),
+        "and what ran again begins with what changed: {report:?}"
     );
 }
 

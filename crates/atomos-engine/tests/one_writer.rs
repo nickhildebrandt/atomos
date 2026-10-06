@@ -9,7 +9,7 @@
 
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
-use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Module, Place, Registry, Rootfs, Sources, Step};
 
 /// What a test module does with its one path.
 #[derive(Clone, Copy)]
@@ -50,6 +50,8 @@ impl Module for Touches {
         // Declared as a field of its own name, so a refusal can be seen to
         // say where the step that was refused was asked for.
         let step = Step::new(self.id, format!("touch {}", self.path))
+            .reads_nothing()
+            .writes(Place::path(self.path))
             .declared(self.id, atomos_config::Location { line: 3, column: 5 });
         Ok(vec![if matches!(self.does, Does::TakeOver) {
             step.taking_over(self.path)
@@ -170,8 +172,12 @@ impl Module for Twice {
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         Ok(vec![
-            Step::new("twice", "write it").with("round", "1"),
-            Step::new("twice", "write it again").with("round", "2"),
+            Step::new("twice", "write it")
+                .writes(Place::path("/etc/one"))
+                .with("round", "1"),
+            Step::new("twice", "write it again")
+                .writes(Place::path("/etc/one"))
+                .with("round", "2"),
         ])
     }
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
@@ -272,7 +278,12 @@ impl Module for InstallsAndWrites {
         _: &atomos_config::Config,
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
-        Ok(vec![Step::new("installs", "install, and write its own")])
+        Ok(vec![
+            Step::new("installs", "install, and write its own")
+                .reads_nothing()
+                .writes(Place::path("/etc/from-a-package"))
+                .writes(Place::path("/etc/ours")),
+        ])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
         let tree = |source| atomos_modulekit::Error::tree("installs", "writing", source);
@@ -418,7 +429,11 @@ impl Module for MakesItADirectory {
         _: &atomos_config::Config,
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
-        Ok(vec![Step::new("second", "make it a directory")])
+        Ok(vec![
+            Step::new("second", "make it a directory")
+                .reads_nothing()
+                .writes(Place::path("/etc/one")),
+        ])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
         let tree = |source| atomos_modulekit::Error::tree("second", "replacing", source);

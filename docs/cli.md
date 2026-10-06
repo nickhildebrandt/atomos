@@ -63,7 +63,7 @@ examples/office-gateway.atomos.yaml: valid
     storage              no pool is made, encrypted or mounted yet, so what is written under a subvolume's mount point lives in memory and is gone at the next boot; that is the installer phase
     networks             nothing brings a declared network up yet: the profiles wait for the network phase (Q-052), and so does what is served on them
     vault: references    no secret reaches the image yet; the vault's runtime half is what delivers them
-  steps:        18
+  steps:        20
 ```
 
 The `decided:` lines are everything the configuration implies without saying
@@ -217,25 +217,27 @@ examples/office-gateway.atomos.yaml: built gw.efi
     forwarding           on                               because it serves private
     first boot           remembered                       because `target: installation` has a disk to remember it on
   from base:    3268 paths
-  steps:        18 ran, 0 from the cache
-    - harden the kernel, and route
-    - install busybox, tcpdump, vim
-    - create the account nick
+  steps:        20 ran, 0 from the cache
     - close everything but 6 opening(s) and 1 route(s)
-    - say this image is office_gateway
     - install a kernel to boot
+    - make the manual pages readable
+    - keep the clock, and serve it on 192.168.10.0/24
     - lay the keyboard out as de
     - speak de_DE.UTF-8
-    - make the manual pages readable
-    - run intranet
-    - let nick in over ssh
     - let NetworkManager own the interfaces
     - ask 9.9.9.9 and 149.112.112.112 about the rest
-    - serve the private network
-    - keep the clock, and serve it on 192.168.10.0/24
+    - install busybox, tcpdump, vim
+    - install the ssh server
+    - harden the kernel, and route
     - call the machine gw01
+    - say this image is office_gateway
+    - serve the private network
+    - run intranet
+    - let nick in over ssh
     - keep time in Europe/Berlin
+    - create the account nick
     - copy ./motd to /etc/motd
+    - let nick log in with one key
   root:         18701 paths, 245575680 bytes
   bootable:     279944704 bytes
   manifest:     gw.efi.manifest.json

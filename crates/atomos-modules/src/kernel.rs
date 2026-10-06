@@ -44,7 +44,6 @@ use atomos_config::schema::Target;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
-use crate::systemfile;
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "kernel";
@@ -105,7 +104,10 @@ impl Module for Kernel {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID, apt::ID, crate::packages::ID]
+        // The conventions it writes through have to be registered, or the
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[apt::ID]
     }
 
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
@@ -114,14 +116,16 @@ impl Module for Kernel {
         // start is not a machine this project builds. What it installs depends
         // on one thing, whether the hardware is real, and that is an input so a
         // virtual machine's kernel step is not served a real machine's.
-        Ok(vec![Step::new(ID, "install a kernel to boot").with(
-            "hardware",
-            if config.target_or_default() == Target::Vm {
-                VIRTUAL
-            } else {
-                REAL
-            },
-        )])
+        Ok(vec![
+            apt::installing(Step::new(ID, "install a kernel to boot")).with(
+                "hardware",
+                if config.target_or_default() == Target::Vm {
+                    VIRTUAL
+                } else {
+                    REAL
+                },
+            ),
+        ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {

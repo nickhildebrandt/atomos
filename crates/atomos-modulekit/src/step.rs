@@ -14,6 +14,7 @@ use std::fmt;
 
 use atomos_config::Location;
 
+use crate::effects::{Place, Places};
 use crate::sources::{Kind, Need};
 
 /// Where the configuration asked for a step, so that a step that fails can say
@@ -64,7 +65,8 @@ pub struct Step {
     /// differences rather than a saver of time (§13).
     pub inputs: BTreeMap<String, String>,
 
-    /// What this step reads from the tree the configuration came with.
+    /// What this step reads from the tree the configuration came with -- not
+    /// the image, which is [`Step::reads`].
     ///
     /// Declared rather than discovered, because it decides the cache key: a
     /// step that read a file without saying so would be cached on the file's
@@ -83,6 +85,17 @@ pub struct Step {
     /// in the configuration, never on a command line, and part of the key
     /// through the input that says so.
     pub takes_over: Vec<String>,
+
+    /// What this step reads in the image (Q-106), or nothing declared, which
+    /// is taken as everything. The order steps run in is worked out from this
+    /// and [`Step::writes`], and both are checked when the step runs
+    /// ([`crate::effects`]). Not part of the key: it describes what the
+    /// module's code does, and that code is in the epoch.
+    pub reads: Option<Places>,
+
+    /// What this step writes in the image -- everything, for a step that runs
+    /// a program in the sandbox -- or nothing declared, taken as everything.
+    pub writes: Option<Places>,
 }
 
 impl Step {
@@ -96,6 +109,8 @@ impl Step {
             needs: Vec::new(),
             declared: None,
             takes_over: Vec::new(),
+            reads: None,
+            writes: None,
         }
     }
 
@@ -125,7 +140,49 @@ impl Step {
         self
     }
 
-    /// Record something this step reads.
+    /// Say that this step reads a place in the image.
+    #[must_use]
+    pub fn reads(mut self, place: Place) -> Self {
+        self.reads = Some(self.reads.unwrap_or_else(Places::nothing).and(place));
+        self
+    }
+
+    /// Say that this step writes a place in the image.
+    #[must_use]
+    pub fn writes(mut self, place: Place) -> Self {
+        self.writes = Some(self.writes.unwrap_or_else(Places::nothing).and(place));
+        self
+    }
+
+    /// Say that this step reads nothing in the image.
+    #[must_use]
+    pub fn reads_nothing(mut self) -> Self {
+        self.reads = Some(self.reads.unwrap_or_else(Places::nothing));
+        self
+    }
+
+    /// Say that this step runs a program in the sandbox, which can write
+    /// anywhere. What the program reads is what [`Step::reads`] says.
+    #[must_use]
+    pub fn writes_anything(mut self) -> Self {
+        self.writes = Some(Places::Everything);
+        self
+    }
+
+    /// What this step reads in the image: everything, if it did not say.
+    #[must_use]
+    pub fn read_set(&self) -> &Places {
+        self.reads.as_ref().unwrap_or(&Places::Everything)
+    }
+
+    /// What this step writes in the image: everything, if it did not say.
+    #[must_use]
+    pub fn write_set(&self) -> &Places {
+        self.writes.as_ref().unwrap_or(&Places::Everything)
+    }
+
+    /// Record something this step reads from the tree the configuration came
+    /// with.
     #[must_use]
     pub fn reading(mut self, need: Need) -> Self {
         self.needs.push(need);

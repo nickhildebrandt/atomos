@@ -286,10 +286,10 @@ impl Module for Firewall {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After the packages the configuration asked for, because this module
-        // asks for one of its own and two apt runs in one build should be in
-        // an order somebody can predict.
-        &[apt::ID, systemd::ID, crate::packages::ID]
+        // The conventions it writes through have to be registered, or the
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[apt::ID, systemd::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -309,7 +309,7 @@ impl Module for Firewall {
         };
 
         Ok(vec![
-            Step::new(ID, summary)
+            apt::installing(Step::new(ID, summary))
                 .with("openings", written(&openings))
                 .with("guards", guards(&openings))
                 .with("sets", sets(config, &openings))

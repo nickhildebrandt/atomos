@@ -30,18 +30,79 @@ location travels with the step and stays out of its key. Work every image gets
 — the kernel, the hardening, the firewall, the clock, the manual pages — was
 asked for by no line, and says nothing.
 
-## The order is declared by the modules
+## The order is worked out
 
-Each module says which modules it comes after. Not a list of phases somewhere
-central, because the reason for an order lives with the module that has it:
-the files module knows that a file it places may be inside a package, and
-therefore that packages come first. A second place to keep that knowledge is a
-second place for it to drift.
+A build's steps form a graph, and the order they run in is read off it rather
+than written down anywhere (Q-106,
+[`crates/atomos-engine/src/order.rs`](../../crates/atomos-engine/src/order.rs)).
+The unit is the **step**, not the module: the `ssh` module installs the server
+in one step and says who may log in in another, and the two need not run next to
+each other.
 
-Where the declarations leave a choice, **the name decides**. So a plan is the
-same on every machine and in every run, and two people comparing plans are
-comparing the same thing. A declared order that cannot be satisfied names
-everything caught in it, and nothing else.
+### What must come before what
+
+Every step declares what it **reads** in the image and what it **writes**
+there: paths, a directory with everything below it, or — for a step that runs
+a program in the sandbox — *anywhere*. From those, and from a little that is
+declared outright, come the edges:
+
+| Edge | Because |
+| --- | --- |
+| A module's own steps, in the order it gives them | The module knows why: the network backend before the networks on it |
+| Every step of a module named in another's `after`, before every step of that one | The fallback, for what no read or write says; followed through modules that have no steps. Today every entry names a module whose code the other calls |
+| A step whose file another takes over (`replaces_atomos`), before that one | The copy is what the machine gets |
+| A step that writes what another reads, before it — unless each reads what the other writes | The reader has to see what it reads |
+| A step that runs a program, before a step that writes files | A program can write anywhere, so the file a step writes is written after it: the configuration's word is the last, and no package replaces it |
+
+**No edge is ever overridden.** A graph with a cycle in it is two declarations
+that cannot both hold, and the plan stops, naming every step on the cycle and
+why each waits for the next — not the steps that merely wait behind it.
+
+### Where that leaves a choice: what an edit costs
+
+Every step after a changed one runs again, because a step's key is chained onto
+the one before it. So among the orders the edges allow, the one chosen puts
+what is expensive first and what is cheap last:
+
+1. **A step is as urgent as the most expensive step that waits for it.** A step
+   that runs a program — seconds to a minute — is more urgent than one that only
+   writes files — milliseconds — and a cheap step that a program waits for is as
+   urgent as the program.
+2. **Work every image gets before work a line of the configuration asked for.**
+   The kernel, the clock and the manual pages change when atomos does; the
+   packages, the name and the copies change when the operator edits the file.
+3. **Then the module's name, then the step's place in the module.**
+
+Static properties only, so that one configuration is one order on every machine
+and in every run (§13), and nothing about it is a field: the order is what the
+steps do, not something an operator writes. For the example gateway that is
+every program — the firewall, the kernel, the manual pages, the clock, then the
+keyboard, the locale, the network, the packages and the SSH server — and after
+them every step that only writes files, with who may log in, the copies and an
+account's keys at the end. What that buys an edit is
+[measurement 0026](../measurements/0026-the-order-worked-out.md).
+
+### The declarations are checked
+
+An order worked out from declarations nothing holds to is an order nothing
+holds to. So a step that ran is compared with what it declared, and the build
+stops — naming the module, the step and the path — when a step:
+
+- wrote a path it did not declare (a directory made on the way to a declared
+  path is part of the declaration);
+- read a path it neither declared reading nor writing, or the whole image;
+- ran a program and declared it writes less than anywhere;
+- ran none and did not declare what it writes.
+
+The one thing declared and not checked is what a **program** reads: nothing
+short of tracing it could see that. A step that installs packages declares that
+its programs read the account databases — every package that adds a system user
+does — and the release file the archive is named from; not the files other steps
+write for the machine. A package's scripts do not read the machine's name or its
+timezone, and taking them to would put every cheap step in front of every
+expensive one. The acceptance tests boot what that order builds, and the check
+that two builds of one configuration are the same bytes holds it to account
+(§13).
 
 ## The cache key
 

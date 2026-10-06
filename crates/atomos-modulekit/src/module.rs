@@ -184,11 +184,15 @@ pub trait Module: Sync {
 
     /// Modules whose steps must all be finished before any of this one's.
     ///
-    /// Declared here rather than as a global ordering, because the reason for
-    /// the order lives with the module that has it: the files module knows
-    /// that a file it places may be inside a package, and therefore that
-    /// packages come first. A fixed list of phases somewhere else would be a
-    /// second place to keep that knowledge, and the two would drift.
+    /// The fallback, not the order: where a build's steps run is worked out
+    /// from what each declares it reads and writes ([`Step::reads`],
+    /// [`Step::writes`], Q-106), and this says what no read or write can --
+    /// today, that a module whose code this one calls is registered. An entry
+    /// says why in a comment beside it, because an order nothing explains is
+    /// an order nobody can change.
+    ///
+    /// [`Step::reads`]: crate::Step::reads
+    /// [`Step::writes`]: crate::Step::writes
     fn after(&self) -> &'static [&'static str] {
         &[]
     }

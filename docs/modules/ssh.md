@@ -8,6 +8,12 @@ this module installs `openssh-server`, writes one fragment of settings —
 block names, by key and by nothing else, and takes out the host keys the package
 made while the image was being built, so that every machine makes its own.
 
+Two steps: the server — installed, its host keys taken out, the unit that makes
+a machine's own keys on its first boot — and the fragment that says who may log
+in. The second is what an operator edits, and on its own it is a step the plan
+puts at the end, so letting somebody else in does not install the server again
+([Q-106](../build/plan.md#the-order-is-worked-out)).
+
 The block says **who** may log in and **from where**. Everything else — keys
 only, no root, no legacy algorithms, nothing forwarded — is decided here and is
 not a field, because a field for any of it would be a field for turning it off
@@ -143,7 +149,7 @@ about either.
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
 | A generated public key is the line in `/home/nick/.ssh/authorized_keys`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
 | A build with no key for a `generate` account fails, naming `nick` and `ssh-nick`; validating plans without one | A machine locked against its own operator is a defect, not a configuration |
-| A step with no accounts is refused | A machine that lets nobody in has no block and no step |
+| The server is installed by a step of its own, which lets nobody in | Who may log in is the other step's, so that changing it does not install the server again (Q-106) |
 
 **The key itself (L2).** `crates/atomos-engine/tests/keys_oracle.rs` hands a
 generated key to `ssh-keygen` and requires OpenSSH to read it, and requires a

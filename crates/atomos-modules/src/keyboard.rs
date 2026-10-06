@@ -86,7 +86,10 @@ impl Module for Keyboard {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID, apt::ID, crate::packages::ID]
+        // The conventions it writes through have to be registered, or the
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[systemfile::ID, apt::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -95,7 +98,7 @@ impl Module for Keyboard {
         let layout = system.keyboard_or_default();
 
         Ok(vec![
-            Step::new(ID, format!("lay the keyboard out as {layout}"))
+            apt::installing(Step::new(ID, format!("lay the keyboard out as {layout}")))
                 .declared("system.keyboard", system.keyboard.as_ref().map(at))
                 .with("keyboard", layout)
                 .with("console", system.console_keymap()),

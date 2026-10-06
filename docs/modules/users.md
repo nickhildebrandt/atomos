@@ -7,7 +7,10 @@ An account from a name, its groups and its keys. This is the small face
 [account](account.md) module: the block says who, and everything else about an
 account — no password, a group of its own, a home nobody else can read — is
 decided once, in the module this one calls. Each entry is one step, in the
-order the file lists them.
+order the file lists them — and a person's keys a second step, after every
+account: a key is what an operator changes most about one, and on its own it is
+a step the plan puts at the end, where changing it runs nothing else again
+([Q-106](../build/plan.md#the-order-is-worked-out)).
 
 An entry is either a **person's** account or a **service user**, and one line
 picks which ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)).
@@ -50,9 +53,10 @@ in it is executing ([decision 0010](../decisions/0010-the-tree-is-data.md)).
 
 Every group in `groups` has to be in the image when the step runs. Debian's
 base image brings the usual ones — `sudo`, `video`, `audio` and their
-neighbours — and every account brings its own. A group created by a package is
-there only if that package was installed before this step, and `users` declares
-no order against the package module.
+neighbours — and every account brings its own. A group a package creates is
+there too: the step reads the account files a package's scripts write, so every
+step that installs packages comes before it
+([the plan](../build/plan.md#the-order-is-worked-out)).
 
 ## Declared ports
 

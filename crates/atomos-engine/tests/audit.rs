@@ -305,7 +305,13 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
             _: &atomos_config::Config,
             _: &atomos_modulekit::Generated,
         ) -> Result<Vec<Step>, atomos_modulekit::Error> {
-            Ok(vec![Step::new("impatient", "fix somebody else's unit")])
+            Ok(vec![
+                Step::new("impatient", "fix somebody else's unit")
+                    .reads_nothing()
+                    .writes(atomos_modulekit::Place::path(
+                        "/usr/lib/systemd/system/ssh.service",
+                    )),
+            ])
         }
         fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
             build

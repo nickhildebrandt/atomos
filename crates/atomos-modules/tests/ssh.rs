@@ -435,23 +435,33 @@ fn validating_plans_a_generated_account_without_making_a_key() {
 }
 
 #[test]
-fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
+    // Who may log in is the other step's, so that changing it does not
+    // install the server again (Q-106): the step that installs names nobody,
+    // and writes nothing that would let anybody in.
     use atomos_modulekit::{Build, Module as _, Step};
 
     let sandbox = Packaging::default();
     let mut image = base::image();
-    let Err(error) = atomos_modules::ssh::Ssh.run(
-        &Step::new("ssh", "let somebody in over ssh"),
-        &mut Build {
-            image: &mut image,
-            sources: &base::nothing_to_read(),
-            sandbox: &sandbox,
-            written: &atomos_modulekit::Written::default(),
-        },
-    ) else {
-        panic!("a step naming no account should be refused");
-    };
-    assert!(error.to_string().contains("no accounts"), "{error}");
+    atomos_modules::ssh::Ssh
+        .run(
+            &Step::new("ssh", "install the ssh server"),
+            &mut Build {
+                image: &mut image,
+                sources: &base::nothing_to_read(),
+                sandbox: &sandbox,
+                written: &atomos_modulekit::Written::default(),
+            },
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        image.exists("/etc/systemd/system/multi-user.target.wants/ssh.service"),
+        "installed and started"
+    );
+    assert!(
+        !image.exists("/etc/ssh/sshd_config.d/10-atomos.conf"),
+        "and nobody let in by the step that installs it"
+    );
 }
 
 // --- what sshd itself says (§7) ------------------------------------------

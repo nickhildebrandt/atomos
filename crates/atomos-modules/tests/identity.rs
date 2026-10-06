@@ -239,6 +239,54 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
 }
 
 #[test]
+fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
+    // When a module wrote the machine id before an install -- this one, if a
+    // step that installs ever came after it -- a maintainer script that makes
+    // one is not taking a file of ours: apt empties it again after every run,
+    // and that is apt's own correction rather than a package's decision.
+    use atomos_modulekit::Build;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    struct Generating;
+    impl atomos_modulekit::sandbox::Sandbox for Generating {
+        fn run(
+            &self,
+            image: &Rootfs,
+            _: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
+            let mut entries = image.entries().clone();
+            entries.insert(
+                "etc/machine-id".to_owned(),
+                atomos_modulekit::rootfs::Entry::file("fedcba9876543210fedcba9876543210", 0o444),
+            );
+            Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
+        }
+    }
+
+    let mut image = base::image();
+    atomos_modules::identity::forget_the_machine(&mut image).expect("forgotten");
+    let mut written = atomos_modulekit::Written::default();
+    written.wrote(
+        atomos_modules::identity::ID,
+        &BTreeSet::from(["etc/machine-id".to_owned()]),
+    );
+    atomos_modules::apt::install(
+        &mut Build {
+            image: &mut image,
+            sources: &base::nothing_to_read(),
+            sandbox: &Generating,
+            written: &written,
+        },
+        &atomos_modules::apt::Request {
+            packages: vec!["anything".to_owned()],
+        },
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(image.read("/etc/machine-id"), Some(&b""[..]));
+}
+
+#[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Build, Module as _, Step};
 

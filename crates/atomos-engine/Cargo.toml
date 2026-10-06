@@ -23,6 +23,11 @@ ssh-key = { version = "0.7.0-rc.11", default-features = false, features = ["allo
 thiserror = "2.0.20"
 zeroize = "1.8.2"
 
+[dev-dependencies]
+# The order of a build's steps is a property of any graph of them, not of the
+# few a fixture shows (Q-106).
+proptest = { version = "1.8.0", default-features = false, features = ["std"] }
+
 [[test]]
 name = "sandbox"
 # Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
