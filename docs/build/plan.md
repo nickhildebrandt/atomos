@@ -52,6 +52,7 @@ declared outright, come the edges:
 | Every step of a module named in another's `after`, before every step of that one | The fallback, for what no read or write says; followed through modules that have no steps. Today every entry names a module whose code the other calls |
 | A step whose file another takes over (`replaces_atomos`), before that one | The copy is what the machine gets |
 | A step that writes what another reads, before it — unless each reads what the other writes | The reader has to see what it reads |
+| A step that writes a directory, before a step that writes inside it — unless each writes inside the other's, or the inner one writes what the outer one reads | Writing a path makes the directories above it that are not there, as root's and open: a copy to `~/.ssh/config` before the step that makes `~/.ssh` would leave that step finding the copy's |
 | A step that runs a program, before a step that writes files | A program can write anywhere, so the file a step writes is written after it: the configuration's word is the last, and no package replaces it |
 
 **No edge is ever overridden.** A graph with a cycle in it is two declarations
@@ -88,11 +89,18 @@ An order worked out from declarations nothing holds to is an order nothing
 holds to. So a step that ran is compared with what it declared, and the build
 stops — naming the module, the step and the path — when a step:
 
-- wrote a path it did not declare (a directory made on the way to a declared
-  path is part of the declaration);
-- read a path it neither declared reading nor writing, or the whole image;
+- wrote a path it did not declare — a directory made on the way to a declared
+  path, where there was none, is part of the declaration; one that was there
+  and was changed is not;
+- read a path it did not declare reading, before it wrote there, or the whole
+  image — what it reads back after writing it is its own work, and what it read
+  before is what decides whose step it has to come after;
 - ran a program and declared it writes less than anywhere;
 - ran none and did not declare what it writes.
+
+The record a step is compared with is the engine's to take, once per step; a
+module's code that took it would erase what it did from the check, and the
+`contract` stage refuses it.
 
 The one thing declared and not checked is what a **program** reads: nothing
 short of tracing it could see that. A step that installs packages declares that

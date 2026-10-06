@@ -6,12 +6,13 @@
 //! so a step that goes outside its own ran where nothing checked it could. Each
 //! way of going outside is refused with the module and the path; going inside
 //! -- including making the directories on the way to a declared path, and
-//! looking at what it writes -- is not.
+//! looking at what it has written -- is not.
 
 use std::collections::BTreeMap;
 
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
+use atomos_modulekit::rootfs::Entry;
 use atomos_modulekit::sandbox::Refusal;
 use atomos_modulekit::{Build, Module, Place, Registry, Rootfs, Sandbox, Sources, Step};
 
@@ -27,6 +28,11 @@ enum Does {
     ReadsMore,
     /// Walks the whole image.
     ReadsEverything,
+    /// Reads /etc/deep/declared before it writes it: what was there decides
+    /// what it does.
+    ReadsBeforeWriting,
+    /// Changes /etc, which was there, on its way to /etc/deep/declared.
+    ChangesADirectoryAbove,
     /// Runs a program.
     RunsAProgram,
 }
@@ -62,6 +68,9 @@ impl Module for Declares {
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
         let tree = |source| atomos_modulekit::Error::tree("declares", "writing", source);
+        if matches!(self.does, Does::ReadsBeforeWriting) {
+            let _ = build.image.read("/etc/deep/declared");
+        }
         let _ = build.image.read("/etc/hostname");
         build
             .image
@@ -69,7 +78,11 @@ impl Module for Declares {
             .map_err(tree)?;
         let _ = build.image.exists("/etc/deep/declared");
         match self.does {
-            Does::AsDeclared => {}
+            Does::AsDeclared | Does::ReadsBeforeWriting => {}
+            Does::ChangesADirectoryAbove => build
+                .image
+                .put("/etc", Entry::directory(0o777))
+                .map_err(tree)?,
             Does::WritesMore => build.image.write("/etc/other", b"x", 0o644).map_err(tree)?,
             Does::ReadsMore => {
                 let _ = build.image.read("/etc/secret");
@@ -106,10 +119,15 @@ fn built(does: Does, silent: bool) -> Result<run::Report, run::Error> {
         .expect("registers");
     let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
+    // What the step is given: /etc, and the file it reads in it.
+    let mut image = Rootfs::new();
+    image
+        .write("/etc/hostname", b"gw\n", 0o644)
+        .expect("written");
     run::run(
         &plan,
         &registry,
-        &mut Rootfs::new(),
+        &mut image,
         &Sources::new("/nonexistent"),
         &Empty,
         &Cache::none(),
@@ -143,6 +161,21 @@ fn a_step_that_writes_more_than_it_says_is_refused_with_the_path() {
 fn a_step_that_reads_more_than_it_says_is_refused_with_the_path() {
     let said = refused(Does::ReadsMore, false);
     assert!(said.contains("read /etc/secret"), "{said}");
+}
+
+#[test]
+fn a_step_that_reads_what_it_then_writes_declares_the_read() {
+    // Whether it does decides the order: a step whose result depends on what
+    // was there runs after whoever put it there.
+    let said = refused(Does::ReadsBeforeWriting, false);
+    assert!(said.contains("read /etc/deep/declared"), "{said}");
+}
+
+#[test]
+fn a_step_that_changes_a_directory_above_what_it_declares_is_refused() {
+    // Making one on the way is not that: /etc/deep is made, and accepted.
+    let said = refused(Does::ChangesADirectoryAbove, false);
+    assert!(said.contains("wrote /etc,"), "{said}");
 }
 
 #[test]

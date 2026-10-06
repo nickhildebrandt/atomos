@@ -128,6 +128,8 @@ fn a_tree_remembers_what_was_read_through_it_until_it_is_asked() {
     tree.write("/etc/hostname", b"gw\n", 0o644)
         .expect("written");
     tree.link("/etc/through", "/etc").expect("linked");
+    // What a step is given.
+    tree.take_changes();
     tree.take_looked_at();
 
     assert_eq!(tree.read("/etc/hostname"), Some(&b"gw\n"[..]));
@@ -136,12 +138,15 @@ fn a_tree_remembers_what_was_read_through_it_until_it_is_asked() {
         tree.entry("/etc/through/hostname").is_none(),
         "not followed"
     );
+    tree.write("/etc/motd", b"hi\n", 0o644).expect("written");
+    assert!(tree.exists("/etc/motd"));
     let looked = tree.take_looked_at();
     assert!(!looked.everything);
     assert_eq!(
         looked.paths.into_iter().collect::<Vec<_>>(),
         ["etc/hostname", "etc/missing"],
-        "what was asked for and is reachable, whether or not it is there"
+        "what was asked for and is reachable, whether or not it is there -- and not what the \
+         step wrote itself and read back"
     );
 
     let _ = tree.entries().len();
@@ -151,4 +156,29 @@ fn a_tree_remembers_what_was_read_through_it_until_it_is_asked() {
         Looked::default(),
         "and forgotten once asked"
     );
+}
+
+#[test]
+fn a_directory_encloses_what_is_inside_it_and_not_itself() {
+    let ssh = Place::under("home/ada/.ssh");
+    assert!(ssh.encloses(&Place::path("home/ada/.ssh/config")));
+    assert!(Place::path("home/ada").encloses(&ssh));
+    assert!(!ssh.encloses(&Place::under("home/ada/.ssh")), "not itself");
+    assert!(
+        !ssh.encloses(&Place::path("home/ada/.sshd")),
+        "nor a name it starts"
+    );
+
+    let these = Places::nothing()
+        .and(Place::path("etc/motd"))
+        .and(ssh.clone());
+    let config = Places::nothing().and(Place::path("home/ada/.ssh/config"));
+    assert_eq!(these.enclosing(&config), Some(&ssh));
+    assert_eq!(config.enclosing(&these), None);
+    assert_eq!(
+        these.enclosing(&Places::Everything),
+        None,
+        "anywhere is no directory"
+    );
+    assert_eq!(Places::Everything.enclosing(&these), None);
 }

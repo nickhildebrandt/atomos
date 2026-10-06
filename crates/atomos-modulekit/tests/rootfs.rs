@@ -275,6 +275,44 @@ fn an_image_that_becomes_another_one_knows_what_that_changed() {
     assert!(!image.exists("/etc/motd"));
 }
 
+#[test]
+fn a_directory_made_where_there_was_none_is_told_apart_from_one_that_was_changed() {
+    let mut image = Rootfs::new();
+    image
+        .write("/etc/hostname", b"gw\n", 0o644)
+        .expect("written");
+    image.take_changes();
+
+    image
+        .write("/etc/deep/er/file", b"x", 0o644)
+        .expect("written");
+    image.put("/etc", Entry::directory(0o700)).expect("put");
+    assert_eq!(
+        image.new_directories().iter().collect::<Vec<_>>(),
+        ["etc/deep", "etc/deep/er"],
+        "the two that were not there -- not /etc, which was, and was changed"
+    );
+    assert!(image.take_changes().contains("etc"));
+    assert!(
+        image.new_directories().is_empty(),
+        "and forgotten with the changes"
+    );
+
+    // And in a tree that came back from the sandbox.
+    let back = Rootfs::seeded(
+        [
+            ("etc".to_owned(), Entry::directory(0o755)),
+            ("etc/hostname".to_owned(), Entry::file("gw\n", 0o644)),
+            ("srv".to_owned(), Entry::directory(0o755)),
+            ("srv/file".to_owned(), Entry::file("x", 0o644)),
+        ]
+        .into(),
+    )
+    .expect("a tree the image can hold");
+    image.becomes(back);
+    assert_eq!(image.new_directories().iter().collect::<Vec<_>>(), ["srv"]);
+}
+
 // --- what is refused ---------------------------------------------------
 
 #[test]

@@ -241,6 +241,62 @@ fn a_copy_can_belong_to_an_account_the_configuration_declared() {
     );
 }
 
+#[test]
+fn a_copy_into_an_accounts_ssh_directory_leaves_it_the_accounts_and_closed() {
+    // The keys step writes ~/.ssh and the copy writes inside it, so the keys
+    // come first: a copy first would make ~/.ssh on its way, as root's and
+    // open, and that is what the keys step would have found (Q-106).
+    let shipped = Shipped::new("into-ssh");
+    shipped.file("ssh_config", b"Host *\n", 0o600);
+    let source = "\
+schema: 2
+name: gw
+networks:
+  - name: private
+    role: provider
+    vlan: 30
+    address: 192.168.10.1/24
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+users:
+  - name: ada
+    ssh_keys: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada\"]
+ssh:
+  reachable_from: [private]
+  users:
+    - name: ada
+      keys: declared
+files:
+  - from: ssh_config
+    to: /home/ada/.ssh/config
+    owner: ada
+    group: ada
+";
+
+    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let sources = Sources::new(&shipped.0);
+    let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+    let at = |summary: &str| {
+        plan.steps
+            .iter()
+            .position(|planned| planned.step.summary.starts_with(summary))
+            .unwrap_or_else(|| panic!("no step {summary:?}"))
+    };
+    assert!(
+        at("let ada log in") < at("copy"),
+        "the directory before what is in it"
+    );
+
+    let image = shipped.build(source);
+    let ssh = image.entry("/home/ada/.ssh").expect("the directory");
+    assert_eq!((ssh.mode, ssh.owner), (0o700, Owner::user(1000, 1000)));
+    assert!(image.exists("/home/ada/.ssh/config"));
+    assert!(image.exists("/home/ada/.ssh/authorized_keys"));
+}
+
 // --- a whole tree ------------------------------------------------------
 
 #[test]

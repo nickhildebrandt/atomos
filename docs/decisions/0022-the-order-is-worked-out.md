@@ -30,9 +30,9 @@ worked out from that ([`order.rs`](../../crates/atomos-engine/src/order.rs)):
 
 - **Edges** — a module's own steps in its order; every step of a module named in
   `after` first; a taken-over file's writer first; a writer before what reads it,
-  unless each reads what the other writes; and a step that runs a program —
-  which can write anywhere — before every step that writes files, so the
-  configuration's word is the last.
+  unless each reads what the other writes; the writer of a directory before what
+  writes inside it; and a step that runs a program — which can write anywhere —
+  before every step that writes files, so the configuration's word is the last.
 - **A cycle is a contradiction**, and the plan stops naming the steps on it and
   why each waits. Nothing is guessed to break it.
 - **Where the edges leave a choice**: a step is as urgent as the most expensive
@@ -40,7 +40,9 @@ worked out from that ([`order.rs`](../../crates/atomos-engine/src/order.rs)):
   before work a line asked for, then the module's name and the step's place.
 - **Declarations are checked** when a step runs: writing or reading outside
   them, or running a program while declaring less than anywhere, stops the
-  build with the path. What a program reads is declared and not checked —
+  build with the path. A read is of what the step was given — before it wrote
+  there — and a directory above a declared path is the step's to make where
+  there was none, never to change where there was one. What a program reads is declared and not checked —
   nothing short of tracing could — and is the account databases and the release
   file for every step that installs packages.
 - **Steps are split where an edit and an expense meet**: the SSH server and who
@@ -90,6 +92,21 @@ that the example gateway's programs all come before its files. The QEMU
 acceptance tests boot what the order builds, and the `effect` stage builds the
 gateway twice and requires the same bytes.
 
+## The review
+
+A review of the first version found that two steps that only write files had
+no edge between them when one wrote inside the other's directory: a copy to
+`~/.ssh/config` ran before the step that makes `~/.ssh`, made the directory on
+its way as root's and open, and the keys step kept what it found. Correct
+declarations, and a subtly different image — the one thing this decision says
+cannot happen. The edge for a directory and what is inside it is the answer,
+and the keys step now puts `~/.ssh` as the account's whatever was there. The
+same review found that a read of a path the step also wrote was never counted,
+though whether a step declares it decides the order, and that a directory above
+a declared path could be changed rather than only made; both are checked now.
+And the record a step is checked against is the engine's alone: the `contract`
+stage refuses a module's code that takes it.
+
 ## Consequences
 
 An edit to the machine's name, its timezone, a copy, who may log in over SSH or
@@ -98,3 +115,12 @@ writes files lands after every program without anybody naming it; one that
 reads what another writes waits for it without anybody naming it either. A
 module that declares wrongly is a build that stops, not an image that is subtly
 different.
+
+Two things moved with the order, and both are stricter. **The packages are
+installed after the steps that configure what every image gets** — the
+firewall, the keyboard, the network, the clock — so apt's check that no package
+replaces one of our files now covers theirs too, and a package that does stops
+the build where before the module wrote its file again afterwards. **The
+accounts are made after every package**, so a service user named like an
+account a package makes for itself — `dnsmasq`, `_chrony` — is refused as one
+the image already has, where before the package found ours.

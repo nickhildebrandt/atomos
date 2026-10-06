@@ -11,6 +11,9 @@
 //! - a step that takes over a file another writes comes after it;
 //! - a step that writes what another reads comes before it, unless each reads
 //!   what the other writes, which leaves the two to the choice below;
+//! - a step that writes a directory comes before one that writes inside it,
+//!   so that what the inner step makes on its way -- the directories above
+//!   its file, as root's -- is never what the directory's own step finds;
 //! - a step that runs a program -- which can write anywhere -- comes before a
 //!   step that writes files, so that the configuration's word is the last:
 //!   no package can replace a file after the step that wrote it.
@@ -63,6 +66,9 @@ pub(crate) enum Because {
     TakesOver(String),
     /// The earlier step writes what the later one reads, there.
     Reads(String),
+    /// The earlier step writes a directory, there, that the later one writes
+    /// inside of.
+    Encloses(String),
     /// The earlier step runs a program, and the later one writes files.
     ProgramFirst,
 }
@@ -74,6 +80,7 @@ impl std::fmt::Display for Because {
             Self::After => write!(f, "its module's `after` names the other's"),
             Self::TakesOver(path) => write!(f, "it takes over {path}, which the other writes"),
             Self::Reads(place) => write!(f, "it reads {place}, which the other writes"),
+            Self::Encloses(place) => write!(f, "it writes inside {place}, which the other writes"),
             Self::ProgramFirst => write!(
                 f,
                 "the other runs a program, which could write any file this one writes"
@@ -121,6 +128,12 @@ fn must_precede(
         return Some(Because::Reads(earlier.writes.where_it_meets(later.reads)));
     }
     let data_the_other_way = reads(later, earlier) && !reads(earlier, later);
+    if let Some(directory) = earlier.writes.enclosing(later.writes)
+        && later.writes.enclosing(earlier.writes).is_none()
+        && !data_the_other_way
+    {
+        return Some(Because::Encloses(directory.to_string()));
+    }
     (runs_a_program(earlier)
         && !runs_a_program(later)
         && earlier.writes.meets(later.writes)
@@ -401,6 +414,43 @@ mod tests {
     }
 
     #[test]
+    fn a_directory_comes_before_what_is_written_inside_it() {
+        // Whatever the names: the copy would make ~/.ssh on its way, as
+        // root's, and the directory's own step would find it there.
+        let (nothing, ssh, config) = (
+            Places::nothing(),
+            these(&[Place::under("home/ada/.ssh")]),
+            these(&[Place::path("home/ada/.ssh/config")]),
+        );
+        let nodes = [
+            node("a-copy", 0, &nothing, &config),
+            node("z-keys", 0, &nothing, &ssh),
+        ];
+        let placed = order(&nodes, &none).expect("an order");
+        assert_eq!(modules(&nodes, &placed), ["z-keys", "a-copy"]);
+
+        // Two that each write inside the other's are left to the choice, and
+        // so is one whose inner step writes what the outer one reads.
+        let (etc, motd) = (
+            these(&[Place::under("etc"), Place::path("home/ada/x")]),
+            these(&[Place::path("etc/motd"), Place::under("home/ada")]),
+        );
+        let nodes = [
+            node("z-outer", 0, &nothing, &etc),
+            node("a-inner", 0, &nothing, &motd),
+        ];
+        let placed = order(&nodes, &none).expect("an order");
+        assert_eq!(modules(&nodes, &placed), ["a-inner", "z-outer"]);
+        let all_of_etc = these(&[Place::under("etc")]);
+        let nodes = [
+            node("a-outer", 0, &motd, &all_of_etc),
+            node("z-inner", 0, &nothing, &motd),
+        ];
+        let placed = order(&nodes, &none).expect("an order");
+        assert_eq!(modules(&nodes, &placed), ["z-inner", "a-outer"]);
+    }
+
+    #[test]
     fn a_module_keeps_its_own_order() {
         let (nothing, one) = (Places::nothing(), these(&[Place::path("etc/one")]));
         // The second step runs a program and would otherwise go first.
@@ -466,6 +516,10 @@ mod tests {
                 "takes over /etc/hosts",
             ),
             (Because::Reads("/etc/y".to_owned()), "reads /etc/y"),
+            (
+                Because::Encloses("/home/ada/.ssh/…".to_owned()),
+                "writes inside /home/ada/.ssh/…",
+            ),
             (Because::ProgramFirst, "runs a program"),
         ] {
             assert!(because.to_string().contains(says), "{because}");

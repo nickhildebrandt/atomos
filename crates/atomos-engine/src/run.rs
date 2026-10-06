@@ -231,13 +231,15 @@ impl Sandbox for Watched<'_> {
 /// The order was worked out from the declaration, so a step that went outside
 /// it ran in an order nothing checked. A step that ran a program writes
 /// anywhere and says so; what the program read is declared and cannot be
-/// watched. A step that ran none is held to every path it wrote and read --
-/// a directory on the way to a path it writes, and a path it writes, it may
-/// read and make.
+/// watched. A step that ran none is held to every path it wrote -- what it
+/// declared, and the directories on the way there that the image did not
+/// have; one it had and the step changed is one the step writes -- and to
+/// every path it read before writing it: a step whose result depends on what
+/// was there is a step that has to come after whoever put it there.
 fn as_declared(
     step: &Step,
     module: &'static str,
-    changed: &BTreeSet<String>,
+    (changed, new_directories): (&BTreeSet<String>, &BTreeSet<String>),
     looked: &Looked,
     ran_a_program: bool,
 ) -> Result<(), Error> {
@@ -265,7 +267,10 @@ fn as_declared(
         }
         (false, false) => {}
     }
-    if let Some(path) = changed.iter().find(|path| !writes.covers(path)) {
+    let declared = |path: &String| {
+        writes.holds(path) || (new_directories.contains(path) && writes.covers(path))
+    };
+    if let Some(path) = changed.iter().find(|path| !declared(path)) {
         return Err(undeclared(format!(
             "wrote /{path}, which its step does not declare"
         )));
@@ -275,11 +280,7 @@ fn as_declared(
             "read the whole image, and its step declares less".to_owned(),
         ));
     }
-    if let Some(path) = looked
-        .paths
-        .iter()
-        .find(|path| !reads.holds(path) && !writes.covers(path))
-    {
+    if let Some(path) = looked.paths.iter().find(|path| !reads.holds(path)) {
         return Err(undeclared(format!(
             "read /{path}, which its step does not declare"
         )));
@@ -362,6 +363,7 @@ fn held_to_the_rules(
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
     let looked = image.take_looked_at();
     let by_module = image.by_modules().clone();
+    let new_directories = image.new_directories().clone();
     let changed = image.take_changes();
     if let Some(path) = a_packaged_unit(&by_module) {
         return Err(Error::PackagedUnit {
@@ -371,7 +373,13 @@ fn held_to_the_rules(
         });
     }
     one_writer(step, module, &by_module, image, written)?;
-    as_declared(step, module, &changed, &looked, ran_a_program)?;
+    as_declared(
+        step,
+        module,
+        (&changed, &new_directories),
+        &looked,
+        ran_a_program,
+    )?;
     Ok((changed, by_module))
 }
 

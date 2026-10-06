@@ -54,6 +54,15 @@ impl Place {
         }
     }
 
+    /// Whether the other place is inside this one and not this one: this is a
+    /// directory, and writing the other writes into it.
+    #[must_use]
+    pub fn encloses(&self, other: &Self) -> bool {
+        let (Self::Path(directory) | Self::Under(directory)) = self;
+        let (Self::Path(inner) | Self::Under(inner)) = other;
+        inner != directory && within(directory, inner)
+    }
+
     /// Whether two places have a path in common.
     #[must_use]
     pub fn meets(&self, other: &Self) -> bool {
@@ -149,6 +158,19 @@ impl Places {
             (Self::These(one), Self::These(two)) => one
                 .iter()
                 .any(|place| two.iter().any(|other| place.meets(other))),
+        }
+    }
+
+    /// The first place of these that a place of those is inside: a directory
+    /// these write, which writing those writes into. Never for everything,
+    /// which is not a directory but anywhere.
+    #[must_use]
+    pub fn enclosing(&self, other: &Self) -> Option<&Place> {
+        match (self, other) {
+            (Self::These(one), Self::These(two)) => one
+                .iter()
+                .find(|place| two.iter().any(|inner| place.encloses(inner))),
+            _ => None,
         }
     }
 

@@ -1590,10 +1590,10 @@ phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-ou
   and a part that is expensive splits them into two steps — the SSH server and
   who may log in, an account and its keys — so that the cheap one can go last.
 - **Every step declares what it reads and writes.** A writer comes before what
-  reads it; a step that runs a program — which can write anywhere — comes before
-  every step that writes files, so the configuration's word is the last. A
-  module's `after` list is the fallback for what no read or write can say, and
-  says why.
+  reads it, and the writer of a directory before what writes inside it; a step
+  that runs a program — which can write anywhere — comes before every step that
+  writes files, so the configuration's word is the last. A module's `after`
+  list is the fallback for what no read or write can say, and says why.
 - **Real dependencies are never overridden.** Two declarations that cannot both
   hold stop the plan, naming the steps and why each waits; nothing is guessed.
 - **Where the edges leave a choice, the expensive goes first**: a step is as
@@ -1603,7 +1603,11 @@ phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-ou
 
 **Enforcement:** a step that ran is compared with its declaration, and one that
 wrote or read outside it — or ran a program while declaring less than anywhere
-— stops the build, naming the path. Property tests hold the order to every edge,
+— stops the build, naming the path. A read is one of what the step was given,
+before it wrote there; a directory above a declared path is the step's to make
+where there was none, not to change where there was one. The record it is
+compared with is the engine's to take: the `contract` stage fails when a
+module's code takes it. Property tests hold the order to every edge,
 to programs first and to giving the same order for the same steps however they
 are listed; the `effect` stage boots what the order builds and checks that two
 builds of the flagship example are the same bytes.

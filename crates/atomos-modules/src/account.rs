@@ -382,9 +382,12 @@ pub fn authorize(rootfs: &mut Rootfs, name: &str, keys: &[String]) -> Result<(),
     }
     let owner = Owner::user(uid, gid);
 
+    // Put, not made where missing: a directory something else left there --
+    // a file copied into it makes the directories on its way, as root's -- is
+    // the account's all the same, and closed.
     let ssh = format!("{home}/.ssh");
     rootfs
-        .directory(&ssh, 0o700, owner)
+        .put(&ssh, Entry::directory(0o700).owned_by(owner))
         .map_err(|source| Error::tree(ID, format!("making {ssh}"), source))?;
 
     let mut contents = String::new();

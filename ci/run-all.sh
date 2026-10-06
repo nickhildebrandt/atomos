@@ -1064,6 +1064,29 @@ check_modules_resolve_nothing() {
     note "$inspected module source(s) resolve nothing; what they read, they read through Sources"
 }
 
+check_modules_leave_the_record() {
+    # Q-106: a step is held to what it declared by what the tree recorded it
+    # reading and writing, and taking that record is the engine's, once per
+    # step. A module that took it would erase what it did from the check --
+    # and its writes from the layer the cache keeps -- and nothing at run time
+    # could tell.
+    local modules="$REPO_ROOT/crates/atomos-modules/src"
+    [ -d "$modules" ] || { note "no modules yet"; return; }
+    local pattern='\b(take_changes|take_looked_at)\b'
+    local inspected=0
+    while IFS= read -r file; do
+        [ -z "$file" ] && continue
+        inspected=$((inspected + 1))
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            fail "$(rel "$file"):$line takes the record its step is checked against (Q-106)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+            action "leave it to the engine, which takes it once per step"
+        done < <(production_code "$file" | grep -nE "$pattern" || true)
+    done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
+    note "$inspected module source(s) leave the record of what they did to the engine"
+}
+
 check_no_configuration_from_code() {
     # §5a: what a module needs from another, it says through that module's
     # types. It does not write configuration text and hand it to the parser:
@@ -1119,6 +1142,7 @@ stage_contract() {
     check_no_configuration_from_code
     check_no_external_commands
     check_modules_resolve_nothing
+    check_modules_leave_the_record
     check_toolchain
     check_license_headers
     check_anyhow

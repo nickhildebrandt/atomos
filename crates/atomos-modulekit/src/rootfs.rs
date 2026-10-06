@@ -158,6 +158,11 @@ pub struct Rootfs {
     /// the sandbox.
     by_modules: BTreeSet<String>,
 
+    /// The directories made where there were none since somebody last asked:
+    /// on the way to a path written below them, or in a tree that came back
+    /// from the sandbox. The part of `changed` that is new rather than changed.
+    new_directories: BTreeSet<String>,
+
     /// What was read through this tree since somebody last asked, so that a
     /// step can be held to what it declared it reads (Q-106). Behind a lock
     /// because reading takes `&self`, and a tree is read from several threads
@@ -170,7 +175,8 @@ pub struct Rootfs {
 pub struct Looked {
     /// Whether the whole tree was, through [`Rootfs::entries`].
     pub everything: bool,
-    /// The paths that were, as the image keys them.
+    /// The paths that were, as the image keys them -- before they were
+    /// changed, which is when what is there is what the step was given.
     pub paths: BTreeSet<String>,
 }
 
@@ -286,6 +292,7 @@ impl Rootfs {
             // wrote and nothing else.
             changed: BTreeSet::new(),
             by_modules: BTreeSet::new(),
+            new_directories: BTreeSet::new(),
             looked_at: std::sync::Mutex::default(),
         })
     }
@@ -308,7 +315,16 @@ impl Rootfs {
     /// step left there, and nothing there is what the step removed.
     pub fn take_changes(&mut self) -> BTreeSet<String> {
         self.by_modules.clear();
+        self.new_directories.clear();
         std::mem::take(&mut self.changed)
+    }
+
+    /// The directories made where there were none since the last
+    /// [`Self::take_changes`] -- as against one that was there and was
+    /// changed, which is a write like any other.
+    #[must_use]
+    pub fn new_directories(&self) -> &BTreeSet<String> {
+        &self.new_directories
     }
 
     /// What modules wrote through this tree since the last
@@ -456,8 +472,14 @@ impl Rootfs {
         // the tree to the sandbox changes hundreds of paths that are the
         // packages' rather than ours (§12).
         for (path, entry) in &other.entries {
-            if self.entries.get(path) != Some(entry) {
-                self.changed.insert(path.clone());
+            match self.entries.get(path) {
+                Some(was) if was == entry => {}
+                was => {
+                    if was.is_none() && entry.content == Content::Directory {
+                        self.new_directories.insert(path.clone());
+                    }
+                    self.changed.insert(path.clone());
+                }
             }
         }
         for path in self.entries.keys() {
@@ -584,7 +606,11 @@ impl Rootfs {
     #[must_use]
     pub fn entry(&self, path: &str) -> Option<&Entry> {
         let key = self.reachable(path).ok()?;
-        self.looking().paths.insert(key.clone());
+        // What the step has already changed it reads back as its own work;
+        // what it has not is what the step was given, and that is a read.
+        if !self.changed.contains(&key) {
+            self.looking().paths.insert(key.clone());
+        }
         self.entries.get(&key)
     }
 
@@ -677,6 +703,7 @@ impl Rootfs {
                 self.entries
                     .insert(prefix.clone(), Entry::directory(IMPLIED_DIRECTORY_MODE));
                 self.changed.insert(prefix.clone());
+                self.new_directories.insert(prefix.clone());
             }
         }
     }
