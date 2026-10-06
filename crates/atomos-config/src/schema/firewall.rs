@@ -279,6 +279,39 @@ pub fn group_set(group: &str) -> String {
     format!("group.{group}")
 }
 
+/// The named limit a route entry's rate is, shared by every rule the entry
+/// becomes (Q-095): its pair, and the groups it is narrowed to, which tell it
+/// from the pair's other entries.
+#[must_use]
+pub fn route_limit(route: &Route) -> String {
+    let mut name = format!("route.{}.{}", route.from.value, route.to.value);
+    if !route.only.is_empty() {
+        let mut groups: Vec<&str> = route
+            .only
+            .iter()
+            .map(|group| group.value.as_str())
+            .collect();
+        groups.sort_unstable();
+        name.push_str(".for.");
+        name.push_str(&groups.join("."));
+    }
+    name
+}
+
+/// A rate as a named limit holds it, the way `nft list limit` prints one: the
+/// form [`nft_limit`] gives, less the keyword and the burst, which nftables
+/// keeps for a named packet limit without listing it.
+#[must_use]
+pub fn nft_named_limit(written: &str) -> Option<String> {
+    let inline = nft_limit(written)?;
+    let rate = inline.strip_prefix("limit ").unwrap_or(&inline);
+    Some(
+        rate.strip_suffix(" burst 5 packets")
+            .unwrap_or(rate)
+            .to_owned(),
+    )
+}
+
 /// The set a group's clients bound to their hardware are kept in.
 #[must_use]
 pub fn bound_set(group: &str) -> String {

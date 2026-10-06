@@ -87,6 +87,7 @@ Nothing else is escaped and nothing is quoted, so a parser needs no state beyond
 | `port-closed` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `routes` | from, to |
 | `no-route` | from, to |
+| `nft-narrowed` | from, to, `tcp/<port>` or `udp/<port>` — or `any` for every port but the exempt ones —, the exempt ports joined by commas or `-` for none, the sets joined by commas; asked of what `nft -j list ruleset` answers: every rule of atomos's forward chain that accepts the port from one network to the other matches one of the sets, and one does. A rule this daemon cannot read fails the claim rather than passing it |
 | `file-matches-source` | path, source |
 | `mode-matches-source` | path, source |
 | `tree-matches-source` | path, source, `dotfiles` or `no-dotfiles` |

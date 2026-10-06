@@ -104,6 +104,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-097 | Every ESP, in every output, is one size: room for the largest UKI FAT32 can hold (4 GiB less a byte, decision 0002) and 64 MiB for the filesystem — its upper bound is its lower bound; a UKI that does not fit is refused when it is made. Supersedes Q-075's 1 GiB — CONTRIBUTING §14a |
 | Q-103 | apt's download directories are always bound — to the shared cache, or to an empty directory of the build's own — and the mount points the sandbox makes are taken away again, so a cached and a fresh build give the same image by construction; the apt test checks the base image's directories — [the sandbox](build/sandbox.md) |
 | Q-099 | A copy into sshd's, sysctl's, modprobe's or systemd's directories — the places the hardening lives — is refused with no exception, naming the field to use instead; and generally, whoever touches a file atomos writes stops the build, unless the configuration says so where it names the file: `replaces_atomos` on a single copy, for a file atomos writes of its own accord — §12 |
+| Q-095 | A pair may be open on some ports and narrowed to groups on others; a port in both is refused, and an open entry without ports carries every port. A route's rate is a named limit of its entry, shared by all its rules; the narrowing is claimed per port as a yes or no over `nft -j list ruleset`, read by the daemon — [the firewall](modules/firewall.md) |
 
 ---
 
@@ -733,60 +734,6 @@ root is up — a driver that did not load, a squashfs that would not mount — a
 those are exactly the ones 2 cannot help with. With a signed UKI the parameter
 cannot be added by anyone who could not already replace the image. It adds a
 file to every image, so it is yours.
-
-## Q-095 — A group with ports the rest of its network does not have
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-05 |
-| **Area** | `firewall.routes`, the check step, the firewall's rules and claims |
-| **Status** | open — refused as before; the refusal now says why |
-
-The schema reads every route entry as a permission and none as a denial, and an
-entry naming `only`, `ports` or `rate` permits less than one that does not. Read
-that way, "the web for everyone and SSH for the administrators" is two entries
-for one pair: one open on `tcp/80`, one narrowed to `admins` on `tcp/22`. The
-check step refuses it, because a pair is either open or narrowed. Until today
-the refusal said the open entry already permits everything the narrowed one
-does, which was false for these two; it now says that the file cannot say this
-yet, and names this question. The case where it was true is refused as before.
-
-Accepting it takes three decisions, each with a consequence beyond the check
-step:
-
-1. **Which overlaps stay refused.** A narrowed entry naming a port the open
-   entry also carries reads as "only the administrators", while everyone has
-   it. A narrowed entry with no ports beside an open one with some — everything
-   for the administrators, the web for everyone — reads as what it does.
-2. **What a route's `rate` counts.** Its rule is the pair's
-   (`iifname … oifname … limit rate over … drop`), so it counts everything that
-   crosses, under whichever entry it crossed: a rate on the web entry would slow
-   the administrators' SSH as well. The schema calls it "the route as a whole",
-   and the firewall's page now says it is the pair. Several entries narrowed to
-   different groups are accepted today, so this already applies to them.
-3. **The narrowing claim.** `firewall:narrowed/<pair>` asks that nothing
-   crosses the pair without a group, in any shape. With an open entry on other
-   ports that is false on a correct machine; it would have to ask about the
-   narrowed entries' own ports, which nftables lists as one port or as a set.
-
-**My leaning:** accept a narrowed entry beside an open one when no port is in
-both, counting "no ports" as all of them only on the open side — so the two
-examples above are accepted and "SSH for everyone and also for the
-administrators" stays refused. Count an entry's rate over what the entry
-permits, its groups and its ports, through one named limit that all of its
-rules share, so one ceiling stays one across its TCP and UDP rules and its
-loose and bound sets. Ask the narrowing per narrowed entry and port, as a yes
-or no over what `nft -j list ruleset` says rather than a needle in its text.
-All three change what is accepted or what a rate means, so they are yours.
-
-(Fixed with this entry: a pair with two narrowed entries gave two claims one
-name — the narrowing, a port both named, a rate each — and a port written twice
-in one entry did too; the narrowing is now the pair's, a shared port or group
-is claimed once, a narrowed entry's rate is named by its groups, and a port
-twice in one entry is refused like any permission stated twice. Two entries for
-the same clients on different ports were refused as "permitted twice"; they
-still are, and the remedy now says that one entry with the ports of both says
-the same.)
 
 ## Q-098 — Which memory allocator `atomos` uses
 

@@ -22,9 +22,11 @@
 //! service — a user is free to run their own on 53.
 
 use super::{Check, Expectation, Level, Origin};
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::schema::{
     Config, Group, Port, Role, Route, bound_set, firewall::parse_port, group_set, nft_limit,
-    nft_saddr,
+    nft_named_limit, nft_saddr, route_limit,
 };
 
 /// The services atomos runs on a network it provides.
@@ -158,23 +160,42 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
     if let Some((rate, limit)) = route
         .rate
         .as_ref()
-        .and_then(|rate| Some((rate, nft_limit(&rate.value)?)))
+        .and_then(|rate| Some((rate, nft_named_limit(&rate.value)?)))
     {
+        // An entry's own: a pair may have one for each set of groups, and the
+        // check step refuses two for the same set.
+        let entry = if route.only.is_empty() {
+            pair.clone()
+        } else {
+            let mut groups: Vec<&str> = route.only.iter().map(|g| g.value.as_str()).collect();
+            groups.sort_unstable();
+            format!("{pair}/{}", groups.join(","))
+        };
+        let name = route_limit(route);
+        let origin = Origin::declared("firewall.routes.rate", rate.defined.line());
+        // The ceiling, as nftables holds it: one named limit for the entry,
+        // which counts what it permits and nothing else on the pair (Q-095).
         out.push(Expectation {
-            // An entry's own: a pair may have one for each set of groups, and
-            // the check step refuses two for the same set.
-            id: if route.only.is_empty() {
-                format!("firewall:rate/{pair}")
-            } else {
-                let mut groups: Vec<&str> = route.only.iter().map(|g| g.value.as_str()).collect();
-                groups.sort_unstable();
-                format!("firewall:rate/{pair}/{}", groups.join(","))
-            },
+            id: format!("firewall:rate/{entry}"),
             level: Level::Two,
-            origin: Origin::declared("firewall.routes.rate", rate.defined.line()),
+            origin: origin.clone(),
+            check: Check::CommandOutputContains {
+                argv: ["nft", "list", "limit", "inet", "atomos", name.as_str()]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: limit,
+            },
+        });
+        // And what crosses under the entry goes through it.
+        out.push(Expectation {
+            id: format!("firewall:rate_counts/{entry}"),
+            level: Level::Two,
+            origin,
             check: Check::CommandOutputContains {
                 argv: nft_ruleset(),
-                needle: format!("{between} {limit} drop"),
+                // The name is the entry's alone, so a rule that drops through
+                // it is one of the entry's rules.
+                needle: format!("limit name \"{name}\" drop"),
             },
         });
     }
@@ -182,41 +203,131 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
     out
 }
 
-/// The half that makes a narrowing one: nothing crosses a narrowed pair
-/// without a group.
+/// The half that makes a narrowing one, asked of nftables port by port
+/// (Q-095): of the rules that accept a port a narrowed entry grants, every one
+/// matches the sets of the entries that grant it, and one does.
 ///
-/// Claimed of the pair rather than of each entry, and of every shape a rule
-/// that matches no group can take -- a TCP port, a UDP port, any protocol --
-/// because the check step refuses an entry open to the whole network beside
-/// one narrowed to groups, so on such a pair there is no such rule at all.
+/// A pair may be open to its whole source network on some ports beside them --
+/// the check step refuses a port in both -- so the claim is about the ports the
+/// narrowed entries name, each on its own. A narrowed entry with no ports
+/// grants every port nothing else on the pair answers for, and that is one
+/// more claim: every such port, through its groups' sets only.
 fn narrowed(config: &Config) -> Vec<Expectation> {
-    let mut out: Vec<Expectation> = Vec::new();
-    for route in &config.firewall.routes {
-        let Some(first) = route.only.first() else {
-            continue;
+    let mut pairs: BTreeMap<(&str, &str), Vec<&Route>> = BTreeMap::new();
+    for route in config
+        .firewall
+        .routes
+        .iter()
+        .filter(|route| !route.only.is_empty())
+    {
+        pairs
+            .entry((route.from.value.as_str(), route.to.value.as_str()))
+            .or_default()
+            .push(route);
+    }
+
+    let mut out = Vec::new();
+    for ((from, to), narrowed) in pairs {
+        let ports_of = |route: &Route| -> BTreeSet<Port> {
+            route
+                .ports
+                .iter()
+                .filter_map(|port| parse_port(&port.value))
+                .collect()
         };
-        let (from, to) = (&route.from.value, &route.to.value);
-        let id = format!("firewall:narrowed/{from}->{to}");
-        if out.iter().any(|claim| claim.id == id) {
-            continue;
+        let named: BTreeSet<Port> = narrowed.iter().flat_map(|route| ports_of(route)).collect();
+        let claim =
+            |port: Option<Port>, exempt: Vec<Port>, grantors: &[&Route], origin| Expectation {
+                id: format!(
+                    "firewall:narrowed/{from}->{to}/{}",
+                    port.map_or_else(|| "any".to_owned(), Port::written)
+                ),
+                level: Level::Two,
+                origin,
+                check: Check::NarrowedTo {
+                    from: from.to_owned(),
+                    to: to.to_owned(),
+                    port,
+                    exempt,
+                    sets: sets_of(config, grantors),
+                },
+            };
+
+        // Each port once, from the first entry that names it -- whose line the
+        // claim points at -- granted by every entry that names it or no port.
+        let mut claimed = BTreeSet::new();
+        let declared = narrowed
+            .iter()
+            .flat_map(|route| &route.ports)
+            // Level one accepted every port, so each one parses.
+            .filter_map(|written| Some((written, parse_port(&written.value)?)));
+        for (written, port) in declared {
+            if !claimed.insert(port) {
+                continue;
+            }
+            let grantors: Vec<&Route> = narrowed
+                .iter()
+                .copied()
+                .filter(|route| route.ports.is_empty() || ports_of(route).contains(&port))
+                .collect();
+            out.push(claim(
+                Some(port),
+                Vec::new(),
+                &grantors,
+                Origin::declared("firewall.routes.ports", written.defined.line()),
+            ));
         }
-        // grep says 1 for nothing found and 2 for an error, which is not an
-        // answer; nor is a ruleset nft could not list.
-        let unnarrowed =
-            format!("iifname \"{from}\" oifname \"{to}\" (tcp dport|udp dport|meta l4proto)");
-        out.push(Expectation {
-            id,
-            level: Level::Two,
-            origin: Origin::declared("firewall.routes.only", first.defined.line()),
-            check: Check::CommandSucceeds {
-                argv: shell(&format!(
-                    "rules=$(nft list ruleset) || exit 2; printf '%s\\n' \"$rules\" | \
-                     grep -Eq '{unnarrowed}'; [ $? -eq 1 ]"
-                )),
-            },
-        });
+
+        let everything: Vec<&Route> = narrowed
+            .iter()
+            .copied()
+            .filter(|route| route.ports.is_empty())
+            .collect();
+        if let Some(first) = everything.first() {
+            // Every port but the ones the open entry carries and the other
+            // narrowed entries name, which the claims above answer for.
+            let open = config
+                .firewall
+                .routes
+                .iter()
+                .filter(|route| {
+                    route.only.is_empty() && route.from.value == from && route.to.value == to
+                })
+                .flat_map(ports_of);
+            let exempt: BTreeSet<Port> = open.chain(named.iter().copied()).collect();
+            out.push(claim(
+                None,
+                exempt.into_iter().collect(),
+                &everything,
+                Origin::declared("firewall.routes.only", first.only[0].defined.line()),
+            ));
+        }
     }
     out
+}
+
+/// The sets the entries' groups are, loose and bound, each once and in order.
+fn sets_of(config: &Config, entries: &[&Route]) -> Vec<String> {
+    let mut sets = BTreeSet::new();
+    for group in entries
+        .iter()
+        .flat_map(|route| &route.only)
+        .filter_map(|named| {
+            config
+                .firewall
+                .groups
+                .iter()
+                .find(|group| group.name.value == named.value)
+        })
+    {
+        if group.clients.iter().any(|client| client.mac.is_none()) {
+            sets.insert(group_set(&group.name.value));
+        }
+        if group.clients.iter().any(|client| client.mac.is_some()) {
+            sets.insert(bound_set(&group.name.value));
+        }
+    }
+    sets.into_iter().collect()
 }
 
 /// A group becomes a named set in the ruleset; its members become entries.

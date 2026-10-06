@@ -871,7 +871,7 @@ firewall:
       to: external
       only: [printers]     # optional: whose traffic
       ports: [tcp/443]     # optional: which ports
-      rate: 10000/minute   # optional: the route as a whole
+      rate: 10000/minute   # optional: what this entry permits, counted together
 ```
 
 **The firewall is always on.** There is no field to disable it, globally or
@@ -933,12 +933,14 @@ reconcile while debugging. An entry naming `only`, `ports` or `rate` permits
 less than one that does not; it cannot permit more.
 
 **One pair, several entries, each for its own clients.** A pair may have an
-entry for each set of groups, and the check step refuses what reads as more
-than it says: a second entry for the same clients — write one entry with the
-ports of both — and an entry open to the whole network beside one narrowed to
-groups. Giving some groups ports the rest of their network does not have is not
-something the file can say yet ([Q-095](../QUESTIONS.md)). A route's `rate`
-counts everything crossing the pair, under whichever entry it crossed.
+entry for each set of groups, and one open to the whole network beside them: the
+web for everyone, SSH for the administrators ([Q-095](../QUESTIONS.md)). The
+check step refuses what reads as more than it says: a second entry for the same
+clients — write one entry with the ports of both — and a port that is open to
+everyone and narrowed to groups at once, since the open entry is what holds. An
+open entry naming no ports carries all of them. A route's `rate` counts what its
+entry permits, together across all of the entry's rules, and nothing else on
+the pair.
 
 Two consequences fall out rather than being ruled:
 

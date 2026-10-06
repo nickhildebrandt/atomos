@@ -912,7 +912,8 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
         "firewall:port/private->external/tcp/443",
         "firewall:only/private->external/printers",
         "firewall:rate/private->external/printers",
-        "firewall:narrowed/private->external",
+        "firewall:rate_counts/private->external/printers",
+        "firewall:narrowed/private->external/tcp/443",
         "firewall:group/printers",
         "firewall:reserved/printers/192.168.10.50",
         "firewall:member/printers/192.168.10.50",
@@ -931,9 +932,15 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
         | Check::FileContains { needle, .. } => needle.clone(),
         other => panic!("{id} is {other:?}"),
     };
+    // The entry's ceiling is a named limit of its own (Q-095), as nftables
+    // lists one, and the entry's rules go through it.
     assert_eq!(
         needle("firewall:rate/private->external/printers"),
-        "iifname \"private\" oifname \"external\" limit rate over 1000/second burst 5 packets drop"
+        "rate over 1000/second"
+    );
+    assert_eq!(
+        needle("firewall:rate_counts/private->external/printers"),
+        "limit name \"route.private.external.for.printers\" drop"
     );
     assert_eq!(
         needle("firewall:group_rate/printers"),
@@ -966,31 +973,74 @@ fn routed(routes: &str) -> String {
 }
 
 #[test]
-fn a_narrowing_is_asked_of_every_shape_an_unnarrowed_rule_can_take() {
-    // Whatever the route carries: the check step refuses an entry open to the
-    // whole network beside a narrowed one, so on a narrowed pair no rule
-    // crosses without a group in any shape -- a TCP port, a UDP port, any
-    // protocol.
-    for ports in ["[tcp/443, udp/123]", "[udp/123]", "[]"] {
-        let expectations = derive(&config(&routed(&format!(
+fn a_narrowing_is_claimed_port_by_port_of_what_nftables_holds() {
+    // Q-095: a pair may be open on some ports and narrowed on others, so the
+    // claim is each narrowed port's own -- asked of nftables' answer, rule by
+    // rule -- and a narrowed entry with no ports claims every port nothing
+    // else on the pair answers for.
+    let narrowings = |routes: &str| -> Vec<(String, Check)> {
+        derive(&config(&routed(routes)))
+            .into_iter()
+            .filter(|e| e.id.starts_with("firewall:narrowed/"))
+            .map(|e| (e.id, e.check))
+            .collect()
+    };
+    let narrowed = |port: Option<Port>, exempt: &[Port], sets: &[&str]| Check::NarrowedTo {
+        from: "private".to_owned(),
+        to: "external".to_owned(),
+        port,
+        exempt: exempt.to_vec(),
+        sets: sets.iter().map(|set| (*set).to_owned()).collect(),
+    };
+
+    assert_eq!(
+        narrowings(
             "    - from: private\n      to: external\n      only: [printers]\n      \
-             ports: {ports}\n"
-        ))));
-        let narrowed = expectations
-            .iter()
-            .find(|e| e.id == "firewall:narrowed/private->external")
-            .expect("claimed");
-        let Check::CommandSucceeds { argv } = &narrowed.check else {
-            panic!("a yes or no: {:?}", narrowed.check);
-        };
-        assert!(
-            argv[2].contains(
-                "grep -Eq 'iifname \"private\" oifname \"external\" \
-                 (tcp dport|udp dport|meta l4proto)'; [ $? -eq 1 ]"
+             ports: [tcp/443, udp/123]\n"
+        ),
+        [
+            (
+                "firewall:narrowed/private->external/tcp/443".to_owned(),
+                narrowed(Some(Port::tcp(443)), &[], &["group.printers"])
             ),
-            "for {ports}: {argv:?}"
-        );
-    }
+            (
+                "firewall:narrowed/private->external/udp/123".to_owned(),
+                narrowed(Some(Port::udp(123)), &[], &["group.printers"])
+            ),
+        ]
+    );
+    assert_eq!(
+        narrowings("    - from: private\n      to: external\n      only: [printers]\n"),
+        [(
+            "firewall:narrowed/private->external/any".to_owned(),
+            narrowed(None, &[], &["group.printers"])
+        )]
+    );
+
+    // The web for everyone, SSH for the administrators, and everything else
+    // for the printers: SSH is the administrators' -- and the printers', whose
+    // entry grants every port -- and every port but those two is the printers'.
+    assert_eq!(
+        narrowings(
+            "    - from: private\n      to: external\n      ports: [tcp/80]\n    \
+             - from: private\n      to: external\n      only: [admins]\n      ports: [tcp/22]\n    \
+             - from: private\n      to: external\n      only: [printers]\n"
+        ),
+        [
+            (
+                "firewall:narrowed/private->external/tcp/22".to_owned(),
+                narrowed(
+                    Some(Port::tcp(22)),
+                    &[],
+                    &["group.admins", "group.printers"]
+                )
+            ),
+            (
+                "firewall:narrowed/private->external/any".to_owned(),
+                narrowed(None, &[Port::tcp(22), Port::tcp(80)], &["group.printers"])
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -1009,7 +1059,8 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
     for (id, times) in [
         ("firewall:rate/private->external/printers", 1),
         ("firewall:rate/private->external/admins,printers", 1),
-        ("firewall:narrowed/private->external", 1),
+        ("firewall:narrowed/private->external/tcp/443", 1),
+        ("firewall:narrowed/private->external/tcp/22", 1),
         ("firewall:port/private->external/tcp/443", 1),
         ("firewall:port/private->external/tcp/22", 1),
         ("firewall:only/private->external/printers", 1),

@@ -21,6 +21,8 @@
 
 mod answer;
 mod claim;
+mod json;
+mod nft;
 
 use std::process::ExitCode;
 

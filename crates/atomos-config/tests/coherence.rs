@@ -1302,69 +1302,64 @@ fn the_same_clients_on_other_ports_are_one_entry_and_said_to_be() {
 }
 
 #[test]
-fn a_pair_that_is_open_and_also_narrowed_is_refused() {
-    // The open entry already permits everything the narrow one does, so
-    // together they read as a restriction that is not one.
-    let c = expect_contradiction(&fw(indoc! {"
-          groups:
-            - name: printers
-              network: private
-              clients:
-                - ip: 192.168.10.50
-          routes:
-            - from: private
-              to: external
-            - from: private
-              to: external
-              only: [printers]
-    "}));
-    assert_eq!(c.primary.field, "firewall.routes.only");
-    assert!(
-        c.remedy.contains("already permits everything"),
-        "{}",
-        c.remedy
-    );
-
-    // The same when the open entry names ports, as long as it carries every
-    // one the narrowed entry does.
-    let c = expect_contradiction(&fw(indoc! {"
-          groups:
-            - name: printers
-              network: private
-              clients:
-                - ip: 192.168.10.50
-          routes:
-            - from: private
-              to: external
-              ports: [tcp/22, tcp/80]
-            - from: private
-              to: external
-              only: [printers]
-              ports: [tcp/22]
-    "}));
-    assert!(
-        c.remedy.contains("already permits everything"),
-        "{}",
-        c.remedy
-    );
+fn a_port_open_to_everyone_and_narrowed_to_groups_is_refused() {
+    // Q-095: two answers to who may use one port, and the open one is what
+    // holds. An open entry with no ports carries every port.
+    let groups = "  groups:\n    - name: printers\n      network: private\n      clients:\n        \
+                  - ip: 192.168.10.50\n";
+    for (open, narrowed, port) in [
+        ("", "\n      ports: [tcp/22]", None),
+        (
+            "\n      ports: [tcp/80, tcp/22]",
+            "\n      ports: [tcp/22]",
+            Some("tcp/22"),
+        ),
+        ("", "", None),
+    ] {
+        let c = expect_contradiction(&fw(&format!(
+            "{groups}  routes:\n    - from: private\n      to: external{open}\n    \
+             - from: private\n      to: external\n      only: [printers]{narrowed}\n"
+        )));
+        assert_eq!(c.primary.field, "firewall.routes.only");
+        match port {
+            Some(port) => assert!(c.problem.contains(port), "{}", c.problem),
+            None => assert!(c.problem.contains("every port"), "{}", c.problem),
+        }
+        assert!(
+            c.remedy.contains("either everyone's or the groups'"),
+            "{}",
+            c.remedy
+        );
+    }
 }
 
 #[test]
-fn a_group_with_ports_the_rest_of_its_network_has_not_is_not_yet_said() {
-    // The web for everyone and SSH for the administrators, and everything for
-    // the administrators beside the web for everyone. The open entry does not
-    // permit what the narrowed one does, so saying it does would be false;
-    // what the file cannot say yet is Q-095.
-    for narrowed in ["\n      ports: [tcp/22]", ""] {
+fn an_entry_for_every_port_beside_one_for_some_permits_them_twice() {
+    // The same clients twice, once on every port and once on one: the one
+    // with every port already carries it, whichever is written first.
+    for (first, second) in [
+        ("\n      ports: [tcp/22]", ""),
+        ("", "\n      ports: [tcp/22]"),
+    ] {
         let c = expect_contradiction(&fw(&format!(
+            "  routes:\n    - from: private\n      to: external{first}\n    \
+             - from: private\n      to: external{second}\n"
+        )));
+        assert!(c.problem.contains("is permitted twice"), "{}", c.problem);
+    }
+}
+
+#[test]
+fn a_pair_may_be_open_on_some_ports_and_narrowed_on_others() {
+    // Q-095: the web for everyone and SSH for the administrators -- and
+    // everything else for the administrators, beside the web for everyone.
+    for narrowed in ["\n      ports: [tcp/22]", ""] {
+        accepts(&fw(&format!(
             "  groups:\n    - name: admins\n      network: private\n      clients:\n        \
              - ip: 192.168.10.50\n  routes:\n    - from: private\n      to: external\n      \
              ports: [tcp/80]\n    - from: private\n      to: external\n      only: [admins]\
              {narrowed}\n"
         )));
-        assert!(c.problem.contains("on some ports"), "{}", c.problem);
-        assert!(c.remedy.contains("Q-095"), "{}", c.remedy);
-        assert!(!c.remedy.contains("already permits"), "{}", c.remedy);
     }
 }
 

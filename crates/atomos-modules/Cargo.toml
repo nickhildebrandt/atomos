@@ -14,6 +14,7 @@ atomos-template = { version = "0.1.0", path = "../atomos-template" }
 
 [dev-dependencies]
 atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
+serde_json = "1.0.145"
 
 [[test]]
 name = "apt"

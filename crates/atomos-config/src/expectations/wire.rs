@@ -14,6 +14,7 @@
 //! agrees with itself.
 
 use super::{Check, Expectation, Level};
+use crate::schema::Port;
 
 /// Every claim, as the file the daemon reads.
 #[must_use]
@@ -97,6 +98,27 @@ fn check(check: &Check) -> Vec<String> {
             fields
         }
         Check::RoutesFrom { from, to } => two("routes", from, to),
+        Check::NarrowedTo {
+            from,
+            to,
+            port,
+            exempt,
+            sets,
+        } => {
+            let mut fields = two("nft-narrowed", from, to);
+            fields.push(port.map_or_else(|| "any".to_owned(), Port::written));
+            fields.push(if exempt.is_empty() {
+                "-".to_owned()
+            } else {
+                exempt
+                    .iter()
+                    .map(|port| port.written())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            });
+            fields.push(sets.join(","));
+            fields
+        }
         Check::DoesNotRouteFrom { from, to } => two("no-route", from, to),
         Check::FileMatchesSource { path, source } => two("file-matches-source", path, source),
         Check::FileModeMatchesSource { path, source } => two("mode-matches-source", path, source),

@@ -29,8 +29,8 @@ pub use dns::{Dns, RESILIENT};
 pub use drivers::Driver;
 pub use files::{FileCopy, parse_mode};
 pub use firewall::{
-    Client, Firewall, Group, Port, Protocol, Route, bound_set, group_set, nft_limit, nft_saddr,
-    parse_port,
+    Client, Firewall, Group, Port, Protocol, Route, bound_set, group_set, nft_limit,
+    nft_named_limit, nft_saddr, parse_port, route_limit,
 };
 pub use networks::{Authentication, Dhcp, Network, Pppoe, Role, Wlan};
 pub use services::Service;

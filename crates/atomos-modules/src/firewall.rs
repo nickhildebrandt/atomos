@@ -82,7 +82,7 @@ use std::fmt::Write as _;
 use atomos_config::Config;
 use atomos_config::schema::{
     Client, Group, Protocol as SchemaProtocol, Role, Route, bound_set, group_set, nft_limit,
-    nft_saddr, parse_port,
+    nft_named_limit, nft_saddr, parse_port, route_limit,
 };
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
@@ -209,7 +209,7 @@ const BASELINE: &str = "\
 flush ruleset
 
 table inet atomos {
-{{ sets }}\tchain input {
+{{ sets }}{{ named_limits }}\tchain input {
 \t\ttype filter hook input priority filter; policy drop;
 {{ guards }}
 \t\t# A reply to something this machine asked for. nftables has to be
@@ -260,6 +260,7 @@ table inet atomos {
 /// own name in the message.
 const SLOTS: &[&str] = &[
     "openings",
+    "named_limits",
     "guards",
     "sets",
     "limits",
@@ -312,6 +313,7 @@ impl Module for Firewall {
                 .with("openings", written(&openings))
                 .with("guards", guards(&openings))
                 .with("sets", sets(config, &openings))
+                .with("named_limits", named_limits(config))
                 .with("limits", limits(config))
                 .with("forwarding", forwarding(config))
                 .with("translation", translation(config)),
@@ -792,12 +794,23 @@ fn limits(config: &Config) -> String {
             );
         }
 
-        if let Some(limit) = route.rate.as_ref().and_then(|rate| nft_limit(&rate.value)) {
-            let _ = writeln!(
-                out,
-                "\t\tiifname \"{from}\" oifname \"{}\" {limit} drop\t# {from} to {} as a whole",
-                route.to.value, route.to.value
-            );
+        // What the entry permits, counted together: each of its rules -- a
+        // TCP and a UDP one, a loose and a bound set -- goes through the one
+        // named limit, so one ceiling stays one (Q-095). Not the pair's
+        // traffic as a whole: a rate on the web for everyone does not slow
+        // the administrators' SSH beside it.
+        if route.rate.is_some() {
+            let name = route_limit(route);
+            for source in sources(config, route) {
+                for carried in carried(route) {
+                    let _ = writeln!(
+                        out,
+                        "\t\tiifname \"{from}\" oifname \"{}\"{source} {carried} limit name \
+                         \"{name}\" drop\t# what this entry permits",
+                        route.to.value
+                    );
+                }
+            }
         }
     }
 
@@ -809,6 +822,23 @@ fn limits(config: &Config) -> String {
          \t\t# that a limit counts every packet rather than the first of each\n\
          \t\t# conversation. Each counts on its own; the strictest bites first.\n{out}"
     )
+}
+
+/// The named limits the route entries' rates are, declared once in the table
+/// and used by every rule of their entry.
+fn named_limits(config: &Config) -> String {
+    let mut out = String::new();
+    for route in &config.firewall.routes {
+        let Some(rate) = route
+            .rate
+            .as_ref()
+            .and_then(|rate| nft_named_limit(&rate.value))
+        else {
+            continue;
+        };
+        let _ = writeln!(out, "\tlimit {} {{\n\t\t{rate}\n\t}}\n", route_limit(route));
+    }
+    out
 }
 
 /// What may cross between networks, as the forward chain says it.

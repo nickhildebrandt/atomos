@@ -40,7 +40,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     routes_name_declared_groups(path, config)?;
     groups_are_used_from_their_own_network(path, config)?;
     each_permission_is_stated_once(path, config)?;
-    a_pair_is_either_open_or_narrowed(path, config)?;
+    no_port_is_open_and_narrowed(path, config)?;
     a_machine_that_serves_nothing_routes_nothing(path, config)?;
     Ok(())
 }
@@ -462,16 +462,17 @@ fn each_permission_is_stated_once(path: &str, config: &Config) -> Result<(), Con
     Ok(())
 }
 
-/// A pair is open to its whole source network or narrowed to groups, not
-/// both.
+/// A pair may be open to its whole source network on some ports and narrowed
+/// to groups on others -- the web for everyone, SSH for the administrators --
+/// but no port may be both (Q-095).
 ///
-/// Where the open entry carries every port the narrowed one does, the
-/// narrowed one permits nothing extra and reads as though it restricts
-/// something. Where it does not -- the web for everyone, SSH for the
-/// administrators -- the file says something this check step cannot yet
-/// build into claims that hold, and whether it should is
-/// [Q-095](../../../../docs/QUESTIONS.md).
-fn a_pair_is_either_open_or_narrowed(path: &str, config: &Config) -> Result<(), ConfigError> {
+/// A port in both would be permitted to everyone and also, it reads, only to
+/// the groups: two answers to who may use it, and the open one is what holds,
+/// so the narrowed one says something false. An open entry with no ports
+/// carries every port, so any narrowed entry beside it shares one; a narrowed
+/// entry with no ports is everything *else* for its groups, and shares none
+/// with an open entry that names its ports.
+fn no_port_is_open_and_narrowed(path: &str, config: &Config) -> Result<(), ConfigError> {
     let mut open: BTreeMap<(&str, &str), &Route> = BTreeMap::new();
     for route in &config.firewall.routes {
         if route.only.is_empty() {
@@ -485,22 +486,23 @@ fn a_pair_is_either_open_or_narrowed(path: &str, config: &Config) -> Result<(), 
         let Some(wide) = open.get(&(route.from.value.as_str(), route.to.value.as_str())) else {
             continue;
         };
-        let (problem, remedy) = if carries_all_of(ports_of(wide).as_ref(), ports_of(route).as_ref())
-        {
-            (
-                "is permitted for everyone and also for named groups",
-                "the open entry already permits everything the narrow one does. Remove \
-                 whichever is not meant, because together they read as a restriction that is \
-                 not one",
-            )
-        } else {
-            (
-                "is open to the whole network on some ports and narrowed to groups on others",
-                "a pair is either open or narrowed, and a file cannot yet give a group ports \
-                 the rest of its network does not have (Q-095). Narrow the open entry to groups \
-                 as well, or leave the narrowed one out",
-            )
+        let shared = match (ports_of(wide), ports_of(route)) {
+            (None, _) => None,
+            (Some(_), None) => continue,
+            (Some(wide), Some(narrow)) => match wide.intersection(&narrow).next() {
+                Some(port) => Some(*port),
+                None => continue,
+            },
         };
+        let problem = shared.map_or_else(
+            || "is open to the whole network on every port and narrowed to groups".to_owned(),
+            |port| {
+                format!(
+                    "has {} open to the whole network and narrowed to groups",
+                    port.written()
+                )
+            },
+        );
         return Err(pair(
             path,
             format!("{} to {} {problem}", route.from.value, route.to.value),
@@ -514,7 +516,9 @@ fn a_pair_is_either_open_or_narrowed(path: &str, config: &Config) -> Result<(), 
                 "firewall.routes.from",
                 "and here it is open to all of it".to_owned(),
             )),
-            remedy,
+            "a port is either everyone's or the groups', and the open entry is what holds: \
+             take it out of one of the two entries. A pair may be open on some ports and \
+             narrowed on others",
         ));
     }
     Ok(())

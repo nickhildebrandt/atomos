@@ -235,6 +235,7 @@ dependencies = [
  "atomos-engine",
  "atomos-modulekit",
  "atomos-template",
+ "serde_json",
 ]
 
 [[package]]
@@ -270,6 +271,9 @@ dependencies = [
 [[package]]
 name = "atomos-testd"
 version = "0.1.0"
+dependencies = [
+ "proptest",
+]
 
 [[package]]
 name = "atomos-testkit"

@@ -266,6 +266,25 @@ pub enum Check {
         /// The destination network.
         to: String,
     },
+    /// Of the rules nftables holds that accept a port from one network to the
+    /// other, every one matches one of these sets, and one does (Q-095).
+    ///
+    /// Asked of what `nft -j list ruleset` answers, rule by rule: a pair may be
+    /// open to its whole source network on some ports and narrowed to groups on
+    /// others, and a needle in the listed text cannot tell the two apart.
+    NarrowedTo {
+        /// The source network.
+        from: String,
+        /// The destination network.
+        to: String,
+        /// The port, or none for every port but the exempt ones.
+        port: Option<Port>,
+        /// With no port: the ports the open entry and the other narrowed
+        /// entries answer for.
+        exempt: Vec<Port>,
+        /// The sets a rule that accepts it has to match, loose and bound.
+        sets: Vec<String>,
+    },
     /// The build produced this artefact.
     ///
     /// Checked offline against what the build wrote, not inside the image:

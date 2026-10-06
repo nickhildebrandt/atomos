@@ -248,6 +248,7 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
 fn closing() -> atomos_modulekit::Step {
     atomos_modulekit::Step::new("firewall", "close everything")
         .with("openings", "")
+        .with("named_limits", "")
         .with("guards", "")
         .with("sets", "")
         .with("limits", "")
@@ -274,9 +275,9 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
-        panic!("a step that fills one slot of six");
+        panic!("a step that fills one slot of seven");
     };
-    assert!(error.to_string().contains("guards"), "{error}");
+    assert!(error.to_string().contains("named_limits"), "{error}");
 }
 
 // --- what crosses ------------------------------------------------------
@@ -464,8 +465,13 @@ fn the_three_levels_of_limit_are_three_rules_that_each_count_on_their_own() {
         "iifname \"private\" ip saddr 192.168.10.51 limit rate over 10/second burst 5 packets drop",
         "iifname \"private\" ip saddr { 192.168.10.50, 192.168.10.51 } \
          limit rate over 100/minute burst 5 packets drop",
-        "iifname \"private\" oifname \"external\" limit rate over 1000/second burst 5 packets \
-         drop",
+        // The route's own, as a limit the entry's rules share (Q-095): the
+        // group's loose and bound sets, TCP and UDP, through one ceiling.
+        "limit route.private.external.for.printers {\n\t\trate over 1000/second\n\t}",
+        "iifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
+         limit name \"route.private.external.for.printers\" drop",
+        "iifname \"private\" oifname \"external\" ether saddr . ip saddr @group.printers.bound \
+         udp dport { 123 } limit name \"route.private.external.for.printers\" drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -846,7 +852,7 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
     for rule in [
         "limit rate over 10 mbytes/second drop",
         "limit rate over 500 kbytes/minute drop",
-        "limit rate over 4 kbytes/second drop",
+        "\t\trate over 4 kbytes/second\n",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -965,10 +971,7 @@ fn an_hour_is_a_window_like_the_other_two() {
         &ROUTER.replace("rate: 1000/second", "rate: 500/hour"),
         &sandbox,
     ));
-    assert!(
-        baseline.contains("limit rate over 500/hour burst 5 packets drop"),
-        "{baseline}"
-    );
+    assert!(baseline.contains("\t\trate over 500/hour\n"), "{baseline}");
 }
 
 /// What nftables answers, once it has loaded a ruleset, to each of the
@@ -1039,36 +1042,152 @@ fn with_admins(source: &str) -> String {
     )
 }
 
+/// The narrowing claim, answered from what `nft -j list ruleset` says -- a
+/// second reading of it, independent of the daemon's, so that the two are held
+/// to one specification rather than to each other (Q-095).
+fn narrowing_holds(answer: &str, check: &atomos_config::expectations::Check) -> Result<(), String> {
+    use atomos_config::schema::Port;
+    use serde_json::Value;
+
+    let atomos_config::expectations::Check::NarrowedTo {
+        from,
+        to,
+        port,
+        exempt,
+        sets,
+    } = check
+    else {
+        return Err(format!("not a narrowing: {check:?}"));
+    };
+    let answer: Value = serde_json::from_str(answer).map_err(|error| error.to_string())?;
+    let protocol_of = |port: Port| port.written().split('/').next().map(str::to_owned);
+    let mut granted = false;
+    for rule in answer["nftables"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.get("rule"))
+        .filter(|rule| rule["table"] == "atomos" && rule["chain"] == "forward")
+    {
+        let expressions = rule["expr"].as_array().cloned().unwrap_or_default();
+        let matches: Vec<&Value> = expressions.iter().filter_map(|e| e.get("match")).collect();
+        let named = |key: &str| {
+            matches
+                .iter()
+                .find(|m| m["left"]["meta"]["key"] == key)
+                .and_then(|m| m["right"].as_str())
+        };
+        if !expressions.iter().any(|e| e.get("accept").is_some())
+            || named("iifname") != Some(from.as_str())
+            || named("oifname") != Some(to.as_str())
+        {
+            continue;
+        }
+        let set = matches.iter().find_map(|m| {
+            m["right"]
+                .as_str()
+                .and_then(|right| right.strip_prefix('@'))
+        });
+        let (mut ports, mut protocols, mut restricted) = (Vec::new(), Vec::new(), false);
+        for m in &matches {
+            if m["left"]["payload"]["field"] == "dport" {
+                restricted = true;
+                let protocol = m["left"]["payload"]["protocol"]
+                    .as_str()
+                    .unwrap_or_default();
+                let numbers: Vec<u64> = match &m["right"] {
+                    Value::Number(number) => number.as_u64().into_iter().collect(),
+                    other => other["set"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_u64)
+                        .collect(),
+                };
+                ports.extend(numbers.into_iter().filter_map(|number| {
+                    atomos_config::schema::parse_port(&format!("{protocol}/{number}"))
+                }));
+            } else if m["left"]["meta"]["key"] == "l4proto" {
+                restricted = true;
+                protocols.extend(
+                    m["right"]["set"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .chain(m["right"].as_str().map(|_| &m["right"]))
+                        .filter_map(|name| name.as_str().map(str::to_owned)),
+                );
+            }
+        }
+        let carries = |asked: Port| {
+            !restricted
+                || ports.contains(&asked)
+                || protocol_of(asked).is_some_and(|name| protocols.contains(&name))
+        };
+        let relevant = match port {
+            Some(asked) => carries(*asked),
+            None => {
+                !restricted || !protocols.is_empty() || ports.iter().any(|p| !exempt.contains(p))
+            }
+        };
+        if !relevant {
+            continue;
+        }
+        if set.is_some_and(|set| sets.iter().any(|named| named == set)) {
+            granted = true;
+        } else {
+            return Err(format!(
+                "rule {} lets it through as {set:?}",
+                rule["handle"]
+            ));
+        }
+    }
+    if granted {
+        Ok(())
+    } else {
+        Err("nothing lets it through for those sets".to_owned())
+    }
+}
+
 #[test]
 #[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
-fn the_narrowing_claim_fails_where_the_pair_crosses_without_a_group() {
+fn the_narrowing_claim_fails_where_the_port_crosses_without_its_groups() {
     // The claim the ruleset passes has to be one it can fail: asked of the
-    // ruleset of the same route left open, it says no.
-    use atomos_config::expectations::{self, Check};
+    // ruleset of the same route left open, or with the port opened to the
+    // whole network beside it, it says no.
+    use atomos_config::expectations;
 
     let config = parse("gw.yaml", ROUTER).expect("the fixture parses");
     let claimed = expectations::derive(&config)
         .into_iter()
-        .find(|claim| claim.id == "firewall:narrowed/private->external")
-        .expect("a narrowed route is claimed narrowed");
-    let Check::CommandSucceeds { argv } = &claimed.check else {
-        panic!("a yes or no: {:?}", claimed.check);
-    };
+        .find(|claim| claim.id == "firewall:narrowed/private->external/tcp/443")
+        .expect("a narrowed port is claimed narrowed");
 
     let sandbox = Recording::default();
-    for open in [
+    let listing = ["nft", "-j", "list", "ruleset"].map(str::to_owned);
+    let narrowed = rules(&build(ROUTER, &sandbox));
+    let answers = answered(&narrowed, "narrowed", &[listing.as_slice()]);
+    narrowing_holds(&answers[0].0, &claimed.check).unwrap_or_else(|why| panic!("{why}"));
+
+    for (n, open) in [
         ROUTER.replace("      only: [printers]\n", ""),
-        ROUTER.replace(
-            "      only: [printers]\n      ports: [tcp/443, udp/123]\n",
-            "",
+        narrowed.replace(
+            "\t\tiifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } accept",
+            "\t\tiifname \"private\" oifname \"external\" tcp dport { 443 } accept",
         ),
-    ] {
-        let written = rules(&build(&open, &sandbox));
-        let answers = answered(&written, "unnarrowed", &[argv.as_slice()]);
-        let (said, status) = &answers[0];
-        assert_ne!(
-            *status, 0,
-            "the narrowing held for an open pair:\n{said}\n{written}"
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let written = if open.starts_with("schema") {
+            rules(&build(&open, &sandbox))
+        } else {
+            open
+        };
+        let answers = answered(&written, &format!("unnarrowed{n}"), &[listing.as_slice()]);
+        assert!(
+            narrowing_holds(&answers[0].0, &claimed.check).is_err(),
+            "the narrowing held for an open port:\n{written}"
         );
     }
 }
@@ -1096,6 +1215,14 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
         ),
         // A route that names no port, so its narrowing is over any protocol.
         ROUTER.replace("      ports: [tcp/443, udp/123]\n", ""),
+        // The web for everyone, SSH for the administrators, and everything
+        // else for the printers, each entry with a ceiling of its own (Q-095).
+        with_admins(&ROUTER.replace(
+            "      only: [printers]\n      ports: [tcp/443, udp/123]\n      rate: 1000/second\n",
+            "      ports: [tcp/80]\n      rate: 50/second\n    - from: private\n      to: external\n      \
+             only: [admins]\n      ports: [tcp/22]\n    - from: private\n      to: external\n      \
+             only: [printers]\n      rate: 1000/second\n",
+        )),
         // Two entries for the pair, one for each set of groups, each with a
         // ceiling of its own.
         with_admins(&format!(
@@ -1103,6 +1230,7 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
              ports: [tcp/22, tcp/443]\n      rate: 500/second\n"
         )),
     ];
+    let listing = ["nft", "-j", "list", "ruleset"].map(str::to_owned).to_vec();
     for (n, source) in fixtures.iter().enumerate() {
         let sandbox = Recording::default();
         let written = rules(&build(source, &sandbox));
@@ -1117,6 +1245,8 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
                     Check::CommandOutputContains { argv, needle } => (argv, Some((needle, true))),
                     Check::CommandOutputExcludes { argv, needle } => (argv, Some((needle, false))),
                     Check::CommandSucceeds { argv } => (argv, None),
+                    // Asked of nftables' own answer, read the second way.
+                    Check::NarrowedTo { .. } => (&listing, None),
                     _ => return None,
                 };
                 let asks_nft = argv.first().map(String::as_str) == Some("nft")
@@ -1127,6 +1257,7 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
                         claim.id.clone(),
                         argv.clone(),
                         needle.map(|(needle, present)| (needle.clone(), present)),
+                        claim.check.clone(),
                     )
                 })
             })
@@ -1138,11 +1269,14 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
 
         let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| argv.as_slice()).collect();
         let answers = answered(&written, &format!("claims{n}"), &commands);
-        for ((id, argv, asked), (said, status)) in claims.iter().zip(&answers) {
+        for ((id, argv, asked, check), (said, status)) in claims.iter().zip(&answers) {
             let holds = match asked {
                 Some((needle, true)) => said.contains(needle.as_str()),
                 // What a failed command did not print is not an answer.
                 Some((needle, false)) => *status == 0 && !said.contains(needle.as_str()),
+                None if matches!(check, Check::NarrowedTo { .. }) => {
+                    *status == 0 && narrowing_holds(said, check).is_ok()
+                }
                 None => *status == 0,
             };
             assert!(

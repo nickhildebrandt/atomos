@@ -9,5 +9,8 @@ repository.workspace = true
 
 [dependencies]
 
+[dev-dependencies]
+proptest = { version = "1.8.0", default-features = false, features = ["std"] }
+
 [lints]
 workspace = true

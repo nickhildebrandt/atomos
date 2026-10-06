@@ -1816,6 +1816,8 @@ stage_mechanism() {
         # tzselect ships with tzdata, so its presence is how this knows the
         # tables the oracle compares against are on the machine.
         "atomos-config:tzselect:the_tzdata_tables"
+        # The daemon's reading of what nftables answers, asked of nftables.
+        "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
         "atomos-config:/usr/sbin/mkfs.btrfs:the_smallest_pool"
         "atomos-image:partx:partx_reads_back_the_partitions"
         "atomos-image:qemu-img:qemu_img"
