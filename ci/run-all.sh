@@ -2152,15 +2152,23 @@ stage_fuzz() {
             action "commit seed inputs under fuzz/corpus/$name; a corpus that starts empty every time never gets deep"
             continue
         fi
-        local seed
+        local seed status
         for seed in "$corpus"/*; do
-            if ! timeout 10 "$fuzz_dir/target/debug/$name" <"$seed" >/dev/null 2>&1; then
+            # Half a second, uninstrumented: AFL refuses a whole run over one
+            # seed that takes a second instrumented, and says so only after the
+            # build -- a seed that writes sixteen mebibytes did.
+            timeout 0.5 "$fuzz_dir/target/debug/$name" <"$seed" >/dev/null 2>&1
+            status=$?
+            if [ "$status" -eq 124 ]; then
+                fail "fuzz target \"$name\" takes over half a second on its seed $(basename "$seed"), and AFL refuses a seed that takes a second"
+                action "keep the seed small; what is slow by design belongs in a unit test"
+            elif [ "$status" -ne 0 ]; then
                 fail "fuzz target \"$name\" already fails on its own seed $(basename "$seed")"
                 action "reproduce it: cargo run --manifest-path fuzz/Cargo.toml --bin $name < ${seed#"$REPO_ROOT"/}"
             fi
         done
     done
-    note "every seed still parses without crashing"
+    note "every seed still parses without crashing, and quickly enough for AFL"
 
     if ! command -v cargo-afl >/dev/null 2>&1; then
         skip "fuzz smoke run: cargo-afl is not installed"
