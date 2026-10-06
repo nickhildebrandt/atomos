@@ -54,9 +54,21 @@ its caller hands it (`atomos_engine::progress`), which a test records and the
 command line draws. The log is everything else, at the level asked for, and
 goes above the bars rather than through them.
 
+**What a command answers is not the log either.** The report, the plan and the
+warnings about what a build made are said at every level, `-q` included; the
+log is what a person asks more or less of.
+
+**The sandbox has two voices.** Its programs speak on its standard output —
+both of their streams, in the order they said them — into the log at `-vv`, and
+their last thirty lines into the error when one fails. The sandbox itself speaks
+on its standard error: a notice, logged as a warning, or why it failed, which
+becomes part of the build's error rather than of the programs' last lines.
+
 ## What checks it
 
 Tests that a build reports every step it plans, in order, ending from the cache
 or run; that every shell gets a script naming the commands; that `-q` silences
-and `-v` speaks; and that a filter `ATOMOS_LOG` cannot read is an error rather
-than a silent default.
+and `-v` speaks; that a filter `ATOMOS_LOG` cannot read is an error rather
+than a silent default, and one set to nothing no filter; that a failing
+program's last lines come in the order it said them, from both its outputs;
+and that a build waiting for the package cache says so as a warning.

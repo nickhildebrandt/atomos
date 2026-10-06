@@ -221,6 +221,9 @@ Three details that were decided rather than found:
   leave to them (Q-077). So the sandbox holds
   a lock at the top of the cache while the programs run, and only then: the tree
   going in and out, which takes longest, is each build's own and does not wait.
+  A build that waits says so, as a warning — the one line a person sees
+  without asking for more — rather than standing silent for as long as the
+  other build's package step takes.
 - **A failed unmount stops the sandbox.** The tree is emptied at the end, and
   emptying it through a bind that is still there would empty the cache every
   build shares — or, for `/dev` and `/sys`, delete the build machine's own

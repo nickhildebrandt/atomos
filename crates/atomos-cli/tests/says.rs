@@ -123,3 +123,28 @@ fn a_log_filter_that_is_not_one_is_an_error_and_one_that_is_is_obeyed() {
         "only what the filter names: {registry}"
     );
 }
+
+#[test]
+fn a_log_filter_set_to_nothing_is_no_filter_and_one_that_is_not_text_is_refused() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let with = |filter: &std::ffi::OsStr| {
+        Command::new(env!("CARGO_BIN_EXE_atomos"))
+            .args(["validate", EXAMPLE])
+            .env("ATOMOS_LOG", filter)
+            .output()
+            .expect("run")
+    };
+    for nothing in ["", "  "] {
+        let out = with(nothing.as_ref());
+        assert!(out.status.success(), "{nothing:?}: {}", stderr(&out));
+        assert_eq!(stderr(&out), "", "as if it were not set: {nothing:?}");
+    }
+    let refused = with(std::ffi::OsStr::from_bytes(b"debug\xff"));
+    assert!(!refused.status.success());
+    assert!(
+        stderr(&refused).contains("not UTF-8"),
+        "{}",
+        stderr(&refused)
+    );
+}

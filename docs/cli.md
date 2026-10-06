@@ -361,9 +361,12 @@ a terminal: in a pipe or in CI the report alone is the output
 ([decision 0023](decisions/0023-the-command-line-shows-and-says.md)).
 
 What the programs in the [sandbox](build/sandbox.md) print — apt's hundreds of
-lines — is read rather than let through: line by line into the log at `-vv`, and
-its last thirty lines into the error when one of them fails, which is where they
-are wanted.
+lines, standard output and standard error in the order they came — is read
+rather than let through: line by line into the log at `-vv`, and the last thirty
+lines into the error when one of them fails, which is where they are wanted.
+What the sandbox says itself is apart from that: that it is waiting for another
+build's package step, which is a warning, or why it failed, which is part of the
+error.
 
 ## How much it says
 
@@ -380,9 +383,13 @@ Every command takes the same two options:
 `ATOMOS_LOG` takes a filter of its own and wins over the options:
 `ATOMOS_LOG=atomos_oci=trace` for the registry alone,
 `ATOMOS_LOG=atomos_engine=debug,atomos_oci=info` for two parts at two levels. A
-filter it cannot read is an error, not a quieter log. Log lines are written
-above the progress, never through it; what a command prints on standard output
-— the report, the plan — is the same at every level.
+filter it cannot read is an error, not a quieter log; set to nothing, it is
+not set. Log lines are written above the progress, never through it.
+
+What a command answers is the same at every level: the report and the plan on
+standard output, and after a build the `warning:` lines about what it made — a
+step that was not kept, packages older than the archive. `-q` quiets the log
+and the drawing, not the answer.
 
 ## Completion
 

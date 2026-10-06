@@ -57,6 +57,7 @@ pub(crate) mod tree;
 
 use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
+use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -170,8 +171,9 @@ pub enum Error {
         status: String,
     },
 
-    /// The process the programs ran under ended badly, and said why itself.
-    #[error("the sandbox's first process ended {status}; what it said is above")]
+    /// The process the programs ran under ended badly, and said why itself,
+    /// which the build says before this.
+    #[error("the sandbox's first process ended {status}")]
     FirstProcess {
         /// How it ended.
         status: String,
@@ -360,13 +362,15 @@ impl Sandbox {
             .env_clear()
             .envs(environment)
             .stdin(Stdio::piped())
-            // Its output is read as it comes -- a pipe nobody drains is a
-            // program that stops when it has written sixty-four kilobytes,
-            // which is what happened the first time this ran -- and goes to
-            // the log line by line, its last lines into the error when
-            // something fails. What apt says is what a person working out a
-            // build wants; a person watching one wants the plan going by
-            // (decision 0023).
+            // Read as it comes -- a pipe nobody drains is a program that stops
+            // when it has written sixty-four kilobytes, which is what happened
+            // the first time this ran. Two voices: the programs on standard
+            // output, both of theirs in the order they said it, to the log
+            // line by line and their last lines into the error when one fails;
+            // and the sandbox itself on standard error -- a notice, which is
+            // a warning, or why it failed, which is the error. What apt says
+            // is what a person working out a build wants; a person watching
+            // one wants the plan going by (decision 0023).
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -383,12 +387,17 @@ impl Sandbox {
             .as_mut()
             .map(|pipe| pipe.write_all(if mapped.is_ok() { b"g" } else { b"n" }));
         let status = child.wait().map_err(at)?;
-        let said = listening.heard();
+        let heard = listening.heard();
 
-        mapped?;
+        mapped.map_err(|error| match error {
+            Error::Unavailable { why } => Error::Unavailable {
+                why: format!("{why}{}{}", heard.own(), heard.programs()),
+            },
+            other => other,
+        })?;
         if told.is_none() {
             return Err(Error::Unavailable {
-                why: "the sandbox could not be spoken to".to_owned(),
+                why: format!("the sandbox could not be spoken to{}", heard.own()),
             });
         }
         if status.success() {
@@ -409,17 +418,24 @@ impl Sandbox {
             // file is made before the root is changed and written after the programs
             // end, whichever way they end.
             "" => Error::Unavailable {
-                why: format!("the sandbox stopped before it ran {program} ({status}){said}"),
+                why: format!(
+                    "the sandbox stopped before it ran {program} ({status}){}{}",
+                    heard.own(),
+                    heard.programs()
+                ),
             },
             RAN => Error::Unavailable {
                 why: format!(
                     "{program} and everything after it ran, and the sandbox failed afterwards, \
-                     handing the tree back ({status}){said}"
+                     handing the tree back ({status}){}{}",
+                    heard.own(),
+                    heard.programs()
                 ),
             },
+            // What the sandbox said of it is this status again.
             written => Error::Refused {
                 program,
-                status: format!("{written}{said}"),
+                status: format!("{written}{}", heard.programs()),
             },
         })
     }
@@ -698,7 +714,7 @@ fn wait_for_the_package_cache(queue: &std::fs::File) -> std::io::Result<()> {
         Ok(()) => Ok(()),
         Err(std::fs::TryLockError::WouldBlock) => {
             eprintln!(
-                "atomos: another build is using the shared package cache; waiting for its \
+                "{NOTICE}another build is using the shared package cache; waiting for its \
                  package step to finish"
             );
             queue.lock()
@@ -728,19 +744,18 @@ fn lock_file(path: &Path, directory: &Path) -> Result<std::fs::File, Error> {
 /// The half of the setup only a process outside the namespace can do, which is
 /// the whole reason there are two of them.
 fn map_the_ids(work: &Path, child: &mut std::process::Child) -> Result<(), Error> {
-    // A file rather than a pipe, because the pipes are the sandbox's own: its
-    // output is the build's output, and a channel that shares a pipe with a
-    // program that prints is a channel that deadlocks when the program prints
-    // enough.
+    // A file rather than a pipe, because the pipes are what the sandbox and
+    // its programs say, and a channel that shares a pipe with a program that
+    // prints is a channel that deadlocks when the program prints enough.
     let ready = work.join(READY);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while !ready.exists() {
         if let Ok(Some(status)) = child.try_wait() {
             return Err(Error::Unavailable {
                 why: format!(
-                    "the sandbox stopped before it had a namespace of its own ({status}); what \
-                     it was doing is on its standard error. A kernel with unprivileged user \
-                     namespaces turned off is the usual reason"
+                    "the sandbox stopped before it had a namespace of its own ({status}), for \
+                     which a kernel with unprivileged user namespaces turned off is the usual \
+                     reason"
                 ),
             });
         }
@@ -1153,12 +1168,23 @@ fn take_the_system_away(resolves: bool) -> Result<(), Error> {
 /// build cannot work out for itself.
 fn run_in_order(commands: &[Vec<String>], status_file: &mut std::fs::File) -> Result<(), Error> {
     for command in commands {
+        // A program's standard error goes where its standard output does,
+        // which the build reads as what the programs said, in the order they
+        // said it; this process's own standard error is its own (`Said`).
+        let errors = std::io::stdout()
+            .as_fd()
+            .try_clone_to_owned()
+            .map_err(|source| Error::Io {
+                path: "standard output".to_owned(),
+                source,
+            })?;
         let status = Command::new(&command[0])
             .args(&command[1..])
             // Nothing in here has anything to read: a maintainer script that
             // asks a question gets an answer immediately rather than waiting
             // for one that is never coming.
             .stdin(Stdio::null())
+            .stderr(errors)
             .status()
             .map_err(|error| {
                 // Written down like a status, so that the build says the
@@ -1504,72 +1530,100 @@ fn place_making(root: &Path, relative: &str, made: &mut Vec<String>) -> Result<P
 /// How many of the last lines the programs said go into an error.
 const LAST: usize = 30;
 
-/// What the programs in a sandbox say, read as they say it: each line to the
-/// log, and the last of them kept for an error.
+/// How the sandbox starts a notice of its own: something whoever watches the
+/// build should know, which the build logs as a warning.
+const NOTICE: &str = "atomos: ";
+
+/// What a sandbox says, read as it says it: what its programs say, each line
+/// to the log and the last of them kept for an error, and what it says itself.
 struct Said {
-    readers: Vec<std::thread::JoinHandle<()>>,
-    last: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<String>>>,
+    programs: std::thread::JoinHandle<std::collections::VecDeque<String>>,
+    own: std::thread::JoinHandle<Vec<String>>,
+}
+
+/// What a sandbox said, once it has ended.
+#[derive(Debug, Default)]
+struct Heard {
+    /// The last lines its programs said.
+    programs: std::collections::VecDeque<String>,
+    /// What it said itself that was not a notice: why it failed.
+    own: Vec<String>,
 }
 
 impl Said {
-    /// Start reading what the sandbox's process writes, on both its outputs.
+    /// Start reading what the sandbox's process writes: its programs on its
+    /// standard output, itself on its standard error.
     fn listen(child: &mut std::process::Child) -> Self {
-        let last: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<String>>> =
-            std::sync::Arc::default();
-        let streams: [Option<Box<dyn std::io::Read + Send>>; 2] = [
-            child
-                .stdout
-                .take()
-                .map(|out| Box::new(out) as Box<dyn std::io::Read + Send>),
-            child
-                .stderr
-                .take()
-                .map(|out| Box::new(out) as Box<dyn std::io::Read + Send>),
-        ];
-        let readers = streams
-            .into_iter()
-            .flatten()
-            .map(|stream| {
-                let last = std::sync::Arc::clone(&last);
-                std::thread::spawn(move || {
-                    use std::io::BufRead as _;
-                    for line in std::io::BufReader::new(stream)
-                        .split(b'\n')
-                        .map_while(Result::ok)
-                    {
-                        let line = String::from_utf8_lossy(&line).trim_end().to_owned();
-                        tracing::debug!("  {line}");
-                        let mut last = last
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        if last.len() == LAST {
-                            last.pop_front();
-                        }
-                        last.push_back(line);
+        let programs = child.stdout.take();
+        let own = child.stderr.take();
+        Self {
+            programs: std::thread::spawn(move || {
+                let mut last = std::collections::VecDeque::new();
+                for line in lines(programs) {
+                    tracing::debug!("  {line}");
+                    if last.len() == LAST {
+                        last.pop_front();
                     }
-                })
-            })
-            .collect();
-        Self { readers, last }
+                    last.push_back(line);
+                }
+                last
+            }),
+            own: std::thread::spawn(move || {
+                let mut said = Vec::new();
+                for line in lines(own) {
+                    if let Some(notice) = line.strip_prefix(NOTICE) {
+                        tracing::warn!("{notice}");
+                    } else if said.len() < LAST {
+                        // How the command line says an error, which is said
+                        // again here as part of the build's.
+                        said.push(line.strip_prefix("error: ").unwrap_or(&line).to_owned());
+                    }
+                }
+                said
+            }),
+        }
     }
 
-    /// Everything said, once the process has ended: the last lines of it, as
-    /// the end of an error -- or nothing, for a process that said nothing.
-    fn heard(self) -> String {
-        for reader in self.readers {
-            // A reader that stopped early stopped reading, and what it read
-            // is kept; there is nothing else to do about it.
-            let _ = reader.join();
+    /// Everything said, once the process has ended. A reader that stopped
+    /// early kept nothing, and there is nothing else to do about it.
+    fn heard(self) -> Heard {
+        Heard {
+            programs: self.programs.join().unwrap_or_default(),
+            own: self.own.join().unwrap_or_default(),
         }
-        let last = self
-            .last
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if last.is_empty() {
+    }
+}
+
+/// The lines of an output, as they come, until it ends.
+fn lines(output: Option<impl std::io::Read>) -> impl Iterator<Item = String> {
+    use std::io::BufRead as _;
+    output
+        .into_iter()
+        .flat_map(|output| std::io::BufReader::new(output).split(b'\n'))
+        .map_while(Result::ok)
+        .map(|line| String::from_utf8_lossy(&line).trim_end().to_owned())
+}
+
+impl Heard {
+    /// The last the programs said, as the end of an error -- or nothing, for
+    /// programs that said nothing.
+    fn programs(&self) -> String {
+        if self.programs.is_empty() {
             return String::new();
         }
-        let lines: Vec<&str> = last.iter().map(String::as_str).collect();
-        format!("; the last it said:\n    {}", lines.join("\n    "))
+        let lines: Vec<&str> = self.programs.iter().map(String::as_str).collect();
+        format!(
+            "; the last the programs said:\n    {}",
+            lines.join("\n    ")
+        )
+    }
+
+    /// What the sandbox said of why it failed, as part of an error.
+    fn own(&self) -> String {
+        if self.own.is_empty() {
+            return String::new();
+        }
+        format!("; it said: {}", self.own.join("; "))
     }
 }
 

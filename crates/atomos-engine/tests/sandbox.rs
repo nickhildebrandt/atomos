@@ -12,6 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::Rootfs;
@@ -41,6 +42,9 @@ fn main() -> ExitCode {
         println!("skipped: /etc/subuid cannot be read, so no ids can be mapped");
         return ExitCode::SUCCESS;
     }
+    // What a sandbox says of its own is logged, from a thread of its own, so
+    // whatever listens has to listen everywhere.
+    tracing::subscriber::set_global_default(Warnings).expect("the only listener");
 
     let mut failed = 0;
     let mut passed = 0;
@@ -79,6 +83,10 @@ fn main() -> ExitCode {
         (
             "one build's programs at a time run against the package cache",
             one_at_a_time,
+        ),
+        (
+            "a build that waits for the package cache says so",
+            waits_and_says_so,
         ),
         (
             "apt's downloads are nowhere in the image, with a cache or without",
@@ -348,12 +356,16 @@ fn left_a_pipe(work: &Path) {
         said.contains("ran, and the sandbox failed afterwards"),
         "the failure came after the programs, and says so: {said}"
     );
+    assert!(
+        said.contains("it said: ") && said.contains("/etc/a-pipe is a pipe"),
+        "and why, in the sandbox's own words: {said}"
+    );
 }
 
 /// A program that fails is a step that fails, and says which program -- and
 /// what it said last, which is read rather than let through to the terminal.
 fn refused(work: &Path) {
-    let Err(error) = run(work, "echo the disk is on fire >&2; exit 3") else {
+    let Err(error) = run(work, "echo checking; echo the disk is on fire >&2; exit 3") else {
         panic!("a program that fails should not produce an image");
     };
     let rendered = error.to_string();
@@ -361,8 +373,12 @@ fn refused(work: &Path) {
     // The status as the program ended, not the `3` the command itself holds.
     assert!(rendered.contains("exit status: 3"), "{rendered}");
     assert!(
-        rendered.contains("the last it said:\n    the disk is on fire"),
-        "{rendered}"
+        rendered.contains("the last the programs said:\n    checking\n    the disk is on fire"),
+        "both its outputs, in the order it said them: {rendered}"
+    );
+    assert!(
+        !rendered.contains("it said: "),
+        "and nothing of the sandbox's, which would say the status again: {rendered}"
     );
 }
 
@@ -642,6 +658,79 @@ fn one_at_a_time(work: &Path) {
     other
         .expect("a thread")
         .unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// A build whose programs wait for another's to finish with the package cache
+/// says so as a warning -- the one line a person sees without asking for more
+/// -- rather than standing silent for as long as the other build takes.
+fn waits_and_says_so(work: &Path) {
+    let packages = work.join("packages");
+    std::fs::create_dir_all(&packages).expect("a package cache");
+    let beside = work.join("sandboxes");
+    let run = |script: &str| {
+        sandbox_in(&beside)
+            .with_packages(&packages)
+            .run(&image(), &shell(script), &path_only())
+            .unwrap_or_else(|error| panic!("{error}"))
+    };
+    let started = packages.join("archives/started");
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| run("touch /var/cache/apt/archives/started && sleep 2"));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while !started.exists() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the first build never started"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        run("true");
+        first.join().expect("a thread");
+    });
+    let warnings = WARNINGS.lock().expect("the warnings").clone();
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.contains("another build is using the shared package cache")),
+        "{warnings:?}"
+    );
+}
+
+/// Every warning logged, in the order it was.
+static WARNINGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// A listener for the log that keeps its warnings and errors.
+struct Warnings;
+
+impl tracing::Subscriber for Warnings {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        *metadata.level() <= tracing::Level::WARN
+    }
+
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        use std::fmt::Write as _;
+        let mut message = String::new();
+        event.record(
+            &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
+                if field.name() == "message" {
+                    let _ = write!(message, "{value:?}");
+                }
+            },
+        );
+        WARNINGS.lock().expect("the warnings").push(message);
+    }
+
+    fn enter(&self, _: &tracing::span::Id) {}
+
+    fn exit(&self, _: &tracing::span::Id) {}
 }
 
 /// Q-103: what apt downloads goes where the cache would be, cached or not, and

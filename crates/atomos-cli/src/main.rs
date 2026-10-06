@@ -247,8 +247,9 @@ fn main() -> ExitCode {
     let verbosity = watch::Verbosity::of(cli.quiet, cli.verbose);
     let terminal = watch::on_a_terminal();
     let watching = watch::Watching::new(verbosity, terminal);
-    // The inside of a sandbox is this program too, and says nothing of its
-    // own: what it prints is the program it runs.
+    // The inside of a sandbox is this program too, and logs nothing: its
+    // standard error is how it speaks to the build that started it -- a
+    // notice, or why it failed -- and that build logs it.
     let listening = match cli.command {
         Command::Sandbox { .. } => Ok(()),
         _ => watch::listen(verbosity, watching.above(), terminal),

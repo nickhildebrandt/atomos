@@ -167,19 +167,27 @@ fn styled(template: &str, plain: ProgressStyle) -> ProgressStyle {
 ///
 /// # Errors
 ///
-/// When `ATOMOS_LOG` is set and is not a filter: a filter that silently fell
-/// back to the default would be a log that says less than was asked for, and
-/// nobody would know (§6a).
+/// When `ATOMOS_LOG` is set to something that is not a filter: a filter that
+/// silently fell back to the default would be a log that says less than was
+/// asked for, and nobody would know (§6a). Set to nothing, it is not set.
 pub(crate) fn listen(verbosity: Verbosity, above: Above, terminal: bool) -> Result<()> {
     let filter = match std::env::var("ATOMOS_LOG") {
-        Ok(asked) => EnvFilter::try_new(&asked).map_err(|why| {
+        // Set to nothing is how a shell unsets a name for one command.
+        Ok(asked) if asked.trim().is_empty() => None,
+        Ok(asked) => Some(EnvFilter::try_new(&asked).map_err(|why| {
             anyhow!(
                 "ATOMOS_LOG={asked:?} is not a filter: {why}. It takes a level -- `debug` -- or \
                  crates and levels, `atomos_engine=debug,atomos_oci=trace`"
             )
-        })?,
-        Err(_) => EnvFilter::default().add_directive(verbosity.level().into()),
-    };
+        })?),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            return Err(anyhow!(
+                "ATOMOS_LOG is not a filter: it is not UTF-8, and every filter is"
+            ));
+        }
+    }
+    .unwrap_or_else(|| EnvFilter::default().add_directive(verbosity.level().into()));
     let detailed = !matches!(
         verbosity,
         Verbosity::Quiet | Verbosity::Normal | Verbosity::More(1)

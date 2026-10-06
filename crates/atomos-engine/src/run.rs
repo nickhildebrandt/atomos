@@ -556,8 +556,9 @@ pub fn watched(
         let kept_or_not = if kept.is_ok() { "kept" } else { "not kept" };
         tracing::info!("step {position} of {total}, {summary:?}: ran in {took:.1?}");
         tracing::debug!("step {position}: {key}, {paths} path(s) changed, {kept_or_not}");
+        // Not a warning in the log as well: the command says it once, last,
+        // where it says the result's other warnings.
         if let Err(why) = kept {
-            tracing::warn!("step {position}, {summary:?}: not kept: {why}");
             report.unstored.push(Unstored {
                 summary: step.summary.clone(),
                 why,
