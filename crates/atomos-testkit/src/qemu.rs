@@ -360,11 +360,34 @@ pub fn plain(said: &str) -> String {
 ///
 /// If it cannot be created.
 #[must_use]
-pub fn workspace(name: &str) -> PathBuf {
+pub fn workspace(name: &str) -> Workspace {
     let path = std::env::temp_dir().join(format!("atomos-qemu-{name}"));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(path.join("esp/EFI/BOOT")).expect("a writable temporary directory");
-    path
+    Workspace(path)
+}
+
+/// A test's directory, taken away when the test passes and kept when it
+/// fails -- which is when somebody looks at what is in it. A gigabyte a test
+/// left behind on every passing run filled a temporary directory that is
+/// memory.
+#[derive(Debug)]
+pub struct Workspace(PathBuf);
+
+impl std::ops::Deref for Workspace {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 }
 
 #[cfg(test)]

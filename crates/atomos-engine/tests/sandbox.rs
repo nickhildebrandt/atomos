@@ -146,11 +146,19 @@ fn inside(arguments: &[String]) -> ExitCode {
 }
 
 fn workspace(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "atomos-sandbox-{}-{}",
-        name.replace(' ', "-"),
-        std::process::id()
-    ));
+    // One directory whatever the name says: "/sys" in one made two, and the
+    // outer one stayed behind.
+    let name: String = name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let dir = std::env::temp_dir().join(format!("atomos-sandbox-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a workspace");
     dir
