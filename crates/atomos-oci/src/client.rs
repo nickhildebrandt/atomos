@@ -468,7 +468,16 @@ impl Client {
         }
 
         let failed = |source| failure(doing, limit, source);
-        let mut response = request.call().map_err(failed)?;
+        let started = std::time::Instant::now();
+        let verb = match method {
+            Method::Get => "GET",
+            Method::Head => "HEAD",
+        };
+        tracing::trace!("{verb} {url}, accepting {accept}");
+        let mut response = request.call().map_err(|source| {
+            tracing::debug!("{verb} {url}: no answer after {:.1?}", started.elapsed());
+            failed(source)
+        })?;
 
         let status = response.status().as_u16();
         let said = |name| {
@@ -493,6 +502,11 @@ impl Client {
                 .map_err(failed)?,
             Method::Head => Vec::new(),
         };
+        tracing::debug!(
+            "{verb} {url}: {status}, {} bytes in {:.1?}",
+            body.len(),
+            started.elapsed()
+        );
         Ok(Answer {
             status,
             body,

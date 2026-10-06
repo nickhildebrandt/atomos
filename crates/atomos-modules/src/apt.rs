@@ -354,6 +354,7 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     // Written before anything runs, because it is what "no network beyond the
     // configured mirror" means: the image says where its packages come from.
     let suite = suite_of(build.image)?;
+    tracing::debug!("apt installs {} from {suite}", packages.join(" "));
     systemfile::install(
         build.image,
         &SystemFile {

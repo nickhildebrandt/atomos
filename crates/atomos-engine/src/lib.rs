@@ -20,6 +20,7 @@ pub mod material;
 mod moment;
 mod order;
 pub mod plan;
+pub mod progress;
 pub mod run;
 pub mod sandbox;
 pub mod store;

@@ -64,3 +64,4 @@ write two sentences.
 | [0020](0020-jemalloc.md) | `atomos` allocates through jemalloc, which gives back what a build has freed: the peak halved, the time unchanged |
 | [0021](0021-a-value-is-one-value.md) | Every value a configuration prints is one YAML value, placed by where it lands; `\| raw` is the one way to print structure |
 | [0022](0022-the-order-is-worked-out.md) | The order steps run in is worked out from what each declares it reads and writes, checked when it runs; the expensive first, contradictions an abort |
+| [0023](0023-the-command-line-shows-and-says.md) | The command line draws the plan as progress on a terminal, logs at the level asked for down to every request, and completes in every common shell: `indicatif`, `tracing`, `clap_complete` |

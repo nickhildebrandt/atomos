@@ -396,6 +396,8 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
             });
         }
         key = crate::keys::derive(key, module.cache_epoch(), step, &inputs);
+        let (planned, id, summary) = (steps.len() + 1, module.id(), &step.summary);
+        tracing::debug!("planned {planned}: {id} -- {summary:?}, {key}");
         steps.push(Planned {
             module: module.id(),
             step: step.clone(),
@@ -403,6 +405,13 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
             installs: module.installs_packages(),
         });
     }
+    let everything = &atomos_modulekit::Places::Everything;
+    let programs = steps
+        .iter()
+        .filter(|planned| planned.step.write_set() == everything)
+        .count();
+    let count = steps.len();
+    tracing::info!("the plan: {count} step(s), {programs} of them running a program");
     Ok(Plan { steps })
 }
 

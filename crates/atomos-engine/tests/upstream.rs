@@ -480,6 +480,7 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
         &atomos_modulekit::sandbox::Refusing,
         &Cache::none(),
         &atomos_engine::material::Given::new(),
+        &atomos_engine::progress::Silent,
     ) else {
         panic!("a build that installs packages with no sandbox cannot succeed");
     };

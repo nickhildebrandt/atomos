@@ -51,6 +51,16 @@ const THE_READER_IS_GONE: i32 = 141;
 struct Cli {
     #[command(subcommand)]
     command: Command,
+
+    /// Say more: once for what each part of a build took, twice for every
+    /// key, command and request as well, three times for everything.
+    /// `ATOMOS_LOG` takes a filter of its own, `atomos_oci=trace`.
+    #[arg(short, long, action = clap::ArgAction::Count, global = true)]
+    verbose: u8,
+
+    /// Say nothing but errors, and draw no progress.
+    #[arg(short, long, global = true, conflicts_with = "verbose")]
+    quiet: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -146,6 +156,15 @@ enum Command {
         what: Secrets,
     },
 
+    /// Print what a shell needs to complete atomos's commands and options.
+    ///
+    /// For bash, `atomos completions bash > ~/.local/share/bash-completion/completions/atomos`;
+    /// the documentation says where every other shell looks.
+    Completions {
+        /// The shell.
+        shell: ShellName,
+    },
+
     /// Read the file that says which machine an image runs on.
     ///
     /// The image describes a system; this describes the machine -- its name, the
@@ -156,6 +175,17 @@ enum Command {
         #[command(subcommand)]
         what: Machine,
     },
+}
+
+/// A shell that can complete atomos's commands: every common one.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum ShellName {
+    Bash,
+    Zsh,
+    Fish,
+    Elvish,
+    Powershell,
+    Nushell,
 }
 
 /// The things that can be done with a settings file.
@@ -203,6 +233,7 @@ enum Secrets {
 
 mod material;
 mod vault;
+mod watch;
 
 /// jemalloc rather than glibc's allocator, which kept about half of a build's
 /// peak in memory the build had already freed: a package step frees a whole
@@ -213,7 +244,19 @@ static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    match run(&cli) {
+    let verbosity = watch::Verbosity::of(cli.quiet, cli.verbose);
+    let terminal = watch::on_a_terminal();
+    let watching = watch::Watching::new(verbosity, terminal);
+    // The inside of a sandbox is this program too, and says nothing of its
+    // own: what it prints is the program it runs.
+    let listening = match cli.command {
+        Command::Sandbox { .. } => Ok(()),
+        _ => watch::listen(verbosity, watching.above(), terminal),
+    };
+    let result = listening.and_then(|()| run(&cli, &watching));
+    // Gone before anything is said, so that what is said is not drawn over.
+    watching.done();
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             // The chain is the message. Each layer added the context it had,
@@ -226,7 +269,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: &Cli) -> Result<()> {
+fn run(cli: &Cli, watching: &watch::Watching) -> Result<()> {
     match &cli.command {
         Command::Validate {
             config,
@@ -245,17 +288,24 @@ fn run(cli: &Cli) -> Result<()> {
             testd,
         } => build(
             config,
-            output.as_ref(),
-            init.as_ref(),
-            cache.as_ref(),
-            keys.as_ref(),
+            &Where {
+                output: output.as_ref(),
+                init: init.as_ref(),
+                cache: cache.as_ref(),
+                keys: keys.as_ref(),
+            },
             *fresh,
             if *for_a_test {
                 Wanted::ATest(testd.as_ref())
             } else {
                 Wanted::WhatShips
             },
+            watching,
         ),
+        Command::Completions { shell } => {
+            completions(*shell);
+            Ok(())
+        }
         Command::Vault { what } => match what {
             Secrets::Init { config } => vault::create(config),
             Secrets::Set { config, entry } => vault::set(config, entry),
@@ -269,6 +319,44 @@ fn run(cli: &Cli) -> Result<()> {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
     }
+}
+
+/// The completion script for a shell, on standard output -- made from the
+/// parser itself, so that it can never offer what the parser does not take.
+fn completions(shell: ShellName) {
+    use clap::CommandFactory as _;
+    // clap's description of a command line, which starts no process.
+    use clap::Command as Parser;
+    use clap_complete::{Shell, generate};
+
+    // Without the commands that are not for people: a generator offers a
+    // hidden command like any other, and `__sandbox` at a prompt is an
+    // invitation nobody should get.
+    let full = Cli::command();
+    let mut command = Parser::new("atomos")
+        .version(env!("CARGO_PKG_VERSION"))
+        .args(full.get_arguments().cloned())
+        .subcommands(
+            full.get_subcommands()
+                .filter(|subcommand| !subcommand.is_hide_set())
+                .cloned(),
+        );
+    let mut script = Vec::new();
+    let name = "atomos";
+    match shell {
+        ShellName::Bash => generate(Shell::Bash, &mut command, name, &mut script),
+        ShellName::Zsh => generate(Shell::Zsh, &mut command, name, &mut script),
+        ShellName::Fish => generate(Shell::Fish, &mut command, name, &mut script),
+        ShellName::Elvish => generate(Shell::Elvish, &mut command, name, &mut script),
+        ShellName::Powershell => generate(Shell::PowerShell, &mut command, name, &mut script),
+        ShellName::Nushell => generate(
+            clap_complete_nushell::Nushell,
+            &mut command,
+            name,
+            &mut script,
+        ),
+    }
+    say!("{}", String::from_utf8_lossy(&script).trim_end());
 }
 
 /// Where results are kept between builds when nothing says otherwise.
@@ -720,13 +808,17 @@ fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandb
 
 fn build(
     path: &Path,
-    output: Option<&PathBuf>,
-    init: Option<&PathBuf>,
-    cache: Option<&PathBuf>,
-    keys: Option<&PathBuf>,
+    asked: &Where<'_>,
     fresh: bool,
     wanted: Wanted<'_>,
+    progress: &dyn atomos_engine::progress::Progress,
 ) -> Result<()> {
+    let Where {
+        output,
+        init,
+        cache,
+        keys,
+    } = *asked;
     let (display, read) = checked(path)?;
     let config = &read.config;
     let init = init_binary(init)?;
@@ -791,6 +883,7 @@ fn build(
                 },
                 given: &given,
                 variables: &read.variables.how,
+                progress,
             },
             file,
         )
@@ -1070,6 +1163,20 @@ fn settings_check(path: &Path) -> Result<()> {
         say!("  layout:       none recorded, so no storage was installed against it");
     }
     Ok(())
+}
+
+/// Where a build reads from and writes to, where the command line said so:
+/// each one absent is the default the build works out.
+#[derive(Clone, Copy)]
+struct Where<'a> {
+    /// The image.
+    output: Option<&'a PathBuf>,
+    /// The init that becomes PID 1.
+    init: Option<&'a PathBuf>,
+    /// The cache.
+    cache: Option<&'a PathBuf>,
+    /// The cryptographic material kept between builds.
+    keys: Option<&'a PathBuf>,
 }
 
 /// Which of the two images this run produces (Q-021).

@@ -77,6 +77,7 @@ fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
         // Nothing handed in: this configuration asks for no generated material,
         // so there is nothing for an earlier build to have left behind.
         &material::Given::new(),
+        &atomos_engine::progress::Silent,
     )
     .unwrap_or_else(|error| panic!("{error}"));
 
@@ -133,6 +134,7 @@ fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
             &Refusing,
             &Cache::none(),
             &material::Given::new(),
+            &atomos_engine::progress::Silent,
         )
         .unwrap_or_else(|error| panic!("{error}"));
 

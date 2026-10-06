@@ -23,6 +23,7 @@ use atomos_modulekit::step::Declared;
 use atomos_modulekit::{Build, Places, Registry, Rootfs, Sandbox, Sources, Step, Written};
 
 use crate::plan::{Plan, Planned};
+use crate::progress::{Ended, Progress, Silent};
 use crate::store::{Cache, Unstored};
 
 /// What went wrong while building.
@@ -286,6 +287,61 @@ fn as_declared(
     Ok(())
 }
 
+/// Who wrote what, so that the module which runs somebody else's software can
+/// tell when a package took one of our files (§12) -- nothing yet, and the
+/// paths a module says it expects to lose, collected from the modules
+/// themselves because that is where the reason for each one is written.
+fn who_writes_what(registry: &Registry) -> Written {
+    Written::expecting(registry.ordered().into_iter().flatten().flat_map(|module| {
+        module
+            .replaceable()
+            .iter()
+            .map(|path| ((*path).to_owned(), module.id()))
+    }))
+}
+
+/// Run one step's module against the image, and hold the step to every rule
+/// once it has: what it changed, and what its module wrote itself.
+fn ran(
+    implementation: &dyn atomos_modulekit::Module,
+    planned: &Planned,
+    (position, total): (usize, usize),
+    image: &mut Rootfs,
+    sources: &Sources,
+    sandbox: &dyn Sandbox,
+    written: &Written,
+) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
+    let Planned { step, module, .. } = planned;
+    // What was read before the step is nobody's step's.
+    image.take_looked_at();
+    let watched = Watched {
+        sandbox,
+        used: AtomicBool::new(false),
+    };
+    let mut build = Build {
+        image,
+        sources,
+        sandbox: &watched,
+        written,
+    };
+    implementation
+        .run(step, &mut build)
+        .map_err(|source| Error::Step {
+            position,
+            total,
+            summary: step.summary.clone(),
+            declared: step.declared.clone().map(Box::new),
+            source,
+        })?;
+    held_to_the_rules(
+        step,
+        module,
+        image,
+        written,
+        watched.used.load(Ordering::Relaxed),
+    )
+}
+
 /// What a step that ran changed -- all of it, and what its module wrote itself
 /// -- once the step is held to every rule a step is: no package's unit written
 /// over (§12a), one writer per file (§11c), and what it declared it touches
@@ -384,20 +440,27 @@ pub fn run(
     sandbox: &dyn Sandbox,
     cache: &Cache,
 ) -> Result<Report, Error> {
+    watched(plan, registry, image, sources, sandbox, cache, &Silent)
+}
+
+/// Run every step of a plan, saying to `progress` as each begins and ends.
+///
+/// # Errors
+///
+/// As [`run`].
+pub fn watched(
+    plan: &Plan,
+    registry: &Registry,
+    image: &mut Rootfs,
+    sources: &Sources,
+    sandbox: &dyn Sandbox,
+    cache: &Cache,
+    progress: &dyn Progress,
+) -> Result<Report, Error> {
     let total = plan.len();
     let mut report = Report::default();
 
-    // Who wrote what, so that the module which runs somebody else's software
-    // can tell when a package took one of our files (§12). The paths a module
-    // says it expects to lose are collected from the modules themselves,
-    // because that is where the reason for each one is written.
-    let mut written =
-        Written::expecting(registry.ordered().into_iter().flatten().flat_map(|module| {
-            module
-                .replaceable()
-                .iter()
-                .map(|path| ((*path).to_owned(), module.id()))
-        }));
+    let mut written = who_writes_what(registry);
 
     // What was in the image before the first step is nobody's work: a step's
     // changes start here.
@@ -415,6 +478,7 @@ pub fn run(
     let mut installed_afresh = false;
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
+        progress.began(position);
         let Planned {
             step,
             module,
@@ -455,41 +519,26 @@ pub fn run(
             // itself, whether or not the step also ran the sandbox.
             one_writer(step, module, &by_module, image, &written)?;
             written.wrote(module, &by_module);
+            let summary = &step.summary;
+            tracing::info!("step {position} of {total}, {summary:?}: from the cache");
+            tracing::debug!("step {position}: {key}");
             report.reused.push(step.summary.clone());
             report.from_cache.push(true);
+            progress.ended(position, Ended::FromTheCache);
             continue;
         }
 
-        // What was read before the step is nobody's step's.
-        image.take_looked_at();
-        let watched = Watched {
-            sandbox,
-            used: AtomicBool::new(false),
-        };
-        let mut build = Build {
+        let started = std::time::Instant::now();
+        let (changed, by_module) = ran(
+            implementation,
+            planned,
+            (position, total),
             image,
             sources,
-            sandbox: &watched,
-            written: &written,
-        };
-        implementation
-            .run(step, &mut build)
-            .map_err(|source| Error::Step {
-                position,
-                total,
-                summary: step.summary.clone(),
-                declared: step.declared.clone().map(Box::new),
-                source,
-            })?;
-
-        installed_afresh |= *installs;
-        let (changed, by_module) = held_to_the_rules(
-            step,
-            module,
-            image,
+            sandbox,
             &written,
-            watched.used.load(Ordering::Relaxed),
         )?;
+        installed_afresh |= *installs;
         written.wrote(module, &by_module);
         let kept = stored.map_or_else(
             || {
@@ -501,7 +550,14 @@ pub fn run(
             },
             |stored| cache.keep(&stored, image, &changed, &by_module),
         );
+        // Worked out whether anybody listens: each is a line of its own, and
+        // the log reads them only when it is asked to.
+        let (summary, took, paths) = (&step.summary, started.elapsed(), changed.len());
+        let kept_or_not = if kept.is_ok() { "kept" } else { "not kept" };
+        tracing::info!("step {position} of {total}, {summary:?}: ran in {took:.1?}");
+        tracing::debug!("step {position}: {key}, {paths} path(s) changed, {kept_or_not}");
         if let Err(why) = kept {
+            tracing::warn!("step {position}, {summary:?}: not kept: {why}");
             report.unstored.push(Unstored {
                 summary: step.summary.clone(),
                 why,
@@ -509,6 +565,7 @@ pub fn run(
         }
         report.ran.push(step.summary.clone());
         report.from_cache.push(false);
+        progress.ended(position, Ended::Ran);
     }
     Ok(report)
 }

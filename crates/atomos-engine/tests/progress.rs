@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a build tells whoever is watching it: the plan before it runs, and each
+//! step as it begins and ends -- in order, from the cache or run.
+
+use std::sync::Mutex;
+
+use atomos_engine::progress::{Ended, Phase, Progress};
+use atomos_engine::store::Cache;
+use atomos_engine::{plan, run};
+use atomos_modulekit::{Build, Module, Place, Registry, Rootfs, Sources, Step};
+
+/// Everything said, in the order it was said.
+#[derive(Default)]
+struct Recorded(Mutex<Vec<String>>);
+
+impl Recorded {
+    fn said(&self) -> Vec<String> {
+        self.0.lock().expect("one test at a time").clone()
+    }
+    fn say(&self, what: String) {
+        self.0.lock().expect("one test at a time").push(what);
+    }
+}
+
+impl Progress for Recorded {
+    fn phase(&self, phase: Phase) {
+        self.say(format!("phase {}", phase.says()));
+    }
+    fn planned(&self, steps: &[&str]) {
+        self.say(format!("planned {}", steps.join(", ")));
+    }
+    fn began(&self, position: usize) {
+        self.say(format!("began {position}"));
+    }
+    fn ended(&self, position: usize, how: Ended) {
+        self.say(format!("ended {position} {how:?}"));
+    }
+}
+
+/// A module that writes one file of its own name.
+struct Writes(&'static str);
+
+impl Module for Writes {
+    fn id(&self) -> &'static str {
+        self.0
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::Config,
+        _: &atomos_modulekit::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        Ok(vec![
+            Step::new(self.0, format!("write {}", self.0))
+                .reads_nothing()
+                .writes(Place::path(format!("/etc/{}", self.0))),
+        ])
+    }
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+        build
+            .image
+            .write(&format!("/etc/{}", self.0), b"x", 0o644)
+            .map_err(|source| atomos_modulekit::Error::tree(self.0, "writing", source))
+    }
+}
+
+#[test]
+fn every_step_is_said_to_begin_and_end_in_order_and_how() {
+    let mut registry = Registry::new();
+    for id in ["first", "second"] {
+        registry.add(Box::new(Writes(id))).expect("registers");
+    }
+    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
+    let directory = std::env::temp_dir().join(format!("atomos-progress-{}", std::process::id()));
+    let cache = Cache::at(directory.clone())
+        .expect("a cache")
+        .on("sha256:the-stand-in-base");
+
+    for (round, how) in [(1, "Ran"), (2, "FromTheCache")] {
+        let recorded = Recorded::default();
+        run::watched(
+            &plan,
+            &registry,
+            &mut Rootfs::new(),
+            &Sources::new("/nonexistent"),
+            &atomos_modulekit::sandbox::Refusing,
+            &cache,
+            &recorded,
+        )
+        .unwrap_or_else(|error| panic!("round {round}: {error}"));
+        assert_eq!(
+            recorded.said(),
+            [
+                "began 1".to_owned(),
+                format!("ended 1 {how}"),
+                "began 2".to_owned(),
+                format!("ended 2 {how}"),
+            ],
+            "round {round}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(directory);
+}
+
+/// A module whose one step installs packages, which a build with no sandbox
+/// refuses before it fetches anything.
+struct Installs;
+
+impl Module for Installs {
+    fn id(&self) -> &'static str {
+        "installs"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        true
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::Config,
+        _: &atomos_modulekit::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        Ok(vec![
+            Step::new("installs", "install something").writes_anything(),
+        ])
+    }
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_plan_is_said_before_anything_is_fetched() {
+    // A build that cannot install stops before it fetches anything -- and by
+    // then whoever is watching has the plan, and nothing about a fetch.
+    let mut registry = Registry::new();
+    registry.add(Box::new(Installs)).expect("registers");
+    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let recorded = Recorded::default();
+    let refused = atomos_engine::build::assemble(
+        &config,
+        &registry,
+        &Sources::new("/nonexistent"),
+        &atomos_modulekit::sandbox::Refusing,
+        &Cache::none(),
+        &atomos_engine::material::Given::new(),
+        &recorded,
+    );
+    assert!(refused.is_err(), "no sandbox, no build");
+    assert_eq!(
+        recorded.said(),
+        ["phase working out the plan", "planned install something"]
+    );
+}
+
+#[test]
+fn every_part_says_itself() {
+    for phase in [
+        Phase::Planning,
+        Phase::Fetching,
+        Phase::Asking,
+        Phase::Running,
+        Phase::Packing,
+    ] {
+        assert!(!phase.says().is_empty(), "{phase:?}");
+    }
+    // And nobody watching hears it all and does nothing.
+    let silent = atomos_engine::progress::Silent;
+    silent.phase(Phase::Packing);
+    silent.planned(&["a step"]);
+    silent.began(1);
+    silent.ended(1, Ended::Ran);
+    silent.finished();
+}

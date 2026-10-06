@@ -350,15 +350,20 @@ fn left_a_pipe(work: &Path) {
     );
 }
 
-/// A program that fails is a step that fails, and says which program.
+/// A program that fails is a step that fails, and says which program -- and
+/// what it said last, which is read rather than let through to the terminal.
 fn refused(work: &Path) {
-    let Err(error) = run(work, "exit 3") else {
+    let Err(error) = run(work, "echo the disk is on fire >&2; exit 3") else {
         panic!("a program that fails should not produce an image");
     };
     let rendered = error.to_string();
     assert!(rendered.contains("busybox"), "{rendered}");
     // The status as the program ended, not the `3` the command itself holds.
     assert!(rendered.contains("exit status: 3"), "{rendered}");
+    assert!(
+        rendered.contains("the last it said:\n    the disk is on fire"),
+        "{rendered}"
+    );
 }
 
 /// Several programs in order, with the tree carried in and out once.

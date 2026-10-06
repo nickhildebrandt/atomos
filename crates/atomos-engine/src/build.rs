@@ -27,6 +27,7 @@ use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
 
 use crate::manifest::{self, Manifest};
 use crate::material::{self, Material};
+use crate::progress::{Phase, Progress};
 use crate::store::Cache;
 use crate::upstream::{self, Asked};
 use crate::{audit, bootstrap, deliver, plan, run};
@@ -174,6 +175,8 @@ pub struct Delivery<'a> {
     pub given: &'a material::Given,
     /// The variables the configuration was rendered with, for the record.
     pub variables: &'a [crate::variables::Filled],
+    /// Whoever is watching the build happen ([`crate::progress`]).
+    pub progress: &'a dyn Progress,
 }
 
 impl std::fmt::Debug for Delivery<'_> {
@@ -194,7 +197,7 @@ impl std::fmt::Debug for Delivery<'_> {
             )
             .field("given", &self.given.keys().collect::<Vec<_>>())
             .field("variables", &self.variables)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -212,7 +215,15 @@ pub fn build<W: Write>(
     delivery: Delivery<'_>,
     out: &mut W,
 ) -> Result<Built, Error> {
-    let assembled = assemble(config, registry, sources, sandbox, cache, delivery.given)?;
+    let assembled = assemble(
+        config,
+        registry,
+        sources,
+        sandbox,
+        cache,
+        delivery.given,
+        delivery.progress,
+    )?;
     // What the image's digest is, without reading it back: the record names the
     // file it is about.
     let mut out = manifest::Hashing::new(out);
@@ -232,6 +243,8 @@ pub fn build<W: Write>(
     audit::fit_to_ship(&assembled.rootfs)?;
 
     // What else is needed of the tree, taken before it is packed and let go.
+    delivery.progress.phase(Phase::Packing);
+    let packing = std::time::Instant::now();
     let ingredients = deliver::ingredients(&assembled.rootfs, &kernel)?;
     let release = codename(&assembled.rootfs);
     let packages = manifest::installed(&assembled.rootfs);
@@ -265,6 +278,13 @@ pub fn build<W: Write>(
     drop(tree);
     drop(std::mem::take(&mut assembled.rootfs));
     let bootable = unfinished.finish()?;
+    tracing::info!(
+        "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \
+         {:.1?}",
+        root,
+        bootable.len(),
+        packing.elapsed()
+    );
 
     // A virtual machine is built as its disk: the UKI on an ESP, a partition
     // per pool, one qcow2 file (Q-070). Everything else ships the UKI itself.
@@ -275,19 +295,54 @@ pub fn build<W: Write>(
         bootable.len() as u64
     };
 
-    let manifest = Manifest {
+    let manifest = the_record(
+        config,
+        &assembled,
+        &delivery,
+        manifest::Image {
+            bytes,
+            sha256: out.sha256(),
+        },
+        &release,
+        packages,
+    );
+
+    delivery.progress.finished();
+    Ok(Built {
+        base: assembled.base,
+        from_base: assembled.from_base,
+        report: assembled.report,
+        upstream: assembled.upstream,
+        warnings: assembled.warnings,
+        release,
+        entries,
+        root,
+        bytes,
+        material: assembled.material,
+        manifest,
+    })
+}
+
+/// The record of a build (§13): what it was built from, every step and whether
+/// it ran, every package, and the image it wrote.
+fn the_record(
+    config: &Config,
+    assembled: &Assembled,
+    delivery: &Delivery<'_>,
+    image: manifest::Image,
+    release: &str,
+    packages: Vec<manifest::Package>,
+) -> Manifest {
+    Manifest {
         manifest: manifest::VERSION,
         atomos: env!("CARGO_PKG_VERSION"),
         configuration: config.name.value.clone(),
         built: manifest::now(),
-        image: manifest::Image {
-            bytes,
-            sha256: out.sha256(),
-        },
+        image,
         base: manifest::Base {
             reference: bootstrap::BASE_IMAGE,
             digest: assembled.base.clone(),
-            release: release.clone(),
+            release: release.to_owned(),
         },
         archive: manifest::Archive::of(&assembled.upstream),
         variables: delivery
@@ -313,21 +368,7 @@ pub fn build<W: Write>(
             .collect(),
         packages,
         warnings: assembled.warnings.clone(),
-    };
-
-    Ok(Built {
-        base: assembled.base,
-        from_base: assembled.from_base,
-        report: assembled.report,
-        upstream: assembled.upstream,
-        warnings: assembled.warnings,
-        release,
-        entries,
-        root,
-        bytes,
-        material: assembled.material,
-        manifest,
-    })
+    }
 }
 
 /// How a virtual machine's disk is laid out: the UKI, and a partition per pool
@@ -481,7 +522,10 @@ pub fn assemble(
     sandbox: &dyn Sandbox,
     cache: &Cache,
     given: &material::Given,
+    progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
+    progress.phase(Phase::Planning);
+    let started = std::time::Instant::now();
     // The material before the plan, because a module that puts a generated
     // public key into a step is a module whose step cannot be keyed until the
     // key exists.
@@ -494,6 +538,14 @@ pub fn assemble(
     // without knowing what went into it.
     let aux = plan::gather(config, registry, sources, &generated)?;
     let plan = plan::derive(config, registry, &aux)?;
+    tracing::debug!("the plan worked out in {:.0?}", started.elapsed());
+    progress.planned(
+        &plan
+            .steps
+            .iter()
+            .map(|planned| planned.step.summary.as_str())
+            .collect::<Vec<_>>(),
+    );
 
     // Before the base image is fetched: a build whose first package step cannot
     // run should say so before anything is downloaded (§13: both paths).
@@ -501,6 +553,7 @@ pub fn assemble(
         sandbox.ready().map_err(Error::Sandbox)?;
     }
 
+    progress.phase(Phase::Fetching);
     let base = bootstrap::fetch(bootstrap::BASE_IMAGE, cache)?;
     let digest = base.digest.clone();
     let mut unkept = base.unkept;
@@ -511,14 +564,33 @@ pub fn assemble(
     // from the first step that installs packages on, on the state of the archive
     // too — asked only when some step does install (Q-079).
     let cache = cache.on(&digest);
+    if plan.installs() {
+        progress.phase(Phase::Asking);
+    }
     let (upstream, answer_unkept) = upstream::ask(registry, &rootfs, &cache, plan.installs());
     unkept.extend(answer_unkept);
     let cache = match upstream {
         Asked::Nothing => cache,
         _ => cache.beyond(upstream.state()),
     };
-    let mut report =
-        run::run(&plan, registry, &mut rootfs, sources, sandbox, &cache).map_err(Box::new)?;
+    progress.phase(Phase::Running);
+    let started = std::time::Instant::now();
+    let mut report = run::watched(
+        &plan,
+        registry,
+        &mut rootfs,
+        sources,
+        sandbox,
+        &cache,
+        progress,
+    )
+    .map_err(Box::new)?;
+    tracing::info!(
+        "the steps: {} ran, {} from the cache, in {:.1?}",
+        report.ran.len(),
+        report.reused.len(),
+        started.elapsed()
+    );
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
     report.unstored.splice(0..0, unkept);

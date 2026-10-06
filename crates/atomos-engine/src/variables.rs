@@ -249,15 +249,18 @@ pub fn resolve(
     let mut resolved = Resolved::default();
 
     for (name, variable) in variables {
+        let started = std::time::Instant::now();
         let (value, from) = filled(name, &variable.value, beside).map_err(|error| Unresolved {
             path: path.to_owned(),
             at: where_it_failed(variable, &error),
             error: Box::new(error),
         })?;
+        let (said, took) = (shown(&value), started.elapsed());
+        tracing::info!("the variable {name}: {said}, from {from}, in {took:.0?}");
         resolved.how.push(Filled {
             name: name.clone(),
             from,
-            value: shown(&value),
+            value: said,
         });
         resolved.values.insert(name.clone(), value);
     }
@@ -528,6 +531,8 @@ fn ran_within(
             directory: directory.display().to_string(),
         });
     }
+    let (command, place) = (argv.join(" "), directory.display());
+    tracing::debug!("the variable {name}: running {command} in {place}");
 
     let mut command = Command::new(program);
     command.args(arguments);

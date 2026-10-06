@@ -156,6 +156,10 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
     };
 
     if let Some(rootfs) = cache.base_tree(&digest) {
+        tracing::info!(
+            "the base image is {digest}, its tree kept: {} paths",
+            rootfs.len()
+        );
         return Ok(Base {
             digest,
             rootfs,
@@ -184,6 +188,11 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
     }
 
     let rootfs = tree_of(layer::flatten(layers))?;
+    tracing::info!(
+        "the base image is {digest}, folded from {} layer(s): {} paths",
+        manifest.layers.len(),
+        rootfs.len()
+    );
     // A cache that cannot be written does not stop a build that has the tree
     // in hand; it is said, because the next build folds it again.
     if let Err(why) = cache.keep_base_tree(&digest, &rootfs) {

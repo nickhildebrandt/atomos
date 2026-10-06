@@ -26,6 +26,8 @@ thiserror = "2.0.20"
 # other tool on it already honours. The bundle is also distributed under a data
 # licence the dependency policy would have to be widened for, which is a lot of
 # argument for a list we did not want to carry.
+# What it says about itself, for whoever asks with -v: decision 0023.
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 ureq = { version = "3.4.2", default-features = false, features = [
     "rustls-no-provider",
     "_ring",

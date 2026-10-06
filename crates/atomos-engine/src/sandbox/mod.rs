@@ -360,14 +360,20 @@ impl Sandbox {
             .env_clear()
             .envs(environment)
             .stdin(Stdio::piped())
-            // Its output is the build's: what apt says is what a person
-            // building wants to see, and a pipe nobody drains is a program
-            // that stops when it has written sixty-four kilobytes -- which is
-            // exactly what happened the first time this ran.
+            // Its output is read as it comes -- a pipe nobody drains is a
+            // program that stops when it has written sixty-four kilobytes,
+            // which is what happened the first time this ran -- and goes to
+            // the log line by line, its last lines into the error when
+            // something fails. What apt says is what a person working out a
+            // build wants; a person watching one wants the plan going by
+            // (decision 0023).
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|error| Error::Unavailable {
                 why: format!("{} could not be started: {error}", self.helper.display()),
             })?;
+        let listening = Said::listen(&mut child);
 
         let mapped = map_the_ids(&self.work, &mut child);
         // Whatever happened, the inside is waiting for a byte: a sandbox that
@@ -377,6 +383,7 @@ impl Sandbox {
             .as_mut()
             .map(|pipe| pipe.write_all(if mapped.is_ok() { b"g" } else { b"n" }));
         let status = child.wait().map_err(at)?;
+        let said = listening.heard();
 
         mapped?;
         if told.is_none() {
@@ -402,20 +409,17 @@ impl Sandbox {
             // file is made before the root is changed and written after the programs
             // end, whichever way they end.
             "" => Error::Unavailable {
-                why: format!(
-                    "the sandbox stopped before it ran {program} ({status}); what it was doing \
-                     is on its standard error"
-                ),
+                why: format!("the sandbox stopped before it ran {program} ({status}){said}"),
             },
             RAN => Error::Unavailable {
                 why: format!(
                     "{program} and everything after it ran, and the sandbox failed afterwards, \
-                     handing the tree back ({status}); what it was doing is on its standard error"
+                     handing the tree back ({status}){said}"
                 ),
             },
             written => Error::Refused {
                 program,
-                status: written.to_owned(),
+                status: format!("{written}{said}"),
             },
         })
     }
@@ -1497,6 +1501,78 @@ fn place_making(root: &Path, relative: &str, made: &mut Vec<String>) -> Result<P
     Ok(at)
 }
 
+/// How many of the last lines the programs said go into an error.
+const LAST: usize = 30;
+
+/// What the programs in a sandbox say, read as they say it: each line to the
+/// log, and the last of them kept for an error.
+struct Said {
+    readers: Vec<std::thread::JoinHandle<()>>,
+    last: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<String>>>,
+}
+
+impl Said {
+    /// Start reading what the sandbox's process writes, on both its outputs.
+    fn listen(child: &mut std::process::Child) -> Self {
+        let last: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<String>>> =
+            std::sync::Arc::default();
+        let streams: [Option<Box<dyn std::io::Read + Send>>; 2] = [
+            child
+                .stdout
+                .take()
+                .map(|out| Box::new(out) as Box<dyn std::io::Read + Send>),
+            child
+                .stderr
+                .take()
+                .map(|out| Box::new(out) as Box<dyn std::io::Read + Send>),
+        ];
+        let readers = streams
+            .into_iter()
+            .flatten()
+            .map(|stream| {
+                let last = std::sync::Arc::clone(&last);
+                std::thread::spawn(move || {
+                    use std::io::BufRead as _;
+                    for line in std::io::BufReader::new(stream)
+                        .split(b'\n')
+                        .map_while(Result::ok)
+                    {
+                        let line = String::from_utf8_lossy(&line).trim_end().to_owned();
+                        tracing::debug!("  {line}");
+                        let mut last = last
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if last.len() == LAST {
+                            last.pop_front();
+                        }
+                        last.push_back(line);
+                    }
+                })
+            })
+            .collect();
+        Self { readers, last }
+    }
+
+    /// Everything said, once the process has ended: the last lines of it, as
+    /// the end of an error -- or nothing, for a process that said nothing.
+    fn heard(self) -> String {
+        for reader in self.readers {
+            // A reader that stopped early stopped reading, and what it read
+            // is kept; there is nothing else to do about it.
+            let _ = reader.join();
+        }
+        let last = self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if last.is_empty() {
+            return String::new();
+        }
+        let lines: Vec<&str> = last.iter().map(String::as_str).collect();
+        format!("; the last it said:\n    {}", lines.join("\n    "))
+    }
+}
+
 impl atomos_modulekit::Sandbox for Sandbox {
     fn run(
         &self,
@@ -1504,8 +1580,26 @@ impl atomos_modulekit::Sandbox for Sandbox {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
-        Self::run(self, image, commands, environment)
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error)))
+        let started = std::time::Instant::now();
+        for command in commands {
+            tracing::debug!("in the sandbox: {}", command.join(" "));
+        }
+        tracing::trace!(
+            "with the environment {environment:?}, on {} paths",
+            image.len()
+        );
+        let ran = Self::run(self, image, commands, environment)
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error)));
+        tracing::debug!(
+            "the sandbox {} in {:.1?}",
+            if ran.is_ok() {
+                "handed the tree back"
+            } else {
+                "refused"
+            },
+            started.elapsed()
+        );
+        ran
     }
 
     /// What can be checked without starting anything: a range of ids for this

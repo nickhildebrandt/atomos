@@ -21,6 +21,8 @@ serde_json = "1.0.145"
 sha2 = "0.11.0"
 ssh-key = { version = "0.7.0-rc.11", default-features = false, features = ["alloc", "std"] }
 thiserror = "2.0.20"
+# What it says about itself, for whoever asks with -v: decision 0023.
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 zeroize = "1.8.2"
 
 [dev-dependencies]

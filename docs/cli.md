@@ -344,6 +344,62 @@ the [cache](build/cache.md) and the module is never called. Such a step is
 printed with `=` rather than `-`. A build from a full cache and a build from an
 empty one produce the same image.
 
+### While it runs
+
+On a terminal, a build draws what it is doing on standard error: the part it is
+in — working out the plan, fetching the base image, asking the archive, running
+the steps, packing the image — and, once the plan is known, a bar with the step
+that is running:
+
+```
+⠙ running the steps 0:14
+██████████████░░░░░░░░░░░░░░░░  9/20 install busybox, tcpdump, vim
+```
+
+It goes away before the report is printed, and it is never drawn anywhere but on
+a terminal: in a pipe or in CI the report alone is the output
+([decision 0023](decisions/0023-the-command-line-shows-and-says.md)).
+
+What the programs in the [sandbox](build/sandbox.md) print — apt's hundreds of
+lines — is read rather than let through: line by line into the log at `-vv`, and
+its last thirty lines into the error when one of them fails, which is where they
+are wanted.
+
+## How much it says
+
+Every command takes the same two options:
+
+| | Standard error |
+| --- | --- |
+| `-q`, `--quiet` | Errors, and nothing drawn |
+| no option | Warnings, and the progress on a terminal |
+| `-v` | What each part took: the plan, the base image, each step and how long it ran, the packing, each variable |
+| `-vv` | Every key, every command the sandbox runs, every request to a registry, every package apt installs |
+| `-vvv` | Everything: what a request accepted, the sandbox's environment |
+
+`ATOMOS_LOG` takes a filter of its own and wins over the options:
+`ATOMOS_LOG=atomos_oci=trace` for the registry alone,
+`ATOMOS_LOG=atomos_engine=debug,atomos_oci=info` for two parts at two levels. A
+filter it cannot read is an error, not a quieter log. Log lines are written
+above the progress, never through it; what a command prints on standard output
+— the report, the plan — is the same at every level.
+
+## Completion
+
+`atomos completions <shell>` prints the script a shell needs to complete every
+command, option and value, for `bash`, `zsh`, `fish`, `elvish`, `powershell` and
+`nushell`. It is made from the parser itself, so it never offers what the parser
+would refuse:
+
+| Shell | Where the script goes |
+| --- | --- |
+| bash | `atomos completions bash > ~/.local/share/bash-completion/completions/atomos` |
+| zsh | `atomos completions zsh > ~/.zfunc/_atomos`, with `fpath+=~/.zfunc` before `compinit` |
+| fish | `atomos completions fish > ~/.config/fish/completions/atomos.fish` |
+| elvish | `atomos completions elvish >> ~/.config/elvish/rc.elv` |
+| PowerShell | `atomos completions powershell >> $PROFILE` |
+| Nushell | `atomos completions nushell \| save -f ~/.config/nushell/atomos.nu`, then `use ~/.config/nushell/atomos.nu *` in `config.nu` |
+
 ## What it notices but does not refuse
 
 Some questions cannot be answered from the machine that builds. Whether a
