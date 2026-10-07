@@ -113,7 +113,8 @@ pub struct Heard {
     /// An answer the cache could not keep for a later build, if any.
     pub unkept: Option<Unstored>,
     /// The package indexes the verified release files name, which say each
-    /// package's checksum (Q-084); none when there was no answer.
+    /// package's checksum (Q-084): this answer's, or the remembered one's;
+    /// none when there is neither.
     pub indexes: Vec<Index>,
 }
 
@@ -189,9 +190,10 @@ pub fn ask(
         let unkept = cache
             .remember(
                 &source,
-                Remembered {
+                &Remembered {
                     state,
                     since: SystemTime::now(),
+                    indexes: indexes.clone(),
                 },
             )
             .err()
@@ -207,19 +209,28 @@ pub fn ask(
     }
 
     let why = refused.join("; ");
-    let asked = match cache.remembered(&source) {
-        Some(Remembered { state, since }) => Asked::Remembered {
-            source,
+    match cache.remembered(&source) {
+        // With the indexes that answer named: what was read of them is in the
+        // store, and says the same now as it did then.
+        Some(Remembered {
             state,
             since,
-            why,
+            indexes,
+        }) => Heard {
+            asked: Asked::Remembered {
+                source,
+                state,
+                since,
+                why,
+            },
+            unkept: None,
+            indexes,
         },
-        None => Asked::Unknown { source, why },
-    };
-    Heard {
-        asked,
-        unkept: None,
-        indexes: Vec::new(),
+        None => Heard {
+            asked: Asked::Unknown { source, why },
+            unkept: None,
+            indexes: Vec::new(),
+        },
     }
 }
 

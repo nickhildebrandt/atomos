@@ -147,6 +147,16 @@ fn record() -> atomos_engine::manifest::Manifest {
             variables: Vec::new(),
             steps: Vec::new(),
             packages,
+            initramfs: vec![atomos_engine::manifest::Package {
+                name: "busybox-static".to_owned(),
+                version: "1:1.37.0-6+b9".to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: Some("cd".repeat(32)),
+                url: Some(
+                    "http://deb.debian.org/debian/pool/main/b/busybox/busybox-static.deb"
+                        .to_owned(),
+                ),
+            }],
             warnings: Vec::new(),
         }
     }
@@ -185,7 +195,17 @@ fn the_sbom_is_spdx_with_the_image_and_every_package_in_it() {
         )
     );
     let packages = sbom["packages"].as_array().expect("packages");
-    assert_eq!(packages.len(), 3, "the image and two packages");
+    assert_eq!(
+        packages.len(),
+        4,
+        "the image, two packages installed and the one the initramfs carries"
+    );
+    assert!(
+        packages
+            .iter()
+            .any(|package| package["name"] == "busybox-static"),
+        "the rescue shell's package is in the image too"
+    );
     assert_eq!(packages[0]["primaryPackagePurpose"], "OPERATING-SYSTEM");
     let zlib = packages
         .iter()
@@ -213,7 +233,7 @@ fn the_sbom_is_spdx_with_the_image_and_every_package_in_it() {
             .as_array()
             .expect("relationships")
             .len(),
-        3,
+        4,
         "the document describes the image, which contains each package"
     );
 }

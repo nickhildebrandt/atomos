@@ -601,8 +601,10 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     let answer = atomos_engine::store::Remembered {
         state: [7; 32],
         since: std::time::UNIX_EPOCH,
+        indexes: Vec::new(),
     };
-    fresh.remember("the archive", answer).expect("kept");
+    fresh.remember("the archive", &answer).expect("kept");
+    fresh.keep_rescue_shell("ab", b"a shell").expect("kept");
 
     assert!(
         !restored(&fresh, &key(), &mut Rootfs::new()),
@@ -615,12 +617,24 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
         None,
         "no remembered answer"
     );
+    assert_eq!(fresh.rescue_shell("ab"), None, "no rescue shell");
 
     let next = on_base(&workspace);
     assert!(restored(&next, &key(), &mut Rootfs::new()));
     assert_eq!(next.blob(&digest), Some(bytes));
     assert!(next.base_tree(MANIFEST).is_some());
     assert_eq!(next.remembered("the archive"), Some(answer));
+    assert_eq!(next.rescue_shell("ab"), Some(b"a shell".to_vec()));
+    assert_eq!(
+        next.rescue_shell("cd"),
+        None,
+        "kept under its package's hash"
+    );
+    // And a build with no cache keeps nothing and says nothing went wrong.
+    Cache::none()
+        .keep_rescue_shell("ab", b"a shell")
+        .expect("nowhere to keep it");
+    assert_eq!(Cache::none().rescue_shell("ab"), None);
 }
 
 // --- compressed blocks (Q-028) -------------------------------------------

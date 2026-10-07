@@ -70,12 +70,12 @@ atomos-init: cannot start this system.
   while: mounting the root filesystem
   because: No such device (os error 19)
 
-The machine will stop. There is no shell here on purpose.
+The machine will stop. There is no shell here on purpose; boot with
+         atomos.rescue on the kernel command line if you need one.
 ```
 
-That is the ending on every image built today, which carries no shell. An
-initramfs with one in it — the boot tests put busybox there — ends instead by
-saying `atomos.rescue` opens it.
+That is the ending on every image a build makes, whose initramfs carries a
+shell. One without a shell ends after "on purpose".
 
 The rescue shell exists and is reachable only by putting `atomos.rescue` on the
 kernel command line — a decision someone made, rather than a door that was
@@ -88,13 +88,21 @@ handed the console when the initramfs has no `/dev/console` to open. A shell
 with nothing to read ends at once too — and PID 1 ending, either way, is a
 kernel panic that scrolls the message away.
 
+**Every image carries one** (Q-094): Debian's `busybox-static`, at
+`/bin/busybox` in the initramfs and nowhere in the root filesystem. The build
+fetches the newest the archive's signed indexes name — like any package, by its
+checksum, so a security update reaches it — takes the program out of it, holds
+it to being a static x86-64 program, and keeps it so the next build need not
+fetch it again. About two megabytes. The record names it under `initramfs`, and
+the bill of materials lists it with the image's packages. A build that could
+not have one — the archive unreachable, and nothing kept from an earlier answer
+— says so as a warning and builds without it. A **test** image has
+`atomos.rescue` on its command line: a test boot that fails before the root is
+up is one somebody looks into.
+
 If `atomos.rescue` was asked for and there is no shell in the initramfs either,
 that is said as well. A rescue shell that was requested and quietly did not
-appear is worse than one that was never offered. **And that is every image built
-today:** the initramfs a build ships holds the init, the drivers and the root
-filesystem, and no shell — the boot tests that see the shell start put one in
-themselves. Whether a shipped image should carry one is
-[Q-094](../QUESTIONS.md).
+appear is worse than one that was never offered.
 
 `atomos.rescue` is read on its own: a wrong value in another parameter is one
 of the failures it is for, and does not switch it off.

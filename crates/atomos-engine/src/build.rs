@@ -49,6 +49,8 @@ pub struct Assembled {
     pub report: run::Report,
     /// What the build found out about the archive it installs from (Q-079).
     pub upstream: Asked,
+    /// The rescue shell the initramfs carries, when one could be had (Q-094).
+    pub rescue: Option<crate::rescue::Shell>,
     /// What the archive's verified indexes say of each package: its
     /// checksum, for the record (Q-084).
     pub catalogue: crate::index::Catalogue,
@@ -271,6 +273,10 @@ pub fn build<W: Write>(
         ingredients,
         &kernel,
         delivery.init,
+        assembled
+            .rescue
+            .as_ref()
+            .map(|shell| shell.program.as_slice()),
         delivery.fitting,
         virtual_machine,
     )?;
@@ -380,6 +386,11 @@ fn the_record(
             })
             .collect(),
         packages,
+        initramfs: assembled
+            .rescue
+            .iter()
+            .map(|shell| shell.package.clone())
+            .collect(),
         warnings: assembled.warnings.clone(),
     }
 }
@@ -640,6 +651,16 @@ pub fn assemble(
     let upstream = heard.asked;
     unkept.extend(heard.unkept);
     let (catalogue, unread) = catalogue(&heard.indexes, &cache, &fetch, &plan)?;
+    let (rescue, no_rescue) = match crate::rescue::shell(&catalogue, &cache, &fetch) {
+        Ok(shell) => (Some(shell), None),
+        Err(why) => (
+            None,
+            Some(format!(
+                "the initramfs carries no rescue shell ({why}): `atomos.rescue` on this \
+                 image's command line would find nothing to start"
+            )),
+        ),
+    };
     let cache = match upstream {
         Asked::Nothing => cache,
         _ => cache.beyond(upstream.state()),
@@ -675,6 +696,7 @@ pub fn assemble(
     let warnings = unbuilt
         .chain(upstream.warning())
         .chain(unread)
+        .chain(no_rescue)
         .chain(unchecked(&plan, &report, &upstream))
         .collect();
 
@@ -684,6 +706,7 @@ pub fn assemble(
         report,
         upstream,
         catalogue,
+        rescue,
         warnings,
         plan,
         rootfs,

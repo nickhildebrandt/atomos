@@ -76,6 +76,14 @@ checked answer stands in and the build **says so as its last line**, with the
 date of that answer; when there never was one, those steps neither come from the
 cache nor go into it, and apt runs and asks for itself.
 
+**What was read of the indexes is kept too**, under each index's hash: each
+package's name, version, architecture, checksum and file
+([decision 0025](../decisions/0025-each-package-checksummed-and-an-sbom.md)) —
+fetched and unpacked once per change of the archive. The answer that is kept for
+a build that cannot ask names its indexes, so such a build still records each
+package's checksum, checks every name a step installs (Q-090), and has the
+rescue shell, which is **kept as well**, under its package's hash (Q-094).
+
 A file whose signature does not hold is no answer — the same as one that never
 came — and so is one a mirror serves past the moment the archive said it would
 stop standing: that is how a security update is kept from a machine without a

@@ -83,12 +83,17 @@ enum Beyond {
 }
 
 /// The last checked answer about an outside, kept for a build that cannot ask.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Remembered {
     /// The state it was in.
     pub state: [u8; 32],
     /// When that was the answer.
     pub since: std::time::SystemTime,
+    /// The package indexes the answer named, so that a build that cannot ask
+    /// still reads what was kept of them: each package's checksum, the names
+    /// it installs, the rescue shell (Q-084, Q-090, Q-094). None in an answer
+    /// kept before they were.
+    pub indexes: Vec<crate::index::Index>,
 }
 
 /// What happened to one step's result on the way into the cache.
@@ -212,13 +217,19 @@ impl Cache {
         let under = remembered_under(source);
         let bytes = self.steps.as_ref()?.get(&under).ok()??;
         let record = opened(&under, &bytes)?;
-        let (state, seconds) = record.split_at_checked(NOTED)?;
+        let (state, rest) = record.split_at_checked(NOTED)?;
+        let (seconds, indexes) = rest.split_at_checked(8)?;
         let seconds = u64::from_le_bytes(seconds.try_into().ok()?);
         Some(Remembered {
             state: state.try_into().ok()?,
             // Checked, like every other part of a record: a time past what the
             // clock can hold is a record nobody wrote, and a miss.
             since: std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))?,
+            indexes: std::str::from_utf8(indexes)
+                .ok()?
+                .lines()
+                .map(crate::index::Index::from_line)
+                .collect::<Option<_>>()?,
         })
     }
 
@@ -229,7 +240,7 @@ impl Cache {
     ///
     /// The message the cache gave. Never fatal: the build that has the answer
     /// in hand does not need it kept.
-    pub fn remember(&self, source: &str, answer: Remembered) -> Result<(), String> {
+    pub fn remember(&self, source: &str, answer: &Remembered) -> Result<(), String> {
         let Some(store) = &self.steps else {
             return Ok(());
         };
@@ -239,6 +250,10 @@ impl Cache {
             .map_or(0, |since| since.as_secs());
         let mut record = answer.state.to_vec();
         record.extend_from_slice(&seconds.to_le_bytes());
+        for index in &answer.indexes {
+            record.extend_from_slice(index.line().as_bytes());
+            record.push(b'\n');
+        }
         let under = remembered_under(source);
         store
             .put(&under, &sealed(&under, &record))
@@ -451,6 +466,34 @@ impl Cache {
         let under = index_key(sha256);
         store
             .put(&under, &sealed(&under, table))
+            .map_err(|error| atomos_modulekit::said(&error))
+    }
+
+    /// The rescue shell taken out of the package with this hash, if a build
+    /// kept it (Q-094).
+    #[must_use]
+    pub fn rescue_shell(&self, sha256: &str) -> Option<Vec<u8>> {
+        if !self.serves {
+            return None;
+        }
+        let under = rescue_key(sha256);
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        opened(&under, &bytes).map(<[u8]>::to_vec)
+    }
+
+    /// Keep a rescue shell taken out of its package, so that the next build
+    /// need not fetch and unpack the package again.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal, like every other write to it.
+    pub fn keep_rescue_shell(&self, sha256: &str, program: &[u8]) -> Result<(), String> {
+        let Some(store) = &self.steps else {
+            return Ok(());
+        };
+        let under = rescue_key(sha256);
+        store
+            .put(&under, &sealed(&under, program))
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
@@ -708,6 +751,16 @@ fn index_key(sha256: &str) -> String {
     named(&[
         b"atomos package index",
         &crate::epoch::INDEX.to_le_bytes(),
+        sha256.as_bytes(),
+    ])
+}
+
+/// Where a rescue shell is kept: its own domain, the code that takes it out
+/// of its package, and the package's hash.
+fn rescue_key(sha256: &str) -> String {
+    named(&[
+        b"atomos rescue shell",
+        &crate::epoch::RESCUE.to_le_bytes(),
         sha256.as_bytes(),
     ])
 }

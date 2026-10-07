@@ -52,6 +52,9 @@ pub struct Manifest {
     pub steps: Vec<Step>,
     /// Every package installed in it.
     pub packages: Vec<Package>,
+    /// Every package the initramfs carries something of, which no root
+    /// filesystem has installed: the rescue shell's (Q-094).
+    pub initramfs: Vec<Package>,
     /// What a person had to be told about this build — the same lines the
     /// build printed (§6a).
     pub warnings: Vec<String>,

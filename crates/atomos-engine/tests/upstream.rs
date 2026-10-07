@@ -475,6 +475,55 @@ fn an_archive_that_cannot_say_what_to_ask_is_unknown_and_says_what_that_costs() 
 
 // --- what is remembered -------------------------------------------------
 
+/// An index as a remembered answer names it.
+fn remembered_index() -> atomos_engine::index::Index {
+    atomos_engine::index::Index {
+        archive: "http://deb.debian.org/debian".to_owned(),
+        dists: "http://deb.debian.org/debian/dists/trixie".to_owned(),
+        path: "main/binary-amd64/Packages".to_owned(),
+        sha256: "ab".repeat(32),
+        size: 56_620_099,
+        xz_sha256: "cd".repeat(32),
+        xz_size: 9_678_380,
+    }
+}
+
+#[test]
+fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
+    // So that what was kept of them -- each package's checksum, the names a
+    // step installs, the rescue shell -- is there without the network
+    // (Q-084, Q-090, Q-094).
+    let workspace = Workspace::new("indexes");
+    let registry = registry_of(archive());
+    let fetch = |served: &'static Served| {
+        move |url: &str| -> Result<Vec<u8>, String> {
+            match served {
+                Served::File(name) => Ok(openpgp(name)),
+                Served::Bytes(bytes) => Ok(bytes.clone()),
+                Served::Nothing(why) => Err(format!("{url}: {why}")),
+            }
+        }
+    };
+    let heard = |served: &'static Served| {
+        upstream::ask(
+            &registry,
+            &Rootfs::new(),
+            &workspace.cache(),
+            true,
+            &fetch(served),
+            then(),
+        )
+    };
+    let answered = heard(&MORNING_FILE);
+    assert_eq!(answered.indexes.len(), 1, "{:?}", answered.indexes);
+    let offline = heard(&Served::Nothing("offline"));
+    assert!(
+        matches!(offline.asked, Asked::Remembered { .. }),
+        "{offline:?}"
+    );
+    assert_eq!(offline.indexes, answered.indexes);
+}
+
 #[test]
 fn a_remembered_answer_comes_back_with_its_moment() {
     let workspace = Workspace::new("moment");
@@ -484,9 +533,10 @@ fn a_remembered_answer_comes_back_with_its_moment() {
     cache
         .remember(
             "the test archive",
-            Remembered {
+            &Remembered {
                 state: MORNING,
                 since,
+                indexes: vec![remembered_index()],
             },
         )
         .expect("kept");
@@ -494,7 +544,8 @@ fn a_remembered_answer_comes_back_with_its_moment() {
         cache.remembered("the test archive"),
         Some(Remembered {
             state: MORNING,
-            since
+            since,
+            indexes: vec![remembered_index()],
         })
     );
     assert_eq!(cache.remembered("another archive"), None);
@@ -502,9 +553,10 @@ fn a_remembered_answer_comes_back_with_its_moment() {
     Cache::none()
         .remember(
             "the test archive",
-            Remembered {
+            &Remembered {
                 state: MORNING,
                 since,
+                indexes: Vec::new(),
             },
         )
         .expect("nowhere to keep it");
@@ -523,9 +575,10 @@ fn the_moment_in_a_warning_is_a_date_a_person_reads() {
             .cache()
             .remember(
                 "the test archive",
-                Remembered {
+                &Remembered {
                     state: MORNING,
                     since: UNIX_EPOCH + Duration::from_secs(seconds),
+                    indexes: Vec::new(),
                 },
             )
             .expect("kept");

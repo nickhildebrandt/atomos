@@ -50,17 +50,6 @@ oneshot leaves nothing running to be exposed.
 §12a holds: a drop-in changes no file of Debian's. It adds configuration, and it
 changes not *what* the daemon does but what it may do once compromised.
 
-## Q-094 — A static busybox in the initramfs
-
-`busybox-static` is **fetched from Debian's archive at build time**, like any
-package, signed and verified through the index (Q-083, Q-084), so security
-updates reach it — never checked into the repository, where it would age. It
-goes **into the initramfs only**, not into the system: the root stays as it is,
-and the initramfs is where a rescue shell is needed, before the root is up.
-`atomos.rescue` stays safe because Secure Boot is a fixed requirement and the
-command line is part of the signed UKI. The test fitting gets the rescue shell
-with it (§15.3).
-
 ## Q-109 — The kiosk: Weston and Chromium
 
 A `kiosk:` block, with a **user** that is required — declared under `users` and

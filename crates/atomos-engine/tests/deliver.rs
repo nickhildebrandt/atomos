@@ -35,8 +35,14 @@ fn uki(
     virtual_machine: bool,
 ) -> Result<Vec<u8>, deliver::Error> {
     let ingredients = deliver::ingredients(image, &kernel())?;
-    let mut unfinished =
-        deliver::start(ingredients, &kernel(), b"an init", fitting, virtual_machine)?;
+    let mut unfinished = deliver::start(
+        ingredients,
+        &kernel(),
+        b"an init",
+        Some(b"a rescue shell"),
+        fitting,
+        virtual_machine,
+    )?;
     unfinished.root().extend_from_slice(squashfs);
     unfinished.finish()
 }
@@ -172,6 +178,26 @@ fn the_test_fitting_is_the_shipped_image_with_a_serial_line() {
         tested.contains("forward_to_console"),
         "a service that failed says why in the journal, which a harness cannot log in to read"
     );
+    // And a test boot that fails before the root is up opens the rescue shell
+    // (Q-094); a shipped one only when somebody signs that into it.
+    assert!(tested.contains(" atomos.rescue"), "{tested:.300}");
+    assert!(!shipped.contains("atomos.rescue"), "{shipped:.300}");
+}
+
+#[test]
+fn the_rescue_shell_is_where_the_init_looks_for_one() {
+    let image = uki(&bootable(CAPABLE), b"x", Fitting::Shipped, false).expect("an image");
+    let entries = entries_of(initrd_of(&image));
+    let shell = entries
+        .iter()
+        .find(|(name, _)| name == "bin/busybox")
+        .unwrap_or_else(|| {
+            panic!(
+                "no shell: {:?}",
+                entries.iter().map(|(name, _)| name).collect::<Vec<_>>()
+            )
+        });
+    assert_eq!(shell.1, b"a rescue shell");
 }
 
 #[test]

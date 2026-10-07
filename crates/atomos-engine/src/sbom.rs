@@ -114,7 +114,9 @@ pub fn spdx(record: &Manifest) -> String {
         kind: "DESCRIBES",
         related_spdx_element: image.clone(),
     }];
-    for (number, package) in record.packages.iter().enumerate() {
+    // What the root filesystem has installed, and what the initramfs carries
+    // beside it: both are in the image.
+    for (number, package) in record.packages.iter().chain(&record.initramfs).enumerate() {
         let id = format!("SPDXRef-Package-{number}-{}", identifier(&package.name));
         packages.push(Package {
             spdx_id: id.clone(),

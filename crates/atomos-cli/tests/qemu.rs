@@ -140,7 +140,45 @@ fn built(at: &Path, configuration: &str, test: bool) -> Vec<u8> {
     let sbom = std::fs::read_to_string(at.join("image.spdx.json"))
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record);
+    the_rescue_shell_runs(&bytes, at);
     bytes
+}
+
+/// The rescue shell the initramfs carries is a program that runs (Q-094):
+/// taken out of the image the way the init finds it, and asked to do sums.
+fn the_rescue_shell_runs(image: &[u8], at: &Path) {
+    // The archive is uncompressed: a newc header, the name, then the file.
+    let named = b"bin/busybox\0";
+    let name_at = image
+        .windows(named.len())
+        .position(|window| window == named)
+        .expect("the initramfs carries a shell at /bin/busybox");
+    let header = &image[name_at - 110..name_at];
+    assert_eq!(
+        &header[..6],
+        b"070701",
+        "a newc header in front of the name"
+    );
+    let size = usize::from_str_radix(std::str::from_utf8(&header[54..62]).expect("hex"), 16)
+        .expect("a size");
+    let data_at = (name_at + named.len()).div_ceil(4) * 4;
+    let shell = at.join("busybox");
+    std::fs::write(&shell, &image[data_at..data_at + size]).expect("written");
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755))
+            .expect("made runnable");
+    }
+    let out = Command::new(&shell)
+        .args(["sh", "-c", "echo $((6 * 7))"])
+        .output()
+        .expect("the shell runs");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        "42",
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 /// The bill of materials says what the record says (Q-084): the image by its
@@ -150,7 +188,12 @@ fn the_sbom_is_the_records(sbom: &str, record: &str) {
     let record: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
     assert_eq!(sbom["spdxVersion"], "SPDX-2.3");
     let packages = sbom["packages"].as_array().expect("packages");
-    let recorded = record["packages"].as_array().expect("packages");
+    let recorded: Vec<&serde_json::Value> = record["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .chain(record["initramfs"].as_array().expect("the initramfs's"))
+        .collect();
     assert_eq!(
         packages.len(),
         recorded.len() + 1,
@@ -257,6 +300,16 @@ fn the_record_is_of_this_build(record: &str, image: &[u8], said: &str) {
             "{package}"
         );
     }
+    // And the rescue shell's package, which no root filesystem installs (Q-094).
+    let initramfs = manifest["initramfs"].as_array().expect("the initramfs's");
+    assert!(
+        initramfs.len() == 1
+            && initramfs[0]["name"] == "busybox-static"
+            && initramfs[0]["sha256"]
+                .as_str()
+                .is_some_and(|sha256| sha256.len() == 64),
+        "{initramfs:?}"
+    );
     // Nothing to warn about but what the configuration declares and nothing
     // builds yet, which the record keeps as it keeps every warning.
     let warnings = manifest["warnings"].as_array().expect("a list of warnings");

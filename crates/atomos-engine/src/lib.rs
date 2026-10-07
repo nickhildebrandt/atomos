@@ -23,12 +23,14 @@ pub mod openpgp;
 mod order;
 pub mod plan;
 pub mod progress;
+pub mod rescue;
 pub mod run;
 pub mod sandbox;
 pub mod sbom;
 pub mod store;
 pub mod upstream;
 pub mod variables;
+pub mod version;
 
 /// Computed by the build script from the source that folds the base image and
 /// the source that runs a step.

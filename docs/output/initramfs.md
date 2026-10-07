@@ -2,8 +2,9 @@
 
 What the kernel unpacks into a tmpfs before anything else runs: `atomos-init`
 as PID 1, the handful of kernel modules needed to reach a squashfs on a loop
-device, the root filesystem itself — and, first of all, the processor's
-microcode.
+device, the rescue shell `atomos.rescue` opens (Debian's static busybox, Q-094,
+[the init](../boot/atomos-init.md)), the root filesystem itself — and, first of
+all, the processor's microcode.
 
 It travels inside the [UKI](uki.md) as the `.initrd` section, so it is never a
 file on a disk anywhere.

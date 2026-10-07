@@ -17,6 +17,9 @@ atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
 # The archive's package index is xz-compressed, and the security suite
 # offers no other form: decision 0025.
 lzma-rust2 = { version = "0.21.0", default-features = false, features = ["std", "xz", "optimization"] }
+# A Debian package's contents are a tar archive, which the base image's
+# layers already are: the same crate, already in the build (Q-094).
+tar = "0.4.46"
 ring = "0.17"
 rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand", "system"] }
 serde = { version = "1.0.229", features = ["derive"] }

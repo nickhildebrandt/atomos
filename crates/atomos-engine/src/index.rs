@@ -43,6 +43,41 @@ pub struct Index {
     pub xz_size: u64,
 }
 
+impl Index {
+    /// The index as one line of a remembered answer: its fields between tabs.
+    #[must_use]
+    pub fn line(&self) -> String {
+        format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            self.archive,
+            self.dists,
+            self.path,
+            self.sha256,
+            self.size,
+            self.xz_sha256,
+            self.xz_size
+        )
+    }
+
+    /// The index a line of a remembered answer is, if it is one.
+    #[must_use]
+    pub fn from_line(line: &str) -> Option<Self> {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [archive, dists, path, sha256, size, xz_sha256, xz_size] = fields.as_slice() else {
+            return None;
+        };
+        Some(Self {
+            archive: (*archive).to_owned(),
+            dists: (*dists).to_owned(),
+            path: (*path).to_owned(),
+            sha256: (*sha256).to_owned(),
+            size: size.parse().ok()?,
+            xz_sha256: (*xz_sha256).to_owned(),
+            xz_size: xz_size.parse().ok()?,
+        })
+    }
+}
+
 /// A package as an index names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -66,6 +101,19 @@ impl Catalogue {
     pub fn entry(&self, name: &str, version: &str, architecture: &str) -> Option<&Entry> {
         self.entries
             .get(&(name.to_owned(), version.to_owned(), architecture.to_owned()))
+    }
+
+    /// The newest version of a package any index names for this
+    /// architecture, as apt would choose it among the suites: Debian's order
+    /// of versions, not a string's.
+    #[must_use]
+    pub fn newest(&self, name: &str, architecture: &str) -> Option<(&str, &Entry)> {
+        self.entries
+            .range((name.to_owned(), String::new(), String::new())..)
+            .take_while(|((listed, _, _), _)| listed == name)
+            .filter(|((_, _, built_for), _)| built_for == architecture)
+            .map(|((_, version, _), entry)| (version.as_str(), entry))
+            .max_by(|(one, _), (other, _)| crate::version::compare(one, other))
     }
 
     /// Whether any index names a package of this name.
@@ -319,6 +367,33 @@ mod tests {
             unknown(&["vifm", "vim"]),
             "`vimm`, which `packages` at line 4, column 5 asks for (`vifm` and `vim` are packages)"
         );
+    }
+
+    #[test]
+    fn the_newest_of_a_package_is_debians_newest_for_the_architecture() {
+        let index = b"Package: busybox-static\nVersion: 1:1.37.0-6+b9\nArchitecture: amd64\n\
+                      Filename: pool/main/b/busybox/old.deb\n\
+                      SHA256: 0000000000000000000000000000000000000000000000000000000000000001\n\n\
+                      Package: busybox-static\nVersion: 1:1.37.0-6+deb13u1\nArchitecture: amd64\n\
+                      Filename: pool/updates/b/busybox/new.deb\n\
+                      SHA256: 0000000000000000000000000000000000000000000000000000000000000002\n\n\
+                      Package: busybox-static\nVersion: 1:1.38.0-1\nArchitecture: arm64\n\
+                      Filename: pool/main/b/busybox/arm.deb\n\
+                      SHA256: 0000000000000000000000000000000000000000000000000000000000000003\n\n\
+                      Package: busybox-staticx\nVersion: 9\nArchitecture: amd64\n\
+                      Filename: pool/main/x.deb\n\
+                      SHA256: 0000000000000000000000000000000000000000000000000000000000000004\n";
+        let mut catalogue = Catalogue::default();
+        catalogue
+            .add(
+                &derived(index).expect("an index"),
+                "http://deb.debian.org/debian",
+            )
+            .expect("a table");
+        let (version, entry) = catalogue.newest("busybox-static", "amd64").expect("named");
+        assert_eq!(version, "1:1.37.0-6+deb13u1");
+        assert!(entry.url.ends_with("new.deb"), "{}", entry.url);
+        assert_eq!(catalogue.newest("busybox", "amd64"), None);
     }
 
     #[test]

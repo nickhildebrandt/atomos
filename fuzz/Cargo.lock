@@ -113,6 +113,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "ssh-key",
+ "tar",
  "thiserror",
  "tracing",
  "zeroize",

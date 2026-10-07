@@ -68,6 +68,9 @@ const IMAGE_IN_THE_ARCHIVE: &str = "rootfs.squashfs";
 /// Where `atomos-init` looks for drivers.
 const DRIVERS_IN_THE_ARCHIVE: &str = "modules";
 
+/// Where the rescue shell is in the archive: where `atomos-init` looks.
+const RESCUE_SHELL: &str = "bin/busybox";
+
 /// The processor microcode, as the kernel's early loader looks for it.
 ///
 /// **Basic protection, not a choice** (§12c): almost every microcode update is
@@ -117,7 +120,10 @@ const CMDLINE: &str = "atomos.upper_size=80% lockdown=integrity module.sig_enfor
 /// default, which is right for a machine somebody is standing in front of and
 /// useless to a test that has only a pipe — and a service that failed says why
 /// in the journal, which a harness cannot log in to read.
-const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1";
+///
+/// And the rescue shell, which every initramfs carries (Q-094): a test boot
+/// that fails before the root is up is one somebody looks into.
+const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1 atomos.rescue";
 
 /// Where a virtual machine's console is: the screen, if the hypervisor gives
 /// it one, and the serial line, which is where a pipeline reads it (§14a). The
@@ -417,6 +423,7 @@ pub fn start(
     parts: Ingredients,
     kernel: &Kernel,
     init: &[u8],
+    rescue: Option<&[u8]>,
     fitting: Fitting<'_>,
     virtual_machine: bool,
 ) -> Result<Unfinished, Error> {
@@ -428,6 +435,10 @@ pub fn start(
         archive.add(name, 0o644, Content::File(bytes))?;
     }
     archive.add("init", 0o755, Content::File(init.to_vec()))?;
+    // Where the init looks for a shell when `atomos.rescue` asks for one.
+    if let Some(shell) = rescue {
+        archive.add(RESCUE_SHELL, 0o755, Content::File(shell.to_vec()))?;
+    }
     for (name, bytes) in parts.drivers {
         archive.add(
             &format!("{DRIVERS_IN_THE_ARCHIVE}/{name}"),

@@ -1871,7 +1871,10 @@ There are exactly **seven** granted exceptions, and all seven are named here:
    installer. A login prompt in front of it protects nothing and only stops
    someone working with a USB stick.
 3. **The rescue shell exists**, but is reachable only through an explicit kernel
-   parameter (and is enabled automatically in `--test` runs).
+   parameter (and is enabled automatically in `--test` runs). Every initramfs
+   carries it — Debian's `busybox-static`, fetched and verified like any
+   package (Q-094) — and the command line that opens it is part of the signed
+   UKI.
 4. **The build sandbox may invoke `newuidmap` and `newgidmap`**, and nothing
    else, and only while setting the sandbox up (§3, §14).
 
