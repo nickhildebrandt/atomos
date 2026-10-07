@@ -94,16 +94,6 @@ oneshot leaves nothing running to be exposed.
 §12a holds: a drop-in changes no file of Debian's. It adds configuration, and it
 changes not *what* the daemon does but what it may do once compromised.
 
-## Q-093 — `state: true` needs storage, and a subvolume by name
-
-`state: true` is refused unless real storage backs it; a `network_boot` machine,
-with nothing to persist on, refuses it outright. And a service may name a
-subvolume — only its name — and atomos wires the rest: mounts it at
-`/var/lib/<service>` and lays out what the service needs there, so the operator
-never works out a mount path. The check step refuses a name that is no declared
-subvolume. Not a subvolume made automatically (a mount nobody declared), and not
-redefining the field.
-
 ## Q-094 — A static busybox in the initramfs
 
 `busybox-static` is **fetched from Debian's archive at build time**, like any

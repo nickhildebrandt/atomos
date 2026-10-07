@@ -104,6 +104,10 @@ pub struct Service {
     pub wants: Vec<String>,
     /// Units it cannot run without.
     pub requires: Vec<String>,
+    /// Paths whose filesystems it cannot run without: it starts once what is
+    /// mounted there is, and not on the layer underneath. A state directory
+    /// kept on a subvolume is the case (Q-093).
+    pub mounts: Vec<String>,
     /// The one case, if any, in which this unit cannot run under the
     /// baseline. A closed list, decided here rather than by the caller.
     pub exception: Option<Exception>,
@@ -303,9 +307,8 @@ impl Device {
 /// of them needs `ProtectSystem` relaxed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Directories {
-    /// Under `/var/lib`. Survives a reboot where `/var/lib` is on disk; on a
-    /// machine whose writable layer is in memory it goes with the rest
-    /// ([Q-093](../../../docs/QUESTIONS.md)).
+    /// Under `/var/lib`. Survives a reboot where a subvolume is mounted there;
+    /// on the writable layer, which is memory, it goes with the rest (Q-093).
     pub state: Vec<String>,
     /// Under `/var/cache`. May be thrown away.
     pub cache: Vec<String>,
@@ -357,6 +360,7 @@ impl Service {
             after: Vec::new(),
             wants: Vec::new(),
             requires: Vec::new(),
+            mounts: Vec::new(),
             wanted_by: Vec::new(),
             exception: None,
         }
@@ -528,6 +532,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("Requires", &service.requires),
         ("Wants", &service.wants),
         ("After", &service.after),
+        ("RequiresMountsFor", &service.mounts),
     ] {
         if !units.is_empty() {
             let _ = writeln!(out, "{directive}={}", units.join(" "));

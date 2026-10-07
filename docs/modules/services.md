@@ -25,7 +25,8 @@ configuration.
 | `services[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
 | `services[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on, for the firewall to open |
 | `services[].reachable_from` | list of network names | `[]` | no | The networks that may reach it. Declared networks only, and never the one marked `public: true` |
-| `services[].state` | boolean | `false` | no | Whether it gets a directory of its own, `/var/lib/<name>` |
+| `services[].state` | boolean | `false` | no | Whether it gets a directory of its own, `/var/lib/<name>` — refused unless a subvolume keeps it, because on the writable layer it would not outlive a boot |
+| `services[].subvolume` | subvolume name | none | no | A subvolume declared under `storage.pools[].subvolumes` **with no `mount`**, to keep the state on: atomos mounts it at `/var/lib/<name>` (`/var/lib/private/<name>` with no `user`, where systemd keeps a made-up user's state) and systemd lays the directory out for whoever the service runs as. Gives the state directory, so `state: true` beside it says nothing more (Q-093) |
 | `services[].user` | string | none | no | A service user declared under `users` with `service: true`, by name. Absent, systemd invents a user for the life of the service |
 | `services[].runtime` | `java`, `node` or `dotnet` | none | no | The runtime the program is, when it is one that compiles while it runs. Such a service has `MemoryDenyWriteExecute` lifted and nothing else ([below](#hardening)) |
 
@@ -37,7 +38,8 @@ How the fields become the unit:
 | `command` | `ExecStart=`, one word at a time, each escaped so that systemd hands the program exactly that word — `%` is not a specifier |
 | `isolated: true` | `PrivateNetwork=yes` and `RestrictAddressFamilies=none` |
 | `isolated: false` | `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
-| `state: true` | `StateDirectory=<name>` |
+| `state: true`, or `subvolume` | `StateDirectory=<name>` |
+| `subvolume` | `RequiresMountsFor=<the state directory>`, so the service starts once its subvolume is mounted |
 | `user` absent | `DynamicUser=yes` |
 | `user: <account>` | `User=<account>` and `Group=<account>` |
 | — | `Type=simple`, `Restart=on-failure`, `WantedBy=multi-user.target`, and the baseline below |
@@ -133,7 +135,7 @@ services:
 | `services:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
 | `services:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
 | `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
-| `services:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem. For a service with no `user`, `/var/lib/private/<name>`: systemd keeps a made-up user's state there and makes `/var/lib/<name>` a link to it | The directory exists. Only with `state: true` |
+| `services:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem. For a service with no `user`, `/var/lib/private/<name>`: systemd keeps a made-up user's state there and makes `/var/lib/<name>` a link to it | The directory exists. Only with `state: true` or `subvolume` |
 | `services:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network | Reachable where it was declared. Only with `port` |
 | `services:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
 
@@ -248,19 +250,22 @@ demonstrably needs it (§12), so its unit grants exactly that one; every other
 service's set stays empty. Which port it is does not reach the unit — the
 firewall opens it — so moving from 8080 to 9090 does not rebuild the service.
 
-**Writable means `/var/lib/<name>`, and only with `state: true`.** With
+**Writable means `/var/lib/<name>`, and only with a state directory.** With
 `ProtectSystem=strict` and `ProtectHome=yes`, everything but that and a private
 `/tmp` is read-only to the service, and there is no field for another path: a
 service that wrote somewhere else would be a service the next one could read.
 
-**State outlives the service, not necessarily the machine.** `/var/lib/<name>`
-survives the service restarting. What survives a reboot is a question about
-storage: the writable layer of a running atomos machine is a tmpfs
-([atomos-init](../boot/atomos-init.md)).
+**State outlives a boot on a subvolume, and only there.** The writable layer of
+a running atomos machine is memory ([atomos-init](../boot/atomos-init.md)), so a
+state directory on it would survive the service restarting and be gone at the
+next boot. `state: true` is therefore refused unless a subvolume keeps it — one
+the service names with `subvolume:`, or one whose own `mount` covers
+`/var/lib/<name>` — and on a `network_boot` machine, which has no disk, it is
+refused outright (Q-093).
 
-**A runtime with a just-in-time compiler** — a JVM, Node, .NET — runs under
-`MemoryDenyWriteExecute=yes` when it is declared here, because the exception
-for it is not reachable from this block.
+**A runtime with a just-in-time compiler** — a JVM, Node, .NET — fails under
+`MemoryDenyWriteExecute=yes` unless the service names it with `runtime`
+([hardening](#hardening)).
 
 **One name, one unit.** Two services of the same name are refused: the second
 would overwrite the first and the machine would run one of them.
@@ -311,11 +316,20 @@ services:
     description: Copies what matters somewhere else
     command: /usr/local/bin/backup --once
     isolated: false
-    state: true
+    subvolume: nightly
     user: backups
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: nightly
 ```
 
-`metrics` brings `services:reachable/metrics/from/office` and
+`nightly` keeps its state on the subvolume of that name, mounted at
+`/var/lib/nightly`: the name says where it goes. `metrics` brings `services:reachable/metrics/from/office` and
 `services:closed/metrics/from/lab`: the second is the claim that the port is
 not open where nobody asked for it.
 

@@ -74,8 +74,74 @@ pub struct Subvolume {
     /// Subvolume name inside the pool.
     pub name: Spanned<String>,
 
-    /// Absolute path it is mounted at.
-    pub mount: Spanned<String>,
+    /// Absolute path it is mounted at -- or nothing, for a subvolume a
+    /// service names with `subvolume`: it is then mounted where that service
+    /// keeps its state, and the operator never works the path out (Q-093).
+    #[serde(default)]
+    pub mount: Option<Spanned<String>>,
+}
+
+/// A subvolume, and the path it is mounted at: where its own `mount` says,
+/// or -- for one a service names -- where that service keeps its state.
+#[derive(Debug)]
+pub struct Mounted<'a> {
+    /// The pool it is in.
+    pub pool: &'a Pool,
+    /// The subvolume.
+    pub subvolume: &'a Subvolume,
+    /// Where it is mounted.
+    pub path: String,
+    /// Where the configuration says so.
+    pub said: crate::error::Location,
+    /// The field that says so.
+    pub field: &'static str,
+}
+
+impl Storage {
+    /// Every subvolume that is mounted somewhere, with the path. One with
+    /// no `mount` that no service names is mounted nowhere, and the check
+    /// step refuses it -- as it refuses a name two pools' subvolumes share,
+    /// which no service is taken to mean either of.
+    #[must_use]
+    pub fn mounted<'a>(&'a self, services: &'a [super::Service]) -> Vec<Mounted<'a>> {
+        let called = |name: &str| {
+            self.pools
+                .iter()
+                .flat_map(|pool| &pool.subvolumes)
+                .filter(|subvolume| subvolume.name.value == name)
+                .count()
+        };
+        let mut out = Vec::new();
+        for pool in &self.pools {
+            for subvolume in &pool.subvolumes {
+                if let Some(mount) = &subvolume.mount {
+                    out.push(Mounted {
+                        pool,
+                        subvolume,
+                        path: mount.value.clone(),
+                        said: at(mount),
+                        field: "storage.pools.subvolumes.mount",
+                    });
+                    continue;
+                }
+                for service in services {
+                    let Some(named) = &service.subvolume else {
+                        continue;
+                    };
+                    if named.value == subvolume.name.value && called(&named.value) == 1 {
+                        out.push(Mounted {
+                            pool,
+                            subvolume,
+                            path: service.state_path(),
+                            said: at(named),
+                            field: "services.subvolume",
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
 }
 
 /// `Location::UNKNOWN` reports line 0, which is how everything downstream
@@ -107,11 +173,9 @@ pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), ConfigError>
         validate_disk_count(path, pool)?;
         for subvolume in &pool.subvolumes {
             validate_subvolume_name(path, &subvolume.name)?;
-            super::validate_absolute_path(
-                path,
-                &subvolume.mount,
-                "storage.pools.subvolumes.mount",
-            )?;
+            if let Some(mount) = &subvolume.mount {
+                super::validate_absolute_path(path, mount, "storage.pools.subvolumes.mount")?;
+            }
         }
     }
     Ok(())

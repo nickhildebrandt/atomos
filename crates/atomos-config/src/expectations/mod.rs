@@ -419,7 +419,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(firewall::derive(config));
     out.extend(services::derive(config));
     out.extend(ssh::derive(config));
-    out.extend(storage::derive(config.storage.as_ref()));
+    out.extend(storage::derive(config));
     out.extend(delivery::derive(config));
     out.extend(hardening::derive(config));
     out.extend(manuals::derive());

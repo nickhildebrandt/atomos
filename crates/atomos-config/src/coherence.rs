@@ -23,10 +23,11 @@ use std::collections::BTreeMap;
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
 mod firewall;
 mod network;
+mod state;
 
 use crate::schema::{
-    Artefact, Config, KeySource, Pool, RESILIENT, Role, Subvolume, Target, at as location,
-    networks, storage::SYSTEM_PATHS,
+    Artefact, Config, KeySource, Mounted, RESILIENT, Role, Target, at as location, networks,
+    storage::SYSTEM_PATHS,
 };
 
 /// Check the configuration as a whole.
@@ -71,6 +72,9 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     an_isolated_service_is_not_also_reachable(path, config)?;
     a_reachable_service_says_on_which_port(path, config)?;
     services_reach_declared_networks(path, config)?;
+    // After what a service is, because a state that an isolated service
+    // could not have anyway is that service's contradiction first.
+    state::validate(path, config)?;
 
     artefacts_are_asked_for_once(path, config)?;
     a_network_booted_system_has_no_installer(path, config)?;
@@ -630,6 +634,12 @@ fn an_isolated_service_is_not_also_reachable(
                 "services.reachable_from",
                 "a network that may reach it",
             ))
+        } else if let Some(subvolume) = &service.subvolume {
+            Some((
+                location(subvolume),
+                "services.subvolume",
+                "somewhere to keep its state",
+            ))
         } else {
             service
                 .keeps_state()
@@ -934,14 +944,15 @@ fn keys_are_served_by_something(path: &str, config: &Config) -> Result<(), Confi
 
 // --- storage -----------------------------------------------------------
 
-/// Every pool and subvolume in the file, flattened, because most of the
-/// storage contradictions are between pools rather than inside one.
-fn subvolumes(config: &Config) -> impl Iterator<Item = (&Pool, &Subvolume)> {
+/// Every subvolume that is mounted, with where -- its own `mount`, or the
+/// state directory of the service that names it -- flattened, because most of
+/// the storage contradictions are between pools rather than inside one.
+fn mounted(config: &Config) -> Vec<Mounted<'_>> {
     config
         .storage
-        .iter()
-        .flat_map(|s| &s.pools)
-        .flat_map(|pool| pool.subvolumes.iter().map(move |sub| (pool, sub)))
+        .as_ref()
+        .map(|storage| storage.mounted(&config.services))
+        .unwrap_or_default()
 }
 
 /// Two pools under one name: the label is how the installer and the settings
@@ -1065,22 +1076,23 @@ fn subvolumes_are_named_once_per_pool(path: &str, config: &Config) -> Result<(),
 /// One path, two subvolumes: whichever mounts second hides the first, and
 /// which that is depends on ordering the file does not express.
 fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let mut seen: BTreeMap<&str, (Location, &str)> = BTreeMap::new();
-    for (pool, subvolume) in subvolumes(config) {
-        let mount = subvolume.mount.value.as_str();
-        if let Some((there, other_pool)) = seen.get(mount) {
+    let all = mounted(config);
+    let mut seen: BTreeMap<&str, &Mounted<'_>> = BTreeMap::new();
+    for one in &all {
+        let mount = one.path.as_str();
+        if let Some(other) = seen.get(mount) {
             return Err(Contradiction {
                 path: path.to_owned(),
                 problem: format!("two subvolumes are both mounted at {mount}"),
                 primary: Anchor {
-                    location: location(&subvolume.mount),
-                    field: "storage.pools.subvolumes.mount".to_owned(),
-                    note: format!("from pool {:?}", pool.name.value),
+                    location: one.said,
+                    field: one.field.to_owned(),
+                    note: format!("from pool {:?}", one.pool.name.value),
                 },
                 related: vec![Anchor {
-                    location: *there,
-                    field: "storage.pools.subvolumes.mount".to_owned(),
-                    note: format!("from pool {other_pool:?}"),
+                    location: other.said,
+                    field: other.field.to_owned(),
+                    note: format!("from pool {:?}", other.pool.name.value),
                 }],
                 remedy: "whichever mounts second hides the first, and the file does not say \
                          which that is"
@@ -1088,10 +1100,7 @@ fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), Config
             }
             .at());
         }
-        seen.insert(
-            mount,
-            (location(&subvolume.mount), pool.name.value.as_str()),
-        );
+        seen.insert(mount, one);
     }
     Ok(())
 }
@@ -1101,14 +1110,14 @@ fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), Config
 /// inner data disappears whenever the outer pool is missing or degraded, and
 /// nothing reports that -- the directory is simply empty.
 fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let all: Vec<(&Pool, &Subvolume)> = subvolumes(config).collect();
-    for (pool, subvolume) in &all {
-        for (other_pool, other) in &all {
-            if std::ptr::eq(*pool, *other_pool) {
+    let all = mounted(config);
+    for one in &all {
+        for other in &all {
+            if std::ptr::eq(one.pool, other.pool) {
                 continue;
             }
-            let inner = subvolume.mount.value.as_str();
-            let outer = other.mount.value.as_str();
+            let inner = one.path.as_str();
+            let outer = other.path.as_str();
             let nested = outer != "/" && inner.starts_with(&format!("{outer}/"));
             if !nested {
                 continue;
@@ -1117,14 +1126,14 @@ fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Co
                 path: path.to_owned(),
                 problem: format!("{inner} is inside {outer}, and they are on different pools"),
                 primary: Anchor {
-                    location: location(&subvolume.mount),
-                    field: "storage.pools.subvolumes.mount".to_owned(),
-                    note: format!("{inner}, from pool {:?}", pool.name.value),
+                    location: one.said,
+                    field: one.field.to_owned(),
+                    note: format!("{inner}, from pool {:?}", one.pool.name.value),
                 },
                 related: vec![Anchor {
-                    location: location(&other.mount),
-                    field: "storage.pools.subvolumes.mount".to_owned(),
-                    note: format!("{outer}, from pool {:?}", other_pool.name.value),
+                    location: other.said,
+                    field: other.field.to_owned(),
+                    note: format!("{outer}, from pool {:?}", other.pool.name.value),
                 }],
                 remedy: "if the outer pool is missing, the inner mount point is an empty \
                          directory and nothing says so. Put both on one pool, or move the \
@@ -1141,18 +1150,18 @@ fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Co
 /// squashfs in RAM; mounting a subvolume at /usr hides the system that is
 /// running from it.
 fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for (pool, subvolume) in subvolumes(config) {
-        let mount = subvolume.mount.value.as_str();
+    for one in mounted(config) {
+        let mount = one.path.as_str();
         let clash = SYSTEM_PATHS.iter().find(|system| {
             **system == mount || (**system != "/" && mount.starts_with(&format!("{system}/")))
         });
         let Some(system) = clash else { continue };
         return Err(Contradiction {
             path: path.to_owned(),
-            problem: format!("pool {:?} mounts data over {mount}", pool.name.value),
+            problem: format!("pool {:?} mounts data over {mount}", one.pool.name.value),
             primary: Anchor {
-                location: location(&subvolume.mount),
-                field: "storage.pools.subvolumes.mount".to_owned(),
+                location: one.said,
+                field: one.field.to_owned(),
                 note: if *system == mount {
                     format!("{mount} belongs to the image")
                 } else {
@@ -1233,8 +1242,8 @@ fn files_do_not_overwrite_each_other(path: &str, config: &Config) -> Result<(), 
 fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), ConfigError> {
     for file in &config.files {
         let to = file.to.value.as_str();
-        for (pool, subvolume) in subvolumes(config) {
-            let mount = subvolume.mount.value.as_str();
+        for one in mounted(config) {
+            let mount = one.path.as_str();
             let covered = to == mount || to.starts_with(&format!("{mount}/"));
             if !covered {
                 continue;
@@ -1248,9 +1257,9 @@ fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), Co
                     note: format!("copied from {}", file.from.value),
                 },
                 related: vec![Anchor {
-                    location: location(&subvolume.mount),
-                    field: "storage.pools.subvolumes.mount".to_owned(),
-                    note: format!("{mount} is mounted from pool {:?}", pool.name.value),
+                    location: one.said,
+                    field: one.field.to_owned(),
+                    note: format!("{mount} is mounted from pool {:?}", one.pool.name.value),
                 }],
                 remedy: "the copy would succeed and the running system would never see it. \
                          Put the file outside the mount point, or create it at first boot on \

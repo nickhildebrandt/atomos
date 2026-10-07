@@ -1895,10 +1895,120 @@ fn a_service_reachable_from_the_public_network_is_refused_naming_both() {
 
 #[test]
 fn a_service_that_is_consistent_is_accepted() {
-    accepts(&svc(
-        "    isolated: false\n    port: 9100\n    reachable_from: [private]\n    state: true\n",
+    accepts(&format!(
+        "{}{KEPT}",
+        svc(
+            "    isolated: false\n    port: 9100\n    reachable_from: [private]\n    \
+             subvolume: metrics\n"
+        )
     ));
     accepts(&svc("    isolated: true\n"));
+}
+
+/// A pool whose subvolume `metrics` waits for the service of that name.
+const KEPT: &str = "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+                    enforce_integrity: false\n      subvolumes:\n        - name: metrics\n";
+
+// --- where a service keeps its state (Q-093) -------------------------------
+
+#[test]
+fn state_in_memory_is_refused_with_a_subvolume_to_name() {
+    // The writable layer is memory: a state directory on it is gone at the
+    // next boot, which `state: true` reads as the opposite of.
+    let c = expect_contradiction(&svc("    isolated: false\n    state: true\n"));
+    assert_eq!(c.primary.field, "services.state");
+    assert!(c.remedy.contains("`subvolume: metrics`"), "{}", c.remedy);
+    assert!(
+        c.remedy.contains("/var/lib/private/metrics"),
+        "{}",
+        c.remedy
+    );
+
+    // A subvolume whose own mount covers the state directory keeps it too.
+    accepts(&format!(
+        "{}storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+         enforce_integrity: false\n      subvolumes:\n        - name: lib\n          \
+         mount: /var/lib\n",
+        svc("    isolated: false\n    state: true\n")
+    ));
+    // And naming one says everything `state: true` would.
+    accepts(&format!(
+        "{}{KEPT}",
+        svc("    isolated: false\n    state: true\n    subvolume: metrics\n")
+    ));
+}
+
+#[test]
+fn a_named_subvolume_is_one_declared_waiting_for_the_service() {
+    // Nobody declares it.
+    let c = expect_contradiction(&svc("    isolated: false\n    subvolume: metrics\n"));
+    assert_eq!(c.primary.field, "services.subvolume");
+    assert!(c.remedy.contains("Declared: none"), "{}", c.remedy);
+
+    // It has a mount of its own: one place says where it goes.
+    let c = expect_contradiction(&format!(
+        "{}{KEPT}          mount: /srv/metrics\n",
+        svc("    isolated: false\n    subvolume: metrics\n")
+    ));
+    assert_eq!(c.related[0].field, "storage.pools.subvolumes.mount");
+    assert!(c.remedy.contains("take its mount out"), "{}", c.remedy);
+
+    // Two pools have one of that name.
+    let c = expect_contradiction(&format!(
+        "{}{KEPT}    - name: more\n      disks: 1\n      enforce_integrity: false\n      \
+         subvolumes:\n        - name: metrics\n",
+        svc("    isolated: false\n    subvolume: metrics\n")
+    ));
+    assert!(
+        c.problem.contains("two subvolumes are called"),
+        "{}",
+        c.problem
+    );
+}
+
+#[test]
+fn a_subvolume_is_one_services_and_mounted_somewhere() {
+    let two = format!(
+        "{}  - name: other\n    description: Another\n    command: /usr/bin/other\n    \
+         isolated: false\n    subvolume: metrics\n{KEPT}",
+        svc("    isolated: false\n    subvolume: metrics\n")
+    );
+    let c = expect_contradiction(&two);
+    assert!(
+        c.problem.contains("two services keep their state"),
+        "{}",
+        c.problem
+    );
+
+    let c = expect_contradiction(&format!("{}{KEPT}", svc("    isolated: true\n")));
+    assert!(c.problem.contains("mounted nowhere"), "{}", c.problem);
+}
+
+#[test]
+fn a_service_that_keeps_nothing_names_nothing_to_keep_it_on() {
+    let c = expect_contradiction(&format!(
+        "{}{KEPT}",
+        svc("    isolated: false\n    state: false\n    subvolume: metrics\n")
+    ));
+    assert_eq!(c.primary.field, "services.state");
+
+    // Isolated is the same sentence as no state, and says so first.
+    let c = expect_contradiction(&format!(
+        "{}{KEPT}",
+        svc("    isolated: true\n    subvolume: metrics\n")
+    ));
+    assert_eq!(c.primary.field, "services.subvolume");
+    assert!(c.problem.contains("isolated"), "{}", c.problem);
+}
+
+#[test]
+fn a_network_booted_machine_keeps_nothing() {
+    let c = expect_contradiction(&format!(
+        "{}target: network_boot\n",
+        svc("    isolated: false\n    state: true\n")
+    ));
+    assert_eq!(c.related[0].field, "target");
+    assert!(c.remedy.contains("starts from its image"), "{}", c.remedy);
 }
 
 #[test]
@@ -2225,8 +2335,15 @@ fn a_service_and_the_service_user_it_names_are_coherent() {
             description: Copies what matters
             command: /usr/local/bin/backup
             isolated: false
-            state: true
+            subvolume: nightly
             user: backups
+        storage:
+          pools:
+            - name: data
+              disks: 1
+              enforce_integrity: false
+              subvolumes:
+                - name: nightly
     "});
 }
 

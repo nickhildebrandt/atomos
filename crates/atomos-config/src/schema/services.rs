@@ -108,6 +108,17 @@ pub struct Service {
     /// which fails at the first wrapper script.
     #[serde(default)]
     pub runtime: Option<Spanned<Runtime>>,
+
+    /// A subvolume, by name, to keep its state on between boots.
+    ///
+    /// Only the name: atomos mounts it where the service keeps its state and
+    /// lets systemd lay the directory out for whoever the service runs as, so
+    /// that nobody works out a mount path (Q-093). The subvolume is declared
+    /// under `storage.pools[].subvolumes` with no `mount` of its own, because
+    /// the service's name is where it goes. It gives the service its state
+    /// directory, so `state: true` beside it says nothing more.
+    #[serde(default)]
+    pub subvolume: Option<Spanned<String>>,
 }
 
 /// A runtime that compiles while it runs.
@@ -139,6 +150,25 @@ impl Service {
     #[must_use]
     pub fn keeps_state(&self) -> Option<&Spanned<bool>> {
         self.state.as_ref().filter(|state| state.value)
+    }
+
+    /// Whether it has a state directory: asked for with `state: true`, or
+    /// given with a subvolume to keep it on.
+    #[must_use]
+    pub fn has_state(&self) -> bool {
+        self.keeps_state().is_some() || self.subvolume.is_some()
+    }
+
+    /// Where its state directory is. With a named user, `/var/lib/<name>`;
+    /// with one systemd makes up, `/var/lib/private/<name>`, which is where
+    /// systemd keeps such a user's state, linking `/var/lib/<name>` to it.
+    #[must_use]
+    pub fn state_path(&self) -> String {
+        if self.user.is_some() {
+            format!("/var/lib/{}", self.name.value)
+        } else {
+            format!("/var/lib/private/{}", self.name.value)
+        }
     }
 
     /// The program and its arguments, split the way a shell would split them

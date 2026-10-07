@@ -113,21 +113,25 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         });
     }
 
-    if let Some(state) = service.keeps_state() {
-        // With no user named, systemd runs the service as one it makes up and
-        // keeps the state under /var/lib/private, with /var/lib/<name> a link
-        // to it -- which is a link, not a directory.
-        let path = if service.user.is_some() {
-            format!("/var/lib/{name}")
-        } else {
-            format!("/var/lib/private/{name}")
-        };
+    // With no user named, systemd runs the service as one it makes up and
+    // keeps the state under /var/lib/private, with /var/lib/<name> a link to
+    // it -- which is a link, not a directory.
+    let kept = service
+        .subvolume
+        .as_ref()
+        .map(|named| Origin::declared("services.subvolume", named.defined.line()))
+        .or_else(|| {
+            service
+                .keeps_state()
+                .map(|state| Origin::declared("services.state", state.defined.line()))
+        });
+    if let Some(origin) = kept {
         out.push(Expectation {
             id: format!("services:state/{name}"),
             level: Level::Two,
-            origin: Origin::declared("services.state", state.defined.line()),
+            origin,
             check: Check::PathIs {
-                path,
+                path: service.state_path(),
                 kind: PathKind::Directory,
             },
         });

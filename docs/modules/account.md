@@ -232,7 +232,7 @@ services:
     description: Copies what matters somewhere else
     command: /usr/local/bin/backup --once
     isolated: false
-    state: true
+    subvolume: nightly
     user: backups
 
 ssh:
@@ -240,6 +240,14 @@ ssh:
   users:
     - name: ada
       keys: declared
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: nightly
 ```
 
 ### Refused

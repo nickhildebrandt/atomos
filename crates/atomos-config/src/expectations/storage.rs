@@ -13,22 +13,25 @@
 //! that "we thought this pool was encrypted" is a question a test can answer.
 
 use super::{Check, Expectation, Level, Origin};
-use crate::schema::{Pool, Storage};
+use crate::schema::{Config, Mounted, Pool};
 
-/// Four claims per pool, plus two per subvolume.
-pub(super) fn derive(storage: Option<&Storage>) -> Vec<Expectation> {
-    let Some(storage) = storage else {
+/// Four claims per pool, plus two per subvolume -- each where it is mounted,
+/// by its own `mount` or by the service that keeps its state on it.
+pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let Some(storage) = &config.storage else {
         return Vec::new();
     };
+    let mounted = storage.mounted(&config.services);
     let mut out = Vec::new();
     for pool in &storage.pools {
-        out.extend(pool_claims(pool));
-        out.extend(subvolume_claims(pool));
+        let first = mounted.iter().find(|one| std::ptr::eq(one.pool, pool));
+        out.extend(pool_claims(pool, first.map(|one| one.path.as_str())));
     }
+    out.extend(mounted.iter().flat_map(subvolume_claims));
     out
 }
 
-fn pool_claims(pool: &Pool) -> Vec<Expectation> {
+fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
 
@@ -70,9 +73,9 @@ fn pool_claims(pool: &Pool) -> Vec<Expectation> {
         Origin::defaulted("storage.pools.enforce_integrity")
     };
     // `btrfs filesystem df` needs a mount point rather than a label, so the
-    // pool's first subvolume stands in for the pool -- and the check step
-    // refuses a pool with none, which would have no mount point to ask.
-    out.extend(pool.subvolumes.first().map(|first| {
+    // pool's first mounted subvolume stands in for the pool -- and the check
+    // step refuses a pool with none, which would have no mount point to ask.
+    out.extend(first.map(|first| {
         Expectation {
             id: format!("storage:integrity/{name}"),
             level: Level::Three,
@@ -82,7 +85,7 @@ fn pool_claims(pool: &Pool) -> Vec<Expectation> {
             // which a DUP profile -- two copies on one disk -- would have
             // passed.
             check: Check::CommandOutputContains {
-                argv: ["btrfs", "filesystem", "df", first.mount.value.as_str()]
+                argv: ["btrfs", "filesystem", "df", first]
                     .map(str::to_owned)
                     .to_vec(),
                 needle: if pool.enforce_integrity.value {
@@ -127,26 +130,25 @@ fn pool_claims(pool: &Pool) -> Vec<Expectation> {
     out
 }
 
-fn subvolume_claims(pool: &Pool) -> Vec<Expectation> {
-    let mut out = Vec::new();
-    for subvolume in &pool.subvolumes {
-        let mount = &subvolume.mount.value;
-        let origin = Origin::declared(
-            "storage.pools.subvolumes.mount",
-            subvolume.mount.defined.line(),
-        );
-
-        out.push(Expectation {
+fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
+    let (subvolume, mount) = (one.subvolume, &one.path);
+    vec![
+        Expectation {
             id: format!("storage:mounted{mount}"),
             level: Level::Three,
-            origin: origin.clone(),
+            // Where the configuration says where it goes: its own mount, or
+            // the service that keeps its state on it.
+            origin: if one.field == "services.subvolume" {
+                Origin::declared("services.subvolume", one.said.line)
+            } else {
+                Origin::declared("storage.pools.subvolumes.mount", one.said.line)
+            },
             check: Check::CommandOutputContains {
                 argv: findmnt(mount, "FSTYPE"),
                 needle: "btrfs".to_owned(),
             },
-        });
-
-        out.push(Expectation {
+        },
+        Expectation {
             id: format!("storage:subvol{mount}"),
             level: Level::Three,
             origin: Origin::declared(
@@ -157,9 +159,8 @@ fn subvolume_claims(pool: &Pool) -> Vec<Expectation> {
                 argv: findmnt(mount, "OPTIONS"),
                 needle: format!("subvol=/{}", subvolume.name.value),
             },
-        });
-    }
-    out
+        },
+    ]
 }
 
 fn btrfs_show(name: &str) -> Vec<String> {

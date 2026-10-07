@@ -49,7 +49,7 @@ accident — which is how ports get left open.
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` (default `/bin/bash`) |
-| `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` |
+| `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` — each a `name` and a `mount`, or a `name` alone for a subvolume a service keeps its state on, which is then mounted where that state is |
 | `domain` | string | The one name this instance answers to, inside and out |
 | `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
@@ -468,10 +468,12 @@ services:
     isolated: false
     port: 9100
     reachable_from: [private]
-    state: true
+    subvolume: metrics
 ```
 
-Eight fields and no more — the six above, `state`, and the `user` it runs as.
+Ten fields and no more — the six above; `state`, or `subvolume` to keep it
+between boots; the `user` it runs as; and the `runtime` it is, for a program that
+compiles while it runs.
 There is no field for a hardening directive, for a
 capability or for a resource limit, because the answer is the same for every
 service ([§12](../../CONTRIBUTING.md)).
@@ -491,7 +493,7 @@ services:
     description: Copies what matters somewhere else
     command: /usr/local/bin/backup --once
     isolated: false
-    state: true
+    subvolume: nightly     # its state, kept between boots
     user: backups          # a reference, never a declaration
 ```
 
@@ -529,7 +531,7 @@ could. It says what the service needs:
 | | `isolated: true` | `isolated: false` |
 | --- | --- | --- |
 | The network | A namespace of its own with nothing in it | It may reach the network |
-| Somewhere to write | Nothing that survives a boot | `state: true` gives it `/var/lib/<name>` |
+| Somewhere to write | Nothing that survives a boot | `subvolume: <name>` keeps `/var/lib/<name>` on a subvolume; `state: true` alone is refused, because on the writable layer it would not outlive a boot |
 | Being reached | Nothing reaches it | `port` and `reachable_from` |
 
 So it has **no default**. A service that reaches the network because nobody

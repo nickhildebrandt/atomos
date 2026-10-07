@@ -206,7 +206,7 @@ services:
     description: Copies what matters somewhere else
     command: /usr/local/bin/backup --once
     isolated: false
-    state: true
+    subvolume: nightly
     user: backups
 ssh:
   reachable_from: [office]
@@ -215,6 +215,14 @@ ssh:
       keys: declared
     - name: ada
       keys: generate
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: nightly
 ```
 
 ## See also

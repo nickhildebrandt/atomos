@@ -78,7 +78,12 @@ impl Module for Services {
                     .with("description", &service.description.value)
                     .with("command", service.command.value.trim())
                     .with("isolated", service.isolated.value.to_string())
-                    .with("state", service.keeps_state().is_some().to_string());
+                    .with("state", service.has_state().to_string());
+                // Kept on a subvolume: the unit waits for it to be mounted
+                // where the state directory is (Q-093).
+                if service.subvolume.is_some() {
+                    step = step.with("kept_on", service.state_path());
+                }
                 // Who it runs as, where it was said. Absent is systemd's own
                 // invented user, which is a different unit and therefore a
                 // different step.
@@ -130,6 +135,7 @@ impl Module for Services {
             .inputs
             .get("privileged_port")
             .is_some_and(|value| value == "true");
+        let kept_on: Vec<String> = step.inputs.get("kept_on").cloned().into_iter().collect();
 
         // A unit a package installed under this name: one written to
         // /etc/systemd/system would take its place, and what the package
@@ -192,6 +198,7 @@ impl Module for Services {
                 ..Directories::default()
             },
             restart: Restart::OnFailure,
+            mounts: kept_on,
             user,
             capabilities: if privileged_port {
                 vec![Capability::BindPrivilegedPort]

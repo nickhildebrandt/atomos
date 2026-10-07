@@ -216,7 +216,8 @@ the machine (L3).
 ## Pitfalls
 
 - **`isolated` has no default.** Leaving it out is refused, and so is asking for
-  an isolated service with a `port`, a `reachable_from` or `state: true` — one
+  an isolated service with a `port`, a `reachable_from`, `state: true` or a
+  `subvolume` — one
   switch over several things contradicts each of them rather than quietly
   winning.
 - **The command is not run by a shell.** It is split on spaces and nothing else:
@@ -229,11 +230,11 @@ the machine (L3).
   no `PATH` to search here.
 - **A service writes nowhere but its state directory.** `ProtectSystem=strict`
   makes the rest of the filesystem read-only and `ProtectHome=yes` hides `/home`;
-  `state: true` is the one place it may keep anything between boots.
-- **A runtime that compiles while it runs does not start from the `services`
-  block.** A JVM, Node or .NET under `MemoryDenyWriteExecute=yes` fails, and the
-  named exception exists only in the Rust interface — the block has no field
-  for it.
+  its state directory, on the subvolume it names, is the one place it may keep
+  anything between boots.
+- **A runtime that compiles while it runs says so.** A JVM, Node or .NET under
+  `MemoryDenyWriteExecute=yes` fails at its first compiled function; a service
+  that names its `runtime` has that one directive lifted (§15.6, Q-092).
 - **The network a non-isolated service reaches is IPv4, IPv6 and local sockets.**
   Anything that needs another address family — netlink, raw packets — is refused
   by `RestrictAddressFamilies`.
@@ -296,10 +297,18 @@ services:
     description: Node exporter for the office dashboard
     command: /usr/bin/prometheus-node-exporter --web.listen-address=:9100
     isolated: false
-    state: true
+    subvolume: metrics
     user: metrics
     port: 9100
     reachable_from: [private]
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: metrics
 ```
 
 ### Refused

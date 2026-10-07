@@ -1615,6 +1615,14 @@ fn a_service_is_four_things_and_no_more() {
             isolated: false
             port: 9100
             state: true
+            subvolume: metrics
+        storage:
+          pools:
+            - name: data
+              disks: 1
+              enforce_integrity: false
+              subvolumes:
+                - name: metrics
     "};
     let config = parse("gw.yaml", source).expect("a complete service");
     let service = &config.services[0];

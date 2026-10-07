@@ -1790,7 +1790,14 @@ fn keeping_state_is_claimed_and_not_keeping_it_is_not() {
             description: A thing
             command: /usr/bin/thing
             isolated: false
-            state: true
+            subvolume: metrics
+        storage:
+          pools:
+            - name: data
+              disks: 1
+              enforce_integrity: false
+              subvolumes:
+                - name: metrics
     "};
     let ids: BTreeSet<String> = derive(&config(with_state))
         .into_iter()
@@ -2163,6 +2170,10 @@ fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
     }
 }
 
+/// A pool whose subvolume `metrics` keeps the service of that name's state.
+const KEPT: &str = "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+                    enforce_integrity: false\n      subvolumes:\n        - name: metrics\n";
+
 #[test]
 fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
     // With no user named, systemd makes one up and keeps the state under
@@ -2175,18 +2186,18 @@ fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
             .map(|claim| claim.check)
             .expect("a state claim")
     };
-    let made_up = state_of(
+    let made_up = state_of(&format!(
         "schema: 2\nname: gw\nservices:\n  - name: metrics\n    description: x\n    \
-         command: /usr/bin/thing\n    isolated: false\n    state: true\n",
-    );
+             command: /usr/bin/thing\n    isolated: false\n    subvolume: metrics\n{KEPT}"
+    ));
     assert!(
         matches!(&made_up, Check::PathIs { path, .. } if path == "/var/lib/private/metrics"),
         "{made_up:?}"
     );
-    let named = state_of(
+    let named = state_of(&format!(
         "schema: 2\nname: gw\nusers:\n  - name: metrics\n    service: true\nservices:\n  - name: metrics\n    \
-         description: x\n    command: /usr/bin/thing\n    isolated: false\n    state: true\n    user: metrics\n",
-    );
+             description: x\n    command: /usr/bin/thing\n    isolated: false\n    subvolume: metrics\n    user: metrics\n{KEPT}"
+    ));
     assert!(
         matches!(&named, Check::PathIs { path, .. } if path == "/var/lib/metrics"),
         "{named:?}"

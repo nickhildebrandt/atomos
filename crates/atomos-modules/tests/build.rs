@@ -481,7 +481,9 @@ fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
     let report = build(
         &mut workspace,
         "schema: 2\nname: gw\nservices:\n  - name: metrics\n    description: A thing\n    \
-         command: /usr/bin/thing --flag\n    isolated: false\n    state: true\n",
+         command: /usr/bin/thing --flag\n    isolated: false\n    subvolume: metrics\n\
+         storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+         subvolumes:\n        - name: metrics\n",
     );
     assert!(report.ran.contains(&"run metrics".to_owned()), "{report:?}");
 
@@ -489,6 +491,11 @@ fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
     assert!(unit.contains("ExecStart=/usr/bin/thing --flag"), "{unit}");
     assert!(unit.contains("Description=A thing"), "{unit}");
     assert!(unit.contains("StateDirectory=metrics"), "{unit}");
+    // Kept on its subvolume, and started once that is where it should be.
+    assert!(
+        unit.contains("RequiresMountsFor=/var/lib/private/metrics"),
+        "{unit}"
+    );
     assert!(unit.contains("NoNewPrivileges=yes"), "{unit}");
     assert!(unit.contains("DynamicUser=yes"), "{unit}");
     assert!(

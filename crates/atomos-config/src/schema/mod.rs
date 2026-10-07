@@ -35,7 +35,7 @@ pub use firewall::{
 pub use networks::{Authentication, Dhcp, Network, Pppoe, Role, Wlan};
 pub use services::{Runtime, Service};
 pub use ssh::{KeySource, Ssh, SshUser};
-pub use storage::{Pool, Storage, Subvolume};
+pub use storage::{Mounted, Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
 pub(crate) use users::SECURITY_KEY;
 pub use users::{DEFAULT_SHELL, User};
