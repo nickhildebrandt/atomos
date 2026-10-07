@@ -169,3 +169,41 @@ c. **What the image holds, and nothing for the rest**: right for atomos's own
 **My leaning:** 2 and b. A question naming the disk costs a second and is the
 one protection against the mistake the checks cannot see; `BLKZEROOUT` keeps
 `dd`'s result and takes the device's fast path where there is one.
+
+## Q-112 — A PPPoE network has two devices: which one has its name?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-07 |
+| **Area** | The network phase, the profiles the build writes for a machine whose wiring it knows, the firewall |
+| **Status** | open — every other kind of network's profile is built; a PPPoE network's waits for this |
+
+The network phase rests on one rule: **every network is a kernel device with
+the network's name**, because dnsmasq binds to it, the ruleset says
+`iifname "<name>"`, and the claims ask for it by name. For an ethernet network
+the device is the port, renamed by a `.link` file; for a tagged one it is the
+VLAN device on top of the port.
+
+A PPPoE network has **two** devices: the port the session runs over, and the
+`ppp` device the session makes. The traffic of the network — the public address,
+everything the firewall decides about the outside — is on the second. Both need
+names, and they cannot both have the network's.
+
+1. **The session has the network's name; the port gets a derived one** —
+   `external` is the `ppp` device, and the port is renamed to something like
+   `external_port`, cut to fit the kernel's fifteen characters. The rule above
+   holds as it is: the device that carries the network's addresses is the one
+   with its name. The derived name has to be refused where it would collide
+   with another network's.
+2. **The port has the network's name; the session gets a derived one** — and
+   the ruleset, dnsmasq and the claims learn that a PPPoE network's traffic is
+   on another device than the one named after it. Simpler to name, and a
+   special case in three places.
+3. **The port is not renamed**, and the profile names its parent by the name the
+   installer found it under. Nothing derived, and a name that changes when a
+   card is added, which is what binding by hardware address exists to avoid.
+
+**My leaning:** 1. The rule stays one rule, and the port of a PPPoE network is a
+device nothing but the session ever touches, so its name can be anything that is
+stable. The gateway example's `external` is PPPoE, so until this is answered its
+acceptance test boots without its networks' profiles, as it does today.
