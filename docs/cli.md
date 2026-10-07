@@ -61,7 +61,7 @@ examples/office-gateway.atomos.yaml: valid
     first boot           remembered                       because `target: installation` has a disk to remember it on
   not built yet:
     storage              no pool is made, encrypted or mounted yet, so what is written under a subvolume's mount point lives in memory and is gone at the next boot; that is the installer phase
-    networks             nothing brings a declared network up yet: the profiles wait for the network phase (Q-052), and so does what is served on them
+    networks             no declared network comes up: which socket each one is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
     vault: references    no secret reaches the image yet; the vault's runtime half is what delivers them
   steps:        20
 ```
@@ -244,7 +244,7 @@ examples/office-gateway.atomos.yaml: built gw.efi
   manifest:     gw.manifest.json
   sbom:         gw.spdx.json
 warning: storage is not built yet: no pool is made, encrypted or mounted yet, so what is written under a subvolume's mount point lives in memory and is gone at the next boot; that is the installer phase
-warning: networks is not built yet: nothing brings a declared network up yet: the profiles wait for the network phase (Q-052), and so does what is served on them
+warning: networks is not built yet: no declared network comes up: which socket each one is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning: vault: references is not built yet: no secret reaches the image yet; the vault's runtime half is what delivers them
 ```
 
@@ -311,6 +311,7 @@ allowed to hold one.
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |
+| `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other |
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
 | `--test` | The same image with a serial console, the journal on it, and the [daemon](boot/testd.md) that answers this image's own claims |
 | `--testd` | Where that daemon is. Defaults to `atomos-testd` beside this program |

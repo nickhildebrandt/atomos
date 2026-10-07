@@ -2,10 +2,13 @@
 
 ## Summary
 
-What this machine is on each network — the half of a network that needs no
-device. A network has two halves: what is served *on* it, which this module
-builds, and which socket it *is*, which comes from outside the configuration
-([Q-034](../QUESTIONS.md#settled)) and waits for the installer.
+What this machine is on each network. A network has two halves: what is served
+*on* it, which this module builds, and which socket it *is*, which comes from
+outside the configuration ([Q-034](../QUESTIONS.md#settled)) — from the
+machine's [settings](../settings.md), which the installer writes, or which
+`atomos build --settings` is given for a machine whose wiring is known when it
+is built. With them, this module writes the profiles that bind each network to
+its socket.
 
 What it builds, from the `networks`, `domain` and `dns` blocks:
 
@@ -28,13 +31,14 @@ The build log shows it as these steps, in this order:
 | `let NetworkManager own the interfaces` | `networks` is not empty | One for the machine: a second network does not install the backend again |
 | `ask <a> and <b> about the rest` | A `dns` block exists | Where the machine asks is one fact about the machine |
 | `serve the <name> network` | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
+| `bind the networks to the sockets of <machine>` | Built with `--settings` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again |
 
 ## Parameters
 
-Every field of the block, and which of them this module reads today. The
-fields it does not read yet are accepted, checked and claimed — each one is a
-statement about a connection profile, and the profiles are
-[the network phase](../planning/the-network-phase.md).
+Every field of the block, and which of them this module reads. "Bound" is a
+field the profiles carry: read when the image is built for one machine with
+`--settings`, and by the installer when there is one
+([the network phase](../planning/the-network-phase.md)).
 
 | Field | Type | Default | Required | Meaning | Read here |
 | --- | --- | --- | --- | --- | --- |
@@ -42,12 +46,12 @@ statement about a connection profile, and the profiles are
 | `networks.name` | string, 1–15 of `a-z`, `0-9`, `_`, starting with a letter | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the dnsmasq file, which is why it is short; names are unique | Yes |
 | `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and we are on it. `provider`: we run it — we address it, serve DHCP, answer DNS | Yes |
 | `networks.address` | `dhcp`, `pppoe`, or IPv4 address with prefix length | — | yes | How this machine gets its address. A `provider` needs a fixed host address — not the network or broadcast address, and no `/31` or `/32` | Yes, for a `provider` |
-| `networks.vlan` | integer, 1–4094 | none | for a `provider` | The VLAN id the network is carried under. It belongs to the network, not to this machine's wiring; whether this machine's port carries it tagged or untagged is the installer's question. Unique across networks | Not yet |
-| `networks.public` | boolean | `false` | no | The network the public address comes from. At most one, and only a `consumer` | Not yet |
+| `networks.vlan` | integer, 1–4094 | none | for a `provider` | The VLAN id the network is carried under. It belongs to the network, not to this machine's wiring; whether this machine's port carries it tagged or untagged is the settings' question. Unique across networks | Bound |
+| `networks.public` | boolean | `false` | no | The network the public address comes from. At most one, and only a `consumer`. Every other network's profile says `never-default` | Bound |
 | `networks.subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below `domain`. Only on a `provider`, only with a `domain`, unique | Yes |
 | `networks.dhcp.range` | `first-last`, two IPv4 addresses | none | no | The addresses handed out. Only on a `provider`; inside the network; not containing this machine's own address | Yes |
-| `networks.wlan.ssid` | string, 1–32 bytes, no control characters | — | with `wlan` | The wireless network to join, as it is broadcast. Only on a `consumer`: being the access point is refused | Not yet |
-| `networks.wlan.passphrase` | `vault:<entry>` | — | with `wlan` | Where the passphrase comes from. A literal is refused by the field's type | Not yet |
+| `networks.wlan.ssid` | string, 1–32 bytes, no control characters | — | with `wlan` | The wireless network to join, as it is broadcast. Only on a `consumer`: being the access point is refused | Bound |
+| `networks.wlan.passphrase` | `vault:<entry>` | — | with `wlan` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it | Bound, without the secret |
 | `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Not yet |
 | `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself | Not yet |
 | `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused | Not yet |
@@ -151,19 +155,30 @@ container and is listed in
 from the networks in it.
 
 **Where they stand today.** The QEMU acceptance test
-(`crates/atomos-cli/tests/qemu.rs`) boots
-[the office gateway](../../examples/office-gateway.atomos.yaml) and excuses,
-by name, `networks:configured/`, `networks:address/`, `networks:vlan/`,
-`networks:public/` and `networks:pppoe_`: each asks `nmcli` about a profile,
-and there is none yet. Every other claim the example derives has to pass.
+(`crates/atomos-cli/tests/qemu.rs`) boots [the kiosk](../../examples/kiosk.atomos.yaml)
+over the network, built with `--settings` for the card it boots on: its
+network's profile is there, its address is DHCP's, and its default route leaves
+through it — every network claim holds. It boots
+[the office gateway](../../examples/office-gateway.atomos.yaml) without
+settings, because its `external` network is PPPoE (Q-112), and excuses by name
+`networks:configured/`, `networks:address/`, `networks:vlan/`,
+`networks:public/` and `networks:pppoe_`: each asks `nmcli` about a profile
+there is none of. Every other claim either example derives has to pass.
+
+`tests/networks.rs` binds the gateway to two sockets and reads back the
+`.link` files and the keyfiles, at mode 0600; the profiles themselves are
+tested where they are made, in `atomos-settings`, and read back by
+`nmcli --offline`.
 
 ## Pitfalls
 
-**A declared network is not yet a working network.** No module writes a
-keyfile, so nothing brings the interface up and nothing gives a device the
-network's name. On a machine booted today the `consumer` networks get no
-address, and dnsmasq fails to start with `unknown interface <name>`. The design
-and the decisions are in [the network phase](../planning/the-network-phase.md).
+**A declared network is a working network only on a machine it is bound to.**
+An image built without `--settings` carries no profile: nothing gives a device
+the network's name, the `consumer` networks get no address, and dnsmasq fails to
+start with `unknown interface <name>` — the installer, which would bind them, is
+not built. Built with `--settings`, every network but a PPPoE one comes up; a
+PPPoE network is refused there until [Q-112](../QUESTIONS.md) says which of its
+two devices has its name.
 
 **A network this machine runs needs a VLAN id, even when its port is untagged.**
 The id is what a second machine on the network has to agree on; untagged is a

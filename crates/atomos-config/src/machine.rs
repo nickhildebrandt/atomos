@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A configuration built for one machine, whose wiring is known when it is
+//! built (Q-034, Q-052).
+//!
+//! An image describes a system, and which socket each network is on is the
+//! machine's -- recorded in its settings file, by the installer, against the
+//! machine in front of it. A machine that boots over the network has no
+//! installer, and a virtual machine's sockets are whatever its hypervisor was
+//! told: for those the build is given the settings, and writes the profiles
+//! the installer would. Made by whoever reads the settings -- this crate
+//! depends on nothing (§5) -- and carried here, so that the modules that write
+//! them see one configuration.
+
+use crate::schema::Config;
+
+/// What a configuration knows once it is built for one machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Machine {
+    /// The machine's name, as its settings give it.
+    pub hostname: String,
+    /// The files that bind its networks to its sockets.
+    pub profiles: Vec<Profile>,
+}
+
+/// One file of a machine's profiles, and where in the image it goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    /// Where it goes, without a leading slash.
+    pub path: String,
+    /// Its mode.
+    pub mode: u32,
+    /// What is in it.
+    pub contents: String,
+}
+
+/// The settings and the configuration name the machine differently.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the settings call the machine {settings} and the configuration calls it {configured}: a \
+     machine has one name -- write the same in both, or leave `system.hostname` out"
+)]
+pub struct TwoNames {
+    /// What the settings say.
+    pub settings: String,
+    /// What the configuration says.
+    pub configured: String,
+}
+
+impl Config {
+    /// Build this configuration for one machine.
+    ///
+    /// # Errors
+    ///
+    /// [`TwoNames`] when the configuration names the machine otherwise.
+    pub fn bind(&mut self, machine: Machine) -> Result<(), TwoNames> {
+        if let Some(configured) = self
+            .system
+            .as_ref()
+            .and_then(|system| system.hostname.as_ref())
+            .filter(|hostname| hostname.value != machine.hostname)
+        {
+            return Err(TwoNames {
+                settings: machine.hostname,
+                configured: configured.value.clone(),
+            });
+        }
+        self.machine = Some(machine);
+        Ok(())
+    }
+}

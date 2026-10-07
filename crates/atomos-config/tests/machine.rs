@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A configuration built for one machine whose wiring is known (Q-034,
+//! Q-052): what it carries once bound, and the one thing that refuses it.
+
+use atomos_config::machine::{Machine, Profile};
+
+const KIOSK: &str = "schema: 2\nname: lobby\nsystem:\n  hostname: kiosk01\nnetworks:\n  - name: \
+                     office\n    role: consumer\n    address: dhcp\n    public: true\n";
+
+fn machine(hostname: &str) -> Machine {
+    Machine {
+        hostname: hostname.to_owned(),
+        profiles: vec![Profile {
+            path: "etc/NetworkManager/system-connections/office.nmconnection".to_owned(),
+            mode: 0o600,
+            contents: "[connection]\nid=office\n".to_owned(),
+        }],
+    }
+}
+
+#[test]
+fn a_configuration_bound_to_its_machine_carries_its_profiles_and_its_name() {
+    let mut config = atomos_config::parse("kiosk.yaml", KIOSK).expect("parses");
+    assert!(
+        atomos_config::unbuilt::derive(&config)
+            .iter()
+            .any(|unbuilt| unbuilt.about == "networks"),
+        "unbound, no network comes up, and that is said"
+    );
+    config.bind(machine("kiosk01")).expect("bound");
+    assert_eq!(config.machine, Some(machine("kiosk01")));
+    assert_eq!(config.hostname_or_default(), "kiosk01");
+    assert!(
+        atomos_config::unbuilt::derive(&config)
+            .iter()
+            .all(|unbuilt| unbuilt.about != "networks"),
+        "bound, it is built"
+    );
+}
+
+#[test]
+fn the_settings_name_the_machine_when_the_configuration_does_not() {
+    let mut config = atomos_config::parse(
+        "kiosk.yaml",
+        &KIOSK.replace("system:\n  hostname: kiosk01\n", ""),
+    )
+    .expect("parses");
+    config.bind(machine("hall2")).expect("bound");
+    assert_eq!(config.hostname_or_default(), "hall2");
+}
+
+#[test]
+fn a_machine_with_two_names_is_refused() {
+    let mut config = atomos_config::parse("kiosk.yaml", KIOSK).expect("parses");
+    let two = config.bind(machine("kiosk02")).expect_err("two names");
+    assert!(two.to_string().contains("kiosk02") && two.to_string().contains("kiosk01"));
+    assert!(config.machine.is_none(), "nothing half bound");
+}

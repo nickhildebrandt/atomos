@@ -505,3 +505,118 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
         String::from_utf8_lossy(&asked.stderr)
     );
 }
+
+// --- bound to one machine ----------------------------------------------
+
+/// The gateway, bound to a machine whose wiring the build is given (Q-052):
+/// what the profiles say is `atomos-settings`' to test, and what this module
+/// owes them is that each lands where it goes, with its mode.
+fn bound() -> Rootfs {
+    use atomos_config::machine::{Machine, Profile};
+    let profile = |path: &str, mode: u32, contents: &str| Profile {
+        path: path.to_owned(),
+        mode,
+        contents: contents.to_owned(),
+    };
+    let mut config = parse("gw.yaml", GATEWAY).expect("the fixture parses");
+    config
+        .bind(Machine {
+            hostname: "gw".to_owned(),
+            profiles: vec![
+                profile(
+                    "etc/NetworkManager/system-connections/private.nmconnection",
+                    0o600,
+                    "[ipv4]\nmethod=manual\naddress1=192.168.10.1/24\n",
+                ),
+                profile(
+                    "etc/systemd/network/10-atomos-private.link",
+                    0o644,
+                    "[Match]\nMACAddress=52:54:00:00:00:01\n\n[Link]\nName=private\n",
+                ),
+            ],
+        })
+        .expect("bound");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    assert!(
+        plan.steps
+            .iter()
+            .any(|planned| planned.step.summary == "bind the networks to the sockets of gw"),
+        "a step of its own"
+    );
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &base::Nothing,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    image
+}
+
+#[test]
+fn a_machine_s_networks_are_bound_to_its_sockets_by_their_profiles() {
+    let image = bound();
+    let link = text(&image, "/etc/systemd/network/10-atomos-private.link");
+    assert!(link.contains("MACAddress=52:54:00:00:00:01"), "{link}");
+    assert!(link.contains("Name=private"), "{link}");
+    let keyfile = "/etc/NetworkManager/system-connections/private.nmconnection";
+    let profile = text(&image, keyfile);
+    assert!(profile.contains("address1=192.168.10.1/24"), "{profile}");
+    assert_eq!(
+        image.entry(keyfile).expect("there").mode & 0o777,
+        0o600,
+        "NetworkManager reads no keyfile anybody else can"
+    );
+    assert_eq!(
+        image
+            .entry("/etc/systemd/network/10-atomos-private.link")
+            .expect("there")
+            .mode
+            & 0o777,
+        0o644
+    );
+}
+
+#[test]
+fn an_image_for_no_machine_in_particular_binds_nothing() {
+    let image = build(GATEWAY);
+    assert!(
+        image
+            .read("/etc/NetworkManager/system-connections/private.nmconnection")
+            .is_none()
+    );
+    assert!(
+        image
+            .read("/etc/systemd/network/10-atomos-private.link")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
+    use atomos_modulekit::{Build, Module as _, Step};
+    let run = |key: &str, value: &str| {
+        let mut image = base::image();
+        let step = Step::new("networks", "bind the networks").with(key, value);
+        atomos_modules::networks::Networks
+            .run(
+                &step,
+                &mut Build {
+                    image: &mut image,
+                    sources: &Sources::new("/nonexistent"),
+                    sandbox: &base::Nothing,
+                    written: &atomos_modulekit::Written::default(),
+                },
+            )
+            .map_err(|error| atomos_modulekit::said(&error))
+    };
+    let said = run("profile:etc/x.link", "no mode here").expect_err("no mode");
+    assert!(said.contains("etc/x.link"), "{said}");
+    // Beneath a file is nowhere a file can go.
+    let said = run("profile:etc/passwd/x.link", "644\nbody").expect_err("not a directory");
+    assert!(said.contains("/etc/passwd/x.link"), "{said}");
+}

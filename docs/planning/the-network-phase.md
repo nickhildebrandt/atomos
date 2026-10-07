@@ -248,15 +248,19 @@ resolver carries something to ask it with.
 ## The steps, once the questions are answered
 
 1. **The global NetworkManager configuration** — the package, the service,
-   `plugins=keyfile`, `no-auto-default=*`. Certain whatever else is decided,
-   because a package cannot be installed on a read-only machine at runtime.
-2. **The keyfile writer**, as a pure function with the oracle behind it: every
-   kind of network the schema can express, and no bindings.
+   `plugins=keyfile`, `no-auto-default=*`. **Built.**
+2. **The keyfile writer**, as a pure function with the oracle behind it:
+   `atomos_settings::profiles`, the `.link` files and the keyfiles for ethernet,
+   VLAN and wireless networks, held to `nmcli --offline`. **Built** — but for
+   PPPoE, which waits for [Q-112](../QUESTIONS.md).
 3. **The settings YAML** — [installer step 1](the-installer.md), the format
-   that supplies the bindings.
-4. **The thing that combines them** — candidate C's unit, or D's build flag,
-   or both.
-5. **`.link` files** for the untagged networks, written by the installer.
+   that supplies the bindings. **Built.**
+4. **The thing that combines them** — D's build flag, `atomos build
+   --settings`, **built**: the kiosk example boots over the network bound to its
+   card and its network claims hold. The installer's half waits for the
+   installer.
+5. **`.link` files** for the untagged networks — written by the same function,
+   so the installer writes them when it calls it.
 6. **LACP, and several networks per port in anger** — what the master prompt's
    bar asks for, once one network works.
 
@@ -266,8 +270,8 @@ All three are answered, and two of them are built:
 
 - **Who assembles the keyfiles**: the installer, as a self-contained keyfile
   loaded beside the image's, written once — and the build for the PXE case, from
-  the same pure function (Q-052). What is left is where that function lives:
-  [Q-060](../QUESTIONS.md).
+  the same pure function (Q-052), which lives in `atomos-settings` (Q-060). The
+  function and the build's half are built ([the settings file](../settings.md)).
 - **Who writes `/etc/resolv.conf`**: both, derived from the roles — built
   (Q-053).
 - **Where the settings file's parser lives**: `atomos-settings`, with the

@@ -41,9 +41,9 @@ layout: 0e5c1d2b9a7f4e63
 ## Why it is a crate of its own
 
 Three sides read it and they do not know each other: the
-[installer](planning/the-installer.md) writes it, `atomos build` is to read it for
-a machine whose wiring is known in advance (the PXE case of Q-034 — not built
-yet), and the target reads it at every boot. A format read in several places belongs in exactly one,
+[installer](planning/the-installer.md) writes it, `atomos build --settings` reads
+it for a machine whose wiring is known in advance (the PXE case of Q-034, and a
+virtual machine), and the target reads it at every boot. A format read in several places belongs in exactly one,
 or two parsers drift and the difference is a machine that does not come up
 (§5, Q-054).
 
@@ -123,6 +123,31 @@ somebody is still standing in front of the machine.
 Whether the hardware is actually *there* is not a question a file can answer.
 That is the installer's, and §7 says it confirms every binding live before it
 says it is done.
+
+## What a machine's networks become
+
+The image declares what each network is; the settings say which socket it is
+on. `atomos_settings::profiles` puts the two together — a pure function, so
+that the installer runs it on the machine, `atomos build --settings` runs it for
+a machine it will never see, and the tests run it with neither (Q-052, Q-060):
+
+| File | For | What it says |
+| --- | --- | --- |
+| `/etc/systemd/network/10-atomos-<network>.link` | Every socket, by the network that arrives on it untagged | The socket with this hardware address is called `<network>`; `systemd-udevd` names it so at every boot, before anything looks |
+| `/etc/NetworkManager/system-connections/<network>.nmconnection`, mode 0600 | Every network | `ethernet` on the renamed socket, `vlan` with its id on top of the socket's untagged network, or `wifi` with its SSID; the address or DHCP; IPv6 disabled |
+
+Every profile's uuid is derived from the machine's name and the network's, so
+NetworkManager never rewrites one with a uuid of its own — on a RAM overlay that
+would be a new identity at every boot (§13). No profile holds a secret: a
+wireless passphrase is an agent's, `psk-flags=1`. And only the public network
+routes by default; every other one says `never-default`, so that a DHCP server
+on a network somebody else runs cannot become the machine's way out.
+
+Refused, before anything is built: a declared network the settings leave out, a
+bound one the image does not declare, a tagged network with no VLAN id, a
+wireless one bound tagged — and a PPPoE network, whose two devices are not named
+yet ([Q-112](QUESTIONS.md)). `nmcli --offline` reads every profile back, in the
+`mechanism` stage, with every key and value kept (§7).
 
 ## Related
 

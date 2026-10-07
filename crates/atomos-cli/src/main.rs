@@ -145,6 +145,13 @@ enum Command {
         #[arg(long)]
         keys: Option<PathBuf>,
 
+        /// The settings of the one machine this image is for, when its wiring
+        /// is known when it is built -- a machine that boots over the network,
+        /// a virtual machine: its networks are bound to its sockets as the
+        /// installer would bind them (Q-052).
+        #[arg(long)]
+        settings: Option<PathBuf>,
+
         /// Do every step again, and keep what they produce.
         #[arg(long)]
         fresh: bool,
@@ -248,6 +255,7 @@ enum Secrets {
     },
 }
 
+mod machine;
 mod material;
 mod placing;
 mod vault;
@@ -315,6 +323,7 @@ fn run(cli: &Cli, watching: &watch::Watching) -> Result<()> {
             init,
             cache,
             keys,
+            settings,
             fresh,
             for_a_test,
             testd,
@@ -325,6 +334,7 @@ fn run(cli: &Cli, watching: &watch::Watching) -> Result<()> {
                 init: init.as_ref(),
                 cache: cache.as_ref(),
                 keys: keys.as_ref(),
+                settings: settings.as_ref(),
             },
             *fresh,
             if *for_a_test {
@@ -557,6 +567,18 @@ fn checked(path: &Path) -> Result<(String, Read)> {
             lines,
         },
     ))
+}
+
+/// A settings file, read and checked: where a refusal is, the way every other
+/// error says it -- file, line and column (§6).
+fn settings_read(path: &Path) -> Result<atomos_settings::Settings> {
+    let written = hand_written(path)?;
+    atomos_settings::Settings::read(&written).map_err(|refused| match refused.position {
+        Some((line, column)) => {
+            anyhow::anyhow!("{}:{line}:{column}: {}", path.display(), refused.error)
+        }
+        None => anyhow::anyhow!("{}: {}", path.display(), refused.error),
+    })
 }
 
 /// A file a person writes, read as the text it has to be.
@@ -836,8 +858,14 @@ fn build(
         init,
         cache,
         keys,
+        settings,
     } = *asked;
-    let (display, read) = checked(path)?;
+    let (display, mut read) = checked(path)?;
+    if let Some(settings) = settings {
+        let machine = settings_read(settings)?;
+        machine::bind(&mut read.config, &machine)
+            .with_context(|| format!("{display} for the machine in {}", settings.display()))?;
+    }
     let config = &read.config;
     let init = init_binary(init)?;
     let testd = match wanted {
@@ -1046,16 +1074,7 @@ fn say_what_was_built(
 /// somebody checking a file they wrote by hand wants to know what it *means*,
 /// and the file is right there to read.
 fn settings_check(path: &Path) -> Result<()> {
-    let written = hand_written(path)?;
-    // Where the refusal is, the way every other error says it: file, line and
-    // column (§6).
-    let settings =
-        atomos_settings::Settings::read(&written).map_err(|refused| match refused.position {
-            Some((line, column)) => {
-                anyhow::anyhow!("{}:{line}:{column}: {}", path.display(), refused.error)
-            }
-            None => anyhow::anyhow!("{}: {}", path.display(), refused.error),
-        })?;
+    let settings = settings_read(path)?;
 
     say!("{}: usable settings", path.display());
     say!("  hostname:     {}", settings.hostname);
@@ -1125,6 +1144,8 @@ struct Where<'a> {
     cache: Option<&'a PathBuf>,
     /// The cryptographic material kept between builds.
     keys: Option<&'a PathBuf>,
+    /// The settings of the one machine the image is for.
+    settings: Option<&'a PathBuf>,
 }
 
 /// Which of the two images this run produces (Q-021).

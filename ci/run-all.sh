@@ -1866,6 +1866,9 @@ stage_mechanism() {
         "atomos-modules:/usr/sbin/chronyd:chronyd_reads"
         "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
         "atomos-modules:/usr/sbin/NetworkManager:networkmanager_reads"
+        # The profiles a machine's networks become, read back by NetworkManager's
+        # own tool, which needs neither root nor a daemon (Q-052).
+        "atomos-settings:nmcli:nmcli_reads_every_profile_as_written"
         # tzselect ships with tzdata, so its presence is how this knows the
         # tables the oracle compares against are on the machine.
         "atomos-config:tzselect:the_tzdata_tables"

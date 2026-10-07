@@ -32,8 +32,8 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     if artefacts(&config.output, config.target_or_default()).contains(&Artefact::LiveInstaller) {
         out.push(Unbuilt {
             about: "output: live_installer",
-            instead: "this build writes the UKI alone; the installer that would carry it is \
-                      the installer phase",
+            instead: "this build writes the other formats it names and no installer medium: \
+                      the installer that would be on it is the installer phase",
         });
     }
     if config
@@ -48,11 +48,14 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
                       that is the installer phase",
         });
     }
-    if !config.networks.is_empty() {
+    // Bound to a machine, its networks have their profiles; otherwise the
+    // sockets are the machine's settings', which only the installer writes.
+    if !config.networks.is_empty() && config.machine.is_none() {
         out.push(Unbuilt {
             about: "networks",
-            instead: "nothing brings a declared network up yet: the profiles wait for the \
-                      network phase (Q-052), and so does what is served on them",
+            instead: "no declared network comes up: which socket each one is on is the \
+                      machine's settings', written by the installer, which is not built -- \
+                      `--settings` builds the image for one machine whose wiring is known",
         });
     }
     if !config.references().is_empty() {

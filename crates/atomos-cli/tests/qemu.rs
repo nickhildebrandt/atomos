@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Firmware, MEMORY, Machine, plain, workspace};
+use atomos_testkit::qemu::{Firmware, MEMORY, Machine, NETWORK_CARD, plain, workspace};
 use atomos_testkit::served::Served;
 
 /// The flagship example: two networks, a firewall with a route, packages, an
@@ -79,7 +79,14 @@ fn build_the_image(at: &Path) -> Vec<u8> {
 /// `atomos build --test`: the program itself, from its arguments to the file
 /// and its record, with the init and the daemon a release puts beside it.
 fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
-    built(at, configuration, true)
+    built(at, configuration, true, None)
+}
+
+/// The same, for the one machine these settings describe (Q-052).
+fn build_for(at: &Path, configuration: &str, settings: &str) -> Vec<u8> {
+    let file = at.join("machine.settings.yaml");
+    std::fs::write(&file, settings).expect("a writable settings file");
+    built(at, configuration, true, Some(&file))
 }
 
 /// The file of one format, as the build named it after `--output`.
@@ -97,7 +104,7 @@ fn output(at: &Path, ending: &str) -> PathBuf {
 /// against its digest, a package against the signed index -- and fetching
 /// them is proved by the network tests of `atomos-oci` and the apt cache test,
 /// not here.
-fn built(at: &Path, configuration: &str, test: bool) -> Vec<u8> {
+fn built(at: &Path, configuration: &str, test: bool, settings: Option<&Path>) -> Vec<u8> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
     let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
     let cache = at.join("cache");
@@ -116,6 +123,9 @@ fn built(at: &Path, configuration: &str, test: bool) -> Vec<u8> {
             .arg("--test")
             .arg("--testd")
             .arg(shipped("atomos-testd"));
+    }
+    if let Some(settings) = settings {
+        build.arg("--settings").arg(settings);
     }
     let out = build
         .arg("--init")
@@ -667,25 +677,10 @@ const KIOSK_CONFIGURATION: &str = "../../examples/kiosk.atomos.yaml";
 
 /// What the kiosk does not make true yet, and why. The same rule as
 /// [`NOT_BUILT_YET`].
-const KIOSK_NOT_BUILT_YET: &[(&str, &str)] = &[
-    (
-        "networks:configured/",
-        "there is no keyfile for the network yet: the network phase writes them (Q-052)",
-    ),
-    (
-        "networks:address/",
-        "an address lives in a keyfile, and there is none",
-    ),
-    (
-        "networks:public/",
-        "the default route is there, through the connection NetworkManager made up for the \
-         card, which is not called `office`",
-    ),
-    (
-        "target:first_boot_runs_once",
-        "what a first boot does is derived and printed, and nothing runs it yet",
-    ),
-];
+const KIOSK_NOT_BUILT_YET: &[(&str, &str)] = &[(
+    "target:first_boot_runs_once",
+    "what a first boot does is derived and printed, and nothing runs it yet",
+)];
 
 #[test]
 fn a_kiosk_boots_over_the_network_into_the_machine_it_describes() {
@@ -694,7 +689,16 @@ fn a_kiosk_boots_over_the_network_into_the_machine_it_describes() {
     // it from the address its network handed out and starts it -- firmware,
     // HTTP, kernel, systemd -- and then answers its own claims.
     let at = workspace("built-kiosk");
-    let image = build_from(&at, KIOSK_CONFIGURATION);
+    // Bound to the card it boots on: a machine booted over the network has no
+    // installer, and its wiring is known when it is built (Q-052).
+    let image = build_for(
+        &at,
+        KIOSK_CONFIGURATION,
+        &format!(
+            "settings: 1\nhostname: kiosk01\nnetworks:\n  - name: office\n    port: \
+             {NETWORK_CARD}\n    tagged: false\nvault:\n  unlock: tpm\n"
+        ),
+    );
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
     let file = at.join("kiosk.efi");
     std::fs::write(&file, &image).expect("a file to serve");
@@ -740,8 +744,8 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // needs what the acceptance tests need: the archive, and a merge run's time.
     let first = workspace("reproducible-first");
     let second = workspace("reproducible-second");
-    let one = built(&first, CONFIGURATION, false);
-    let other = built(&second, CONFIGURATION, false);
+    let one = built(&first, CONFIGURATION, false, None);
+    let other = built(&second, CONFIGURATION, false, None);
     assert!(
         one == other,
         "two builds of one configuration differ: {} and {} bytes, first at byte {:?}",

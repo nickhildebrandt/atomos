@@ -69,6 +69,11 @@ impl Firmware {
 /// smaller can say so and get its memory back.
 pub const MEMORY: u32 = 4096;
 
+/// The hardware address of the card a machine booted over the network has:
+/// QEMU's first, said rather than left to its default, because a settings file
+/// binds a network to it.
+pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
+
 /// A running machine. Stopping it is [`Drop`]'s business.
 #[derive(Debug)]
 pub struct Machine {
@@ -132,7 +137,9 @@ impl Machine {
     }
 
     /// Start a machine with no disk at all, which the firmware boots over the
-    /// network: the `network_boot` target's own shape.
+    /// network: the `network_boot` target's own shape, on a card with the
+    /// hardware address [`NETWORK_CARD`], which a settings file binds a network
+    /// to.
     ///
     /// The firmware's own HTTP boot, with nothing in between -- no iPXE, no
     /// TFTP: QEMU's network answers DHCP with `url` as the file to boot, and the
@@ -159,7 +166,7 @@ impl Machine {
                 // A comma ends an option to QEMU unless it is doubled.
                 format!("user,id=net,ipv6=off,bootfile={}", url.replace(',', ",,")),
                 "-device".to_owned(),
-                "virtio-net-pci,netdev=net,romfile=".to_owned(),
+                format!("virtio-net-pci,netdev=net,romfile=,mac={NETWORK_CARD}"),
             ],
         )
     }

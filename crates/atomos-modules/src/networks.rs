@@ -43,6 +43,36 @@ const ASKS_ITSELF: &str = "\
 nameserver 127.0.0.1
 ";
 
+/// What the inputs of the step that binds the networks start with: a file of a
+/// profile, by its path.
+const PROFILE: &str = "profile:";
+
+/// Write the files that bind the networks to this machine's sockets, each with
+/// the mode it was given: NetworkManager refuses a keyfile anybody else can
+/// read.
+fn bind(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    let profiles = step
+        .inputs
+        .iter()
+        .filter_map(|(key, value)| Some((key.strip_prefix(PROFILE)?, value)));
+    for (path, value) in profiles {
+        let (mode, contents) = value
+            .split_once('\n')
+            .and_then(|(mode, contents)| Some((u32::from_str_radix(mode, 8).ok()?, contents)))
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a profile for {path} with no mode, which the planner does not produce"
+                ),
+            })?;
+        build
+            .image
+            .write(&format!("/{path}"), contents.as_bytes(), mode)
+            .map_err(|source| Error::tree(ID, format!("writing /{path}"), source))?;
+    }
+    Ok(())
+}
+
 /// Whether this machine serves a network of its own.
 fn serves_a_network(config: &Config) -> bool {
     config
@@ -168,6 +198,32 @@ impl Module for Networks {
                     step
                 }),
         );
+
+        // Which socket each network is on, when the build is for one machine
+        // whose wiring it was given (Q-052): the profiles the installer would
+        // write, written now. Each one is in the step, so a changed binding
+        // is a changed key.
+        if let Some(machine) = &config.machine {
+            steps.push(
+                machine
+                    .profiles
+                    .iter()
+                    .fold(
+                        Step::new(
+                            ID,
+                            format!("bind the networks to the sockets of {}", machine.hostname),
+                        )
+                        .reads_nothing(),
+                        |step, file| {
+                            step.writes(Place::path(&file.path)).with(
+                                format!("{PROFILE}{}", file.path),
+                                format!("{:o}\n{}", file.mode, file.contents),
+                            )
+                        },
+                    )
+                    .declared("networks", config.networks.first().map(|n| at(&n.name))),
+            );
+        }
         Ok(steps)
     }
 
@@ -176,6 +232,10 @@ impl Module for Networks {
             module: ID,
             problem: format!("a step with no {what} in it, which the planner does not produce"),
         };
+        // The step that binds the networks to one machine's sockets.
+        if step.inputs.keys().any(|key| key.starts_with(PROFILE)) {
+            return bind(step, build);
+        }
         // The step that installs the backend, which names no network either.
         if step.inputs.contains_key("backend") {
             let resolution = match step.inputs.get("resolution").map(String::as_str) {

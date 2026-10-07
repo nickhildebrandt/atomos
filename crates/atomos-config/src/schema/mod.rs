@@ -146,6 +146,12 @@ pub struct Config {
     /// the file because it is the last thing worth knowing.
     #[serde(default)]
     pub output: Vec<Spanned<Artefact>>,
+
+    /// The one machine this configuration is built for, when the build is
+    /// given its settings: never in the file, which describes a system and
+    /// not a machine ([`crate::machine`]).
+    #[serde(skip)]
+    pub machine: Option<crate::machine::Machine>,
 }
 
 impl Config {
@@ -181,6 +187,9 @@ impl Config {
     /// differently would check an image against a name it was never given.
     #[must_use]
     pub fn hostname_or_default(&self) -> &str {
+        if let Some(machine) = &self.machine {
+            return &machine.hostname;
+        }
         self.system
             .as_ref()
             .and_then(|system| system.hostname.as_ref())

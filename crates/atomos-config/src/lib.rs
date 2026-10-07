@@ -23,6 +23,7 @@ pub mod decisions;
 pub mod error;
 pub mod expectations;
 pub mod inputs;
+pub mod machine;
 pub mod near;
 pub mod schema;
 pub mod unbuilt;

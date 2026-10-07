@@ -63,9 +63,11 @@
 #![warn(missing_docs)]
 
 mod check;
+mod profiles;
 mod text;
 
 pub use check::{Error, Named};
+pub use profiles::{Address, Declared, File, Unbound, profiles};
 
 /// A settings file refused, and where in it.
 #[derive(Debug, thiserror::Error)]
