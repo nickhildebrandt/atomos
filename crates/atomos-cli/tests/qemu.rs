@@ -82,6 +82,11 @@ fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
     built(at, configuration, true)
 }
 
+/// The file of one format, as the build named it after `--output`.
+fn output(at: &Path, ending: &str) -> PathBuf {
+    at.join(format!("image.{ending}"))
+}
+
 /// `atomos build`, with `--test` or as the image ships.
 ///
 /// Into a cache of its own, so every step runs and the base image is folded
@@ -132,16 +137,71 @@ fn built(at: &Path, configuration: &str, test: bool) -> Vec<u8> {
     );
     assert!(out.status.success(), "the build failed:\n{said}");
 
-    let bytes = std::fs::read(&image).expect("the image is where it was asked to be");
-    the_build_said_what_it_built(&said, &bytes);
+    // The first format the configuration names, which is the one a machine is
+    // started from here: the UKI, or a virtual machine's qcow2.
+    let first = if said.contains("image.qcow2") {
+        "qcow2"
+    } else {
+        "efi"
+    };
+    let bytes = std::fs::read(output(at, first)).expect("the image is where it was asked to be");
     let record = std::fs::read_to_string(at.join("image.manifest.json"))
         .expect("the record is beside the image");
-    the_record_is_of_this_build(&record, &bytes, &said);
+    every_file_is_the_one_the_record_names(&record, at, &said);
+    the_record_is_of_this_build(&record, &said);
     let sbom = std::fs::read_to_string(at.join("image.spdx.json"))
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record);
-    the_rescue_shell_runs(&bytes, at);
+    // Out of the UKI, which a virtual machine's disk holds where no search
+    // through its file can be sure to find it whole.
+    if first == "efi" {
+        the_build_said_what_it_built(&said, &bytes);
+        the_rescue_shell_runs(&bytes, at);
+    }
     bytes
+}
+
+/// Every file the build wrote is the one its record names, by size and by
+/// hash -- the raw disk's holes included, which is what `sha256sum` reads --
+/// and the report names it (Q-085).
+fn every_file_is_the_one_the_record_names(record: &str, at: &Path, said: &str) {
+    let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
+    let outputs = manifest["outputs"].as_array().expect("a list of files");
+    assert!(!outputs.is_empty(), "a build writes something");
+    for written in outputs {
+        let format = written["format"].as_str().expect("a format");
+        let ending = match format {
+            "uki" => "efi",
+            "raw" => "img",
+            other => other,
+        };
+        let file = output(at, ending);
+        let digest = sha256_of(&file);
+        assert_eq!(
+            written["sha256"], digest,
+            "{format}: the file is the one recorded"
+        );
+        let bytes = std::fs::metadata(&file).expect("there").len();
+        assert_eq!(written["bytes"], bytes, "{format}");
+        assert_eq!(
+            report_line(said, format),
+            format!("{}, {bytes} bytes", file.display()),
+            "{format}: the report names the file"
+        );
+    }
+}
+
+/// The SHA-256 of a file, as `sha256sum` says.
+fn sha256_of(file: &Path) -> String {
+    let out = Command::new("sha256sum")
+        .arg(file)
+        .output()
+        .expect("sha256sum runs");
+    String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// The rescue shell the initramfs carries is a program that runs (Q-094):
@@ -194,10 +254,16 @@ fn the_sbom_is_the_records(sbom: &str, record: &str) {
         .iter()
         .chain(record["initramfs"].as_array().expect("the initramfs's"))
         .collect();
+    let disks = record["outputs"]
+        .as_array()
+        .expect("a list of files")
+        .iter()
+        .filter(|output| output["format"] != "uki")
+        .count();
     assert_eq!(
         packages.len(),
-        recorded.len() + 1,
-        "the image and every package"
+        recorded.len() + 1 + disks,
+        "the image, every disk it is written in, and every package"
     );
     assert_eq!(
         packages[0]["checksums"][0]["checksumValue"],
@@ -251,20 +317,17 @@ fn the_build_said_what_it_built(said: &str, image: &[u8]) {
 
 /// The record a build writes beside the image (§13) is about that image and
 /// what is in it, rather than about some build.
-fn the_record_is_of_this_build(record: &str, image: &[u8], said: &str) {
+fn the_record_is_of_this_build(record: &str, said: &str) {
     let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
-    let digest = atomos_engine::keys::digest(image)
-        .iter()
-        .fold(String::new(), |mut out, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-            out
-        });
     assert_eq!(
-        manifest["image"]["sha256"], digest,
-        "the file it names is the file written"
+        manifest["manifest"], 2,
+        "the shape of record with every file in it"
     );
-    assert_eq!(manifest["image"]["bytes"], image.len() as u64);
+    assert_eq!(
+        format!("{} bytes", manifest["image"]["bytes"]),
+        report_line(said, "bootable"),
+        "the UKI, which every file carries"
+    );
     assert_eq!(manifest["base"]["digest"], report_line(said, "base"));
 
     let steps = manifest["steps"].as_array().expect("a list of steps");
@@ -555,6 +618,23 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
     let file = at.join("runner.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
+
+    // The same disk in every other format, which the hypervisors that take
+    // them read as this one, byte for byte (Q-085).
+    for (format, ending) in [("vmdk", "vmdk"), ("vpc", "vhd"), ("raw", "img")] {
+        let compared = Command::new("qemu-img")
+            .args(["compare", "-f", "qcow2", "-F", format])
+            .arg(output(&at, "qcow2"))
+            .arg(output(&at, ending))
+            .output()
+            .expect("qemu-img runs");
+        assert!(
+            compared.status.success(),
+            "the {format} disk is not the qcow2 one: {}{}",
+            String::from_utf8_lossy(&compared.stdout),
+            String::from_utf8_lossy(&compared.stderr)
+        );
+    }
 
     let machine = Machine::boot_disk(&Firmware::find(), &file, &at, 2048);
     let said = plain(&machine.until(

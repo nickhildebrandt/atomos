@@ -23,8 +23,8 @@ pub enum Target {
     /// every boot, because there is nowhere to record that it did not need to.
     NetworkBoot,
 
-    /// A virtual machine: one qcow2 disk, `virtio` hardware, the console on
-    /// the serial line. First-boot work is remembered when the disk has a data
+    /// A virtual machine: its disk, in whichever formats `output` names,
+    /// `virtio` hardware, the console on the serial line. First-boot work is remembered when the disk has a data
     /// partition to remember it on, and repeats when it has none (§14a).
     Vm,
 }
@@ -55,8 +55,22 @@ pub enum Artefact {
     LiveInstaller,
 
     /// A virtual machine's disk: a qcow2 file with the UKI on its ESP and a
-    /// partition per storage pool. What the `vm` target produces, and only it.
+    /// partition per storage pool. QEMU's, libvirt's and Proxmox's format.
     Qcow2,
+
+    /// The same disk as a VMDK, stream-optimised: VMware's and VirtualBox's,
+    /// and what the clouds that import a VMware disk take.
+    Vmdk,
+
+    /// The same disk as a fixed VHD: Hyper-V's, and the only format Azure
+    /// takes.
+    Vhd,
+
+    /// The disk byte for byte, written sparse: what every hypervisor imports,
+    /// and what `atomos write-image` puts onto a stick or a disk. For a target
+    /// that is installed, it holds only the ESP: a boot stick, not an installed
+    /// system -- the installer is what lays out the pools (Q-085).
+    Raw,
 }
 
 impl Artefact {
@@ -67,7 +81,36 @@ impl Artefact {
             Self::Uki => "uki",
             Self::LiveInstaller => "live_installer",
             Self::Qcow2 => "qcow2",
+            Self::Vmdk => "vmdk",
+            Self::Vhd => "vhd",
+            Self::Raw => "raw",
         }
+    }
+
+    /// The ending of its file.
+    #[must_use]
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Uki => "efi",
+            Self::LiveInstaller => "live.img",
+            Self::Qcow2 => "qcow2",
+            Self::Vmdk => "vmdk",
+            Self::Vhd => "vhd",
+            Self::Raw => "img",
+        }
+    }
+
+    /// Whether it is a disk for a hypervisor -- a virtual machine's formats,
+    /// which a machine that is not virtual has no use for.
+    #[must_use]
+    pub fn is_virtual_disk(self) -> bool {
+        matches!(self, Self::Qcow2 | Self::Vmdk | Self::Vhd)
+    }
+
+    /// Whether it is a disk at all, with the UKI on an ESP of its own.
+    #[must_use]
+    pub fn is_disk(self) -> bool {
+        self.is_virtual_disk() || self == Self::Raw
     }
 }
 
@@ -92,4 +135,42 @@ pub fn artefacts(output: &[Spanned<Artefact>], target: Target) -> Vec<Artefact> 
         };
     }
     output.iter().map(|a| a.value).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Artefact;
+
+    #[test]
+    fn every_format_has_a_name_and_an_ending_of_its_own_and_says_what_it_is() {
+        let every = [
+            Artefact::Uki,
+            Artefact::LiveInstaller,
+            Artefact::Qcow2,
+            Artefact::Vmdk,
+            Artefact::Vhd,
+            Artefact::Raw,
+        ];
+        let mut names: Vec<&str> = every.iter().map(|format| format.as_str()).collect();
+        let mut endings: Vec<&str> = every.iter().map(|format| format.extension()).collect();
+        names.sort_unstable();
+        names.dedup();
+        endings.sort_unstable();
+        endings.dedup();
+        assert_eq!(
+            (names.len(), endings.len()),
+            (6, 6),
+            "two files of one name"
+        );
+        let disks: Vec<&str> = every
+            .iter()
+            .filter(|format| format.is_disk())
+            .map(|format| format.as_str())
+            .collect();
+        assert_eq!(disks, ["qcow2", "vmdk", "vhd", "raw"]);
+        assert!(
+            !Artefact::Raw.is_virtual_disk(),
+            "a raw disk fits every target"
+        );
+    }
 }

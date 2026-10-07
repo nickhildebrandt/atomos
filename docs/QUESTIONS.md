@@ -123,7 +123,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-093 | `state: true` alone is refused, since the writable layer is memory, and outright on `network_boot`; a service names a subvolume with `subvolume:` — declared with no `mount` of its own — and it is mounted where the service keeps its state, the unit waiting for it. Mounting itself is the storage half the installer brings — [the services module](modules/services.md) |
 | Q-094 | Every initramfs carries Debian's `busybox-static` at `/bin/busybox`, fetched at build time by the checksum the signed index names (the newest across the suites, in Debian's order of versions), kept, and nowhere in the root filesystem; the record and the SBOM name its package; a test image boots with `atomos.rescue` — [atomos-init](boot/atomos-init.md) |
 | Q-109 | A `kiosk:` block with a required user: Weston from a systemd unit, Chromium in kiosk mode in it, both hardened, the locale reaching both; a `screendump` acceptance test — [decided, to build](planning/decided.md#q-109--the-kiosk-weston-and-chromium) |
-| Q-110 | The output targets, the UKI among them, are packed in parallel, built with Q-085's formats; steps in parallel wait for a measurement; dependency-only keys are a question of their own — [decided, to build](planning/decided.md#q-110--the-output-targets-in-parallel) |
+| Q-110 | Every format a build writes is written on a thread of its own once the UKI exists, the UKI among them: 2.7 s for four instead of 5.8 s; steps in parallel wait for a measurement, and keys that depend only on what a step reads are a question of their own when taken up — [decision 0027](decisions/0027-every-disk-from-one-layout.md) |
 
 ---
 

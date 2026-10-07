@@ -108,8 +108,10 @@ enum Command {
         /// The configuration file to read.
         config: PathBuf,
 
-        /// Where to write the image. Defaults to `<name>.efi` here, and to
-        /// `<name>.qcow2` for `target: vm`.
+        /// What to name the files, before their endings: one per format the
+        /// configuration names (`gw.efi`, `gw.qcow2`, `gw.img`), the record
+        /// and the bill of materials. Defaults to the configuration's `name`
+        /// here; an ending of one of its formats is taken off.
         #[arg(long, short)]
         output: Option<PathBuf>,
 
@@ -232,6 +234,7 @@ enum Secrets {
 }
 
 mod material;
+mod placing;
 mod vault;
 mod watch;
 
@@ -775,20 +778,6 @@ fn validate(path: &Path, show_expectations: bool, show_plan: bool) -> Result<()>
     Ok(())
 }
 
-/// What a machine boots is named for what it is: a UKI, or a virtual machine's
-/// disk.
-fn default_output(config: &atomos_config::Config) -> PathBuf {
-    PathBuf::from(format!(
-        "{}.{}",
-        config.name.value,
-        if config.target_or_default() == atomos_config::schema::Target::Vm {
-            "qcow2"
-        } else {
-            "efi"
-        }
-    ))
-}
-
 /// A sandbox of its own per build, in a directory beside the cache that every
 /// build's sandbox shares (Q-077): what it materialises is a whole root
 /// filesystem, and that belongs where the operating system may clear it rather
@@ -828,9 +817,8 @@ fn build(
         Wanted::WhatShips => None,
     };
 
-    let default = default_output(config);
-    let target = output.unwrap_or(&default);
-    a_file_can_go(target)?;
+    let named = placing::Named::new(output.map(PathBuf::as_path), config);
+    named.can_go(config)?;
     let registry = atomos_modules::registry().context("building the module registry")?;
 
     // A build that is told to be fresh still keeps what it produces: the point
@@ -862,45 +850,46 @@ fn build(
     // machine nobody can reach, and whatever is said or written about the
     // build afterwards -- a report into a closed pipe, a full disk for the
     // manifest -- must not be able to come between the two (§13).
-    let records = Records::beside(target);
-    let placed = into_place(target, |file| {
-        let built = atomos_engine::build::build(
-            config,
-            &registry,
-            &sources_beside(path),
-            &sandbox,
-            &store,
-            atomos_engine::build::Delivery {
-                init: &init,
-                fitting: match &testd {
-                    Some(testd) => atomos_engine::deliver::Fitting::Test { testd },
-                    None => atomos_engine::deliver::Fitting::Shipped,
-                },
-                given: &given,
-                variables: &read.variables.how,
-                progress,
+    let mut placing = placing::Placing::default();
+    let built = atomos_engine::build::build(
+        config,
+        &registry,
+        &sources_beside(path),
+        &sandbox,
+        &store,
+        atomos_engine::build::Delivery {
+            init: &init,
+            fitting: match &testd {
+                Some(testd) => atomos_engine::deliver::Fitting::Test { testd },
+                None => atomos_engine::deliver::Fitting::Shipped,
             },
-            file,
-        )
-        // The file, so that where a step says it was declared -- a line and
-        // a column -- is somewhere a person can go (§6).
-        .with_context(|| format!("{display}: building the image"))
-        .map_err(|error| read.lines.of(error))?;
-        let written = material::keep(&kept_in, &built.material)
-            .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
-        records.write(&built.manifest)?;
-        Ok((built, written))
-    });
-    let (built, written) = match placed {
-        Ok(done) => done,
-        Err(error) => {
-            records.abandon();
-            return Err(error);
-        }
-    };
-    records.place()?;
+            given: &given,
+            variables: &read.variables.how,
+            progress,
+        },
+        &mut placing::Opening {
+            named: &named,
+            placing: &mut placing,
+        },
+    )
+    // The file, so that where a step says it was declared -- a line and a
+    // column -- is somewhere a person can go (§6).
+    .with_context(|| format!("{display}: building the image"))
+    .map_err(|error| read.lines.of(error))?;
+    let written = material::keep(&kept_in, &built.material)
+        .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
+    // The record and the bill of materials made from it, written whole before
+    // the images take their places and put beside them with them, so that
+    // nothing said afterwards -- into a closed pipe, onto a full disk -- can
+    // leave a new image beside the last one's record (§13, Q-084).
+    placing.write(&named.record(), built.manifest.json().as_bytes())?;
+    placing.write(
+        &named.sbom(),
+        atomos_engine::sbom::spdx(&built.manifest).as_bytes(),
+    )?;
+    placing.place()?;
 
-    say_what_was_built(&display, target, &read, &built, &records.record);
+    say_what_was_built(&display, &named, &read, &built);
 
     // The second half of what this build delivers, said last and said plainly:
     // this is the only moment the private half exists anywhere the operator can
@@ -929,72 +918,34 @@ fn build(
     Ok(())
 }
 
-/// What is written about an image, beside it and named after it, so that two
-/// images built into one directory each keep their own (§13): the record of
-/// the build, and the bill of materials made from it (Q-084, §12).
-///
-/// Both are written whole before the image takes its place and put beside it
-/// right after, so that nothing said afterwards -- into a closed pipe, onto a
-/// full disk -- can leave a new image beside the last one's record.
-struct Records {
-    record: PathBuf,
-    sbom: PathBuf,
-}
-
-impl Records {
-    fn beside(image: &Path) -> Self {
-        Self {
-            record: manifest_beside(image),
-            sbom: about(image, ".spdx.json"),
-        }
-    }
-
-    fn write(&self, manifest: &atomos_engine::manifest::Manifest) -> Result<()> {
-        use std::io::Write as _;
-        for (path, text) in [
-            (&self.record, manifest.json()),
-            (&self.sbom, atomos_engine::sbom::spdx(manifest)),
-        ] {
-            let partial = partial(path);
-            made_new(&partial)?
-                .write_all(text.as_bytes())
-                .with_context(|| format!("cannot write {}", partial.display()))?;
-        }
-        Ok(())
-    }
-
-    fn abandon(&self) {
-        let _ = std::fs::remove_file(partial(&self.record));
-        let _ = std::fs::remove_file(partial(&self.sbom));
-    }
-
-    fn place(&self) -> Result<()> {
-        std::fs::rename(partial(&self.record), &self.record).with_context(|| {
-            format!(
-                "the image is in place, and its record could not be put beside it at {}",
-                self.record.display()
-            )
-        })?;
-        std::fs::rename(partial(&self.sbom), &self.sbom).with_context(|| {
-            format!(
-                "the image and its record are in place, and its bill of materials could not \
-                 be put beside them at {}",
-                self.sbom.display()
-            )
-        })
-    }
-}
-
 /// What a build says when it is done: what it stood on, what it did, what it
 /// made, and the record of it beside the image.
 fn say_what_was_built(
     display: &str,
-    target: &Path,
+    named: &placing::Named,
     read: &Read,
     built: &atomos_engine::Built,
-    record: &Path,
 ) {
-    say!("{display}: built {}", target.display());
+    let files: Vec<(PathBuf, &atomos_engine::manifest::Output)> = built
+        .outputs
+        .iter()
+        .filter_map(|output| {
+            let artefact = read
+                .config
+                .artefacts()
+                .into_iter()
+                .find(|artefact| artefact.as_str() == output.format)?;
+            Some((named.file(artefact), output))
+        })
+        .collect();
+    say!(
+        "{display}: built {}",
+        files
+            .iter()
+            .map(|(file, _)| file.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     say!("  base:         {}", built.base);
     if !built.release.is_empty() {
         say!(
@@ -1041,102 +992,24 @@ fn say_what_was_built(
         built.root
     );
     say!("  bootable:     {} bytes", built.bytes);
-    say!("  manifest:     {}", record.display());
-    say!("  sbom:         {}", about(target, ".spdx.json").display());
-}
-
-/// Write an image beside where it goes, and put it there only once it is whole.
-///
-/// The image a build replaces is somebody's last working one: truncating it
-/// before the build has succeeded would leave nothing at all when the build
-/// fails. So it is written as `<image>.partial` in the same directory — the
-/// same filesystem, so the rename is atomic — and renamed over the old one at
-/// the end, or removed if the build did not finish.
-fn into_place<T>(target: &Path, write: impl FnOnce(&mut std::fs::File) -> Result<T>) -> Result<T> {
-    let partial = partial(target);
-    let mut file = made_new(&partial)?;
-    // On the disk before it has the name: a crash after the rename would
-    // otherwise leave an image of the right name and no content where the last
-    // working one was.
-    let written = write(&mut file).and_then(|done| {
-        file.sync_all()
-            .with_context(|| format!("writing {} to the disk", partial.display()))?;
-        Ok(done)
-    });
-    match written {
-        Ok(done) => match std::fs::rename(&partial, target) {
-            Ok(()) => Ok(done),
-            Err(error) => {
-                // Hundreds of megabytes nobody asked for, beside an image that
-                // was not replaced.
-                let _ = std::fs::remove_file(&partial);
-                Err(error).with_context(|| format!("putting {} in place", target.display()))
+    // Each file the build wrote, and what a raw disk of a machine that is not
+    // virtual is, where nobody can miss it (Q-085).
+    let installed = read.config.target_or_default() != atomos_config::schema::Target::Vm;
+    for (file, output) in &files {
+        say!(
+            "  {:<14}{}, {} bytes{}",
+            format!("{}:", output.format),
+            file.display(),
+            output.bytes,
+            if installed && output.format == "raw" {
+                " -- ONLY THE ESP: a boot stick, not an installed system"
+            } else {
+                ""
             }
-        },
-        Err(error) => {
-            let _ = std::fs::remove_file(&partial);
-            Err(error)
-        }
-    }
-}
-
-/// Whether one file can take the place of what is at `target`.
-///
-/// Asked before anything is built, made or opened: a directory of that name
-/// would otherwise refuse the image only at the rename that puts it in place,
-/// after the whole build. A link to a directory is not one -- the rename
-/// replaces the link.
-fn a_file_can_go(target: &Path) -> Result<()> {
-    if std::fs::symlink_metadata(target).is_ok_and(|found| found.is_dir()) {
-        anyhow::bail!(
-            "{} is a directory, and what goes there is one file: name the file, inside the \
-             directory if that is where it belongs",
-            target.display()
         );
     }
-    Ok(())
-}
-
-/// Where a file is written until it is whole: beside it, under its name with
-/// `.partial` after it -- the same filesystem, so that putting it in place is a
-/// rename.
-fn partial(path: &Path) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".partial");
-    path.with_file_name(name)
-}
-
-/// A file made new at `path`.
-///
-/// Whatever has that name is the leftover of a build that did not finish --
-/// or a link put there to have this written through it, which is why the name
-/// is cleared and then made new rather than opened.
-fn made_new(path: &Path) -> Result<std::fs::File> {
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            return Err(error).with_context(|| format!("cannot remove {}", path.display()));
-        }
-    }
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .with_context(|| format!("cannot write {}", path.display()))
-}
-
-/// Where the record of an image goes: beside it, under its whole file name, so
-/// that `gw.efi` and `gw.qcow2` in one directory do not share one.
-fn manifest_beside(image: &Path) -> PathBuf {
-    about(image, ".manifest.json")
-}
-
-/// A file about an image, beside it and named after its whole file name.
-fn about(image: &Path, ending: &str) -> PathBuf {
-    let mut name = image.file_name().unwrap_or_default().to_os_string();
-    name.push(ending);
-    image.with_file_name(name)
+    say!("  manifest:     {}", named.record().display());
+    say!("  sbom:         {}", named.sbom().display());
 }
 
 /// Read a settings file and say what it binds.
@@ -1369,9 +1242,7 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{
-        a_file_can_go, cache_under, hand_written, into_place, manifest_beside, not_an_init,
-    };
+    use super::{cache_under, hand_written, not_an_init};
 
     #[test]
     fn the_cache_goes_where_the_user_s_cache_is_and_nowhere_anybody_could_guess() {
@@ -1395,31 +1266,6 @@ mod tests {
     }
 
     #[test]
-    fn a_link_where_the_image_is_written_is_not_written_through() {
-        // `<image>.partial` as a link to somebody's file: opened, the file would
-        // have been overwritten with the image and the image renamed into a link.
-        let directory =
-            std::env::temp_dir().join(format!("atomos-place-link-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("made");
-        let precious = directory.join("precious");
-        std::fs::write(&precious, b"somebody's").expect("written");
-        let target = directory.join("gw.efi");
-        std::os::unix::fs::symlink(&precious, directory.join("gw.efi.partial")).expect("a link");
-
-        into_place(&target, |file| {
-            use std::io::Write as _;
-            file.write_all(b"the image").map_err(Into::into)
-        })
-        .expect("placed");
-        let image = std::fs::symlink_metadata(&target).expect("there");
-        let kept = std::fs::read(&precious).expect("still there");
-        let _ = std::fs::remove_dir_all(&directory);
-        assert!(image.is_file(), "the image is a file, not a link");
-        assert_eq!(kept, b"somebody's");
-    }
-
-    #[test]
     fn a_file_in_another_encoding_is_refused_where_it_stops_being_text() {
         let path = std::env::temp_dir().join(format!("atomos-latin1-{}.yaml", std::process::id()));
         std::fs::write(&path, b"schema: 2\nname: x\ndescription: caf\xe9\n").expect("written");
@@ -1429,93 +1275,6 @@ mod tests {
         assert!(
             said.starts_with(&format!("{}:3:17: not UTF-8", path.display())),
             "{said}"
-        );
-    }
-
-    #[test]
-    fn only_a_directory_is_no_place_for_an_image() {
-        let directory =
-            std::env::temp_dir().join(format!("atomos-place-early-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(directory.join("out")).expect("made");
-        std::fs::write(directory.join("last.efi"), b"the last image").expect("written");
-        std::os::unix::fs::symlink(directory.join("out"), directory.join("link")).expect("a link");
-
-        let said = a_file_can_go(&directory.join("out")).map_err(|error| format!("{error:#}"));
-        let others =
-            ["last.efi", "link", "new.efi"].map(|name| a_file_can_go(&directory.join(name)));
-        let _ = std::fs::remove_dir_all(&directory);
-        assert!(said.expect_err("refused").contains("is a directory"));
-        for (name, other) in ["an image", "a link", "nothing"].iter().zip(others) {
-            assert!(other.is_ok(), "{name} is replaced");
-        }
-    }
-
-    #[test]
-    fn an_image_that_cannot_be_put_in_place_leaves_nothing_behind() {
-        // A directory made where the image goes while it was being built: the
-        // rename fails, and the partial file goes with it.
-        let directory =
-            std::env::temp_dir().join(format!("atomos-place-dir-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("made");
-        let target = directory.join("gw.efi");
-
-        let placed = into_place(&target, |file| {
-            use std::io::Write as _;
-            std::fs::create_dir_all(target.join("inside")).expect("made meanwhile");
-            file.write_all(b"the image").map_err(Into::into)
-        });
-        let left = directory.join("gw.efi.partial").exists();
-        let _ = std::fs::remove_dir_all(&directory);
-        assert!(placed.is_err(), "a directory is not replaced by an image");
-        assert!(!left, "and the partial image is gone");
-    }
-
-    #[test]
-    fn a_build_that_fails_leaves_the_last_image_where_it_was() {
-        let directory =
-            std::env::temp_dir().join(format!("atomos-into-place-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("made");
-        let image = directory.join("gw.efi");
-        std::fs::write(&image, b"the last image that worked").expect("written");
-
-        let failed: anyhow::Result<()> = into_place(&image, |file| {
-            use std::io::Write as _;
-            file.write_all(b"half of a new one")?;
-            anyhow::bail!("the build stopped")
-        });
-        assert!(failed.is_err());
-        assert_eq!(
-            std::fs::read(&image).expect("there"),
-            b"the last image that worked"
-        );
-        assert!(
-            !directory.join("gw.efi.partial").exists(),
-            "nothing half-written left"
-        );
-
-        into_place(&image, |file| {
-            use std::io::Write as _;
-            Ok(file.write_all(b"a new one")?)
-        })
-        .expect("built");
-        assert_eq!(std::fs::read(&image).expect("there"), b"a new one");
-        assert!(!directory.join("gw.efi.partial").exists());
-        let _ = std::fs::remove_dir_all(&directory);
-    }
-
-    #[test]
-    fn the_record_of_an_image_is_named_after_the_whole_image() {
-        // gw.efi and gw.qcow2 in one directory are two images, and two records.
-        assert_eq!(
-            manifest_beside(std::path::Path::new("out/gw.efi")),
-            std::path::Path::new("out/gw.efi.manifest.json")
-        );
-        assert_eq!(
-            manifest_beside(std::path::Path::new("gw.qcow2")),
-            std::path::Path::new("gw.qcow2.manifest.json")
         );
     }
 

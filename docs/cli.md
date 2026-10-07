@@ -240,8 +240,9 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - let nick log in with 2 keys
   root:         18701 paths, 245575680 bytes
   bootable:     279944704 bytes
-  manifest:     gw.efi.manifest.json
-  sbom:         gw.efi.spdx.json
+  uki:          gw.efi, 279944704 bytes
+  manifest:     gw.manifest.json
+  sbom:         gw.spdx.json
 warning: storage is not built yet: no pool is made, encrypted or mounted yet, so what is written under a subvolume's mount point lives in memory and is gone at the next boot; that is the installer phase
 warning: networks is not built yet: nothing brings a declared network up yet: the profiles wait for the network phase (Q-052), and so does what is served on them
 warning: vault: references is not built yet: no secret reaches the image yet; the vault's runtime half is what delivers them
@@ -251,13 +252,15 @@ Two sizes, because there are two things: the **root filesystem**, packed as a
 squashfs, and the **bootable file** that carries it — kernel, initramfs,
 command line and the root filesystem inside it, in one `.efi` the firmware
 loads directly ([the UKI](output/uki.md)). Copy it to an EFI System Partition
-as `EFI/BOOT/BOOTX64.EFI` and the machine boots it.
+as `EFI/BOOT/BOOTX64.EFI` and the machine boots it. Then one line per file the
+build wrote: the UKI here, and for a configuration whose `output` names disks,
+each disk — written from the one system, at once ([the disks](output/disks.md)).
 
 It checks the configuration first, exactly as `validate` does — a build that
 checked less than the check step would be a build that succeeds on a
 configuration the check refuses.
 
-Beside the image, named after it, is **the record of the build**: which base
+Beside the files, named like them, is **the record of the build**: which base
 image and which release, the state of the archive, every step with its key and
 whether it ran, and every package installed with the checksum of its `.deb` —
 what makes an image that cannot be rebuilt bit for bit explainable afterwards
@@ -304,7 +307,7 @@ allowed to hold one.
 
 | Option | |
 | --- | --- |
-| `--output`, `-o` | Where to write it. Defaults to `<name>.efi` in the current directory, and `<name>.qcow2` for `target: vm`. A file, never a directory: one there is refused before the build starts |
+| `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `output` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — and the record and bill of materials beside them, `gw.manifest.json` and `gw.spdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A directory where one of the files goes is refused before the build starts |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |

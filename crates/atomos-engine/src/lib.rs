@@ -21,6 +21,7 @@ pub mod material;
 mod moment;
 pub mod openpgp;
 mod order;
+pub mod outputs;
 pub mod plan;
 pub mod progress;
 pub mod rescue;

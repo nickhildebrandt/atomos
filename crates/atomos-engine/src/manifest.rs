@@ -22,8 +22,9 @@ use sha2::{Digest as _, Sha256};
 use crate::upstream::Asked;
 
 /// Which shape of record this is. Raised when a field changes meaning or goes;
-/// adding one does not.
-pub(crate) const VERSION: u32 = 1;
+/// adding one does not. 2: `image` is the UKI whatever the target, and every
+/// file written is under `outputs` (Q-085).
+pub(crate) const VERSION: u32 = 2;
 
 /// Where `dpkg` keeps what is installed.
 const DPKG_STATUS: &str = "/var/lib/dpkg/status";
@@ -39,8 +40,10 @@ pub struct Manifest {
     pub configuration: String,
     /// When the build finished, RFC 3339 in UTC.
     pub built: String,
-    /// The file a machine boots.
+    /// The UKI: the system itself, which every output carries.
     pub image: Image,
+    /// Every file the build wrote, one per format (Q-085).
+    pub outputs: Vec<Output>,
     /// What it was built on.
     pub base: Base,
     /// The archive its packages came from, when a step installed any.
@@ -66,6 +69,17 @@ pub struct Image {
     /// How large it is.
     pub bytes: u64,
     /// Its SHA-256, which is what says that this record is about that file.
+    pub sha256: String,
+}
+
+/// One file a build wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Output {
+    /// Its format, as the configuration names it.
+    pub format: &'static str,
+    /// How large it is.
+    pub bytes: u64,
+    /// Its SHA-256: what `sha256sum` says of the file.
     pub sha256: String,
 }
 
@@ -282,7 +296,12 @@ impl<W: Write> Write for Hashing<'_, W> {
     }
 }
 
-fn hex(bytes: &[u8; 32]) -> String {
+/// The SHA-256 of these bytes, as hexadecimal.
+pub(crate) fn digest(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes).into())
+}
+
+pub(crate) fn hex(bytes: &[u8; 32]) -> String {
     use std::fmt::Write as _;
     bytes
         .iter()

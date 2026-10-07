@@ -1,0 +1,71 @@
+# The disks a build writes
+
+One system, written in every format the configuration's `output` names (Q-085):
+the build lays the disk out once — the [partition table](gpt.md), the
+[ESP](fat.md) with the [UKI](uki.md) on it, and for a virtual machine a partition
+per pool — and each format is another way of writing that one disk down. The
+disk is described as the few pieces of it that hold anything, so no format ever
+holds its zeroes in memory, and most do not store them at all.
+
+| Format | File | For | What is stored |
+| --- | --- | --- | --- |
+| [`qcow2`](qcow2.md) | `.qcow2` | QEMU, libvirt, Proxmox | Only the 64 KiB clusters that hold anything |
+| `vmdk` | `.vmdk` | VMware, VirtualBox, and the clouds that import a VMware disk | Only the 64 KiB grains that hold anything, each compressed with deflate |
+| `vhd` | `.vhd` | Hyper-V, and Azure, which takes no other | The disk byte for byte and a 512-byte footer; written sparse |
+| `raw` | `.img` | Every hypervisor's import, and `atomos write-image` | The disk byte for byte; written sparse |
+
+`qcow2`, `vmdk` and `vhd` are a virtual machine's disks and nothing else's. `raw`
+fits every target: for a virtual machine it is the whole disk, pools included;
+for a machine that is installed or booted over the network it is **the ESP
+alone** — a boot stick, not an installed system, because the installer is what
+lays out the pools on the machine's own disks — and the build says so beside the
+file and as a warning:
+
+```
+  raw:          gw.img, 4362076160 bytes -- ONLY THE ESP: a boot stick, not an installed system
+```
+
+**Every identifier on a disk is derived from the configuration** — the table's,
+the partitions', a VHD's, a VMDK's content identifier — so two builds of one
+machine are the same files (§13).
+
+**Written together.** Once the UKI exists the formats do not depend on each
+other, so each is written on a thread of its own, the UKI itself among them
+(Q-110). For the `runner` example, measured on warm builds: `qcow2` alone 0.14 s,
+`vmdk` 0.28 s, `vhd` 2.7 s, `raw` 2.7 s — all four together 2.7 s rather than the
+5.8 s of one after another. A `raw` or `vhd` file is recorded by the hash
+`sha256sum` gives it, holes included, which is most of that time: 6.5 GB, nearly
+all of it the 4 GiB ESP's empty space.
+
+## vmdk, stream-optimised
+
+The format VMware calls `streamOptimized`: a header, the disk's own description
+as text, every grain of 64 KiB that holds anything — compressed with deflate,
+behind a marker saying where it goes — and at the end the grain tables and the
+directory of them, written once everything they point at has been. One pass,
+front to back. The header is little-endian, unlike qcow2's and VHD's; a grain
+is compressed at deflate's fastest level, on every core, because most of a disk
+is the UKI, which is compressed already.
+
+## vhd, fixed
+
+The disk, then a footer: `conectix`, the size twice, the geometry an old BIOS
+would see as the specification's appendix works it out, *fixed*, a checksum, and
+an identifier. The time it was made is the format's epoch, 2000-01-01, so that
+two builds are one file. `qemu-img` reads the size from the footer rather than
+from the geometry, as Hyper-V and Azure do.
+
+## raw
+
+The disk byte for byte: each piece that holds anything written where it goes,
+and the file given the disk's length, so that the rest is a hole. A disk of six
+gigabytes is two hundred megabytes on the machine that built it, and six
+gigabytes to anybody who reads it.
+
+## What checks them
+
+Each format is read back, by a reader in the tests and by `qemu-img` in the
+`mechanism` stage, as the disk that was written, byte for byte (§7). The
+acceptance test builds the `runner` example in all four, boots the qcow2, and
+has `qemu-img compare` hold every other format to it; the gateway boots from its
+UKI. Every file's hash is `sha256sum`'s, and is what the record says.

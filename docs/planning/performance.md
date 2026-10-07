@@ -34,6 +34,7 @@ a gain (§13).
 | The order worked out from what each step reads and writes, the SSH server and an account's keys split from what is edited (Q-106) | A user's SSH key from 31 s to 1.3 s, the description from 29 s to 1.2 s, the package list from 33 s to 7.2 s, the name from 4.1 s to 1.2 s; a cold build unchanged; image byte-identical | [measurement 0026](../measurements/0026-the-order-worked-out.md) |
 | jemalloc instead of glibc's allocator (Q-098) | The peak of a cold build from 2.4 GB to 1.15 GB, the wall clock unchanged within the noise; mimalloc measured beside it, equal in time, 1.38 GB | [measurement 0025](../measurements/0025-the-allocator-three-ways.md) |
 | The name and the timezone after every step that installs a package | A build after the timezone was edited from 65.1 s to 1.3 s, after the name from 72.7 s to 6.8 s; two cold builds bit-identical | [measurement 0024](../measurements/0024-the-name-and-the-zone-late.md) |
+| Every format a build writes on a thread of its own, once the UKI exists (Q-110) | The `runner` example as qcow2, vmdk, vhd and raw: 5.8 s one after another, 2.7 s at once; what is left is hashing the raw and vhd files' holes, 6.5 GB | [decision 0027](../decisions/0027-every-disk-from-one-layout.md) |
 
 ## Candidates, not yet measured
 

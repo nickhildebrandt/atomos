@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Where a build's files go, and how they get there whole.
+//!
+//! One build writes a file per format the configuration names (Q-085) and a
+//! record and a bill of materials beside them, all named after one stem:
+//! `gw.efi`, `gw.qcow2`, `gw.manifest.json`, `gw.spdx.json`. The files a build
+//! replaces are somebody's last working ones: truncating them before the build
+//! has succeeded would leave nothing at all when it fails. So each is written
+//! as `<file>.partial` in the same directory -- the same filesystem, so the
+//! rename is atomic -- and all of them are put in place at the end, or removed
+//! if the build did not finish.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result};
+use atomos_config::Config;
+use atomos_config::schema::Artefact;
+use atomos_engine::outputs::Sink;
+
+/// The files of one build, named after one stem.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Named {
+    stem: PathBuf,
+}
+
+impl Named {
+    /// From `--output`, or the configuration's name in this directory. An
+    /// ending of one of the formats is taken off, so that `-o gw.efi` and
+    /// `-o gw` name the same files.
+    pub(crate) fn new(output: Option<&Path>, config: &Config) -> Self {
+        let Some(output) = output else {
+            return Self {
+                stem: PathBuf::from(&config.name.value),
+            };
+        };
+        let text = output.as_os_str().to_string_lossy();
+        let stem = config
+            .artefacts()
+            .iter()
+            .find_map(|artefact| text.strip_suffix(&format!(".{}", artefact.extension())))
+            .map_or_else(|| output.to_path_buf(), PathBuf::from);
+        Self { stem }
+    }
+
+    /// The file of one format.
+    pub(crate) fn file(&self, artefact: Artefact) -> PathBuf {
+        self.ending(artefact.extension())
+    }
+
+    /// The record of the build.
+    pub(crate) fn record(&self) -> PathBuf {
+        self.ending("manifest.json")
+    }
+
+    /// Its bill of materials.
+    pub(crate) fn sbom(&self) -> PathBuf {
+        self.ending("spdx.json")
+    }
+
+    fn ending(&self, ending: &str) -> PathBuf {
+        let mut name = self.stem.as_os_str().to_owned();
+        name.push(".");
+        name.push(ending);
+        PathBuf::from(name)
+    }
+
+    /// Refuse, before anything is built, a name where a directory is: what
+    /// goes there is a file.
+    pub(crate) fn can_go(&self, config: &Config) -> Result<()> {
+        for target in config
+            .artefacts()
+            .into_iter()
+            .map(|artefact| self.file(artefact))
+            .chain([self.record(), self.sbom()])
+        {
+            if std::fs::symlink_metadata(&target).is_ok_and(|found| found.is_dir()) {
+                anyhow::bail!(
+                    "{} is a directory, and what goes there is a file: name the files with \
+                     `--output`, inside the directory if that is where they belong",
+                    target.display()
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Files written beside where they go, and put there together once the build
+/// is whole.
+#[derive(Debug, Default)]
+pub(crate) struct Placing {
+    /// Each file as it is being written, and where it goes.
+    pending: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Placing {
+    /// A new file that will go to `target`.
+    pub(crate) fn begin(&mut self, target: &Path) -> Result<std::fs::File> {
+        let partial = partial(target);
+        let file = made_new(&partial)?;
+        self.pending.push((partial, target.to_path_buf()));
+        Ok(file)
+    }
+
+    /// A file that will go to `target`, written whole now.
+    pub(crate) fn write(&mut self, target: &Path, contents: &[u8]) -> Result<()> {
+        use std::io::Write as _;
+        let mut file = self.begin(target)?;
+        file.write_all(contents)
+            .with_context(|| format!("cannot write {}", partial(target).display()))
+    }
+
+    /// Put every file in place, in the order they were begun: each on the
+    /// disk before it has its name, so that a crash after a rename cannot leave
+    /// a file of the right name and no content where the last working one was.
+    pub(crate) fn place(mut self) -> Result<()> {
+        let pending = std::mem::take(&mut self.pending);
+        for (index, (partial, target)) in pending.iter().enumerate() {
+            let placed = std::fs::File::open(partial)
+                .and_then(|file| file.sync_all())
+                .and_then(|()| std::fs::rename(partial, target));
+            if let Err(error) = placed {
+                // Hundreds of megabytes nobody asked for, beside files that
+                // were not replaced.
+                for (partial, _) in &pending[index..] {
+                    let _ = std::fs::remove_file(partial);
+                }
+                return Err(error)
+                    .with_context(|| format!("putting {} in place", target.display()));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Placing {
+    /// A build that did not finish leaves nothing half-written behind.
+    fn drop(&mut self) {
+        for (partial, _) in &self.pending {
+            let _ = std::fs::remove_file(partial);
+        }
+    }
+}
+
+/// The files of a build being opened as the engine asks for them.
+pub(crate) struct Opening<'a> {
+    pub(crate) named: &'a Named,
+    pub(crate) placing: &'a mut Placing,
+}
+
+impl atomos_engine::outputs::Outputs for Opening<'_> {
+    fn open(&mut self, artefact: Artefact) -> std::io::Result<Box<dyn Sink + Send>> {
+        let file = self
+            .placing
+            .begin(&self.named.file(artefact))
+            .map_err(std::io::Error::other)?;
+        Ok(Box::new(file))
+    }
+}
+
+/// Where a file is written before it has its name.
+fn partial(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".partial");
+    path.with_file_name(name)
+}
+
+/// A file made new at `path`.
+///
+/// Whatever has that name is the leftover of a build that did not finish --
+/// or a link put there to have this written through it, which is why the name
+/// is cleared and then made new rather than opened.
+fn made_new(path: &Path) -> Result<std::fs::File> {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot remove {}", path.display()));
+        }
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .with_context(|| format!("cannot write {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{Named, Placing};
+
+    fn config(source: &str) -> atomos_config::Config {
+        atomos_config::parse("gw.yaml", source).expect("a configuration")
+    }
+
+    #[test]
+    fn the_files_of_a_build_are_named_after_one_stem() {
+        let several = config("schema: 2\nname: gw\noutput: [uki, raw]\n");
+        let named = Named::new(Some(Path::new("out/gw.efi")), &several);
+        assert_eq!(
+            named.file(atomos_config::schema::Artefact::Uki),
+            Path::new("out/gw.efi")
+        );
+        assert_eq!(
+            named.file(atomos_config::schema::Artefact::Raw),
+            Path::new("out/gw.img")
+        );
+        assert_eq!(named.record(), Path::new("out/gw.manifest.json"));
+        assert_eq!(named.sbom(), Path::new("out/gw.spdx.json"));
+        assert_eq!(Named::new(Some(Path::new("out/gw")), &several), named);
+        // An ending that is not one of this build's formats is part of the
+        // name.
+        assert_eq!(
+            Named::new(Some(Path::new("gw.qcow2")), &several).record(),
+            Path::new("gw.qcow2.manifest.json")
+        );
+        assert_eq!(
+            Named::new(None, &several).record(),
+            Path::new("gw.manifest.json")
+        );
+    }
+
+    #[test]
+    fn a_directory_where_a_file_goes_is_refused_before_anything_is_built() {
+        let directory =
+            std::env::temp_dir().join(format!("atomos-placing-dir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(directory.join("gw.img")).expect("made");
+        let several = config("schema: 2\nname: gw\noutput: [uki, raw]\n");
+        let said = Named::new(Some(&directory.join("gw")), &several)
+            .can_go(&several)
+            .map_err(|error| format!("{error:#}"));
+        let other = Named::new(Some(&directory.join("other")), &several).can_go(&several);
+        let _ = std::fs::remove_dir_all(&directory);
+        assert!(said.expect_err("refused").contains("is a directory"));
+        assert!(other.is_ok());
+    }
+
+    #[test]
+    fn nothing_is_in_place_until_everything_is_and_nothing_is_left_when_it_fails() {
+        let directory = std::env::temp_dir().join(format!("atomos-placing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("made");
+        let image = directory.join("gw.efi");
+        std::fs::write(&image, b"the last image that worked").expect("written");
+
+        // A build that stops: the last image stays, nothing half-written does.
+        {
+            let mut placing = Placing::default();
+            placing
+                .write(&image, b"half of a new one")
+                .expect("written");
+            placing
+                .write(&directory.join("gw.manifest.json"), b"{}")
+                .expect("written");
+        }
+        assert_eq!(
+            std::fs::read(&image).expect("there"),
+            b"the last image that worked"
+        );
+        assert_eq!(
+            std::fs::read_dir(&directory).expect("listed").count(),
+            1,
+            "nothing but the last image"
+        );
+
+        // One that finishes: everything in place, nothing partial.
+        let mut placing = Placing::default();
+        placing.write(&image, b"a new one").expect("written");
+        placing
+            .write(&directory.join("gw.manifest.json"), b"{}")
+            .expect("written");
+        placing.place().expect("placed");
+        assert_eq!(std::fs::read(&image).expect("there"), b"a new one");
+        assert_eq!(std::fs::read_dir(&directory).expect("listed").count(), 2);
+
+        // And one whose file cannot be put where it goes: a directory made
+        // there meanwhile. What could not be placed is removed.
+        let mut placing = Placing::default();
+        placing
+            .write(&directory.join("blocked"), b"x")
+            .expect("written");
+        std::fs::create_dir_all(directory.join("blocked/inside")).expect("made meanwhile");
+        assert!(placing.place().is_err());
+        assert!(!directory.join("blocked.partial").exists());
+
+        // A link where the file goes is replaced, not written through.
+        let elsewhere = directory.join("elsewhere");
+        std::fs::write(&elsewhere, b"somebody's").expect("written");
+        std::os::unix::fs::symlink(&elsewhere, directory.join("gw.efi.partial")).expect("a link");
+        let mut placing = Placing::default();
+        placing.write(&image, b"newer").expect("written");
+        placing.place().expect("placed");
+        assert_eq!(std::fs::read(&elsewhere).expect("there"), b"somebody's");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}

@@ -138,6 +138,18 @@ fn record() -> atomos_engine::manifest::Manifest {
                 bytes: 1,
                 sha256: "ab".repeat(32),
             },
+            outputs: vec![
+                atomos_engine::manifest::Output {
+                    format: "uki",
+                    bytes: 1,
+                    sha256: "ab".repeat(32),
+                },
+                atomos_engine::manifest::Output {
+                    format: "qcow2",
+                    bytes: 2,
+                    sha256: "ef".repeat(32),
+                },
+            ],
             base: atomos_engine::manifest::Base {
                 reference: "docker.io/library/debian:stable",
                 digest: "sha256:base".to_owned(),
@@ -197,9 +209,15 @@ fn the_sbom_is_spdx_with_the_image_and_every_package_in_it() {
     let packages = sbom["packages"].as_array().expect("packages");
     assert_eq!(
         packages.len(),
-        4,
-        "the image, two packages installed and the one the initramfs carries"
+        5,
+        "the image, the qcow2 that holds it, two packages installed and the one the initramfs \
+         carries"
     );
+    let qcow2 = packages
+        .iter()
+        .find(|package| package["SPDXID"] == "SPDXRef-Output-qcow2")
+        .expect("the disk is in it");
+    assert_eq!(qcow2["checksums"][0]["checksumValue"], "ef".repeat(32));
     assert!(
         packages
             .iter()
@@ -233,8 +251,9 @@ fn the_sbom_is_spdx_with_the_image_and_every_package_in_it() {
             .as_array()
             .expect("relationships")
             .len(),
-        4,
-        "the document describes the image, which contains each package"
+        6,
+        "the document describes the image and the disk, the disk contains the image, and the \
+         image contains each package"
     );
 }
 

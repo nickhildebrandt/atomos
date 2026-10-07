@@ -1,0 +1,373 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The files a build writes: the system once, in every format the
+//! configuration names (Q-085).
+//!
+//! Everything a machine runs is in the UKI. A disk is the UKI on an ESP, with a
+//! partition per pool for a virtual machine, and each disk format is another
+//! way of writing that one disk down -- so the disk is laid out once, and every
+//! format is written from the same layout. Once the UKI exists the formats do
+//! not depend on each other, so each is written on a thread of its own, the UKI
+//! itself among them (Q-110).
+
+use std::io::Write as _;
+
+use atomos_config::Config;
+use atomos_config::schema::{Artefact, Target};
+use atomos_image::disk;
+/// What a file is to the formats written with holes in them.
+pub use atomos_image::sparse::Sink;
+use atomos_image::sparse::{Disk, Stretch};
+use sha2::{Digest as _, Sha256};
+
+use crate::manifest;
+
+/// Where a build writes what it made.
+pub trait Outputs {
+    /// An empty file for this format.
+    ///
+    /// # Errors
+    ///
+    /// Why there is none.
+    fn open(&mut self, artefact: Artefact) -> std::io::Result<Box<dyn Sink + Send>>;
+}
+
+/// Why an output could not be written.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// No file to write it to.
+    #[error("opening the file for the {format} image")]
+    Open {
+        /// Which format.
+        format: &'static str,
+        /// What the file said.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// The disk could not be laid out.
+    #[error("laying out the disk")]
+    Disk(#[from] disk::Error),
+
+    /// One format could not be written.
+    #[error("writing the {format} image")]
+    Format {
+        /// Which format.
+        format: &'static str,
+        /// What its writer said.
+        #[source]
+        source: Box<dyn std::error::Error + Send + Sync>,
+    },
+}
+
+/// Write the UKI in every format asked for -- an installer medium is not built
+/// yet, and is said to be elsewhere -- and answer what each file is.
+///
+/// # Errors
+///
+/// [`Error`], naming the format that failed.
+pub fn write(
+    config: &Config,
+    uki: &[u8],
+    outputs: &mut dyn Outputs,
+) -> Result<Vec<manifest::Output>, Error> {
+    let artefacts: Vec<Artefact> = config
+        .artefacts()
+        .into_iter()
+        .filter(|artefact| *artefact != Artefact::LiveInstaller)
+        .collect();
+    let mut files = Vec::with_capacity(artefacts.len());
+    for artefact in &artefacts {
+        let file = outputs.open(*artefact).map_err(|source| Error::Open {
+            format: artefact.as_str(),
+            source,
+        })?;
+        files.push((*artefact, file));
+    }
+
+    let laid = if artefacts.iter().any(|artefact| artefact.is_disk()) {
+        Some(disk::lay_out(&layout(config, uki))?)
+    } else {
+        None
+    };
+    let extents = laid.as_ref().map(disk::Laid::extents).unwrap_or_default();
+    let disk = laid.as_ref().map(|laid| Disk {
+        sectors: laid.sectors(),
+        extents: &extents,
+    });
+    let identity = Identity::of(config);
+
+    std::thread::scope(|scope| {
+        let writing: Vec<_> = files
+            .into_iter()
+            .map(|(artefact, mut file)| {
+                let disk = disk.as_ref();
+                let identity = &identity;
+                scope.spawn(move || one(artefact, uki, disk, identity, &mut file))
+            })
+            .collect();
+        writing
+            .into_iter()
+            .map(|thread| {
+                thread.join().unwrap_or_else(|_| {
+                    Err(Error::Format {
+                        format: "an",
+                        source: "the thread writing it failed".into(),
+                    })
+                })
+            })
+            .collect()
+    })
+}
+
+/// The identifiers a disk carries, derived from the configuration rather than
+/// drawn: a fresh one per build would make two builds of one machine two
+/// different files (§13).
+struct Identity {
+    /// What the description of a VMDK names its file.
+    name: String,
+    /// A VHD's identifier.
+    vhd: [u8; 16],
+    /// A VMDK's content identifier.
+    vmdk: u32,
+}
+
+impl Identity {
+    fn of(config: &Config) -> Self {
+        let derived = |role: &str| {
+            crate::keys::digest(format!("atomos:{}:{role}", config.name.value).as_bytes())
+        };
+        let mut vhd = [0u8; 16];
+        vhd.copy_from_slice(&derived("vhd")[..16]);
+        let vmdk = derived("vmdk");
+        Self {
+            name: format!("{}.vmdk", config.name.value),
+            vhd,
+            vmdk: u32::from_le_bytes([vmdk[0], vmdk[1], vmdk[2], vmdk[3]]),
+        }
+    }
+}
+
+/// One format, written and hashed.
+fn one(
+    artefact: Artefact,
+    uki: &[u8],
+    disk: Option<&Disk<'_>>,
+    identity: &Identity,
+    file: &mut Box<dyn Sink + Send>,
+) -> Result<manifest::Output, Error> {
+    let format = artefact.as_str();
+    let failed =
+        |source: Box<dyn std::error::Error + Send + Sync>| Error::Format { format, source };
+    let (bytes, sha256) = match (artefact, disk) {
+        (Artefact::Qcow2, Some(disk)) => {
+            let mut out = manifest::Hashing::new(file);
+            let packed =
+                atomos_image::qcow2::write(disk, &mut out).map_err(|e| failed(e.into()))?;
+            (packed.bytes, out.sha256())
+        }
+        (Artefact::Vmdk, Some(disk)) => {
+            let mut out = manifest::Hashing::new(file);
+            let bytes = atomos_image::vmdk::write(disk, &identity.name, identity.vmdk, &mut out)
+                .map_err(|e| failed(e.into()))?;
+            (bytes, out.sha256())
+        }
+        // Written with holes, so hashed from what the disk is rather than
+        // from what was written: the file's hash, which `sha256sum` gives.
+        (Artefact::Raw, Some(disk)) => {
+            let bytes = atomos_image::raw::write(disk, file).map_err(|e| failed(e.into()))?;
+            (bytes, digest(disk, &[]))
+        }
+        (Artefact::Vhd, Some(disk)) => {
+            let bytes =
+                atomos_image::vhd::write(disk, identity.vhd, file).map_err(|e| failed(e.into()))?;
+            let footer = atomos_image::vhd::footer(bytes - atomos_image::vhd::FOOTER, identity.vhd);
+            (bytes, digest(disk, &footer))
+        }
+        _ => {
+            let mut out = manifest::Hashing::new(file);
+            out.write_all(uki).map_err(|e| failed(e.into()))?;
+            (uki.len() as u64, out.sha256())
+        }
+    };
+    file.flush().map_err(|e| failed(e.into()))?;
+    Ok(manifest::Output {
+        format,
+        bytes,
+        sha256,
+    })
+}
+
+/// The SHA-256 of a disk as a file holds it, and what follows it.
+fn digest(disk: &Disk<'_>, after: &[u8]) -> String {
+    static ZEROES: [u8; 1 << 16] = [0; 1 << 16];
+    let mut hasher = Sha256::new();
+    for stretch in disk.stretches() {
+        match stretch {
+            Stretch::Bytes(bytes) => hasher.update(bytes),
+            Stretch::Zeroes(mut left) => {
+                while left > 0 {
+                    let take = left.min(ZEROES.len() as u64);
+                    hasher.update(&ZEROES[..usize::try_from(take).unwrap_or(0)]);
+                    left -= take;
+                }
+            }
+        }
+    }
+    hasher.update(after);
+    manifest::hex(&hasher.finalize().into())
+}
+
+/// How the disk is laid out: the UKI on the ESP, and for a virtual machine a
+/// partition per pool in the order the configuration declares them, each the
+/// size `vm.pools` gives it — which the check step has already made sure
+/// exists. A machine that is not virtual gets the ESP alone: its pools are its
+/// real disks, which the installer lays out (Q-085).
+///
+/// The identifiers are **derived from the configuration**, never random: a
+/// fresh GUID per build would make two builds of one machine two different
+/// disks (§13). The name of the build and what the identifier is for go into a
+/// digest, and a partition keeps its identifier for as long as its pool keeps
+/// its name.
+fn layout<'a>(config: &Config, uki: &'a [u8]) -> disk::Layout<'a> {
+    let guid = |role: &str| {
+        let digest = crate::keys::digest(format!("atomos:{}:{role}", config.name.value).as_bytes());
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        atomos_image::gpt::Guid::from_bytes(bytes)
+    };
+    let sizes = config.vm.as_ref().map(|vm| &vm.value.pools);
+    let data = if config.target_or_default() == Target::Vm {
+        config
+            .storage
+            .iter()
+            .flat_map(|storage| &storage.pools)
+            .map(|pool| disk::Data {
+                name: pool.name.value.clone(),
+                bytes: sizes
+                    .and_then(|sizes| sizes.get(&pool.name.value))
+                    .and_then(|size| atomos_config::schema::vm::size_of(&size.value))
+                    .unwrap_or(atomos_config::schema::vm::MINIMUM_POOL),
+                guid: guid(&format!("pool:{}", pool.name.value)),
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    disk::Layout {
+        guid: guid("disk"),
+        esp: guid("esp"),
+        uki,
+        data,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! How a virtual machine's disk is laid out: private, and the one part of a
+    //! build whose determinism is not already proved by the bytes of an image.
+
+    use super::{digest, layout};
+
+    fn config(source: &str) -> atomos_config::Config {
+        atomos_config::parse("vm.yaml", source).expect("the fixture parses")
+    }
+
+    const TWO_POOLS: &str = "\
+schema: 2
+name: runner
+target: vm
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes: [{ name: work, mount: /srv/work }]
+    - name: cache
+      disks: 1
+      enforce_integrity: false
+      subvolumes: [{ name: cache, mount: /var/cache/runner }]
+vm:
+  pools:
+    cache: 1GiB
+    data: 8GiB
+";
+
+    #[test]
+    fn the_partitions_follow_the_pools_in_the_order_they_are_declared() {
+        let layout = layout(&config(TWO_POOLS), b"a uki");
+        let names: Vec<&str> = layout.data.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["data", "cache"],
+            "declaration order, not name order"
+        );
+        assert_eq!(layout.data[0].bytes, 8 << 30);
+        assert_eq!(layout.data[1].bytes, 1 << 30);
+    }
+
+    #[test]
+    fn the_identifiers_are_the_configurations_and_not_the_moments() {
+        // §13: two builds of one machine are one disk, so no GUID is random --
+        // and two machines are two disks, so the name is in every one of them.
+        let once = layout(&config(TWO_POOLS), b"a uki");
+        let again = layout(&config(TWO_POOLS), b"a uki");
+        assert_eq!(once.guid, again.guid);
+        assert_eq!(once.esp, again.esp);
+        assert_eq!(once.data[0].guid, again.data[0].guid);
+
+        let other = layout(
+            &config(&TWO_POOLS.replace("name: runner", "name: other")),
+            b"a uki",
+        );
+        assert_ne!(once.guid, other.guid);
+        assert_ne!(once.data[0].guid, other.data[0].guid);
+        assert_ne!(
+            once.data[0].guid, once.data[1].guid,
+            "and each partition has its own"
+        );
+    }
+
+    #[test]
+    fn a_machine_that_is_not_virtual_is_a_disk_with_only_its_esp() {
+        // Its pools are its real disks, which the installer lays out (Q-085).
+        let installed = TWO_POOLS
+            .replace("target: vm\n", "")
+            .replace("vm:\n  pools:\n    cache: 1GiB\n    data: 8GiB\n", "");
+        assert!(layout(&config(&installed), b"a uki").data.is_empty());
+    }
+
+    #[test]
+    fn a_disk_with_holes_hashes_as_the_file_that_holds_it() {
+        use atomos_image::sparse::{Disk, Extent};
+        use sha2::Digest as _;
+        let extents = [
+            Extent {
+                at: 0,
+                bytes: b"front",
+            },
+            Extent {
+                at: 4096,
+                bytes: b"middle",
+            },
+        ];
+        let disk = Disk {
+            sectors: 16,
+            extents: &extents,
+        };
+        let mut whole = vec![0u8; 16 * 512];
+        whole[..5].copy_from_slice(b"front");
+        whole[4096..4102].copy_from_slice(b"middle");
+        whole.extend_from_slice(b"a footer");
+        assert_eq!(
+            digest(&disk, b"a footer"),
+            crate::manifest::hex(&sha2::Sha256::digest(&whole).into())
+        );
+    }
+
+    #[test]
+    fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp() {
+        let layout = layout(&config("schema: 2\nname: runner\ntarget: vm\n"), b"a uki");
+        assert!(layout.data.is_empty());
+    }
+}

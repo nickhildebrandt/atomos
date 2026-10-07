@@ -15,12 +15,9 @@
 //! the cache, which keeps what the steps did. The caller hands in something to
 //! write the image to, and that is the only output.
 
-use std::io::Write;
-
 use atomos_config::Config;
 use atomos_config::expectations;
-use atomos_config::schema::Target;
-use atomos_image::disk;
+use atomos_config::schema::{Artefact, Target};
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::rootfs;
 use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
@@ -108,6 +105,8 @@ pub struct Built {
     /// The record of this build, which the caller writes beside the image
     /// (§13).
     pub manifest: Manifest,
+    /// Every file written, one per format (Q-085).
+    pub outputs: Vec<manifest::Output>,
 }
 
 /// What can go wrong building.
@@ -156,9 +155,9 @@ pub enum Error {
     #[error(transparent)]
     Carries(#[from] audit::Carries),
 
-    /// A virtual machine's disk could not be written.
-    #[error("the virtual machine's disk")]
-    Disk(#[from] disk::Error),
+    /// A file could not be written in one of the formats asked for.
+    #[error(transparent)]
+    Output(#[from] crate::outputs::Error),
 
     /// A test image could not be fitted out.
     #[error("fitting the image out for a test: {0}")]
@@ -214,19 +213,20 @@ impl std::fmt::Debug for Delivery<'_> {
     }
 }
 
-/// Build an image from a configuration, and write it out.
+/// Build an image from a configuration, and write it out in every format the
+/// configuration names.
 ///
 /// # Errors
 ///
 /// [`Error`], naming which piece failed and what it said.
-pub fn build<W: Write>(
+pub fn build(
     config: &Config,
     registry: &Registry,
     sources: &Sources,
     sandbox: &dyn Sandbox,
     cache: &Cache,
     delivery: Delivery<'_>,
-    out: &mut W,
+    outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
     let assembled = assemble(
         config,
@@ -237,10 +237,6 @@ pub fn build<W: Write>(
         delivery.given,
         delivery.progress,
     )?;
-    // What the image's digest is, without reading it back: the record names the
-    // file it is about.
-    let mut out = manifest::Hashing::new(out);
-
     let mut assembled = assembled;
     // Before anything is packed: the kernel travels in the UKI's own section,
     // and a second copy inside the root filesystem is twelve megabytes of RAM
@@ -305,23 +301,34 @@ pub fn build<W: Write>(
         packing.elapsed()
     );
 
-    // A virtual machine is built as its disk: the UKI on an ESP, a partition
-    // per pool, one qcow2 file (Q-070). Everything else ships the UKI itself.
-    let bytes = if virtual_machine {
-        disk::write(&vm_disk(config, &bootable), &mut out)?.bytes
-    } else {
-        out.write_all(&bootable).map_err(Error::Writing)?;
-        bootable.len() as u64
-    };
+    // Every format the configuration names, each on a thread of its own: a
+    // virtual machine as its disk, a UKI as itself (Q-085, Q-110).
+    let written = std::time::Instant::now();
+    let files = crate::outputs::write(config, &bootable, outputs)?;
+    tracing::info!(
+        "wrote {} in {:.1?}",
+        files
+            .iter()
+            .map(|file| format!("{} of {} bytes", file.format, file.bytes))
+            .collect::<Vec<_>>()
+            .join(", "),
+        written.elapsed()
+    );
 
+    assembled.warnings.extend(about_the_outputs(config));
     let manifest = the_record(
         config,
         &assembled,
         &delivery,
         manifest::Image {
-            bytes,
-            sha256: out.sha256(),
+            bytes: bootable.len() as u64,
+            // Hashed already when the UKI is one of the files.
+            sha256: files
+                .iter()
+                .find(|file| file.format == Artefact::Uki.as_str())
+                .map_or_else(|| manifest::digest(&bootable), |file| file.sha256.clone()),
         },
+        files.clone(),
         &release,
         packages,
     );
@@ -336,9 +343,10 @@ pub fn build<W: Write>(
         release,
         entries,
         root,
-        bytes,
+        bytes: bootable.len() as u64,
         material: assembled.material,
         manifest,
+        outputs: files,
     })
 }
 
@@ -349,6 +357,7 @@ fn the_record(
     assembled: &Assembled,
     delivery: &Delivery<'_>,
     image: manifest::Image,
+    outputs: Vec<manifest::Output>,
     release: &str,
     packages: Vec<manifest::Package>,
 ) -> Manifest {
@@ -358,6 +367,7 @@ fn the_record(
         configuration: config.name.value.clone(),
         built: manifest::now(),
         image,
+        outputs,
         base: manifest::Base {
             reference: bootstrap::BASE_IMAGE,
             digest: assembled.base.clone(),
@@ -395,42 +405,18 @@ fn the_record(
     }
 }
 
-/// How a virtual machine's disk is laid out: the UKI, and a partition per pool
-/// in the order the configuration declares them, each the size `vm.pools`
-/// gives it — which the check step has already made sure exists.
-///
-/// The identifiers are **derived from the configuration**, never random: a
-/// fresh GUID per build would make two builds of one machine two different
-/// disks (§13). The name of the build and what the identifier is for go into a
-/// digest, and a partition keeps its identifier for as long as its pool keeps
-/// its name.
-fn vm_disk<'a>(config: &Config, uki: &'a [u8]) -> disk::Layout<'a> {
-    let guid = |role: &str| {
-        let digest = crate::keys::digest(format!("atomos:{}:{role}", config.name.value).as_bytes());
-        let mut bytes = [0u8; 16];
-        bytes.copy_from_slice(&digest[..16]);
-        atomos_image::gpt::Guid::from_bytes(bytes)
-    };
-    let sizes = config.vm.as_ref().map(|vm| &vm.value.pools);
-    let data = config
-        .storage
-        .iter()
-        .flat_map(|storage| &storage.pools)
-        .map(|pool| disk::Data {
-            name: pool.name.value.clone(),
-            bytes: sizes
-                .and_then(|sizes| sizes.get(&pool.name.value))
-                .and_then(|size| atomos_config::schema::vm::size_of(&size.value))
-                .unwrap_or(atomos_config::schema::vm::MINIMUM_POOL),
-            guid: guid(&format!("pool:{}", pool.name.value)),
-        })
-        .collect();
-    disk::Layout {
-        guid: guid("disk"),
-        esp: guid("esp"),
-        uki,
-        data,
-    }
+/// What a person has to be told about what was written (§6a): a `raw` disk of
+/// a machine that is not virtual is the ESP alone, and nobody may take it for
+/// an installed system (Q-085).
+fn about_the_outputs(config: &Config) -> Option<String> {
+    (config.target_or_default() != Target::Vm && config.artefacts().contains(&Artefact::Raw)).then(
+        || {
+            "the raw image holds ONLY THE EFI SYSTEM PARTITION, with this system's UKI on it: a \
+             boot stick, NOT AN INSTALLED SYSTEM. The installer, which lays out the pools on the \
+             machine's own disks, is not on it"
+                .to_owned()
+        },
+    )
 }
 
 /// What a person has to be told about the finished tree (§6a): packages the
@@ -822,83 +808,10 @@ mod unchecked {
 }
 
 #[cfg(test)]
-mod tests {
-    //! How a virtual machine's disk is laid out: private, and the one part of a
-    //! build whose determinism is not already proved by the bytes of an image.
-
-    use super::vm_disk;
-
-    fn config(source: &str) -> atomos_config::Config {
-        atomos_config::parse("vm.yaml", source).expect("the fixture parses")
-    }
-
-    const TWO_POOLS: &str = "\
-schema: 2
-name: runner
-target: vm
-storage:
-  pools:
-    - name: data
-      disks: 1
-      enforce_integrity: false
-      subvolumes: [{ name: work, mount: /srv/work }]
-    - name: cache
-      disks: 1
-      enforce_integrity: false
-      subvolumes: [{ name: cache, mount: /var/cache/runner }]
-vm:
-  pools:
-    cache: 1GiB
-    data: 8GiB
-";
-
-    #[test]
-    fn the_partitions_follow_the_pools_in_the_order_they_are_declared() {
-        let layout = vm_disk(&config(TWO_POOLS), b"a uki");
-        let names: Vec<&str> = layout.data.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["data", "cache"],
-            "declaration order, not name order"
-        );
-        assert_eq!(layout.data[0].bytes, 8 << 30);
-        assert_eq!(layout.data[1].bytes, 1 << 30);
-    }
-
-    #[test]
-    fn the_identifiers_are_the_configurations_and_not_the_moments() {
-        // §13: two builds of one machine are one disk, so no GUID is random --
-        // and two machines are two disks, so the name is in every one of them.
-        let once = vm_disk(&config(TWO_POOLS), b"a uki");
-        let again = vm_disk(&config(TWO_POOLS), b"a uki");
-        assert_eq!(once.guid, again.guid);
-        assert_eq!(once.esp, again.esp);
-        assert_eq!(once.data[0].guid, again.data[0].guid);
-
-        let other = vm_disk(
-            &config(&TWO_POOLS.replace("name: runner", "name: other")),
-            b"a uki",
-        );
-        assert_ne!(once.guid, other.guid);
-        assert_ne!(once.data[0].guid, other.data[0].guid);
-        assert_ne!(
-            once.data[0].guid, once.data[1].guid,
-            "and each partition has its own"
-        );
-    }
-
-    #[test]
-    fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp() {
-        let layout = vm_disk(&config("schema: 2\nname: runner\ntarget: vm\n"), b"a uki");
-        assert!(layout.data.is_empty());
-    }
-}
-
-#[cfg(test)]
 mod told {
     //! What a build says about the finished tree.
 
-    use super::about_the_tree;
+    use super::{about_the_outputs, about_the_tree};
     use crate::manifest::Package;
 
     fn package(name: &str, sha256: Option<&str>) -> Package {
@@ -922,6 +835,23 @@ mod told {
             about_the_tree(&packages, "trixie", false),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn a_raw_disk_of_a_machine_that_is_not_virtual_is_said_to_be_only_its_esp() {
+        let config = |source: &str| atomos_config::parse("gw.yaml", source).expect("parses");
+        let said =
+            about_the_outputs(&config("schema: 2\nname: gw\noutput: [uki, raw]\n")).expect("said");
+        assert!(said.contains("ONLY THE EFI SYSTEM PARTITION"), "{said}");
+        assert!(said.contains("NOT AN INSTALLED SYSTEM"), "{said}");
+        // A virtual machine's raw disk is the whole machine, and the UKI alone
+        // says nothing.
+        for quiet in [
+            "schema: 2\nname: vm\ntarget: vm\noutput: [qcow2, raw]\n",
+            "schema: 2\nname: gw\n",
+        ] {
+            assert_eq!(about_the_outputs(&config(quiet)), None, "{quiet}");
+        }
     }
 
     #[test]

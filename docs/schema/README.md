@@ -63,7 +63,7 @@ accident — which is how ports get left open.
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine, and so whether first-boot work is remembered. Defaults to `installation` |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
-| `output` | list | `uki`, `live_installer`, or both — or `qcow2`, for a `vm` and nothing else. Defaults from the target. Last in the file |
+| `output` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
 
 Every block is optional except `schema` and `name`. A file with only those two
 builds a minimal, hardened Debian system that boots to a console.

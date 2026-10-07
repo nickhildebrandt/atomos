@@ -2475,6 +2475,26 @@ fn a_virtual_machine_with_its_pools_sized_at_the_image_is_valid() {
 }
 
 #[test]
+fn each_target_takes_every_format_that_fits_it_at_once() {
+    // A virtual machine as every disk a hypervisor takes, and the bare UKI
+    // beside them (Q-085).
+    let config = atomos_config::parse(
+        "vm.yaml",
+        &format!("{VM}output: [qcow2, vmdk, vhd, raw, uki]\n"),
+    )
+    .expect("a vm built as every disk");
+    assert_eq!(config.artefacts().len(), 5);
+    // A real machine as its UKI and a boot stick, and one booted over the
+    // network as a stick as well.
+    for source in [
+        "schema: 2\nname: gw\noutput: [uki, raw]\n",
+        "schema: 2\nname: gw\ntarget: network_boot\noutput: [uki, raw]\n",
+    ] {
+        atomos_config::parse("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+    }
+}
+
+#[test]
 fn a_target_nobody_wrote_is_said_rather_than_pointed_at() {
     // A default has no line. Pointing at line 1 sent the reader to whatever
     // was there -- a comment, the schema -- so the problem says it instead.
@@ -2513,12 +2533,21 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
             "has no size",
         ),
         (VM.replace("disks: 1", "disks: 2"), "more than one disk"),
+        (format!("{VM}output: [uki]\n"), "asked for no disk"),
         (
-            format!("{VM}output: [uki]\n"),
-            "something that is not its disk",
+            format!("{VM}output: [qcow2, live_installer]\n"),
+            "asked for an installer",
         ),
         (
             "schema: 2\nname: gw\noutput: [qcow2]\n".to_owned(),
+            "not virtual",
+        ),
+        (
+            "schema: 2\nname: gw\noutput: [uki, vmdk]\n".to_owned(),
+            "not virtual",
+        ),
+        (
+            "schema: 2\nname: gw\ntarget: network_boot\noutput: [vhd]\n".to_owned(),
             "not virtual",
         ),
     ] {

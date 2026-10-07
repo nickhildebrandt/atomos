@@ -12,6 +12,10 @@ Answered 2026-10-07 unless an entry says otherwise.
 
 ## Q-085 — Six output formats, several per build, and `write-image`
 
+**Built:** the formats `uki`, `qcow2`, `vmdk`, `vhd` and `raw`, several per build,
+written in parallel (Q-110) — [decision 0027](../decisions/0027-every-disk-from-one-layout.md).
+**Left:** `live_installer`, which waits for the installer, and `write-image`.
+
 **The formats:** `uki`, `qcow2`, `vmdk`, `vhd`, `live_installer`, `raw`. The
 system is built once and wrapped in every format the `output:` list names.
 
@@ -64,13 +68,3 @@ full. `drivers:` decides the graphics stack, as it does now.
 The acceptance test serves a page of one colour from the host and reads the
 guest's screen with QEMU's `screendump`: the page is on the screen, or the test
 fails. A general `session:` block stays possible for later.
-
-## Q-110 — The output targets in parallel
-
-The formats Q-085 decides — `raw`, `vhd`, `vmdk`, `qcow2` and the UKI, which is
-an output format like the others — are independent of each other once the tree
-is built, so they are packed **in parallel**, built together with those formats.
-Steps in parallel wait until a measurement shows they pay (§14). Keys that depend
-only on what a step really depends on, rather than on the step before, change the
-keys of every build and are a question of their own, to be asked when it is
-taken up.

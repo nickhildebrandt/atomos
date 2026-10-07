@@ -91,72 +91,37 @@ const NOASSERTION: &str = "NOASSERTION";
 /// The SBOM of the build a record describes, as JSON.
 #[must_use]
 pub fn spdx(record: &Manifest) -> String {
-    let image = "SPDXRef-Image".to_owned();
-    let mut packages = vec![Package {
-        spdx_id: image.clone(),
-        name: record.configuration.clone(),
-        version_info: None,
-        supplier: None,
-        download_location: NOASSERTION.to_owned(),
-        files_analyzed: false,
-        checksums: vec![Checksum {
-            algorithm: "SHA256",
-            checksum_value: record.image.sha256.clone(),
-        }],
-        license_concluded: NOASSERTION,
-        license_declared: NOASSERTION,
-        copyright_text: NOASSERTION,
-        external_refs: Vec::new(),
-        primary_package_purpose: Some("OPERATING-SYSTEM"),
-    }];
-    let mut relationships = vec![Relationship {
-        spdx_element_id: "SPDXRef-DOCUMENT".to_owned(),
-        kind: "DESCRIBES",
-        related_spdx_element: image.clone(),
-    }];
+    let image = "SPDXRef-Image";
+    let mut packages = vec![a_file(
+        image,
+        record.configuration.clone(),
+        &record.image.sha256,
+        "OPERATING-SYSTEM",
+    )];
+    let mut relationships = vec![related("SPDXRef-DOCUMENT", "DESCRIBES", image)];
+    // Every file the build wrote but the UKI itself, which is the image: each
+    // a format that holds it (Q-085).
+    for output in record
+        .outputs
+        .iter()
+        .filter(|output| output.format != "uki")
+    {
+        let id = format!("SPDXRef-Output-{}", identifier(output.format));
+        packages.push(a_file(
+            &id,
+            format!("{} as {}", record.configuration, output.format),
+            &output.sha256,
+            "FILE",
+        ));
+        relationships.push(related("SPDXRef-DOCUMENT", "DESCRIBES", &id));
+        relationships.push(related(&id, "CONTAINS", image));
+    }
     // What the root filesystem has installed, and what the initramfs carries
     // beside it: both are in the image.
     for (number, package) in record.packages.iter().chain(&record.initramfs).enumerate() {
         let id = format!("SPDXRef-Package-{number}-{}", identifier(&package.name));
-        packages.push(Package {
-            spdx_id: id.clone(),
-            name: package.name.clone(),
-            version_info: Some(package.version.clone()),
-            supplier: Some("Organization: Debian"),
-            download_location: package
-                .url
-                .clone()
-                .unwrap_or_else(|| NOASSERTION.to_owned()),
-            files_analyzed: false,
-            checksums: package
-                .sha256
-                .iter()
-                .map(|sha256| Checksum {
-                    algorithm: "SHA256",
-                    checksum_value: sha256.clone(),
-                })
-                .collect(),
-            license_concluded: NOASSERTION,
-            license_declared: NOASSERTION,
-            copyright_text: NOASSERTION,
-            external_refs: vec![ExternalRef {
-                category: "PACKAGE-MANAGER",
-                kind: "purl",
-                locator: format!(
-                    "pkg:deb/debian/{}@{}?arch={}&distro={}",
-                    encoded(&package.name),
-                    encoded(&package.version),
-                    encoded(&package.architecture),
-                    encoded(&record.base.release)
-                ),
-            }],
-            primary_package_purpose: None,
-        });
-        relationships.push(Relationship {
-            spdx_element_id: image.clone(),
-            kind: "CONTAINS",
-            related_spdx_element: id,
-        });
+        packages.push(debians(&id, package, &record.base.release));
+        relationships.push(related(image, "CONTAINS", &id));
     }
     let document = Document {
         spdx_version: "SPDX-2.3",
@@ -181,6 +146,75 @@ pub fn spdx(record: &Manifest) -> String {
     let mut text = serde_json::to_string_pretty(&document).unwrap_or_default();
     text.push('\n');
     text
+}
+
+/// A file the build made: the image, or a disk it is written in.
+fn a_file(id: &str, name: String, sha256: &str, purpose: &'static str) -> Package {
+    Package {
+        spdx_id: id.to_owned(),
+        name,
+        version_info: None,
+        supplier: None,
+        download_location: NOASSERTION.to_owned(),
+        files_analyzed: false,
+        checksums: vec![Checksum {
+            algorithm: "SHA256",
+            checksum_value: sha256.to_owned(),
+        }],
+        license_concluded: NOASSERTION,
+        license_declared: NOASSERTION,
+        copyright_text: NOASSERTION,
+        external_refs: Vec::new(),
+        primary_package_purpose: Some(purpose),
+    }
+}
+
+/// One of Debian's packages, with its package URL and, where the archive's
+/// index named it, its checksum and where it is.
+fn debians(id: &str, package: &crate::manifest::Package, release: &str) -> Package {
+    Package {
+        spdx_id: id.to_owned(),
+        name: package.name.clone(),
+        version_info: Some(package.version.clone()),
+        supplier: Some("Organization: Debian"),
+        download_location: package
+            .url
+            .clone()
+            .unwrap_or_else(|| NOASSERTION.to_owned()),
+        files_analyzed: false,
+        checksums: package
+            .sha256
+            .iter()
+            .map(|sha256| Checksum {
+                algorithm: "SHA256",
+                checksum_value: sha256.clone(),
+            })
+            .collect(),
+        license_concluded: NOASSERTION,
+        license_declared: NOASSERTION,
+        copyright_text: NOASSERTION,
+        external_refs: vec![ExternalRef {
+            category: "PACKAGE-MANAGER",
+            kind: "purl",
+            locator: format!(
+                "pkg:deb/debian/{}@{}?arch={}&distro={}",
+                encoded(&package.name),
+                encoded(&package.version),
+                encoded(&package.architecture),
+                encoded(release)
+            ),
+        }],
+        primary_package_purpose: None,
+    }
+}
+
+/// One element's relation to another.
+fn related(from: &str, kind: &'static str, to: &str) -> Relationship {
+    Relationship {
+        spdx_element_id: from.to_owned(),
+        kind,
+        related_spdx_element: to.to_owned(),
+    }
 }
 
 /// A name as an SPDX identifier may hold it: letters, digits, `.` and `-`.

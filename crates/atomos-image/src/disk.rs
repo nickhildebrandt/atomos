@@ -34,10 +34,8 @@ use std::io::Write;
 
 use crate::fat::{self, File};
 use crate::gpt::{self, Guid, Kind, Partition, Table};
-use crate::qcow2::{self, Disk, Extent, Packed};
-
-/// A sector.
-const SECTOR: u64 = 512;
+use crate::qcow2::{self, Packed};
+use crate::sparse::{Disk, Extent, SECTOR};
 
 /// Where everything is aligned: one mebibyte, in sectors.
 const ALIGNMENT: u64 = 2048;
@@ -133,14 +131,22 @@ pub fn place(esp_bytes: u64, data: &[Data]) -> Placed {
     }
 }
 
-/// Write the disk.
+/// A disk laid out: its partition table and its ESP, which every format
+/// writes the same way.
+#[derive(Debug)]
+pub struct Laid<'a> {
+    placed: Placed,
+    table: gpt::Written,
+    esp: fat::Volume<'a>,
+}
+
+/// Lay the disk out: the ESP as a FAT32 volume holding the UKI, and the table.
 ///
 /// # Errors
 ///
-/// [`Error`], saying which of the three layers refused: a UKI the ESP cannot
-/// hold, a layout the table cannot describe, or a file that could not be
-/// written.
-pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error> {
+/// [`Error`] for a UKI the ESP cannot hold, or a layout the table cannot
+/// describe.
+pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     let placed = place(ESP, &layout.data);
 
     // A FAT32 volume of exactly the ESP's size, holding one file. A UKI is
@@ -174,27 +180,55 @@ pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error>
         sectors: placed.sectors,
         partitions,
     })?;
+    Ok(Laid { placed, table, esp })
+}
 
-    // The data partitions are not extents at all: they are empty, and an empty
-    // stretch of a qcow2 is one it does not store. Nor is most of the ESP: its
-    // pieces are its tables, its directories and the UKI, which is the
-    // caller's own bytes rather than a copy.
-    let back = (placed.sectors - gpt::Written::reserved_at_the_end()) * SECTOR;
-    let mut extents = vec![Extent {
-        at: 0,
-        bytes: &table.front,
-    }];
-    extents.extend(esp.pieces.iter().map(|piece| Extent {
-        at: placed.esp.0 * SECTOR + piece.at,
-        bytes: &piece.bytes,
-    }));
-    extents.push(Extent {
-        at: back,
-        bytes: &table.back,
-    });
+impl Laid<'_> {
+    /// How large the disk is, in sectors.
+    #[must_use]
+    pub fn sectors(&self) -> u64 {
+        self.placed.sectors
+    }
+
+    /// What is on the disk, in order: the table at the front, the ESP's
+    /// pieces, the backup table at the end.
+    ///
+    /// The data partitions are not extents at all: they are empty, and every
+    /// format says so without storing them. Nor is most of the ESP: its pieces
+    /// are its tables, its directories and the UKI, which is the caller's own
+    /// bytes rather than a copy.
+    #[must_use]
+    pub fn extents(&self) -> Vec<Extent<'_>> {
+        let back = (self.placed.sectors - gpt::Written::reserved_at_the_end()) * SECTOR;
+        let mut extents = vec![Extent {
+            at: 0,
+            bytes: &self.table.front,
+        }];
+        extents.extend(self.esp.pieces.iter().map(|piece| Extent {
+            at: self.placed.esp.0 * SECTOR + piece.at,
+            bytes: &piece.bytes,
+        }));
+        extents.push(Extent {
+            at: back,
+            bytes: &self.table.back,
+        });
+        extents
+    }
+}
+
+/// Write the disk as a qcow2 file.
+///
+/// # Errors
+///
+/// [`Error`], saying which of the three layers refused: a UKI the ESP cannot
+/// hold, a layout the table cannot describe, or a file that could not be
+/// written.
+pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error> {
+    let laid = lay_out(layout)?;
+    let extents = laid.extents();
     Ok(qcow2::write(
         &Disk {
-            sectors: placed.sectors,
+            sectors: laid.sectors(),
             extents: &extents,
         },
         out,

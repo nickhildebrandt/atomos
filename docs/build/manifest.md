@@ -1,8 +1,9 @@
 # The manifest
 
-A build writes a record of itself beside the image, named after it:
-`gw.efi.manifest.json` beside `gw.efi` — and, made from that record, its **bill
-of materials**, `gw.efi.spdx.json`. Two images in one directory are two of each.
+A build writes a record of itself beside the files it wrote, named like them:
+`gw.manifest.json` beside `gw.efi` and `gw.img` — and, made from that record,
+its **bill of materials**, `gw.spdx.json`. Two builds named differently in one
+directory are two of each.
 
 §13 is why it exists. The same configuration a week later is a different image —
 packages come from Debian's archive, on Debian's schedule — so an image cannot be
@@ -13,11 +14,12 @@ explains it.
 
 | Field | |
 | --- | --- |
-| `manifest` | Which shape of record this is: raised when a field changes meaning or goes, not when one is added |
+| `manifest` | Which shape of record this is: raised when a field changes meaning or goes, not when one is added. `2` since `image` is the UKI whatever the target and every file is under `outputs` (Q-085) |
 | `atomos` | The version that built it |
 | `configuration` | The configuration's `name` |
 | `built` | When the build finished, RFC 3339 in UTC |
-| `image` | The file's size and SHA-256 — what says that this record is about that file |
+| `image` | The UKI's size and SHA-256: the system itself, which every file the build wrote carries |
+| `outputs` | Every file written, one per format the configuration names — `uki`, `qcow2`, `vmdk`, `vhd`, `raw` — with its size and the SHA-256 `sha256sum` gives it, the holes of a sparse disk included. What says that this record is about those files ([the disks](../output/disks.md)) |
 | `base` | `debian:stable-slim`, the digest its manifest was served under, and the release `stable` meant |
 | `archive` | What the archive packages came from was asked, whether this build got an answer, the state it was in, and — when the answer was an earlier one — when that was ([Q-079](../QUESTIONS.md)). `null` for a build that installs nothing |
 | `variables` | Every variable the configuration was rendered with: its name, where its value came from — a literal, a path, or the command with its arguments — and the value. An input like a package version, and the one way to tell later what a command answered on the day ([§15.7](../../CONTRIBUTING.md)) |
@@ -39,8 +41,9 @@ archive.
 
 ## The bill of materials
 
-SPDX 2.3, as JSON (§12, ISO/IEC 5962): the image by its SHA-256, and every
-package of the record with its version, a package URL
+SPDX 2.3, as JSON (§12, ISO/IEC 5962): the image by its SHA-256, every disk the
+build wrote it into by its own, each containing the image, and every package of
+the record with its version, a package URL
 (`pkg:deb/debian/<name>@<version>?arch=amd64&distro=<release>`), the SHA-256 of
 its `.deb` and where that is, supplied by Debian; licences are not asserted,
 because nothing here reads them. Made from the record, so the two cannot say

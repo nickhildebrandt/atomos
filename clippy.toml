@@ -1,3 +1,3 @@
 # Names that are written as they are spelled, not as code: the lint that asks
 # for backticks around CamelCase words would otherwise want `OpenPGP`.
-doc-valid-idents = ["OpenPGP", ".."]
+doc-valid-idents = ["OpenPGP", "VMware", "VirtualBox", ".."]

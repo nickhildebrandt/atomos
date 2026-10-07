@@ -12,7 +12,8 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::Command;
 
-use atomos_image::qcow2::{self, Disk, Error, Extent};
+use atomos_image::qcow2::{self, Error};
+use atomos_image::sparse::{self, Disk, Extent};
 
 /// A disk of sixty-four mebibytes, in sectors.
 const SECTORS: u64 = 64 * 1024 * 2;
@@ -209,7 +210,7 @@ fn a_disk_larger_than_a_qcow2_can_be_opened_at_is_refused() {
                     },
                     &mut out
                 ),
-                Err(Error::TooLarge { .. })
+                Err(Error::TooLarge { .. } | Error::Disk(sparse::Error::TooLarge { .. }))
             ),
             "{sectors} sectors"
         );
@@ -231,7 +232,7 @@ fn a_disk_that_could_not_be_described_is_refused() {
             },
             &mut out
         ),
-        Err(Error::Empty)
+        Err(Error::Disk(sparse::Error::Empty))
     ));
 
     assert!(matches!(
@@ -245,7 +246,7 @@ fn a_disk_that_could_not_be_described_is_refused() {
             },
             &mut out
         ),
-        Err(Error::OutOfRange { bytes: 512, .. })
+        Err(Error::Disk(sparse::Error::OutOfRange { bytes: 512, .. }))
     ));
 
     assert!(matches!(
@@ -265,10 +266,10 @@ fn a_disk_that_could_not_be_described_is_refused() {
             },
             &mut out
         ),
-        Err(Error::Overlap {
+        Err(Error::Disk(sparse::Error::Overlap {
             at: 512,
             ends: 1024
-        })
+        }))
     ));
 
     assert!(matches!(
@@ -288,10 +289,10 @@ fn a_disk_that_could_not_be_described_is_refused() {
             },
             &mut out
         ),
-        Err(Error::OutOfOrder {
+        Err(Error::Disk(sparse::Error::OutOfOrder {
             at: 0,
             previous: 4096
-        })
+        }))
     ));
 }
 

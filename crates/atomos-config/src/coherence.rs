@@ -1555,7 +1555,7 @@ fn a_network_booted_system_has_no_installer(
 /// (Q-070). Everything that would contradict that is refused here.
 fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), ConfigError> {
     the_vm_block_belongs_to_a_vm(path, config)?;
-    a_vm_is_built_as_its_disk(path, config)?;
+    the_outputs_fit_the_target(path, config)?;
     if config.target_or_default() == Target::Vm {
         every_vm_pool_is_one_sized_partition(path, config)?;
     }
@@ -1625,13 +1625,18 @@ fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), Confi
     Ok(())
 }
 
-/// A qcow2 is a virtual machine's disk, and only a virtual machine has one.
-fn a_vm_is_built_as_its_disk(path: &str, config: &Config) -> Result<(), ConfigError> {
+/// What each target is built as (Q-085). A virtual machine is built as its
+/// disk -- in any of the formats a hypervisor takes, as many as are listed --
+/// and has no installer; a machine that is not virtual has no use for a
+/// hypervisor's disk. `uki` and `raw` fit every target: the system itself, and
+/// a disk any machine boots.
+fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), ConfigError> {
     let is_vm = config.target_or_default() == Target::Vm;
     for artefact in &config.output {
-        let wrong = match artefact.value {
-            Artefact::Qcow2 => !is_vm,
-            Artefact::Uki | Artefact::LiveInstaller => is_vm,
+        let wrong = if is_vm {
+            artefact.value == Artefact::LiveInstaller
+        } else {
+            artefact.value.is_virtual_disk()
         };
         if !wrong {
             continue;
@@ -1639,10 +1644,10 @@ fn a_vm_is_built_as_its_disk(path: &str, config: &Config) -> Result<(), ConfigEr
         return Err(Contradiction {
             path: path.to_owned(),
             problem: if is_vm {
-                "a virtual machine asked for something that is not its disk".to_owned()
+                "a virtual machine asked for an installer".to_owned()
             } else {
                 format!(
-                    "a disk image asked for a machine that is not virtual{}",
+                    "a virtual machine's disk asked for a machine that is not virtual{}",
                     unless_written(config)
                 )
             },
@@ -1652,14 +1657,44 @@ fn a_vm_is_built_as_its_disk(path: &str, config: &Config) -> Result<(), ConfigEr
                 note: artefact.value.as_str().to_owned(),
             },
             related: target_anchor(config, config.target_or_default().as_str()),
-            remedy: "a virtual machine is built as one qcow2 disk and nothing else; every other \
-                     target is a UKI or an installer medium. Leave `output` out and the target \
-                     decides"
-                .to_owned(),
+            remedy: if is_vm {
+                "a virtual machine is built as its disk, which needs no installer: list qcow2, \
+                 vmdk, vhd or raw, and uki beside them if the bare file is wanted"
+                    .to_owned()
+            } else {
+                "qcow2, vmdk and vhd are a virtual machine's disks; a real machine is built as a \
+                 uki, an installer medium, or raw -- a boot stick. Leave `output` out and the \
+                 target decides"
+                    .to_owned()
+            },
         }
         .at());
     }
 
+    // And a virtual machine whose list has no disk in it is one that has
+    // nothing to start from: its pools are partitions of that disk.
+    if is_vm
+        && !config.output.is_empty()
+        && !config
+            .output
+            .iter()
+            .any(|artefact| artefact.value.is_disk())
+    {
+        let first = &config.output[0];
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: "a virtual machine asked for no disk".to_owned(),
+            primary: Anchor {
+                location: location(first),
+                field: "output".to_owned(),
+                note: first.value.as_str().to_owned(),
+            },
+            related: target_anchor(config, "vm"),
+            remedy: "a virtual machine is built as its disk: add qcow2, vmdk, vhd or raw"
+                .to_owned(),
+        }
+        .at());
+    }
     Ok(())
 }
 

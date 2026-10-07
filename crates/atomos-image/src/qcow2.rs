@@ -49,15 +49,14 @@
 
 use std::io::Write;
 
+use crate::sparse::Disk;
+
 /// How large a cluster is: 64 KiB, which is what `qemu-img` chooses and what the
 /// tables below are sized against.
 const CLUSTER: u64 = 65_536;
 
 /// The same number, as the header writes it.
 const CLUSTER_BITS: u32 = 16;
-
-/// A sector, for callers that think in them.
-const SECTOR: u64 = 512;
 
 /// How many entries an L2 table holds: a cluster of eight-byte entries.
 const L2_ENTRIES: u64 = CLUSTER / 8;
@@ -90,27 +89,6 @@ const HEADER_LENGTH: u32 = 112;
 /// Bit 63 of an L1 or L2 entry: the cluster it points at has one reference.
 const COPIED: u64 = 1 << 63;
 
-/// A piece of the disk that has something in it.
-///
-/// Byte offsets rather than sectors, because what a caller has is a filesystem
-/// and a table and it knows where each one goes.
-#[derive(Debug, Clone, Copy)]
-pub struct Extent<'a> {
-    /// Where it starts on the virtual disk, in bytes.
-    pub at: u64,
-    /// What is there.
-    pub bytes: &'a [u8],
-}
-
-/// A disk: how large it is, and what is on it.
-#[derive(Debug, Clone)]
-pub struct Disk<'a> {
-    /// The virtual size, in 512-byte sectors. What a guest sees.
-    pub sectors: u64,
-    /// What is on it, in order and not overlapping.
-    pub extents: &'a [Extent<'a>],
-}
-
 /// What was written, for the build log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Packed {
@@ -124,9 +102,9 @@ pub struct Packed {
 /// Why a disk could not be written.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// A disk of no size.
-    #[error("a disk of no sectors is not a disk")]
-    Empty,
+    /// A disk that could not be described.
+    #[error(transparent)]
+    Disk(#[from] crate::sparse::Error),
 
     /// A disk larger than a qcow2 file can describe to the programs that
     /// read one.
@@ -138,46 +116,6 @@ pub enum Error {
     TooLarge {
         /// How many sectors were asked for.
         sectors: u64,
-    },
-
-    /// Something that does not fit on the disk it is on.
-    #[error(
-        "an extent at byte {at} is {length} bytes long, and the disk holds {bytes}. A disk \
-         image that says it contains something past its own end is one a guest reads as \
-         truncated"
-    )]
-    OutOfRange {
-        /// Where it starts.
-        at: u64,
-        /// How long it is.
-        length: usize,
-        /// How large the disk is, in bytes.
-        bytes: u64,
-    },
-
-    /// Two things in the same place.
-    #[error(
-        "the extent at byte {at} starts inside the one before it, which ends at {ends}. Two \
-         extents on one byte is a disk whose contents depend on the order they were written in"
-    )]
-    Overlap {
-        /// Where the second one starts.
-        at: u64,
-        /// Where the first one ends.
-        ends: u64,
-    },
-
-    /// Extents given out of order, which is the same fault as an overlap and
-    /// worth a different message.
-    #[error(
-        "the extent at byte {at} comes after one that starts at {previous}. They are written \
-         in the order they are given, so the order has to be the disk's"
-    )]
-    OutOfOrder {
-        /// Where this one starts.
-        at: u64,
-        /// Where the previous one did.
-        previous: u64,
     },
 
     /// The output could not be written.
@@ -192,22 +130,17 @@ pub enum Error {
 /// [`Error`] for a disk that could not be described — an extent past its end, two
 /// on one byte, extents out of order — or whatever the writer said.
 pub fn write(disk: &Disk<'_>, out: &mut impl Write) -> Result<Packed, Error> {
-    if disk.sectors == 0 {
-        return Err(Error::Empty);
-    }
-    let bytes = disk
-        .sectors
-        .checked_mul(SECTOR)
-        .filter(|bytes| *bytes <= LARGEST)
-        .ok_or(Error::TooLarge {
+    let bytes = disk.checked()?;
+    if bytes > LARGEST {
+        return Err(Error::TooLarge {
             sectors: disk.sectors,
-        })?;
-    checked(disk, bytes)?;
+        });
+    }
 
     // Which clusters of the virtual disk have anything in them. A cluster of
     // zeroes is left out: the format says an unallocated cluster reads as zeroes,
     // and that is what makes this file smaller than the disk it describes.
-    let used = clusters_with_something_in_them(disk, bytes);
+    let used = disk.chunks_with_something_in_them(CLUSTER);
 
     // Which L1 entries have an L2 table under them, in order.
     let mut l2_needed: Vec<u64> = used.iter().map(|cluster| cluster / L2_ENTRIES).collect();
@@ -235,10 +168,10 @@ pub fn write(disk: &Disk<'_>, out: &mut impl Write) -> Result<Packed, Error> {
     // something to hold twice.
     let mut cluster = vec![0u8; usize::try_from(CLUSTER).unwrap_or(0)];
     for index in &used {
-        if let Some(whole) = within_one(disk, *index) {
+        if let Some(whole) = disk.within_one(index * CLUSTER, CLUSTER) {
             out.write_all(whole)?;
         } else {
-            fill(&mut cluster, disk, *index);
+            disk.fill(index * CLUSTER, &mut cluster);
             out.write_all(&cluster)?;
         }
     }
@@ -323,117 +256,6 @@ impl Layout {
     /// How many clusters the file holds.
     fn total(&self) -> u64 {
         self.data_at() + self.data
-    }
-}
-
-/// Every reason a disk could not be described.
-fn checked(disk: &Disk<'_>, bytes: u64) -> Result<(), Error> {
-    let mut previous: Option<(u64, u64)> = None;
-    for extent in disk.extents {
-        let length = u64::try_from(extent.bytes.len()).unwrap_or(u64::MAX);
-        if extent.at + length > bytes {
-            return Err(Error::OutOfRange {
-                at: extent.at,
-                length: extent.bytes.len(),
-                bytes,
-            });
-        }
-        if let Some((started, ends)) = previous {
-            if extent.at < started {
-                return Err(Error::OutOfOrder {
-                    at: extent.at,
-                    previous: started,
-                });
-            }
-            if extent.at < ends {
-                return Err(Error::Overlap {
-                    at: extent.at,
-                    ends,
-                });
-            }
-        }
-        previous = Some((extent.at, extent.at + length));
-    }
-    Ok(())
-}
-
-/// Which clusters of the virtual disk hold a byte that is not zero.
-fn clusters_with_something_in_them(disk: &Disk<'_>, bytes: u64) -> Vec<u64> {
-    let mut used: Vec<u64> = Vec::new();
-    let last = bytes.div_ceil(CLUSTER);
-
-    for extent in disk.extents {
-        let length = u64::try_from(extent.bytes.len()).unwrap_or(0);
-        if length == 0 {
-            continue;
-        }
-        let first = extent.at / CLUSTER;
-        let ends = (extent.at + length - 1) / CLUSTER;
-        for index in first..=ends.min(last.saturating_sub(1)) {
-            if used.last() == Some(&index) {
-                continue;
-            }
-            // Zeroes are not written: an unallocated cluster reads as zeroes, so
-            // a cluster that holds nothing but them is a cluster the file does
-            // not need. This is what keeps an ESP's free space and an empty
-            // data partition out of the file.
-            if holds_anything(disk, index) {
-                used.push(index);
-            }
-        }
-    }
-    used.sort_unstable();
-    used.dedup();
-    used
-}
-
-/// Whether a cluster of the virtual disk holds a byte that is not zero.
-fn holds_anything(disk: &Disk<'_>, index: u64) -> bool {
-    let start = index * CLUSTER;
-    let end = start + CLUSTER;
-    disk.extents.iter().any(|extent| {
-        let length = u64::try_from(extent.bytes.len()).unwrap_or(0);
-        let from = extent.at.max(start);
-        let to = (extent.at + length).min(end);
-        if from >= to {
-            return false;
-        }
-        let at = usize::try_from(from - extent.at).unwrap_or(0);
-        let until = usize::try_from(to - extent.at).unwrap_or(0);
-        extent.bytes[at..until].iter().any(|byte| *byte != 0)
-    })
-}
-
-/// A cluster of the virtual disk that lies wholly inside one extent, as that
-/// extent's bytes.
-fn within_one<'a>(disk: &Disk<'a>, index: u64) -> Option<&'a [u8]> {
-    let start = index * CLUSTER;
-    disk.extents.iter().find_map(|extent| {
-        let from = usize::try_from(start.checked_sub(extent.at)?).ok()?;
-        extent
-            .bytes
-            .get(from..from + usize::try_from(CLUSTER).ok()?)
-    })
-}
-
-/// One cluster of the virtual disk, as bytes.
-fn fill(cluster: &mut [u8], disk: &Disk<'_>, index: u64) {
-    cluster.fill(0);
-    let start = index * CLUSTER;
-    let end = start + CLUSTER;
-
-    for extent in disk.extents {
-        let length = u64::try_from(extent.bytes.len()).unwrap_or(0);
-        let from = extent.at.max(start);
-        let to = (extent.at + length).min(end);
-        if from >= to {
-            continue;
-        }
-        let at = usize::try_from(from - extent.at).unwrap_or(0);
-        let until = usize::try_from(to - extent.at).unwrap_or(0);
-        let into = usize::try_from(from - start).unwrap_or(0);
-        let piece = &extent.bytes[at..until];
-        cluster[into..into + piece.len()].copy_from_slice(piece);
     }
 }
 
