@@ -146,12 +146,13 @@ pub enum Error {
         directory: String,
     },
 
-    /// A command took longer than a build waits.
+    /// A command took longer than its variable gave it.
     #[error(
         "the variable {name:?} runs {argv}, which had not finished after {seconds} seconds \
          and was stopped\n  \
-         a value a build needs is one it can have promptly: a command that waits on a \
-         network or a person belongs before the build, writing a file the variable reads"
+         a command that needs longer says so with `timeout:` on the variable -- seconds, or \
+         `0` for no limit; one that waits on a network or a person belongs before the \
+         build, writing a file the variable reads"
     )]
     Slow {
         /// The variable.
@@ -324,11 +325,12 @@ fn filled(name: &str, variable: &Variable, beside: &Path) -> Result<(Value, Stri
         Source::Command {
             argv,
             working_directory,
+            seconds,
         } => {
             let directory = working_directory
                 .as_ref()
                 .map_or_else(|| beside.to_path_buf(), |named| beside.join(named));
-            let printed = ran(name, &argv, &directory)?;
+            let printed = ran_within(name, &argv, &directory, seconds.map(Duration::from_secs))?;
             let from = argv.join(" ");
             (read(&printed, &from)?, from)
         }
@@ -446,16 +448,6 @@ fn shown(value: &Value) -> String {
     }
 }
 
-/// How long a command that fills a variable may run: long past what reading a
-/// version out of a repository takes, and short enough that a build which
-/// waits on something that is not coming says so the same hour (§13).
-const PATIENCE: Duration = Duration::from_secs(300);
-
-/// Run one command and take what it printed.
-fn ran(name: &str, argv: &[String], directory: &Path) -> Result<String, Error> {
-    ran_within(name, argv, directory, PATIENCE)
-}
-
 /// Read a command's two pipes on threads of their own while the caller waits:
 /// a command that filled a pipe nobody read would stop, waiting for a reader,
 /// and look like one that hangs. Each says which it was and what it read --
@@ -495,27 +487,33 @@ fn read_both(
     heard
 }
 
-/// What both pipes said, standard output first, if both ended by `deadline`.
+/// What both pipes said, standard output first, if both ended by `deadline`
+/// -- or whenever they end, with none.
 fn heard_by(
     heard: &std::sync::mpsc::Receiver<(usize, Vec<u8>)>,
-    deadline: Instant,
+    deadline: Option<Instant>,
 ) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut output: [Option<Vec<u8>>; 2] = [None, None];
     while output.iter().any(Option::is_none) {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let (which, bytes) = heard.recv_timeout(left).ok()?;
+        let (which, bytes) = match deadline {
+            Some(deadline) => heard
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .ok()?,
+            None => heard.recv().ok()?,
+        };
         output[which] = Some(bytes);
     }
     let [stdout, stderr] = output.map(Option::unwrap_or_default);
     Some((stdout, stderr))
 }
 
-/// [`ran`], given this long.
+/// Run one command and take what it printed, given this long -- or, with
+/// `None`, as long as it takes, which only a variable's `timeout: 0` asks for.
 fn ran_within(
     name: &str,
     argv: &[String],
     directory: &Path,
-    patience: Duration,
+    patience: Option<Duration>,
 ) -> Result<String, Error> {
     let (program, arguments) = argv.split_first().ok_or_else(|| Error::Unstartable {
         name: name.to_owned(),
@@ -567,13 +565,13 @@ fn ran_within(
     let slow = || Error::Slow {
         name: name.to_owned(),
         argv: argv.join(" "),
-        seconds: patience.as_secs(),
+        seconds: patience.map_or(0, |patience| patience.as_secs()),
     };
 
     let too_much = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let heard = read_both(&mut child, &too_much);
 
-    let deadline = Instant::now() + patience;
+    let deadline = patience.map(|patience| Instant::now() + patience);
     let status = loop {
         // Before the exit status: a command that printed too much and ended is
         // refused for the first, not let through for the second.
@@ -588,7 +586,7 @@ fn ran_within(
         if let Some(status) = child.try_wait().map_err(unstartable)? {
             break status;
         }
-        if Instant::now() >= deadline {
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             stop_the_group();
             let _ = child.wait();
             return Err(slow());
@@ -678,7 +676,7 @@ mod tests {
             "release",
             &["/usr/bin/sleep".to_owned(), "30".to_owned()],
             Path::new("/"),
-            Duration::from_millis(200),
+            Some(Duration::from_millis(200)),
         ) else {
             panic!("thirty seconds is past two hundred milliseconds");
         };
@@ -702,7 +700,7 @@ mod tests {
                 "/usr/bin/sleep 30 & echo 1.0".to_owned(),
             ],
             Path::new("/"),
-            Duration::from_millis(300),
+            Some(Duration::from_millis(300)),
         ) else {
             panic!("its output was not finished within the bound");
         };
@@ -724,7 +722,7 @@ mod tests {
                 ),
             ],
             Path::new("/"),
-            Duration::from_secs(10),
+            Some(Duration::from_secs(10)),
         )
         .expect("the command itself finished");
         assert_eq!(said.trim(), "1.0");
@@ -753,9 +751,26 @@ mod tests {
                     .to_owned(),
             ],
             Path::new("/"),
-            Duration::from_secs(30),
+            Some(Duration::from_secs(30)),
         )
         .expect("it finishes");
         assert_eq!(said.len(), 1_000_000);
+    }
+
+    #[test]
+    fn a_command_given_no_limit_is_waited_for() {
+        // `timeout: 0`: the operator said so, and the command takes its time.
+        let said = ran_within(
+            "slow",
+            &[
+                "/usr/bin/sh".to_owned(),
+                "-c".to_owned(),
+                "/usr/bin/sleep 0.3; echo done".to_owned(),
+            ],
+            Path::new("/"),
+            None,
+        )
+        .expect("it finishes");
+        assert_eq!(said.trim(), "done");
     }
 }

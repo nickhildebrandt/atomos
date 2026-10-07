@@ -62,17 +62,6 @@ crate of its own is decided by which is cleaner. Writing to a block device needs
 root; that is **checked, and said clearly, before anything is written**, never
 discovered halfway.
 
-## Q-086 — A variable's command: 60 seconds unless it says otherwise
-
-The deadline is **always set and is 60 seconds** — not the five minutes built in
-the meantime. A variable may set its own with `timeout:`, and **`timeout: 0`
-turns it off**: the operator's deliberate, visible opt-out, which keeps §13 —
-the bound stays the norm, and leaving the field out never means unbounded. When
-the time is up, the message names the variable and the command.
-
-The commands keep running **in order**: they may read each other's side
-effects, and at once that would be a race worth more than its milliseconds.
-
 ## Q-087 — Security keys for SSH
 
 `sk-ssh-ed25519@openssh.com` and its certificate type join

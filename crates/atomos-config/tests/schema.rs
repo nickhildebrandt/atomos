@@ -2008,12 +2008,18 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
           revision:
             command: [/usr/bin/git, rev-parse, --short, HEAD]
             working_directory: ../source
+          slow:
+            command: [/usr/bin/make, version]
+            timeout: 600
+          patient:
+            command: [/usr/bin/make, version]
+            timeout: 0
 
         description: {{ release }}
         packages: [{{ release }}]
     "};
     let variables = block_of("gw.yaml", source).expect("the block parses on its own");
-    assert_eq!(variables.len(), 2);
+    assert_eq!(variables.len(), 4);
     assert_eq!(
         variables["release"].value.from(),
         Some(From::Literal(Datum::Text("2.4.1".to_owned())))
@@ -2028,8 +2034,16 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
                 "HEAD".to_owned(),
             ],
             working_directory: Some("../source".to_owned()),
-        })
+            seconds: Some(60),
+        }),
+        "a minute when the variable says nothing"
     );
+    let seconds = |name: &str| match variables[name].value.from() {
+        Some(From::Command { seconds, .. }) => seconds,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(seconds("slow"), Some(600));
+    assert_eq!(seconds("patient"), None, "`0` is no limit, said on purpose");
 
     // And a file with no block at all is not an error; it has no variables.
     assert!(
@@ -2087,6 +2101,14 @@ fn a_working_directory_without_a_command_is_refused() {
         "{}",
         error.remedy
     );
+}
+
+#[test]
+fn a_time_limit_without_a_command_is_refused() {
+    // Only a command can take long; a file is read and a value is written.
+    let error = expect_invalid("variables:\n  a:\n    file: VERSION\n    timeout: 30\n");
+    assert_eq!(error.field, "variables.a.timeout");
+    assert!(error.expected.contains("beside `command`"), "{error}");
 }
 
 #[test]

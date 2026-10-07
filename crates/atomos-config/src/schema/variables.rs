@@ -186,6 +186,13 @@ pub struct Variable {
     #[serde(default)]
     pub working_directory: Option<Spanned<String>>,
 
+    /// How many seconds the command may run before it is stopped and the
+    /// variable refused: [`PATIENCE`] seconds when this is not written, and
+    /// none at all when it is `0` -- the operator's deliberate, visible choice,
+    /// so that leaving the field out never means waiting for ever (Q-086).
+    #[serde(default)]
+    pub timeout: Option<Spanned<u64>>,
+
     /// How a command's output or a file's contents is read, when it is not
     /// text: `yaml` reads it as YAML, and JSON with it, since JSON is a subset
     /// of YAML (Q-073). The value is then a table or a list like a literal one,
@@ -233,6 +240,12 @@ struct JustTheBlock {
     variables: BTreeMap<String, Spanned<Variable>>,
 }
 
+/// How many seconds a command that fills a variable has when its variable says
+/// nothing: long past what reading a version out of a repository takes, and
+/// short enough that a command waiting on something that is not coming is
+/// stopped and named within the minute (§13, Q-086).
+pub const PATIENCE: u64 = 60;
+
 /// What a variable is filled from, once the shape has been checked.
 ///
 /// The engine matches on this instead of on three `Option`s, so "exactly one of
@@ -249,6 +262,9 @@ pub enum From {
         argv: Vec<String>,
         /// Relative to the configuration's directory, when it was named.
         working_directory: Option<String>,
+        /// How many seconds it may run, or `None` for as long as it takes --
+        /// which only `timeout: 0` asks for.
+        seconds: Option<u64>,
     },
 }
 
@@ -271,6 +287,10 @@ impl Variable {
                     .working_directory
                     .as_ref()
                     .map(|directory| directory.value.clone()),
+                seconds: match self.timeout.as_ref().map_or(PATIENCE, |given| given.value) {
+                    0 => None,
+                    seconds => Some(seconds),
+                },
             }),
             _ => None,
         }
@@ -426,35 +446,9 @@ fn validate_name(path: &str, name: &str, place: Location) -> Result<(), ConfigEr
     .at())
 }
 
-/// Exactly one source, and a command that is a program rather than a wish.
-fn validate_source(
-    path: &str,
-    name: &str,
-    place: Location,
-    variable: &Variable,
-) -> Result<(), ConfigError> {
-    let sources = usize::from(variable.value.is_some())
-        + usize::from(variable.file.is_some())
-        + usize::from(variable.command.is_some());
-    if sources != 1 {
-        return Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location: place,
-            field: format!("variables.{name}"),
-            problem: if sources == 0 {
-                "a variable with nothing to fill it".to_owned()
-            } else {
-                "a variable with more than one source".to_owned()
-            },
-            expected: "exactly one of `value`, `file` or `command`".to_owned(),
-            found: format!("{sources} of them"),
-            remedy: "one source per variable, so that what a value came from is one line \
-                     rather than a precedence rule"
-                .to_owned(),
-        }
-        .at());
-    }
-
+/// The fields that say how a source is read, each beside a source it can say
+/// it of.
+fn beside_their_source(path: &str, name: &str, variable: &Variable) -> Result<(), ConfigError> {
     if let Some(parse) = &variable.parse
         && variable.value.is_some()
     {
@@ -488,6 +482,55 @@ fn validate_source(
         }
         .at());
     }
+
+    if let Some(timeout) = &variable.timeout
+        && variable.command.is_none()
+    {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(timeout),
+            field: format!("variables.{name}.timeout"),
+            problem: "a time limit for something that does not run".to_owned(),
+            expected: "`timeout` only beside `command`".to_owned(),
+            found: "a variable that is a value or a file".to_owned(),
+            remedy: "only a command can take long; a file is read and a value is written"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// Exactly one source, and a command that is a program rather than a wish.
+fn validate_source(
+    path: &str,
+    name: &str,
+    place: Location,
+    variable: &Variable,
+) -> Result<(), ConfigError> {
+    let sources = usize::from(variable.value.is_some())
+        + usize::from(variable.file.is_some())
+        + usize::from(variable.command.is_some());
+    if sources != 1 {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: place,
+            field: format!("variables.{name}"),
+            problem: if sources == 0 {
+                "a variable with nothing to fill it".to_owned()
+            } else {
+                "a variable with more than one source".to_owned()
+            },
+            expected: "exactly one of `value`, `file` or `command`".to_owned(),
+            found: format!("{sources} of them"),
+            remedy: "one source per variable, so that what a value came from is one line \
+                     rather than a precedence rule"
+                .to_owned(),
+        }
+        .at());
+    }
+
+    beside_their_source(path, name, variable)?;
 
     let Some(command) = &variable.command else {
         return Ok(());
