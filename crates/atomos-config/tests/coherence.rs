@@ -1383,6 +1383,41 @@ fn a_group_with_nobody_in_it_is_refused() {
 }
 
 #[test]
+fn a_rate_no_route_applies_is_refused_and_the_group_stays_allowed() {
+    // A group's rates limit the routes narrowed to it; with none, the rate is
+    // a line that does nothing (Q-089) -- on the group or on a client in it.
+    for (rated, field) in [
+        (
+            "      rate: 100/minute\n      clients:\n        - ip: 192.168.10.50\n",
+            "firewall.groups.rate",
+        ),
+        (
+            "      clients:\n        - ip: 192.168.10.50\n          rate: 10/second\n",
+            "firewall.groups.clients.rate",
+        ),
+    ] {
+        let c = expect_contradiction(&fw(&format!(
+            "  groups:\n    - name: printers\n      network: private\n{rated}"
+        )));
+        assert_eq!(c.primary.field, field);
+        assert!(c.remedy.contains("routes narrowed to it"), "{}", c.remedy);
+        assert!(c.remedy.contains("the group may stay"), "{}", c.remedy);
+    }
+
+    // Without a rate it is a group for its reservations, and stays.
+    accepts(&fw(
+        "  groups:\n    - name: printers\n      network: private\n      clients:\n        \
+         - ip: 192.168.10.50\n          mac: \"52:54:00:12:34:56\"\n",
+    ));
+    // And with a route narrowed to it, its rates limit that route.
+    accepts(&fw(
+        "  groups:\n    - name: printers\n      network: private\n      rate: 100/minute\n      \
+         clients:\n        - ip: 192.168.10.50\n  routes:\n    - from: private\n      \
+         to: external\n      only: [printers]\n",
+    ));
+}
+
+#[test]
 fn a_route_limited_to_an_unknown_group_is_refused() {
     let c = expect_contradiction(&fw(
         "  routes:\n    - from: private\n      to: external\n      only: [printers]\n",
@@ -1562,6 +1597,10 @@ fn a_full_router_configuration_is_accepted() {
               to: external
               ports: [tcp/443, tcp/80]
               rate: 1000/second
+            - from: private
+              to: external
+              only: [printers]
+              ports: [tcp/631]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});

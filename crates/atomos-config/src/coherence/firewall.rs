@@ -38,6 +38,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     routes_name_declared_networks(path, config)?;
     routes_have_two_ends(path, config)?;
     routes_name_declared_groups(path, config)?;
+    a_rate_has_a_route_to_limit(path, config)?;
     groups_are_used_from_their_own_network(path, config)?;
     each_permission_is_stated_once(path, config)?;
     no_port_is_open_and_narrowed(path, config)?;
@@ -327,6 +328,57 @@ fn routes_name_declared_groups(path: &str, config: &Config) -> Result<(), Config
 /// A group names clients on one network. Using it to narrow a route that
 /// starts somewhere else narrows nothing: none of those clients is ever the
 /// source.
+/// A group's rates, and its clients', limit the routes narrowed to the group.
+///
+/// So a rate on a group no route lists in `only` limits nothing, and is the
+/// same kind of sentence as a group with nobody in it: written as though it
+/// did something (Q-089). The group itself is not refused -- a client with a
+/// `mac` gets its DHCP reservation from it -- only the rate.
+fn a_rate_has_a_route_to_limit(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for group in &config.firewall.groups {
+        let name = group.name.value.as_str();
+        let narrowed = config
+            .firewall
+            .routes
+            .iter()
+            .any(|route| route.only.iter().any(|only| only.value == name));
+        if narrowed {
+            continue;
+        }
+        let rates = group
+            .rate
+            .iter()
+            .map(|rate| (rate, "firewall.groups.rate"))
+            .chain(
+                group
+                    .clients
+                    .iter()
+                    .filter_map(|client| client.rate.as_ref())
+                    .map(|rate| (rate, "firewall.groups.clients.rate")),
+            );
+        if let Some((rate, field)) = rates.into_iter().next() {
+            return Err(pair(
+                path,
+                format!("a rate in group {name:?}, which no route is narrowed to"),
+                (
+                    location(rate),
+                    field,
+                    format!("{}, which limits nothing", rate.value),
+                ),
+                Some((
+                    location(&group.name),
+                    "firewall.groups.name",
+                    "and no route lists this group in `only`".to_owned(),
+                )),
+                "a group's rates apply to the routes narrowed to it with `only`: narrow a \
+                 route to the group, or take the rate out -- the group may stay for its \
+                 clients' address reservations",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn groups_are_used_from_their_own_network(path: &str, config: &Config) -> Result<(), ConfigError> {
     // routes_name_declared_groups ran first, so every name resolves.
     let used = config.firewall.routes.iter().flat_map(|route| {

@@ -1170,7 +1170,12 @@ fn the_narrowing_claim_fails_where_the_port_crosses_without_its_groups() {
     narrowing_holds(&answers[0].0, &claimed.check).unwrap_or_else(|why| panic!("{why}"));
 
     for (n, open) in [
-        ROUTER.replace("      only: [printers]\n", ""),
+        // The route left open, and with it the group's rates, which would
+        // limit nothing and are refused without a route narrowed to them.
+        ROUTER
+            .replace("      only: [printers]\n", "")
+            .replace("      rate: 100/minute\n", "")
+            .replace("          rate: 10/second\n", ""),
         narrowed.replace(
             "\t\tiifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } accept",
             "\t\tiifname \"private\" oifname \"external\" tcp dport { 443 } accept",

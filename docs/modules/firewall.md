@@ -242,11 +242,11 @@ divides it, a set's addresses in ascending order.
 - **A route is one direction.** `from: private, to: external` lets `private`
   start conversations; `external` starting one towards `private` is a second
   route.
-- **A group limits nothing until a route names it.** The group and client rates
+- **A group's rates need a route narrowed to it.** The group and client rates
   are written into the forward chain for each route that lists the group in
-  `only`; a group no route uses is a set and nothing more, and its rates are
-  neither enforced nor claimed. Whether such a rate should be refused is
-  [Q-089](../QUESTIONS.md).
+  `only`, so a rate on a group no route uses would limit nothing, and is refused
+  (Q-089). The group itself stays allowed — a client with a `mac` gets its
+  address reservation from it — only the rate needs a route to apply to.
 - **A group is usable only from its own network.** A route from another network
   narrowed to it would permit nothing, and is refused — so is a group with no
   clients, a route from a network to itself, and the same permission written
@@ -405,6 +405,30 @@ firewall:
     - from: guests
       to: private
       only: [printers]
+```
+
+A rate on a group no route is narrowed to:
+
+```yaml refused firewall.groups.rate
+schema: 2
+name: gw
+
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    vlan: 10
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  groups:
+    - name: printers
+      network: private
+      rate: 100/minute
+      clients:
+        - ip: 192.168.10.50
 ```
 
 nftables counts bytes per second or per minute, and no further:

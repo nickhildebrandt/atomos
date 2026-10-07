@@ -62,13 +62,6 @@ crate of its own is decided by which is cleaner. Writing to a block device needs
 root; that is **checked, and said clearly, before anything is written**, never
 discovered halfway.
 
-## Q-089 — A rate nothing applies is refused
-
-A `rate` on a group, or on a client in it, is refused when no route lists the
-group in `only`; the message names the rate and says that a group's rates apply
-to the routes narrowed to it. A group with no route stays allowed — a client
-with a `mac` gets its DHCP reservation from it. Only the rate is pointless there.
-
 ## Q-090 — Package names before installing, and the accounts the image will have
 
 **Package names:** the refusal stays the build's, but the apt module runs

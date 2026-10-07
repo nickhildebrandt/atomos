@@ -1129,37 +1129,6 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
 }
 
 #[test]
-fn a_rate_on_a_group_no_route_uses_claims_nothing() {
-    // The limit is written into the rules of the routes that narrow to the
-    // group, so without one there is nothing to claim (Q-089).
-    let expectations = derive(&config(indoc! {"
-        schema: 2
-        name: gw
-        networks:
-          - name: private
-            role: provider
-            vlan: 80
-            address: 192.168.10.1/24
-        firewall:
-          groups:
-            - name: printers
-              network: private
-              rate: 100/minute
-              clients:
-                - ip: 192.168.10.50
-                  rate: 10/second
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "}));
-    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
-    assert!(
-        ids.contains(&"firewall:member/printers/192.168.10.50"),
-        "{ids:?}"
-    );
-    assert!(!ids.iter().any(|id| id.contains("rate/")), "{ids:?}");
-}
-
-#[test]
 fn a_group_without_a_rate_or_a_mac_claims_neither() {
     // A claim follows from a declaration, not from the shape of the type.
     let expectations = derive(&config(indoc! {"

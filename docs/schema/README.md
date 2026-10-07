@@ -406,6 +406,11 @@ firewall:
   routes:
     - from: private
       to: external
+      ports: [tcp/80, tcp/443]
+    - from: private
+      to: external
+      only: [printers]
+      ports: [tcp/631]
 
 ssh:
   reachable_from: [private]
