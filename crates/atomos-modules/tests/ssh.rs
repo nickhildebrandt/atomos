@@ -104,7 +104,7 @@ fn text(image: &Rootfs, path: &str) -> String {
 
 /// A machine with two accounts and one way in.
 ///
-/// `backup` is the point of the second one: an account that exists, is not in
+/// `archivist` is the point of the second one: an account that exists, is not in
 /// the block, and therefore cannot log in. It carries no keys, because
 /// declaring keys for an account nothing lets in is itself a contradiction the
 /// check step refuses -- which is the same rule seen from the other side.
@@ -112,7 +112,7 @@ const GRANTED: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
                        role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
                        upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    \
                        ssh_keys:\n      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@x\n  \
-                       - name: backup\n\
+                       - name: archivist\n\
                        ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      \
                        keys: declared\n";
 
@@ -227,14 +227,14 @@ fn the_algorithms_are_written_out_rather_than_left_to_the_distribution() {
 
 #[test]
 fn only_the_accounts_the_block_names_may_log_in() {
-    // `backup` is an account with a key on it, which is exactly the situation
+    // `archivist` is an account with a key on it, which is exactly the situation
     // this is about: a key is not a permission.
     let sandbox = Packaging::default();
     let written = text(&build(GRANTED, &sandbox), CONFIGURATION);
 
     assert!(written.contains("AllowUsers nick"), "{written}");
     assert!(
-        !written.contains("backup"),
+        !written.contains("archivist"),
         "an account with keys and no grant stays out:\n{written}"
     );
 }

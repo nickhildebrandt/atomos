@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a name that is not one was probably meant to be.
+//!
+//! A refusal that says what does exist near the name is one a person acts on
+//! at once (§6): `vimm` is not a package, and `vim` is. Two edits at most --
+//! a letter wrong, missing, extra, or swapped with its neighbour, twice --
+//! because further than that a suggestion is a guess.
+
+/// How many of the nearest names are said.
+pub const SUGGESTED: usize = 3;
+
+/// How many edits apart a name may be from the one it was probably meant to
+/// be: one letter wrong, missing, extra or swapped with its neighbour, twice.
+pub const NEAR: usize = 2;
+
+/// How many single-letter edits turn one name into the other, if it is
+/// [`NEAR`] or fewer -- a swap of two neighbours counting as one.
+pub(crate) fn edits(wanted: &[char], candidate: &str) -> Option<usize> {
+    let candidate: Vec<char> = candidate.chars().collect();
+    let width = candidate.len() + 1;
+    // Three rows of the table -- two back, one back, this one -- turned at the
+    // start of each letter, so that the one before the first is the last.
+    let mut rows = [vec![0; width], vec![0; width], (0..width).collect()];
+    for (i, &letter) in wanted.iter().enumerate() {
+        rows.rotate_left(1);
+        rows[2][0] = i + 1;
+        for j in 1..width {
+            let substituted = rows[1][j - 1] + usize::from(letter != candidate[j - 1]);
+            let mut best = substituted.min(rows[1][j] + 1).min(rows[2][j - 1] + 1);
+            if i > 0 && j > 1 && letter == candidate[j - 2] && wanted[i - 1] == candidate[j - 1] {
+                best = best.min(rows[0][j - 2] + 1);
+            }
+            rows[2][j] = best;
+        }
+        if rows[2].iter().min().is_some_and(|&least| least > NEAR) {
+            return None;
+        }
+    }
+    let distance = rows[2][width - 1];
+    (distance <= NEAR).then_some(distance)
+}
+
+/// The candidates nearest `name`, if any is [`NEAR`] edits or fewer away: a
+/// few rather than one, because which of two names one letter away was meant
+/// is not something a count of letters can say.
+#[must_use]
+pub fn nearest<'a>(name: &str, candidates: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+    let wanted: Vec<char> = name.chars().collect();
+    let mut near: Vec<(usize, &str)> = candidates
+        .into_iter()
+        .filter(|candidate| candidate.len().abs_diff(name.len()) <= NEAR)
+        .filter_map(|candidate| Some((edits(&wanted, candidate)?, candidate)))
+        .collect();
+    near.sort_unstable();
+    near.dedup();
+    let least = near.first().map(|(distance, _)| *distance);
+    near.into_iter()
+        .take_while(|(distance, _)| Some(*distance) == least)
+        .take(SUGGESTED)
+        .map(|(_, candidate)| candidate)
+        .collect()
+}
+
+/// Names as a sentence lists them: `` `a` ``, `` `a` and `b` ``,
+/// `` `a`, `b` and `c` ``.
+#[must_use]
+pub fn listed<Name: AsRef<str>>(names: &[Name]) -> String {
+    joined(names, "and")
+}
+
+/// Names as a sentence offers them: `` `a`, `b` or `c` ``.
+#[must_use]
+pub fn either<Name: AsRef<str>>(names: &[Name]) -> String {
+    joined(names, "or")
+}
+
+fn joined<Name: AsRef<str>>(names: &[Name], word: &str) -> String {
+    match names {
+        [] => String::new(),
+        [one] => format!("`{}`", one.as_ref()),
+        [first @ .., last] => format!(
+            "`{}` {word} `{}`",
+            first
+                .iter()
+                .map(AsRef::as_ref)
+                .collect::<Vec<_>>()
+                .join("`, `"),
+            last.as_ref()
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{edits, either, listed, nearest};
+
+    #[test]
+    fn a_name_two_edits_away_is_near_and_three_is_not() {
+        let near = |wanted: &str, candidate| edits(&wanted.chars().collect::<Vec<_>>(), candidate);
+        assert_eq!(near("vim", "vim"), Some(0));
+        assert_eq!(near("vimm", "vim"), Some(1), "one extra");
+        assert_eq!(near("vimm", "neovim"), None);
+        assert_eq!(
+            near("tcpdmup", "tcpdump"),
+            Some(1),
+            "two neighbours swapped"
+        );
+        assert_eq!(near("ngnix", "nginx"), Some(1));
+        assert_eq!(near("postgress", "postgresql"), Some(2));
+        assert_eq!(near("emacs", "vim"), None);
+        assert_eq!(near("", "ab"), Some(2));
+        assert_eq!(near("", "abc"), None);
+    }
+
+    /// The whole table, the way a textbook writes it: what the three rows
+    /// above have to agree with.
+    fn by_the_book(wanted: &[char], candidate: &[char]) -> usize {
+        let (rows, columns) = (wanted.len() + 1, candidate.len() + 1);
+        let mut table = vec![vec![0; columns]; rows];
+        for (i, row) in table.iter_mut().enumerate() {
+            row[0] = i;
+        }
+        for (j, cell) in table[0].iter_mut().enumerate() {
+            *cell = j;
+        }
+        for i in 1..rows {
+            for j in 1..columns {
+                let cost = usize::from(wanted[i - 1] != candidate[j - 1]);
+                let mut best = (table[i - 1][j - 1] + cost)
+                    .min(table[i - 1][j] + 1)
+                    .min(table[i][j - 1] + 1);
+                if i > 1
+                    && j > 1
+                    && wanted[i - 1] == candidate[j - 2]
+                    && wanted[i - 2] == candidate[j - 1]
+                {
+                    best = best.min(table[i - 2][j - 2] + 1);
+                }
+                table[i][j] = best;
+            }
+        }
+        table[rows - 1][columns - 1]
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn the_distance_is_the_textbooks_wherever_it_is_near(
+            wanted in "[abc]{0,7}",
+            candidate in "[abc]{0,7}",
+        ) {
+            let wanted: Vec<char> = wanted.chars().collect();
+            let expected = by_the_book(&wanted, &candidate.chars().collect::<Vec<_>>());
+            proptest::prop_assert_eq!(
+                edits(&wanted, &candidate),
+                (expected <= super::NEAR).then_some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn the_nearest_are_all_those_equally_near_and_no_more_than_three() {
+        let names = ["vim", "vifm", "vimb", "vimc", "nvi", "emacs"];
+        assert_eq!(nearest("vimm", names), ["vifm", "vim", "vimb"]);
+        assert_eq!(nearest("emac", names), ["emacs"]);
+        assert_eq!(nearest("nano", names), Vec::<&str>::new());
+        assert_eq!(listed(&["a"]), "`a`");
+        assert_eq!(listed(&["a", "b"]), "`a` and `b`");
+        assert_eq!(listed(&["a", "b", "c"]), "`a`, `b` and `c`");
+        assert_eq!(listed::<&str>(&[]), "");
+        assert_eq!(either(&["a", "b", "c"]), "`a`, `b` or `c`");
+    }
+}

@@ -1869,6 +1869,11 @@ stage_mechanism() {
         # tzselect ships with tzdata, so its presence is how this knows the
         # tables the oracle compares against are on the machine.
         "atomos-config:tzselect:the_tzdata_tables"
+        # update-passwd ships with base-passwd, so its presence is how this
+        # knows base-passwd's own lists are on the machine (Q-090).
+        "atomos-config:/usr/sbin/update-passwd:base_passwds_lists"
+        # And which Debian the machine is, which dpkg's presence says it is one.
+        "atomos-config:dpkg:the_packages_accounts_are_of_the_release"
         # The daemon's reading of what nftables answers, asked of nftables.
         "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
         "atomos-config:/usr/sbin/mkfs.btrfs:the_smallest_pool"

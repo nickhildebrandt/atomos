@@ -20,7 +20,7 @@ picks which ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
 | `users[].name` | string | — | yes | The login name. 1 to 32 characters: a lowercase letter or `_`, then lowercase letters, digits, `_` and `-`. Each name once per file |
-| `users[].groups` | list of strings | `[]` | no | Groups it joins besides its own. Each has the shape of a login name, and has to exist in the image when the account is made |
+| `users[].groups` | list of strings | `[]` | no | Groups it joins besides its own. Each is one Debian makes or one a declared account brings, and has to exist in the image when the account is made |
 | `users[].ssh_keys` | list of strings | `[]` | no | Public keys, one `authorized_keys` line each: `ssh-ed25519` or `ssh-rsa`, then the base64 body — the two key types `sshd` here accepts ([ssh](ssh.md)). Allowed only when the `ssh` block names the account |
 | `users[].shell` | absolute path | `/bin/bash` | no | The login shell of a person's account. Refused on a service user |
 | `users[].service` | boolean | `false` | no | `true` makes this a service user rather than a person's account |
@@ -146,15 +146,20 @@ users:
 ```
 
 **A name the base image already uses.** `backup`, `www-data`, `nobody` and the
-rest of Debian's own accounts have the shape of a login name, so the check step
-accepts them — all but `root`, which it refuses by name; the account module then refuses the build, because the image
-already has an account of that name.
+rest of base-passwd's accounts and groups are refused by the check step, with
+the id base-passwd gives the name: every image has them, and an account
+comes with a group of its own name ([accounts](../build/accounts.md)). An
+account a package creates — `postgres` — is the build's to refuse, because only
+the image can say whether the package came.
 
-**A group that is not there yet.** The check step cannot see which groups the
-image has, so a misspelt group, or one a package creates later, fails at the
-build, naming the account and the group. The same goes for joining the group of
-an account declared **further down** the list: accounts are made in file order,
-so declare the one whose group is joined first.
+**A group nothing makes.** The check step knows the groups Debian makes —
+base-passwd's, and the ones a package creates when it is installed — and the
+ones the configuration's own accounts bring, and refuses any other with the
+groups it was probably meant to be (`audoi`: `audio` is a group Debian has).
+A group a package creates, such as `docker`, passes the check; if nothing
+installed the package, the build refuses, naming it. Joining the group of an
+account declared **further down** the list fails at the build: accounts are
+made in file order, so declare the one whose group is joined first.
 
 **The shell is not looked for.** `shell: /bin/zsh` without the `zsh` package is
 an account nobody can log in to, and `users:shell` still holds, because it reads

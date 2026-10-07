@@ -22,6 +22,16 @@ fn accepts(source: &str) {
     parse("gw.yaml", source).unwrap_or_else(|e| panic!("should be accepted:\n{e}"));
 }
 
+/// A whole file refused for one field it has, which only the rest of the
+/// file can show is wrong.
+fn expect_invalid(source: &str) -> atomos_config::error::Invalid {
+    match parse("gw.yaml", source) {
+        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(other) => panic!("expected a refused field, got:\n{other}"),
+        Ok(_) => panic!("expected this to be refused:\n{source}"),
+    }
+}
+
 // --- networks ----------------------------------------------------------
 
 #[test]
@@ -933,12 +943,12 @@ fn a_file_owned_by_a_declared_account_or_by_root_is_accepted() {
         name: gw
         users:
           - name: appuser
-            groups: [appgroup]
+            groups: [audio]
         files:
           - from: ./a
             to: /etc/a
             owner: appuser
-            group: appgroup
+            group: appuser
           - from: ./b
             to: /etc/b
             owner: root
@@ -946,6 +956,90 @@ fn a_file_owned_by_a_declared_account_or_by_root_is_accepted() {
             to: /etc/c
             owner: \"33\"
     "});
+}
+
+#[test]
+fn a_file_may_belong_to_an_account_debian_makes() {
+    // base-passwd's, on every image, and one a package creates when it is
+    // installed (Q-090): whether that package is, the build finds out.
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./a
+            to: /etc/a
+            owner: www-data
+            group: www-data
+          - from: ./b
+            to: /etc/b
+            owner: postgres
+            group: ssl-cert
+    "});
+}
+
+#[test]
+fn a_misspelt_account_is_refused_with_the_one_that_was_meant() {
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./a
+            to: /etc/a
+            owner: postgress
+    "});
+    assert!(
+        c.remedy.contains("`postgres` is a user Debian has"),
+        "{}",
+        c.remedy
+    );
+    let c = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./a
+            to: /etc/a
+            group: www-dat
+    "});
+    assert_eq!(c.primary.field, "files.group");
+    assert!(c.remedy.contains("`www-data`"), "{}", c.remedy);
+}
+
+#[test]
+fn a_person_joins_only_groups_the_image_has() {
+    accepts(indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: nick
+            groups: [sudo, audio, docker, anna]
+          - name: anna
+    "});
+    let invalid = expect_invalid(indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: nick
+            groups: [sudo, audoi]
+    "});
+    assert_eq!(invalid.field, "users.groups");
+    assert_eq!(invalid.location.line, 5);
+    assert!(
+        invalid.remedy.contains("`audio` is a group Debian has"),
+        "{}",
+        invalid.remedy
+    );
+}
+
+#[test]
+fn a_person_is_not_named_like_an_account_every_image_has() {
+    for (name, said) in [
+        ("backup", "user \"backup\" with id 34"),
+        ("audio", "group \"audio\" with id 29"),
+    ] {
+        let invalid = expect_invalid(&format!("schema: 2\nname: gw\nusers:\n  - name: {name}\n"));
+        assert_eq!(invalid.field, "users.name");
+        assert!(invalid.remedy.contains(said), "{}", invalid.remedy);
+    }
 }
 
 // --- networks, the parts that are new ----------------------------------

@@ -257,9 +257,15 @@ fn resolve(image: &Rootfs, file: &str, name: &str, what: &str) -> Result<u32, Er
     found.ok_or_else(|| Error::Unsupported {
         module: ID,
         problem: format!(
-            "the image has no {what} called {name:?}, so the copy would belong to nobody. An \
-             account is created by the package that owns it or declared under `users`; a numeric \
-             id is taken as it is"
+            "the image has no {what} called {name:?}, so the copy would belong to nobody. {}",
+            account::made_by(
+                if what == "group" {
+                    atomos_config::accounts::Kind::Group
+                } else {
+                    atomos_config::accounts::Kind::User
+                },
+                name
+            )
         ),
     })
 }

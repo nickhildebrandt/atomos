@@ -1,0 +1,554 @@
+# The accounts Debian's packages create when they are installed, by name
+# (Q-090), written by package-accounts.py from trixie's own files. Not the
+# ones base-passwd fixes, which are beside this. No ids: a package's
+# account is given one at install time, and it differs between machines.
+# release trixie
+# name	kind	packages
+Debian-console-log	user group	console-log
+Debian-dbeacon	user	dbeacon
+Debian-exim	user group	exim4-base,exim4-config
+Debian-gdm	user group	gdm3
+Debian-kgb	user group	kgb-bot
+Debian-openarena	user	openarena-server
+Debian-ow	user group	owfs-common
+Debian-quake3	user	quake3-server
+Debian-snmp	user group	snmpd
+Debian-torrus	user group	torrus-common
+Debian-ufoai	user	ufoai-server
+_aide	user group	aide-common
+_bgplgd	user group	openbgpd
+_biboumi	user group	biboumi
+_cado	user group	cado
+_certspotter	user group	certspotter
+_chrony	user group	chrony
+_clevis	user group	clevis-udisks2
+_cron-failure	user	systemd-cron
+_cvsadmin	group	cvs
+_davmail	user	davmail-server
+_debug-me	user group	debug-me-server
+_dkimsign	user group	opensmtpd-filter-dkimsign
+_dlt	user group	dlt-daemon
+_dmarcts	user group	dmarcts-report-parser
+_dnscrypt-proxy	user	dnscrypt-proxy
+_dnsdist	user group	dnsdist
+_flatpak	user group	flatpak
+_galera	user	galera-arbitrator-4
+_gapd	user group	gap-scscp
+_gfarmfs	user group	gfmd,gfsd
+_gophernicus	user group	gophernicus
+_gotd	user group	gotd
+_graphite	user group	graphite-carbon,graphite-web
+_greetd	user group	greetd
+_groonga	user	groonga-server-common
+_gvm	user group	notus-scanner
+_hippotat	user group	hippotat-common
+_history	user group	krb5-strength
+_hitch	user group	hitch
+_iked	user group	openiked
+_ixfrdist	user group	pdns-ixfrdist
+_kea	user group	kea-common
+_lacme-client	user	lacme
+_lacme-www	user	lacme
+_laurel	user group	laurel
+_lldpd	user group	lldpd
+_lxd	user	lxd
+_mandos	user group	mandos,mandos-client
+_mdns.reflector	user group	mdns-reflector
+_mta-sts	user group	postfix-mta-sts-resolver
+_mumudvb	user	mumudvb
+_ntfy	user group	ntfy
+_onionprobe	user group	onionprobe
+_openbgpd	user group	openbgpd
+_openmohaa-server	user	openmohaa-server
+_openqa-worker	user group	openqa-worker
+_opentracker	user group	opentracker-common
+_openvpn	user group	openvpn3-client
+_pagure	user	pagure
+_pokerth	user	pokerth-server
+_pound	user group	pound
+_qemu-web-desktop	user group	qemu-web-desktop
+_renderd	user group	renderd
+_rpc	user	rpcbind
+_rpki-client	user group	rpki-client
+_rspamd	user group	rspamd
+_runit-log	user group	runit
+_serf	user group	serf
+_shibd	user group	shibboleth-sp-utils
+_signaling	user group	nextcloud-spreed-signaling-common
+_sms4you	user group	sms4you
+_snapclient	user group	snapclient
+_snapserver	user group	snapserver
+_socklog-inet	user group	socklog-run
+_socklog-klog	user group	socklog-run
+_socklog-notify	user group	socklog-run
+_socklog-ucspi-tcp	user group	socklog-run
+_socklog-unix	user group	socklog-run
+_speakersafetyd	user group	speakersafetyd
+_ssh	group	openssh-client
+_stayrtr	user group	stayrtr
+_tang	user group	tang-common,tang-xinetd
+_tirex	user group	tirex
+_tuptime	user group	tuptime
+_userv-git	user group	userv-git-daemon
+_victoria-metrics	user group	victoria-metrics
+_vzlogger	user group	vzlogger
+_wesnoth	user group	wesnoth-1.18-server
+_znc	user group	znc
+activemq	user group	activemq
+air-quality-sensor	group	air-quality-sensor
+alertmanager-irc-relay	user group	alertmanager-irc-relay
+amavis	user group	amavisd-new
+anytun	user group	anytun
+apacheds	user group	apacheds
+apertium	user group	apertium-apy
+approx	user group	approx
+apt-cacher-ng	user group	apt-cacher-ng
+apt-mirror	user group	apt-mirror
+arb	group	arb-common
+armagetronad	user	armagetronad-dedicated
+arpalert	user group	arpalert
+arpwatch	user group	arpwatch
+autoradio	user group	autoradio
+avahi	user group	avahi-daemon
+avahi-autoipd	user group	avahi-autoipd
+axfrdns	user group	axfrdns
+backuppc	user group	backuppc
+bacula	user group	bacula-common
+balboa	user group	balboa
+barman	user group	barman
+bbstored	user group	boxbackup-server
+beanstalkd	user group	beanstalkd
+bibledit	user group	bibledit-cloud
+biglybt	user group	biglybtd
+bind	user group	bind9
+bip	user group	bip
+bird	user group	bird2,bird3
+bitlbee	user group	bitlbee-common
+bluetooth	group	bluez
+boinc	user group	boinc-client
+bosixnet	user group	bosixnet-webui
+bucardo	user group	bucardo
+buildbot	user group	buildbot,buildbot-worker
+buildd	user group	buildd
+burrow	user group	burrow
+c-icap	user group	c-icap
+caddy	user group	caddy
+canna	user group	canna
+carbon-c-relay	user group	carbon-c-relay
+ceph	user group	ceph-common
+cephadm	user group	cephadm
+ciderwebmail	user group	ciderwebmail
+citadel	user group	citadel-client
+clamav	user group	clamav-base
+clamsmtp	user group	clamsmtp
+clickpkg	user group	click
+clock	group	udev
+cloudflare-ddns	user group	cloudflare-ddns
+cntlm	user	cntlm
+colord	user group	colord
+condor	user group	condor
+conservr	user	conserver-server
+coroqnetd	user group	corosync-qnetd
+courier	user group	courier-authlib,courier-base
+cron	user group	bcron
+crontab	group	cron-daemon-common
+cubemap	user group	cubemap
+cups-pk-helper	user	cups-pk-helper
+curvedns	user group	curvedns
+custodia	user group	custodia
+cvsd	user group	cvsd
+cyrus	user	cyrus-common
+dachsroot	user	gavodachs2-server
+davfs2	user group	davfs2
+dcmtk	user group	dcmtk
+debarchiver	user group	debarchiver
+debci	user group	debci
+debian-deluged	user group	deluged
+debian-edu	user group	debian-edu-config
+debian-inadyn	user group	inadyn
+debian-security-support	user group	debian-security-support
+debian-snac	user group	snac2
+debian-spamd	user group	spamassassin
+debian-systraq	user group	systraq
+debian-tor	user group	tor
+debian-transmission	user group	transmission-daemon
+debusine-server	user group	debusine-server
+debusine-worker	user group	debusine-worker
+defang	user group	mimedefang
+desktop-autoloader	user group	desktop-autoloader
+dhcpcd	user	dhcpcd-base
+dhcpy6d	user group	dhcpy6d
+dicod	user group	dicod
+dictd	user group	dictd
+didiwiki	user group	didiwiki
+direwolf	user group	direwolf
+dirsrv	user group	389-ds-base
+distccd	user	distcc
+dkimpy-milter	user group	dkimpy-milter
+dnscache	user group	dnscache
+dnsmasq	user	dnsmasq-base,dnsmasq-base-lua
+dnsproxy	user group	dnsproxy
+docker	group	docker.io
+docker-registry	user group	docker-registry
+doodle	group	doodle
+dovecot	user group	dovecot-core
+dovenull	user group	dovecot-core
+dqcache	user	dqcache
+e2guardian	user group	e2guardian
+efingerd	user	efingerd
+ejabberd	user group	ejabberd
+email-reminder	user	email-reminder
+epmd	user group	erlang-base
+ergochat	user group	ergochat
+errbot	user group	errbot
+etcd	user group	etcd-server
+exabgp	user group	exabgp
+fai	user group	debian-edu-fai
+fapolicyd	user group	fapolicyd
+fastnetmon	user group	fastnetmon
+fastrpc	user group	hexagonrpcd
+faxmaster	user group	hylafax-server
+feedbackd	group	feedbackd
+festival	user	festival
+fetchmail	user	fetchmail
+fex	user group	fex
+filetea	user group	filetea
+firebird	user group	firebird3.0-server,firebird4.0-server
+fort	user group	fort-validator
+freerad	user group	freeradius-common
+ftn	user group	binkd,ifmail
+ftp	user group	proftpd-core,vsftpd
+fwanalog	user	fwanalog
+fwupd-refresh	user group	fwupd
+galileo	user group	galileo-daemon
+gamemode	group	gamemode-daemon
+gammu	user group	gammu-smsd
+gavo	user group	gavodachs2-server
+gdnsd	user group	gdnsd
+gearman	user group	gearman-job-server
+geekotest	user group	openqa
+geoclue	user group	geoclue-2.0
+gerbera	user group	gerbera
+gitolite3	user group	gitolite3
+gkrellmd	user	gkrellmd
+glances	user group	glances
+glewlwyd	user	glewlwyd
+gluster	user group	glusterfs-common
+gnokii	group	gnokii-cli
+gnome-initial-setup	user group	gnome-initial-setup
+gnome-remote-desktop	user group	gnome-remote-desktop
+gnt-admin	group	ganeti
+gnt-confd	user group	ganeti
+gnt-daemons	group	ganeti
+gnt-luxid	group	ganeti
+gnt-masterd	user group	ganeti
+gnt-metad	user group	ganeti
+gnt-rapi	user group	ganeti
+gnumed	group	gnumed-client-de
+gnunet	user group	gnunet
+gnunetdns	group	gnunet
+gnupg-pkcs11-scd-proxy	user group	gnupg-pkcs11-scd-proxy
+goiardi	user group	goiardi
+gopher	user group	pygopherd
+gpsd	user	gpsd
+greylist	user group	greylistd,milter-greylist
+groonga	group	groonga-server-common
+gross	user group	gross
+gsmsms	user group	gsm-utils
+haclient	group	cluster-glue,heartbeat,pacemaker-common
+hacluster	user	cluster-glue,heartbeat,pacemaker-common
+haproxy	user group	haproxy
+hddemux	user group	hddemux
+horizon	user group	openstack-dashboard
+hplip	user	hplip
+i2c	group	i2c-tools
+i2pd	user group	i2pd
+ice	user group	libzeroc-ice3.7t64
+icecast	group	icecast2
+icecast2	user	icecast2
+icecc	user group	icecc
+icingadb	user group	icingadb
+icingaweb2	group	icingaweb2-common
+identd	user	ident2
+ifetch-tools	user group	ifetch-tools
+ilisp	group	ilisp
+incron	group	incron
+incus	group	incus-base
+incus-admin	group	incus-base
+inetsim	user group	inetsim
+influxdb	user group	influxdb
+input	group	udev
+iocard	group	libcomedi0t64
+iodine	user	iodine
+iperf3	user group	iperf3
+irker	user group	irker
+jabber	user group	jabber-muc,jabberd2
+jetty	user group	jetty12,jetty9
+kamailio	user group	kamailio
+kannel	user	kannel
+keyd	group	keyd
+knot	user group	knot
+knot-resolver	user group	knot-resolver
+knxd	user group	knxd
+kvm	group	ceilometer-common,libvirt-daemon-driver-qemu,openqa-worker,udev
+ladvd	user group	ladvd
+lbcd	user group	lbcd
+libvirt	group	libvirt-daemon-common
+libvirt-qemu	user group	ceilometer-common,libvirt-daemon-driver-qemu
+libvirtdbus	user group	libvirt-dbus
+lightdm	user group	lightdm
+liquidsoap	user group	liquidsoap
+logcheck	user group	logcheck
+loggerhead	user group	loggerhead
+lpadmin	group	cups-client,cups-daemon,cups-pk-helper
+lti	user group	wims-lti
+lxd	group	lxd
+lyskom	user	lyskom-server
+mailfromd	user group	mailfromd
+mcd	user group	minicoredumper
+memcache	user group	memcached
+memlockd	user group	memlockd
+messagebus	user group	dbus-system-bus-common
+mfs	user group	moosefs-common
+mimic	user group	mimic
+mini-buildd	user group	mini-buildd
+minidlna	user group	minidlna
+miniflux	user group	miniflux
+miredo	user	miredo
+miredo-server	user	miredo-server
+mirrorbits	user group	mirrorbits
+mon	user group	mon
+monitorix	user group	monitorix
+mopidy	user	mopidy
+mosquitto	user group	mosquitto
+motion	user group	motion
+mpd	user	mpd
+mpd-sima	user group	mpd-sima
+mpdscribble	user group	mpdscribble
+msmtp	user group	msmtp-mta
+mtail	user group	mtail
+mtpolicyd	user group	mtpolicyd
+mumble-server	user group	mumble-server
+munge	user group	munge
+munin	user group	munin-common
+munin-async	user group	munin-async
+myproxy	user group	myproxy-server
+mysql	user group	mariadb-server
+nagios	user group	icinga2-common,nagios-nrpe-server,nagios4-cgi,nagios4-common,nsca-ng-server
+nagzilla	user group	nagzilla
+nats	user group	nats-server
+nbd	user group	nbd-server
+needrestart-dbus	user	needrestart-session
+netdev	group	avahi-daemon,ifupdown,network-manager,wpasupplicant
+nm-iodine	user	network-manager-iodine
+nm-openconnect	user group	network-manager-openconnect
+nm-openvpn	user group	network-manager-openvpn
+nncp	user group	nncp
+nova	user group	ceilometer-common,novnc
+nowims	user group	wims
+nsd	user group	nsd
+nslcd	user group	nslcd,pynslcd
+ntpd	user group	openntpd
+ntpd-rs	user group	ntpd-rs
+ntpd-rs-observe	user group	ntpd-rs-metrics
+ntpsec	user group	ntpsec,ntpsec-ntpviz
+nut	user group	nut-cgi,nut-client,nut-server
+nutcracker	user group	nutcracker
+nvpd	user group	nvidia-persistenced
+ocserv	user group	ocserv
+oident	user group	oidentd
+olad	user group	ola
+omnidb	user group	omnidb-server
+onak	user	onak
+onionbalance	user group	onionbalance
+opendkim	user group	opendkim
+opendmarc	user group	opendmarc
+openldap	user group	slapd
+opensmtpd	user group	opensmtpd
+opensmtpq	user group	opensmtpd
+orthanc	user group	orthanc
+otrs	user	otrs2
+parsec	user group	parsec-service
+partimag	user group	partimage-server
+pcp	user group	pcp
+pcpqa	user group	pcp-testsuite
+pdns	user group	pdns-recursor,pdns-server
+pesign	user group	pesign
+pglisten	user group	pglistener
+pinto	user group	pinto
+pipewire	group	pipewire
+piuparts	group	piuparts-master,piuparts-slave
+piupartsm	user	piuparts-master
+piupartss	user	piuparts-slave
+pkcs11	group	opencryptoki
+pkcsslotd	user	opencryptoki
+planetfilter	user	planetfilter
+plinth	user group	freedombox
+plocate	group	plocate
+policyd-rate-limit	user group	policyd-rate-limit
+policyd-spf	user group	postfix-policyd-spf-perl,postfix-policyd-spf-python
+polkitd	user group	polkitd
+pollen	user	pollen
+pollinate	user	pollinate
+polw	user group	policyd-weight
+popa3d	user group	popa3d
+postdrop	group	postfix
+postfix	user group	postfix
+postfix-gld	user group	postfix-gld
+postfw	user group	postfwd
+postgres	user group	postgresql-common
+postgrey	user group	postgrey
+postsrsd	user group	postsrsd
+powa	user group	powa-collector
+powerman	user	powerman
+pqconnect	user group	pqconnect
+privoxy	user	privoxy
+proftpd	user	proftpd-core
+prometheus	user group	prometheus,prometheus-alertmanager,prometheus-apache-exporter,prometheus-bind-exporter,prometheus-blackbox-exporter,prometheus-elasticsearch-exporter,prometheus-haproxy-exporter,prometheus-ipmi-exporter,prometheus-mongodb-exporter,prometheus-mysqld-exporter,prometheus-nextcloud-exporter,prometheus-nginx-exporter,prometheus-node-exporter,prometheus-phpfpm-exporter,prometheus-postfix-exporter,prometheus-postgres-exporter,prometheus-process-exporter,prometheus-pushgateway,prometheus-redis-exporter,prometheus-smokeping-prober,prometheus-snmp-exporter
+prosody	user group	prosody
+pulse	user group	pulseaudio
+pulse-access	group	pulseaudio
+puppet	user group	puppet-agent
+puppetdb	user group	puppetdb
+pyspf-milter	user group	pyspf-milter
+qpsmtpd	user group	qpsmtpd
+quake-server	user	quake-server
+quake2-server	user	quake2-server
+quassel	group	quassel-core
+quasselcore	user	quassel-core
+rabbitmq	user group	rabbitmq-server
+radicale	user group	radicale
+radsecproxy	user group	radsecproxy
+radvd	user	radvd
+rancid	user group	rancid
+rbldns	user group	rbldns,rbldnsd
+rdma	group	libibverbs1
+rdnssd	user	rdnssd
+readsb	user	readsb
+redis	user group	redis-tools
+redsocks	user group	redsocks
+render	group	udev
+resolvconf-admins	group	resolvconf-admin
+restic-rest-server	user group	restic-rest-server
+rkdeveloptool	group	rkdeveloptool
+rtcw-server	user	rtcw-server
+rtkit	user group	rtkit
+rtpengine	user group	rtpengine-daemon
+ruptime	user group	ruptimed
+rwhod	user	rwhod
+sambashare	group	samba
+saned	user group	sane-utils
+sanlock	user group	sanlock
+sbuild	user group	sbuild
+sbws	user group	sbws
+scanlogd	user	scanlogd
+scanner	group	colord,libsane1,sane-utils
+scard	group	x2gothinclient-common
+schleuder	user group	schleuder
+sd-mux-ctrl	group	sd-mux-ctrl
+sddm	user group	sddm
+sgeadmin	user group	gridengine-common
+sgx	group	udev
+shairport-sync	user group	shairport-sync
+shellinabox	user group	shellinabox
+shiny	user group	shiny-server
+sidedoor	user group	sidedoor
+simplemonitor	user group	simplemonitor
+sispmctl	group	sispmctl
+slurm	user group	slurm-wlm-basic-plugins
+smmsp	user group	sendmail-base
+smmta	user group	sendmail-base
+smokeping	user group	smokeping
+smsd	user group	smstools
+snmptt	user group	snmptt
+softhsm	group	softhsm2-common
+sogo	user group	sogo
+soju	user group	soju
+spamass-milter	user group	spamass-milter
+spampd	user group	spampd
+speech-dispatcher	user	speech-dispatcher
+sphinxsearch	user group	sphinxsearch
+spop3d	user	solid-pop3d
+sqlgrey	user group	sqlgrey
+sshd	user	openssh-server
+ssl-cert	group	ssl-cert
+sslh	user group	sslh
+sssd	user group	sssd-common
+sstpc	user group	sstp-client
+stapdev	group	systemtap-runtime
+stapsys	group	systemtap-runtime
+stapusr	group	systemtap-runtime
+statd	user	nfs-common
+stenographer	user group	stenographer-common
+stompserver	user group	stompserver
+strongswan	user	strongswan-starter
+stunnel4	user group	stunnel4
+sunxi-fel	group	sunxi-tools
+svxlink	user group	remotetrx,svxlink-server,svxreflector
+swupdate	user group	swupdate
+sympa	user group	sympa
+syncache	user group	syncache
+syncthing	user group	syncthing-discosrv,syncthing-relaysrv
+systemd-coredump	user group	systemd-coredump
+systemd-journal	group	systemd,systemd-cron,systemd-netlogd
+systemd-journal-netlog	user	systemd-netlogd
+systemd-journal-remote	user group	systemd-journal-remote
+systemd-network	user group	systemd
+systemd-oom	user group	systemd-oomd
+systemd-resolve	user group	systemd-resolved
+systemd-timesync	user group	systemd-timesyncd
+tango	user group	tango-common
+tarantool	user group	tarantool-common
+tcpdump	user group	tcpdump
+telnetd-ssl	user group	telnetd-ssl
+tenshi	user group	tenshi
+timidity	user group	timidity-daemon
+tinydns	user group	tinydns
+tinyproxy	user group	tinyproxy
+tomcat	user group	tomcat10,tomcat11
+tryton	user group	tryton-server
+tss	user group	swtpm-tools,tpm-udev
+turnserver	user group	coturn
+twms	user group	twms
+uanytun	user group	uanytun
+ulog	user group	ulogd2
+uml-net	user group	uml-utilities
+unbound	user group	unbound
+usbauth	group	usbauth-notifier
+usbauth-notifier	group	usbauth-notifier
+usbmux	user	usbmuxd
+usermetrics	user group	usermetricsservice
+uuidd	user group	uuid-runtime
+valkey	user group	valkey-tools
+varnish	user group	prometheus-varnish-exporter,varnish
+varnishlog	user	varnish
+vcache	user	varnish
+vde2-net	user group	vde2
+vdr	user group	vdr
+vdradmin-am	user group	vdradmin-am
+vlock	group	vlock
+vnstat	user group	vnstat
+voms	user group	voms-server
+vrfydmn	user group	vrfydmn
+w1retap	user group	w1retap
+walldns	user group	walldns
+webdis	user group	webdis
+wims	user group	wims
+winbindd_priv	group	winbind
+x2goprint	user group	x2goserver-printing
+x2gothinclient	user group	x2gothinclient-common
+x2gouser	user group	x2goserver-common
+xrdp	user group	xrdp
+xrootd	user group	xrootd-server
+xymon	user group	xymon-client
+yadifa	user group	yadifa
+yaws	user group	yaws
+yggdrasil	user group	yggdrasil
+yubihsm-connector	user group	yubihsm-connector
+yubiserver	user group	yubiserver
+zabbix	user group	zabbix-agent,zabbix-agent2,zabbix-java-gateway,zabbix-proxy-mysql,zabbix-proxy-pgsql,zabbix-proxy-sqlite3,zabbix-server-mysql,zabbix-server-pgsql,zabbix-web-service
+zeroinst	user group	0install-core
+ziproxy	user group	ziproxy
+zookeeper	user group	zookeeper
+zoph	group	zoph
+zurl	user group	zurl

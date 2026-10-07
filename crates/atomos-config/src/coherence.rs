@@ -21,6 +21,7 @@
 use std::collections::BTreeMap;
 
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
+mod accounts;
 mod firewall;
 mod network;
 mod state;
@@ -63,7 +64,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     files_do_not_fight_a_generated_file(path, config)?;
     a_copy_replaces_only_what_no_block_describes(path, config)?;
     files_land_somewhere_that_persists(path, config)?;
-    file_ownership_names_an_account_that_exists(path, config)?;
+    accounts::validate(path, config)?;
 
     services_are_named_once(path, config)?;
     a_service_user_is_not_a_person(path, config)?;
@@ -1739,66 +1740,6 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
                 .to_owned(),
         }
         .at());
-    }
-    Ok(())
-}
-
-/// A copied file owned by a name no account creates. The copy would succeed
-/// and the file would end up owned by whatever the name resolved to, which on
-/// a system that does not have it is nobody.
-///
-/// A numeric id is passed through untouched: there is nothing in the
-/// configuration to check it against, and inventing a check would mean
-/// inventing an answer.
-fn file_ownership_names_an_account_that_exists(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
-    for file in &config.files {
-        for (declared, field, kind) in [
-            (file.owner.as_ref(), "files.owner", "owner"),
-            (file.group.as_ref(), "files.group", "group"),
-        ] {
-            let Some(name) = declared else { continue };
-            if name.value.chars().all(|c| c.is_ascii_digit()) {
-                continue;
-            }
-            if name.value == "root" {
-                continue;
-            }
-            // Every account gets a group of its own, named after it -- that
-            // is a standard the account module carries, not a choice -- so a
-            // group named after a declared account is one this image creates.
-            let exists = config.users.iter().any(|user| {
-                user.name.value == name.value
-                    || (kind == "group" && user.groups.iter().any(|g| g.value == name.value))
-            });
-            if exists {
-                continue;
-            }
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!(
-                    "{} is given to {:?}, which this image does not create",
-                    file.to.value, name.value
-                ),
-                primary: Anchor {
-                    location: location(name),
-                    field: field.to_owned(),
-                    note: format!("names {:?}", name.value),
-                },
-                related: vec![Anchor {
-                    location: location(&file.to),
-                    field: "files.to".to_owned(),
-                    note: "the file copied here".to_owned(),
-                }],
-                remedy: format!(
-                    "declare the {kind} under `users`, use a numeric id if it is created by a \
-                     package, or leave it out and the file stays root's"
-                ),
-            }
-            .at());
-        }
     }
     Ok(())
 }

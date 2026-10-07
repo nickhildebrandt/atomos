@@ -35,18 +35,6 @@ crate of its own is decided by which is cleaner. Writing to a block device needs
 root; that is **checked, and said clearly, before anything is written**, never
 discovered halfway.
 
-## Q-090 — The accounts the image will have
-
-**Accounts:** an embedded, curated list is the check step's source of truth, in
-two parts. (a) `base-passwd` whole, with names **and** ids, which are fixed
-(`www-data` 33, `backup` 34, `_apt` 42, …). (b) The accounts packages create
-(`postgres`, `redis`, …) by **name only**, because their ids are taken from
-100–999 at install time and differ between machines: the build resolves the id
-once the package is installed, and the check step only needs to know the name
-will exist. Part (b) is to be **comprehensive** — the `postinst` scripts of the
-large packages, where `adduser --system` and `useradd` create them, are the
-source.
-
 ## Q-091 — Hardening drop-ins for Debian's own daemons
 
 Every daemon atomos enables gets a curated, tested hardening drop-in: what that

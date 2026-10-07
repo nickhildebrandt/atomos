@@ -142,7 +142,7 @@ about either.
 | With it: the package is asked for and `ssh.service` is linked into `multi-user.target.wants` | Asked for, so installed and started |
 | Every line of keys only, no root, no forwarding, `PermitUserEnvironment no` | Each is a decision, and each is checked by name |
 | The algorithm lines are written, and nothing with `hmac-sha1` or `cbc` | Not left to the distribution |
-| `AllowUsers nick`, and `backup` — an account that exists and was not granted — nowhere | A key is not a permission |
+| `AllowUsers nick`, and `archivist` — an account that exists and was not granted — nowhere | A key is not a permission |
 | No `etc/ssh/ssh_host_*` left in the image | The one thing a host key may never be is shared |
 | `ssh.service.wants/sshd-keygen.service` exists, and the drop-in resets the conditions, asks the packaged unit's other two again, and `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` | The machine makes its own keys, on any boot that has none |
 | `/usr/lib/openssh/sftp-server` and `/etc/ssh/sshd_config` are still there | A file a package installed is not this project's to delete |
@@ -379,7 +379,7 @@ users:
     ssh_keys:
       - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
   - name: deploy
-  - name: backup
+  - name: archivist
 
 ssh:
   reachable_from: [private, admin]
@@ -397,7 +397,7 @@ firewall:
 
 The fragment ends with `AllowUsers nick` and `AllowUsers deploy`. The ruleset
 opens 22/tcp on `private` and `admin`, and the derived claims say it is closed
-from `external` and that `backup` is not let in. The first build writes
+from `external` and that `archivist` is not let in. The first build writes
 `deploy`'s private key into `office_gateway.atomos.keys/` if the file is called
 `office_gateway.atomos.yaml`, and every later build uses it again.
 

@@ -259,26 +259,8 @@ pub fn build<W: Write>(
     let ingredients = deliver::ingredients(&assembled.rootfs, &kernel)?;
     let release = codename(&assembled.rootfs);
     let packages = manifest::installed(&assembled.rootfs, &assembled.catalogue);
-    // A package the indexes do not name -- a base image's, superseded since
-    // -- is recorded without a checksum, and that is said (§6a).
-    let unnamed: Vec<&str> = packages
-        .iter()
-        .filter(|package| package.sha256.is_none())
-        .map(|package| package.name.as_str())
-        .collect();
-    if !unnamed.is_empty() && assembled.upstream.state().is_some() {
-        assembled.warnings.push(format!(
-            "{} installed package(s) are not in the archive's current indexes and are recorded \
-             without a checksum: {}",
-            unnamed.len(),
-            unnamed
-                .iter()
-                .take(10)
-                .copied()
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
-    }
+    let told = about_the_tree(&packages, &release, assembled.upstream.state().is_some());
+    assembled.warnings.extend(told);
     let entries = assembled.rootfs.len();
 
     // Everything but the root filesystem, which is then packed where it stays:
@@ -438,6 +420,44 @@ fn vm_disk<'a>(config: &Config, uki: &'a [u8]) -> disk::Layout<'a> {
         uki,
         data,
     }
+}
+
+/// What a person has to be told about the finished tree (§6a): packages the
+/// record names without a checksum, when the archive's indexes were read, and
+/// an image of another release than the accounts the check step knew.
+fn about_the_tree(packages: &[manifest::Package], release: &str, asked: bool) -> Vec<String> {
+    let mut told = Vec::new();
+    // A package the indexes do not name -- a base image's, superseded since
+    // -- is recorded without a checksum.
+    let unnamed: Vec<&str> = packages
+        .iter()
+        .filter(|package| package.sha256.is_none())
+        .map(|package| package.name.as_str())
+        .collect();
+    if !unnamed.is_empty() && asked {
+        told.push(format!(
+            "{} installed package(s) are not in the archive's current indexes and are recorded \
+             without a checksum: {}",
+            unnamed.len(),
+            unnamed
+                .iter()
+                .take(10)
+                .copied()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    // The check step knew which accounts Debian makes from lists of one
+    // release; an image of another may make others (Q-090).
+    if !release.is_empty() && release != atomos_config::accounts::release() {
+        told.push(format!(
+            "this image is Debian {release}, and the accounts the check step knows Debian makes \
+             are {}'s: an account a package of {release} creates may have been refused, and one \
+             it no longer creates let through to the build",
+            atomos_config::accounts::release()
+        ));
+    }
+    told
 }
 
 /// The codename the image says it is, out of its own `os-release`.
@@ -848,5 +868,45 @@ vm:
     fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp() {
         let layout = vm_disk(&config("schema: 2\nname: runner\ntarget: vm\n"), b"a uki");
         assert!(layout.data.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod told {
+    //! What a build says about the finished tree.
+
+    use super::about_the_tree;
+    use crate::manifest::Package;
+
+    fn package(name: &str, sha256: Option<&str>) -> Package {
+        Package {
+            name: name.to_owned(),
+            version: "1".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: sha256.map(str::to_owned),
+            url: None,
+        }
+    }
+
+    #[test]
+    fn a_package_without_its_checksum_is_said_when_the_indexes_were_read() {
+        let packages = [package("vim", Some("ab")), package("superseded", None)];
+        let told = about_the_tree(&packages, "trixie", true);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].contains("1 installed package(s)"), "{}", told[0]);
+        assert!(told[0].ends_with(": superseded"), "{}", told[0]);
+        assert_eq!(
+            about_the_tree(&packages, "trixie", false),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn an_image_of_another_release_than_the_accounts_is_said() {
+        let told = about_the_tree(&[], "forky", true);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].contains("Debian forky"), "{}", told[0]);
+        assert!(told[0].contains("trixie's"), "{}", told[0]);
+        assert_eq!(about_the_tree(&[], "", true), Vec::<String>::new());
     }
 }

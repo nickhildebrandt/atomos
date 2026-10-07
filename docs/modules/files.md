@@ -154,13 +154,15 @@ files:
     replaces_atomos: true
 ```
 
-**An account a package creates cannot be named as an owner.** `owner: www-data`
-is refused, because nothing in the configuration creates `www-data` — and
-declaring it under `users` does not help, because the image already has an
-account of that name and the account module refuses to make a second. A group
-has a way through: a declared account that joins it makes the name acceptable,
-as in the example below. For an owner, the way through is its number
-([Q-090](../QUESTIONS.md)).
+**An owner is an account the image will have.** One the configuration declares
+under `users`; one every Debian image has — `www-data`, `backup`, base-passwd's
+whole list, with the ids it always has; or one a package creates when it is
+installed — `postgres`, `redis`, `_chrony` (Q-090). The check step knows both of
+Debian's lists, copied into atomos rather than read off the build machine
+([accounts](../build/accounts.md)), and refuses any other name with the ones it
+was probably meant to be. Whether the package that creates an account is
+installed is the build's to find out, in the image: it resolves the name there,
+and refuses with the package that would have created it.
 
 ```yaml refused files.owner
 schema: 2
@@ -168,16 +170,13 @@ name: web
 files:
   - from: ./site/index.html
     to: /srv/site/index.html
-    owner: www-data
+    owner: www-dat
 ```
 
 **A number is taken as it is, by the build and by the claim.** `owner: 33` makes
 the file uid 33's, and `files:owner` compares the file's id with 33 rather than
-with whatever name the image gives that id. It is the way to name an account a
-package creates — but only one whose id is fixed, as Debian fixes `www-data`'s;
-an account a package creates at install time gets whatever id is free.
-Whether the check step should know Debian's fixed accounts by name is
-[Q-090](../QUESTIONS.md).
+with whatever name the image gives that id. It names an account the check step
+cannot: one nothing Debian ships creates.
 
 **A tree is asked for, and so is the answer about dot files.** `recursive` is
 never inferred from the source being a directory — a `from` that has quietly

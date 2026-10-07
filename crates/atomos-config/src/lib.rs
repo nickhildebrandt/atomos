@@ -15,6 +15,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod accounts;
 pub mod advisories;
 mod coherence;
 pub mod country;
@@ -22,6 +23,7 @@ pub mod decisions;
 pub mod error;
 pub mod expectations;
 pub mod inputs;
+pub mod near;
 pub mod schema;
 pub mod unbuilt;
 

@@ -298,7 +298,7 @@ const COHERENT: &str = indoc! {"
       - name: nick
         ssh_keys:
           - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
-      - name: backup
+      - name: archivist
     networks:
       - name: private
         role: provider
@@ -363,7 +363,7 @@ fn reachability_is_claimed_from_both_sides() {
 fn an_account_not_granted_access_is_claimed_to_be_denied() {
     let expectations = derive(&config(COHERENT));
     assert!(
-        expectations.iter().any(|e| e.id == "ssh:denied/backup"),
+        expectations.iter().any(|e| e.id == "ssh:denied/archivist"),
         "adding an account must not quietly add a way in"
     );
 }

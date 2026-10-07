@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Accounts the configuration names and does not declare (Q-090).
+//!
+//! A file may belong to `www-data` and a person may join `audio` although
+//! nothing in the file creates either, because every Debian image has them;
+//! a file may belong to `postgres` because the package that creates it is
+//! what the configuration installs. Which names those are is
+//! [`crate::accounts`]' to say, from lists copied into this crate. A name on
+//! neither list and declared nowhere is a spelling mistake, refused here with
+//! the names that were probably meant -- not after a build has fetched a base
+//! image and installed half a system.
+//!
+//! Whether the package that creates a package's account is installed is not
+//! something a check without the archive can know: it may come as somebody
+//! else's dependency. That is the build's to find out, in the image, and its
+//! refusal names the package.
+
+use super::{Anchor, Contradiction, location};
+use crate::accounts::{self, Kind, Maker};
+use crate::error::ConfigError;
+use crate::near;
+use crate::schema::Config;
+
+/// Every account check.
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+    a_person_is_not_an_account_debian_has(path, config)?;
+    people_join_groups_the_image_has(path, config)?;
+    files_belong_to_accounts_the_image_has(path, config)
+}
+
+/// Whether the image has this user or group: one the configuration declares
+/// -- every account brings a group of its own name, which is a standard the
+/// account module carries -- or one Debian makes.
+fn has(config: &Config, kind: Kind, name: &str) -> bool {
+    name == "root"
+        || config.users.iter().any(|user| user.name.value == name)
+        || accounts::maker(kind, name).is_some()
+}
+
+/// What to say about a name the image does not have: the names nearest it,
+/// if any is near.
+fn meant(kind: Kind, name: &str) -> String {
+    match accounts::nearest(kind, name).as_slice() {
+        [] => String::new(),
+        [one] => format!("`{one}` is a {} Debian has; ", kind.as_str()),
+        several => format!(
+            "{} are {}s Debian has; ",
+            near::listed(several),
+            kind.as_str()
+        ),
+    }
+}
+
+/// A person declared under a name base-passwd already gives an account or a
+/// group: the account module would find it taken, after the packages.
+fn a_person_is_not_an_account_debian_has(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for user in &config.users {
+        let name = &user.name.value;
+        let Some((kind, id)) = [Kind::User, Kind::Group].into_iter().find_map(|kind| {
+            match accounts::maker(kind, name)? {
+                Maker::Fixed(id) => Some((kind, id)),
+                Maker::Packages(_) => None,
+            }
+        }) else {
+            continue;
+        };
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: location(&user.name),
+            field: "users.name".to_owned(),
+            problem: format!(
+                "a name every Debian image already gives a {}",
+                kind.as_str()
+            ),
+            expected: "a name base-passwd does not use".to_owned(),
+            found: format!("{name:?}"),
+            remedy: format!(
+                "base-passwd makes the {} {name:?} with id {id} on every Debian image, and an \
+                 account comes with a group of its own name; choose another name",
+                kind.as_str()
+            ),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// A person who joins a group nothing creates: a spelling mistake the build
+/// would find only after the packages are installed.
+fn people_join_groups_the_image_has(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for user in &config.users {
+        let Some(group) = user
+            .groups
+            .iter()
+            .find(|group| !has(config, Kind::Group, &group.value))
+        else {
+            continue;
+        };
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: location(group),
+            field: "users.groups".to_owned(),
+            problem: "a group nothing in this image creates".to_owned(),
+            expected: "a group Debian has -- base-passwd's, or one a package creates -- or one \
+                       named after an account under `users`"
+                .to_owned(),
+            found: format!("{:?}", group.value),
+            remedy: format!(
+                "{}a group named after an account comes with it",
+                meant(Kind::Group, &group.value)
+            ),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// A copied file owned by a name nothing creates. The copy would succeed and
+/// the file would end up owned by whatever the name resolved to, which on a
+/// system that does not have it is nobody.
+///
+/// A numeric id is passed through untouched: there is nothing in the
+/// configuration to check it against, and inventing a check would mean
+/// inventing an answer.
+fn files_belong_to_accounts_the_image_has(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for file in &config.files {
+        for (declared, field, kind) in [
+            (file.owner.as_ref(), "files.owner", Kind::User),
+            (file.group.as_ref(), "files.group", Kind::Group),
+        ] {
+            let Some(name) = declared else { continue };
+            if name.value.chars().all(|c| c.is_ascii_digit()) || has(config, kind, &name.value) {
+                continue;
+            }
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!(
+                    "{} is given to {:?}, which neither this configuration nor Debian creates",
+                    file.to.value, name.value
+                ),
+                primary: Anchor {
+                    location: location(name),
+                    field: field.to_owned(),
+                    note: format!("names {:?}", name.value),
+                },
+                related: vec![Anchor {
+                    location: location(&file.to),
+                    field: "files.to".to_owned(),
+                    note: "the file copied here".to_owned(),
+                }],
+                remedy: format!(
+                    "{}declare the {} under `users`, give a numeric id, or leave it out and the \
+                     file stays root's",
+                    meant(kind, &name.value),
+                    match kind {
+                        Kind::User => "account",
+                        Kind::Group => "account the group is named after",
+                    }
+                ),
+            }
+            .at());
+        }
+    }
+    Ok(())
+}

@@ -432,6 +432,41 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
 }
 
 #[test]
+fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
+    use atomos_modulekit::{Module as _, Need, Step};
+
+    let shipped = Shipped::new("owner-packaged");
+    shipped.file("thing", b"x\n", 0o644);
+    let step = Step::new("files", "copy thing to /srv/thing")
+        .with("from", "thing")
+        .with("to", "/srv/thing")
+        .with("owner", "postgres")
+        .with("group", "root")
+        .with("mode", "from the source")
+        .with("recursive", "false")
+        .reading(Need::file("thing"));
+
+    let mut image = base::image();
+    let Err(error) = atomos_modules::files::Files.run(
+        &step,
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new(&shipped.0),
+            sandbox: &base::Nothing,
+            written: &atomos_modulekit::Written::default(),
+        },
+    ) else {
+        panic!("postgres is not in an image nothing installed PostgreSQL into");
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("`postgresql-common` creates it when it is installed"),
+        "{error}"
+    );
+}
+
+#[test]
 fn a_source_that_moved_since_the_check_says_which_one() {
     let shipped = Shipped::new("moved");
     shipped.file("motd", b"hello\n", 0o644);

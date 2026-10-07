@@ -269,10 +269,12 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
         return Err(Error::Unsupported {
             module: ID,
             problem: format!(
-                "{} joins {missing:?}, and the image has no such group. A group is created by \
-                 the package that owns it or by the account that is named after it; a group \
-                 nothing created is a spelling mistake that would otherwise be silently ignored",
-                account.name
+                "{} joins {missing:?}, and the image has no such group. {}",
+                account.name,
+                missing.first().map_or_else(String::new, |group| made_by(
+                    atomos_config::accounts::Kind::Group,
+                    group
+                ))
             ),
         });
     }
@@ -560,5 +562,21 @@ impl Module for AccountModule {
                 step.summary
             ),
         })
+    }
+}
+
+/// Who would have made an account the image does not have, as a sentence:
+/// the package that creates it, which this configuration did not install --
+/// the check step lets its name through, and only the image can say whether
+/// it came (Q-090).
+pub(crate) fn made_by(kind: atomos_config::accounts::Kind, name: &str) -> String {
+    match atomos_config::accounts::maker(kind, name) {
+        Some(atomos_config::accounts::Maker::Packages(packages)) => format!(
+            "{} creates it when it is installed, and nothing installed it",
+            atomos_config::near::either(&packages)
+        ),
+        _ => "An account is created by the package that owns it or declared under `users`; a \
+              numeric id is taken as it is"
+            .to_owned(),
     }
 }

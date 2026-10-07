@@ -385,6 +385,23 @@ fn a_group_that_is_not_in_the_image_is_a_spelling_mistake_and_says_so() {
 }
 
 #[test]
+fn a_group_a_package_creates_names_the_package_when_it_did_not_come() {
+    // The check step lets `docker` through, because docker.io creates it
+    // (Q-090); only the image says whether docker.io was installed.
+    let mut rootfs = base::image();
+    let error = account::install(
+        &mut rootfs,
+        &Account::person("ada").in_groups(["docker".to_owned()]),
+    )
+    .expect_err("nothing installed docker.io");
+    let rendered = error.to_string();
+    assert!(
+        rendered.contains("`docker.io` creates it when it is installed"),
+        "{rendered}"
+    );
+}
+
+#[test]
 fn a_range_with_nothing_left_in_it_says_which_range_and_how_far() {
     // Service ids are 100 to 999, which is a range a machine can genuinely
     // run out of -- a few hundred services and every one of them wanting an
