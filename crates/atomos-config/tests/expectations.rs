@@ -369,6 +369,53 @@ fn an_account_not_granted_access_is_claimed_to_be_denied() {
 }
 
 #[test]
+fn a_security_key_is_claimed_accepted_and_only_when_touched() {
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: nick
+            ssh_keys:
+              - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
+          - name: ada
+            ssh_keys:
+              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada
+        networks:
+          - name: private
+            role: provider
+            vlan: 30
+            address: 192.168.10.1/24
+        ssh:
+          reachable_from: [private]
+          users:
+            - name: nick
+              keys: declared
+            - name: ada
+              keys: declared
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+    "};
+    let expectations = derive(&config(source));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "ssh:security_key/nick")
+        .expect("the security-key claim");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("sshd's own reading: {:?}", claim.check);
+    };
+    let script = argv.last().expect("a script");
+    assert!(script.contains("sshd -T -C user=nick"), "{script}");
+    assert!(
+        script.contains("pubkeyauthoptions touch-required"),
+        "{script}"
+    );
+    assert!(
+        !expectations.iter().any(|e| e.id == "ssh:security_key/ada"),
+        "an account without one has no such claim"
+    );
+}
+
+#[test]
 fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
     let source = indoc! {"
         schema: 2

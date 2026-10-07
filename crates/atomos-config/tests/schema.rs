@@ -529,7 +529,7 @@ fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
     // nothing at build time saying why.
     for refused in [
         "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY=",
-        "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29t",
+        "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTY=",
     ] {
         let invalid = expect_invalid(&format!(
             "users:\n  - name: nick\n    ssh_keys:\n      - {refused:?}\n"
@@ -547,6 +547,32 @@ fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
             invalid.remedy
         );
     }
+}
+
+#[test]
+fn a_security_key_is_accepted() {
+    // Ed25519 on a FIDO token: the private key never leaves it (Q-087).
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        users:
+          - name: nick
+            ssh_keys:
+              - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
+        networks:
+          - name: private
+            role: provider
+            vlan: 30
+            address: 192.168.10.1/24
+        ssh:
+          reachable_from: [private]
+          users:
+            - name: nick
+              keys: declared
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+    "};
+    parse("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
 }
 
 #[test]

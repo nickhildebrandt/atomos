@@ -45,7 +45,7 @@ What is decided here and cannot be set:
 | Not as root, ever | `PermitRootLogin no` — and there is no key on root's account either; both are said rather than one relied on |
 | Nothing carried but the session | `AllowTcpForwarding no`, `AllowAgentForwarding no`, `AllowStreamLocalForwarding no`, `GatewayPorts no`, `PermitTunnel no`, `X11Forwarding no` |
 | The client's environment stays the client's | `PermitUserEnvironment no` |
-| Modern algorithms, written out | `KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org`; `Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256`. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
+| Modern algorithms, written out | `KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org`; `Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256`, and `PubkeyAuthOptions touch-required`, so a security key signs only when it is touched. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
 | A connection that is not a session yet costs something | `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4` |
 | A client that has gone is let go | `ClientAliveInterval 300`, `ClientAliveCountMax 2` |
 | The port | 22. A non-standard port is obscurity, and the firewall already decides who may reach it |
@@ -197,12 +197,15 @@ changed. Why that is preferred over a key made at build time, and what a
 machine with no vault does, is
 [the first boot](../planning/the-first-boot.md#the-fallback-a-machine-with-no-runtime-vault).
 
-**Only Ed25519 and RSA keys.** `PubkeyAcceptedAlgorithms` allows `ssh-ed25519`
-(and its certificate) and RSA with SHA-2, and the check refuses any other key
-type — an ECDSA or a security-key (`sk-`) key — rather than writing a key the
-server would then refuse at login. Use an Ed25519 key; an `ssh-rsa` key still
-works, signed with SHA-2. Whether security keys should be allowed is
-[Q-087](../QUESTIONS.md).
+**Ed25519, on a security key or not, and RSA.** `PubkeyAcceptedAlgorithms`
+allows `ssh-ed25519` and `sk-ssh-ed25519@openssh.com` (each with its
+certificate) and RSA with SHA-2, and the check refuses any other key type — ECDSA
+on the NIST curves, `sk-ecdsa-sha2-nistp256@openssh.com` — rather than writing a
+key the server would then refuse at login. A security key (`ssh-keygen -t
+ed25519-sk`) is the strongest of them: the private key never leaves the token,
+and with `PubkeyAuthOptions touch-required` every login needs it touched, which
+no line in `authorized_keys` can turn off (Q-087). An `ssh-rsa` key still works,
+signed with SHA-2.
 
 ```yaml refused users.ssh_keys
 schema: 2

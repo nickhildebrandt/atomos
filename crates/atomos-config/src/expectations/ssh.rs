@@ -13,7 +13,7 @@
 //! same key on every machine made from this file.
 
 use super::{Check, Expectation, Level, Origin};
-use crate::schema::{Config, KeySource, Port};
+use crate::schema::{Config, KeySource, Port, SECURITY_KEY};
 
 /// The port SSH answers on. Not configurable: a non-standard port is
 /// obscurity, and the firewall already decides who may reach it.
@@ -112,6 +112,36 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                 argv: allows(name, true),
             },
         });
+
+        // A security key is accepted, and only touched: sshd's own reading of
+        // both, for an account that has one.
+        let account = config
+            .users
+            .iter()
+            .find(|account| &account.name.value == name);
+        if let Some(key) = account.and_then(|account| {
+            account
+                .ssh_keys
+                .iter()
+                .find(|key| key.value.trim_start().starts_with(SECURITY_KEY))
+        }) {
+            out.push(Expectation {
+                id: format!("ssh:security_key/{name}"),
+                level: Level::Two,
+                origin: Origin::declared("users.ssh_keys", key.defined.line()),
+                check: Check::CommandSucceeds {
+                    argv: vec![
+                        "sh".to_owned(),
+                        "-c".to_owned(),
+                        format!(
+                            "read=$(sshd -T -C user={name}) && printf '%s\\n' \"$read\" | \
+                             grep -qx 'pubkeyacceptedalgorithms .*{SECURITY_KEY}.*' && printf \
+                             '%s\\n' \"$read\" | grep -qx 'pubkeyauthoptions touch-required'"
+                        ),
+                    ],
+                },
+            });
+        }
 
         if granted.keys.value == KeySource::Generate {
             out.push(Expectation {

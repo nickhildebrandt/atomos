@@ -62,14 +62,6 @@ crate of its own is decided by which is cleaner. Writing to a block device needs
 root; that is **checked, and said clearly, before anything is written**, never
 discovered halfway.
 
-## Q-087 — Security keys for SSH
-
-`sk-ssh-ed25519@openssh.com` and its certificate type join
-`PubkeyAcceptedAlgorithms` and the accepted list, and nothing else does: the
-private key never leaves the hardware, every login needs the token touched, and
-it cannot be phished. ECDSA on the NIST curves and
-`sk-ecdsa-sha2-nistp256@openssh.com` stay out on purpose.
-
 ## Q-088 — One keyboard layout
 
 A list in `system.keyboard` is refused, with a message saying to write one

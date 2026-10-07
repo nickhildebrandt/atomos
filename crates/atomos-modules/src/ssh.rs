@@ -137,8 +137,13 @@ const DECIDED: &[(&str, &str)] = &[
     ),
     (
         "PubkeyAcceptedAlgorithms",
-        "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256",
+        "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
+         sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256",
     ),
+    // A security key signs only when it is touched, whatever an
+    // authorized_keys line could say: written out, because the guarantee is
+    // the reason such a key is accepted (Q-087).
+    ("PubkeyAuthOptions", "touch-required"),
     // A connection that is not a session yet costs the machine something, and
     // a machine on a network anybody can reach gets a lot of them.
     ("MaxAuthTries", "3"),

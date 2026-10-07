@@ -234,7 +234,7 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
         "call the machine gw01",
         "keep time in Europe/Berlin",
         "let nick in over ssh",
-        "let nick log in with one key",
+        "let nick log in with 2 keys",
         "copy ./motd to /etc/motd",
     ] {
         assert!(

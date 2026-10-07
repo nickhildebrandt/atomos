@@ -189,11 +189,16 @@ fn is_login_name(value: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
 }
 
-/// Key types the `sshd` this project configures accepts: Ed25519, and RSA
-/// signed with SHA-2 (the ssh module's `PubkeyAcceptedAlgorithms`). Ed25519
-/// first because it is what people should use, RSA because it is what they
-/// have.
-const ACCEPTED_KEY_TYPES: &[&str] = &["ssh-ed25519", "ssh-rsa"];
+/// Key types the `sshd` this project configures accepts: Ed25519, on a
+/// security key or not, and RSA signed with SHA-2 (the ssh module's
+/// `PubkeyAcceptedAlgorithms`). Ed25519 first because it is what people should
+/// use, on a security key because that is the strongest there is -- the
+/// private key never leaves the token, and every login needs it touched
+/// (Q-087) -- and RSA because it is what people have.
+const ACCEPTED_KEY_TYPES: &[&str] = &["ssh-ed25519", "sk-ssh-ed25519@openssh.com", "ssh-rsa"];
+
+/// The key type of a security key, which the ssh claims ask about.
+pub(crate) const SECURITY_KEY: &str = "sk-ssh-ed25519@openssh.com";
 
 /// Key types OpenSSH knows and that `sshd` on this machine is told to refuse.
 ///
@@ -204,7 +209,6 @@ const REFUSED_BY_SSHD: &[&str] = &[
     "ecdsa-sha2-nistp256",
     "ecdsa-sha2-nistp384",
     "ecdsa-sha2-nistp521",
-    "sk-ssh-ed25519@openssh.com",
     "sk-ecdsa-sha2-nistp256@openssh.com",
     "ssh-dss",
 ];
@@ -279,7 +283,8 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
         ),
         found: format!("{:?}", truncate(value, 40)),
         remedy: if !type_ok && REFUSED_BY_SSHD.contains(&key_type) {
-            "only Ed25519 and RSA keys are accepted; make one with `ssh-keygen -t ed25519`"
+            "only Ed25519 keys -- on a security key or not -- and RSA keys are accepted; make \
+             one with `ssh-keygen -t ed25519`, or `ssh-keygen -t ed25519-sk` on a security key"
                 .to_owned()
         } else {
             "paste the whole single line from the .pub file, including the type prefix".to_owned()

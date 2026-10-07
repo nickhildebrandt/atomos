@@ -52,7 +52,7 @@ examples/office-gateway.atomos.yaml: valid
   description:  Gateway and app host for the Berlin office
   packages:     3
   users:        1
-  expectations: 121
+  expectations: 123
   note: the configuration names 1 secret(s), and there is no vault at examples/office-gateway.atomos.vault
         the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
   decided:
@@ -237,7 +237,7 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - keep time in Europe/Berlin
     - create the account nick
     - copy ./motd to /etc/motd
-    - let nick log in with one key
+    - let nick log in with 2 keys
   root:         18701 paths, 245575680 bytes
   bootable:     279944704 bytes
   manifest:     gw.efi.manifest.json

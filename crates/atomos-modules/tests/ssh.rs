@@ -213,6 +213,14 @@ fn the_algorithms_are_written_out_rather_than_left_to_the_distribution() {
     assert!(written.contains("KexAlgorithms sntrup761x25519-sha512@openssh.com"));
     assert!(written.contains("Ciphers chacha20-poly1305@openssh.com"));
     assert!(written.contains("MACs hmac-sha2-512-etm@openssh.com"));
+    // Ed25519 on a security key too, and such a key only when it is touched
+    // (Q-087); ECDSA on the NIST curves neither way.
+    assert!(written.contains("sk-ssh-ed25519@openssh.com,"), "{written}");
+    assert!(
+        written.contains("PubkeyAuthOptions touch-required"),
+        "{written}"
+    );
+    assert!(!written.contains("ecdsa"), "{written}");
     assert!(!written.contains("hmac-sha1"), "{written}");
     assert!(!written.contains("cbc"), "{written}");
 }
