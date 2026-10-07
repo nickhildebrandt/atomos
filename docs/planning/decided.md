@@ -62,16 +62,6 @@ crate of its own is decided by which is cleaner. Writing to a block device needs
 root; that is **checked, and said clearly, before anything is written**, never
 discovered halfway.
 
-## Q-088 — One keyboard layout
-
-A list in `system.keyboard` is refused, with a message saying to write one
-layout. There is no field for XKB options by decision (`XKBOPTIONS` stays
-empty), so a second layout is unreachable on the console and reachable in a
-graphical session only by a desktop's own switch: a list would accept what it
-cannot deliver. The machines this project builds are servers, gateways, kiosks
-and runners; when a desktop for a person typing arrives, a list with one fixed
-toggle can be decided then.
-
 ## Q-089 — A rate nothing applies is refused
 
 A `rate` on a group, or on a client in it, is refused when no route lists the

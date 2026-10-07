@@ -94,15 +94,6 @@ impl System {
             .map_or(DEFAULT_KEYBOARD, |k| &k.value)
     }
 
-    /// The layout the text console holds: the first of a list, because a
-    /// console keymap is one layout and nothing on the console switches
-    /// between several.
-    #[must_use]
-    pub fn console_keymap(&self) -> &str {
-        let layouts = self.keyboard_or_default();
-        layouts.split(',').next().unwrap_or(layouts)
-    }
-
     /// The locale this system will have, declared or defaulted.
     #[must_use]
     pub fn locale_or_default(&self) -> &str {
@@ -192,14 +183,29 @@ fn validate_country(path: &str, country: &Spanned<String>) -> Result<(), ConfigE
     .at())
 }
 
-/// An X keyboard layout code: lowercase letters, optionally comma-separated.
+/// One X keyboard layout code, in lowercase letters.
+///
+/// One, not a list (Q-088): switching between layouts is an XKB option, and
+/// there is no field for options, so a second layout would be unreachable on
+/// the console and reachable in a graphical session only through a desktop's
+/// own switch -- a field that accepted what it could not deliver.
 fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), ConfigError> {
     let value = &keyboard.value;
-    let ok = !value.is_empty()
-        && value
-            .split(',')
-            .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_lowercase()));
-    if ok {
+    if value.contains(',') {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(keyboard),
+            field: "system.keyboard".to_owned(),
+            problem: "a list of keyboard layouts".to_owned(),
+            expected: "one layout code, such as de".to_owned(),
+            found: format!("{value:?}"),
+            remedy: "write the one layout the machine is typed on: nothing here switches \
+                     between layouts, so a second one could never be reached"
+                .to_owned(),
+        }
+        .at());
+    }
+    if !value.is_empty() && value.chars().all(|c| c.is_ascii_lowercase()) {
         return Ok(());
     }
     Err(crate::error::Invalid {
@@ -207,8 +213,7 @@ fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), Confi
         location: at(keyboard),
         field: "system.keyboard".to_owned(),
         problem: "not a keyboard layout code".to_owned(),
-        expected: "a lowercase layout code such as de, or a comma-separated list such as de,us"
-            .to_owned(),
+        expected: "a lowercase layout code such as de".to_owned(),
         found: format!("{value:?}"),
         remedy: "write the layout code alone: there is no field for a variant or an option, \
                  and the layout is written with none"

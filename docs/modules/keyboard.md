@@ -14,10 +14,23 @@ console.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `system.keyboard` | string | `us` | no | An X keyboard layout code in lowercase letters — `de`, `ch`, `fr` — or a comma-separated list of them, `de,us` |
+| `system.keyboard` | string | `us` | no | One X keyboard layout code in lowercase letters — `de`, `ch`, `fr` |
 
-There is no field for a model, a variant or options. What the file says for
-`keyboard: de`, below the header every system file carries:
+There is no field for a model, a variant or options — and so **one layout, not a
+list**: switching between layouts is an XKB option, and without one a second
+layout could never be reached on the console, nor in a kiosk with no desktop of
+its own to switch. A list is refused rather than accepted and half delivered
+(Q-088).
+
+```yaml refused system.keyboard
+schema: 2
+name: gw
+system:
+  keyboard: de,us
+```
+
+What the file says for `keyboard: de`, below the header every system file
+carries:
 
 ```
 XKBMODEL="pc105"

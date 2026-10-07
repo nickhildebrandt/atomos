@@ -135,7 +135,6 @@ fn timezone(system: &System) -> Vec<Expectation> {
 
 fn keyboard(system: &System) -> Vec<Expectation> {
     let value = system.keyboard_or_default().to_owned();
-    let console = system.console_keymap().to_owned();
     let origin = origin_of(system.keyboard.as_ref(), "system.keyboard");
     vec![
         Expectation {
@@ -155,7 +154,7 @@ fn keyboard(system: &System) -> Vec<Expectation> {
             origin: origin.clone(),
             check: Check::FileContains {
                 path: "/etc/default/keyboard".to_owned(),
-                needle: format!("KEYMAP={console}\n"),
+                needle: format!("KEYMAP={value}\n"),
             },
         },
         // The live half, asked of the console rather than of whatever set it:
@@ -165,8 +164,7 @@ fn keyboard(system: &System) -> Vec<Expectation> {
             id: "system:keyboard/live".to_owned(),
             level: Level::Three,
             origin: origin_of(system.keyboard.as_ref(), "system.keyboard"),
-            // The console holds one layout, the first of a list.
-            check: Check::ConsoleKeymapIs { layout: console },
+            check: Check::ConsoleKeymapIs { layout: value },
         },
     ]
 }

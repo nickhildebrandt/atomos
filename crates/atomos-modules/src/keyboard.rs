@@ -100,15 +100,12 @@ impl Module for Keyboard {
         Ok(vec![
             apt::installing(Step::new(ID, format!("lay the keyboard out as {layout}")))
                 .declared("system.keyboard", system.keyboard.as_ref().map(at))
-                .with("keyboard", layout)
-                .with("console", system.console_keymap()),
+                .with("keyboard", layout),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let (Some(layout), Some(console)) =
-            (step.inputs.get("keyboard"), step.inputs.get("console"))
-        else {
+        let Some(layout) = step.inputs.get("keyboard") else {
             return Err(Error::Unsupported {
                 module: ID,
                 problem: "a step with no keyboard in it, which the planner does not produce"
@@ -120,15 +117,14 @@ impl Module for Keyboard {
         // as a shell fragment. BACKSPACE=guess is what Debian's own installer
         // writes and what makes the key do what the terminal expects. KEYMAP
         // is systemd's spelling of the same fact, and it is in this file
-        // because this is the file systemd is pointed at. It names one keymap,
-        // where XKBLAYOUT may name several, so it is the first of them.
+        // because this is the file systemd is pointed at.
         systemfile::install(
             build.image,
             &SystemFile {
                 path: KEYBOARD.to_owned(),
                 contents: format!(
                     "XKBMODEL=\"pc105\"\nXKBLAYOUT=\"{layout}\"\nXKBVARIANT=\"\"\n\
-                     XKBOPTIONS=\"\"\nBACKSPACE=\"guess\"\nKEYMAP={console}\n"
+                     XKBOPTIONS=\"\"\nBACKSPACE=\"guess\"\nKEYMAP={layout}\n"
                 ),
                 because: "system.keyboard".to_owned(),
             },

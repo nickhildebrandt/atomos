@@ -279,7 +279,7 @@ fn timezone_paths_and_traversal_are_rejected() {
 
 #[test]
 fn keyboard_layouts_must_be_layout_codes() {
-    for bad in ["DE", "de,", "", "de nodeadkeys"] {
+    for bad in ["DE", "de_ch", "", "de nodeadkeys"] {
         let invalid = expect_invalid(&format!("system:\n  keyboard: {bad:?}\n"));
         assert_eq!(invalid.field, "system.keyboard", "for {bad:?}");
         // The remedy may not send anybody to a field that is not there.
@@ -292,9 +292,16 @@ fn keyboard_layouts_must_be_layout_codes() {
 }
 
 #[test]
-fn a_comma_separated_layout_list_is_accepted() {
-    let source = with_preamble("system:\n  keyboard: de,us\n");
-    parse("test.yaml", &source).expect("more than one layout is legitimate");
+fn a_list_of_layouts_is_refused_with_one_to_write() {
+    // Nothing switches between them, so the second could never be reached
+    // (Q-088).
+    let invalid = expect_invalid("system:\n  keyboard: de,us\n");
+    assert_eq!(invalid.field, "system.keyboard");
+    assert!(
+        invalid.problem.contains("a list of keyboard layouts"),
+        "{invalid}"
+    );
+    assert!(invalid.expected.contains("one layout code"), "{invalid}");
 }
 
 // --- locale ------------------------------------------------------------
