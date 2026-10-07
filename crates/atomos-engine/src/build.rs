@@ -483,11 +483,10 @@ fn fit_for_a_test(config: &Config, rootfs: &mut Rootfs, testd: &[u8]) -> Result<
 /// What has to be said when a step that installs packages came from the cache
 /// and nothing checked whether the archive has moved since.
 ///
-/// The state of the archive is asked of the module that installs from it, and
-/// until that module can check what the archive says — a signature verifier,
-/// Q-083 — it answers nothing. A package step served from the cache is then
-/// as old as the build that kept it, and that is not something to do quietly
-/// (§6a, §13).
+/// The state of the archive is asked of the module that installs from it; a
+/// module that installs packages and says nothing about where from leaves a
+/// package step served from the cache as old as the build that kept it, and
+/// that is not something to do quietly (§6a, §13).
 fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Option<String> {
     let served = plan
         .steps
@@ -495,9 +494,9 @@ fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Optio
         .zip(&report.from_cache)
         .any(|(planned, from_cache)| planned.installs && *from_cache);
     (served && *upstream == Asked::Nothing).then(|| {
-        "a step that installs packages was taken from the cache, and whether Debian's archive \
-         has changed since was not checked: that check waits on a signature verifier (Q-083). \
-         The packages are as of the build that kept the step; `--fresh` installs today's"
+        "a step that installs packages was taken from the cache, and no module said what it \
+         installs from, so whether the archive has changed since was not checked. The packages \
+         are as of the build that kept the step; `--fresh` installs today's"
             .to_owned()
     })
 }
@@ -567,7 +566,18 @@ pub fn assemble(
     if plan.installs() {
         progress.phase(Phase::Asking);
     }
-    let (upstream, answer_unkept) = upstream::ask(registry, &rootfs, &cache, plan.installs());
+    let fetch = |url: &str| {
+        atomos_oci::archive::fetch(url, upstream::LARGEST_RELEASE)
+            .map_err(|error| error.to_string())
+    };
+    let (upstream, answer_unkept) = upstream::ask(
+        registry,
+        &rootfs,
+        &cache,
+        plan.installs(),
+        &fetch,
+        std::time::SystemTime::now(),
+    );
     unkept.extend(answer_unkept);
     let cache = match upstream {
         Asked::Nothing => cache,
@@ -659,7 +669,7 @@ mod unchecked {
             &Asked::Nothing,
         )
         .expect("said");
-        assert!(said.contains("Q-083"), "{said}");
+        assert!(said.contains("not checked"), "{said}");
         assert!(said.contains("--fresh"), "what to do about it: {said}");
     }
 

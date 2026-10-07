@@ -6,7 +6,7 @@
 //! and a manifest that said "14:00" without saying where would be a record
 //! nobody can compare with another one.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// As a person reads it in a warning: `2024-02-29 12:00 UTC`.
 pub(crate) fn readable(moment: SystemTime) -> String {
@@ -18,6 +18,53 @@ pub(crate) fn readable(moment: SystemTime) -> String {
 pub(crate) fn recorded(moment: SystemTime) -> String {
     let (year, month, day, hour, minute, second) = parts(moment);
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+/// A moment as Debian's release files write one: RFC 2822,
+/// `Wed, 07 Oct 2026 08:02:33 UTC`. None for anything else -- another zone, a
+/// day the month does not have -- because a date read wrong is a signature
+/// read as current that is not.
+pub(crate) fn of_release(text: &str) -> Option<SystemTime> {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let text = text.trim();
+    let text = text.split_once(", ").map_or(text, |(_, date)| date);
+    let fields: Vec<&str> = text.split_whitespace().collect();
+    let [day, month, year, time, zone] = fields.as_slice() else {
+        return None;
+    };
+    if !matches!(*zone, "UTC" | "GMT" | "+0000") {
+        return None;
+    }
+    let number = |field: &str| field.parse::<u64>().ok();
+    let (day, year) = (number(day)?, number(year)?);
+    let month = MONTHS.iter().position(|name| name == month)? as u64 + 1;
+    let clock: Vec<u64> = time.split(':').map(number).collect::<Option<_>>()?;
+    let [hour, minute, second] = clock.as_slice() else {
+        return None;
+    };
+    if *hour > 23 || *minute > 59 || *second > 60 || !(1970..=9999).contains(&year) {
+        return None;
+    }
+    let days = days_since_1970(year, month, day)?;
+    Some(UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
+}
+
+/// The days from 1970-01-01 to a date, by Howard Hinnant's algorithm -- and
+/// none for a date that is not one, which going there and back tells.
+fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let shifted = if month <= 2 { year - 1 } else { year };
+    let era = shifted / 400;
+    let year_of_era = shifted - era * 400;
+    let shifted_month = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = (era * 146_097 + day_of_era).checked_sub(719_468)?;
+    (civil(days) == (year, month, day)).then_some(days)
 }
 
 /// The calendar parts of a moment. Before 1970 is 1970: nothing this project
@@ -48,4 +95,40 @@ fn civil(days: u64) -> (u64, u64, u64) {
     };
     let year = year_of_era + era * 400 + u64::from(month <= 2);
     (year, month, day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{UNIX_EPOCH, of_release, recorded};
+
+    #[test]
+    fn a_release_file_date_reads_as_the_moment_it_names() {
+        let read = |text: &str| of_release(text).map(recorded);
+        assert_eq!(
+            read("Wed, 07 Oct 2026 08:02:33 UTC").as_deref(),
+            Some("2026-10-07T08:02:33Z")
+        );
+        assert_eq!(
+            read("29 Feb 2024 12:00:00 +0000").as_deref(),
+            Some("2024-02-29T12:00:00Z")
+        );
+        assert_eq!(
+            of_release("Thu, 01 Jan 1970 00:00:00 GMT"),
+            Some(UNIX_EPOCH)
+        );
+        for wrong in [
+            "Wed, 07 Oct 2026 08:02:33 CEST",
+            "Wed, 07 Oct 2026 08:02:33 +0200",
+            "29 Feb 2025 12:00:00 UTC",
+            "31 Apr 2026 12:00:00 UTC",
+            "07 Okt 2026 08:02:33 UTC",
+            "07 Oct 2026 24:00:00 UTC",
+            "07 Oct 2026 08:02 UTC",
+            "07 Oct 2026 08:02:33",
+            "07 Oct 1969 08:02:33 UTC",
+            "",
+        ] {
+            assert_eq!(of_release(wrong), None, "{wrong}");
+        }
+    }
 }

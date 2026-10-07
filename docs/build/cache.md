@@ -61,9 +61,13 @@ build report — forgetting it fails towards doing the work.
 archive** ([Q-079](../QUESTIONS.md), [§13](../../CONTRIBUTING.md)). A step that
 installs packages and was kept yesterday would otherwise be served today, apt
 would never be asked, and this morning's security update would never arrive. So
-the module that installs packages says what the archive looks like now — a
-digest made from Debian's signed index files — and the results of that step and
-of every step after it are kept under that state as well. When the archive
+the module that installs packages says what to ask — the `InRelease` of the
+image's release, its updates and its security suite, and the keyring the base
+image ships — and the engine fetches each, **checks its signature against that
+keyring** ([decision 0024](../decisions/0024-a-verifier-of-our-own.md)), refuses
+one past its `Valid-Until` or dated in the future, and makes a digest of the
+hashes it names for every component's package index. The results of the first
+package step and of every step after it are kept under that state as well. When the archive
 changes, those steps run again; the ones before the first package step do not,
 and apt, once it runs, decides everything else.
 
@@ -72,13 +76,10 @@ checked answer stands in and the build **says so as its last line**, with the
 date of that answer; when there never was one, those steps neither come from the
 cache nor go into it, and apt runs and asks for itself.
 
-**Built, and not yet asking.** The engine side is in place; the module that
-installs packages answers only once what Debian's archive says can be checked
-against its signature, and the verifier for that is [Q-083](../QUESTIONS.md).
-Until then a package step is kept under its key alone, as before — and when one
-is served from the cache, the build says so as its last line, because a package
-step as old as the build that kept it is not something to serve quietly.
-`--fresh` installs today's packages.
+A file whose signature does not hold is no answer — the same as one that never
+came — and so is one a mirror serves past the moment the archive said it would
+stop standing: that is how a security update is kept from a machine without a
+signature being touched.
 
 That chain is what makes a hit safe in the middle of a build: whether the image
 reached this state by being restored or by doing the work, it is the same

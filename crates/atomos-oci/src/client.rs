@@ -57,10 +57,10 @@ const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
 /// slow network; past it, the registry is not slow but unreachable, and a
 /// firewall that drops rather than refuses would otherwise hold the build for as
 /// long as anything is willing to wait (§13: both paths).
-const CONNECT: Duration = Duration::from_secs(10);
+pub(crate) const CONNECT: Duration = Duration::from_secs(10);
 
 /// How long a registry may think before it starts to answer.
-const ANSWER: Duration = Duration::from_secs(30);
+pub(crate) const ANSWER: Duration = Duration::from_secs(30);
 
 /// The slowest download a build still waits out: 128 KiB a second.
 ///
@@ -74,8 +74,34 @@ const SLOWEST: u64 = 128 * 1024;
 const BODY_AT_LEAST: Duration = Duration::from_secs(30);
 
 /// How long the body of an answer of at most `limit` bytes may take.
-fn body_budget(limit: u64) -> Duration {
+pub(crate) fn body_budget(limit: u64) -> Duration {
     Duration::from_secs(limit / SLOWEST).max(BODY_AT_LEAST)
+}
+
+/// An HTTP client with this crate's patience and trust.
+///
+/// A status is not an error here: a 401 is the first half of a registry's
+/// conversation, not a failure, and with the default the headers naming where
+/// to get a token never reach this code. Whoever asks reads the status.
+pub(crate) fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_resolve(Some(CONNECT))
+        .timeout_connect(Some(CONNECT))
+        .timeout_send_request(Some(CONNECT))
+        .timeout_recv_response(Some(ANSWER))
+        .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
+        .http_status_as_error(false)
+        // The machine's own trust store, not a bundle compiled into this
+        // binary. A vendored list ages on its own schedule; the operator's
+        // store is what they maintain and what every other tool on the
+        // machine already honours.
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .into()
 }
 
 /// What can go wrong talking to a registry.
@@ -182,28 +208,7 @@ impl Client {
     /// Start talking about one repository.
     #[must_use]
     pub fn new(reference: &Reference) -> Self {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_resolve(Some(CONNECT))
-            .timeout_connect(Some(CONNECT))
-            .timeout_send_request(Some(CONNECT))
-            .timeout_recv_response(Some(ANSWER))
-            .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
-            // A 401 is the first half of the conversation, not a failure. With
-            // the default the headers naming where to get a token never reach
-            // this code, and every anonymous pull ends as "authentication
-            // atomos cannot provide".
-            .http_status_as_error(false)
-            // The machine's own trust store, not a bundle compiled into this
-            // binary. A vendored list ages on its own schedule; the operator's
-            // store is what they maintain and what every other tool on the
-            // machine already honours.
-            .tls_config(
-                ureq::tls::TlsConfig::builder()
-                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                    .build(),
-            )
-            .build()
-            .into();
+        let agent = agent();
         Self {
             agent,
             registry: reference.registry.clone(),

@@ -58,6 +58,14 @@ path = "targets/render_config.rs"
 name = "read_cmdline"
 path = "targets/read_cmdline.rs"
 
+[[bin]]
+name = "verify_signed"
+path = "targets/verify_signed.rs"
+
+[[bin]]
+name = "read_keyring"
+path = "targets/read_keyring.rs"
+
 # `cargo afl build` sets this; ordinary cargo does not, and rustc has no way to
 # know the cfg is ours rather than a typo.
 [lints.rust]

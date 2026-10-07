@@ -8,15 +8,14 @@
 //! says so; a build that never got an answer neither serves nor keeps what
 //! depends on one; and a build that installs nothing asks nothing.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_engine::keys::Key;
-use atomos_engine::store::{Cache, Remembered};
+use atomos_engine::store::{Cache, Remembered, Unstored};
 use atomos_engine::upstream::{self, Asked};
 use atomos_engine::{plan, run};
-use atomos_modulekit::upstream::State;
+use atomos_modulekit::upstream::{Archive, Release};
 use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step, Upstream};
 
 /// A cache directory of its own per test.
@@ -233,23 +232,15 @@ fn entries_of(workspace: &Workspace) -> Vec<std::path::PathBuf> {
 
 // --- asking -------------------------------------------------------------
 
-/// A module that installs from an outside and answers as it is told to,
-/// counting how often it was asked.
-struct Archive {
-    answer: Mutex<State>,
+/// A module that installs from an archive whose one release file the test
+/// serves, counting how often it was asked.
+struct TestArchive {
     asked: AtomicUsize,
+    /// Why it cannot say what to ask, when it cannot.
+    unable: Option<&'static str>,
 }
 
-impl Archive {
-    fn answering(state: State) -> Self {
-        Self {
-            answer: Mutex::new(state),
-            asked: AtomicUsize::new(0),
-        }
-    }
-}
-
-impl Module for &'static Archive {
+impl Module for &'static TestArchive {
     fn id(&self) -> &'static str {
         "archive"
     }
@@ -273,42 +264,110 @@ impl Module for &'static Archive {
         self.asked.fetch_add(1, Ordering::Relaxed);
         Some(Upstream {
             source: "the test archive".to_owned(),
-            state: self.answer.lock().expect("not poisoned").clone(),
+            asking: match self.unable {
+                Some(why) => Err(why.to_owned()),
+                None => Ok(Archive {
+                    keyring: openpgp("debian-archive-keyring.pgp"),
+                    releases: vec![Release {
+                        url: "test://archive/dists/trixie/InRelease".to_owned(),
+                        indexes: vec!["main/binary-amd64/Packages".to_owned()],
+                    }],
+                }),
+            },
         })
     }
 }
 
-fn registry_of(archive: &'static Archive) -> Registry {
+/// One of the verifier's fixtures: Debian's keyring, and its signed release
+/// files.
+fn openpgp(name: &str) -> Vec<u8> {
+    std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/openpgp")
+            .join(name),
+    )
+    .expect("a fixture")
+}
+
+fn registry_of(archive: &'static TestArchive) -> Registry {
     let mut registry = Registry::new();
     registry.add(Box::new(archive)).expect("registers");
     registry
 }
 
-fn archive(state: State) -> &'static Archive {
-    Box::leak(Box::new(Archive::answering(state)))
+fn archive() -> &'static TestArchive {
+    Box::leak(Box::new(TestArchive {
+        asked: AtomicUsize::new(0),
+        unable: None,
+    }))
 }
+
+/// What the test archive serves when it is asked.
+enum Served {
+    /// One of Debian's release files, as published.
+    File(&'static str),
+    /// Something else.
+    Bytes(Vec<u8>),
+    /// No answer, and why.
+    Nothing(&'static str),
+}
+
+/// A moment Debian's release files in the fixtures were current at.
+fn then() -> SystemTime {
+    moment(1_791_450_000)
+}
+
+/// Ask, with the archive serving this.
+fn ask(registry: &Registry, cache: &Cache, served: &Served) -> (Asked, Option<Unstored>) {
+    ask_at(registry, cache, served, then())
+}
+
+fn ask_at(
+    registry: &Registry,
+    cache: &Cache,
+    served: &Served,
+    now: SystemTime,
+) -> (Asked, Option<Unstored>) {
+    let fetch = |url: &str| -> Result<Vec<u8>, String> {
+        assert!(url.starts_with("test://archive/"), "{url}");
+        match served {
+            Served::File(name) => Ok(openpgp(name)),
+            Served::Bytes(bytes) => Ok(bytes.clone()),
+            Served::Nothing(why) => Err((*why).to_owned()),
+        }
+    };
+    upstream::ask(registry, &Rootfs::new(), cache, true, &fetch, now)
+}
+
+/// The morning's archive, and the archive after a security update: two
+/// release files that say different things.
+const MORNING_FILE: Served = Served::File("trixie-updates.InRelease");
+const UPDATED_FILE: Served = Served::File("trixie-security.InRelease");
 
 #[test]
 fn a_build_that_installs_nothing_asks_nothing() {
-    let answering = archive(State::Known(MORNING));
+    let answering = archive();
+    let fetch = |_: &str| -> Result<Vec<u8>, String> { panic!("not one request") };
     let asked = upstream::ask(
         &registry_of(answering),
         &Rootfs::new(),
         &Cache::none(),
         false,
+        &fetch,
+        then(),
     )
     .0;
     assert_eq!(asked, Asked::Nothing);
     assert_eq!(
         answering.asked.load(Ordering::Relaxed),
         0,
-        "not one request"
+        "not one question"
     );
 }
 
 #[test]
 fn a_registry_where_nobody_installs_from_anywhere_has_nothing_to_say() {
-    let asked = upstream::ask(&three(), &Rootfs::new(), &Cache::none(), true).0;
+    let asked = ask(&three(), &Cache::none(), &MORNING_FILE).0;
     assert_eq!(asked, Asked::Nothing);
     assert_eq!(asked.warning(), None);
     assert_eq!(asked.state(), None);
@@ -317,10 +376,9 @@ fn a_registry_where_nobody_installs_from_anywhere_has_nothing_to_say() {
 #[test]
 fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_come() {
     let workspace = Workspace::new("remembered");
-    let answering = archive(State::Known(MORNING));
-    let registry = registry_of(answering);
+    let registry = registry_of(archive());
 
-    let first = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true).0;
+    let first = ask(&registry, &workspace.cache(), &MORNING_FILE).0;
     let Asked::Answered { source, state } = &first else {
         panic!("answered: {first:?}");
     };
@@ -329,16 +387,18 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
     assert_eq!(first.state(), Some(*state));
 
     // The same answer is the same state; a different one is not.
-    let again = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true).0;
+    let again = ask(&registry, &workspace.cache(), &MORNING_FILE).0;
     assert_eq!(again.state(), first.state());
-    *answering.answer.lock().expect("not poisoned") = State::Known(AFTER_AN_UPDATE);
-    let moved = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true).0;
+    let moved = ask(&registry, &workspace.cache(), &UPDATED_FILE).0;
     assert_ne!(moved.state(), first.state());
 
     // And when the archive cannot be asked, the last answer stands in -- loudly.
-    *answering.answer.lock().expect("not poisoned") =
-        State::Unknown("the mirror did not answer".to_owned());
-    let offline = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true).0;
+    let offline = ask(
+        &registry,
+        &workspace.cache(),
+        &Served::Nothing("the mirror did not answer"),
+    )
+    .0;
     let Asked::Remembered { state, why, .. } = &offline else {
         panic!("remembered: {offline:?}");
     };
@@ -358,15 +418,54 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
 }
 
 #[test]
-fn an_archive_never_answered_is_unknown_and_says_what_that_costs() {
-    let registry = registry_of(archive(State::Unknown(
-        "the signature does not verify".to_owned(),
-    )));
-    let asked = upstream::ask(&registry, &Rootfs::new(), &Cache::none(), true).0;
+fn an_answer_that_does_not_verify_is_no_answer() {
+    // A byte of what was signed changed: a forgery, whatever else it says.
+    let forged = String::from_utf8(openpgp("trixie-updates.InRelease"))
+        .expect("text")
+        .replacen("Suite: stable-updates", "Suite: stable-updatez", 1)
+        .into_bytes();
+    let asked = ask(
+        &registry_of(archive()),
+        &Cache::none(),
+        &Served::Bytes(forged),
+    )
+    .0;
+    assert_eq!(asked.state(), None);
+    let warning = asked.warning().expect("said");
+    assert!(warning.contains("not made by it"), "{warning}");
+    assert!(warning.contains("never been answered"), "{warning}");
+}
+
+#[test]
+fn a_release_file_past_its_valid_until_is_no_answer() {
+    // Signed, and served by a mirror after the archive said it no longer
+    // stood: how an update is kept from a machine without a signature being
+    // touched.
+    let a_week_on = moment(1_792_000_000);
+    let asked = ask_at(
+        &registry_of(archive()),
+        &Cache::none(),
+        &MORNING_FILE,
+        a_week_on,
+    )
+    .0;
+    assert_eq!(asked.state(), None);
+    let warning = asked.warning().expect("said");
+    assert!(warning.contains("was good until 2026-10-14"), "{warning}");
+    assert!(warning.contains("served still"), "{warning}");
+}
+
+#[test]
+fn an_archive_that_cannot_say_what_to_ask_is_unknown_and_says_what_that_costs() {
+    let unable = Box::leak(Box::new(TestArchive {
+        asked: AtomicUsize::new(0),
+        unable: Some("the base image has no keyring"),
+    }));
+    let asked = ask(&registry_of(unable), &Cache::none(), &MORNING_FILE).0;
     assert_eq!(asked.state(), None);
     let warning = asked.warning().expect("said");
     assert!(
-        warning.contains("the signature does not verify"),
+        warning.contains("the base image has no keyring"),
         "{warning}"
     );
     assert!(warning.contains("never been answered"), "{warning}");
@@ -412,7 +511,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
 #[test]
 fn the_moment_in_a_warning_is_a_date_a_person_reads() {
     let workspace = Workspace::new("date");
-    let registry = registry_of(archive(State::Unknown("offline".to_owned())));
+    let registry = registry_of(archive());
     for (seconds, expected) in [
         (1_700_000_000, "2023-11-14 22:13 UTC"),
         (1_709_208_000, "2024-02-29 12:00 UTC"),
@@ -428,7 +527,7 @@ fn the_moment_in_a_warning_is_a_date_a_person_reads() {
                 },
             )
             .expect("kept");
-        let warning = upstream::ask(&registry, &Rootfs::new(), &workspace.cache(), true)
+        let warning = ask(&registry, &workspace.cache(), &Served::Nothing("offline"))
             .0
             .warning()
             .expect("said");
@@ -504,9 +603,9 @@ fn an_answer_the_cache_cannot_keep_is_said() {
     let steps = workspace.0.join("steps");
     std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
         .expect("a directory the cache cannot write into");
-    let registry = registry_of(archive(State::Known(MORNING)));
+    let registry = registry_of(archive());
 
-    let (asked, unkept) = upstream::ask(&registry, &Rootfs::new(), &cache, true);
+    let (asked, unkept) = ask(&registry, &cache, &MORNING_FILE);
     std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
         .expect("and back, so the workspace can go");
     assert!(matches!(asked, Asked::Answered { .. }), "{asked:?}");
@@ -515,4 +614,9 @@ fn an_answer_the_cache_cannot_keep_is_said() {
         unkept.summary.contains("for a build that cannot ask"),
         "{unkept:?}"
     );
+}
+
+/// A moment, as the seconds since 1970 that OpenPGP and Debian count in.
+fn moment(seconds: u64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
 }

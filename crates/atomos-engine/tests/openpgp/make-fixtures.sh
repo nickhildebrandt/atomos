@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# The crafted half of the verifier's fixtures: one key, and the ways a message
+# or a key file can be wrong that Debian's own files never are. Run by hand,
+# once, with GnuPG; the files it writes are committed, and the tests read them
+# with a clock of their own. Nothing builds or runs this.
+#
+# The key is made at 2026-01-01 00:00:00 UTC: an Ed25519 primary that
+# certifies and signs, and an Ed25519 subkey that signs for two days,
+# cross-certified as GnuPG does. Half an hour later the primary stops signing,
+# an hour later the subkey is revoked: each a key file of its own.
+
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+home="$(mktemp -d)"
+trap 'rm -rf "$home"' EXIT
+export GNUPGHOME="$home"
+at="20260101T000000"
+gpg=(gpg --batch --quiet --pinentry-mode loopback --passphrase '' --faked-system-time "$at!")
+
+"${gpg[@]}" --quick-generate-key 'atomos test <test@atomos.invalid>' ed25519 cert,sign never
+fingerprint="$("${gpg[@]}" --with-colons --list-keys | awk -F: '/^fpr/ { print $10; exit }')"
+"${gpg[@]}" --quick-add-key "$fingerprint" ed25519 sign 2d
+subkey="$("${gpg[@]}" --with-colons --list-keys | awk -F: '/^fpr/ { n++ } n == 2 { print $10; exit }')"
+"${gpg[@]}" --export > "$here/test-signer.pgp"
+
+message=$'Origin: atomos\nLabel: a test\n-- a line with dashes\nend\n'
+sign() { printf '%s' "$message" | "${gpg[@]}" --clearsign "$@"; }
+sign --local-user "$subkey!" --digest-algo SHA256 > "$here/test-signed.txt"
+sign --local-user "$subkey!" --digest-algo SHA1 --allow-weak-digest-algos > "$here/test-sha1.txt"
+sign --local-user "$fingerprint!" --digest-algo SHA256 > "$here/test-by-primary.txt"
+sign --local-user "$subkey!" --digest-algo SHA256 --default-sig-expire 1d > "$here/test-expires.txt"
+
+# The primary, half an hour on, no longer signing: its newest self-signature
+# says so, and that is the one that counts.
+"${gpg[@]}" --expert --faked-system-time "20260101T003000!" --command-fd 0 --edit-key "$fingerprint" <<EOF
+change-usage
+S
+Q
+save
+EOF
+"${gpg[@]}" --export > "$here/test-primary-certifies.pgp"
+
+# The subkey revoked an hour after it was made.
+"${gpg[@]}" --faked-system-time "20260101T010000!" --command-fd 0 --edit-key "$fingerprint" <<EOF
+key 1
+revkey
+y
+0
+
+y
+save
+EOF
+"${gpg[@]}" --export > "$here/test-revoked.pgp"
+
+# And the binding without the subkey's signature back: the embedded signature
+# lives in the binding's unhashed area, so taking it out leaves the binding
+# itself good -- which is exactly what a forger claiming the subkey would have.
+python3 - "$here/test-signer.pgp" "$here/test-no-backsig.pgp" <<'PY'
+import sys
+data = open(sys.argv[1], 'rb').read()
+out = bytearray()
+i = 0
+while i < len(data):
+    first = data[i]
+    assert first & 0x80, "a packet"
+    if first & 0x40:
+        tag, length = first & 0x3F, data[i + 1]
+        if length < 192:
+            head, size = 2, length
+        elif length < 224:
+            head, size = 3, ((length - 192) << 8) + data[i + 2] + 192
+        else:
+            assert length == 255
+            head, size = 6, int.from_bytes(data[i + 2:i + 6], 'big')
+    else:
+        tag, octets = (first >> 2) & 0x0F, [1, 2, 4][first & 0x03]
+        head, size = 1 + octets, int.from_bytes(data[i + 1:i + 1 + octets], 'big')
+    body = data[i + head:i + head + size]
+    i += head + size
+    if tag == 2 and body[1] == 0x18:
+        hashed = int.from_bytes(body[4:6], 'big')
+        at = 6 + hashed
+        unhashed = int.from_bytes(body[at:at + 2], 'big')
+        area, kept = body[at + 2:at + 2 + unhashed], bytearray()
+        j = 0
+        while j < len(area):
+            n = area[j]
+            assert n < 192, "short subpacket lengths"
+            if area[j + 1] & 0x7F != 32:
+                kept += area[j:j + 1 + n]
+            j += 1 + n
+        body = body[:at] + len(kept).to_bytes(2, 'big') + bytes(kept) + body[at + 2 + unhashed:]
+    size, first = len(body), 0xC0 | tag
+    if size < 192:
+        out += bytes([first, size])
+    elif size < 8384:
+        size -= 192
+        out += bytes([first, (size >> 8) + 192, size & 0xFF])
+    else:
+        out += bytes([first, 255]) + size.to_bytes(4, 'big')
+    out += body
+open(sys.argv[2], 'wb').write(out)
+PY

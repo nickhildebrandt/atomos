@@ -21,11 +21,16 @@
 
 use std::time::SystemTime;
 
-use atomos_modulekit::upstream::State;
+use atomos_modulekit::upstream::{Archive, Release};
 use atomos_modulekit::{Registry, Rootfs};
 use sha2::{Digest as _, Sha256};
 
+use crate::openpgp::{Keyring, verify};
 use crate::store::{Cache, Remembered, Unstored};
+
+/// How a build fetches a file the archive publishes: the network for a real
+/// one, a fixture for a test. Answers the bytes, or why there are none.
+pub type Fetch<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>, String>;
 
 /// What a build found out about the outside it installs from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,53 +108,61 @@ impl Asked {
 /// this build.
 ///
 /// `installs` is whether any step of the plan installs packages: when none
-/// does, nothing is asked at all. Answers as well what could not be kept for
-/// a later build — an answer the cache refused to remember — which costs that
-/// later build its fallback and is said rather than swallowed (§6a).
+/// does, nothing is asked at all. Each archive's signed release files are
+/// fetched with `fetch` and checked against the keys the base image trusts, as
+/// of `now`; a state is made only from files that verified (§13). Answers as
+/// well what could not be kept for a later build -- an answer the cache
+/// refused to remember -- which costs that later build its fallback and is
+/// said rather than swallowed (§6a).
 #[must_use]
 pub fn ask(
     registry: &Registry,
     base: &Rootfs,
     cache: &Cache,
     installs: bool,
+    fetch: Fetch<'_>,
+    now: SystemTime,
 ) -> (Asked, Option<Unstored>) {
     if !installs {
         return (Asked::Nothing, None);
     }
     // In the order the modules run in, so that the same registry gives the same
     // digest. A registry that cannot be ordered has already refused to plan.
-    let answers: Vec<_> = registry
+    let upstreams: Vec<_> = registry
         .ordered()
         .unwrap_or_default()
         .into_iter()
         .filter_map(|module| module.upstream(base))
         .collect();
-    if answers.is_empty() {
+    if upstreams.is_empty() {
         return (Asked::Nothing, None);
     }
 
-    let source = answers
+    let source = upstreams
         .iter()
-        .map(|answer| answer.source.as_str())
+        .map(|upstream| upstream.source.as_str())
         .collect::<Vec<_>>()
         .join("; ");
-    let refused: Vec<&str> = answers
-        .iter()
-        .filter_map(|answer| match &answer.state {
-            State::Unknown(why) => Some(why.as_str()),
-            State::Known(_) => None,
-        })
-        .collect();
+    let mut hasher = Sha256::new();
+    let mut refused = Vec::new();
+    for upstream in &upstreams {
+        let heard = upstream
+            .asking
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|archive| state_of(archive, fetch, now));
+        match heard {
+            Ok(lines) => {
+                for line in lines {
+                    hasher.update((line.len() as u64).to_le_bytes());
+                    hasher.update(line.as_bytes());
+                }
+            }
+            Err(why) => refused.push(why),
+        }
+    }
 
     if refused.is_empty() {
-        let mut hasher = Sha256::new();
-        for answer in &answers {
-            if let State::Known(state) = &answer.state {
-                hasher.update((answer.source.len() as u64).to_le_bytes());
-                hasher.update(answer.source.as_bytes());
-                hasher.update(state);
-            }
-        }
         let state: [u8; 32] = hasher.finalize().into();
         // Kept for a later build that cannot ask; a cache that cannot keep it
         // costs that later build its fallback, not this one anything.
@@ -180,4 +193,99 @@ pub fn ask(
         None => Asked::Unknown { source, why },
     };
     (asked, None)
+}
+
+/// The largest release file fetched: Debian's are a few hundred kilobytes.
+pub const LARGEST_RELEASE: u64 = 16 << 20;
+
+/// The archive's state, as lines to digest: each release file's address and,
+/// for each index that counts, its hash and size as the verified file names
+/// them -- or that it names none.
+fn state_of(archive: &Archive, fetch: Fetch<'_>, now: SystemTime) -> Result<Vec<String>, String> {
+    let mut keyring = Keyring::default();
+    keyring
+        .read(&archive.keyring)
+        .map_err(|error| format!("the keys the base image trusts could not be read: {error}"))?;
+    let mut lines = Vec::new();
+    for release in &archive.releases {
+        lines.extend(one(release, &keyring, fetch, now)?);
+    }
+    Ok(lines)
+}
+
+/// One release file: fetched, verified, held to its own dates, and read.
+fn one(
+    release: &Release,
+    keyring: &Keyring,
+    fetch: Fetch<'_>,
+    now: SystemTime,
+) -> Result<Vec<String>, String> {
+    let url = &release.url;
+    let bytes = fetch(url)?;
+    if bytes.len() as u64 > LARGEST_RELEASE {
+        return Err(format!(
+            "{url} is {} bytes, past what a release file is",
+            bytes.len()
+        ));
+    }
+    let verified = verify(keyring, &bytes, now).map_err(|error| format!("{url}: {error}"))?;
+    let field = |name: &str| {
+        verified
+            .text
+            .lines()
+            .take_while(|line| !line.is_empty())
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
+            .map(str::trim)
+    };
+
+    // A file the archive said would be good until a moment that has passed is
+    // one a mirror kept serving after it should have stopped -- how an update
+    // is kept from a machine without a signature being touched (§13).
+    let skew = std::time::Duration::from_secs(u64::from(crate::openpgp::SKEW));
+    let date = field("Date")
+        .and_then(crate::moment::of_release)
+        .ok_or_else(|| format!("{url} has no date that reads as one"))?;
+    if date > now + skew {
+        return Err(format!(
+            "{url} is dated {}, which has not come yet",
+            crate::moment::readable(date)
+        ));
+    }
+    if let Some(until) = field("Valid-Until") {
+        let until = crate::moment::of_release(until)
+            .ok_or_else(|| format!("{url} says it is good until a date that does not read"))?;
+        if until <= now {
+            return Err(format!(
+                "{url} was good until {} and is served still: a mirror that stopped \
+                 following the archive",
+                crate::moment::readable(until)
+            ));
+        }
+    }
+
+    // The SHA256 section: an indented line each, hash, size, path.
+    let hashes: Vec<(&str, &str, &str)> = verified
+        .text
+        .lines()
+        .skip_while(|line| *line != "SHA256:")
+        .skip(1)
+        .take_while(|line| line.starts_with(' '))
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            Some((fields.next()?, fields.next()?, fields.next()?))
+        })
+        .collect();
+    Ok(release
+        .indexes
+        .iter()
+        .map(|index| {
+            hashes
+                .iter()
+                .find(|(_, _, path)| path == index)
+                .map_or_else(
+                    || format!("{url} {index} absent"),
+                    |(hash, size, _)| format!("{url} {index} {hash} {size}"),
+                )
+        })
+        .collect())
 }

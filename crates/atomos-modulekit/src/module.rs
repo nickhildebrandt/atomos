@@ -154,15 +154,15 @@ pub trait Module: Sync {
     /// does install is the silent pin this exists to prevent.
     fn installs_packages(&self) -> bool;
 
-    /// The state of the outside this module installs from, if it installs
-    /// from one (Q-079).
+    /// What to ask about the outside this module installs from, if it
+    /// installs from one (Q-079).
     ///
     /// Asked once per build, after the base image is fetched and before any
     /// step runs, and only when some step installs packages. Given the base
     /// image, because what is asked depends on it — which release it is, and
     /// the keys it trusts. Nothing for almost every module; the one that
-    /// talks to the archive is to answer once its answer can be checked, which
-    /// waits on a signature verifier (Q-083).
+    /// talks to the archive says which signed files to fetch, and the engine
+    /// fetches and checks them.
     fn upstream(&self, base: &Rootfs) -> Option<crate::Upstream> {
         let _ = base;
         None

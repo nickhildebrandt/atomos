@@ -48,7 +48,8 @@ use std::collections::BTreeMap;
 
 use atomos_config::Config;
 use atomos_modulekit::rootfs::{Content, Entry};
-use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step};
+use atomos_modulekit::upstream::{Archive, Release};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step, Upstream};
 
 use crate::systemfile::{self, SystemFile};
 
@@ -68,6 +69,10 @@ const MIRROR: &str = "http://deb.debian.org/debian";
 /// And where the security updates do, which is a different archive rather than
 /// a suite of the first one.
 const SECURITY: &str = "http://deb.debian.org/debian-security";
+
+/// The keys the archive is checked against, as the base image ships them and
+/// the sources file names them. The `.gpg` name is a link to this.
+const KEYRING: &str = "/usr/share/keyrings/debian-archive-keyring.pgp";
 
 /// The one file that says where packages come from.
 const SOURCES: &str = "/etc/apt/sources.list.d/debian.sources";
@@ -564,13 +569,13 @@ fn sources(suite: &str) -> String {
          URIs: {MIRROR}\n\
          Suites: {suite} {suite}-updates\n\
          Components: {COMPONENTS}\n\
-         Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\
+         Signed-By: {KEYRING}\n\
          \n\
          Types: deb\n\
          URIs: {SECURITY}\n\
          Suites: {suite}-security\n\
          Components: {COMPONENTS}\n\
-         Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n"
+         Signed-By: {KEYRING}\n"
     )
 }
 
@@ -706,6 +711,48 @@ impl Module for Apt {
 
     fn installs_packages(&self) -> bool {
         crate::epochs::installs(ID)
+    }
+
+    /// Debian's archive, as this module installs from it: the release files
+    /// of the image's own release, its updates and its security suite, the
+    /// indexes of every component for this architecture, and the keyring the
+    /// base image ships -- the one the sources file names (§13, Q-079).
+    fn upstream(&self, base: &Rootfs) -> Option<Upstream> {
+        let suite = suite_of(base);
+        let source = match &suite {
+            Ok(suite) => format!(
+                "Debian's archive: {suite}, {suite}-updates and {suite}-security, for amd64"
+            ),
+            Err(_) => "Debian's archive".to_owned(),
+        };
+        let asking = suite.map_err(|error| error.to_string()).and_then(|suite| {
+            let keyring = base
+                .read(KEYRING)
+                .ok_or_else(|| {
+                    format!(
+                        "the base image has no {KEYRING}, the keys its archive is checked \
+                             against"
+                    )
+                })?
+                .to_vec();
+            let indexes: Vec<String> = COMPONENTS
+                .split_whitespace()
+                .map(|component| format!("{component}/binary-amd64/Packages"))
+                .collect();
+            let release = |archive: &str, suite: String| Release {
+                url: format!("{archive}/dists/{suite}/InRelease"),
+                indexes: indexes.clone(),
+            };
+            Ok(Archive {
+                keyring,
+                releases: vec![
+                    release(MIRROR, suite.clone()),
+                    release(MIRROR, format!("{suite}-updates")),
+                    release(SECURITY, format!("{suite}-security")),
+                ],
+            })
+        });
+        Some(Upstream { source, asking })
     }
 
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {

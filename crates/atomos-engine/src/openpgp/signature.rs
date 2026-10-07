@@ -1,0 +1,454 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A version-4 signature: what it says about itself, and whether a key made it.
+//!
+//! The cryptography is `ring`'s: RSA with PKCS #1 v1.5 padding and Ed25519.
+//! What is ours is what the signature covers -- the hash of the data, then of
+//! the signature's own hashed fields, then a trailer -- and the fields it is
+//! read for. A field marked critical that this does not understand makes the
+//! signature one that is not understood, and so not good (RFC 9580, 5.2.3.7).
+
+use super::Error;
+use super::key::PublicKey;
+use super::packet::{Reader, new_length};
+
+/// What a signature says it is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// A text, line endings made CRLF: what a clear-signed message is.
+    Text,
+    /// A user ID, certified by the key it belongs to.
+    Certification,
+    /// A subkey, bound to its primary key by the primary.
+    SubkeyBinding,
+    /// The same binding the other way: the subkey vouching for its primary.
+    PrimaryBinding,
+    /// The primary key itself.
+    Direct,
+    /// The primary key, taken back.
+    KeyRevocation,
+    /// A subkey, taken back.
+    SubkeyRevocation,
+    /// Anything else, which nothing here accepts.
+    Other,
+}
+
+impl Kind {
+    fn of(byte: u8) -> Self {
+        match byte {
+            0x01 => Self::Text,
+            0x10..=0x13 => Self::Certification,
+            0x18 => Self::SubkeyBinding,
+            0x19 => Self::PrimaryBinding,
+            0x1f => Self::Direct,
+            0x20 => Self::KeyRevocation,
+            0x28 => Self::SubkeyRevocation,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// The digests a signature may be made over. SHA-1 and MD5 are not among
+/// them: a signature over a hash that can be collided says nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Hash {
+    Sha256,
+    Sha384,
+    Sha512,
+}
+
+impl Hash {
+    fn of(byte: u8) -> Option<Self> {
+        match byte {
+            8 => Some(Self::Sha256),
+            9 => Some(Self::Sha384),
+            10 => Some(Self::Sha512),
+            _ => None,
+        }
+    }
+
+    /// The name a `Hash:` armour header uses.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Sha256 => "SHA256",
+            Self::Sha384 => "SHA384",
+            Self::Sha512 => "SHA512",
+        }
+    }
+
+    fn digest(self) -> &'static ring::digest::Algorithm {
+        match self {
+            Self::Sha256 => &ring::digest::SHA256,
+            Self::Sha384 => &ring::digest::SHA384,
+            Self::Sha512 => &ring::digest::SHA512,
+        }
+    }
+
+    fn rsa(self) -> &'static ring::signature::RsaParameters {
+        match self {
+            Self::Sha256 => &ring::signature::RSA_PKCS1_2048_8192_SHA256,
+            Self::Sha384 => &ring::signature::RSA_PKCS1_2048_8192_SHA384,
+            Self::Sha512 => &ring::signature::RSA_PKCS1_2048_8192_SHA512,
+        }
+    }
+}
+
+/// The signature value, as the algorithm that made it writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Value {
+    Rsa(Vec<u8>),
+    Ed25519 {
+        r: Vec<u8>,
+        s: Vec<u8>,
+    },
+    /// An algorithm this does not check, which no key here can have made a
+    /// good signature with.
+    Unchecked,
+}
+
+/// A parsed version-4 signature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Signature {
+    pub(super) kind: Kind,
+    /// The digest, when it is one this accepts.
+    hash: Option<Hash>,
+    /// The bytes the trailer hashes: from the version to the end of the
+    /// hashed subpackets.
+    hashed: Vec<u8>,
+    /// The first two bytes of the digest, which a signature carries as a
+    /// quick check.
+    left: [u8; 2],
+    value: Value,
+    /// When it was made, from the hashed area.
+    pub(super) created: u32,
+    /// How long it holds after that, if it ends.
+    expires: Option<u32>,
+    /// How long the key it binds holds after the key was made, if it ends.
+    pub(super) key_expires: Option<u32>,
+    /// The key flags, if it says them.
+    pub(super) key_flags: Option<u8>,
+    /// Who made it: the full fingerprint when it says it.
+    pub(super) issuer_fingerprint: Option<[u8; 20]>,
+    /// And the key ID, which is the last eight bytes of it.
+    pub(super) issuer_id: Option<[u8; 8]>,
+    /// A signature inside this one: the subkey's half of a binding.
+    pub(super) embedded: Option<Box<Signature>>,
+    /// Whether every critical field is one this understands.
+    understood: bool,
+}
+
+/// The fields a signature may mark critical and still be understood here:
+/// those it reads, and those that say nothing about whether it is good.
+const UNDERSTOOD: &[u8] = &[
+    2,  // creation time
+    3,  // signature expiration
+    4,  // exportable
+    7,  // revocable
+    9,  // key expiration
+    11, // preferred ciphers
+    12, // revocation key
+    16, // issuer key ID
+    21, // preferred hashes
+    22, // preferred compression
+    23, // key server preferences
+    25, // primary user ID
+    26, // policy URI
+    27, // key flags
+    28, // signer's user ID
+    29, // reason for revocation
+    30, // features
+    32, // embedded signature
+    33, // issuer fingerprint
+    34, // preferred AEAD algorithms
+    39, // preferred AEAD ciphersuites
+];
+
+impl Signature {
+    /// A signature packet's body.
+    ///
+    /// # Errors
+    ///
+    /// A signature that is not version 4, or not well formed. One that is
+    /// well formed and made with something this does not check is read, and
+    /// verifies as nothing.
+    pub(super) fn read(body: &[u8]) -> Result<Self, Error> {
+        let mut reader = Reader::new(body);
+        let version = reader.u8()?;
+        if version != 4 {
+            return Err(Error::Unsupported(format!("a version {version} signature")));
+        }
+        let kind = Kind::of(reader.u8()?);
+        let algorithm = reader.u8()?;
+        let hash = Hash::of(reader.u8()?);
+        let hashed_length = usize::from(reader.u16()?);
+        let hashed_area = reader.take(hashed_length)?;
+        let unhashed_length = usize::from(reader.u16()?);
+        let unhashed_area = reader.take(unhashed_length)?;
+        let left = reader.take(2)?;
+        let value = match algorithm {
+            1 => Value::Rsa(reader.mpi()?.to_vec()),
+            22 => {
+                let r = reader.mpi()?.to_vec();
+                let s = reader.mpi()?.to_vec();
+                Value::Ed25519 { r, s }
+            }
+            _ => {
+                // Read past, unverifiable: nothing is assumed about it.
+                let _ = reader.take(reader.rest().len())?;
+                Value::Unchecked
+            }
+        };
+        if !reader.done() {
+            return Err(Error::Malformed(
+                "a signature with bytes after its value".to_owned(),
+            ));
+        }
+
+        let mut signature = Self {
+            kind,
+            hash,
+            hashed: body[..6 + hashed_length].to_vec(),
+            left: [left[0], left[1]],
+            value,
+            created: 0,
+            expires: None,
+            key_expires: None,
+            key_flags: None,
+            issuer_fingerprint: None,
+            issuer_id: None,
+            embedded: None,
+            understood: true,
+        };
+        let mut created = None;
+        for field in subpackets(hashed_area)? {
+            if field.critical && !UNDERSTOOD.contains(&field.kind) {
+                signature.understood = false;
+            }
+            signature.take(field.kind, field.data, &mut created)?;
+        }
+        // The unhashed area is not covered by the signature, so nothing in it
+        // may say anything that counts. It may say who made it -- which is a
+        // hint for finding the key, checked by the key verifying -- and a
+        // binding's embedded half, which carries its own signature.
+        for Field { kind, data, .. } in subpackets(unhashed_area)? {
+            match kind {
+                16 if signature.issuer_id.is_none() => signature.take(kind, data, &mut created)?,
+                32 if signature.embedded.is_none() => signature.take(kind, data, &mut created)?,
+                _ => {}
+            }
+        }
+        signature.created = created.ok_or_else(|| {
+            Error::Malformed("a signature that does not say when it was made".to_owned())
+        })?;
+        Ok(signature)
+    }
+
+    /// Read one subpacket into what it says.
+    fn take(&mut self, kind: u8, data: &[u8], created: &mut Option<u32>) -> Result<(), Error> {
+        let mut reader = Reader::new(data);
+        match kind {
+            2 => {
+                if created.is_some() {
+                    return Err(Error::Malformed(
+                        "a signature that says twice when it was made".to_owned(),
+                    ));
+                }
+                *created = Some(reader.u32()?);
+            }
+            3 => self.expires = Some(reader.u32()?),
+            9 => self.key_expires = Some(reader.u32()?),
+            27 => self.key_flags = Some(reader.u8()?),
+            16 => {
+                let id = reader.take(8)?;
+                self.issuer_id = Some(id.try_into().map_err(|_| short("key ID"))?);
+                return Ok(());
+            }
+            33 => {
+                if reader.u8()? != 4 {
+                    // A version-6 fingerprint names a key this does not read.
+                    return Ok(());
+                }
+                let fingerprint = reader.take(20)?;
+                self.issuer_fingerprint =
+                    Some(fingerprint.try_into().map_err(|_| short("fingerprint"))?);
+            }
+            32 => {
+                self.embedded = Some(Box::new(Self::read(data)?));
+                return Ok(());
+            }
+            _ => return Ok(()),
+        }
+        if !reader.done() {
+            return Err(Error::Malformed(format!(
+                "a signature field {kind} longer than what it holds"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Whether `key` made this over `data` -- the bytes the kind of signature
+    /// says, without the trailer, which this adds.
+    pub(super) fn made_by(&self, key: &PublicKey, data: &[&[u8]]) -> bool {
+        let Some(hash) = self.hash else {
+            return false;
+        };
+        if !self.understood {
+            return false;
+        }
+        // The data, then the hashed part of the signature, then the trailer:
+        // 0x04, 0xff, and the length of that hashed part (RFC 9580, 5.2.4).
+        let mut message =
+            Vec::with_capacity(data.iter().map(|part| part.len()).sum::<usize>() + 64);
+        for part in data {
+            message.extend_from_slice(part);
+        }
+        message.extend_from_slice(&self.hashed);
+        message.extend_from_slice(&[0x04, 0xff]);
+        let Ok(length) = u32::try_from(self.hashed.len()) else {
+            return false;
+        };
+        message.extend_from_slice(&length.to_be_bytes());
+
+        let digest = ring::digest::digest(hash.digest(), &message);
+        if digest.as_ref()[..2] != self.left {
+            return false;
+        }
+        match (key, &self.value) {
+            (PublicKey::Rsa { n, e }, Value::Rsa(signature)) => {
+                // The value is an integer, written without its leading zeros;
+                // the check wants it as long as the modulus.
+                if signature.len() > n.len() {
+                    return false;
+                }
+                let mut padded = vec![0; n.len() - signature.len()];
+                padded.extend_from_slice(signature);
+                ring::signature::RsaPublicKeyComponents { n, e }
+                    .verify(hash.rsa(), &message, &padded)
+                    .is_ok()
+            }
+            // EdDSA in a version-4 signature signs the digest, not the data.
+            (PublicKey::Ed25519(point), Value::Ed25519 { r, s }) => {
+                if r.len() > 32 || s.len() > 32 {
+                    return false;
+                }
+                let mut value = [0u8; 64];
+                value[32 - r.len()..32].copy_from_slice(r);
+                value[64 - s.len()..].copy_from_slice(s);
+                ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, point)
+                    .verify(digest.as_ref(), &value)
+                    .is_ok()
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether it still holds at `now`: made by then -- give or take the
+    /// tolerance for two clocks -- and not past its own end.
+    pub(super) fn holds_at(&self, now: u32) -> bool {
+        if u64::from(self.created) > u64::from(now) + u64::from(super::SKEW) {
+            return false;
+        }
+        match self.expires {
+            None | Some(0) => true,
+            Some(lasts) => u64::from(self.created) + u64::from(lasts) > u64::from(now),
+        }
+    }
+
+    /// The digest it is made over, for checking a `Hash:` header against.
+    pub(super) fn hash(&self) -> Option<Hash> {
+        self.hash
+    }
+}
+
+fn short(what: &str) -> Error {
+    Error::Malformed(format!("a {what} that is too short"))
+}
+
+/// One field of a signature's hashed or unhashed area.
+struct Field<'a> {
+    /// Whether a reader that does not understand it must not trust the
+    /// signature.
+    critical: bool,
+    kind: u8,
+    data: &'a [u8],
+}
+
+/// The fields of an area, in order.
+fn subpackets(area: &[u8]) -> Result<Vec<Field<'_>>, Error> {
+    let mut reader = Reader::new(area);
+    let mut out = Vec::new();
+    while !reader.done() {
+        let length = new_length(&mut reader)?;
+        if length == 0 {
+            return Err(Error::Malformed(
+                "a signature field with no type".to_owned(),
+            ));
+        }
+        let body = reader.take(length)?;
+        out.push(Field {
+            critical: body[0] & 0x80 != 0,
+            kind: body[0] & 0x7f,
+            data: &body[1..],
+        });
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, Signature, subpackets};
+
+    /// A version-4 signature with these hashed fields and an RSA value.
+    fn signature(kind: u8, hashed: &[u8]) -> Vec<u8> {
+        let mut body = vec![4, kind, 1, 8];
+        body.extend_from_slice(&u16::try_from(hashed.len()).expect("short").to_be_bytes());
+        body.extend_from_slice(hashed);
+        body.extend_from_slice(&[0, 0]); // no unhashed fields
+        body.extend_from_slice(&[0xab, 0xcd]); // the digest's first two bytes
+        body.extend_from_slice(&[0, 1, 1]); // a one-bit value
+        body
+    }
+
+    /// The hashed field saying when it was made.
+    const MADE: [u8; 6] = [5, 2, 0, 0, 0, 7];
+
+    #[test]
+    fn what_a_signature_says_about_itself_is_read() {
+        let mut hashed = MADE.to_vec();
+        hashed.extend_from_slice(&[5, 3, 0, 0, 0, 9]); // expires
+        hashed.extend_from_slice(&[2, 27, 0x02]); // signs
+        hashed.extend_from_slice(&[22, 33, 4]);
+        hashed.extend_from_slice(&[0x11; 20]);
+        let read = Signature::read(&signature(0x01, &hashed)).expect("a signature");
+        assert_eq!(read.kind, Kind::Text);
+        assert_eq!(read.created, 7);
+        assert_eq!(read.key_flags, Some(0x02));
+        assert_eq!(read.issuer_fingerprint, Some([0x11; 20]));
+        assert!(read.holds_at(10));
+        assert!(!read.holds_at(16), "nine seconds after seven is sixteen");
+    }
+
+    #[test]
+    fn a_signature_that_cannot_be_read_as_one_is_refused() {
+        // No creation time; two of them; a field that runs past the area; a
+        // version this does not read.
+        assert!(Signature::read(&signature(0x01, &[])).is_err());
+        let mut twice = MADE.to_vec();
+        twice.extend_from_slice(&MADE);
+        assert!(Signature::read(&signature(0x01, &twice)).is_err());
+        assert!(Signature::read(&signature(0x01, &[9, 2, 0, 0, 0, 7])).is_err());
+        let mut v3 = signature(0x01, &MADE);
+        v3[0] = 3;
+        assert!(Signature::read(&v3).is_err());
+        assert!(subpackets(&[0]).is_err(), "a field with no type");
+    }
+
+    #[test]
+    fn a_critical_field_this_does_not_understand_makes_it_no_good() {
+        let mut hashed = MADE.to_vec();
+        // A notation (20), marked critical (the top bit).
+        hashed.extend_from_slice(&[2, 0x94, 0]);
+        let read = Signature::read(&signature(0x01, &hashed)).expect("readable");
+        assert!(!read.understood);
+    }
+}

@@ -256,7 +256,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-modulekit` | Traits and helpers that modules use |
 | `atomos-modules` | The module standard library |
 | `atomos-cache` | The store a build keeps its results in |
-| `atomos-oci` | Fetching and unpacking container images |
+| `atomos-oci` | Fetching and unpacking container images, and fetching what Debian's archive signs about itself: the one place with network load (§14) |
 | `atomos-image` | squashfs, initramfs, UKI |
 | `atomos-testkit` | Test harness, QEMU, level hierarchy |
 | `atomos-init` | PID 1 inside the image |

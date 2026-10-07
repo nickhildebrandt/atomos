@@ -10,20 +10,6 @@ Answered 2026-10-07 unless an entry says otherwise.
 
 ---
 
-## Q-083 — A narrow OpenPGP verifier of our own, on `ring`
-
-Debian's archive signs `InRelease` with RSA 4096 keys; `ring`, already in the
-build, checks RSA with SHA-256 and SHA-512. What is ours is the OpenPGP framing
-only: the armour and its checksum, version-4 key and signature packets, the
-hashed subpackets, and the canonical form of a clear-signed text. **No
-cryptography of our own, no new crate, no exception in `deny.toml`.** Not rPGP
-(eighteen duplicate crates and an open-ended advisory exception against §4 and
-§10), and not waiting.
-
-It is security-relevant parsing of a format with a long history of holes, so it
-is held to more than the usual: fuzzed in the `fuzz` stage, and checked against
-`gpgv` as an oracle in the tests (§7) — allowed there, never on a build path.
-
 ## Q-084 — Each package's checksum, and an SPDX SBOM
 
 **The checksum** is the SHA-256 of each `.deb` as Debian's signed `Packages`

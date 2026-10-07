@@ -99,7 +99,7 @@ What every install carries, and no caller can leave out
 | Our configuration wins over a package's default | `Dpkg::Options::=--force-confold`: a configuration file written before the package arrived stays |
 | One locale | `LC_ALL` and `LANG` are `C.UTF-8`, so a script's output does not depend on the build machine |
 | No distribution initramfs | `INITRD=No`, which the kernel's hook reads and stops on |
-| Signed sources | `Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg` on both archives |
+| Signed sources | `Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp` on both archives — the keyring the base image ships, by its own name rather than the `.gpg` link to it, and the one the build checks the archive's release files against |
 | The base image's decisions are not ours | Its six `docker*` files go; `/etc/dpkg/dpkg.cfg.d/99-atomos` and `/etc/apt/apt.conf.d/99-atomos.conf` say, with the reasons in them, how this project installs: no `fsync`, no translations, compressed indexes, no archive cache |
 | Nothing periodic | `apt-daily.timer`, `apt-daily-upgrade.timer` and `dpkg-db-backup.timer` are disabled after every install, because installing anything may upgrade `apt` and enable them again. An image updates by being replaced |
 | Neutralised, not deleted | The cron scripts `apt` and `dpkg` ship stay ([§12a](../../CONTRIBUTING.md#neutralise-never-delete)); every `APT::Periodic` key is `0`, which is what both read as "never" |
@@ -194,10 +194,10 @@ is disabled (L3).
   configuration and for `wpasupplicant`.
 - **Program messages are in English.** `/usr/share/locale/*` is excluded from
   every package, whatever `system.locale` says.
-- **A cached package step is not asked about the archive yet.** A step that
-  installs packages and was kept is served again; the build says so as its last
-  line, and `--fresh` installs today's packages
-  ([the cache](../build/cache.md#what-it-is-stored-under)).
+- **A cached package step is served only while the archive is as it was.** The
+  module says which signed release files to ask and the keyring to check them
+  against; when they name other package indexes than when the step was kept, it
+  runs again ([the cache](../build/cache.md#what-it-is-stored-under)).
 - **There is no release to choose.** Every image is Debian stable, and the
   sources name the codename the image turned out to be.
 

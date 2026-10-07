@@ -1876,6 +1876,9 @@ stage_mechanism() {
         "atomos-image:qemu-img:qemu_img"
         "atomos-image:qemu-img partx mtype:the_whole_disk_reads_back"
         "atomos-engine:ssh-keygen"
+        # The archive's signature, checked here and by the two verifiers that
+        # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
+        "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"
     )
     local group
     for group in "${oracle_crates[@]}"; do

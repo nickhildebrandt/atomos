@@ -65,3 +65,4 @@ write two sentences.
 | [0021](0021-a-value-is-one-value.md) | Every value a configuration prints is one YAML value, placed where the configuration's own parser (`granit-parser`) says it lands and read again to prove it; `\| raw` is the one way to print structure |
 | [0022](0022-the-order-is-worked-out.md) | The order steps run in is worked out from what each declares it reads and writes, checked when it runs; the expensive first, contradictions an abort |
 | [0023](0023-the-command-line-shows-and-says.md) | The command line draws the plan as progress on a terminal, logs at the level asked for down to every request, and completes in every common shell: `indicatif`, `tracing`, `clap_complete` |
+| [0024](0024-a-verifier-of-our-own.md) | Debian's signed release files are checked by a narrow OpenPGP verifier of our own on `ring`, held to `sqv` and `gpgv` and fuzzed; no new crate, no exception |

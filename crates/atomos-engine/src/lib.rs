@@ -18,6 +18,7 @@ pub mod layer;
 pub mod manifest;
 pub mod material;
 mod moment;
+pub mod openpgp;
 mod order;
 pub mod plan;
 pub mod progress;

@@ -1,0 +1,88 @@
+# 0024 — A verifier of our own for the archive's signature
+
+**Date:** 2026-10-07
+**Status:** accepted (Q-083)
+**Paragraphs:** §4, §7, §10, §13
+
+## Context
+
+A build may take the word of Debian's archive — which packages it holds, and
+so whether a package step kept yesterday is still current (Q-079) — only once a
+key the base image already trusts is shown to have said it (§13). The archive
+says it in `InRelease`, a clear-signed OpenPGP message. Q-082 released rPGP for
+checking it, and rPGP did not pass the pipeline: eighteen duplicate crates, a
+second generation of RustCrypto in the binary against §4, and an advisory
+exception without an end date against §10.
+
+## Decision
+
+**A narrow verifier of our own, on `ring`**
+([`atomos_engine::openpgp`](../../crates/atomos-engine/src/openpgp/mod.rs)).
+`ring` is already in the build. What is ours is the OpenPGP framing: the
+armour, version-4 key and signature packets, the hashed subpackets, and the
+canonical form of a clear-signed text. **No cryptography of our own, no new
+crate, no exception in `deny.toml`.**
+
+It reads what Debian signs and refuses everything else:
+
+- **Version 4** keys and signatures, the only ones the archive's keyring holds.
+- **RSA from 2048 to 8192 bits and Ed25519** — the archive's subkeys are RSA
+  4096, its release keys Ed25519 — through `ring`; any other algorithm is a key
+  that signs nothing.
+- **SHA-256, -384, -512.** A signature over SHA-1 or MD5 counts for nothing.
+- **A signing subkey counts only when its primary binds it, it signs the
+  binding back, and neither is revoked or expired** — the newest binding
+  decides. Without the cross-signature anybody could claim somebody else's
+  subkey.
+- **A primary key signs only when its newest self-signature says so**, or
+  says nothing about it, as it always could.
+- **A signature with a critical field this does not understand is no good**
+  (RFC 9580, 5.2.3.7). A revocation by a third key, which the keyring does not
+  hold, is not read — as `gpgv` reads it.
+- **Good when at least one signature is**, by a key the keyring trusts to sign
+  at that moment; one by a key it does not trust, or no longer trusts, counts
+  for nothing — which is how one archive key hands over to the next. **A
+  signature that names a trusted key and does not verify refuses the file**:
+  that is what a forgery looks like.
+- **The signed text comes back, and only it**: nothing may stand before the
+  message or after its signature, a line starting with a dash has to be
+  escaped, and the spaces and tabs at line ends that no signature covers are
+  not in what comes back.
+- **Clocks may differ by thirty minutes**, as Sequoia allows.
+- **The armour's checksum is read and not held against the bytes**: RFC 9580
+  (6.1) says a mismatch must not refuse a message, because the signature is
+  what says the bytes are the bytes.
+
+## What checks it
+
+- **Debian's own files**: the three `InRelease` of trixie, its updates and its
+  security suite verify with exactly the signers `gpgv` names, against
+  `debian-archive-keyring`; a changed byte in what was signed is a forgery; the
+  keys end when the keyring says.
+- **A key made for the cases Debian's files never are**, by a script beside
+  the tests: a revoked subkey, one without its cross-signature, a primary
+  whose newest self-signature stopped it signing, a signature over SHA-1, one
+  that has ended, a subkey that has ended. Switching off the cross-signature
+  check, or the revocation check, fails its test.
+- **`sqv` and `gpgv` as oracles** (§7), on Debian's files with random edits:
+  the verdict here is never more lenient than `sqv`'s — the verifier apt
+  itself runs — nor than `gpgv`'s where the two agree, and the text it returns
+  is the text `sqv` authenticates. It is stricter in two ways only, both
+  measured: armour that only nearly says where the signature starts, which
+  both tools read, and a bad signature by a trusted key beside a good one,
+  which `gpgv` refuses as well and `sqv` lets the good one carry. Twenty
+  thousand edits, run once; four hundred in every merge run.
+- **Fuzzing**: `verify_signed` checks any message against Debian's keyring,
+  `read_keyring` reads any key file and checks a message against it.
+
+## Alternatives
+
+**rPGP with two exceptions** — the established implementation, and a second
+copy of the cryptography with exceptions that last until it moves to
+`digest` 0.11. **Waiting** — and no archive state until then.
+
+## Consequences
+
+A few hundred lines of security-relevant parsing are ours, and held to more
+than the usual for it. The archive check of Q-079 can take its last step: an
+answer that has been checked.

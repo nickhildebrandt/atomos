@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Debian's own signed messages, checked against Debian's own keyring (Q-083).
+//!
+//! The fixtures are what the archive published and what `debian-archive-keyring`
+//! ships, copied as they were: three `InRelease` files from trixie and its
+//! updates and security suites, signed by the archive's subkeys and the release
+//! key, and the keyring that names them. What is held here is that each verifies
+//! with the signers `gpgv` names, that anything a forger would change is caught,
+//! and that what `gpgv` ignores -- the spaces at the ends of lines -- is ignored
+//! here too. `oracle` holds the verdicts to `gpgv`'s and `sqv`'s themselves.
+
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
+use atomos_engine::openpgp::{Error, Keyring, verify};
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/openpgp")
+            .join(name),
+    )
+    .expect("a fixture")
+}
+
+fn debian() -> Keyring {
+    let mut keyring = Keyring::default();
+    keyring
+        .read(&fixture("debian-archive-keyring.pgp"))
+        .expect("Debian's keyring reads");
+    keyring
+}
+
+/// A moment the fixtures were current at: a day after the newest of them.
+fn then() -> SystemTime {
+    moment(1_791_450_000)
+}
+
+const SUITES: [(&str, usize); 3] = [
+    ("trixie.InRelease", 3),
+    ("trixie-updates.InRelease", 2),
+    ("trixie-security.InRelease", 2),
+];
+
+#[test]
+fn each_suite_verifies_with_the_signers_gpgv_names() {
+    let keyring = debian();
+    for (suite, signers) in SUITES {
+        let verified = verify(&keyring, &fixture(suite), then())
+            .unwrap_or_else(|error| panic!("{suite}: {error}"));
+        assert_eq!(
+            verified.signers.len(),
+            signers,
+            "{suite}: {:?}",
+            verified.signers
+        );
+        assert!(verified.text.starts_with("Origin: Debian\n"), "{suite}");
+        assert!(
+            !verified.text.contains("PGP"),
+            "{suite}: nothing of the armour"
+        );
+    }
+    // The archive's trixie subkey and the trixie release key, by name.
+    let main = verify(&keyring, &fixture("trixie.InRelease"), then()).expect("main");
+    for signer in [
+        "B8E5F13176D2A7A75220028078DBA3BC47EF2265",
+        "41587F7DB8C774BCCF131416762F67A0B2C39DE4",
+    ] {
+        assert!(
+            main.signers.contains(&signer.to_owned()),
+            "{:?}",
+            main.signers
+        );
+    }
+}
+
+#[test]
+fn a_changed_byte_in_what_was_signed_is_a_forgery() {
+    let keyring = debian();
+    let original = fixture("trixie-security.InRelease");
+    let text = String::from_utf8(original).expect("text");
+    for (from, to) in [
+        ("Suite: stable-security", "Suite: stable-securitz"),
+        ("Valid-Until: ", "Valid-Until:  "),
+        (
+            "main/binary-amd64/Packages.xz",
+            "main/binary-amd64/Packages.gz",
+        ),
+    ] {
+        assert!(text.contains(from), "{from}");
+        let changed = text.replacen(from, to, 1);
+        assert!(
+            matches!(
+                verify(&keyring, changed.as_bytes(), then()),
+                Err(Error::Forged(_))
+            ),
+            "{from} -> {to}"
+        );
+    }
+}
+
+#[test]
+fn what_the_signature_does_not_cover_does_not_matter_and_is_not_returned() {
+    // Spaces and tabs at the ends of lines, and CRLF for LF: the canonical
+    // form takes both away, as gpgv does.
+    let keyring = debian();
+    let text = String::from_utf8(fixture("trixie-updates.InRelease")).expect("text");
+    let original = verify(&keyring, text.as_bytes(), then()).expect("as published");
+    let padded = text.replace("\nOrigin: Debian\n", "\nOrigin: Debian \t\n");
+    let crlf = text.replace('\n', "\r\n");
+    for variant in [padded, crlf] {
+        let verified = verify(&keyring, variant.as_bytes(), then()).expect("the same message");
+        assert_eq!(verified.text, original.text);
+    }
+}
+
+#[test]
+fn nothing_unsigned_may_come_with_it() {
+    let keyring = debian();
+    let text = String::from_utf8(fixture("trixie-updates.InRelease")).expect("text");
+    for variant in [
+        format!("Origin: Evil\n{text}"),
+        format!("{text}Origin: Evil\n"),
+        text.replace(
+            "-----BEGIN PGP SIGNATURE-----",
+            "Origin: Evil\n-----BEGIN PGP SIGNATURE-----",
+        )
+        .replacen("Origin: Evil\n", "-Origin: Evil\n", 1),
+    ] {
+        assert!(verify(&keyring, variant.as_bytes(), then()).is_err());
+    }
+}
+
+#[test]
+fn without_a_key_the_image_trusts_nothing_holds() {
+    let empty = Keyring::default();
+    assert!(matches!(
+        verify(&empty, &fixture("trixie.InRelease"), then()),
+        Err(Error::Unsigned(_))
+    ));
+}
+
+#[test]
+fn a_key_that_has_expired_counts_for_nothing() {
+    // The bookworm archive subkey that signed the main suite expires in 2031;
+    // after that only trixie's keys count -- and after those, nothing.
+    let keyring = debian();
+    let message = fixture("trixie.InRelease");
+    let in_2032 = moment(1_956_528_000);
+    let verified = verify(&keyring, &message, in_2032).expect("trixie's keys still hold");
+    assert_eq!(verified.signers.len(), 2, "{:?}", verified.signers);
+    let in_2036 = moment(2_082_758_400);
+    assert!(matches!(
+        verify(&keyring, &message, in_2036),
+        Err(Error::Unsigned(_))
+    ));
+}
+
+#[test]
+fn a_signature_made_after_now_is_not_one_yet() {
+    let keyring = debian();
+    let before = moment(1_700_000_000);
+    assert!(matches!(
+        verify(&keyring, &fixture("trixie-security.InRelease"), before),
+        Err(Error::Unsigned(_))
+    ));
+}
+
+// --- a key made for the cases Debian's files never are ---------------------
+
+/// The test key's own keyring, as one of its key files has it.
+fn crafted(file: &str) -> Keyring {
+    let mut keyring = Keyring::default();
+    keyring.read(&fixture(file)).expect("the key file reads");
+    keyring
+}
+
+/// The moment the test key was made, and a time after it.
+fn made(seconds_later: u64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_225_600 + seconds_later)
+}
+
+const HOUR: u64 = 60 * 60;
+const DAY: u64 = 24 * HOUR;
+
+#[test]
+fn a_signing_subkey_and_a_signing_primary_are_both_good() {
+    let signer = crafted("test-signer.pgp");
+    let by_subkey = verify(&signer, &fixture("test-signed.txt"), made(HOUR / 4)).expect("good");
+    assert_eq!(
+        by_subkey.text,
+        "Origin: atomos\nLabel: a test\n-- a line with dashes\nend\n"
+    );
+    let by_primary =
+        verify(&signer, &fixture("test-by-primary.txt"), made(HOUR / 4)).expect("good");
+    assert_ne!(by_subkey.signers, by_primary.signers, "two keys");
+}
+
+#[test]
+fn a_primary_whose_newest_self_signature_does_not_sign_signs_nothing() {
+    let certifies = crafted("test-primary-certifies.pgp");
+    assert!(matches!(
+        verify(
+            &certifies,
+            &fixture("test-by-primary.txt"),
+            made(3 * HOUR / 4)
+        ),
+        Err(Error::Unsigned(_))
+    ));
+    // The subkey still does.
+    verify(&certifies, &fixture("test-signed.txt"), made(3 * HOUR / 4)).expect("the subkey");
+}
+
+#[test]
+fn a_signature_over_sha1_counts_for_nothing() {
+    let Err(Error::Unsigned(why)) = verify(
+        &crafted("test-signer.pgp"),
+        &fixture("test-sha1.txt"),
+        made(HOUR / 4),
+    ) else {
+        panic!("SHA-1 can be collided");
+    };
+    assert!(why.contains("too weak"), "{why}");
+}
+
+#[test]
+fn a_signature_ends_when_it_says_and_a_subkey_when_its_binding_does() {
+    let signer = crafted("test-signer.pgp");
+    verify(&signer, &fixture("test-expires.txt"), made(HOUR)).expect("within its day");
+    assert!(matches!(
+        verify(&signer, &fixture("test-expires.txt"), made(DAY + HOUR)),
+        Err(Error::Unsigned(_))
+    ));
+    // The subkey itself lasts two days.
+    verify(&signer, &fixture("test-signed.txt"), made(DAY + HOUR)).expect("within its two days");
+    assert!(matches!(
+        verify(&signer, &fixture("test-signed.txt"), made(3 * DAY)),
+        Err(Error::Unsigned(_))
+    ));
+}
+
+#[test]
+fn a_revoked_subkey_signs_nothing() {
+    assert!(matches!(
+        verify(
+            &crafted("test-revoked.pgp"),
+            &fixture("test-signed.txt"),
+            made(2 * HOUR)
+        ),
+        Err(Error::Unsigned(_))
+    ));
+}
+
+#[test]
+fn a_subkey_that_has_not_signed_its_binding_back_signs_nothing() {
+    // Without the cross-signature anybody could bind somebody else's subkey to
+    // their own primary and claim its signatures.
+    assert!(matches!(
+        verify(
+            &crafted("test-no-backsig.pgp"),
+            &fixture("test-signed.txt"),
+            made(HOUR / 4)
+        ),
+        Err(Error::Unsigned(_))
+    ));
+}
+
+#[test]
+fn before_a_key_was_made_it_signs_nothing() {
+    assert!(matches!(
+        verify(
+            &crafted("test-signer.pgp"),
+            &fixture("test-signed.txt"),
+            made(0) - Duration::from_secs(2 * HOUR)
+        ),
+        Err(Error::Unsigned(_))
+    ));
+}
+
+// --- the oracles ------------------------------------------------------------
+
+/// What `sqv` -- the verifier apt runs -- says of a message: whether it holds,
+/// and the text it authenticates.
+fn sqv(message: &[u8]) -> (bool, String) {
+    let work = std::env::temp_dir().join(format!(
+        "atomos-sqv-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).expect("a directory");
+    let (signed, out) = (work.join("InRelease"), work.join("out"));
+    std::fs::write(&signed, message).expect("written");
+    let keyring =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/openpgp/debian-archive-keyring.pgp");
+    let status = std::process::Command::new("sqv")
+        .arg("--keyring")
+        .arg(&keyring)
+        .arg("--cleartext")
+        .arg("--output")
+        .arg(&out)
+        .arg(&signed)
+        .output()
+        .expect("sqv runs")
+        .status;
+    let text = std::fs::read_to_string(&out).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&work);
+    (status.success(), text)
+}
+
+/// Whether `gpgv` says a message holds.
+fn gpgv(message: &[u8]) -> bool {
+    use std::io::Write as _;
+    let keyring =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/openpgp/debian-archive-keyring.pgp");
+    let mut child = std::process::Command::new("gpgv")
+        .arg("--keyring")
+        .arg(&keyring)
+        .arg("-")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("gpgv runs");
+    let _ = child.stdin.take().expect("stdin").write_all(message);
+    child.wait().expect("gpgv ends").success()
+}
+
+/// One way a forger, a broken mirror or a careless editor changes a file.
+#[derive(Debug, Clone)]
+enum Edit {
+    /// A byte becomes another printable one.
+    Replace(usize, u8),
+    /// A byte goes.
+    Delete(usize),
+    /// A byte arrives.
+    Insert(usize, u8),
+    /// A line is written twice.
+    Repeat(usize),
+}
+
+impl Edit {
+    fn apply(&self, file: &[u8]) -> Vec<u8> {
+        let mut out = file.to_vec();
+        let at = |fraction: usize| fraction % out.len().max(1);
+        match *self {
+            Self::Replace(fraction, byte) => {
+                let position = at(fraction);
+                out[position] = byte;
+            }
+            Self::Delete(fraction) => {
+                let position = at(fraction);
+                out.remove(position);
+            }
+            Self::Insert(fraction, byte) => {
+                let position = at(fraction);
+                out.insert(position, byte);
+            }
+            Self::Repeat(fraction) => {
+                let position = at(fraction);
+                let start = out[..position]
+                    .iter()
+                    .rposition(|&b| b == b'\n')
+                    .map_or(0, |n| n + 1);
+                let end = out[position..]
+                    .iter()
+                    .position(|&b| b == b'\n')
+                    .map_or(out.len(), |n| position + n + 1);
+                let line = out[start..end].to_vec();
+                out.splice(end..end, line);
+            }
+        }
+        out
+    }
+}
+
+fn edit() -> impl proptest::strategy::Strategy<Value = Edit> {
+    use proptest::prelude::*;
+    // What an edit writes is what a text file holds: letters, digits, the
+    // characters armour and dash-escaping are made of, and white space.
+    let byte = prop_oneof![
+        prop::sample::select(b" \t\n\r-:=+/AZaz09".to_vec()),
+        0x20u8..0x7f,
+    ];
+    prop_oneof![
+        (any::<usize>(), byte.clone()).prop_map(|(at, byte)| Edit::Replace(at, byte)),
+        any::<usize>().prop_map(Edit::Delete),
+        (any::<usize>(), byte).prop_map(|(at, byte)| Edit::Insert(at, byte)),
+        any::<usize>().prop_map(Edit::Repeat),
+    ]
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig { cases: 400, ..proptest::prelude::ProptestConfig::default() })]
+
+    #[test]
+    #[ignore = "an oracle: needs sqv and gpgv, and the mechanism stage runs it"]
+    fn every_verdict_is_the_one_sqv_and_gpgv_give(
+        suite in 0..SUITES.len(),
+        edits in proptest::collection::vec(edit(), 1..3),
+    ) {
+        let original = fixture(SUITES[suite].0);
+        let message = edits.iter().fold(original, |file, edit| edit.apply(&file));
+        let ours = verify(&debian(), &message, SystemTime::now());
+        let (theirs, authenticated) = sqv(&message);
+        let gnupg = gpgv(&message);
+        // Never more lenient: what apt's verifier refuses, this refuses --
+        // and where gpgv agrees with it, gpgv's refusal counts the same.
+        proptest::prop_assert!(ours.is_err() || theirs, "{:?}", edits);
+        proptest::prop_assert!(ours.is_err() || gnupg || theirs != gnupg, "{:?}", edits);
+        // Stricter in two ways only. About the form a file is in: armour
+        // that only nearly says where the signature starts is refused here
+        // and read by both tools. And about a signature by a trusted key
+        // that does not hold beside one that does: that refuses the file
+        // here, as it does for gpgv, where sqv lets the good one carry it.
+        if theirs && ours.is_err() {
+            proptest::prop_assert!(
+                matches!(ours, Err(Error::Malformed(_)))
+                    || (matches!(ours, Err(Error::Forged(_))) && !gnupg),
+                "{:?} -> {:?}",
+                edits,
+                ours
+            );
+        }
+        if let Ok(verified) = ours {
+            // The text sqv authenticates, without the line-end spaces and
+            // tabs no signature covers, is the text this returns.
+            let canonical = authenticated.lines().fold(String::new(), |mut text, line| {
+                text.push_str(line.trim_end_matches([' ', '\t']));
+                text.push('\n');
+                text
+            });
+            proptest::prop_assert_eq!(verified.text, canonical, "{:?}", edits);
+        }
+    }
+}
+
+/// A moment, as the seconds since 1970 that OpenPGP and Debian count in.
+fn moment(seconds: u64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
+}

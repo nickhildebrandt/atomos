@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Keys, and which of them may sign.
+//!
+//! A key file is certificates one after another: a primary key, the user IDs
+//! it certifies, and subkeys it binds. Which of those keys may make a good
+//! signature today is worked out from the signatures among them -- each
+//! checked, none taken on its word:
+//!
+//! - a **primary key** counts when one of its own certifications or direct
+//!   signatures holds, it has not revoked itself, and the newest of those
+//!   does not say it has expired;
+//! - a **subkey** counts when its primary does, the primary's newest binding
+//!   of it holds and says it signs, the subkey has signed the binding back --
+//!   without that, anybody could claim somebody else's signing key as their
+//!   own -- and nothing has revoked or expired it.
+//!
+//! A revocation by another key, which a certificate may name, is not read:
+//! that key is not in the file, and a revocation nobody can check is no
+//! revocation (`gpgv` reads it the same way).
+
+use super::Error;
+use super::packet::{Reader, packets};
+use super::signature::{Kind, Signature};
+
+/// The algorithms a key may be, for checking a signature with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum PublicKey {
+    /// RSA: the modulus and the exponent, most significant byte first.
+    Rsa { n: Vec<u8>, e: Vec<u8> },
+    /// Ed25519, in the version-4 form RFC 9580 calls `EdDSALegacy`.
+    Ed25519([u8; 32]),
+    /// Anything else, which nothing here checks a signature with.
+    Unchecked,
+}
+
+/// The curve OpenPGP names Ed25519 by, in a version-4 key.
+const ED25519: [u8; 9] = [0x2b, 0x06, 0x01, 0x04, 0x01, 0xda, 0x47, 0x0f, 0x01];
+
+/// One key: a primary or a subkey.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Key {
+    /// When it was made.
+    pub(super) created: u32,
+    pub(super) public: PublicKey,
+    /// SHA-1 over the key, as version 4 names a key.
+    pub(super) fingerprint: [u8; 20],
+    /// The packet's body, which every signature over the key hashes.
+    body: Vec<u8>,
+}
+
+impl Key {
+    /// A public key or public subkey packet's body.
+    fn read(body: &[u8]) -> Result<Self, Error> {
+        let mut reader = Reader::new(body);
+        let version = reader.u8()?;
+        if version != 4 {
+            return Err(Error::Unsupported(format!("a version {version} key")));
+        }
+        let created = reader.u32()?;
+        let public = match reader.u8()? {
+            1 => {
+                let n = reader.mpi()?.to_vec();
+                let e = reader.mpi()?.to_vec();
+                PublicKey::Rsa { n, e }
+            }
+            22 => {
+                let length = usize::from(reader.u8()?);
+                let curve = reader.take(length)?;
+                let point = reader.mpi()?;
+                match (curve == ED25519, point.split_first()) {
+                    (true, Some((0x40, point))) if point.len() == 32 => {
+                        let mut bytes = [0; 32];
+                        bytes.copy_from_slice(point);
+                        PublicKey::Ed25519(bytes)
+                    }
+                    _ => PublicKey::Unchecked,
+                }
+            }
+            _ => {
+                let _ = reader.take(reader.rest().len())?;
+                PublicKey::Unchecked
+            }
+        };
+        if !reader.done() {
+            return Err(Error::Malformed("a key with bytes after it".to_owned()));
+        }
+        let length = u16::try_from(body.len())
+            .map_err(|_| Error::Malformed("a key longer than a key can be".to_owned()))?;
+        let mut framed = vec![0x99];
+        framed.extend_from_slice(&length.to_be_bytes());
+        framed.extend_from_slice(body);
+        let digest = ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, &framed);
+        let mut fingerprint = [0; 20];
+        fingerprint.copy_from_slice(digest.as_ref());
+        Ok(Self {
+            created,
+            public,
+            fingerprint,
+            body: framed,
+        })
+    }
+
+    /// The key as a signature over it hashes it: 0x99, its length, its body.
+    fn hashed(&self) -> &[u8] {
+        &self.body
+    }
+
+    /// Whether a signature names this key as the one that made it.
+    pub(super) fn named_by(&self, signature: &Signature) -> bool {
+        match (signature.issuer_fingerprint, signature.issuer_id) {
+            (Some(fingerprint), _) => fingerprint == self.fingerprint,
+            (None, Some(id)) => id == self.fingerprint[12..],
+            (None, None) => false,
+        }
+    }
+}
+
+/// One certificate: a primary key and what hangs off it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Certificate {
+    pub(super) primary: Key,
+    /// Signatures on the primary key itself: direct ones and revocations.
+    direct: Vec<Signature>,
+    /// Each user ID and the signatures on it.
+    user_ids: Vec<(Vec<u8>, Vec<Signature>)>,
+    /// Each subkey and the signatures on it.
+    subkeys: Vec<(Key, Vec<Signature>)>,
+}
+
+/// The keys an image trusts, read from its key files.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Keyring {
+    pub(super) certificates: Vec<Certificate>,
+}
+
+impl Keyring {
+    /// Read a key file -- binary, as Debian ships its keyrings, or armoured --
+    /// and add what it holds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Malformed`] for a file that is not a key file. A certificate
+    /// of a kind this does not read -- another version, another algorithm --
+    /// is kept out without failing the rest: it is a key that cannot have
+    /// made a signature this checks.
+    pub fn read(&mut self, file: &[u8]) -> Result<(), Error> {
+        if file.len() > super::LARGEST_KEYRING {
+            return Err(Error::Malformed(format!(
+                "a key file of {} bytes, past the {} this reads",
+                file.len(),
+                super::LARGEST_KEYRING
+            )));
+        }
+        let armoured = file.starts_with(b"-----BEGIN PGP PUBLIC KEY BLOCK-----");
+        let binary;
+        let bytes = if armoured {
+            let text = std::str::from_utf8(file).map_err(|_| {
+                Error::Malformed("an armoured key file that is not text".to_owned())
+            })?;
+            let lines: Vec<&str> = text.lines().collect();
+            let (decoded, read) = super::armor::decoded(&lines[1..], "PUBLIC KEY BLOCK")?;
+            if lines[1 + read..].iter().any(|line| !line.trim().is_empty()) {
+                return Err(Error::Malformed(
+                    "an armoured key file with more after its end".to_owned(),
+                ));
+            }
+            binary = decoded;
+            binary.as_slice()
+        } else {
+            file
+        };
+        self.certificates.extend(certificates(bytes)?);
+        Ok(())
+    }
+
+    /// Every key that may make a good signature at `now`, primary or subkey.
+    pub(super) fn signers(&self, now: u32) -> Vec<&Key> {
+        let mut out = Vec::new();
+        for certificate in &self.certificates {
+            let Some(signs) = certificate.primary_holds(now) else {
+                continue;
+            };
+            if signs {
+                out.push(&certificate.primary);
+            }
+            out.extend(
+                certificate
+                    .subkeys
+                    .iter()
+                    .filter(|(subkey, signatures)| {
+                        certificate.subkey_signs(subkey, signatures, now)
+                    })
+                    .map(|(subkey, _)| subkey),
+            );
+        }
+        out
+    }
+}
+
+/// The key flag that says a key signs data.
+const SIGNS: u8 = 0x02;
+
+/// Where a signature in a key file belongs: on the primary key, on the last
+/// user ID, on the last subkey -- or nowhere, after something left out.
+enum Into {
+    Direct,
+    UserId,
+    Subkey,
+    Nowhere,
+}
+
+/// The certificates in a run of packets.
+fn certificates(bytes: &[u8]) -> Result<Vec<Certificate>, Error> {
+    let mut out = Vec::new();
+    // A certificate this cannot read is skipped up to the next primary key.
+    let mut current: Option<Certificate> = None;
+    let mut skipping = false;
+    let mut into = Into::Direct;
+    for packet in packets(bytes)? {
+        match packet.tag {
+            6 => {
+                out.extend(current.take());
+                match Key::read(packet.body) {
+                    Ok(primary) => {
+                        current = Some(Certificate {
+                            primary,
+                            direct: Vec::new(),
+                            user_ids: Vec::new(),
+                            subkeys: Vec::new(),
+                        });
+                        skipping = false;
+                        into = Into::Direct;
+                    }
+                    Err(Error::Unsupported(_)) => skipping = true,
+                    Err(error) => return Err(error),
+                }
+            }
+            _ if skipping => {}
+            13 => {
+                let certificate = current.as_mut().ok_or_else(orphan)?;
+                certificate
+                    .user_ids
+                    .push((packet.body.to_vec(), Vec::new()));
+                into = Into::UserId;
+            }
+            14 => {
+                let certificate = current.as_mut().ok_or_else(orphan)?;
+                match Key::read(packet.body) {
+                    Ok(subkey) => {
+                        certificate.subkeys.push((subkey, Vec::new()));
+                        into = Into::Subkey;
+                    }
+                    Err(Error::Unsupported(_)) => into = Into::Nowhere,
+                    Err(error) => return Err(error),
+                }
+            }
+            // A user attribute -- a photo -- certifies nothing a signature
+            // here needs, and its signatures go with it.
+            17 => {
+                current.as_ref().ok_or_else(orphan)?;
+                into = Into::Nowhere;
+            }
+            2 => {
+                let certificate = current.as_mut().ok_or_else(orphan)?;
+                let signature = match Signature::read(packet.body) {
+                    Ok(signature) => signature,
+                    Err(Error::Unsupported(_)) => continue,
+                    Err(error) => return Err(error),
+                };
+                match into {
+                    Into::Direct => certificate.direct.push(signature),
+                    Into::UserId => {
+                        if let Some((_, signatures)) = certificate.user_ids.last_mut() {
+                            signatures.push(signature);
+                        }
+                    }
+                    Into::Subkey => {
+                        if let Some((_, signatures)) = certificate.subkeys.last_mut() {
+                            signatures.push(signature);
+                        }
+                    }
+                    Into::Nowhere => {}
+                }
+            }
+            // Trust packets are a keyring's local notes, and a marker says
+            // nothing: neither is part of a certificate.
+            10 | 12 => {}
+            other => {
+                return Err(Error::Malformed(format!(
+                    "a key file with a packet of type {other} in it, which no key file holds"
+                )));
+            }
+        }
+    }
+    out.extend(current);
+    Ok(out)
+}
+
+fn orphan() -> Error {
+    Error::Malformed("a key file whose first packet is not a primary key".to_owned())
+}
+
+impl Certificate {
+    /// Whether the primary key holds at `now` -- and if it does, whether it
+    /// may sign: without key flags a primary key is taken to, as it always
+    /// could; with them, it has to say so.
+    fn primary_holds(&self, now: u32) -> Option<bool> {
+        let primary = &self.primary;
+        let revoked = self.direct.iter().any(|signature| {
+            signature.kind == Kind::KeyRevocation
+                && primary.named_by(signature)
+                && signature.created <= now.saturating_add(super::SKEW)
+                && signature.made_by(&primary.public, &[primary.hashed()])
+        });
+        if revoked {
+            return None;
+        }
+        // Its own, held when made, before anything is checked by a key.
+        let own = |signature: &&Signature| {
+            primary.named_by(signature)
+                && signature.created >= primary.created
+                && signature.holds_at(now)
+        };
+        let direct = self
+            .direct
+            .iter()
+            .filter(|signature| signature.kind == Kind::Direct)
+            .filter(own)
+            .filter(|signature| signature.made_by(&primary.public, &[primary.hashed()]));
+        let certified = self.user_ids.iter().flat_map(|(user_id, signatures)| {
+            let framed = framed_user_id(user_id);
+            signatures
+                .iter()
+                .filter(|signature| signature.kind == Kind::Certification)
+                .filter(own)
+                .filter(move |signature| {
+                    framed.as_ref().is_some_and(|framed| {
+                        signature.made_by(&primary.public, &[primary.hashed(), framed])
+                    })
+                })
+        });
+        let newest = direct
+            .chain(certified)
+            .max_by_key(|signature| signature.created)?;
+        if expired(primary.created, newest.key_expires, now) {
+            return None;
+        }
+        Some(newest.key_flags.is_none_or(|flags| flags & SIGNS != 0))
+    }
+
+    /// Whether a subkey may sign at `now`.
+    fn subkey_signs(&self, subkey: &Key, signatures: &[Signature], now: u32) -> bool {
+        let primary = &self.primary;
+        let data = [primary.hashed(), subkey.hashed()];
+        let revoked = signatures.iter().any(|signature| {
+            signature.kind == Kind::SubkeyRevocation
+                && primary.named_by(signature)
+                && signature.created <= now.saturating_add(super::SKEW)
+                && signature.made_by(&primary.public, &data)
+        });
+        if revoked {
+            return false;
+        }
+        let Some(binding) = signatures
+            .iter()
+            .filter(|signature| {
+                signature.kind == Kind::SubkeyBinding
+                    && primary.named_by(signature)
+                    && signature.created >= subkey.created
+                    && signature.holds_at(now)
+                    && signature.made_by(&primary.public, &data)
+            })
+            .max_by_key(|signature| signature.created)
+        else {
+            return false;
+        };
+        // A subkey signs only when its binding says so, and only when it has
+        // vouched for the primary in turn.
+        let signs = binding.key_flags.is_some_and(|flags| flags & SIGNS != 0);
+        let backed = binding.embedded.as_deref().is_some_and(|back| {
+            back.kind == Kind::PrimaryBinding
+                && subkey.named_by(back)
+                && back.holds_at(now)
+                && back.made_by(&subkey.public, &data)
+        });
+        signs && backed && !expired(subkey.created, binding.key_expires, now)
+    }
+}
+
+/// A user ID as a certification hashes it: 0xb4, its length in four bytes,
+/// the ID.
+fn framed_user_id(user_id: &[u8]) -> Option<Vec<u8>> {
+    let length = u32::try_from(user_id.len()).ok()?;
+    let mut framed = vec![0xb4];
+    framed.extend_from_slice(&length.to_be_bytes());
+    framed.extend_from_slice(user_id);
+    Some(framed)
+}
+
+/// Whether a key made at `created` that lasts `lasts` seconds has ended by
+/// `now`. No expiry, or zero, is a key that does not end.
+fn expired(created: u32, lasts: Option<u32>, now: u32) -> bool {
+    match lasts {
+        None | Some(0) => false,
+        Some(lasts) => u64::from(created) + u64::from(lasts) <= u64::from(now),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Keyring, expired};
+
+    #[test]
+    fn a_key_ends_when_its_signature_says_and_zero_is_never() {
+        assert!(!expired(100, None, u32::MAX));
+        assert!(!expired(100, Some(0), u32::MAX));
+        assert!(!expired(100, Some(10), 109));
+        assert!(expired(100, Some(10), 110));
+        assert!(!expired(u32::MAX, Some(u32::MAX), u32::MAX), "no overflow");
+    }
+
+    #[test]
+    fn a_key_file_that_is_not_one_is_refused() {
+        let mut keyring = Keyring::default();
+        // A signature with no key before it.
+        assert!(keyring.read(&[0xc2, 1, 4]).is_err());
+        // A packet no key file holds: literal data.
+        assert!(keyring.read(&[0xcb, 0]).is_err());
+        // Armour with nothing after its end but blank lines is fine; empty is
+        // no certificates at all.
+        keyring
+            .read(b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n=AAAA\n-----END PGP PUBLIC KEY BLOCK-----\n\n")
+            .expect("an empty block");
+        assert_eq!(keyring.certificates, []);
+        assert!(
+            keyring
+                .read(b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n-----END PGP PUBLIC KEY BLOCK-----\nmore\n")
+                .is_err()
+        );
+    }
+}
