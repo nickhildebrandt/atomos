@@ -27,6 +27,7 @@ configuration.
 | `services[].reachable_from` | list of network names | `[]` | no | The networks that may reach it. Declared networks only, and never the one marked `public: true` |
 | `services[].state` | boolean | `false` | no | Whether it gets a directory of its own, `/var/lib/<name>` |
 | `services[].user` | string | none | no | A service user declared under `users` with `service: true`, by name. Absent, systemd invents a user for the life of the service |
+| `services[].runtime` | `java`, `node` or `dotnet` | none | no | The runtime the program is, when it is one that compiles while it runs. Such a service has `MemoryDenyWriteExecute` lifted and nothing else ([below](#hardening)) |
 
 How the fields become the unit:
 
@@ -102,8 +103,24 @@ none ([two directives, decided](../../CONTRIBUTING.md#two-directives-decided)).
 
 `MemoryDenyWriteExecute` has a named exception for the runtimes that compile
 while they run — a JVM, Node, .NET — under
-[§15.6](../../CONTRIBUTING.md#15-exceptions). It lives in the unit module's
-internal interface, and this block has no way to ask for it.
+[§15.6](../../CONTRIBUTING.md#15-exceptions): such a runtime writes the code it
+then runs, which is exactly what the directive stops, so under it the program
+fails at its first compiled function. A service asks for the exception by
+naming what it is, `runtime: java`, `node` or `dotnet` — the case, never the
+directive — and the unit lifts that one directive, says why in a comment, and
+keeps everything else (Q-092). Nothing guesses it from the program's path, which
+a wrapper script would defeat.
+
+```yaml
+schema: 2
+name: shop
+services:
+  - name: app
+    description: The order service
+    command: /usr/bin/java -jar /srv/app/orders.jar
+    isolated: false
+    runtime: java
+```
 
 ## Tests
 
@@ -112,6 +129,7 @@ internal interface, and this block has no way to ask for it.
 | `services:unit/<name>` | L1 | Is `/etc/systemd/system/<name>.service` a file? — asked of the filesystem | The unit file is there |
 | `services:command/<name>` | L2 | `systemctl show --property=ExecStart` says `argv[]=<the words, one space apart> ;` | systemd runs what was written, word for word, as it read the unit — not only that the file says so |
 | `services:description/<name>` | L2 | `systemctl show --property=Description` says `Description=<description>` as a whole line | The name `systemctl status` shows is the one written, `%` and all |
+| `services:hardened/<name>` | L2 | `systemctl show` for every property of the baseline but the system call filter, compared whole | systemd applied the baseline to the unit it runs, not only that the file says it. For a service with `runtime`, the same with `MemoryDenyWriteExecute=no`: the exception lifted one directive and nothing else moved |
 | `services:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
 | `services:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
 | `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |

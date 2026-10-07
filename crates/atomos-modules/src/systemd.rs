@@ -1042,3 +1042,28 @@ impl Module for SystemdUnit {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::BASELINE;
+
+    #[test]
+    fn what_the_claims_ask_systemd_is_the_baseline_this_writes() {
+        // The claim on the machine reads the baseline back through `systemctl
+        // show`; it lives with the configuration, which cannot see this list,
+        // so the two are held together here. Everything but the system call
+        // filter, whose expansion systemd decides.
+        let written: Vec<(&str, &str)> = BASELINE
+            .iter()
+            .copied()
+            .filter(|(directive, _)| {
+                !directive.starts_with("SystemCall") || *directive == "SystemCallArchitectures"
+            })
+            .collect();
+        let mut claimed = atomos_config::expectations::BASELINE_AS_SYSTEMD_SHOWS.to_vec();
+        let mut written_sorted = written.clone();
+        claimed.sort_unstable();
+        written_sorted.sort_unstable();
+        assert_eq!(claimed, written_sorted);
+    }
+}

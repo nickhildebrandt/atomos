@@ -90,6 +90,7 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         },
     ];
 
+    out.push(hardened(service));
     out.extend(runs_as(service));
 
     // An isolated service has no network, which is checkable from inside: a
@@ -134,6 +135,75 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
 
     out.extend(reachability(config, service, name));
     out
+}
+
+/// The §12 baseline as systemd reads it for every service unit: the values
+/// `systemctl show` reports, one property a line. `SystemCallFilter` is not
+/// among them, because systemd prints the whole set it expands to, and that
+/// set changes with systemd rather than with anything this project decides.
+/// Held to the unit module's own list by that module's tests.
+pub const BASELINE_AS_SYSTEMD_SHOWS: &[(&str, &str)] = &[
+    ("NoNewPrivileges", "yes"),
+    ("ProtectSystem", "strict"),
+    ("ProtectHome", "yes"),
+    ("PrivateTmp", "yes"),
+    ("ProtectProc", "invisible"),
+    ("ProcSubset", "pid"),
+    ("ProtectKernelTunables", "yes"),
+    ("ProtectKernelModules", "yes"),
+    ("ProtectKernelLogs", "yes"),
+    ("ProtectControlGroups", "yes"),
+    ("ProtectClock", "yes"),
+    ("ProtectHostname", "yes"),
+    ("RestrictSUIDSGID", "yes"),
+    ("RemoveIPC", "yes"),
+    ("RestrictRealtime", "yes"),
+    ("RestrictNamespaces", "yes"),
+    ("LockPersonality", "yes"),
+    ("SystemCallArchitectures", "native"),
+    ("MemoryDenyWriteExecute", "yes"),
+    ("UMask", "0077"),
+];
+
+/// The baseline holds, as systemd reads the unit -- with, for a service that
+/// names a runtime that compiles while it runs, `MemoryDenyWriteExecute` off
+/// and every other property where it was: the exception lifts one directive
+/// and nothing else moved (Q-092).
+fn hardened(service: &Service) -> Expectation {
+    let name = &service.name.value;
+    let expected: Vec<String> = BASELINE_AS_SYSTEMD_SHOWS
+        .iter()
+        .map(|&(property, value)| match (property, &service.runtime) {
+            ("MemoryDenyWriteExecute", Some(_)) => format!("{property}=no"),
+            _ => format!("{property}={value}"),
+        })
+        .collect();
+    let properties: Vec<&str> = BASELINE_AS_SYSTEMD_SHOWS
+        .iter()
+        .map(|&(property, _)| property)
+        .collect();
+    // Sorted on both sides: systemd prints them in an order of its own.
+    let script = format!(
+        "[ \"$(systemctl show --property={} {name}.service | sort)\" = \"$(printf '%s\\n' {} | \
+         sort)\" ]",
+        properties.join(","),
+        expected
+            .iter()
+            .map(|line| format!("'{line}'"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    Expectation {
+        id: format!("services:hardened/{name}"),
+        level: Level::Two,
+        origin: service.runtime.as_ref().map_or_else(
+            || Origin::declared("services.name", service.name.defined.line()),
+            |runtime| Origin::declared("services.runtime", runtime.defined.line()),
+        ),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        },
+    }
 }
 
 /// Who the service runs as, asked of systemd rather than of the unit file.

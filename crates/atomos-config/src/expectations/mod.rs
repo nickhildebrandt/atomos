@@ -31,6 +31,8 @@ mod system;
 mod users;
 pub mod wire;
 
+pub use services::BASELINE_AS_SYSTEMD_SHOWS;
+
 use crate::schema::{Config, Port};
 
 /// How much a check proves (§7).

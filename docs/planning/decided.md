@@ -94,14 +94,6 @@ oneshot leaves nothing running to be exposed.
 §12a holds: a drop-in changes no file of Debian's. It adds configuration, and it
 changes not *what* the daemon does but what it may do once compromised.
 
-## Q-092 — `runtime:` on a service
-
-A service may say `runtime: java`, `node` or `dotnet`, which names the case
-rather than the directive and maps to §15.6's `Exception::JustInTime`. No guess
-from the program's path, no waiting for `web_apps`, which can use the same
-field. Its claim asks systemd that **only** `MemoryDenyWriteExecute` is off for
-that unit and nothing else moved.
-
 ## Q-093 — `state: true` needs storage, and a subvolume by name
 
 `state: true` is refused unless real storage backs it; a `network_boot` machine,

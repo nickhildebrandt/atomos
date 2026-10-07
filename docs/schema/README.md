@@ -58,7 +58,7 @@ accident — which is how ports get left open.
 | `postgres` | map | **Planned, refused today.** `version`, `databases` |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
-| `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, and — when something reaches it — `port` and `reachable_from` |
+| `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine, and so whether first-boot work is remembered. Defaults to `installation` |

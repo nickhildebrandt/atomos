@@ -2426,3 +2426,20 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
         assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
     }
 }
+
+#[test]
+fn a_runtime_is_one_of_three_and_nothing_else() {
+    let service = |runtime: &str| {
+        format!(
+            "services:\n  - name: app\n    description: x\n    command: /usr/bin/app\n    \
+             isolated: true\n    runtime: {runtime}\n"
+        )
+    };
+    for runtime in ["java", "node", "dotnet"] {
+        parse("gw.yaml", &with_preamble(&service(runtime)))
+            .unwrap_or_else(|error| panic!("{runtime}: {error}"));
+    }
+    // A runtime this project has not decided about is no runtime: the list is
+    // the exception (§15.6).
+    assert!(parse("gw.yaml", &with_preamble(&service("python"))).is_err());
+}

@@ -2389,3 +2389,69 @@ fn a_claim_about_a_file_names_the_file_and_one_about_a_program_does_not() {
         assert_eq!(check.file(), file, "{check:?}");
     }
 }
+
+#[test]
+fn every_service_claims_the_baseline_and_a_runtime_only_its_one_exception() {
+    // systemd's own reading of the unit: the baseline for every service, and
+    // for one that names a runtime that compiles while it runs, the same with
+    // MemoryDenyWriteExecute off -- nothing else moved (Q-092).
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        services:
+          - name: tool
+            description: A tool
+            command: /usr/bin/tool
+            isolated: true
+          - name: app
+            description: An app
+            command: /usr/bin/java -jar /srv/app.jar
+            isolated: true
+            runtime: java
+    "};
+    let expectations = derive(&config(source));
+    let script = |name: &str| {
+        let claim = expectations
+            .iter()
+            .find(|e| e.id == format!("services:hardened/{name}"))
+            .unwrap_or_else(|| panic!("no baseline claim for {name}"));
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("systemd's own reading: {:?}", claim.check);
+        };
+        (argv.last().expect("a script").clone(), claim.origin.clone())
+    };
+    let (tool, _) = script("tool");
+    let (app, origin) = script("app");
+    // What each expects systemd to say, one quoted line a property.
+    let expected = |script: &str| -> Vec<String> {
+        script
+            .split('\'')
+            .skip(1)
+            .step_by(2)
+            .filter(|line| line.contains('='))
+            .map(str::to_owned)
+            .collect()
+    };
+    let (tool, app) = (expected(&tool), expected(&app));
+    assert!(
+        tool.contains(&"MemoryDenyWriteExecute=yes".to_owned()),
+        "{tool:?}"
+    );
+    assert!(
+        app.contains(&"MemoryDenyWriteExecute=no".to_owned()),
+        "{app:?}"
+    );
+    let others = |lines: &[String]| -> Vec<String> {
+        lines
+            .iter()
+            .filter(|line| !line.starts_with("MemoryDenyWriteExecute="))
+            .cloned()
+            .collect()
+    };
+    assert_eq!(others(&tool), others(&app), "nothing else moved");
+    assert_eq!(others(&tool).len(), 19, "{tool:?}");
+    assert!(
+        format!("{origin:?}").contains("services.runtime"),
+        "{origin:?}"
+    );
+}

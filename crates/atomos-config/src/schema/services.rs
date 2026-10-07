@@ -98,6 +98,40 @@ pub struct Service {
     /// because a service never runs as a person's account (§12b).
     #[serde(default)]
     pub user: Option<Spanned<String>>,
+
+    /// The runtime it is, when it is one that compiles while it runs.
+    ///
+    /// Named rather than the directive it costs: a Java, Node or .NET program
+    /// writes the code it then runs, which `MemoryDenyWriteExecute` exists to
+    /// stop, so such a service has that one directive lifted -- §15.6's named
+    /// exception -- and nothing else (Q-092). No guess from the program's path,
+    /// which fails at the first wrapper script.
+    #[serde(default)]
+    pub runtime: Option<Spanned<Runtime>>,
+}
+
+/// A runtime that compiles while it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Runtime {
+    /// A Java virtual machine.
+    Java,
+    /// Node, or anything else on V8.
+    Node,
+    /// .NET.
+    Dotnet,
+}
+
+impl Runtime {
+    /// The word the configuration writes.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Java => "java",
+            Self::Node => "node",
+            Self::Dotnet => "dotnet",
+        }
+    }
 }
 
 impl Service {

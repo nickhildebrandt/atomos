@@ -85,6 +85,11 @@ impl Module for Services {
                 if let Some(user) = &service.user {
                     step = step.with("user", &user.value);
                 }
+                // A runtime that compiles while it runs, by its name; the unit
+                // module decides what that costs (§15.6, Q-092).
+                if let Some(runtime) = &service.runtime {
+                    step = step.with("runtime", runtime.value.word());
+                }
                 // Whether it listens below 1024, which only a service granted
                 // the right to may do -- and which it then demonstrably needs
                 // (§12). Not the port itself: that reaches the firewall, not
@@ -153,6 +158,21 @@ impl Module for Services {
             None => systemd::User::Dynamic,
         };
 
+        let runtime = match step.inputs.get("runtime").map(String::as_str) {
+            None => None,
+            Some("java") => Some(systemd::Runtime::Java),
+            Some("node") => Some(systemd::Runtime::Node),
+            Some("dotnet") => Some(systemd::Runtime::Dotnet),
+            Some(other) => {
+                return Err(Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "a step with the runtime {other:?}, which the schema does not produce"
+                    ),
+                });
+            }
+        };
+
         let service = Service {
             // One switch, three consequences, none of them in the
             // configuration: no network, nothing kept, and — because an
@@ -181,6 +201,10 @@ impl Module for Services {
             ..Service::new(name.clone(), description.clone()).running(&argv)
         }
         .wanted_by(TARGET);
+        let service = match runtime {
+            Some(runtime) => service.excepted(systemd::Exception::JustInTime(runtime)),
+            None => service,
+        };
 
         systemd::install(rootfs, &service)
     }

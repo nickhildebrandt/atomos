@@ -33,7 +33,7 @@ pub use firewall::{
     nft_named_limit, nft_saddr, parse_port, route_limit,
 };
 pub use networks::{Authentication, Dhcp, Network, Pppoe, Role, Wlan};
-pub use services::Service;
+pub use services::{Runtime, Service};
 pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};

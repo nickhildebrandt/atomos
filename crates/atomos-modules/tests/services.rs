@@ -89,3 +89,87 @@ fn a_service_named_like_a_unit_a_package_installed_is_refused() {
         "{said}"
     );
 }
+
+#[test]
+fn a_service_that_names_its_runtime_has_one_directive_lifted_and_says_why() {
+    // A JVM writes the code it then runs; under MemoryDenyWriteExecute it
+    // fails at its first compiled method. The runtime is named, and the unit
+    // lifts that one directive and says so (Q-092, §15.6).
+    let unit = |runtime: &str| {
+        let config = atomos_config::parse(
+            "gw.yaml",
+            &format!(
+                "schema: 2\nname: gw\nservices:\n  - name: app\n    description: x\n    \
+                 command: /usr/bin/java -jar /srv/app.jar\n    isolated: true\n{runtime}"
+            ),
+        )
+        .expect("it parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan =
+            atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
+                .expect("a plan");
+        let mut image = base::image();
+        atomos_engine::run::run(
+            &plan,
+            &registry,
+            &mut image,
+            &base::nothing_to_read(),
+            &base::Nothing,
+            &atomos_engine::store::Cache::none(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_modulekit::said(&error)));
+        String::from_utf8(
+            image
+                .read("/etc/systemd/system/app.service")
+                .expect("the unit")
+                .to_vec(),
+        )
+        .expect("text")
+    };
+    let native = unit("");
+    assert!(native.contains("MemoryDenyWriteExecute=yes"), "{native}");
+    // Nothing else moved: every other line of the baseline is the same.
+    let baseline = |unit: &str| -> Vec<String> {
+        unit.lines()
+            .filter(|line| line.contains('=') && !line.starts_with('#'))
+            .filter(|line| !line.starts_with("MemoryDenyWriteExecute"))
+            .map(str::to_owned)
+            .collect()
+    };
+    for (runtime, said) in [
+        ("java", "a Java virtual machine"),
+        ("node", "a JavaScript engine"),
+        ("dotnet", "the .NET runtime"),
+    ] {
+        let excepted = unit(&format!("    runtime: {runtime}\n"));
+        assert!(
+            !excepted
+                .lines()
+                .any(|line| line.starts_with("MemoryDenyWriteExecute=")),
+            "{excepted}"
+        );
+        assert!(excepted.contains(said), "and says why:\n{excepted}");
+        assert_eq!(baseline(&excepted), baseline(&native), "{runtime}");
+    }
+
+    // A runtime the schema could not have written is refused, not guessed.
+    let step = atomos_modulekit::Step::new("services", "run app")
+        .with("name", "app")
+        .with("description", "x")
+        .with("command", "/usr/bin/app")
+        .with("isolated", "true")
+        .with("runtime", "python");
+    let mut image = base::image();
+    let refused = atomos_modulekit::Module::run(
+        &atomos_modules::services::Services,
+        &step,
+        &mut atomos_modulekit::Build {
+            image: &mut image,
+            sources: &base::nothing_to_read(),
+            sandbox: &base::Nothing,
+            written: &atomos_modulekit::Written::default(),
+        },
+    )
+    .expect_err("no such runtime");
+    assert!(refused.to_string().contains("\"python\""), "{refused}");
+}
