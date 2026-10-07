@@ -31,6 +31,7 @@ mod system;
 mod users;
 pub mod wire;
 
+pub use dns::RESOLVER_EXPOSURE;
 pub use services::BASELINE_AS_SYSTEMD_SHOWS;
 
 use crate::schema::{Config, Port};

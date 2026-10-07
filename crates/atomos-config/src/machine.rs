@@ -21,6 +21,10 @@ pub struct Machine {
     pub hostname: String,
     /// The files that bind its networks to its sockets.
     pub profiles: Vec<Profile>,
+    /// The networks that arrive on their socket tagged with their VLAN id. One
+    /// that arrives untagged is the socket itself, and carries no tag on this
+    /// machine, whatever id the network has.
+    pub tagged: Vec<String>,
 }
 
 /// One file of a machine's profiles, and where in the image it goes.

@@ -14,6 +14,13 @@
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::{Config, Role};
 
+/// The most `systemd-analyze security` may score the resolver at, in tenths:
+/// what the drop-in this project lays over Debian's dnsmasq unit has to keep
+/// it under (Q-091). Debian's unit alone scores 9.4; the drop-in brings it to
+/// 2.6, and 3.0 leaves the room a systemd update moving a weight needs without
+/// letting a lost directive through.
+pub const RESOLVER_EXPOSURE: u32 = 30;
+
 /// Where this machine asks, and where it does not.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = itself(config);
@@ -177,6 +184,22 @@ fn itself(config: &Config) -> Vec<Expectation> {
         // looking for `127.0.0.1` passed on a machine where the resolver was not
         // running at all. A needle that appears in the failure is a claim that
         // proves nothing.
+        // The resolver answers strangers on every network this machine serves,
+        // and runs confined: systemd's own measure of what the unit may do,
+        // held under a ceiling, on the running machine (Q-091).
+        Expectation {
+            id: "dns:resolver_confined".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "systemd-analyze".to_owned(),
+                    "security".to_owned(),
+                    format!("--threshold={RESOLVER_EXPOSURE}"),
+                    "dnsmasq.service".to_owned(),
+                ],
+            },
+        },
         Expectation {
             id: "dns:resolves_through_itself".to_owned(),
             level: Level::Three,

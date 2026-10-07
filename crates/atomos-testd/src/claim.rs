@@ -21,6 +21,10 @@ pub(crate) struct Claim {
     pub(crate) id: String,
     /// Where it came from: `<field>:<line>`, or `<field>:-` for a default.
     pub(crate) origin: String,
+    /// Whether it is about what the machine **does** -- level three or four --
+    /// rather than about what is in a file, which a machine that is still
+    /// settling has not changed its mind about.
+    pub(crate) live: bool,
     /// What kind of check it is.
     pub(crate) kind: String,
     /// Its fields, in the order the format puts them.
@@ -71,15 +75,16 @@ fn one(line: &str) -> Result<Claim, String> {
         ));
     };
 
-    // Checked, and not kept: how much a claim proves is the build's to
-    // report, and nothing here answers differently for one level than another.
-    // A line with something else there is not a line the build wrote.
+    // A line with something else there is not a line the build wrote. How
+    // much a claim proves is the build's to report; what is kept is whether it
+    // is about a running machine, which is asked again while it settles.
     if !matches!(level.as_str(), "1" | "2" | "3" | "4") {
         return Err(format!("a level of {level:?}, which is not 1, 2, 3 or 4"));
     }
 
     Ok(Claim {
         id: id.clone(),
+        live: matches!(level.as_str(), "3" | "4"),
         origin: origin.clone(),
         kind: kind.clone(),
         fields: rest.to_vec(),
@@ -136,11 +141,24 @@ mod tests {
             claims,
             vec![Claim {
                 id: "area:facet".to_owned(),
+                live: false,
                 origin: "system.hostname:17".to_owned(),
                 kind: "file-contains".to_owned(),
                 fields: vec!["/etc/hostname".to_owned(), "gw01".to_owned()],
             }]
         );
+    }
+
+    #[test]
+    fn a_claim_about_what_the_machine_does_is_live_and_one_about_a_file_is_not() {
+        let live = |level: &str| {
+            read(&format!(
+                "area:facet\t{level}\tsystem.hostname:17\tcommand-succeeds\ttrue"
+            ))
+            .0[0]
+                .live
+        };
+        assert_eq!(["1", "2", "3", "4"].map(live), [false, false, true, true]);
     }
 
     #[test]
@@ -245,7 +263,7 @@ mod properties {
                 .join("\t");
             let (claims, unreadable) = read(&format!("{line}\n"));
             prop_assert!(unreadable.is_empty(), "{:?}", unreadable);
-            prop_assert_eq!(claims, vec![Claim { id, origin, kind, fields }]);
+            prop_assert_eq!(claims, vec![Claim { id, live: level >= 3, origin, kind, fields }]);
         }
 
         #[test]

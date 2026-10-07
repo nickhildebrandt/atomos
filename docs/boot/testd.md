@@ -94,6 +94,14 @@ a carriage return is part of the field it is in.
 | `tree-matches-source` | path, source, `dotfiles` or `no-dotfiles` |
 | `artefact` | kind |
 
+**A machine is given time to settle.** A claim about what the machine *does* —
+level three or four — that fails is asked again, once a second, until twenty
+seconds after the daemon started; one about a file is asked once. A machine
+that was just started is still arriving — a lease on its way, a socket getting
+its network's name, a service binding it — and what is claimed is the machine it
+settles into, not the moment before. A claim that holds once holds; one that
+never does is reported with what it said the last time.
+
 An unknown kind is **not** ignored: it is reported as a claim this daemon does
 not understand, which is what a version mismatch between the two halves looks
 like and is worth seeing.

@@ -16,6 +16,7 @@ fn machine(hostname: &str) -> Machine {
             mode: 0o600,
             contents: "[connection]\nid=office\n".to_owned(),
         }],
+        tagged: Vec::new(),
     }
 }
 
@@ -56,4 +57,31 @@ fn a_machine_with_two_names_is_refused() {
     let two = config.bind(machine("kiosk02")).expect_err("two names");
     assert!(two.to_string().contains("kiosk02") && two.to_string().contains("kiosk01"));
     assert!(config.machine.is_none(), "nothing half bound");
+}
+
+#[test]
+fn a_network_bound_untagged_claims_no_tag_and_one_bound_tagged_its_own() {
+    let source = "schema: 2\nname: gw\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nnetworks:\n  \
+                  - name: private\n    role: provider\n    vlan: 10\n    address: \
+                  192.168.10.1/24\n";
+    let claimed = |tagged: Option<Vec<String>>| {
+        let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
+        if let Some(tagged) = tagged {
+            let mut bound = machine("gw");
+            bound.tagged = tagged;
+            config.bind(bound).expect("bound");
+        }
+        atomos_config::expectations::derive(&config)
+            .iter()
+            .any(|claim| claim.id == "networks:vlan/private")
+    };
+    assert!(
+        claimed(None),
+        "unbound, the network's id is what is claimed"
+    );
+    assert!(
+        !claimed(Some(Vec::new())),
+        "untagged, the socket carries no tag"
+    );
+    assert!(claimed(Some(vec!["private".to_owned()])), "tagged, it does");
 }

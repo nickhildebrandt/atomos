@@ -66,11 +66,11 @@ networks:
 
 #[test]
 fn a_network_we_run_is_served_on_that_network_and_no_other() {
-    // `bind-interfaces` with one interface: what a server is not on, it cannot
+    // `bind-dynamic` with one interface: what a server is not on, it cannot
     // answer on.
     let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
     assert!(served.contains("interface=private"), "{served}");
-    assert!(served.contains("bind-interfaces"), "{served}");
+    assert!(served.contains("bind-dynamic"), "{served}");
     assert!(!served.contains("external"), "{served}");
 }
 
@@ -534,6 +534,7 @@ fn bound() -> Rootfs {
                     "[Match]\nMACAddress=52:54:00:00:00:01\n\n[Link]\nName=private\n",
                 ),
             ],
+            tagged: Vec::new(),
         })
         .expect("bound");
     let registry = atomos_modules::registry().expect("it registers");

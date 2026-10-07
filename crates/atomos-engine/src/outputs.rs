@@ -103,16 +103,19 @@ pub fn write(
             .map(|(artefact, mut file)| {
                 let disk = disk.as_ref();
                 let identity = &identity;
-                scope.spawn(move || one(artefact, uki, disk, identity, &mut file))
+                (
+                    artefact,
+                    scope.spawn(move || one(artefact, uki, disk, identity, &mut file)),
+                )
             })
             .collect();
         writing
             .into_iter()
-            .map(|thread| {
+            .map(|(artefact, thread)| {
                 thread.join().unwrap_or_else(|_| {
                     Err(Error::Format {
-                        format: "an",
-                        source: "the thread writing it failed".into(),
+                        format: artefact.as_str(),
+                        source: "the thread writing it stopped".into(),
                     })
                 })
             })

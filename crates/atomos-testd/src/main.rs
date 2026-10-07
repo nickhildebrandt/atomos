@@ -29,6 +29,13 @@ use std::process::ExitCode;
 /// Where the build puts the claims.
 const CLAIMS: &str = "/usr/lib/atomos/expectations";
 
+/// How long a machine is given to settle: a claim about what it does that
+/// fails is asked again, once a second, until this long after the daemon
+/// started. A machine that was just started is still arriving -- a lease on
+/// its way, a socket getting its network's name, a service binding it -- and
+/// what is claimed is the machine it settles into, not the moment before.
+const SETTLING: std::time::Duration = std::time::Duration::from_secs(20);
+
 fn main() -> ExitCode {
     let path = std::env::args().nth(1).unwrap_or_else(|| CLAIMS.to_owned());
 
@@ -47,8 +54,25 @@ fn main() -> ExitCode {
         println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
     }
 
-    for claim in &claims {
-        let answer = answer::about(claim);
+    let started = std::time::Instant::now();
+    let mut answers: Vec<answer::Answer> = claims.iter().map(answer::about).collect();
+    // What a file says does not change while the machine settles; what the
+    // machine does may. Only those are asked again, and only while they fail.
+    while started.elapsed() < SETTLING
+        && claims
+            .iter()
+            .zip(&answers)
+            .any(|(claim, answer)| claim.live && matches!(answer, answer::Answer::Failed(_)))
+    {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        for (claim, answer) in claims.iter().zip(answers.iter_mut()) {
+            if claim.live && matches!(answer, answer::Answer::Failed(_)) {
+                *answer = answer::about(claim);
+            }
+        }
+    }
+
+    for (claim, answer) in claims.iter().zip(answers) {
         match answer {
             answer::Answer::Ok => answered += 1,
             answer::Answer::Failed(_) => failed += 1,

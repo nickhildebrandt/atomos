@@ -35,7 +35,7 @@ puts an address on it.
 preference; three things already written down require it:
 
 - dnsmasq binds to the interface it serves — `interface=private`, and one
-  server per network (`bind-interfaces`).
+  server per network (`bind-dynamic`, which binds the interface when it appears).
 - The ruleset says `iifname "private"`, and an nftables rule cannot say
   "whatever device NetworkManager gave this connection".
 - The derived expectations ask the running machine `nmcli connection show
@@ -234,7 +234,7 @@ answers are right for two different machines:
 
 - A machine with a **provider** network runs the resolver, so it should ask
   itself: `nameserver 127.0.0.1`, plus dnsmasq listening on the loopback, which
-  `bind-interfaces` with one `interface=` currently prevents.
+  binding to the served interface alone would prevent.
 - A machine that only **joins** networks has no resolver of its own and has to
   take what DHCP or PPPoE offers, which is NetworkManager's `dns=default` and a
   file it manages.

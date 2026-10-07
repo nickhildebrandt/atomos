@@ -42,7 +42,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     for network in &config.networks {
         out.extend(connection(network));
         out.extend(role_claims(config, network));
-        out.extend(vlan(network));
+        out.extend(vlan(config, network));
         out.extend(public(network));
         out.extend(wlan(network));
         out.extend(pppoe(network));
@@ -246,10 +246,20 @@ fn refusals(method: Option<Authentication>) -> String {
     )
 }
 
-fn vlan(network: &Network) -> Vec<Expectation> {
+fn vlan(config: &Config, network: &Network) -> Vec<Expectation> {
     let Some(vlan) = &network.vlan else {
         return Vec::new();
     };
+    // On a machine whose binding is known, a network that arrives untagged is
+    // its socket, renamed, and carries no tag here: the id is the network's,
+    // for the switch, and nothing on this machine says it.
+    if config
+        .machine
+        .as_ref()
+        .is_some_and(|machine| !machine.tagged.contains(&network.name.value))
+    {
+        return Vec::new();
+    }
     vec![Expectation {
         id: format!("networks:vlan/{}", network.name.value),
         level: Level::Two,

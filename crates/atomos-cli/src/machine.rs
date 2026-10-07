@@ -27,6 +27,12 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings) -> Result<()> {
                     contents: file.contents,
                 })
                 .collect(),
+            tagged: settings
+                .networks
+                .iter()
+                .filter(|wiring| wiring.tagged)
+                .map(|wiring| wiring.name.clone())
+                .collect(),
         })
         .context("the machine")
 }

@@ -42,6 +42,13 @@ discovered halfway.
 
 ## Q-091 — Hardening drop-ins for Debian's own daemons
 
+**Built for dnsmasq**: the drop-in, 9.4 to 2.6 under a ceiling of 3.0, held
+offline by `systemd-analyze` and claimed on the running machine; the acceptance
+test boots a router whose dnsmasq starts confined, answers DNS, and hands the
+client on its wire an address and a way out ([dnsmasq](../modules/dnsmasq.md)).
+**Left:** NetworkManager and chrony, and the written reasons for `sshd` and the
+oneshots.
+
 Every daemon atomos enables gets a curated, tested hardening drop-in: what that
 daemon can live with, each relaxation named and argued like §15.6's exceptions,
 with an exposure ceiling per unit held by a test against

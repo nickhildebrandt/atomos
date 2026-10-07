@@ -262,6 +262,9 @@ pub enum Capability {
     RawSocket,
     /// Change the owner of a file.
     ChangeOwner,
+    /// Become another user and group: what a daemon that starts as root needs
+    /// to drop to its own account.
+    SwitchUser,
 }
 
 /// A device a service may reach.
@@ -464,6 +467,7 @@ impl Capability {
             Self::ManageNetwork => "CAP_NET_ADMIN",
             Self::RawSocket => "CAP_NET_RAW",
             Self::ChangeOwner => "CAP_CHOWN",
+            Self::SwitchUser => "CAP_SETUID CAP_SETGID",
         }
     }
 }
@@ -826,6 +830,109 @@ fn what_was_decided(out: &mut String, service: &Service) {
 
 /// Where a package's own units live.
 pub(crate) const PACKAGED: &str = "/usr/lib/systemd/system";
+
+/// A daemon a package ships, and what it can live with (Q-091).
+///
+/// Every unit this project **writes** carries the baseline. One a package
+/// ships is the package's, and stays as it is (§12a) -- so the baseline is laid
+/// over it in a drop-in of this project's, which changes not what the daemon
+/// does but what it may do once something has talked it into doing something
+/// else. What it is granted on top -- the capabilities it keeps, where it
+/// writes -- is a positive grant like a service's, with the reason in the
+/// drop-in, a line each.
+#[derive(Debug, Clone, Copy)]
+pub struct Daemon<'a> {
+    /// The unit, as its package named it: `dnsmasq.service`.
+    pub unit: &'a str,
+    /// Why it runs, and why each grant below: a line each, in the drop-in.
+    pub because: &'a [&'a str],
+    /// What it reaches.
+    pub network: Network,
+    /// Whether it also asks the kernel about interfaces and routes, over a
+    /// netlink socket.
+    pub watches_interfaces: bool,
+    /// What it keeps of root's power, and nothing else.
+    pub capabilities: &'a [Capability],
+    /// Where it writes, beside what systemd makes for it.
+    pub writes: &'a [&'a str],
+    /// The directory under `/run` systemd makes for it, if it has one.
+    pub runtime: Option<&'a str>,
+}
+
+/// Lay the baseline over a daemon a package ships, in a drop-in.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a unit name that is not one or a reason that is
+/// not one line; [`Error::Tree`], naming the drop-in.
+pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
+    let refused = |problem: String| Error::Unsupported {
+        module: ID,
+        problem: format!("the hardening of {}: {problem}", daemon.unit),
+    };
+    if !daemon.unit.ends_with(".service")
+        || !daemon
+            .unit
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
+    {
+        return Err(refused("not a service's name".to_owned()));
+    }
+    if let Some(line) = daemon
+        .because
+        .iter()
+        .find(|line| line.chars().any(char::is_control))
+    {
+        return Err(refused(format!("{line:?} is not one line")));
+    }
+    // A list of paths is split at whitespace and resolves no escapes.
+    if let Some(path) = daemon.writes.iter().find(|path| {
+        !path.starts_with('/') || path.chars().any(|c| c.is_whitespace() || c.is_control())
+    }) {
+        return Err(refused(format!("{path:?} is not a path a unit can list")));
+    }
+
+    let mut out = String::from("[Service]\n");
+    for line in daemon.because {
+        let _ = writeln!(out, "# {line}");
+    }
+    let _ = writeln!(
+        out,
+        "#\n# The unit is the package's; this is the baseline every unit of atomos's carries\n\
+         # (§12), and what this daemon is granted on top of it."
+    );
+    for (directive, value) in BASELINE {
+        let _ = writeln!(out, "{directive}={value}");
+    }
+    // Nothing a daemon of a package's touches is a device of the machine's.
+    let _ = writeln!(out, "PrivateDevices=yes");
+    let families = if daemon.watches_interfaces {
+        format!("{} AF_NETLINK", daemon.network.families())
+    } else {
+        daemon.network.families().to_owned()
+    };
+    let _ = writeln!(out, "RestrictAddressFamilies={families}");
+    let mut capabilities = daemon.capabilities.to_vec();
+    capabilities.sort_unstable();
+    capabilities.dedup();
+    let kept: Vec<&str> = capabilities.iter().map(|c| c.directive()).collect();
+    let _ = writeln!(out, "CapabilityBoundingSet={}", kept.join(" "));
+    if !daemon.writes.is_empty() {
+        let _ = writeln!(out, "ReadWritePaths={}", daemon.writes.join(" "));
+    }
+    if let Some(runtime) = daemon.runtime {
+        let _ = writeln!(out, "RuntimeDirectory={runtime}");
+    }
+
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{}.d/90-atomos-hardening.conf", daemon.unit),
+            contents: out,
+            because: format!("the hardening of {} (Q-091)", daemon.unit),
+        },
+    )
+}
 
 /// Enable a unit the image already has.
 ///

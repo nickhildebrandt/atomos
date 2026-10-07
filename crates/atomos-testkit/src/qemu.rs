@@ -69,6 +69,15 @@ impl Firmware {
 /// smaller can say so and get its memory back.
 pub const MEMORY: u32 = 4096;
 
+/// A network card of a machine, and the QEMU network it is on.
+#[derive(Debug, Clone, Copy)]
+pub struct Card<'a> {
+    /// Its hardware address.
+    pub mac: &'a str,
+    /// The QEMU network, as `-netdev` takes it without its id.
+    pub netdev: &'a str,
+}
+
 /// The hardware address of the card a machine booted over the network has:
 /// QEMU's first, said rather than left to its default, because a settings file
 /// binds a network to it.
@@ -134,6 +143,41 @@ impl Machine {
                 format!("file={},format=qcow2,if=virtio", disk.display()),
             ],
         )
+    }
+
+    /// Start a machine from a disk image with network cards in it, each with a
+    /// hardware address a settings file binds a network to, and each on the
+    /// QEMU network its `netdev` says: `user` for a way out through the host,
+    /// `socket,listen=…` and `socket,connect=…` for a wire between two
+    /// machines.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::boot`].
+    #[must_use]
+    pub fn boot_disk_wired(
+        firmware: &Firmware,
+        disk: &Path,
+        workspace: &Path,
+        megabytes: u32,
+        cards: &[Card<'_>],
+    ) -> Self {
+        let mut medium = vec![
+            "-drive".to_owned(),
+            format!("file={},format=qcow2,if=virtio", disk.display()),
+        ];
+        for (index, card) in cards.iter().enumerate() {
+            medium.extend([
+                "-netdev".to_owned(),
+                format!("{},id=card{index}", card.netdev),
+                "-device".to_owned(),
+                format!(
+                    "virtio-net-pci,netdev=card{index},romfile=,mac={}",
+                    card.mac
+                ),
+            ]);
+        }
+        Self::start(firmware, workspace, megabytes, &medium)
     }
 
     /// Start a machine with no disk at all, which the firmware boots over the

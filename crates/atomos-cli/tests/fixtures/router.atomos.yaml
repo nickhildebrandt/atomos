@@ -1,0 +1,28 @@
+# A virtual machine that runs a network: the acceptance test of what a machine
+# serves on one (Q-052, Q-091). It joins the host's network on one card, which
+# is its way out, and runs `private` on the other, a wire to the client next
+# to it.
+
+schema: 2
+name: router
+target: vm
+
+networks:
+  - name: uplink
+    role: consumer
+    address: dhcp
+    public: true
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  routes:
+    - from: private
+      to: uplink

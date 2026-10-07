@@ -10,9 +10,13 @@
 //! ## What this module decides, and no caller can
 //!
 //! - **A server binds to the interface it serves, and to no other.**
-//!   `bind-interfaces` with one `interface=`: a DHCP server answering on
+//!   `bind-dynamic` with one `interface=`: a DHCP server answering on
 //!   somebody else's uplink is a fault that affects *their* network and is
-//!   invisible from ours (master prompt section 11).
+//!   invisible from ours (master prompt section 11). Dynamic rather than
+//!   `bind-interfaces`, which binds once at start and refuses an interface
+//!   that is not there yet: a socket gets its network's name from
+//!   `systemd-udevd` when its driver loads, which can be after dnsmasq starts,
+//!   and a boot test found exactly that -- `unknown interface private`.
 //! - **A lease is twelve hours.** Long enough that a laptop keeps its address
 //!   across a lunch break, short enough that a renumbering is over within a
 //!   working day. Not a field: there is no answer a person would look up.
@@ -115,6 +119,36 @@ pub(crate) const PACKAGES: &[&str] = &[PACKAGE, CLIENT];
 /// Its unit.
 const UNIT: &str = "dnsmasq.service";
 
+/// What dnsmasq can live with (Q-091): it answers strangers on every network
+/// this machine serves, starts as root, and has had holes a packet could
+/// reach. Debian's unit hardens nothing -- `systemd-analyze security` scores it
+/// 9.4 -- so the baseline is laid over it, and what it keeps is what it does:
+/// it binds port 53 and 67 as root, keeps what it needs to answer DHCP, and
+/// becomes its own user.
+pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
+    unit: UNIT,
+    because: &[
+        "dnsmasq answers DNS and DHCP to every client of every network this machine serves.",
+        "It binds ports 53 and 67 as root, then becomes the dnsmasq user and keeps only what",
+        "answering needs: CAP_NET_ADMIN to tell the kernel where a DHCP client is,",
+        "CAP_NET_RAW to ask whether an address is free before it hands it out. Its helper",
+        "makes /run/dnsmasq and gives it to that user; leases are kept in /var/lib/misc.",
+    ],
+    network: systemd::Network::Internet,
+    // It follows interfaces coming and going, which is how one dnsmasq serves
+    // a network whose device appears after it started.
+    watches_interfaces: true,
+    capabilities: &[
+        systemd::Capability::BindPrivilegedPort,
+        systemd::Capability::ManageNetwork,
+        systemd::Capability::RawSocket,
+        systemd::Capability::SwitchUser,
+        systemd::Capability::ChangeOwner,
+    ],
+    writes: &["/var/lib/misc"],
+    runtime: Some("dnsmasq"),
+};
+
 /// Where this machine asks about names it does not serve.
 ///
 /// One file for the whole machine rather than one per network: what a
@@ -143,6 +177,7 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
         },
     )?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
+    systemd::harden(build.image, &HARDENED)?;
 
     let mut contents = String::new();
 
@@ -225,9 +260,10 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     let mut contents = String::new();
 
     // One interface, bound rather than listened to on everything and filtered
-    // afterwards: what a server is not on, it cannot answer on.
+    // afterwards: what a server is not on, it cannot answer on -- and bound
+    // when it appears, which may be after dnsmasq starts.
     let _ = writeln!(contents, "interface={}", served.network);
-    let _ = writeln!(contents, "bind-interfaces");
+    let _ = writeln!(contents, "bind-dynamic");
     // A query for a name that is not a name -- somebody's search domain, a
     // typo -- is answered here rather than sent out to be logged by somebody
     // else.

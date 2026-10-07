@@ -71,6 +71,14 @@ pub(crate) const PACKAGES: &[&str] = &["network-manager"];
 /// Its unit.
 const UNIT: &str = "NetworkManager.service";
 
+/// What makes `network-online.target` mean something: it waits until
+/// `NetworkManager` has brought up the networks it was given. Debian's preset
+/// enables it with the package; an image built rather than installed says so
+/// here. Without it the target is reached at once, and a daemon ordered after
+/// it -- dnsmasq, whose unit requires it -- starts before the socket it serves
+/// has its network's name.
+const ONLINE: &str = "NetworkManager-wait-online.service";
+
 /// Where the settings that are about the machine go.
 const CONFIGURATION: &str = "/etc/NetworkManager/conf.d/90-atomos.conf";
 
@@ -101,6 +109,7 @@ pub fn own_the_interfaces(build: &mut Build<'_>, resolution: Resolution) -> Resu
         },
     )?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
+    systemd::enable(build.image, ONLINE, "network-online.target")?;
 
     systemfile::install(
         build.image,

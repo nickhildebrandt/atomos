@@ -1859,6 +1859,9 @@ stage_mechanism() {
         # systemd in test mode loads units as any user and starts nothing; it
         # is how a unit's words are asked of the program that reads them.
         "atomos-modules:/usr/lib/systemd/systemd systemd-analyze:systemd_reads"
+        # And systemd's own measure of what a daemon of Debian's may do once
+        # atomos's drop-in is laid over it, held under its ceiling (Q-091).
+        "atomos-modules:systemd-analyze:systemd_analyze_scores"
         # The programs that read the other files a build writes, each asked
         # about its own (§7). sshd also wants a host key to start from, which
         # ssh-keygen makes for the occasion.

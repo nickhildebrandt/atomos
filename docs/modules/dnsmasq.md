@@ -15,7 +15,7 @@ decided once, here, and not again by whatever serves a network next.
 | --- | --- | --- |
 | `/etc/dnsmasq.d/00-upstream.conf` | A `dns` block exists | `no-resolv`, one `server=` line per upstream resolver in the order written, `strict-order` |
 | `/etc/dnsmasq.d/01-the-machine-itself.conf` | The machine provides at least one network | `interface=lo` and `no-dhcp-interface=lo`: the machine asks its own resolver, and nothing is offered an address on the loopback. `localise-queries`: a name with an address on several networks is answered with the one on the network that asked |
-| `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`, `bind-interfaces`, `domain-needed`, `bogus-priv`; `interface-name=<host>,<network>`, so this machine's name is its address on that network; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one |
+| `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`, `bind-dynamic`, `domain-needed`, `bogus-priv`; `interface-name=<host>,<network>`, so this machine's name is its address on that network; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one |
 
 The call that writes `00-upstream.conf` also installs `dnsmasq` and
 `bind9-dnsutils` through [`apt`](apt.md) and enables `dnsmasq.service` in
@@ -48,9 +48,10 @@ answer a person would look up:
   across a lunch break, short enough that a renumbering is over within a
   working day.
 - **A server binds to the interface it serves and to no other**
-  (`bind-interfaces` with one `interface=`). A DHCP server answering on
+  (`bind-dynamic` with one `interface=`). A DHCP server answering on
   somebody else's uplink breaks *their* network, and nothing on ours would show
-  it.
+  it. Dynamic, so that it binds the interface when it appears: a socket gets its
+  network's name when its driver loads, which can be after dnsmasq starts.
 - **Where there is DHCP there is time.** Every pool tells its clients that the
   clock is this machine, and [`time`](time.md) makes sure one is there.
 - **Our names are answered here.** A query under a served subdomain is answered
@@ -99,6 +100,19 @@ The port for the clock, 123/udp, is [`time`](time.md)'s.
 
 ## Hardening
 
+**The daemon runs confined** (Q-091). Debian's unit hardens nothing —
+`systemd-analyze security` scores it 9.4 — so a drop-in of atomos's,
+`/etc/systemd/system/dnsmasq.service.d/90-atomos-hardening.conf`, lays the
+baseline every unit of atomos's carries over it: the unit stays the package's
+(§12a), and what changes is what dnsmasq may do once something has talked it
+into doing something else. It keeps what answering needs and nothing more:
+binding ports 53 and 67, `CAP_NET_ADMIN` to tell the kernel where a DHCP client
+is, `CAP_NET_RAW` to ask whether an address is free, becoming its own user, and
+writing its leases in `/var/lib/misc`; `/run/dnsmasq` is made for it. That
+scores 2.6, and the ceiling is 3.0: an oracle holds Debian's unit with the
+drop-in under it offline, and the claim `dns:resolver_confined` asks the
+running machine.
+
 What the files apply:
 
 - **One interface per server, bound.** What a server is not on, it cannot
@@ -116,11 +130,15 @@ What the files apply:
 - **A reserved address stays reserved.** A client a firewall group names with
   its hardware address gets that address and nobody else does.
 
-What it does not do: `dnsmasq.service` is Debian's unit and runs as Debian
-ships it ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
-This module writes no drop-in for it, so the unit baseline that
-[`systemd-unit`](systemd-unit.md) builds into the units this project writes does
-not reach it. The rate limit is the firewall's, not dnsmasq's own.
+What it does not do: change `dnsmasq.service` itself, which is Debian's unit
+([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)) — the
+hardening above is a drop-in beside it. The rate limit is the firewall's, not
+dnsmasq's own.
+
+**Boot proof.** The QEMU test `a_router_serves_its_network_to_a_machine_on_it`
+boots a router built with `--settings` and a client on a wire to it: dnsmasq
+starts under the drop-in, the router resolves through itself and forwards to its
+upstream, and the client is handed its address and its default route by it.
 
 ## Tests
 
@@ -130,7 +148,7 @@ sandbox. What it asserts:
 
 | Assertion | Why it is there |
 | --- | --- |
-| `10-private.conf` says `interface=private` and `bind-interfaces`, and does not mention `external` | Served on the network it serves and no other |
+| `10-private.conf` says `interface=private` and `bind-dynamic`, and does not mention `external` | Served on the network it serves and no other |
 | The pool is `dhcp-range=set:private,192.168.10.100,192.168.10.200,12h`, with `dhcp-authoritative` | The range written is the range handed out |
 | Router, resolver and clock options name `192.168.10.1`, never `192.168.10.1/24` | A client is told where to send packets, not how large the network is |
 | `domain=lan.office.example.com,192.168.10.0/24` and `local=/lan.office.example.com/` | Our names are answered here, and the domain is this network's |
@@ -276,7 +294,7 @@ dns:
 ```
 
 That writes `00-upstream.conf`, `01-the-machine-itself.conf` and
-`10-private.conf`, the last with `interface=private`, `bind-interfaces`,
+`10-private.conf`, the last with `interface=private`, `bind-dynamic`,
 `domain-needed` and `bogus-priv` and nothing else.
 
 A gateway with two networks it runs, a subdomain on one, a printer that keeps
