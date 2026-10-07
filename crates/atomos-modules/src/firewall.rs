@@ -309,7 +309,7 @@ impl Module for Firewall {
         };
 
         Ok(vec![
-            apt::installing(Step::new(ID, summary))
+            apt::installing(Step::new(ID, summary), [PACKAGE])
                 .with("openings", written(&openings))
                 .with("guards", guards(&openings))
                 .with("sets", sets(config, &openings))

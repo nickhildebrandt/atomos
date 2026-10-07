@@ -95,7 +95,7 @@ impl Module for Time {
             format!("keep the clock, and serve it on {}", served.join(" and "))
         };
         Ok(vec![
-            apt::installing(Step::new(ID, summary)).with("served", served.join(" ")),
+            apt::installing(Step::new(ID, summary), [PACKAGE]).with("served", served.join(" ")),
         ])
     }
 

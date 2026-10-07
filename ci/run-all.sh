@@ -1932,11 +1932,12 @@ stage_mechanism() {
 # the commit for somebody else's quota; reporting it as a skip says what
 # happened and what to do about it. Every other failure is still a failure.
 registry_tests() {
-    # Two suites: the conversation with a registry, and one whole build from a
-    # configuration to an image, which is the only place all four pieces of a
-    # build are asked whether they fit together.
+    # The conversation with a registry; one whole build from a configuration
+    # to an image, which is the only place all four pieces of a build are
+    # asked whether they fit together; a package installed for real; and a
+    # name the archive does not have, refused against its real indexes.
     local suite
-    for suite in "atomos-oci registry" "atomos-engine build" "atomos-modules apt"; do
+    for suite in "atomos-oci registry" "atomos-engine build" "atomos-modules apt" "atomos-modules names"; do
         network_test_suite ${suite}
     done
 }

@@ -237,10 +237,13 @@ impl Module for Drivers {
         // apt resolves a set, and installing three sets one at a time carries
         // the tree in and out of the sandbox three times.
         let names: Vec<&str> = categories.iter().map(|driver| driver.as_str()).collect();
-        let step = apt::installing(Step::new(
-            ID,
-            format!("install and configure the drivers for {}", names.join(", ")),
-        ))
+        let step = apt::installing(
+            Step::new(
+                ID,
+                format!("install and configure the drivers for {}", names.join(", ")),
+            ),
+            packages(&categories),
+        )
         .with("categories", names.join(&SEPARATOR.to_string()))
         .declared("drivers", config.drivers.first().map(at));
 

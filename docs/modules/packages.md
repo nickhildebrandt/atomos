@@ -98,9 +98,14 @@ a real install is proved to resolve dependencies nobody named.
 
 ## Pitfalls
 
-- **A misspelt name is found when apt runs, not when the file is checked.** The
-  check knows the shape of a package name and has no package index; a typo stops
-  the build after the base image has been fetched and other steps have run.
+- **A misspelt name is found by the build, not when the file is checked.** The
+  check knows the shape of a package name and has no package index — `validate`
+  stays offline. The build looks every name of every step up in the archive's
+  signed indexes before any step runs, and refuses all the names it has not
+  got at once, each with the packages nearest it (`vimm`: `vifm`, `vim` and
+  `vimb` are packages) and nothing installed. A virtual package is one of them:
+  which package provides it belongs in the file. When the archive could not be
+  asked, apt refuses the name when it runs, as it always did.
 - **Recommends are never installed.** A package that is useless without one of
   its recommends needs that one written down too.
 - **A package that replaces a file a module wrote stops the build** — for
@@ -109,9 +114,10 @@ a real install is proved to resolve dependencies nobody named.
 - **One kernel only.** A second `linux-image-*` package puts a second kernel
   under `/boot`, and the build refuses an image with more than one
   ([kernel](kernel.md#pitfalls)).
-- **A cached step is not asked about the archive yet.** A package step that was
-  kept is served again, and the build says so as its last line; `--fresh`
-  installs today's packages.
+- **A kept package step is served only while the archive is as it was.** When
+  the archive has changed, the step runs again ([the cache](../build/cache.md));
+  when it could not be asked, the kept step is served and the build says so as
+  its last line — `--fresh` installs today's packages.
 - **The list is a set.** Order does not matter, and a name written twice is
   installed once.
 

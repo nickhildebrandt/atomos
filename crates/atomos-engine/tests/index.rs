@@ -237,3 +237,36 @@ fn pyspdxtools_reads_the_sbom_as_valid_spdx() {
     assert!(out.status.success(), "{said}");
     assert!(!said.to_lowercase().contains("invalid"), "{said}");
 }
+
+#[test]
+fn every_name_the_index_does_not_have_is_found_at_once_with_what_was_meant() {
+    use atomos_config::Location;
+    use atomos_modulekit::Step;
+
+    let catalogue = index::read(&[named()], &Cache::none(), &served).expect("read");
+    let listed = Step::new(
+        "packages",
+        "install base-file, nothing-like-it, zlib1, zlib1g",
+    )
+    .installs(["zlib1g", "zlib1", "base-file", "nothing-like-it"])
+    .declared("packages", Location { line: 7, column: 5 });
+    let default = Step::new("ssh", "install the ssh server").installs(["zlib1", "openssh"]);
+
+    let unknown = catalogue.unknown([&listed, &default]);
+    let said: Vec<String> = unknown.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        said,
+        [
+            "`zlib1`, which `packages` at line 7, column 5 asks for (`zlib1g` is a package)",
+            "`base-file`, which `packages` at line 7, column 5 asks for (`base-files` is a package)",
+            "`nothing-like-it`, which `packages` at line 7, column 5 asks for",
+            // Each name once, where it was first asked for; a step nobody
+            // wrote is named by what it does.
+            "`openssh`, which the step `install the ssh server` asks for",
+        ]
+    );
+    assert_eq!(
+        catalogue.unknown([&Step::new("packages", "install zlib1g").installs(["zlib1g"])]),
+        []
+    );
+}

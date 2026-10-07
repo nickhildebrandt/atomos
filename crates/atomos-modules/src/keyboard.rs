@@ -98,9 +98,12 @@ impl Module for Keyboard {
         let layout = system.keyboard_or_default();
 
         Ok(vec![
-            apt::installing(Step::new(ID, format!("lay the keyboard out as {layout}")))
-                .declared("system.keyboard", system.keyboard.as_ref().map(at))
-                .with("keyboard", layout),
+            apt::installing(
+                Step::new(ID, format!("lay the keyboard out as {layout}")),
+                [APPLIES_IT],
+            )
+            .declared("system.keyboard", system.keyboard.as_ref().map(at))
+            .with("keyboard", layout),
         ])
     }
 

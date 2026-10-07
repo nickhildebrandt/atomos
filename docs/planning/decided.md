@@ -35,12 +35,7 @@ crate of its own is decided by which is cleaner. Writing to a block device needs
 root; that is **checked, and said clearly, before anything is written**, never
 discovered halfway.
 
-## Q-090 — Package names before installing, and the accounts the image will have
-
-**Package names:** the refusal stays the build's, but the apt module runs
-`apt-cache show` for every requested name before it installs anything, so every
-typo is refused at once, before half a system is installed. `validate` stays
-offline, as Q-078 and Q-083 keep it.
+## Q-090 — The accounts the image will have
 
 **Accounts:** an embedded, curated list is the check step's source of truth, in
 two parts. (a) `base-passwd` whole, with names **and** ids, which are fixed

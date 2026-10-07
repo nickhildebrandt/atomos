@@ -65,6 +65,15 @@ leads here:
 taking something out would be added, and nothing in it can ask for the
 standards below to be dropped.
 
+`installing(step, packages) -> Step` is the step's side of the same call: what a
+package step reads and writes as the plan sees it, and **which packages it
+installs**. The build looks every one of those names up in the archive's
+signed indexes before any step runs and refuses the ones it has not got, all
+at once (Q-090). A name installed without being declared would skip that, so a
+contract test builds every example, and every branch they do not reach,
+against a sandbox that writes down each install: what each step declared is
+what it asked apt for.
+
 ## Prerequisites
 
 None declared; every module that calls it declares that it runs after `apt`.
@@ -164,6 +173,14 @@ and what it checks is what the module decides:
 turned into a link stop the build with the path, the module and `replaceable`
 in the message; a path declared replaceable, a file nobody wrote, and a file the
 same step wrote are each handled as they should be.
+
+`tests/installs.rs` is the contract between a step and what it installs: every
+example, a virtual machine, a desk with every driver category and a joined
+network, each built against a sandbox that writes down every
+`apt-get install` — and what each step declared is, step by step, what it asked
+for. With a network, `tests/names.rs` builds against the real archive with two
+names it has not got among one it has, and the build refuses both before a
+single step runs, each with the package that was meant among its nearest.
 
 With a network (the `network` feature), `tests/apt.rs` installs `tcpdump` into
 the real base image, in the real sandbox, from the real mirror — level two:

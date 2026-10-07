@@ -312,8 +312,16 @@ pub struct Request {
 /// other steps write for the machine: a package's scripts do not read the
 /// machine's name or its timezone, and taking them to would put every cheap
 /// step an operator edits in front of every expensive one.
+///
+/// And which packages it installs, by name, so that every name of every step
+/// is looked up in the archive's index before any step runs (Q-090). A step
+/// that installs something it did not name here installs it unchecked, which
+/// the contract test in `tests/installs.rs` refuses for every module.
 #[must_use]
-pub fn installing(step: Step) -> Step {
+pub fn installing<Name: Into<String>>(
+    step: Step,
+    packages: impl IntoIterator<Item = Name>,
+) -> Step {
     [
         "etc/passwd",
         "etc/group",
@@ -322,7 +330,7 @@ pub fn installing(step: Step) -> Step {
         "usr/lib/os-release",
     ]
     .into_iter()
-    .fold(step.writes_anything(), |step, path| {
+    .fold(step.writes_anything().installs(packages), |step, path| {
         step.reads(Place::path(path))
     })
 }

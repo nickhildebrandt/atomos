@@ -109,6 +109,9 @@ const PACKAGE: &str = "dnsmasq";
 /// at three in the morning, which is the argument the manual pages won.
 const CLIENT: &str = "bind9-dnsutils";
 
+/// All [`ask`] installs: the resolver and what asks it.
+pub(crate) const PACKAGES: &[&str] = &[PACKAGE, CLIENT];
+
 /// Its unit.
 const UNIT: &str = "dnsmasq.service";
 
@@ -136,7 +139,7 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
     apt::install(
         build,
         &Request {
-            packages: vec![PACKAGE.to_owned(), CLIENT.to_owned()],
+            packages: PACKAGES.iter().map(|name| (*name).to_owned()).collect(),
         },
     )?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;

@@ -126,6 +126,14 @@ pub enum Error {
     #[error(transparent)]
     Run(#[from] Box<run::Error>),
 
+    /// A step installs a package the archive does not have (Q-090).
+    #[error(
+        "the archive has no package called {}: nothing was installed. A name is the package's \
+         own, as packages.debian.org shows it",
+        .0.iter().map(ToString::to_string).collect::<Vec<_>>().join(", nor ")
+    )]
+    Unknown(Vec<crate::index::Unknown>),
+
     /// A step installs packages and the sandbox it needs cannot be made.
     #[error("the build sandbox, which a step that installs packages needs")]
     Sandbox(#[source] atomos_modulekit::sandbox::Refusal),
@@ -611,18 +619,7 @@ pub fn assemble(
     );
     let upstream = heard.asked;
     unkept.extend(heard.unkept);
-    // What the verified indexes say of each package, fetched only when one of
-    // them is new: a package's checksum for the record (Q-084).
-    let (catalogue, unread) = match crate::index::read(&heard.indexes, &cache, &fetch) {
-        Ok(catalogue) => (catalogue, None),
-        Err(why) => (
-            crate::index::Catalogue::default(),
-            Some(format!(
-                "the archive's package indexes could not be read ({why}): the record names no \
-                 package's checksum"
-            )),
-        ),
-    };
+    let (catalogue, unread) = catalogue(&heard.indexes, &cache, &fetch, &plan)?;
     let cache = match upstream {
         Asked::Nothing => cache,
         _ => cache.beyond(upstream.state()),
@@ -672,6 +669,43 @@ pub fn assemble(
         rootfs,
         material,
     })
+}
+
+/// What the verified indexes say of each package, fetched only when one of
+/// them is new: a package's checksum for the record (Q-084) -- or why there is
+/// none, to be said.
+///
+/// And every name every step installs, looked up before any of them runs: a
+/// typo is refused together with every other one, before half a system is
+/// installed (Q-090). Only against indexes that were read -- without them a
+/// name is apt's to refuse, as it always was.
+fn catalogue(
+    indexes: &[crate::index::Index],
+    cache: &Cache,
+    fetch: upstream::Fetch<'_>,
+    plan: &plan::Plan,
+) -> Result<(crate::index::Catalogue, Option<String>), Error> {
+    let catalogue = match crate::index::read(indexes, cache, fetch) {
+        Ok(catalogue) => catalogue,
+        Err(why) => {
+            return Ok((
+                crate::index::Catalogue::default(),
+                Some(format!(
+                    "the archive's package indexes could not be read ({why}): the record names \
+                     no package's checksum"
+                )),
+            ));
+        }
+    };
+    if catalogue.is_empty() {
+        return Ok((catalogue, None));
+    }
+    let unknown = catalogue.unknown(plan.steps.iter().map(|planned| &planned.step));
+    if unknown.is_empty() {
+        Ok((catalogue, None))
+    } else {
+        Err(Error::Unknown(unknown))
+    }
 }
 
 #[cfg(test)]

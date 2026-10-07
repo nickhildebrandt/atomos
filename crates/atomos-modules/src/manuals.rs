@@ -82,10 +82,10 @@ impl Module for Manuals {
         // documentation cannot be read is not a machine this project builds,
         // and an option for it would be an option somebody turns off to save
         // four megabytes and regrets at three in the morning.
-        Ok(vec![apt::installing(Step::new(
-            ID,
-            "make the manual pages readable",
-        ))])
+        Ok(vec![apt::installing(
+            Step::new(ID, "make the manual pages readable"),
+            [PACKAGE],
+        )])
     }
 
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {

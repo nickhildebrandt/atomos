@@ -82,6 +82,12 @@ const FIRMWARE: &[&str] = &["firmware-linux-nonfree", "firmware-misc-nonfree"];
 const REAL: &str = "real";
 const VIRTUAL: &str = "virtual";
 
+/// What a kernel step installs on this kind of hardware.
+fn packages(hardware: &str) -> Vec<&'static str> {
+    let firmware: &[&str] = if hardware == VIRTUAL { &[] } else { FIRMWARE };
+    PACKAGES.iter().chain(firmware).copied().collect()
+}
+
 /// What the distribution's initramfs is called, as the key of an entry in the
 /// image.
 const DISTRIBUTION_INITRAMFS: &str = "boot/initrd.img-";
@@ -116,31 +122,27 @@ impl Module for Kernel {
         // start is not a machine this project builds. What it installs depends
         // on one thing, whether the hardware is real, and that is an input so a
         // virtual machine's kernel step is not served a real machine's.
+        let hardware = if config.target_or_default() == Target::Vm {
+            VIRTUAL
+        } else {
+            REAL
+        };
         Ok(vec![
-            apt::installing(Step::new(ID, "install a kernel to boot")).with(
-                "hardware",
-                if config.target_or_default() == Target::Vm {
-                    VIRTUAL
-                } else {
-                    REAL
-                },
-            ),
+            apt::installing(
+                Step::new(ID, "install a kernel to boot"),
+                packages(hardware).iter().copied(),
+            )
+            .with("hardware", hardware),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let firmware: &[&str] = if step.inputs.get("hardware").map(String::as_str) == Some(VIRTUAL)
-        {
-            &[]
-        } else {
-            FIRMWARE
-        };
+        let hardware = step.inputs.get("hardware").map_or(REAL, String::as_str);
         apt::install(
             build,
             &Request {
-                packages: PACKAGES
+                packages: packages(hardware)
                     .iter()
-                    .chain(firmware)
                     .map(|name| (*name).to_owned())
                     .collect(),
             },

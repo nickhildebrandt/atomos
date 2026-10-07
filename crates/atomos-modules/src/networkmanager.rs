@@ -65,8 +65,8 @@ use crate::systemfile::{self, SystemFile};
 /// The name the configuration and the build log use.
 pub const ID: &str = "networkmanager";
 
-/// What owns the interfaces.
-const PACKAGE: &str = "network-manager";
+/// What owns the interfaces, and all [`own_the_interfaces`] installs.
+pub(crate) const PACKAGES: &[&str] = &["network-manager"];
 
 /// Its unit.
 const UNIT: &str = "NetworkManager.service";
@@ -97,7 +97,7 @@ pub fn own_the_interfaces(build: &mut Build<'_>, resolution: Resolution) -> Resu
     apt::install(
         build,
         &Request {
-            packages: vec![PACKAGE.to_owned()],
+            packages: PACKAGES.iter().map(|name| (*name).to_owned()).collect(),
         },
     )?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;

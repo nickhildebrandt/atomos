@@ -91,7 +91,7 @@ impl Module for Locale {
                 .writes(Place::path(LOCALE_CONF))
                 .writes(Place::path(DEFAULT_LOCALE))
         } else {
-            apt::installing(step)
+            apt::installing(step, [PACKAGE])
         };
         Ok(vec![
             step.with("locale", locale).declared(

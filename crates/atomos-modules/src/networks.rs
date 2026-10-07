@@ -88,20 +88,23 @@ impl Module for Networks {
             // resolver and asks itself, one that only joins takes what DHCP
             // named. It is in the step because it decides what the step writes.
             steps.push(
-                apt::installing(Step::new(ID, "let NetworkManager own the interfaces"))
-                    .declared(
-                        "networks",
-                        config.networks.first().map(|network| at(&network.name)),
-                    )
-                    .with("backend", networkmanager::ID)
-                    .with(
-                        "resolution",
-                        if serves_a_network(config) {
-                            "this machine"
-                        } else {
-                            "whoever answers"
-                        },
-                    ),
+                apt::installing(
+                    Step::new(ID, "let NetworkManager own the interfaces"),
+                    networkmanager::PACKAGES.iter().copied(),
+                )
+                .declared(
+                    "networks",
+                    config.networks.first().map(|network| at(&network.name)),
+                )
+                .with("backend", networkmanager::ID)
+                .with(
+                    "resolution",
+                    if serves_a_network(config) {
+                        "this machine"
+                    } else {
+                        "whoever answers"
+                    },
+                ),
             );
         }
 
@@ -117,10 +120,13 @@ impl Module for Networks {
                 .map(|resolver| resolver.value.as_str())
                 .collect();
             steps.push(
-                apt::installing(Step::new(
-                    ID,
-                    format!("ask {} about the rest", resolvers.join(" and ")),
-                ))
+                apt::installing(
+                    Step::new(
+                        ID,
+                        format!("ask {} about the rest", resolvers.join(" and ")),
+                    ),
+                    dnsmasq::PACKAGES.iter().copied(),
+                )
                 .with("upstream", resolvers.join(" "))
                 .declared("dns", at(block)),
             );

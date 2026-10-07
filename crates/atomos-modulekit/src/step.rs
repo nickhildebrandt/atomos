@@ -96,6 +96,14 @@ pub struct Step {
     /// What this step writes in the image -- everything, for a step that runs
     /// a program in the sandbox -- or nothing declared, taken as everything.
     pub writes: Option<Places>,
+
+    /// The Debian packages this step installs, by name (Q-090). Every name of
+    /// every step is looked up in the archive's signed index before any step
+    /// runs, so that a typo is refused together with every other one, before
+    /// half a system is installed. Not part of the key: a name is either in
+    /// the step's inputs or in its module's code, and the code is in the
+    /// epoch.
+    pub installs: Vec<String>,
 }
 
 impl Step {
@@ -111,6 +119,7 @@ impl Step {
             takes_over: Vec::new(),
             reads: None,
             writes: None,
+            installs: Vec::new(),
         }
     }
 
@@ -158,6 +167,13 @@ impl Step {
     #[must_use]
     pub fn reads_nothing(mut self) -> Self {
         self.reads = Some(self.reads.unwrap_or_else(Places::nothing));
+        self
+    }
+
+    /// Say which packages this step installs.
+    #[must_use]
+    pub fn installs<Name: Into<String>>(mut self, names: impl IntoIterator<Item = Name>) -> Self {
+        self.installs.extend(names.into_iter().map(Into::into));
         self
     }
 

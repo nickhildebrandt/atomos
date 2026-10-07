@@ -18,6 +18,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 
+use atomos_modulekit::Step;
+
 use crate::store::Cache;
 use crate::upstream::Fetch;
 
@@ -71,6 +73,125 @@ impl Catalogue {
     pub fn names(&self, name: &str) -> bool {
         self.names.contains(name)
     }
+
+    /// Whether no index was read into it.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.names.is_empty()
+    }
+
+    /// Every name these steps install that no index names, in the order the
+    /// steps come, each once (Q-090).
+    ///
+    /// A virtual package is one of them: apt installs one only when a single
+    /// package provides it, and which one that is belongs in the
+    /// configuration rather than in apt's choice.
+    #[must_use]
+    pub fn unknown<'a>(&self, steps: impl IntoIterator<Item = &'a Step>) -> Vec<Unknown> {
+        let mut seen = BTreeSet::new();
+        let mut unknown = Vec::new();
+        for step in steps {
+            for name in &step.installs {
+                if self.names.contains(name) || !seen.insert(name.as_str()) {
+                    continue;
+                }
+                unknown.push(Unknown {
+                    name: name.clone(),
+                    asked: step.declared.as_ref().map_or_else(
+                        || format!("the step `{}`", step.summary),
+                        ToString::to_string,
+                    ),
+                    nearest: self.nearest(name),
+                });
+            }
+        }
+        unknown
+    }
+
+    /// The names an index does have that are nearest this one, if any is two
+    /// edits or fewer away: what was probably meant. A few of them rather than
+    /// one, because which of two names one letter away was meant is not
+    /// something a count of letters can say.
+    fn nearest(&self, name: &str) -> Vec<String> {
+        let wanted: Vec<char> = name.chars().collect();
+        let mut near: Vec<(usize, &String)> = self
+            .names
+            .iter()
+            .filter(|candidate| candidate.len().abs_diff(name.len()) <= NEAR)
+            .filter_map(|candidate| Some((edits(&wanted, candidate)?, candidate)))
+            .collect();
+        near.sort_unstable();
+        let least = near.first().map(|(distance, _)| *distance);
+        near.into_iter()
+            .take_while(|(distance, _)| Some(*distance) == least)
+            .take(SUGGESTED)
+            .map(|(_, candidate)| candidate.clone())
+            .collect()
+    }
+}
+
+/// A package a step installs that the archive does not have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unknown {
+    /// The name, as the step gave it.
+    pub name: String,
+    /// Where it was asked for: the field and line, or the step.
+    pub asked: String,
+    /// The names the archive has that are nearest it, if any is near.
+    pub nearest: Vec<String>,
+}
+
+impl std::fmt::Display for Unknown {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "`{}`, which {} asks for", self.name, self.asked)?;
+        match self.nearest.as_slice() {
+            [] => Ok(()),
+            [one] => write!(formatter, " (`{one}` is a package)"),
+            [first @ .., last] => write!(
+                formatter,
+                " (`{}` and `{last}` are packages)",
+                first
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join("`, `")
+            ),
+        }
+    }
+}
+
+/// How many of the nearest names are said.
+const SUGGESTED: usize = 3;
+
+/// How many edits apart a name may be from the one it was probably meant to
+/// be: one letter wrong, missing, extra or swapped with its neighbour, twice.
+const NEAR: usize = 2;
+
+/// How many single-letter edits turn one name into the other, if it is
+/// [`NEAR`] or fewer -- a swap of two neighbours counting as one.
+fn edits(wanted: &[char], candidate: &str) -> Option<usize> {
+    let candidate: Vec<char> = candidate.chars().collect();
+    let width = candidate.len() + 1;
+    // Three rows of the table -- two back, one back, this one -- turned at the
+    // start of each letter, so that the one before the first is the last.
+    let mut rows = [vec![0; width], vec![0; width], (0..width).collect()];
+    for (i, &letter) in wanted.iter().enumerate() {
+        rows.rotate_left(1);
+        rows[2][0] = i + 1;
+        for j in 1..width {
+            let substituted = rows[1][j - 1] + usize::from(letter != candidate[j - 1]);
+            let mut best = substituted.min(rows[1][j] + 1).min(rows[2][j - 1] + 1);
+            if i > 0 && j > 1 && letter == candidate[j - 2] && wanted[i - 1] == candidate[j - 1] {
+                best = best.min(rows[0][j - 2] + 1);
+            }
+            rows[2][j] = best;
+        }
+        if rows[2].iter().min().is_some_and(|&least| least > NEAR) {
+            return None;
+        }
+    }
+    let distance = rows[2][width - 1];
+    (distance <= NEAR).then_some(distance)
 }
 
 /// The largest an index may be unpacked: the main suite's is fifty-six
@@ -227,7 +348,91 @@ fn sha256(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Catalogue, derived};
+    use super::{Catalogue, Unknown, derived, edits};
+
+    #[test]
+    fn several_names_as_near_are_all_said() {
+        let unknown = |nearest: &[&str]| {
+            Unknown {
+                name: "vimm".to_owned(),
+                asked: "`packages` at line 4, column 5".to_owned(),
+                nearest: nearest.iter().map(|name| (*name).to_owned()).collect(),
+            }
+            .to_string()
+        };
+        assert_eq!(
+            unknown(&["vifm", "vim", "vimb"]),
+            "`vimm`, which `packages` at line 4, column 5 asks for (`vifm`, `vim` and `vimb` are \
+             packages)"
+        );
+        assert_eq!(
+            unknown(&["vifm", "vim"]),
+            "`vimm`, which `packages` at line 4, column 5 asks for (`vifm` and `vim` are packages)"
+        );
+    }
+
+    #[test]
+    fn a_name_two_edits_away_is_near_and_three_is_not() {
+        let near = |wanted: &str, candidate| edits(&wanted.chars().collect::<Vec<_>>(), candidate);
+        assert_eq!(near("vim", "vim"), Some(0));
+        assert_eq!(near("vimm", "vim"), Some(1), "one extra");
+        assert_eq!(near("vimm", "neovim"), None);
+        assert_eq!(
+            near("tcpdmup", "tcpdump"),
+            Some(1),
+            "two neighbours swapped"
+        );
+        assert_eq!(near("ngnix", "nginx"), Some(1));
+        assert_eq!(near("postgress", "postgresql"), Some(2));
+        assert_eq!(near("emacs", "vim"), None);
+        assert_eq!(near("", "ab"), Some(2));
+        assert_eq!(near("", "abc"), None);
+    }
+
+    /// The whole table, the way a textbook writes it: what the three rows
+    /// above have to agree with.
+    fn by_the_book(wanted: &[char], candidate: &[char]) -> usize {
+        let (rows, columns) = (wanted.len() + 1, candidate.len() + 1);
+        let mut table = vec![vec![0; columns]; rows];
+        for (i, row) in table.iter_mut().enumerate() {
+            row[0] = i;
+        }
+        for (j, cell) in table[0].iter_mut().enumerate() {
+            *cell = j;
+        }
+        for i in 1..rows {
+            for j in 1..columns {
+                let cost = usize::from(wanted[i - 1] != candidate[j - 1]);
+                let mut best = (table[i - 1][j - 1] + cost)
+                    .min(table[i - 1][j] + 1)
+                    .min(table[i][j - 1] + 1);
+                if i > 1
+                    && j > 1
+                    && wanted[i - 1] == candidate[j - 2]
+                    && wanted[i - 2] == candidate[j - 1]
+                {
+                    best = best.min(table[i - 2][j - 2] + 1);
+                }
+                table[i][j] = best;
+            }
+        }
+        table[rows - 1][columns - 1]
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn the_distance_is_the_textbooks_wherever_it_is_near(
+            wanted in "[abc]{0,7}",
+            candidate in "[abc]{0,7}",
+        ) {
+            let wanted: Vec<char> = wanted.chars().collect();
+            let expected = by_the_book(&wanted, &candidate.chars().collect::<Vec<_>>());
+            proptest::prop_assert_eq!(
+                edits(&wanted, &candidate),
+                (expected <= super::NEAR).then_some(expected)
+            );
+        }
+    }
 
     #[test]
     fn what_is_kept_of_a_package_is_its_five_facts() {
