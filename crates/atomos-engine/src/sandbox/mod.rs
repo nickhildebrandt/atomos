@@ -1065,9 +1065,16 @@ fn first_process(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     }
     take_away_what_was_made(&mounted.made)?;
     drop(queue);
-    ran?;
+    take_the_system_away(&mounted.resolves)?;
 
-    take_the_system_away(mounted.resolves)?;
+    // A program that failed leaves nothing to read back -- and the tree goes
+    // all the same, from in here where it can: left behind, its files belong
+    // to ids that exist only in a namespace, and nobody outside can remove
+    // them. A failed package step once left one in every test's cache.
+    if let Err(failed) = ran {
+        let _ = empty(Path::new("/"));
+        return Err(failed);
+    }
 
     let produced = collect(Path::new("/"), MOUNTS).map_err(at)?;
 
@@ -1143,8 +1150,11 @@ fn name_the_machine() -> Result<(), Error> {
 /// the end, and emptying it through a bind still in place would delete the
 /// build machine's own `/dev` and `/sys`, and read back its resolver as the
 /// image's.
-fn take_the_system_away(resolves: bool) -> Result<(), Error> {
-    let binds = MOUNTS.iter().copied().chain(resolves.then_some(RESOLVER));
+fn take_the_system_away(resolves: &Resolving) -> Result<(), Error> {
+    let binds = MOUNTS
+        .iter()
+        .copied()
+        .chain((*resolves != Resolving::Not).then_some(RESOLVER));
     for place in binds {
         rustix::mount::unmount(
             format!("/{place}").as_str(),
@@ -1156,6 +1166,15 @@ fn take_the_system_away(resolves: bool) -> Result<(), Error> {
                  and the tree is left as it is rather than emptied through it"
             ),
         })?;
+    }
+    if let Resolving::InsteadOf(link) = resolves {
+        let path = Path::new("/").join(RESOLVER);
+        std::fs::remove_file(&path)
+            .and_then(|()| std::os::unix::fs::symlink(link, &path))
+            .map_err(|source| Error::Io {
+                path: path.display().to_string(),
+                source,
+            })?;
     }
     Ok(())
 }
@@ -1315,8 +1334,21 @@ struct Mounted {
     cached: Vec<String>,
     /// The mount points made for it, in the order they were made.
     made: Vec<String>,
-    /// Whether the build machine's resolver is bound over the image's.
-    resolves: bool,
+    /// How the build machine's resolver was put in the tree.
+    resolves: Resolving,
+}
+
+/// How the build machine's resolver was put in the tree, which is undone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Resolving {
+    /// It was not: the builder has none, or the image has no file to put it
+    /// over.
+    Not,
+    /// Bound over the image's file.
+    Over,
+    /// Bound over an empty file put where the image's link was, which is put
+    /// back as it was, pointing where it pointed.
+    InsteadOf(PathBuf),
 }
 
 /// What the programs need that is not part of the image, mounted into the
@@ -1393,19 +1425,50 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<Mounted, Error> {
 }
 
 /// Put the builder's resolver over the image's, if the builder has one, and
-/// say whether it is there -- which is what has to be taken away again.
+/// say how -- which is what has to be undone.
 ///
-/// Only over a file: an image whose `/etc/resolv.conf` is a link names a
-/// resolver of its own, and following the link from out here would follow it
-/// onto the build machine. Not an error when the bind fails or there is
-/// nothing to bind onto: the build ends up where it would have been anyway,
-/// with a package fetch that cannot resolve the mirror and says so in the
-/// words the mirror's own client uses.
-fn give_it_a_way_to_resolve(root: &Path) -> Result<bool, Error> {
+/// Never through a link: an image whose `/etc/resolv.conf` is one -- a machine
+/// that joins networks has it point into `/run`, where NetworkManager writes
+/// -- has the link set aside for the run, an empty file in its place to bind
+/// onto, and the link put back as it was afterwards. Following it from out
+/// here could follow it onto the build machine. Not an error when the bind
+/// fails or there is nothing to bind onto: the build ends up where it would
+/// have been anyway, with a package fetch that cannot resolve the mirror and
+/// says so in the words the mirror's own client uses.
+fn give_it_a_way_to_resolve(root: &Path) -> Result<Resolving, Error> {
     let theirs = PathBuf::from("/").join(RESOLVER);
     let target = place(root, "etc")?.join("resolv.conf");
-    let ours = std::fs::symlink_metadata(&target).is_ok_and(|found| found.is_file());
-    Ok(theirs.is_file() && ours && rustix::mount::mount_bind(&theirs, &target).is_ok())
+    if !theirs.is_file() {
+        return Ok(Resolving::Not);
+    }
+    let Ok(found) = std::fs::symlink_metadata(&target) else {
+        return Ok(Resolving::Not);
+    };
+    if found.is_file() {
+        return Ok(if rustix::mount::mount_bind(&theirs, &target).is_ok() {
+            Resolving::Over
+        } else {
+            Resolving::Not
+        });
+    }
+    if !found.is_symlink() {
+        return Ok(Resolving::Not);
+    }
+    let io = |source| Error::Io {
+        path: target.display().to_string(),
+        source,
+    };
+    let link = std::fs::read_link(&target).map_err(io)?;
+    std::fs::remove_file(&target).map_err(io)?;
+    std::fs::File::create(&target).map_err(io)?;
+    if rustix::mount::mount_bind(&theirs, &target).is_ok() {
+        return Ok(Resolving::InsteadOf(link));
+    }
+    // Put back at once: nothing is bound, so nothing has to be undone later.
+    std::fs::remove_file(&target)
+        .and_then(|()| std::os::unix::fs::symlink(&link, &target))
+        .map_err(io)?;
+    Ok(Resolving::Not)
 }
 
 /// A `/dev` of the sandbox's own: an empty filesystem with [`DEVICES`] bound

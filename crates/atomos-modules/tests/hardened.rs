@@ -11,6 +11,7 @@ use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::{Rootfs, Sources};
+use atomos_modules::systemd::{Capability, Daemon, harden};
 
 /// A machine that runs a network, and so a resolver.
 const GATEWAY: &str = "\
@@ -92,45 +93,41 @@ fn a_machine_that_runs_no_resolver_hardens_none() {
     assert!(image.read(DROP_IN).is_none());
 }
 
-/// Debian's unit and the drop-in, in a tree of their own, the way systemd
-/// finds them on the machine.
-fn tree(with_the_drop_in: bool) -> std::path::PathBuf {
+/// Debian's unit and the drop-in the build wrote, in a tree of their own, the
+/// way systemd finds them on the machine.
+fn tree(unit: &str, drop_in: Option<&str>) -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!(
-        "atomos-hardened-{}-{with_the_drop_in}",
-        std::process::id()
+        "atomos-hardened-{}-{unit}-{}",
+        std::process::id(),
+        drop_in.is_some()
     ));
     let _ = std::fs::remove_dir_all(&root);
     let units = root.join("usr/lib/systemd/system");
     std::fs::create_dir_all(&units).expect("made");
     std::fs::copy(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/dnsmasq.service"),
-        units.join("dnsmasq.service"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/{unit}")),
+        units.join(unit),
     )
     .expect("Debian's unit");
-    if with_the_drop_in {
-        let drop_in = root.join(DROP_IN.trim_start_matches('/'));
-        std::fs::create_dir_all(drop_in.parent().expect("a directory")).expect("made");
-        std::fs::write(&drop_in, drop_in_of_the_build()).expect("written");
+    if let Some(drop_in) = drop_in {
+        let path = root.join(format!(
+            "etc/systemd/system/{unit}.d/90-atomos-hardening.conf"
+        ));
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        std::fs::write(&path, drop_in).expect("written");
     }
     root
 }
 
-fn drop_in_of_the_build() -> String {
-    drop_in(&built())
-}
-
-/// What `systemd-analyze security` says of the unit in this tree: whether it
-/// is under the ceiling, and the line with the score.
-fn analysed(root: &std::path::Path) -> (bool, String) {
+/// What `systemd-analyze security` says of a unit in this tree: whether it is
+/// under the ceiling, and the line with the score.
+fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String) {
     let out = std::process::Command::new("systemd-analyze")
         .arg("security")
         .arg("--offline=true")
         .arg(format!("--root={}", root.display()))
-        .arg(format!(
-            "--threshold={}",
-            atomos_config::expectations::RESOLVER_EXPOSURE
-        ))
-        .arg("dnsmasq.service")
+        .arg(format!("--threshold={ceiling}"))
+        .arg(unit)
         .output()
         .expect("systemd-analyze runs");
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -144,80 +141,153 @@ fn analysed(root: &std::path::Path) -> (bool, String) {
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_hardened_resolver_under_its_ceiling() {
-    let (bare, hardened) = (tree(false), tree(true));
-    let (bare_passes, bare_score) = analysed(&bare);
-    let (passes, score) = analysed(&hardened);
-    let _ = std::fs::remove_dir_all(&bare);
-    let _ = std::fs::remove_dir_all(&hardened);
-    assert!(
-        !bare_passes,
-        "Debian's unit alone is over the ceiling, or the ceiling proves nothing: {bare_score}"
-    );
-    assert!(passes, "the hardened resolver is over its ceiling: {score}");
+fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
+    use atomos_config::expectations::{BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE};
+    let image = built();
+    let written = |unit: &str| {
+        String::from_utf8(
+            image
+                .read(&format!(
+                    "/etc/systemd/system/{unit}.d/90-atomos-hardening.conf"
+                ))
+                .unwrap_or_else(|| panic!("no drop-in for {unit}"))
+                .to_vec(),
+        )
+        .expect("text")
+    };
+    for (unit, ceiling) in [
+        ("dnsmasq.service", RESOLVER_EXPOSURE),
+        ("NetworkManager.service", BACKEND_EXPOSURE),
+        ("chrony.service", CLOCK_EXPOSURE),
+    ] {
+        let (bare, hardened) = (tree(unit, None), tree(unit, Some(&written(unit))));
+        let (bare_passes, bare_score) = analysed(&bare, unit, ceiling);
+        let (passes, score) = analysed(&hardened, unit, ceiling);
+        let _ = std::fs::remove_dir_all(&bare);
+        eprintln!("KEEP {}", hardened.display());
+        assert!(
+            !bare_passes,
+            "Debian's {unit} alone is under {ceiling}, or the ceiling proves nothing: {bare_score}"
+        );
+        assert!(passes, "{unit} is over its ceiling of {ceiling}: {score}");
+        eprintln!("{unit}: {bare_score} / {score}");
+    }
 }
 
-#[test]
-fn a_daemon_is_hardened_as_it_is_described_and_refused_where_it_cannot_be_said() {
-    use atomos_modules::systemd::{Capability, Daemon, Network, harden};
-    let quiet = Daemon {
-        unit: "quiet.service",
-        because: &["it answers nobody."],
-        network: Network::Unix,
-        watches_interfaces: false,
-        capabilities: &[],
-        writes: &[],
-        runtime: None,
-    };
-    let mut image = base::image();
-    harden(&mut image, &quiet).expect("hardened");
-    let written = String::from_utf8(
+/// A daemon that needs nothing, for the writer's own tests.
+const QUIET: Daemon = Daemon {
+    unit: "quiet.service",
+    because: &["it answers nobody."],
+    families: &["AF_UNIX"],
+    capabilities: &[],
+    writes: &[],
+    runtime: None,
+    devices: &[],
+    system_calls: &[],
+    lifted: &[],
+};
+
+/// The drop-in written for [`QUIET`].
+fn quiet_drop_in(image: &Rootfs) -> String {
+    String::from_utf8(
         image
             .read("/etc/systemd/system/quiet.service.d/90-atomos-hardening.conf")
             .expect("the drop-in")
             .to_vec(),
     )
-    .expect("text");
-    assert!(
-        written.contains("RestrictAddressFamilies=AF_UNIX\n"),
-        "{written}"
-    );
-    assert!(
-        written.contains("CapabilityBoundingSet=\n"),
-        "nothing kept: {written}"
-    );
-    assert!(!written.contains("ReadWritePaths"), "{written}");
+    .expect("text")
+}
+
+#[test]
+fn a_daemon_is_hardened_as_it_is_described() {
+    let mut image = base::image();
+    harden(&mut image, &QUIET).expect("hardened");
+    let written = quiet_drop_in(&image);
+    // Every list reset before it is said: a package's wider grant merged with
+    // this one would survive under it.
+    for line in [
+        "RestrictAddressFamilies=\nRestrictAddressFamilies=AF_UNIX\n",
+        "CapabilityBoundingSet=\nCapabilityBoundingSet=\n",
+        "ReadWritePaths=\n",
+        "DeviceAllow=\nPrivateDevices=yes\n",
+        "ProtectClock=yes\n",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
     assert!(!written.contains("RuntimeDirectory"), "{written}");
 
+    let mut image = base::image();
+    harden(
+        &mut image,
+        &Daemon {
+            devices: &["char-rtc rw"],
+            system_calls: &["@clock"],
+            lifted: &[("ProtectClock", "it keeps the clock")],
+            capabilities: &[Capability::SetClock],
+            runtime: Some("quiet"),
+            ..QUIET
+        },
+    )
+    .expect("hardened");
+    let written = quiet_drop_in(&image);
+    for line in [
+        "DevicePolicy=closed\nDeviceAllow=char-rtc rw\n",
+        "SystemCallFilter=@clock\n",
+        "CapabilityBoundingSet=CAP_SYS_TIME\n",
+        "# Lifted from the baseline: ProtectClock, because it keeps the clock.\n",
+        // Kept when it stops, as the directory it made itself would be.
+        "RuntimeDirectory=quiet\nRuntimeDirectoryPreserve=yes\n",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+    assert!(!written.contains("ProtectClock=yes"), "{written}");
+    assert!(!written.contains("PrivateDevices"), "{written}");
+}
+
+#[test]
+fn a_daemon_is_refused_where_its_description_cannot_be_said() {
     for (refused, why) in [
         (
             Daemon {
                 unit: "../escape",
-                ..quiet
+                ..QUIET
             },
             "not a service's name",
         ),
         (
             Daemon {
                 because: &["two\nlines"],
-                ..quiet
+                ..QUIET
             },
             "is not one line",
         ),
         (
             Daemon {
                 writes: &["/var/lib/with space"],
-                ..quiet
+                ..QUIET
             },
             "is not a path a unit can list",
         ),
         (
             Daemon {
                 writes: &["relative"],
-                capabilities: &[Capability::SwitchUser],
-                ..quiet
+                ..QUIET
             },
             "is not a path a unit can list",
+        ),
+        (
+            Daemon {
+                devices: &["/dev/sda"],
+                ..QUIET
+            },
+            "is not a device and its access",
+        ),
+        (
+            Daemon {
+                lifted: &[("PrivateNetwork", "it wants to")],
+                ..QUIET
+            },
+            "is not the baseline's to lift",
         ),
     ] {
         let said = atomos_modulekit::said(&harden(&mut base::image(), &refused).expect_err(why));

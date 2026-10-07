@@ -14,13 +14,6 @@
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::{Config, Role};
 
-/// The most `systemd-analyze security` may score the resolver at, in tenths:
-/// what the drop-in this project lays over Debian's dnsmasq unit has to keep
-/// it under (Q-091). Debian's unit alone scores 9.4; the drop-in brings it to
-/// 2.6, and 3.0 leaves the room a systemd update moving a weight needs without
-/// letting a lost directive through.
-pub const RESOLVER_EXPOSURE: u32 = 30;
-
 /// Where this machine asks, and where it does not.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = itself(config);
@@ -130,13 +123,36 @@ fn itself(config: &Config) -> Vec<Expectation> {
     let origin = Origin::declared("networks.role", decided_by.role.defined.line());
 
     if decided_by.role.value != Role::Provider {
+        // Told where to ask, by whoever runs the network it joined, in the
+        // file NetworkManager writes under /run -- readable by every program,
+        // which is why its confinement lifts the baseline's umask (Q-091).
+        let mut told = vec![
+            Expectation {
+                id: "dns:the_machine_is_told_where_to_ask".to_owned(),
+                level: Level::Three,
+                origin: origin.clone(),
+                check: Check::FileContains {
+                    path: "/etc/resolv.conf".to_owned(),
+                    needle: "nameserver ".to_owned(),
+                },
+            },
+            Expectation {
+                id: "dns:everybody_may_read_where_to_ask".to_owned(),
+                level: Level::Three,
+                origin: origin.clone(),
+                check: Check::FileMode {
+                    path: "/etc/resolv.conf".to_owned(),
+                    bits: 0o644,
+                },
+            },
+        ];
         // A real resolution and nothing smaller: on a machine with no resolver
         // of its own there is nothing to look at but the answer. It needs the
         // network the machine joined, which is the whole point of the claim.
         let Some(domain) = &config.domain else {
-            return Vec::new();
+            return told;
         };
-        return vec![Expectation {
+        told.push(Expectation {
             id: "dns:the_machine_asks_whoever_answers".to_owned(),
             level: Level::Four,
             origin,
@@ -148,7 +164,8 @@ fn itself(config: &Config) -> Vec<Expectation> {
                 ],
                 needle: domain.value.clone(),
             },
-        }];
+        });
+        return told;
     }
 
     vec![
@@ -184,22 +201,6 @@ fn itself(config: &Config) -> Vec<Expectation> {
         // looking for `127.0.0.1` passed on a machine where the resolver was not
         // running at all. A needle that appears in the failure is a claim that
         // proves nothing.
-        // The resolver answers strangers on every network this machine serves,
-        // and runs confined: systemd's own measure of what the unit may do,
-        // held under a ceiling, on the running machine (Q-091).
-        Expectation {
-            id: "dns:resolver_confined".to_owned(),
-            level: Level::Three,
-            origin: origin.clone(),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "systemd-analyze".to_owned(),
-                    "security".to_owned(),
-                    format!("--threshold={RESOLVER_EXPOSURE}"),
-                    "dnsmasq.service".to_owned(),
-                ],
-            },
-        },
         Expectation {
             id: "dns:resolves_through_itself".to_owned(),
             level: Level::Three,

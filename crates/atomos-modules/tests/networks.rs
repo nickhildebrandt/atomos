@@ -433,17 +433,25 @@ fn a_machine_that_serves_a_network_asks_its_own_resolver() {
 #[test]
 fn a_machine_that_only_joins_networks_takes_what_it_is_offered() {
     // The other right answer. There is no resolver of its own to point at, and
-    // the one DHCP names is something the machine learns at runtime.
+    // the one DHCP names is something the machine learns at runtime: written
+    // by NetworkManager under /run, where its confinement lets it write, and
+    // the machine's resolver file is a link to it (Q-091).
     let image = build(
         "schema: 2\nname: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
          address: dhcp\n",
     );
     assert!(
-        !image.exists("/etc/resolv.conf"),
-        "nothing of ours is in the way of NetworkManager writing it"
+        matches!(
+            image.entry("/etc/resolv.conf").map(|entry| &entry.content),
+            Some(atomos_modulekit::rootfs::Content::Symlink(target))
+                if target == "../run/NetworkManager/resolv.conf"
+        ),
+        "{:?}",
+        image.entry("/etc/resolv.conf")
     );
     let backend = text(&image, "/etc/NetworkManager/conf.d/90-atomos.conf");
     assert!(backend.contains("dns=default"), "{backend}");
+    assert!(backend.contains("rc-manager=symlink"), "{backend}");
     assert!(
         !image.exists("/etc/dnsmasq.d/01-the-machine-itself.conf"),
         "and there is no resolver here to listen on the loopback"

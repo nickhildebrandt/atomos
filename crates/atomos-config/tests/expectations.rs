@@ -320,6 +320,213 @@ const COHERENT: &str = indoc! {"
 "};
 
 #[test]
+fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
+    // Every machine keeps time; a machine that runs a network serves it, and
+    // is asked for it on its own address there -- without the prefix, which
+    // is how a client addresses it (Q-091).
+    let minimal = derive(&config("schema: 2\nname: minimal\n"));
+    let ids: Vec<&str> = minimal.iter().map(|e| e.id.as_str()).collect();
+    assert!(ids.contains(&"time:kept"), "{ids:?}");
+    assert!(
+        !ids.iter().any(|id| id.starts_with("time:answers")),
+        "{ids:?}"
+    );
+
+    let gateway = derive(&config(COHERENT));
+    let answers: Vec<_> = gateway
+        .iter()
+        .filter(|e| e.id.starts_with("time:answers/"))
+        .collect();
+    assert_eq!(
+        answers.len(),
+        1,
+        "one served network, one claim: {answers:?}"
+    );
+    assert_eq!(answers[0].id, "time:answers/private");
+    assert_eq!(answers[0].level, Level::Three);
+    assert_eq!(
+        answers[0].check,
+        Check::ClockAnswers {
+            address: "192.168.10.1".to_owned()
+        }
+    );
+    assert!(
+        answers[0].origin.line.is_some(),
+        "from the role that serves"
+    );
+}
+
+#[test]
+fn every_daemon_of_debian_s_is_measured_where_it_runs() {
+    // chrony on every machine, NetworkManager where there are networks, and
+    // dnsmasq where one is served: each held under its ceiling, and running.
+    let confined = |source: &str| -> Vec<String> {
+        derive(&config(source))
+            .into_iter()
+            .filter_map(|e| e.id.strip_prefix("hardening:confined/").map(str::to_owned))
+            .collect()
+    };
+    assert_eq!(confined("schema: 2\nname: minimal\n"), ["chrony.service"]);
+    assert_eq!(
+        confined(COHERENT),
+        [
+            "chrony.service",
+            "NetworkManager.service",
+            "dnsmasq.service"
+        ]
+    );
+    let joins = indoc! {"
+        schema: 2
+        name: client
+        networks:
+          - name: lan
+            role: consumer
+            address: dhcp
+    "};
+    assert_eq!(
+        confined(joins),
+        ["chrony.service", "NetworkManager.service"]
+    );
+    let gateway = derive(&config(COHERENT));
+    let measured = gateway
+        .iter()
+        .find(|e| e.id == "hardening:confined/chrony.service")
+        .expect("measured");
+    assert_eq!(
+        measured.check,
+        Check::CommandSucceeds {
+            argv: [
+                "systemd-analyze",
+                "security",
+                &format!(
+                    "--threshold={}",
+                    atomos_config::expectations::CLOCK_EXPOSURE
+                ),
+                "chrony.service",
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        }
+    );
+    assert!(
+        gateway
+            .iter()
+            .any(|e| e.id == "hardening:running/dnsmasq.service"),
+        "and running"
+    );
+}
+
+/// The script of the claim that every running service is confined or named,
+/// run against a `systemctl` of the test's own that says `running` are
+/// running, with `/etc` units for `ours` and each of `dropped_in` with a
+/// drop-in of that name.
+fn every_daemon_against(
+    running: &[&str],
+    ours: &[&str],
+    dropped_in: &[(&str, &str)],
+) -> (bool, String) {
+    use std::fmt::Write as _;
+    let claim = derive(&config("schema: 2\nname: minimal\n"))
+        .into_iter()
+        .find(|e| e.id == "hardening:every_daemon_confined_or_named")
+        .expect("claimed on every machine");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a script: {:?}", claim.check);
+    };
+    let at = std::env::temp_dir().join(format!(
+        "atomos-every-daemon-{}-{}",
+        std::process::id(),
+        running.len()
+    ));
+    std::fs::create_dir_all(&at).expect("a directory");
+    let mut fake = String::from("#!/bin/sh\ncase \"$1 $2 $4\" in\n");
+    let mut listed = String::new();
+    for unit in running {
+        let _ = writeln!(listed, "{unit} loaded active running something");
+    }
+    let _ = writeln!(fake, "  list-units*) printf '{listed}' ;;");
+    for unit in ours {
+        let _ = writeln!(
+            fake,
+            "  'show --property=FragmentPath {unit}') echo /etc/systemd/system/{unit} ;;"
+        );
+    }
+    for (unit, drop_in) in dropped_in {
+        let _ = writeln!(
+            fake,
+            "  'show --property=DropInPaths {unit}') \
+             echo /etc/systemd/system/{unit}.d/{drop_in} ;;"
+        );
+    }
+    fake.push_str(
+        "  'show --property=FragmentPath '*) echo /usr/lib/systemd/system/$4 ;;\n  *) echo ;;\nesac\n",
+    );
+    let systemctl = at.join("systemctl");
+    std::fs::write(&systemctl, fake).expect("written");
+    std::fs::set_permissions(
+        &systemctl,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .expect("executable");
+    let out = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                at.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .output()
+        .expect("sh runs");
+    let _ = std::fs::remove_dir_all(&at);
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn every_running_service_is_confined_or_named_with_its_reason() {
+    // What a router runs: sshd and dbus as shipped, for the reasons written
+    // down; chrony under its drop-in; a service of the configuration's own.
+    let fine = [
+        "ssh.service",
+        "dbus.service",
+        "getty@tty1.service",
+        "systemd-journald.service",
+        "chrony.service",
+        "site.service",
+    ];
+    assert_eq!(
+        every_daemon_against(
+            &fine,
+            &["site.service"],
+            &[("chrony.service", "90-atomos-hardening.conf")]
+        ),
+        (true, String::new())
+    );
+    // A daemon a package started, and nobody confined or named -- and one with
+    // a drop-in that is not the hardening, which is not a confinement.
+    let (passed, said) = every_daemon_against(
+        &["ssh.service", "caddy.service", "rogue.service"],
+        &[],
+        &[("caddy.service", "10-timeout.conf")],
+    );
+    assert!(!passed, "{said}");
+    assert!(
+        said.contains("nothing names why: caddy.service rogue.service"),
+        "every one is named: {said}"
+    );
+    // Each name is a reason: none may be said in fewer words than a sentence.
+    for (pattern, why) in atomos_config::expectations::AS_SHIPPED {
+        assert!(pattern.ends_with(".service"), "{pattern}");
+        assert!(why.split(' ').count() > 5, "{pattern}: {why}");
+    }
+}
+
+#[test]
 fn reachability_is_claimed_from_both_sides() {
     // The canonical case: naming one network says something about all of them.
     let expectations = derive(&config(COHERENT));

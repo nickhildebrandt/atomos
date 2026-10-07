@@ -265,6 +265,15 @@ pub enum Capability {
     /// Become another user and group: what a daemon that starts as root needs
     /// to drop to its own account.
     SwitchUser,
+    /// Set the clock: what keeping it is.
+    SetClock,
+    /// Read and write files whatever their permissions say, as root does.
+    OverridePermissions,
+    /// Send a signal to a process it did not start: what stopping the helpers
+    /// it starts as somebody else needs.
+    SignalOthers,
+    /// Write to the audit log: what a daemon that logs a session in does.
+    WriteAudit,
 }
 
 /// A device a service may reach.
@@ -468,6 +477,10 @@ impl Capability {
             Self::RawSocket => "CAP_NET_RAW",
             Self::ChangeOwner => "CAP_CHOWN",
             Self::SwitchUser => "CAP_SETUID CAP_SETGID",
+            Self::SetClock => "CAP_SYS_TIME",
+            Self::OverridePermissions => "CAP_DAC_OVERRIDE",
+            Self::SignalOthers => "CAP_KILL",
+            Self::WriteAudit => "CAP_AUDIT_WRITE",
         }
     }
 }
@@ -838,33 +851,45 @@ pub(crate) const PACKAGED: &str = "/usr/lib/systemd/system";
 /// over it in a drop-in of this project's, which changes not what the daemon
 /// does but what it may do once something has talked it into doing something
 /// else. What it is granted on top -- the capabilities it keeps, where it
-/// writes -- is a positive grant like a service's, with the reason in the
-/// drop-in, a line each.
+/// writes, the devices it opens -- is a positive grant like a service's, and a
+/// baseline directive it cannot live under is lifted by name with the reason,
+/// like §15.6's exceptions: all of it written into the drop-in, a line each.
 #[derive(Debug, Clone, Copy)]
 pub struct Daemon<'a> {
     /// The unit, as its package named it: `dnsmasq.service`.
     pub unit: &'a str,
     /// Why it runs, and why each grant below: a line each, in the drop-in.
     pub because: &'a [&'a str],
-    /// What it reaches.
-    pub network: Network,
-    /// Whether it also asks the kernel about interfaces and routes, over a
-    /// netlink socket.
-    pub watches_interfaces: bool,
+    /// The socket families it opens: `AF_UNIX`, `AF_INET`, `AF_NETLINK` …
+    pub families: &'a [&'a str],
     /// What it keeps of root's power, and nothing else.
     pub capabilities: &'a [Capability],
     /// Where it writes, beside what systemd makes for it.
     pub writes: &'a [&'a str],
-    /// The directory under `/run` systemd makes for it, if it has one.
+    /// The directory under `/run` systemd makes for it, if it has one: kept
+    /// when the daemon stops, as the directory it made itself would be, so
+    /// that a restart finds what it left there.
     pub runtime: Option<&'a str>,
+    /// The devices it opens, as `DeviceAllow=` takes them; none at all is
+    /// `PrivateDevices`, which is the usual answer.
+    pub devices: &'a [&'a str],
+    /// System calls beyond `@system-service` it makes, by group: `@clock`.
+    pub system_calls: &'a [&'a str],
+    /// Baseline directives it cannot live under, each with why.
+    pub lifted: &'a [(&'a str, &'a str)],
 }
 
 /// Lay the baseline over a daemon a package ships, in a drop-in.
 ///
+/// Every list it writes starts with an empty assignment: systemd merges a
+/// drop-in's list with the unit's -- the capability sets by union -- so
+/// without the reset a package's wider grant would survive under this one.
+///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a unit name that is not one or a reason that is
-/// not one line; [`Error::Tree`], naming the drop-in.
+/// [`Error::Unsupported`] for a unit name that is not one, a reason that is
+/// not one line, a path or a device a unit cannot list, or a lift of a
+/// directive the baseline does not have; [`Error::Tree`], naming the drop-in.
 pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
@@ -881,6 +906,7 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     if let Some(line) = daemon
         .because
         .iter()
+        .chain(daemon.lifted.iter().map(|(_, why)| why))
         .find(|line| line.chars().any(char::is_control))
     {
         return Err(refused(format!("{line:?} is not one line")));
@@ -890,6 +916,24 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         !path.starts_with('/') || path.chars().any(|c| c.is_whitespace() || c.is_control())
     }) {
         return Err(refused(format!("{path:?} is not a path a unit can list")));
+    }
+    if let Some(device) = daemon
+        .devices
+        .iter()
+        .find(|device| device.chars().any(char::is_control) || device.split(' ').count() != 2)
+    {
+        return Err(refused(format!(
+            "{device:?} is not a device and its access"
+        )));
+    }
+    if let Some((directive, _)) = daemon
+        .lifted
+        .iter()
+        .find(|(directive, _)| !BASELINE.iter().any(|(baseline, _)| baseline == directive))
+    {
+        return Err(refused(format!(
+            "{directive} is not the baseline's to lift"
+        )));
     }
 
     let mut out = String::from("[Service]\n");
@@ -902,26 +946,45 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
          # (§12), and what this daemon is granted on top of it."
     );
     for (directive, value) in BASELINE {
+        if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
+            continue;
+        }
         let _ = writeln!(out, "{directive}={value}");
     }
-    // Nothing a daemon of a package's touches is a device of the machine's.
-    let _ = writeln!(out, "PrivateDevices=yes");
-    let families = if daemon.watches_interfaces {
-        format!("{} AF_NETLINK", daemon.network.families())
-    } else {
-        daemon.network.families().to_owned()
-    };
-    let _ = writeln!(out, "RestrictAddressFamilies={families}");
+    for group in daemon.system_calls {
+        let _ = writeln!(out, "SystemCallFilter={group}");
+    }
+    let _ = writeln!(out, "RestrictAddressFamilies=");
+    let _ = writeln!(out, "RestrictAddressFamilies={}", daemon.families.join(" "));
     let mut capabilities = daemon.capabilities.to_vec();
     capabilities.sort_unstable();
     capabilities.dedup();
     let kept: Vec<&str> = capabilities.iter().map(|c| c.directive()).collect();
+    let _ = writeln!(out, "CapabilityBoundingSet=");
     let _ = writeln!(out, "CapabilityBoundingSet={}", kept.join(" "));
+    let _ = writeln!(out, "ReadWritePaths=");
     if !daemon.writes.is_empty() {
         let _ = writeln!(out, "ReadWritePaths={}", daemon.writes.join(" "));
     }
+    let _ = writeln!(out, "DeviceAllow=");
+    if daemon.devices.is_empty() {
+        // Nothing a daemon of a package's touches is a device of the machine's.
+        let _ = writeln!(out, "PrivateDevices=yes");
+    } else {
+        let _ = writeln!(out, "DevicePolicy=closed");
+        for device in daemon.devices {
+            let _ = writeln!(out, "DeviceAllow={device}");
+        }
+    }
     if let Some(runtime) = daemon.runtime {
         let _ = writeln!(out, "RuntimeDirectory={runtime}");
+        let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+    }
+    for (directive, why) in daemon.lifted {
+        let _ = writeln!(
+            out,
+            "# Lifted from the baseline: {directive}, because {why}."
+        );
     }
 
     systemfile::install(

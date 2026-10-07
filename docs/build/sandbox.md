@@ -137,6 +137,15 @@ The builder's file is bound over the image's for as long as the sandbox lasts
 and unmounted before the tree is read, so what the image carries is not what the
 build used.
 
+Never through a link. A machine that only joins networks has its
+`/etc/resolv.conf` point into `/run`, where NetworkManager writes it on the
+running machine (Q-091) — and a link followed from outside the sandbox could
+lead onto the build machine. So the link is set aside for the run, an empty
+file put in its place to bind onto, and the link put back afterwards, pointing
+where it pointed. Before that, a package step after the link resolved nothing
+and failed with "Temporary failure resolving"; a test now installs through a
+tree whose resolver is such a link and finds it as it was.
+
 Until that existed, both halves were wrong at once: `debian:trixie-slim` ships a
 `resolv.conf` naming Cloudflare, so every build resolved through a third party
 nobody had asked, and every image shipped that third party as its resolver. The
@@ -230,6 +239,13 @@ Three details that were decided rather than found:
   files, and for the resolver read the build machine's back as the image's. So
   no unmount is best effort: one that fails stops the step before anything is
   read back, and leaves the tree as it is.
+- **A program that fails leaves no tree behind.** Its files belong to ids that
+  exist only inside the sandbox's user namespace, and nobody outside it can
+  remove them — a failed package step once left such a tree in every test's
+  cache, there until somebody entered a namespace to delete it. So once the
+  system is unmounted, the tree is emptied from inside, and the program's
+  failure is what the step reports. A test runs a program that fails and finds
+  nothing left.
 
 - **Bound without a cache too.** A build without one binds an empty directory
   of its own in the same places, so apt's download directories are never the

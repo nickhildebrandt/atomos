@@ -134,10 +134,9 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
         "CAP_NET_RAW to ask whether an address is free before it hands it out. Its helper",
         "makes /run/dnsmasq and gives it to that user; leases are kept in /var/lib/misc.",
     ],
-    network: systemd::Network::Internet,
-    // It follows interfaces coming and going, which is how one dnsmasq serves
-    // a network whose device appears after it started.
-    watches_interfaces: true,
+    // Netlink as well: it follows interfaces coming and going, which is how
+    // one dnsmasq serves a network whose socket gets its name after it started.
+    families: &["AF_UNIX", "AF_INET", "AF_INET6", "AF_NETLINK"],
     capabilities: &[
         systemd::Capability::BindPrivilegedPort,
         systemd::Capability::ManageNetwork,
@@ -147,6 +146,9 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     ],
     writes: &["/var/lib/misc"],
     runtime: Some("dnsmasq"),
+    devices: &[],
+    system_calls: &[],
+    lifted: &[],
 };
 
 /// Where this machine asks about names it does not serve.

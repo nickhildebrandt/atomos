@@ -139,6 +139,7 @@ fn check(check: &Check) -> Vec<String> {
             fields
         }
         Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
+        Check::ClockAnswers { address } => vec!["ntp-answers".to_owned(), address.clone()],
     }
 }
 
@@ -354,6 +355,9 @@ mod tests {
             },
             Check::ArtefactExists {
                 kind: String::new(),
+            },
+            Check::ClockAnswers {
+                address: String::new(),
             },
         ];
         let mut names: Vec<String> = kinds

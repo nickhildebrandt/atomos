@@ -52,7 +52,7 @@ examples/office-gateway.atomos.yaml: valid
   description:  Gateway and app host for the Berlin office
   packages:     3
   users:        1
-  expectations: 125
+  expectations: 133
   note: the configuration names 1 secret(s), and there is no vault at examples/office-gateway.atomos.vault
         the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
   decided:

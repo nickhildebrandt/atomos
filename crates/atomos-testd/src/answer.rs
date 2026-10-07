@@ -61,6 +61,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = about_the_firewall(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = about_the_clock(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = not_from_here(kind) {
         return answer;
     }
@@ -255,6 +258,88 @@ fn about_the_firewall(kind: &str, fields: &[&str]) -> Option<Answer> {
         )),
         Err(why) => Answer::Failed(why),
     })
+}
+
+/// The claim about the clock as a server: asked for the time the way a client
+/// asks, it answers (Q-091).
+fn about_the_clock(kind: &str, fields: &[&str]) -> Option<Answer> {
+    let ("ntp-answers", [address]) = (kind, fields) else {
+        return None;
+    };
+    let Ok(address) = address.parse::<std::net::Ipv4Addr>() else {
+        return Some(Answer::Failed(format!(
+            "{address:?} is not an address to ask for the time"
+        )));
+    };
+    Some(
+        asked_for_the_time(std::net::SocketAddrV4::new(address, NTP))
+            .map_or_else(Answer::Failed, |()| Answer::Ok),
+    )
+}
+
+/// The port a clock answers on.
+const NTP: u16 = 123;
+
+/// How long an answer may take. A clock on this machine answers in well under
+/// a millisecond, and a claim that is asked again while the machine settles
+/// needs no long wait each time.
+const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Ask, and take only a server's answer to this request: mode 4, with the
+/// request's transmit time given back as its origin, which is how a client
+/// tells its answer from any other packet (RFC 5905, 8). Whether the clock is
+/// synchronised is not asked -- one with nobody to ask yet answers all the
+/// same, and says so in its answer.
+fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), String> {
+    let asking = |what: &str, error: std::io::Error| {
+        format!("asking {server} for the time: {what}: {error}")
+    };
+    let socket = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0))
+        .map_err(|error| asking("a socket to ask from", error))?;
+    socket
+        .set_read_timeout(Some(ANSWER_WITHIN))
+        .map_err(|error| asking("a socket that waits", error))?;
+    socket
+        .connect(server)
+        .map_err(|error| asking("a way there", error))?;
+
+    // Version 4, mode 3 -- a client -- and as the transmit time this moment,
+    // which no other request carries.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let mut origin = [0_u8; 8];
+    origin[..4].copy_from_slice(&now.as_secs().to_be_bytes()[4..]);
+    origin[4..].copy_from_slice(&now.subsec_nanos().to_be_bytes());
+    let mut request = [0_u8; 48];
+    request[0] = 0x23;
+    request[40..].copy_from_slice(&origin);
+    socket
+        .send(&request)
+        .map_err(|error| asking("the request", error))?;
+
+    let mut answer = [0_u8; 512];
+    let length = socket
+        .recv(&mut answer)
+        .map_err(|error| asking("no answer", error))?;
+    let answer = &answer[..length];
+    if answer.len() < request.len() {
+        return Err(format!(
+            "{server} answered with {length} bytes, which is not a time"
+        ));
+    }
+    if answer[0] & 0b111 != 4 {
+        return Err(format!(
+            "{server} answered in mode {}, which is not a server's",
+            answer[0] & 0b111
+        ));
+    }
+    if answer[24..32] != origin {
+        return Err(format!(
+            "{server} answered, and not this request: its origin is not the time it was asked at"
+        ));
+    }
+    Ok(())
 }
 
 /// What a machine cannot ask about itself.
@@ -1206,6 +1291,95 @@ mod tests {
             about(&claim("file-contains", &["only-a-path"])),
             Answer::Failed(_)
         ));
+    }
+
+    /// What a clock makes of a request.
+    type Answering = fn(&[u8]) -> Vec<u8>;
+
+    /// A clock on this machine that answers one request the way `answer`
+    /// makes of it.
+    fn a_clock(answer: Answering) -> std::net::SocketAddrV4 {
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
+        let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
+            panic!("bound to an IPv4 address");
+        };
+        std::thread::spawn(move || {
+            let mut request = [0_u8; 512];
+            if let Ok((length, from)) = socket.recv_from(&mut request) {
+                let _ = socket.send_to(&answer(&request[..length]), from);
+            }
+        });
+        at
+    }
+
+    /// A server's answer: mode 4, the request's transmit time as its origin,
+    /// and a leap indicator that says it is not synchronised yet.
+    fn served(request: &[u8]) -> Vec<u8> {
+        let mut answer = vec![0_u8; 48];
+        answer[0] = 0xe4;
+        answer[24..32].copy_from_slice(&request[40..48]);
+        answer
+    }
+
+    #[test]
+    fn a_clock_answers_when_it_answers_this_request_synchronised_or_not() {
+        assert_eq!(super::asked_for_the_time(a_clock(served)), Ok(()));
+    }
+
+    #[test]
+    fn only_a_server_s_answer_to_this_request_is_an_answer() {
+        let answers: [(Answering, &str); 3] = [
+            (
+                |request| {
+                    let mut answer = served(request);
+                    answer[0] = 0x23;
+                    answer
+                },
+                "in mode 3",
+            ),
+            (|request| served(request)[..47].to_vec(), "47 bytes"),
+            (
+                |request| {
+                    let mut answer = served(request);
+                    answer[31] ^= 1;
+                    answer
+                },
+                "not this request",
+            ),
+        ];
+        for (answer, why) in answers {
+            let said = super::asked_for_the_time(a_clock(answer)).expect_err(why);
+            assert!(said.contains(why), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_clock_that_is_not_there_does_not_answer() {
+        // A port that was bound and given back: nobody listens there.
+        let at = {
+            let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
+            let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
+                panic!("bound to an IPv4 address");
+            };
+            at
+        };
+        let said = super::asked_for_the_time(at).expect_err("nobody is there");
+        assert!(said.contains("no answer"), "{said}");
+    }
+
+    #[test]
+    fn a_clock_is_asked_at_an_address() {
+        let Answer::Failed(why) = about(&claim("ntp-answers", &["clock.example"])) else {
+            panic!("a name is not an address");
+        };
+        assert!(why.contains("not an address"), "{why}");
+        // At one, it is asked: whatever this machine's port 123 says, the
+        // claim is understood.
+        let answer = about(&claim("ntp-answers", &["127.0.0.1"]));
+        assert!(
+            !answer.detail().contains("does not understand") && answer.word() != "elsewhere",
+            "{answer:?}"
+        );
     }
 
     #[test]

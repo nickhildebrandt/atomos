@@ -108,10 +108,11 @@ baseline every unit of atomos's carries over it: the unit stays the package's
 into doing something else. It keeps what answering needs and nothing more:
 binding ports 53 and 67, `CAP_NET_ADMIN` to tell the kernel where a DHCP client
 is, `CAP_NET_RAW` to ask whether an address is free, becoming its own user, and
-writing its leases in `/var/lib/misc`; `/run/dnsmasq` is made for it. That
-scores 2.6, and the ceiling is 3.0: an oracle holds Debian's unit with the
-drop-in under it offline, and the claim `dns:resolver_confined` asks the
-running machine.
+writing its leases in `/var/lib/misc`; `/run/dnsmasq` is made for it, and
+kept when it stops, as the directory it made itself would be. That scores 2.6,
+and the ceiling is 3.0: an oracle holds Debian's unit with the drop-in under it
+offline, and the claims `hardening:confined/dnsmasq.service` and
+`hardening:running/dnsmasq.service` ask the running machine.
 
 What the files apply:
 
@@ -180,6 +181,8 @@ level is the one the code assigns:
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `01-the-machine-itself.conf` says `interface=lo` |
 | `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf` reports `status: NOERROR` — the status line, not the address, because `dig` prints the address in its own failure message |
+| `hardening:confined/dnsmasq.service` | L3 | `systemd-analyze security --threshold=30 dnsmasq.service` passes on the running machine |
+| `hardening:running/dnsmasq.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` — measured *and* running, which a measure of a unit nothing started would not say |
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` answers `198.41.0.4` |
 | `dns:answers_for_the_world` | L4 | The same question through this machine's resolver |
 | `services:dhcp/<network>`, `services:resolver/<network>` | L4 | Ports 67 and 53 reachable from the network served — 67 only where it has `dhcp` |

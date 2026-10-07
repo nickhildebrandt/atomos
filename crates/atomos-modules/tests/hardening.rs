@@ -133,12 +133,30 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             let Some(rest) = claim.id.strip_prefix("hardening:") else {
                 continue;
             };
+            // A daemon of Debian's confined, and running: what says so is the
+            // drop-in, which `tests/hardened.rs` holds against systemd's own
+            // measure of it.
+            if let Some(unit) = rest
+                .strip_prefix("confined/")
+                .or_else(|| rest.strip_prefix("running/"))
+            {
+                assert!(
+                    image.exists(&format!(
+                        "/etc/systemd/system/{unit}.d/90-atomos-hardening.conf"
+                    )),
+                    "hardening:{rest} claims {unit} is confined, and nothing confines it"
+                );
+                continue;
+            }
             // Some of the standing promises are not settings: that no image
             // carries private key material, that nothing periodic tries to
-            // administer the machine, and which kernel modules may load. Nothing
-            // in a sysctl file could say any of them; the machine is asked, and
-            // the module claims have a test of their own below.
+            // administer the machine, which kernel modules may load, and that
+            // every running service is confined or named. Nothing in a sysctl
+            // file could say any of them; the machine is asked, the module
+            // claims have a test of their own below, and the services' script
+            // one beside the derivation.
             if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
+                || rest == "every_daemon_confined_or_named"
                 || rest.starts_with("not_periodic/")
                 || rest.starts_with("modules/")
                 || rest.starts_with("blocked/")

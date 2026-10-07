@@ -21,7 +21,7 @@ use atomos_config::schema::{Role, at};
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::dnsmasq::{self, Reservation, Served, Upstream};
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile::{self, SystemFile, SystemLink};
 use crate::{apt, networkmanager};
 
 /// The name the configuration and the build log use.
@@ -261,7 +261,26 @@ impl Module for Networks {
                     },
                 );
             }
-            return Ok(());
+            // A machine that only joins networks asks whoever its networks
+            // name, and NetworkManager writes that into a file of its own
+            // under /run: the machine's resolver file is a link to it, made
+            // here, so that NetworkManager never has to write into /etc --
+            // which its confinement does not let it (Q-091). The base image's
+            // file is no package's, and is replaced on purpose.
+            build
+                .image
+                .remove(RESOLVER)
+                .map_err(|source| Error::tree(ID, format!("replacing {RESOLVER}"), source))?;
+            return systemfile::link(
+                build.image,
+                &SystemLink {
+                    path: RESOLVER.to_owned(),
+                    target: "../run/NetworkManager/resolv.conf".to_owned(),
+                    because: "this machine joins networks and asks whoever answers on them \
+                              (Q-053)"
+                        .to_owned(),
+                },
+            );
         }
 
         // The step that says where to ask, which names no network.

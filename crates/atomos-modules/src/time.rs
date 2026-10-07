@@ -51,6 +51,35 @@ const PACKAGE: &str = "chrony";
 /// The unit that comes with the package.
 const UNIT: &str = "chrony.service";
 
+/// What chrony can live with (Q-091). Debian's unit confines it already --
+/// `systemd-analyze security` scores it 3.5 -- and the drop-in takes it the
+/// rest of the way to the baseline: what it keeps is setting the clock and
+/// answering for it.
+pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
+    unit: UNIT,
+    because: &[
+        "chrony keeps the clock, and answers for it on the networks this machine serves.",
+        "It starts as root, binds port 123, then becomes _chrony and keeps CAP_SYS_TIME,",
+        "which setting the clock is; the real-time clock is the one device it opens. As",
+        "root it writes its pid file into /run/chrony, which belongs to _chrony: a boot",
+        "test found that takes CAP_DAC_OVERRIDE. Debian's unit lets it open netlink",
+        "sockets for sendmail, which this unit does not let it start.",
+    ],
+    families: &["AF_UNIX", "AF_INET", "AF_INET6"],
+    capabilities: &[
+        systemd::Capability::SetClock,
+        systemd::Capability::BindPrivilegedPort,
+        systemd::Capability::SwitchUser,
+        systemd::Capability::ChangeOwner,
+        systemd::Capability::OverridePermissions,
+    ],
+    writes: &[],
+    runtime: None,
+    devices: &["char-rtc rw"],
+    system_calls: &["@clock"],
+    lifted: &[("ProtectClock", "setting the clock is what chrony is for")],
+};
+
 /// Where what this project decides goes. chrony reads the directory, so the
 /// distribution's own file stays the distribution's.
 const CONFIGURATION: &str = "/etc/chrony/conf.d/atomos.conf";
@@ -116,6 +145,7 @@ impl Module for Time {
             },
         )?;
         systemd::enable(build.image, UNIT, "multi-user.target")?;
+        systemd::harden(build.image, &HARDENED)?;
 
         let mut contents = String::new();
         // A machine that serves nothing still gets a file, and it says so:

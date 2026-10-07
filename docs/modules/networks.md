@@ -17,7 +17,9 @@ What it builds, from the `networks`, `domain` and `dns` blocks:
 - **Who the machine itself asks about names** ([Q-053](../QUESTIONS.md#settled)).
   A machine that provides a network runs the resolver, so `/etc/resolv.conf`
   says `nameserver 127.0.0.1` and [`dnsmasq`](dnsmasq.md) also listens on the
-  loopback. A machine that only joins networks takes what DHCP or PPPoE names.
+  loopback. A machine that only joins networks takes what DHCP or PPPoE names:
+  its `/etc/resolv.conf` is a link to the file NetworkManager writes under
+  `/run`, so that NetworkManager, confined, never writes into `/etc`.
 - **Where the resolver forwards to** — the `dns` block, written by `dnsmasq`.
 - **Every `provider` network served**: a DHCP pool with a router, a resolver and
   a clock, and the subdomain answered here. A `consumer` network gets nothing,
@@ -123,7 +125,7 @@ sandbox. Besides the served-network assertions listed on the
 | Two `provider` networks plan as the backend step, the upstream step and one step per network, in that order | Something owns the interfaces before anything is served, and a second network does not redo the first |
 | A step with no network, and a backend step with no resolution, are refused | A machine whose resolver file was picked by a default asks somewhere nobody chose |
 | A providing machine gets `nameserver 127.0.0.1`, the loopback file, and `dns=none` with `rc-manager=unmanaged` | It asks itself, and NetworkManager keeps its hands off |
-| A machine that only joins gets `dns=default`, no `/etc/resolv.conf` of ours and no loopback file | The other right answer |
+| A machine that only joins gets `dns=default` with `rc-manager=symlink`, `/etc/resolv.conf` as a link to `../run/NetworkManager/resolv.conf`, and no loopback file | The other right answer — written where NetworkManager's confinement lets it write |
 | A machine that serves nothing writes no upstream file | The check refuses resolvers there; this is the same rule from the other side |
 
 **Derived claims** from `networks`, asked on the running machine

@@ -58,6 +58,160 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("ipv6/default", "net.ipv6.conf.default.disable_ipv6", "1"),
 ];
 
+/// The most `systemd-analyze security` may score the resolver at, in tenths:
+/// what the drop-in this project lays over Debian's dnsmasq unit has to keep
+/// it under (Q-091). Debian's unit alone scores 9.4; the drop-in brings it to
+/// 2.6, and 3.0 leaves the room a systemd update moving a weight needs without
+/// letting a lost directive through.
+pub const RESOLVER_EXPOSURE: u32 = 30;
+
+/// The ceiling for the network backend, NetworkManager: Debian's unit scores
+/// 7.8, the drop-in brings it to 3.1 (Q-091).
+pub const BACKEND_EXPOSURE: u32 = 35;
+
+/// The ceiling for the clock, chrony: Debian's unit scores 3.5 already, and the
+/// drop-in brings it to 2.9 -- what is left is setting the clock and answering
+/// for it (Q-091). 3.2 leaves the room a systemd update needs and is still
+/// under Debian's own score, so a drop-in that did not apply fails.
+pub const CLOCK_EXPOSURE: u32 = 32;
+
+/// The services that run as their packages ship them, each with why (Q-091).
+///
+/// Every other service running on a machine is confined: by the baseline, when
+/// atomos wrote its unit, or by a drop-in laid over the package's. These are
+/// the ones that are not, as `case` patterns, and the running machine is held
+/// to the list -- a daemon a new package starts fails it until somebody
+/// confines it or writes down here why not. A oneshot is not among them and
+/// needs no entry: it has finished before anything could reach it.
+pub const AS_SHIPPED: &[(&str, &str)] = &[
+    (
+        "ssh.service",
+        "sshd starts every login session, and a session is a child of what confines it: a \
+         drop-in on sshd would confine every shell a user logs in to. It starts as root to \
+         become whoever logs in, and separates its own privileges per connection",
+    ),
+    (
+        "getty@*.service",
+        "a login on the console, reachable only from it, and like sshd the parent of every \
+         session it starts",
+    ),
+    ("serial-getty@*.service", "the same, on a serial line"),
+    (
+        "dbus.service",
+        "the bus every daemon talks over: reachable from no network, and what it lets through \
+         is its policy, per name and per user",
+    ),
+    (
+        "systemd-*.service",
+        "systemd's own, confined by systemd as far as each can be: the journal, logind and the \
+         services that set the hostname, the locale and the time ship sandboxed, and udev has \
+         to reach every device it sets up",
+    ),
+    (
+        "NetworkManager-dispatcher.service",
+        "runs, as root, the scripts packages put in its directory, when NetworkManager asks \
+         over the bus, which only root may address, and exits when idle: what each script \
+         needs is its package's to say, and a confinement here would be a guess about all of \
+         them",
+    ),
+    (
+        "nm-priv-helper.service",
+        "ships confined by NetworkManager: no network, and no capability but reading what \
+         root reads",
+    ),
+];
+
+/// Every running service confined, or named in [`AS_SHIPPED`]: asked of
+/// systemd on the running machine, and every one that is neither is named in
+/// the answer.
+fn every_daemon(out: &mut Vec<Expectation>) {
+    let named = AS_SHIPPED
+        .iter()
+        .map(|(pattern, _)| *pattern)
+        .collect::<Vec<_>>()
+        .join("|");
+    // A unit under /etc/systemd/system is one atomos wrote -- nothing else may
+    // write there -- and carries the baseline; a package's is under /usr.
+    let script = format!(
+        "unnamed=''\n\
+         for unit in $(systemctl list-units --type=service --state=running --no-legend --plain \
+         | cut -d' ' -f1); do\n\
+         \x20 case \"$unit\" in {named}) continue ;; esac\n\
+         \x20 case \"$(systemctl show --property=FragmentPath --value \"$unit\")\" in \
+         /etc/systemd/system/*) continue ;; esac\n\
+         \x20 case \"$(systemctl show --property=DropInPaths --value \"$unit\")\" in \
+         *90-atomos-hardening.conf*) continue ;; esac\n\
+         \x20 unnamed=\"$unnamed $unit\"\n\
+         done\n\
+         test -z \"$unnamed\" || {{ echo \"running as their packages ship them, and nothing \
+         names why:$unnamed\"; exit 1; }}\n"
+    );
+    out.push(Expectation {
+        id: "hardening:every_daemon_confined_or_named".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        },
+    });
+}
+
+/// Debian's daemons, run under the drop-in that confines them: systemd's own
+/// measure of what each unit may do, held under its ceiling on the running
+/// machine -- and running, which a measure of a unit nothing started would not
+/// say (Q-091).
+fn confinement(config: &Config) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    for (unit, ceiling) in confined(config) {
+        out.push(Expectation {
+            id: format!("hardening:confined/{unit}"),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "systemd-analyze".to_owned(),
+                    "security".to_owned(),
+                    format!("--threshold={ceiling}"),
+                    unit.to_owned(),
+                ],
+            },
+        });
+        out.push(Expectation {
+            id: format!("hardening:running/{unit}"),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "show".to_owned(),
+                    "--property=ActiveState".to_owned(),
+                    unit.to_owned(),
+                ],
+                needle: "ActiveState=active".to_owned(),
+            },
+        });
+    }
+    out
+}
+
+/// The daemons of Debian's this image runs under a drop-in of atomos's, and
+/// the ceiling each is held under (Q-091): the clock on every machine, the
+/// network backend where there are networks, the resolver where one is served.
+fn confined(config: &Config) -> Vec<(&'static str, u32)> {
+    let mut daemons = vec![("chrony.service", CLOCK_EXPOSURE)];
+    if !config.networks.is_empty() {
+        daemons.push(("NetworkManager.service", BACKEND_EXPOSURE));
+    }
+    if config
+        .networks
+        .iter()
+        .any(|network| network.role.value == crate::schema::Role::Provider)
+    {
+        daemons.push(("dnsmasq.service", RESOLVER_EXPOSURE));
+    }
+    daemons
+}
+
 /// The standing promises, plus the one that follows from the role.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out: Vec<Expectation> = ALWAYS
@@ -138,6 +292,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     });
 
     out.extend(modules());
+
+    out.extend(confinement(config));
+    every_daemon(&mut out);
 
     out.push(Expectation {
         id: "hardening:ip_forward".to_owned(),

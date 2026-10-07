@@ -28,10 +28,11 @@ mod services;
 mod ssh;
 mod storage;
 mod system;
+mod time;
 mod users;
 pub mod wire;
 
-pub use dns::RESOLVER_EXPOSURE;
+pub use hardening::{AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE};
 pub use services::BASELINE_AS_SYSTEMD_SHOWS;
 
 use crate::schema::{Config, Port};
@@ -247,6 +248,15 @@ pub enum Check {
         /// Source path, as written in the configuration.
         source: String,
     },
+    /// A time request sent to this address gets the clock's answer to it.
+    ///
+    /// Answered, not synchronised: a clock that has nobody to ask yet still
+    /// answers, saying it is not synchronised, and whether it is is a question
+    /// about the networks it asks rather than about this machine (Q-091).
+    ClockAnswers {
+        /// The address, as this machine has it on the network it serves.
+        address: String,
+    },
     /// Traffic sent from one network reaches the other, through this host.
     ///
     /// Exercised from the simulated networks rather than by reading the
@@ -409,6 +419,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(users::derive(&config.users));
     out.extend(networks::derive(config));
     out.extend(dns::derive(config));
+    out.extend(time::derive(config));
     out.extend(drivers::derive(
         &config.drivers,
         &crate::country::of(config).code,

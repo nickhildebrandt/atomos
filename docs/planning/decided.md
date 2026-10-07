@@ -40,28 +40,6 @@ crate of its own is decided by which is cleaner. Writing to a block device needs
 root; that is **checked, and said clearly, before anything is written**, never
 discovered halfway.
 
-## Q-091 — Hardening drop-ins for Debian's own daemons
-
-**Built for dnsmasq**: the drop-in, 9.4 to 2.6 under a ceiling of 3.0, held
-offline by `systemd-analyze` and claimed on the running machine; the acceptance
-test boots a router whose dnsmasq starts confined, answers DNS, and hands the
-client on its wire an address and a way out ([dnsmasq](../modules/dnsmasq.md)).
-**Left:** NetworkManager and chrony, and the written reasons for `sshd` and the
-oneshots.
-
-Every daemon atomos enables gets a curated, tested hardening drop-in: what that
-daemon can live with, each relaxation named and argued like §15.6's exceptions,
-with an exposure ceiling per unit held by a test against
-`systemd-analyze security`, and a boot test proving the daemon still starts,
-**answers**, and that its features work. **`dnsmasq` first**: it answers
-strangers on every served network, starts as root, has had remotely reachable
-holes, and scores 9.4. `sshd` and the oneshots stay as shipped, with the reason
-written down — `sshd` must be root and separates its own privileges, and a
-oneshot leaves nothing running to be exposed.
-
-§12a holds: a drop-in changes no file of Debian's. It adds configuration, and it
-changes not *what* the daemon does but what it may do once compromised.
-
 ## Q-109 — The kiosk: Weston and Chromium
 
 A `kiosk:` block, with a **user** that is required — declared under `users` and

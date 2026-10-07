@@ -1308,11 +1308,15 @@ like §15.6's exceptions, an exposure ceiling for the unit held by a test agains
 answers and does what it is there for. Like any configuration it is tested
 properly, because a hardening that breaks the daemon is one somebody removes.
 
-The exceptions are written down with their reason, beside the drop-ins: `sshd`,
-which has to be root to start a session and separates its own privileges, and
-the oneshots, which leave nothing running to be exposed. §12a is kept: the
-package's unit stays untouched, and the drop-in changes not what the daemon
-does but what it may do once it is compromised.
+The exceptions are written down with their reason, in one list the running
+machine is held to (`AS_SHIPPED`, [the hardening module](docs/modules/hardening.md#hardening)):
+`sshd` and the console logins, which start every session and would confine
+every shell a user logs in to; the bus; systemd's own services, which systemd
+confines itself. Every other service that runs is confined or fails the boot
+test until it is, or until its reason is on the list. A oneshot needs no entry:
+it has finished before anything could reach it. §12a is kept: the package's unit
+stays untouched, and the drop-in changes not what the daemon does but what it
+may do once it is compromised.
 
 ### Two directives, decided
 

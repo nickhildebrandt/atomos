@@ -76,11 +76,29 @@ What it applies is the table above: one source of interface configuration, no
 connection nobody declared, no request to an outside server, and on a machine
 that runs a resolver, no rewriting of `/etc/resolv.conf` by anybody but us.
 
-What it does not do: `NetworkManager.service` is Debian's unit and runs as
-Debian ships it ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
-This module writes no drop-in for it, so the unit baseline that
-[`systemd-unit`](systemd-unit.md) builds into the units this project writes does
-not reach it.
+**The daemon runs confined** (Q-091). Debian's unit keeps NetworkManager from
+little — `systemd-analyze security` scores it 7.8 — and it is the one daemon
+that configures every network the machine is on. A drop-in of atomos's,
+`/etc/systemd/system/NetworkManager.service.d/90-atomos-hardening.conf`, lays
+the baseline every unit of atomos's carries over it; the unit stays the
+package's ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
+What it keeps is Debian's own set of capabilities but loading modules and
+changing root, which the kernel and nothing else does for it here: configuring
+interfaces, addresses and routes, DHCP over a raw socket, a client port below
+1024, starting its helpers as other users and stopping them, reading what root
+reads, and the audit log. It opens `/dev/ppp`, `/dev/rfkill` and `/dev/net/tun`
+and no other device, and writes its profiles, its state and
+`/run/NetworkManager` — a directory systemd makes for it and keeps when it
+stops, as the one it made itself would be kept, so that a restart finds the
+devices it left there. One baseline directive is lifted by name: `UMask`,
+because the resolver file it writes is one every program on the machine reads.
+That scores 3.1 under a ceiling of 3.5.
+
+So that it never writes into `/etc`, a machine that only joins networks has its
+`/etc/resolv.conf` made a link to `/run/NetworkManager/resolv.conf` at build
+time, and NetworkManager is told to write that file and leave the link alone
+(`rc-manager=symlink`). On a machine that runs a resolver nothing changes:
+NetworkManager does not touch the file at all.
 
 ## Tests
 
@@ -108,13 +126,18 @@ machine that only joins one.
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive". One claim for the machine, made whenever `networks` is not empty: without it, every claim about a profile is about a profile nobody read |
+| `dns:the_machine_is_told_where_to_ask` | L3 | On a machine that only joins networks: `/etc/resolv.conf` — through the link, the file NetworkManager wrote — has a `nameserver ` line |
+| `dns:everybody_may_read_where_to_ask` | L3 | The same file has the mode `0644`: written under the confinement's lifted `UMask`, and readable by every program that resolves a name |
+| `hardening:confined/NetworkManager.service` | L3 | `systemd-analyze security --threshold=35 NetworkManager.service` passes on the running machine |
+| `hardening:running/NetworkManager.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
 | `dns:the_machine_asks_whoever_answers` | L4 | On a machine that only joins networks and has a `domain`: `getent hosts <domain>` finds it, through whatever resolver the network handed out. A real lookup, because on such a machine there is nothing to look at but the answer |
 
 The claims about each profile — `networks:configured/…`, `networks:address/…`,
 `networks:vlan/…` and the rest — ask `nmcli` and are listed on the
-[`networks`](networks.md#tests) page. The QEMU acceptance test
-(`crates/atomos-cli/tests/qemu.rs`) excuses them by name as not built, because
-there is no keyfile yet; `networks:backend` is not excused and has to pass.
+[`networks`](networks.md#tests) page. The QEMU acceptance tests answer them on
+a router and a client built with `--settings`, where each network has its
+keyfile; on the gateway, built without settings, they are excused by name,
+because there is no keyfile there. `networks:backend` is never excused.
 
 NetworkManager itself is asked about `90-atomos.conf`, by
 `networkmanager_reads_the_settings_this_build_writes_for_it`

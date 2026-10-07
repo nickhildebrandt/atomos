@@ -26,6 +26,77 @@ const SENTINEL: &str = "__sandbox";
 /// in a tree with nothing else in it.
 const SHELL: &str = "/usr/bin/busybox";
 
+/// A test, given the directory it may work in.
+type Test = fn(&Path);
+
+/// Every test, by what it shows.
+const TESTS: &[(&str, Test)] = &[
+    ("what goes in is what the program sees", goes_in),
+    ("what the program did comes back", comes_back),
+    (
+        "what the programs make has Debian's modes, whatever the builder's umask",
+        whatever_the_umask,
+    ),
+    ("the machine it ran on does not", not_the_machine),
+    ("nor does its name", not_the_machine_s_name),
+    (
+        "a resolver link in the image resolves through the builder's and is put back",
+        resolves_past_a_link,
+    ),
+    (
+        "what is left that an image cannot carry is refused after the programs ran",
+        left_a_pipe,
+    ),
+    ("a program that fails is a step that fails", refused),
+    (
+        "a program that fails leaves no tree nobody could remove",
+        fails_and_leaves_nothing,
+    ),
+    ("several programs run in order", in_order),
+    (
+        "what only root can set survives the round trip",
+        what_only_root_can_set,
+    ),
+    (
+        "a program that is not there is said to be not there",
+        not_there,
+    ),
+    ("a machine that can run it says it is ready", ready),
+    ("two builds at once keep their trees apart", side_by_side),
+    (
+        "what a killed build left is cleared, and a live one is not",
+        left_behind,
+    ),
+    (
+        "one build's programs at a time run against the package cache",
+        one_at_a_time,
+    ),
+    (
+        "a build that waits for the package cache says so",
+        waits_and_says_so,
+    ),
+    (
+        "apt's downloads are nowhere in the image, with a cache or without",
+        downloads_nowhere,
+    ),
+    (
+        "an argument the way in cannot carry is refused before anything runs",
+        unsayable,
+    ),
+    (
+        "the programs see their own processes and nothing of the machine's",
+        processes_of_its_own,
+    ),
+    (
+        "a few devices, and the machine's /sys only to read",
+        devices_of_its_own,
+    ),
+    (
+        "a mount point that is a link in the image is refused",
+        a_link_where_a_mount_goes,
+    ),
+];
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -48,67 +119,7 @@ fn main() -> ExitCode {
 
     let mut failed = 0;
     let mut passed = 0;
-    for (name, test) in [
-        (
-            "what goes in is what the program sees",
-            goes_in as fn(&Path),
-        ),
-        ("what the program did comes back", comes_back),
-        (
-            "what the programs make has Debian's modes, whatever the builder's umask",
-            whatever_the_umask,
-        ),
-        ("the machine it ran on does not", not_the_machine),
-        ("nor does its name", not_the_machine_s_name),
-        (
-            "what is left that an image cannot carry is refused after the programs ran",
-            left_a_pipe,
-        ),
-        ("a program that fails is a step that fails", refused),
-        ("several programs run in order", in_order),
-        (
-            "what only root can set survives the round trip",
-            what_only_root_can_set,
-        ),
-        (
-            "a program that is not there is said to be not there",
-            not_there,
-        ),
-        ("a machine that can run it says it is ready", ready),
-        ("two builds at once keep their trees apart", side_by_side),
-        (
-            "what a killed build left is cleared, and a live one is not",
-            left_behind,
-        ),
-        (
-            "one build's programs at a time run against the package cache",
-            one_at_a_time,
-        ),
-        (
-            "a build that waits for the package cache says so",
-            waits_and_says_so,
-        ),
-        (
-            "apt's downloads are nowhere in the image, with a cache or without",
-            downloads_nowhere,
-        ),
-        (
-            "an argument the way in cannot carry is refused before anything runs",
-            unsayable,
-        ),
-        (
-            "the programs see their own processes and nothing of the machine's",
-            processes_of_its_own,
-        ),
-        (
-            "a few devices, and the machine's /sys only to read",
-            devices_of_its_own,
-        ),
-        (
-            "a mount point that is a link in the image is refused",
-            a_link_where_a_mount_goes,
-        ),
-    ] {
+    for (name, test) in TESTS {
         let work = workspace(name);
         let outcome = std::panic::catch_unwind(|| test(&work));
         let _ = std::fs::remove_dir_all(&work);
@@ -390,6 +401,26 @@ fn refused(work: &Path) {
     );
 }
 
+/// A program that fails after it made files only the namespace's ids own
+/// leaves nothing behind: the tree is emptied from inside, where those ids
+/// exist, as it is when the program succeeds. A failed package step once left
+/// one in every test's cache, which nothing outside could remove.
+fn fails_and_leaves_nothing(work: &Path) {
+    let failed = run(
+        work,
+        "mkdir -p /var/lib/theirs && echo x > /var/lib/theirs/file && \
+         chown -R 42:42 /var/lib/theirs && exit 5",
+    );
+    assert!(failed.is_err(), "a program that fails is a step that fails");
+    let left: Vec<String> = std::fs::read_dir(work)
+        .expect("the sandbox's directory")
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name != "lock")
+        .collect();
+    assert!(left.is_empty(), "left behind: {left:?}");
+}
+
 /// Several programs in order, with the tree carried in and out once.
 fn in_order(work: &Path) {
     let sandbox = Sandbox::with_helper(
@@ -515,6 +546,40 @@ fn devices_of_its_own(work: &Path) {
             .nth(3)
             .is_some_and(|options| options.split(',').any(|o| o == "ro")),
         "{sys}"
+    );
+}
+
+/// An image whose `/etc/resolv.conf` is a link -- a machine that joins
+/// networks has it point at NetworkManager's file under `/run` -- still
+/// resolves through the builder's resolver while a program runs, and the link
+/// comes back as it was. A package step after the link was made once could
+/// not resolve the mirror at all.
+fn resolves_past_a_link(work: &Path) {
+    let builders = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
+    if builders.is_empty() {
+        // Nothing to resolve through: the case the sandbox leaves alone.
+        return;
+    }
+    let mut tree = image();
+    tree.link("/etc/resolv.conf", "../run/NetworkManager/resolv.conf")
+        .expect("linked");
+    let produced = sandbox_in(work)
+        .run(&tree, &shell("cat /etc/resolv.conf > /seen"), &path_only())
+        .expect("it ran");
+    assert_eq!(
+        produced
+            .read("/seen")
+            .map(|seen| String::from_utf8_lossy(seen).into_owned()),
+        Some(builders),
+        "the builder's resolver, for the run"
+    );
+    assert!(
+        matches!(
+            &produced.entry("/etc/resolv.conf").expect("there").content,
+            atomos_modulekit::rootfs::Content::Symlink(target)
+                if target == "../run/NetworkManager/resolv.conf"
+        ),
+        "and the image's link afterwards"
     );
 }
 

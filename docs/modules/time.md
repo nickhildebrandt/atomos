@@ -76,11 +76,30 @@ sixty times that. A machine that provides no network has no opening for 123.
   ([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on)).
 - **No servers of our choosing**, above.
 
-What it does not do: `chrony.service` is Debian's unit and runs as Debian ships
-it ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)). This
-module writes no drop-in for it, so the unit baseline that
-[`systemd-unit`](systemd-unit.md) builds into the units this project writes does
-not reach it.
+**The daemon runs confined** (Q-091). Debian's unit already confines chrony —
+`systemd-analyze security` scores it 3.5 — and a drop-in of atomos's,
+`/etc/systemd/system/chrony.service.d/90-atomos-hardening.conf`, takes it the
+rest of the way to the baseline every unit of atomos's carries: the unit stays
+the package's ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
+What chrony keeps is what keeping and serving the time takes, each named in the
+drop-in:
+
+- **`CAP_SYS_TIME`** and the `@clock` system calls, with `ProtectClock` lifted
+  by name — setting the clock is what chrony is for — and the real-time clock as
+  the one device it opens;
+- **binding port 123**, then becoming `_chrony`;
+- **`CAP_DAC_OVERRIDE`**, because Debian's unit starts it as root and it writes
+  its pid file into `/run/chrony`, which belongs to `_chrony`: a boot found that
+  out;
+- **`AF_UNIX`, `AF_INET`, `AF_INET6`** — and not `AF_NETLINK`, which Debian's
+  unit allows for sendmail, which the drop-in's `NoNewPrivileges` does not let
+  chrony start. chrony resolves its servers without asking the kernel which
+  address families it has.
+
+That scores 2.9 under a ceiling of 3.2: room for a systemd update moving a
+weight, and still under Debian's own 3.5, so that a drop-in that did not apply
+fails. An oracle holds Debian's unit with the drop-in under it offline, and the
+running machine is asked the same.
 
 ## Tests
 
@@ -107,16 +126,25 @@ networks:
 | --- | --- | --- |
 | `services:ntp/<network>` | L4 | Port 123 reachable from each `provider` network |
 | `services:ntp_closed/<network>/from/<other>` | L4 | The clock on one network's address does not answer from another network, whatever the routes |
+| `time:kept` | L3 | `chronyc -n tracking` works: chrony runs under its drop-in and answers the program that drives it, over the socket it makes in `/run/chrony` |
+| `time:answers/<network>` | L3 | A time request sent to this machine's address on each `provider` network gets the clock's answer to it — asked by `atomos-testd` itself, the way a client asks ([`ntp-answers`](../boot/testd.md#the-file-it-reads)) |
+| `hardening:confined/chrony.service` | L3 | `systemd-analyze security --threshold=32 chrony.service` passes on the running machine |
+| `hardening:running/chrony.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
 
-**Where they stand today.** The QEMU acceptance test
-(`crates/atomos-cli/tests/qemu.rs`) boots
-[the office gateway](../../examples/office-gateway.atomos.yaml) and requires
-`Started chrony.service` on the console. The port claims are answered from a
-network rather than from inside the machine; the daemon in the image reports
-them as asked elsewhere, and the harness boots with no network card.
+**Where they stand today.** The QEMU acceptance tests boot
+[the office gateway](../../examples/office-gateway.atomos.yaml) and a router
+with a client on a wire to it (`a_router_serves_its_network_to_a_machine_on_it`).
+`time:kept` and chrony's confinement are answered on all three, and the
+router's clock answers on the network it serves. The gateway is built without
+its settings, so its served network's address is on no interface and
+`time:answers/` is excused there by name, with the network claims. The port claims are answered from a network rather than from
+inside the machine; the daemon in the image reports them as asked elsewhere.
 
-What is not asked: no claim says the clock is synchronised, or that chrony
-answers a query.
+What is not asked: that the clock is synchronised, which depends on whether
+the machine reaches the pool, and that a client takes the clock its network
+hands it. Debian's chrony reads the servers DHCP names from `/run/chrony-dhcp`,
+which NetworkManager's dispatcher fills: the dispatcher is enabled with the
+package, but nothing on the client knows the router's address to ask about.
 
 chrony itself is asked about the file, by
 `chronyd_reads_the_file_this_build_writes_for_it`

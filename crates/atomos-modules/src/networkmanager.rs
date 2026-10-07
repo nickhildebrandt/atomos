@@ -79,6 +79,42 @@ const UNIT: &str = "NetworkManager.service";
 /// has its network's name.
 const ONLINE: &str = "NetworkManager-wait-online.service";
 
+/// What NetworkManager can live with (Q-091). Debian's unit keeps it from
+/// little -- `systemd-analyze security` scores it 7.8 -- and it is the one
+/// daemon that configures every network the machine is on. What it keeps is
+/// Debian's own set of capabilities but loading modules and changing root,
+/// which the kernel and nothing else does for it here.
+pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
+    unit: UNIT,
+    because: &[
+        "NetworkManager brings up every network this machine is on.",
+        "It configures interfaces, addresses and routes (CAP_NET_ADMIN), asks DHCP over a",
+        "raw socket (CAP_NET_RAW, AF_PACKET), binds a client port below 1024, starts its",
+        "helpers as other users and stops them (CAP_SETUID, CAP_SETGID, CAP_KILL), reads",
+        "what root reads (CAP_DAC_OVERRIDE) and writes the audit log. It opens /dev/ppp",
+        "for a PPPoE session, /dev/rfkill for the radios and /dev/net/tun for a VPN, and",
+        "writes its profiles, its state and its resolver file.",
+    ],
+    families: &["AF_UNIX", "AF_INET", "AF_INET6", "AF_NETLINK", "AF_PACKET"],
+    capabilities: &[
+        systemd::Capability::ManageNetwork,
+        systemd::Capability::RawSocket,
+        systemd::Capability::BindPrivilegedPort,
+        systemd::Capability::SwitchUser,
+        systemd::Capability::SignalOthers,
+        systemd::Capability::OverridePermissions,
+        systemd::Capability::WriteAudit,
+    ],
+    writes: &["/etc/NetworkManager", "/var/lib/NetworkManager"],
+    runtime: Some("NetworkManager"),
+    devices: &["/dev/ppp rw", "/dev/rfkill rw", "/dev/net/tun rw"],
+    system_calls: &[],
+    lifted: &[(
+        "UMask",
+        "the resolver file it writes is one every program on the machine reads",
+    )],
+};
+
 /// Where the settings that are about the machine go.
 const CONFIGURATION: &str = "/etc/NetworkManager/conf.d/90-atomos.conf";
 
@@ -110,6 +146,7 @@ pub fn own_the_interfaces(build: &mut Build<'_>, resolution: Resolution) -> Resu
     )?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
     systemd::enable(build.image, ONLINE, "network-online.target")?;
+    systemd::harden(build.image, &HARDENED)?;
 
     systemfile::install(
         build.image,
@@ -161,8 +198,10 @@ dns=none
 rc-manager=unmanaged
 {%- else %}
 # This machine joins networks and runs no resolver of its own, so the one DHCP
-# or PPPoE names is the one it asks (Q-053).
+# or PPPoE names is the one it asks (Q-053). Written to a file under /run that
+# /etc/resolv.conf is a link to, never into /etc itself.
 dns=default
+rc-manager=symlink
 {%- endif %}
 
 [connectivity]
