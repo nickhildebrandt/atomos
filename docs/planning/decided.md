@@ -13,8 +13,9 @@ Answered 2026-10-07 unless an entry says otherwise.
 ## Q-085 — Six output formats, several per build, and `write-image`
 
 **Built:** the formats `uki`, `qcow2`, `vmdk`, `vhd` and `raw`, several per build,
-written in parallel (Q-110) — [decision 0027](../decisions/0027-every-disk-from-one-layout.md).
-**Left:** `live_installer`, which waits for the installer, and `write-image`.
+written in parallel (Q-110) — [decision 0027](../decisions/0027-every-disk-from-one-layout.md) —
+and `atomos write-image` ([the CLI](../cli.md)). **Left:** `live_installer`,
+which waits for the installer and the live image.
 
 **The formats:** `uki`, `qcow2`, `vmdk`, `vhd`, `live_installer`, `raw`. The
 system is built once and wrapped in every format the `output:` list names.

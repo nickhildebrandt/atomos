@@ -372,6 +372,36 @@ What the sandbox says itself is apart from that: that it is waiting for another
 build's package step, which is a warning, or why it failed, which is part of the
 error.
 
+## `atomos write-image <source> <destination>`
+
+Puts a `raw` image — a boot stick from `output: [raw]` — onto a device, every
+byte of it, as `dd` would, with the progress on the screen (Q-085). Building an
+image and putting it on a stick are two acts, so this is a command and nothing
+in a configuration.
+
+```console
+$ sudo atomos write-image gw.img /dev/sdb
+wrote gw.img to /dev/sdb: 4362076160 bytes in 1m 52s; it may be removed now
+```
+
+Everything that would stop it is asked before the first byte is written, and the
+answer says that nothing has been:
+
+| Refused | Because |
+| --- | --- |
+| Not root, for a device | Writing to a disk needs it: the message gives the `sudo` line to run |
+| A qcow2, a VMDK or a VHD | A hypervisor's disk, which a machine does not read: the raw one is the `.img` |
+| No GUID partition table | Not a disk image atomos writes |
+| A partition, `/dev/sdb1` | An image is a whole disk with its own table |
+| A disk that is mounted, or one of its partitions is | The message names where |
+| A disk something else holds — a swap, a RAID, a volume group | Opened for this program alone, which the kernel refuses then |
+| A disk smaller than the image | It does not fit |
+
+The device gets every byte: what the image holds, and zeroes where it holds
+nothing — a stick holds whatever was on it before. A file as the destination is
+a copy, holes and all. It finishes by making sure everything reached the device,
+so a stick pulled out when it says so has the image on it.
+
 ## How much it says
 
 Every command takes the same two options:

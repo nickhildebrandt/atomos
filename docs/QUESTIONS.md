@@ -112,7 +112,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-106 | the order is worked out from what each step reads and writes: a step graph, programs before files, the expensive first, contradictions an abort, every declaration checked when the step runs; the SSH server and its access, an account and its keys, are steps of their own ([0022](decisions/0022-the-order-is-worked-out.md), [0026](measurements/0026-the-order-worked-out.md)); the parallel stages are Q-110 |
 | Q-083 | A narrow OpenPGP verifier of our own on `ring` — version 4, RSA and Ed25519, SHA-2, subkeys only with their cross-signature — fuzzed, held to `sqv` and `gpgv` as oracles; the archive check of Q-079 asks with it — [decision 0024](decisions/0024-a-verifier-of-our-own.md) |
 | Q-084 | Each `.deb`'s SHA-256 from the signed `Packages` index, fetched by the hash the verified `InRelease` names and kept as read; the SBOM is SPDX 2.3 JSON beside the image — [decision 0025](decisions/0025-each-package-checksummed-and-an-sbom.md) |
-| Q-085 | `uki`, `qcow2`, `vmdk`, `vhd`, `live_installer`, `raw`, several per build; `raw` for an installed target holds only the ESP and the build says so; `atomos write-image` puts a `raw` or `live_installer` image on a device, with progress and root checked first, never from the YAML — [decided, to build](planning/decided.md#q-085--six-output-formats-several-per-build-and-write-image) |
+| Q-085 | `uki`, `qcow2`, `vmdk`, `vhd` and `raw`, several per build, each a writer of one layout; `raw` of a machine that is not virtual is its ESP alone and the build says so; `atomos write-image` puts a raw image onto a device with progress, everything that would stop it — root first — asked before anything is written; `live_installer` waits for the installer — [decision 0027](decisions/0027-every-disk-from-one-layout.md), [the CLI](cli.md), [still to build](planning/decided.md#q-085--six-output-formats-several-per-build-and-write-image) |
 | Q-086 | A variable's command has 60 seconds, always; `timeout:` sets its own, and `timeout: 0` turns it off on purpose; the commands keep running in order — [the schema](schema/README.md#one-thing-a-configuration-may-look-up) |
 | Q-087 | `sk-ssh-ed25519@openssh.com` and its certificate type are accepted, with `PubkeyAuthOptions touch-required`; ECDSA and `sk-ecdsa` stay out — [the ssh module](modules/ssh.md) |
 | Q-088 | One keyboard layout: a list is refused, since nothing could switch to the second — [the keyboard module](modules/keyboard.md) |
@@ -127,3 +127,45 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
+
+## Q-111 — `atomos write-image`: ask before overwriting, and the zeroes
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-07 |
+| **Area** | `atomos write-image` (Q-085), the CLI |
+| **Status** | open — built as `dd` behaves; both points below change what it does |
+
+`write-image` is built as Q-085 says: what `dd` does, comfortable and visible.
+Before the first byte it refuses a non-root user, an image that is not a raw
+GPT disk, a partition, a mounted disk, one something else holds (it is opened
+exclusively), and one that is too small. Two things are not decided and change
+how it behaves.
+
+**Whether it asks.** It writes as soon as those checks pass, as `dd` does. One
+character wrong in `/dev/sdb` is somebody's data disk — unmounted disks are the
+ones the checks cannot protect.
+
+1. **As built**: no question; the checks above are the protection, and scripts
+   use it as they use `dd`.
+2. **Ask, naming the disk** — vendor, model, size, removable or not, read from
+   `/sys/block` — and write only after `yes`; `--yes` for scripts, and without a
+   terminal it refuses unless `--yes` is given.
+3. **2, and refuse a disk that is not removable** unless `--force`: a stick or a
+   card is the case this command is for, an internal disk is the accident.
+
+**The zeroes.** A device gets every byte, so a `raw` boot stick of an installed
+machine — 4 GiB of ESP, a few hundred megabytes of it used — is 4 GiB written,
+minutes on a USB 2 stick.
+
+a. **As built**: every byte, as `dd`.
+b. **What the image holds, and `BLKZEROOUT` for the rest**: the kernel zeroes a
+   range with the device's own command where it has one — fast on an SSD or an
+   NVMe drive — and by writing where it has not, which is no slower than (a).
+c. **What the image holds, and nothing for the rest**: right for atomos's own
+   images — free FAT clusters and empty pools mean nothing — and wrong for any
+   image that counts on its zeroes, which this command cannot tell apart.
+
+**My leaning:** 2 and b. A question naming the disk costs a second and is the
+one protection against the mistake the checks cannot see; `BLKZEROOUT` keeps
+`dd`'s result and takes the device's fast path where there is one.

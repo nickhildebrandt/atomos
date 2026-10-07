@@ -79,6 +79,21 @@ enum Command {
         plan: bool,
     },
 
+    /// Write a raw disk image onto a device, every byte, with the progress on
+    /// the screen: a boot stick from `output: [raw]` (Q-085).
+    ///
+    /// Everything that would stop it is asked first: whether the image is a
+    /// disk image, whether the device is a whole disk, large enough and in use
+    /// by nothing, and whether this is root, which writing to a device needs.
+    WriteImage {
+        /// The image: a `raw` one, which ends in `.img`.
+        source: PathBuf,
+
+        /// The disk to write it onto -- `/dev/sdb`, never a partition of it --
+        /// or a file.
+        destination: PathBuf,
+    },
+
     /// Print a configuration as it reads once its variables are resolved.
     ///
     /// The rendered text is what is checked, planned and built (§14b), and a
@@ -237,6 +252,7 @@ mod material;
 mod placing;
 mod vault;
 mod watch;
+mod write_image;
 
 /// jemalloc rather than glibc's allocator, which kept about half of a build's
 /// peak in memory the build had already freed: a package step frees a whole
@@ -281,6 +297,18 @@ fn run(cli: &Cli, watching: &watch::Watching) -> Result<()> {
             plan,
         } => validate(config, *show, *plan),
         Command::Render { config } => render(config),
+        Command::WriteImage {
+            source,
+            destination,
+        } => {
+            let said = write_image::write_image(
+                source,
+                destination,
+                &write_image::Progress::new(watching.bar()),
+            )?;
+            say!("{said}");
+            Ok(())
+        }
         Command::Build {
             config,
             output,

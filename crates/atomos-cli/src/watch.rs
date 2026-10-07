@@ -101,6 +101,12 @@ impl Watching {
         let _ = self.bars.clear();
     }
 
+    /// A bar of its own in the display, for a command that counts bytes
+    /// rather than steps -- or nothing, when nothing is drawn.
+    pub(crate) fn bar(&self) -> Option<ProgressBar> {
+        self.drawn.then(|| self.bars.add(ProgressBar::hidden()))
+    }
+
     /// Where a log line goes: above the display.
     pub(crate) fn above(&self) -> Above {
         Above(self.bars.clone())
