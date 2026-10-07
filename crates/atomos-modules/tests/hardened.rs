@@ -164,7 +164,7 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         let (bare_passes, bare_score) = analysed(&bare, unit, ceiling);
         let (passes, score) = analysed(&hardened, unit, ceiling);
         let _ = std::fs::remove_dir_all(&bare);
-        eprintln!("KEEP {}", hardened.display());
+        let _ = std::fs::remove_dir_all(&hardened);
         assert!(
             !bare_passes,
             "Debian's {unit} alone is under {ceiling}, or the ceiling proves nothing: {bare_score}"
