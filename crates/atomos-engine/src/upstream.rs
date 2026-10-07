@@ -25,6 +25,7 @@ use atomos_modulekit::upstream::{Archive, Release};
 use atomos_modulekit::{Registry, Rootfs};
 use sha2::{Digest as _, Sha256};
 
+use crate::index::Index;
 use crate::openpgp::{Keyring, verify};
 use crate::store::{Cache, Remembered, Unstored};
 
@@ -104,6 +105,18 @@ impl Asked {
     }
 }
 
+/// What a build heard about the outside it installs from.
+#[derive(Debug)]
+pub struct Heard {
+    /// What it found out.
+    pub asked: Asked,
+    /// An answer the cache could not keep for a later build, if any.
+    pub unkept: Option<Unstored>,
+    /// The package indexes the verified release files name, which say each
+    /// package's checksum (Q-084); none when there was no answer.
+    pub indexes: Vec<Index>,
+}
+
 /// Ask every module what it installs from, and work out what that means for
 /// this build.
 ///
@@ -122,9 +135,14 @@ pub fn ask(
     installs: bool,
     fetch: Fetch<'_>,
     now: SystemTime,
-) -> (Asked, Option<Unstored>) {
+) -> Heard {
+    let nothing = || Heard {
+        asked: Asked::Nothing,
+        unkept: None,
+        indexes: Vec::new(),
+    };
     if !installs {
-        return (Asked::Nothing, None);
+        return nothing();
     }
     // In the order the modules run in, so that the same registry gives the same
     // digest. A registry that cannot be ordered has already refused to plan.
@@ -135,7 +153,7 @@ pub fn ask(
         .filter_map(|module| module.upstream(base))
         .collect();
     if upstreams.is_empty() {
-        return (Asked::Nothing, None);
+        return nothing();
     }
 
     let source = upstreams
@@ -145,6 +163,7 @@ pub fn ask(
         .join("; ");
     let mut hasher = Sha256::new();
     let mut refused = Vec::new();
+    let mut indexes = Vec::new();
     for upstream in &upstreams {
         let heard = upstream
             .asking
@@ -152,11 +171,12 @@ pub fn ask(
             .map_err(Clone::clone)
             .and_then(|archive| state_of(archive, fetch, now));
         match heard {
-            Ok(lines) => {
+            Ok((lines, named)) => {
                 for line in lines {
                     hasher.update((line.len() as u64).to_le_bytes());
                     hasher.update(line.as_bytes());
                 }
+                indexes.extend(named);
             }
             Err(why) => refused.push(why),
         }
@@ -179,7 +199,11 @@ pub fn ask(
                 summary: format!("the answer of {source}, for a build that cannot ask"),
                 why,
             });
-        return (Asked::Answered { source, state }, unkept);
+        return Heard {
+            asked: Asked::Answered { source, state },
+            unkept,
+            indexes,
+        };
     }
 
     let why = refused.join("; ");
@@ -192,7 +216,11 @@ pub fn ask(
         },
         None => Asked::Unknown { source, why },
     };
-    (asked, None)
+    Heard {
+        asked,
+        unkept: None,
+        indexes: Vec::new(),
+    }
 }
 
 /// The largest release file fetched: Debian's are a few hundred kilobytes.
@@ -200,17 +228,26 @@ pub const LARGEST_RELEASE: u64 = 16 << 20;
 
 /// The archive's state, as lines to digest: each release file's address and,
 /// for each index that counts, its hash and size as the verified file names
-/// them -- or that it names none.
-fn state_of(archive: &Archive, fetch: Fetch<'_>, now: SystemTime) -> Result<Vec<String>, String> {
+/// them -- or that it names none. And those indexes, to read later.
+fn state_of(
+    archive: &Archive,
+    fetch: Fetch<'_>,
+    now: SystemTime,
+) -> Result<(Vec<String>, Vec<Index>), String> {
     let mut keyring = Keyring::default();
     keyring
         .read(&archive.keyring)
         .map_err(|error| format!("the keys the base image trusts could not be read: {error}"))?;
-    let mut lines = Vec::new();
+    // One after another, over one kept connection: measured, three at once
+    // stalled one of them for five seconds in the name lookup, where in turn
+    // they take a tenth of a second together.
+    let (mut lines, mut indexes) = (Vec::new(), Vec::new());
     for release in &archive.releases {
-        lines.extend(one(release, &keyring, fetch, now)?);
+        let (read, named) = one(release, &keyring, fetch, now)?;
+        lines.extend(read);
+        indexes.extend(named);
     }
-    Ok(lines)
+    Ok((lines, indexes))
 }
 
 /// One release file: fetched, verified, held to its own dates, and read.
@@ -219,7 +256,7 @@ fn one(
     keyring: &Keyring,
     fetch: Fetch<'_>,
     now: SystemTime,
-) -> Result<Vec<String>, String> {
+) -> Result<(Vec<String>, Vec<Index>), String> {
     let url = &release.url;
     let bytes = fetch(url)?;
     if bytes.len() as u64 > LARGEST_RELEASE {
@@ -275,17 +312,39 @@ fn one(
             Some((fields.next()?, fields.next()?, fields.next()?))
         })
         .collect();
-    Ok(release
+    let named = |path: &str| hashes.iter().find(|(_, _, named)| *named == path);
+    let lines = release
         .indexes
         .iter()
         .map(|index| {
-            hashes
-                .iter()
-                .find(|(_, _, path)| path == index)
-                .map_or_else(
-                    || format!("{url} {index} absent"),
-                    |(hash, size, _)| format!("{url} {index} {hash} {size}"),
-                )
+            named(index).map_or_else(
+                || format!("{url} {index} absent"),
+                |(hash, size, _)| format!("{url} {index} {hash} {size}"),
+            )
         })
-        .collect())
+        .collect();
+    // Each index in its xz form as well, which is the one fetched: the only
+    // form every suite offers.
+    let dists = url.strip_suffix("/InRelease").unwrap_or(url);
+    let archive = dists
+        .rsplit_once("/dists/")
+        .map_or(dists, |(archive, _)| archive);
+    let indexes = release
+        .indexes
+        .iter()
+        .filter_map(|index| {
+            let (sha256, size, _) = named(index)?;
+            let (xz_sha256, xz_size, _) = named(&format!("{index}.xz"))?;
+            Some(Index {
+                archive: archive.to_owned(),
+                dists: dists.to_owned(),
+                path: index.clone(),
+                sha256: (*sha256).to_owned(),
+                size: size.parse().ok()?,
+                xz_sha256: (*xz_sha256).to_owned(),
+                xz_size: xz_size.parse().ok()?,
+            })
+        })
+        .collect();
+    Ok((lines, indexes))
 }

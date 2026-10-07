@@ -49,6 +49,9 @@ pub struct Assembled {
     pub report: run::Report,
     /// What the build found out about the archive it installs from (Q-079).
     pub upstream: Asked,
+    /// What the archive's verified indexes say of each package: its
+    /// checksum, for the record (Q-084).
+    pub catalogue: crate::index::Catalogue,
     /// What a person has to be told about how this build came about (§6a).
     pub warnings: Vec<String>,
     /// What the steps were, for the record (§13).
@@ -247,7 +250,27 @@ pub fn build<W: Write>(
     let packing = std::time::Instant::now();
     let ingredients = deliver::ingredients(&assembled.rootfs, &kernel)?;
     let release = codename(&assembled.rootfs);
-    let packages = manifest::installed(&assembled.rootfs);
+    let packages = manifest::installed(&assembled.rootfs, &assembled.catalogue);
+    // A package the indexes do not name -- a base image's, superseded since
+    // -- is recorded without a checksum, and that is said (§6a).
+    let unnamed: Vec<&str> = packages
+        .iter()
+        .filter(|package| package.sha256.is_none())
+        .map(|package| package.name.as_str())
+        .collect();
+    if !unnamed.is_empty() && assembled.upstream.state().is_some() {
+        assembled.warnings.push(format!(
+            "{} installed package(s) are not in the archive's current indexes and are recorded \
+             without a checksum: {}",
+            unnamed.len(),
+            unnamed
+                .iter()
+                .take(10)
+                .copied()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
     let entries = assembled.rootfs.len();
 
     // Everything but the root filesystem, which is then packed where it stays:
@@ -501,6 +524,10 @@ fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Optio
     })
 }
 
+/// The most a file fetched from the archive may be: the main suite's package
+/// index is ten megabytes compressed.
+const FETCHED_AT_MOST: u64 = 64 << 20;
+
 /// Where the assertion daemon goes in a test image.
 const DAEMON: &str = "/usr/lib/atomos/atomos-testd";
 
@@ -566,11 +593,15 @@ pub fn assemble(
     if plan.installs() {
         progress.phase(Phase::Asking);
     }
+    // Generous: what is fetched is held to its exact size afterwards -- a
+    // release file to what one is, an index to what its release file says.
+    let archive = atomos_oci::archive::Archive::default();
     let fetch = |url: &str| {
-        atomos_oci::archive::fetch(url, upstream::LARGEST_RELEASE)
+        archive
+            .fetch(url, FETCHED_AT_MOST)
             .map_err(|error| error.to_string())
     };
-    let (upstream, answer_unkept) = upstream::ask(
+    let heard = upstream::ask(
         registry,
         &rootfs,
         &cache,
@@ -578,7 +609,20 @@ pub fn assemble(
         &fetch,
         std::time::SystemTime::now(),
     );
-    unkept.extend(answer_unkept);
+    let upstream = heard.asked;
+    unkept.extend(heard.unkept);
+    // What the verified indexes say of each package, fetched only when one of
+    // them is new: a package's checksum for the record (Q-084).
+    let (catalogue, unread) = match crate::index::read(&heard.indexes, &cache, &fetch) {
+        Ok(catalogue) => (catalogue, None),
+        Err(why) => (
+            crate::index::Catalogue::default(),
+            Some(format!(
+                "the archive's package indexes could not be read ({why}): the record names no \
+                 package's checksum"
+            )),
+        ),
+    };
     let cache = match upstream {
         Asked::Nothing => cache,
         _ => cache.beyond(upstream.state()),
@@ -613,6 +657,7 @@ pub fn assemble(
         .map(|part| format!("{} is not built yet: {}", part.about, part.instead));
     let warnings = unbuilt
         .chain(upstream.warning())
+        .chain(unread)
         .chain(unchecked(&plan, &report, &upstream))
         .collect();
 
@@ -621,6 +666,7 @@ pub fn assemble(
         from_base,
         report,
         upstream,
+        catalogue,
         warnings,
         plan,
         rootfs,

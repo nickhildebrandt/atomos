@@ -862,13 +862,7 @@ fn build(
     // machine nobody can reach, and whatever is said or written about the
     // build afterwards -- a report into a closed pipe, a full disk for the
     // manifest -- must not be able to come between the two (§13).
-    // The record of this build goes beside the image and is named after it, so
-    // that two images built into one directory each keep their own (§13). It
-    // is written whole before the image takes its place and put beside it
-    // right after, so that nothing said afterwards -- into a closed pipe, onto
-    // a full disk -- can leave a new image beside the last one's record.
-    let record = manifest_beside(target);
-    let record_partial = partial(&record);
+    let records = Records::beside(target);
     let placed = into_place(target, |file| {
         let built = atomos_engine::build::build(
             config,
@@ -894,29 +888,19 @@ fn build(
         .map_err(|error| read.lines.of(error))?;
         let written = material::keep(&kept_in, &built.material)
             .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
-        {
-            use std::io::Write as _;
-            made_new(&record_partial)?
-                .write_all(built.manifest.json().as_bytes())
-                .with_context(|| format!("cannot write {}", record_partial.display()))?;
-        }
+        records.write(&built.manifest)?;
         Ok((built, written))
     });
     let (built, written) = match placed {
         Ok(done) => done,
         Err(error) => {
-            let _ = std::fs::remove_file(&record_partial);
+            records.abandon();
             return Err(error);
         }
     };
-    std::fs::rename(&record_partial, &record).with_context(|| {
-        format!(
-            "the image is in place, and its record could not be put beside it at {}",
-            record.display()
-        )
-    })?;
+    records.place()?;
 
-    say_what_was_built(&display, target, &read, &built, &record);
+    say_what_was_built(&display, target, &read, &built, &records.record);
 
     // The second half of what this build delivers, said last and said plainly:
     // this is the only moment the private half exists anywhere the operator can
@@ -943,6 +927,62 @@ fn build(
         eprintln!("warning: {warning}");
     }
     Ok(())
+}
+
+/// What is written about an image, beside it and named after it, so that two
+/// images built into one directory each keep their own (§13): the record of
+/// the build, and the bill of materials made from it (Q-084, §12).
+///
+/// Both are written whole before the image takes its place and put beside it
+/// right after, so that nothing said afterwards -- into a closed pipe, onto a
+/// full disk -- can leave a new image beside the last one's record.
+struct Records {
+    record: PathBuf,
+    sbom: PathBuf,
+}
+
+impl Records {
+    fn beside(image: &Path) -> Self {
+        Self {
+            record: manifest_beside(image),
+            sbom: about(image, ".spdx.json"),
+        }
+    }
+
+    fn write(&self, manifest: &atomos_engine::manifest::Manifest) -> Result<()> {
+        use std::io::Write as _;
+        for (path, text) in [
+            (&self.record, manifest.json()),
+            (&self.sbom, atomos_engine::sbom::spdx(manifest)),
+        ] {
+            let partial = partial(path);
+            made_new(&partial)?
+                .write_all(text.as_bytes())
+                .with_context(|| format!("cannot write {}", partial.display()))?;
+        }
+        Ok(())
+    }
+
+    fn abandon(&self) {
+        let _ = std::fs::remove_file(partial(&self.record));
+        let _ = std::fs::remove_file(partial(&self.sbom));
+    }
+
+    fn place(&self) -> Result<()> {
+        std::fs::rename(partial(&self.record), &self.record).with_context(|| {
+            format!(
+                "the image is in place, and its record could not be put beside it at {}",
+                self.record.display()
+            )
+        })?;
+        std::fs::rename(partial(&self.sbom), &self.sbom).with_context(|| {
+            format!(
+                "the image and its record are in place, and its bill of materials could not \
+                 be put beside them at {}",
+                self.sbom.display()
+            )
+        })
+    }
 }
 
 /// What a build says when it is done: what it stood on, what it did, what it
@@ -1002,6 +1042,7 @@ fn say_what_was_built(
     );
     say!("  bootable:     {} bytes", built.bytes);
     say!("  manifest:     {}", record.display());
+    say!("  sbom:         {}", about(target, ".spdx.json").display());
 }
 
 /// Write an image beside where it goes, and put it there only once it is whole.
@@ -1088,8 +1129,13 @@ fn made_new(path: &Path) -> Result<std::fs::File> {
 /// Where the record of an image goes: beside it, under its whole file name, so
 /// that `gw.efi` and `gw.qcow2` in one directory do not share one.
 fn manifest_beside(image: &Path) -> PathBuf {
+    about(image, ".manifest.json")
+}
+
+/// A file about an image, beside it and named after its whole file name.
+fn about(image: &Path, ending: &str) -> PathBuf {
     let mut name = image.file_name().unwrap_or_default().to_os_string();
-    name.push(".manifest.json");
+    name.push(ending);
     image.with_file_name(name)
 }
 

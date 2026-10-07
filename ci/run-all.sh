@@ -1879,6 +1879,8 @@ stage_mechanism() {
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
         "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"
+        # The bill of materials, read by SPDX's own tools (Q-084).
+        "atomos-engine:pyspdxtools:pyspdxtools_reads_the_sbom_as_valid_spdx"
     )
     local group
     for group in "${oracle_crates[@]}"; do

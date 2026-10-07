@@ -9,6 +9,7 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
+use atomos_engine::index::Catalogue;
 use atomos_engine::manifest::{self, Archive, Package};
 use atomos_engine::upstream::Asked;
 use atomos_modulekit::Rootfs;
@@ -53,7 +54,7 @@ fn image_with(status: &str) -> Rootfs {
 
 #[test]
 fn what_dpkg_says_is_installed_is_what_the_record_lists() {
-    let packages = manifest::installed(&image_with(STATUS));
+    let packages = manifest::installed(&image_with(STATUS), &Catalogue::default());
     assert_eq!(
         packages,
         [
@@ -61,11 +62,15 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
                 name: "base-files".to_owned(),
                 version: "13.8+deb13u1".to_owned(),
                 architecture: "amd64".to_owned(),
+                sha256: None,
+                url: None,
             },
             Package {
                 name: "zlib1g".to_owned(),
                 version: "1:1.3.dfsg+really1.3.1-1+b1".to_owned(),
                 architecture: "amd64".to_owned(),
+                sha256: None,
+                url: None,
             },
         ],
         "installed ones only, by name: not what was removed and left its configuration, and \
@@ -75,7 +80,10 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
 
 #[test]
 fn an_image_without_dpkg_has_no_packages_to_record() {
-    assert_eq!(manifest::installed(&Rootfs::new()), Vec::<Package>::new());
+    assert_eq!(
+        manifest::installed(&Rootfs::new(), &Catalogue::default()),
+        Vec::<Package>::new()
+    );
 }
 
 #[test]

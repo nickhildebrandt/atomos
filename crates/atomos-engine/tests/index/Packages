@@ -1,0 +1,22 @@
+Package: zlib1g
+Version: 1:1.3.dfsg+really1.3.1-1+b1
+Installed-Size: 160
+Maintainer: Mark Brown <broonie@debian.org>
+Architecture: amd64
+Multi-Arch: same
+Description: compression library - runtime
+ zlib is a library implementing the deflate compression method found
+ in gzip and PKZIP.
+Filename: pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+b1_amd64.deb
+Size: 88972
+SHA256: 015be740d6236ad114582dea500c1d907f29e16d6db00566378b3e0bb4b6ac3a
+
+Package: base-files
+Version: 13.8+deb13u1
+Architecture: amd64
+Essential: yes
+Filename: pool/main/b/base-files/base-files_13.8+deb13u1_amd64.deb
+Size: 72460
+SHA256: 4f6b7b2b0d3a1f4e9c2b8f2f3ef0e9c3b1d5a7c9e0f1a2b3c4d5e6f708192a3b
+Description: Debian base system miscellaneous files
+

@@ -317,7 +317,8 @@ fn then() -> SystemTime {
     moment(1_791_450_000)
 }
 
-/// Ask, with the archive serving this.
+/// Ask, with the archive serving this: what was found out, and an answer the
+/// cache could not keep.
 fn ask(registry: &Registry, cache: &Cache, served: &Served) -> (Asked, Option<Unstored>) {
     ask_at(registry, cache, served, then())
 }
@@ -336,7 +337,8 @@ fn ask_at(
             Served::Nothing(why) => Err((*why).to_owned()),
         }
     };
-    upstream::ask(registry, &Rootfs::new(), cache, true, &fetch, now)
+    let heard = upstream::ask(registry, &Rootfs::new(), cache, true, &fetch, now);
+    (heard.asked, heard.unkept)
 }
 
 /// The morning's archive, and the archive after a security update: two
@@ -356,7 +358,7 @@ fn a_build_that_installs_nothing_asks_nothing() {
         &fetch,
         then(),
     )
-    .0;
+    .asked;
     assert_eq!(asked, Asked::Nothing);
     assert_eq!(
         answering.asked.load(Ordering::Relaxed),

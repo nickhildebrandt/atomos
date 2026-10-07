@@ -34,6 +34,30 @@ pub enum Error {
     },
 }
 
+/// Fetching from the archive, over connections kept between requests: a
+/// build asks one server a dozen questions in a row.
+#[derive(Debug)]
+pub struct Archive {
+    agent: ureq::Agent,
+}
+
+impl Default for Archive {
+    fn default() -> Self {
+        Self { agent: agent() }
+    }
+}
+
+impl Archive {
+    /// Fetch a file of at most `limit` bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`fetch`].
+    pub fn fetch(&self, url: &str, limit: u64) -> Result<Vec<u8>, Error> {
+        fetched(&self.agent, url, limit)
+    }
+}
+
 /// Fetch a file of at most `limit` bytes.
 ///
 /// # Errors
@@ -42,13 +66,17 @@ pub enum Error {
 /// that does not exist -- and [`Error::Unfetched`] for no answer, a slow one,
 /// or one longer than `limit`.
 pub fn fetch(url: &str, limit: u64) -> Result<Vec<u8>, Error> {
+    fetched(&agent(), url, limit)
+}
+
+fn fetched(agent: &ureq::Agent, url: &str, limit: u64) -> Result<Vec<u8>, Error> {
     let unfetched = |why: String| Error::Unfetched {
         url: url.to_owned(),
         why,
     };
     let started = Instant::now();
     tracing::trace!("GET {url}");
-    let mut response = agent()
+    let mut response = agent
         .get(url)
         .config()
         .timeout_recv_body(Some(body_budget(limit)))

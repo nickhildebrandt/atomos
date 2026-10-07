@@ -241,6 +241,7 @@ examples/office-gateway.atomos.yaml: built gw.efi
   root:         18701 paths, 245575680 bytes
   bootable:     279944704 bytes
   manifest:     gw.efi.manifest.json
+  sbom:         gw.efi.spdx.json
 warning: storage is not built yet: no pool is made, encrypted or mounted yet, so what is written under a subvolume's mount point lives in memory and is gone at the next boot; that is the installer phase
 warning: networks is not built yet: nothing brings a declared network up yet: the profiles wait for the network phase (Q-052), and so does what is served on them
 warning: vault: references is not built yet: no secret reaches the image yet; the vault's runtime half is what delivers them
@@ -258,14 +259,14 @@ configuration the check refuses.
 
 Beside the image, named after it, is **the record of the build**: which base
 image and which release, the state of the archive, every step with its key and
-whether it ran, and every package installed — what makes an image that cannot be
-rebuilt bit for bit explainable afterwards ([the manifest](build/manifest.md),
-§13).
+whether it ran, and every package installed with the checksum of its `.deb` —
+what makes an image that cannot be rebuilt bit for bit explainable afterwards
+([the manifest](build/manifest.md), §13). Beside it is the **bill of
+materials** made from it, SPDX 2.3 as JSON (§12).
 
 When a step that installs packages comes from the cache without the archive
-having been checked — which is every such step until the archive check is
-active ([Q-083](QUESTIONS.md)) — or when the archive could not be asked, the
-build says so **as its last line**, and the record says it too ([the
+having been checked, or when the archive could not be asked, the build says so
+**as its last line**, and the record says it too ([the
 cache](build/cache.md)).
 
 ### A build delivers two things

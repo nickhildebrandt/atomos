@@ -624,6 +624,8 @@ asking is mandatory:
 | A qcow2 disk | `qemu-img check`, `info` and `convert` — no fault in the file, and the disk it describes holds exactly what was written |
 | A whole virtual machine's disk | `qemu-img`, `partx` and `mtype` together — firmware and a kernel would read it the way it was meant |
 | A reference table copied into the tree (tzdata's) | The build machine's own copy — the one in the tree has not drifted |
+| The archive's signature, as our own verifier reads it (Q-083) | `sqv`, the verifier apt runs, and `gpgv`, on Debian's own release files with random edits — never more lenient than either |
+| The bill of materials | `pyspdxtools`, SPDX's own tools — not packaged by Debian; `pipx install spdx-tools` puts it on a machine |
 
 The same rule applies to whatever comes next: if the target tool can be asked,
 it is asked. A misplaced brace ships otherwise, and the first thing that finds
@@ -1596,7 +1598,8 @@ day. That is not hidden — it is documented and made manageable by **recording
 obligations**:
 
 - Every installed package lands in the build's manifest —
-  `<image>.manifest.json`, beside the image — and in the SBOM, with its version
+  `<image>.manifest.json`, beside the image — and in the SBOM,
+  `<image>.spdx.json` (SPDX 2.3), with its version
   and checksum.
 - The build timestamp is recorded.
 - Any shipped image is therefore explainable after the fact, even though it is

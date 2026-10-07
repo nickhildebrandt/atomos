@@ -124,6 +124,11 @@ pub struct Package {
     pub version: String,
     /// The architecture it was built for.
     pub architecture: String,
+    /// The SHA-256 of its `.deb`, as the archive's signed index names it --
+    /// absent for a package the index does not name (Q-084).
+    pub sha256: Option<String>,
+    /// Where that `.deb` is in the archive.
+    pub url: Option<String>,
 }
 
 impl Manifest {
@@ -177,14 +182,15 @@ pub(crate) fn now() -> String {
     crate::moment::recorded(SystemTime::now())
 }
 
-/// Every package `dpkg` says is installed, by name.
+/// Every package `dpkg` says is installed, by name, with its checksum as the
+/// archive's verified index names it.
 ///
 /// Read from the image rather than from what was asked for: what was asked for
 /// is a list of names, and what is installed is those and everything they
 /// depend on, at the versions the archive had that day. An image with no
 /// `dpkg` database has no packages to record.
 #[must_use]
-pub fn installed(image: &Rootfs) -> Vec<Package> {
+pub fn installed(image: &Rootfs, catalogue: &crate::index::Catalogue) -> Vec<Package> {
     let Some(status) = image.read(DPKG_STATUS) else {
         return Vec::new();
     };
@@ -203,10 +209,15 @@ pub fn installed(image: &Rootfs) -> Vec<Package> {
             if !field("Status")?.ends_with(" installed") {
                 return None;
             }
+            let (name, version, architecture) =
+                (field("Package")?, field("Version")?, field("Architecture")?);
+            let entry = catalogue.entry(&name, &version, &architecture);
             Some(Package {
-                name: field("Package")?,
-                version: field("Version")?,
-                architecture: field("Architecture")?,
+                sha256: entry.map(|entry| entry.sha256.clone()),
+                url: entry.map(|entry| entry.url.clone()),
+                name,
+                version,
+                architecture,
             })
         })
         .collect();

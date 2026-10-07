@@ -426,6 +426,34 @@ impl Cache {
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
+    /// What was read of a package index before, by the index's SHA-256, if
+    /// it is still here and still what was kept (Q-084).
+    #[must_use]
+    pub fn index_table(&self, sha256: &str) -> Option<Vec<u8>> {
+        if !self.serves {
+            return None;
+        }
+        let under = index_key(sha256);
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        opened(&under, &bytes).map(<[u8]>::to_vec)
+    }
+
+    /// Keep what was read of a package index, so that the next build need not
+    /// fetch and unpack it again.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal, like every other write to it.
+    pub fn keep_index_table(&self, sha256: &str, table: &[u8]) -> Result<(), String> {
+        let Some(store) = &self.steps else {
+            return Ok(());
+        };
+        let under = index_key(sha256);
+        store
+            .put(&under, &sealed(&under, table))
+            .map_err(|error| atomos_modulekit::said(&error))
+    }
+
     /// What the registry served under a digest, if it is still here.
     ///
     /// A blob is addressed by the digest of its contents, so an entry cannot
@@ -671,6 +699,16 @@ fn base_key(digest: &str) -> String {
         b"atomos base tree",
         &crate::epoch::BASE_TREE.to_le_bytes(),
         digest.as_bytes(),
+    ])
+}
+
+/// Where what was read of a package index is kept: its own domain, the source
+/// that reads it, and the index's hash.
+fn index_key(sha256: &str) -> String {
+    named(&[
+        b"atomos package index",
+        &crate::epoch::INDEX.to_le_bytes(),
+        sha256.as_bytes(),
     ])
 }
 

@@ -10,19 +10,6 @@ Answered 2026-10-07 unless an entry says otherwise.
 
 ---
 
-## Q-084 — Each package's checksum, and an SPDX SBOM
-
-**The checksum** is the SHA-256 of each `.deb` as Debian's signed `Packages`
-index names it — the only one anybody outside can check. atomos fetches the
-indexes itself once Q-079 and Q-083 stand: the verified `InRelease` names each
-index by hash, so it is fetched by that hash, checked, kept like a layer, and
-each installed package's checksum is looked up in it. Not apt's lists after the
-build (nothing for `--fresh`, two sources of truth), and not `dpkg`'s per-file
-MD5 sums (checkable against nothing).
-
-**The SBOM** is SPDX 2.3, as JSON: the ISO standard (ISO/IEC 5962), in line with
-§12's orientation on ISO 27001. No recipient asks for another.
-
 ## Q-085 — Six output formats, several per build, and `write-image`
 
 **The formats:** `uki`, `qcow2`, `vmdk`, `vhd`, `live_installer`, `raw`. The

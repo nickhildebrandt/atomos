@@ -66,3 +66,4 @@ write two sentences.
 | [0022](0022-the-order-is-worked-out.md) | The order steps run in is worked out from what each declares it reads and writes, checked when it runs; the expensive first, contradictions an abort |
 | [0023](0023-the-command-line-shows-and-says.md) | The command line draws the plan as progress on a terminal, logs at the level asked for down to every request, and completes in every common shell: `indicatif`, `tracing`, `clap_complete` |
 | [0024](0024-a-verifier-of-our-own.md) | Debian's signed release files are checked by a narrow OpenPGP verifier of our own on `ring`, held to `sqv` and `gpgv` and fuzzed; no new crate, no exception |
+| [0025](0025-each-package-checksummed-and-an-sbom.md) | Each package's checksum from the archive's signed index, read once per change of it; an SPDX 2.3 bill of materials beside every image; `lzma-rust2` unpacks the index |

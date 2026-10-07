@@ -137,7 +137,42 @@ fn built(at: &Path, configuration: &str, test: bool) -> Vec<u8> {
     let record = std::fs::read_to_string(at.join("image.manifest.json"))
         .expect("the record is beside the image");
     the_record_is_of_this_build(&record, &bytes, &said);
+    let sbom = std::fs::read_to_string(at.join("image.spdx.json"))
+        .expect("the bill of materials is beside the image");
+    the_sbom_is_the_records(&sbom, &record);
     bytes
+}
+
+/// The bill of materials says what the record says (Q-084): the image by its
+/// digest, and every package, each with the checksum the record has for it.
+fn the_sbom_is_the_records(sbom: &str, record: &str) {
+    let sbom: serde_json::Value = serde_json::from_str(sbom).expect("the SBOM is JSON");
+    let record: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
+    assert_eq!(sbom["spdxVersion"], "SPDX-2.3");
+    let packages = sbom["packages"].as_array().expect("packages");
+    let recorded = record["packages"].as_array().expect("packages");
+    assert_eq!(
+        packages.len(),
+        recorded.len() + 1,
+        "the image and every package"
+    );
+    assert_eq!(
+        packages[0]["checksums"][0]["checksumValue"],
+        record["image"]["sha256"]
+    );
+    for package in recorded {
+        let listed = packages
+            .iter()
+            .find(|listed| {
+                listed["name"] == package["name"] && listed["versionInfo"] == package["version"]
+            })
+            .unwrap_or_else(|| panic!("{} is in the record and not the SBOM", package["name"]));
+        assert_eq!(
+            listed["checksums"][0]["checksumValue"], package["sha256"],
+            "{}",
+            package["name"]
+        );
+    }
 }
 
 /// The value after a label in the build's report: `  steps:        18 ran`.
@@ -206,6 +241,20 @@ fn the_record_is_of_this_build(record: &str, image: &[u8], said: &str) {
                 .iter()
                 .any(|installed| installed["name"] == package),
             "{package} is installed, so it is recorded"
+        );
+    }
+    // Each with the checksum of its `.deb`, as the archive's signed index
+    // names it (Q-084) -- every one, or the build would have said which not.
+    for package in packages {
+        let sha256 = package["sha256"].as_str().unwrap_or_default();
+        assert!(
+            sha256.len() == 64
+                && package["url"]
+                    .as_str()
+                    .is_some_and(|url| std::path::Path::new(url)
+                        .extension()
+                        .is_some_and(|ending| ending == "deb")),
+            "{package}"
         );
     }
     // Nothing to warn about but what the configuration declares and nothing
@@ -578,4 +627,14 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         record
     };
     assert_eq!(record(&first), record(&second));
+    let sbom = |at: &Path| {
+        let mut sbom: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(at.join("image.spdx.json")).expect("an SBOM"),
+        )
+        .expect("the SBOM is JSON");
+        // And the same moment, said in the bill of materials.
+        sbom["creationInfo"]["created"] = serde_json::Value::Null;
+        sbom
+    };
+    assert_eq!(sbom(&first), sbom(&second));
 }

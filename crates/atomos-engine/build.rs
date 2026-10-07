@@ -34,6 +34,9 @@ const MAKES_THE_TREE: &[&str] = &[
 /// back, once) changes what every package step produces.
 const MAKES_A_STEP: &[&str] = &["src/sandbox", "src/layer.rs", "../atomos-modulekit/src"];
 
+/// The source that decides what is kept of a package index: how it is read.
+const READS_AN_INDEX: &[&str] = &["src/index.rs"];
+
 /// The source that decides a kept compressed block besides libzstd's version
 /// and the level, which its name already says: the compressor that calls
 /// libzstd -- a frame written with other parameters is another block.
@@ -44,6 +47,7 @@ fn main() {
         .iter()
         .chain(MAKES_A_STEP)
         .chain(MAKES_A_BLOCK)
+        .chain(READS_AN_INDEX)
     {
         println!("cargo:rerun-if-changed={source}");
     }
@@ -56,10 +60,14 @@ fn main() {
          pub(crate) const STEPS: u64 = {};\n\
          /// What every kept compressed block is named by besides libzstd's\n\
          /// version and the level: the source of the compressor that calls it.\n\
-         pub(crate) const BLOCKS: u64 = {};\n",
+         pub(crate) const BLOCKS: u64 = {};\n\
+         /// What a kept package index table is named by besides the index's\n\
+         /// hash: the source that reads an index.\n\
+         pub(crate) const INDEX: u64 = {};\n",
         literal(epoch_of(MAKES_THE_TREE)),
         literal(epoch_of(MAKES_A_STEP)),
         literal(epoch_of(MAKES_A_BLOCK)),
+        literal(epoch_of(READS_AN_INDEX)),
     );
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     std::fs::write(out.join("epoch.rs"), generated).expect("a writable output directory");
