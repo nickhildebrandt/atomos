@@ -73,15 +73,16 @@ stage below, and it is not built: what it would save is measured there.
 
 ## The stages after this one
 
-**Parallel output targets** wait for a build that has more than one: today a
-build makes exactly one artefact, a UKI or a virtual machine's qcow2, and which
-others there will be is [Q-085](../QUESTIONS.md). **Fine-grained parallelism**
+**Parallel output targets** are decided (Q-110): with Q-085's formats a build
+makes several artefacts from one tree — the UKI among them — and they are packed
+at once, built together with those formats. **Fine-grained parallelism**
 — steps at once — has nothing to run at once: every step that runs a program
 writes anywhere and apt holds one lock, so those are one at a time whatever the
 graph says, and the steps that only write files take milliseconds together
 ([0026](../measurements/0026-the-order-worked-out.md)). §14's rule — parallelism
-when a measurement shows it pays — keeps both unbuilt, and Q-110 asks the owner
-whether to build them anyway.
+when a measurement shows it pays — keeps it unbuilt, and the owner agreed
+(Q-110). Keys that depend only on what a step really depends on are a question
+of their own, to be asked when they are taken up.
 
 ## What checks it
 

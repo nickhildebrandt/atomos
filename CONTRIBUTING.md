@@ -1082,6 +1082,26 @@ no home zone declares is refused, naming what was declared. A block outside a
 home zone carrying a field that belongs to creation is a schema error, because
 the field is not there to write.
 
+### A block may require what another declares
+
+**A module may presuppose settings that another block declares**, and that is a
+rule for every module, not a habit of one. What it presupposes falls into two
+kinds, and the module's page names both:
+
+- **A requirement** is a reference the block cannot do without — the kiosk's
+  user, the subvolume a service keeps its state on. The block names it, and the
+  check step refuses the block when the reference is missing or names nothing a
+  home zone declares: at the reference, saying what to declare and where.
+- **A fallback** is a setting the module takes from where it already lives when
+  the block says nothing — the kiosk speaks the machine's locale and types on
+  the machine's keyboard. It is read from that one place, never copied into a
+  field of the block's own, so changing the place changes everything that falls
+  back on it.
+
+A requirement is never filled in silently and a fallback is never a second
+place for the same thing: the first would be a decision nobody made, the second
+a contradiction waiting to happen (above).
+
 ### A VLAN id is a property of the network, not of the wiring
 
 **Every internal network declares one.** Not guessed, not derived, not invented
@@ -1275,6 +1295,23 @@ technical derivation is binding here:
 - **signed artefacts**,
 - **Secure Boot, dm-verity and TPM in the first release**, not a later one.
 
+### Every daemon atomos enables is hardened, by a drop-in
+
+The baseline is written into the units atomos writes. **A daemon a package
+ships and atomos enables gets a hardening drop-in of its own** — the standard
+strategy for every part of the system, not a case-by-case favour. Each is a
+curated set: what that daemon can live with, every relaxation named and argued
+like §15.6's exceptions, an exposure ceiling for the unit held by a test against
+`systemd-analyze security`, and a boot test proving the daemon still starts,
+answers and does what it is there for. Like any configuration it is tested
+properly, because a hardening that breaks the daemon is one somebody removes.
+
+The exceptions are written down with their reason, beside the drop-ins: `sshd`,
+which has to be root to start a session and separates its own privileges, and
+the oneshots, which leave nothing running to be exposed. §12a is kept: the
+package's unit stays untouched, and the drop-in changes not what the daemon
+does but what it may do once it is compromised.
+
 ### Two directives, decided
 
 `MemoryDenyWriteExecute=yes` **is in the baseline.** It stops a process making a
@@ -1345,7 +1382,7 @@ completely, because a minimal, closed configuration is what §12 is for.
 | | |
 | --- | --- |
 | A unit a package shipped | **Untouched.** Not edited, not replaced, not removed |
-| A **drop-in** that changes what that unit does | **Ours.** It is the mechanism systemd documents for exactly this, the package's own file stays as it was, and what was changed is visible in one small file that says why |
+| A **drop-in** that changes what that unit does | **Ours.** It is the mechanism systemd documents for exactly this, the package's own file stays as it was, and what was changed is visible in one small file that says why. A hardening drop-in (§12) is configuration in this sense: it changes what a daemon may do once compromised, not what it does |
 | Whether that unit starts | **Ours.** A link in `/etc/systemd/system/<target>.wants/` is what `systemctl enable` and `disable` write, and deciding what starts is not modifying what was shipped |
 | A configuration file of our own | **Ours**, to rewrite entirely where that produces a smaller and more closed system |
 | A binary, a library, a data file, a script a package installed | **Untouched.** Never deleted — see below |
@@ -1480,6 +1517,12 @@ machine runs is the operator's decision, made by whatever module provides one;
 a desktop that runs only Wayland must not arrive with an X server it never asked
 for.
 
+**And none of atomos's own things bring one.** Our modules, the packages they
+install and the configurations they write never ship an X server: where atomos
+itself puts something on a screen — the kiosk — it does it on Wayland, with
+Weston. Nothing forbids an operator to install X; atomos simply never does it on
+their behalf.
+
 **Enforcement:** the `mechanism` stage fails when the sources file a build
 writes does not carry all four components, and the package module is the only place a package is
 installed (§5a) — so "only additions" and "only from Debian" are properties of
@@ -1512,6 +1555,17 @@ to.
 ships, each time in a store of its own so that every step runs, and fails when
 the two images differ in one byte or their records in anything but when they
 were built.
+
+### What the build relies on, it carries
+
+**Facts the check step or the build relies on are embedded in atomos and
+curated, never read from the machine that runs it** — Debian's fixed accounts
+and their ids, the accounts packages create, the time zones tzdata knows. Two
+build machines with two releases of `base-passwd` would otherwise make two
+different answers out of one file, and the configuration would mean whatever
+the machine it happened to be checked on said. A test may compare an embedded
+table with its source — the build machine's own copy, an archive's — because a
+test is where a disagreement should surface; a build path never asks.
 
 ### A build hands over two things
 
