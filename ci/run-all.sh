@@ -2398,9 +2398,13 @@ stage_effect() {
             continue
         fi
         # The crate declares a `qemu` feature guarding its acceptance tests, so
-        # the mechanism stage does not try to boot anything.
+        # the mechanism stage does not try to boot anything. One at a time:
+        # each of atomos-cli's builds a whole image from the network, and five
+        # at once lost name lookups on a busy machine -- a red stage about the
+        # host rather than the code.
         cargo_test_step "L3-L4: $crate/$name" "the qemu feature compiled nothing in" \
-            cargo test -p "$crate" --test "$name" --features "$crate/qemu" || true
+            cargo test -p "$crate" --test "$name" --features "$crate/qemu" -- --test-threads=1 \
+            || true
     done
 }
 
