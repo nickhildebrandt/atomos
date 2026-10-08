@@ -91,9 +91,8 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
         "It configures interfaces, addresses and routes (CAP_NET_ADMIN), asks DHCP over a",
         "raw socket (CAP_NET_RAW, AF_PACKET), binds a client port below 1024, starts its",
         "helpers as other users and stops them (CAP_SETUID, CAP_SETGID, CAP_KILL), reads",
-        "what root reads (CAP_DAC_OVERRIDE) and writes the audit log. It opens /dev/ppp",
-        "for a PPPoE session, /dev/rfkill for the radios and /dev/net/tun for a VPN, and",
-        "writes its profiles, its state and its resolver file.",
+        "what root reads (CAP_DAC_OVERRIDE) and writes the audit log. It opens /dev/rfkill",
+        "for the radios, and writes its profiles, its state and its resolver file.",
     ],
     families: &["AF_UNIX", "AF_INET", "AF_INET6", "AF_NETLINK", "AF_PACKET"],
     capabilities: &[
@@ -107,7 +106,11 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     ],
     writes: &["/etc/NetworkManager", "/var/lib/NetworkManager"],
     runtime: Some("NetworkManager"),
-    devices: &["/dev/ppp rw", "/dev/rfkill rw", "/dev/net/tun rw"],
+    // Granted for what is built and booted, and nothing ahead of it: a PPPoE
+    // session will need /dev/ppp and AF_PPPOX for the pppd it starts (Q-112),
+    // and a VPN /dev/net/tun (Q-017) -- each added with the profile that needs
+    // it, and the boot that proves it.
+    devices: &["/dev/rfkill rw"],
     system_calls: &[],
     lifted: &[(
         "UMask",

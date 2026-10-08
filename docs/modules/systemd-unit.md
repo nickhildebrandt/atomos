@@ -168,8 +168,10 @@ is the path that name says, so a doubled slash or a `.` in it cannot make a
 unit systemd refuses. Every mount is `nodev,nosuid`, waits ten seconds for its
 device (`JobTimeoutSec=`) and has the device waited for no longer
 (`JobRunningTimeoutSec=` in a drop-in for the device), and is enabled for
-`local-fs.target`. A relative path, a `..`, a `%` or a line break, and an option
-with a comma, a space or nothing in it, are refused.
+`local-fs.target`. A relative path, a `..`, something mounted that is not a
+device, a `%`, a line break, a space at either end or a backslash at the end —
+each of which systemd would read back as something else — and an option with a
+comma, a space or nothing in it, are refused.
 
 What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-decided)):
 
@@ -208,7 +210,8 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
 | `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
 | `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
-| `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, `%`, a line break, and an option with a comma, a space or nothing in it |
+| `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, something that is not a device, `%`, a line break, a trailing space or backslash, and an option with a comma, a space or nothing in it |
+| `a_mount_that_cannot_be_written_says_which` | L1 | Where the unit or the device's drop-in would go is taken, and the refusal names the file |
 | `systemd_verifies_every_mount_under_the_name_it_insists_on` | oracle | Every name is `systemd-escape --path`'s, and `systemd-analyze verify` loads each unit — it refuses one whose `Where=` is not its name's path. A name with a colon is held to the first and not given to the second, which cannot process such a file at all |
 | `a_session_that_cannot_be_said_is_refused` | L1 | A dynamic user, a PAM name with a slash or none at all, console 0 and console 64 are each refused, and nothing is written |
 | `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses |

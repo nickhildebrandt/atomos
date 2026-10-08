@@ -102,6 +102,11 @@ What it holds to:
 - **The radio is legal by default.** With nothing to derive a country from, the
   card is told `00`.
 
+What it does not do yet: confine `wpa_supplicant`, which `wifi` brings and
+Debian starts unconfined. It is named as such among the services that run as
+shipped ([hardening](hardening.md#hardening)) until a boot with a radio — the
+kernel's simulated ones — can prove a drop-in for it.
+
 ## Tests
 
 `crates/atomos-modules/tests/drivers.rs`, planned and run against a sandbox that

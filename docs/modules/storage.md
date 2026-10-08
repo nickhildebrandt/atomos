@@ -69,8 +69,9 @@ after the mount had given up.
 The unit writer's tests (`crates/atomos-modules/tests/systemd.rs`) hold the
 names to systemd's escaping — a dash, a dot at the start, a character beyond
 ASCII, slashes doubled or a `.` in the path — and `Where=` to the path the name
-says; a relative path, a `..`, a `%`, a line break, or an option with a comma,
-a space or nothing in it is refused with nothing written. An **oracle**,
+says; a relative path, a `..`, something that is not a device, a `%`, a line
+break, a space at either end or a backslash at the end, or an option with a
+comma, a space or nothing in it is refused with nothing written. An **oracle**,
 `systemd_verifies_every_mount_under_the_name_it_insists_on`, holds every name to
 `systemd-escape --path` and has `systemd-analyze verify` load each unit, which
 refuses one whose `Where=` is not the path its name says.

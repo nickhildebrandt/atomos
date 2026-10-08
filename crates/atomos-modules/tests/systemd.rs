@@ -1448,6 +1448,10 @@ fn a_mount_that_cannot_be_said_is_refused_and_nothing_is_written() {
         (mount_at("/srv/../etc"), "not an absolute path"),
         (mount_at("/srv/100%"), "cannot be one line of a unit"),
         (mount_at("/srv/a\nb"), "cannot be one line of a unit"),
+        // Trimmed, the first would name another path than its unit's; the
+        // second would take the next line into `Where=`.
+        (mount_at("/srv/data "), "cannot be one line of a unit"),
+        (mount_at("/srv/data\\"), "cannot be one line of a unit"),
         (with_options(&["subvol=/a,ro"]), "is not one mount option"),
         (with_options(&["subvol=/a b"]), "is not one mount option"),
         (with_options(&[""]), "is not one mount option"),

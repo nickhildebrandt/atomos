@@ -112,9 +112,14 @@ part of it:
   no network reaches and whose policy is what it lets through; systemd's own
   services, which systemd confines as far as each can be; NetworkManager's
   dispatcher, which runs whatever scripts packages give it and exits; its
-  privileged helper, which ships confined; and the service manager logind
+  privileged helper, which ships confined; the service manager logind
   starts beside a session that holds the screen — the kiosk's — which runs as
-  that account and has nothing to run. A oneshot — `nftables`, the
+  that account and has nothing to run; and **`wpa_supplicant`**, on a machine
+  with `wifi` among its drivers, which is a gap rather than a reason: it should
+  have a drop-in like NetworkManager's, and has none yet because no machine the
+  acceptance tests boot has a radio to prove one against. Two radios of the
+  kernel's `mac80211_hwsim` and an access point on one of them would be that
+  machine. A oneshot — `nftables`, the
   keyboard and console set-up, waiting for the network — needs no entry: it
   has finished before anything could reach it. Every other running service is
   confined, and the running machine is asked.

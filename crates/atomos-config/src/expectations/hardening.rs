@@ -120,6 +120,13 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
          root reads",
     ),
     (
+        "wpa_supplicant.service",
+        "the radio's supplicant on a machine with `wifi` among its drivers, which Debian \
+         starts unconfined: not confined yet, because no machine the acceptance tests boot has \
+         a radio to prove a confinement against -- two radios of mac80211_hwsim's and an \
+         access point would be one",
+    ),
+    (
         "user@*.service",
         "the service manager logind starts beside every session that can hold the screen -- \
          the kiosk's: it runs as that account, with that account's rights, and nothing is \

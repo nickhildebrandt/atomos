@@ -1071,9 +1071,17 @@ pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
             mount.what
         )));
     }
+    // systemd takes a value to the end of its line, trims it, joins a line
+    // ending in a backslash onto the next, and reads `%` as a specifier: a
+    // value with any of those is read back as something else.
     if let Some(line) = [&mount.what, &mount.path, &mount.kind, &mount.because]
         .into_iter()
-        .find(|line| line.chars().any(char::is_control) || line.contains('%'))
+        .find(|line| {
+            line.chars().any(char::is_control)
+                || line.contains('%')
+                || line.trim() != line.as_str()
+                || line.ends_with('\\')
+        })
     {
         return Err(refused(format!("{line:?} cannot be one line of a unit")));
     }
@@ -1182,6 +1190,48 @@ pub struct Daemon<'a> {
     pub lifted: &'a [(&'a str, &'a str)],
 }
 
+/// What in a daemon's description a drop-in cannot say as it was given, if
+/// anything: [`unsayable`]'s counterpart for [`harden`].
+fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
+    if !daemon.unit.ends_with(".service")
+        || !daemon
+            .unit
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
+    {
+        return Some("not a service's name".to_owned());
+    }
+    if let Some(line) = daemon
+        .because
+        .iter()
+        .chain(daemon.lifted.iter().map(|(_, why)| why))
+        .find(|line| line.chars().any(char::is_control))
+    {
+        return Some(format!("{line:?} is not one line"));
+    }
+    // A list of paths is split at whitespace and resolves no escapes.
+    if let Some(path) = daemon.writes.iter().find(|path| {
+        !path.starts_with('/') || path.chars().any(|c| c.is_whitespace() || c.is_control())
+    }) {
+        return Some(format!("{path:?} is not a path a unit can list"));
+    }
+    if let Some(device) = daemon
+        .devices
+        .iter()
+        .find(|device| device.chars().any(char::is_control) || device.split(' ').count() != 2)
+    {
+        return Some(format!("{device:?} is not a device and its access"));
+    }
+    if let Some((directive, _)) = daemon
+        .lifted
+        .iter()
+        .find(|(directive, _)| !BASELINE.iter().any(|(baseline, _)| baseline == directive))
+    {
+        return Some(format!("{directive} is not the baseline's to lift"));
+    }
+    None
+}
+
 /// Lay the baseline over a daemon a package ships, in a drop-in.
 ///
 /// Every list it writes starts with an empty assignment: systemd merges a
@@ -1194,49 +1244,11 @@ pub struct Daemon<'a> {
 /// not one line, a path or a device a unit cannot list, or a lift of a
 /// directive the baseline does not have; [`Error::Tree`], naming the drop-in.
 pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
-    let refused = |problem: String| Error::Unsupported {
-        module: ID,
-        problem: format!("the hardening of {}: {problem}", daemon.unit),
-    };
-    if !daemon.unit.ends_with(".service")
-        || !daemon
-            .unit
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
-    {
-        return Err(refused("not a service's name".to_owned()));
-    }
-    if let Some(line) = daemon
-        .because
-        .iter()
-        .chain(daemon.lifted.iter().map(|(_, why)| why))
-        .find(|line| line.chars().any(char::is_control))
-    {
-        return Err(refused(format!("{line:?} is not one line")));
-    }
-    // A list of paths is split at whitespace and resolves no escapes.
-    if let Some(path) = daemon.writes.iter().find(|path| {
-        !path.starts_with('/') || path.chars().any(|c| c.is_whitespace() || c.is_control())
-    }) {
-        return Err(refused(format!("{path:?} is not a path a unit can list")));
-    }
-    if let Some(device) = daemon
-        .devices
-        .iter()
-        .find(|device| device.chars().any(char::is_control) || device.split(' ').count() != 2)
-    {
-        return Err(refused(format!(
-            "{device:?} is not a device and its access"
-        )));
-    }
-    if let Some((directive, _)) = daemon
-        .lifted
-        .iter()
-        .find(|(directive, _)| !BASELINE.iter().any(|(baseline, _)| baseline == directive))
-    {
-        return Err(refused(format!(
-            "{directive} is not the baseline's to lift"
-        )));
+    if let Some(problem) = unsayable_daemon(daemon) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("the hardening of {}: {problem}", daemon.unit),
+        });
     }
 
     let mut out = String::from("[Service]\n");
@@ -1251,6 +1263,13 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
+        }
+        // The baseline's lists, reset like every other: the first system
+        // call filter systemd reads decides whether the list allows or denies,
+        // and a package's deny list read first would turn the baseline's
+        // allow list into calls taken back out of it.
+        if matches!(*directive, "SystemCallFilter" | "SystemCallArchitectures") {
+            let _ = writeln!(out, "{directive}=");
         }
         let _ = writeln!(out, "{directive}={value}");
     }

@@ -120,8 +120,8 @@ fn tree(unit: &str, drop_in: Option<&str>) -> std::path::PathBuf {
 }
 
 /// What `systemd-analyze security` says of a unit in this tree: whether it is
-/// under the ceiling, and the line with the score.
-fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String) {
+/// under the ceiling, the line with the score, and everything it said.
+fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, String) {
     let out = std::process::Command::new("systemd-analyze")
         .arg("security")
         .arg("--offline=true")
@@ -136,7 +136,7 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String) 
         .find(|line| line.contains("Overall exposure level"))
         .unwrap_or_default()
         .to_owned();
-    (out.status.success(), score)
+    (out.status.success(), score, said)
 }
 
 #[test]
@@ -161,8 +161,14 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         ("chrony.service", CLOCK_EXPOSURE),
     ] {
         let (bare, hardened) = (tree(unit, None), tree(unit, Some(&written(unit))));
-        let (bare_passes, bare_score) = analysed(&bare, unit, ceiling);
-        let (passes, score) = analysed(&hardened, unit, ceiling);
+        let (bare_passes, bare_score, _) = analysed(&bare, unit, ceiling);
+        let (passes, score, said) = analysed(&hardened, unit, ceiling);
+        // An allow list, whatever the package's unit said first: a deny list
+        // left in force lets through everything it does not name.
+        assert!(
+            !said.contains("System call deny list defined"),
+            "{unit} runs on a deny list:\n{said}"
+        );
         let _ = std::fs::remove_dir_all(&bare);
         let _ = std::fs::remove_dir_all(&hardened);
         assert!(
@@ -207,6 +213,10 @@ fn a_daemon_is_hardened_as_it_is_described() {
     // this one would survive under it.
     for line in [
         "RestrictAddressFamilies=\nRestrictAddressFamilies=AF_UNIX\n",
+        // The first filter systemd reads decides allow or deny: a package's
+        // deny list must not be what this one is merged into.
+        "SystemCallFilter=\nSystemCallFilter=@system-service\n",
+        "SystemCallArchitectures=\nSystemCallArchitectures=native\n",
         "CapabilityBoundingSet=\nCapabilityBoundingSet=\n",
         "ReadWritePaths=\n",
         "DeviceAllow=\nPrivateDevices=yes\n",
