@@ -1909,11 +1909,17 @@ There are exactly **seven** granted exceptions, and all seven are named here:
    Debian. It does not widen: one module, two binaries, and the conditions are
    the module's own contract rather than a promise made elsewhere.
 
-6. **`MemoryDenyWriteExecute` may be lifted for a named runtime.** A
-   just-in-time compiler cannot run under it, and the runtimes that have one are
-   listed in the unit module, one by one, each with the reason. A caller asks
-   for the runtime, never for the directive — which is what keeps this an
-   exception rather than a switch (§12).
+6. **`MemoryDenyWriteExecute` may be lifted for a named runtime, and a web
+   browser is a named case of its own.** A just-in-time compiler cannot run
+   under it, and the runtimes that have one are listed in the unit module, one
+   by one, each with the reason. A browser — the kiosk's (Q-109) — has one too,
+   and three needs beside it, each measured, because Chromium does not start
+   without any of them: `ProcSubset` lifted, since it reads the processor and
+   the memory from `/proc`; `RestrictNamespaces` narrowed to `user pid net`,
+   the three its own sandbox confines every page in, rather than lifted; and
+   `chroot`, the one system call it makes beyond the baseline's set. A caller
+   asks for the runtime or the case, never for a directive — which is what
+   keeps this an exception rather than a switch (§12).
 
 7. **A variable may be filled by running a command** — and only that, under
    conditions that are its own contract:

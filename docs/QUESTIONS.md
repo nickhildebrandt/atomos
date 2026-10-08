@@ -205,7 +205,9 @@ names, and they cannot both have the network's.
 
 **My leaning:** 1. The rule stays one rule, and the port of a PPPoE network is a
 device nothing but the session ever touches, so its name can be anything that is
-stable. The gateway example's `external` is PPPoE, so until this is answered its
+stable. Whichever it is, NetworkManager's confinement (Q-091) gains `/dev/ppp`
+and the `AF_PPPOX` socket family with it, for the `pppd` it starts — granted with
+the profile and proved by its boot, not before. The gateway example's `external` is PPPoE, so until this is answered its
 acceptance test boots without its networks' profiles, as it does today.
 
 ## Q-113 — May the kiosk leave its page's site?
@@ -280,3 +282,77 @@ partitions already is; and nothing that runs on a machine ever decides on its
 own that a partition looks empty enough to format. Until this is answered a
 virtual machine with a pool gets no mount units — a mount that could only ever
 fail is not one to write.
+
+## Q-115 — The vault at boot: what opens it, what holds it, who may ask
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-08 |
+| **Area** | `atomos-vault`, `atomos-agent`, the first boot, the settings file's `vault.unlock` |
+| **Status** | open — the file and its cryptography are built (decisions 0012, 0019); nothing opens it on a machine |
+
+The vault travels inside the image, sealed whole with the operator's passphrase
+(Q-016, decision 0019), and a machine's settings say how it is opened —
+`vault.unlock: password` or `tpm` (master prompt section 20). Four things are
+not decided, and each of the secrets waiting for the vault — SSH host keys, the
+WLAN passphrase, the PPPoE password, a service's own secret — needs all four:
+
+1. **What is in the TPM, and who puts it there.** A seal to this machine's boot
+   state can only be made on the machine, with the passphrase typed there once.
+   Recommended: the **installer** seals the vault's opening key as a **systemd
+   credential** (`systemd-creds encrypt --with-key=tpm2`, bound to the PCRs that
+   measure the firmware and the UKI), and every update — which changes the UKI
+   and so the measurement — seals it again from the open vault before the new
+   image is booted. No TPM code of atomos's own: systemd's is in every image.
+2. **What asks at boot.** Recommended: one unit of atomos's, early, before
+   anything that needs a secret: with `password`, `systemd-ask-password` on the
+   console (and the serial line); with `tpm`, `LoadCredentialEncrypted=` hands
+   it the opening key, and a seal that does not open is a machine that stops
+   there and says why — never a fallback to the passphrase (§6a).
+3. **What holds the open vault.** Recommended: `atomos-agent`, the one process
+   with the master keys in memory (`secrecy`, `zeroize`), confined like every
+   unit, answering on a Unix socket and nowhere else.
+4. **Who may ask for what.** Each service reaches its own entry and no other
+   (Q-019). Recommended: the build writes a table — entry, and the unit allowed
+   it — from the `vault:` references and the modules that consume them, and the
+   agent asks the kernel which unit is on the other end of the socket (the
+   peer's cgroup), never what it says it is. NetworkManager's two secrets go
+   through a secret agent of atomos's that asks the same way.
+
+The runtime half — where secrets that arise on the machine are written — lives
+on a pool, which the installer makes, so it waits for that either way.
+
+**My leaning:** as recommended in each point. All four lean on what systemd
+already does with a TPM and a credential, keep the vault's keys in exactly one
+process, and make "which service may read this" a table in the image that a test
+can read rather than a convention.
+
+## Q-116 — Link aggregation: how the settings file says two ports are one
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-08 |
+| **Area** | The settings file, the profiles the build and the installer write (Q-052) |
+| **Status** | open — one port per network is built; aggregation waits for this |
+
+The master prompt asks for link aggregation (LACP) to be representable. A
+network is bound to a port by its hardware address, and a port carries at most
+one untagged network and any number of tagged ones (§11c). An aggregate is two
+or more ports that are one, and the networks sit on it as they would on a port.
+
+1. **A `bonds:` part of the settings file**, each a name and its ports' hardware
+   addresses, and a network's `port:` naming a bond as it names a hardware
+   address. The port rule is unchanged — the bond *is* the port — and the bond
+   gets the name the settings give it, refused where it collides with a
+   network's.
+2. **`port:` takes a list.** Shorter to write, and the second network on the
+   same pair of ports has to repeat the list exactly, or it is a second bond
+   over the same cards.
+
+Either way, the bond is `802.3ad` — LACP, which is what was asked for — checked
+by the link every 100 ms, with the switch on the other end configured to match;
+anything else (active-backup, balance modes) is a mode nobody asked for yet.
+
+**My leaning:** 1. A bond is a thing with a name in the room — the switch has a
+port-channel for it — and naming it once is what lets two networks share it
+without saying it twice.
