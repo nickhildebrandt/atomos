@@ -60,6 +60,7 @@ accident — which is how ports get left open.
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
 | `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
+| `kiosk` | map | `user`, a service account `users` declares, and `url`, the page it shows. Absent means the machine shows nothing of its own accord ([one page](#a-kiosk-shows-one-page)) |
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine, and so whether first-boot work is remembered. Defaults to `installation` |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
@@ -449,7 +450,7 @@ code cannot drift.
 | | |
 | --- | --- |
 | [`office-gateway.atomos.yaml`](../../examples/office-gateway.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH |
-| [`kiosk.atomos.yaml`](../../examples/kiosk.atomos.yaml) | The other end of the range: booted over the network, no disks, no SSH, one network it does not run |
+| [`kiosk.atomos.yaml`](../../examples/kiosk.atomos.yaml) | The other end of the range: booted over the network, no disks, no SSH, one network it does not run, and one page on its screen |
 | [`runner.atomos.yaml`](../../examples/runner.atomos.yaml) | A pipeline runner: a virtual machine, built as one `qcow2` disk with a partition per pool |
 
 Several rather than one because the interesting rules are the ones that apply to
@@ -558,6 +559,36 @@ What that derives is a claim per network in **both** directions: reachable from
 the ones named, and closed from every other. The second half is where most of
 the claims come from, and it is the half that catches an opening nobody asked
 for.
+
+## A kiosk shows one page
+
+```yaml
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https://intranet.example.com/lobby
+```
+
+Two fields, both required, and everything else about it decided
+([the kiosk module](../modules/kiosk.md)): Weston and Chromium, on Wayland, on
+the first console, confined as far as a browser goes.
+
+**The account is a reference, never a declaration.** It is named here and
+declared under `users`, as a service's account is — `service: true`, because
+the kiosk is shown to whoever walks past and the account it runs as has no way
+in. A name `users` does not declare, or a person's account, is refused at
+`kiosk.user`.
+
+**The address is written as an address**: absolute, `http` or `https`, with a
+host, and a space or a character beyond ASCII percent-encoded — not left for a
+browser to guess at.
+
+**The language and the keyboard are not fields.** They are the machine's,
+`system.locale` and `system.keyboard`, read from there; a kiosk in another
+language than its machine would be two places saying one thing. Which graphics
+stack draws it is `drivers`'.
 
 ## SSH, because it is the case everything else follows
 

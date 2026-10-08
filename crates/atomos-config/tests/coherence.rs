@@ -2351,6 +2351,40 @@ fn a_service_user_granted_ssh_access_is_refused() {
 }
 
 #[test]
+fn a_kiosk_runs_as_a_declared_service_account() {
+    // A requirement, named and never made up; and a service account, because
+    // the kiosk is shown to whoever walks past.
+    let kiosk = |users: &str| {
+        format!(
+            "schema: 2\nname: lobby\n{users}kiosk:\n  user: kiosk\n  url: https://example.com/\n"
+        )
+    };
+    accepts(&kiosk("users:\n  - name: kiosk\n    service: true\n"));
+
+    let error = expect_contradiction(&kiosk(""));
+    assert!(error.to_string().contains("no account declares"), "{error}");
+    assert!(
+        error.to_string().contains("service: true"),
+        "and how: {error}"
+    );
+    assert_eq!(error.primary.field, "kiosk.user");
+
+    let error = expect_contradiction(&kiosk(
+        "users:\n  - name: screen\n    service: true\n  - name: kiosky\n",
+    ));
+    assert!(
+        error
+            .to_string()
+            .contains("the service users declared are: screen."),
+        "only the service accounts are offered: {error}"
+    );
+
+    let error = expect_contradiction(&kiosk("users:\n  - name: kiosk\n"));
+    assert!(error.to_string().contains("a person's account"), "{error}");
+    assert_eq!(error.related[0].field, "users.name");
+}
+
+#[test]
 fn a_service_that_runs_as_nobody_declared_is_refused() {
     let error = expect_contradiction(indoc! {"
         schema: 2

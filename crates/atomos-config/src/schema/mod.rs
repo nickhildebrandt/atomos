@@ -13,6 +13,7 @@ pub mod dns;
 pub mod drivers;
 pub(crate) mod files;
 pub mod firewall;
+pub mod kiosk;
 pub mod networks;
 mod packages;
 mod services;
@@ -32,6 +33,7 @@ pub use firewall::{
     Client, Firewall, Group, Port, Protocol, Route, bound_set, group_set, nft_limit,
     nft_named_limit, nft_saddr, parse_port, route_limit,
 };
+pub use kiosk::Kiosk;
 pub use networks::{Authentication, Dhcp, Network, Pppoe, Role, Wlan};
 pub use services::{Runtime, Service};
 pub use ssh::{KeySource, Ssh, SshUser};
@@ -123,6 +125,11 @@ pub struct Config {
     /// Services the operator runs.
     #[serde(default)]
     pub services: Vec<Service>,
+
+    /// One page, shown on the machine's screen as one user. Absent means the
+    /// machine shows nothing of its own accord.
+    #[serde(default)]
+    pub kiosk: Option<Kiosk>,
 
     /// Remote access. Absent means SSH is off.
     #[serde(default)]
@@ -271,6 +278,9 @@ impl Config {
         }
         if let Some(ssh) = &self.ssh {
             ssh::validate(path, ssh)?;
+        }
+        if let Some(kiosk) = &self.kiosk {
+            kiosk::validate(path, kiosk)?;
         }
 
         // Level two runs only once every declaration is valid on its own

@@ -21,6 +21,7 @@ mod drivers;
 mod files;
 mod firewall;
 mod hardening;
+mod kiosk;
 mod manuals;
 mod networks;
 mod packages;
@@ -430,6 +431,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     ));
     out.extend(firewall::derive(config));
     out.extend(services::derive(config));
+    out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));
     out.extend(storage::derive(config));
     out.extend(delivery::derive(config));

@@ -122,7 +122,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-092 | `runtime:` — `java`, `node` or `dotnet` — on a service lifts `MemoryDenyWriteExecute` through §15.6's `JustInTime`, and every service claims the baseline as systemd reads it, a runtime's differing in that one directive — [the services module](modules/services.md#hardening) |
 | Q-093 | `state: true` alone is refused, since the writable layer is memory, and outright on `network_boot`; a service names a subvolume with `subvolume:` — declared with no `mount` of its own — and it is mounted where the service keeps its state, the unit waiting for it. Mounting itself is the storage half the installer brings — [the services module](modules/services.md) |
 | Q-094 | Every initramfs carries Debian's `busybox-static` at `/bin/busybox`, fetched at build time by the checksum the signed index names (the newest across the suites, in Debian's order of versions), kept, and nowhere in the root filesystem; the record and the SBOM name its package; a test image boots with `atomos.rescue` — [atomos-init](boot/atomos-init.md) |
-| Q-109 | A `kiosk:` block with a required user: Weston from a systemd unit, Chromium in kiosk mode in it, both hardened, the locale reaching both; a `screendump` acceptance test — [decided, to build](planning/decided.md#q-109--the-kiosk-weston-and-chromium) |
+| Q-109 | A `kiosk:` block, `user` (a declared service account) and `url`: Weston in its kiosk shell from a unit of atomos's, in a session on the first console, and Chromium in kiosk mode in it, confined as far as a browser goes; the machine's locale and keyboard reach both; no X server; a `screendump` acceptance test reads the page off the screen, in German and typed on a German keyboard — [the kiosk module](modules/kiosk.md) |
 | Q-110 | Every format a build writes is written on a thread of its own once the UKI exists, the UKI among them: 2.7 s for four instead of 5.8 s; steps in parallel wait for a measurement, and keys that depend only on what a step reads are a question of their own when taken up — [decision 0027](decisions/0027-every-disk-from-one-layout.md) |
 
 ---
@@ -207,3 +207,36 @@ names, and they cannot both have the network's.
 device nothing but the session ever touches, so its name can be anything that is
 stable. The gateway example's `external` is PPPoE, so until this is answered its
 acceptance test boots without its networks' profiles, as it does today.
+
+## Q-113 — May the kiosk leave its page's site?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-08 |
+| **Area** | The kiosk (Q-109), Chromium's policy |
+| **Status** | open — the kiosk is built; whether it may follow a link elsewhere waits for this |
+
+The kiosk shows one page. Its browser has no address bar, no developer tools and
+no downloads, and asks nobody anything on its own — but a link on the page is
+followed as a browser follows one, to any site at all. A kiosk in an entrance
+hall whose page links to a supplier's site, or whose page is replaced by
+somebody who can edit it, then shows whatever is behind the link, and nobody at
+the screen can come back: there is no back button in kiosk mode.
+
+Chromium's policy can hold it to an allow-list (`URLBlocklist: ["*"]` and
+`URLAllowlist` naming what may be shown). Which list:
+
+1. **The page's own site, and nothing else** — the origin of `kiosk.url`:
+   scheme, host and port. Nothing to write, and a page that loads a script or a
+   font from elsewhere still does, because the list is about what is
+   *navigated to*, not what a page loads. A link elsewhere shows Chromium's
+   "blocked" page, and the kiosk reloads its own page when the unit restarts.
+2. **The page's site, and a field for more** — `kiosk.allow: [...]`, a list of
+   further sites the kiosk may go to: an intranet and its single sign-on, a
+   dashboard and the vendor's login page.
+3. **Nothing held** — the kiosk is whatever its page makes it, as now.
+
+**My leaning:** 2, built as 1 with the field empty. Leaving the page's site is
+the one way a kiosk can end up showing something its configuration did not
+name, and a login page on another host is common enough that "only the origin"
+would be the reason somebody asks for a switch.

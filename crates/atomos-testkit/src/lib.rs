@@ -11,4 +11,5 @@
 #![warn(missing_docs)]
 
 pub mod qemu;
+pub mod screen;
 pub mod served;

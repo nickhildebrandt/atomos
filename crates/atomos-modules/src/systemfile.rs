@@ -69,13 +69,15 @@ pub fn install(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
     put(rootfs, file, contents)
 }
 
-/// Write a file whose whole content **is** one value.
+/// Write a file whose whole content **is** one value, or is in a format that
+/// has no comments.
 ///
 /// `/etc/hostname` is the machine's name and nothing else. The header this
 /// module puts on a configuration file would be two lines of comment inside a
 /// value — and while systemd happens to skip them, `hostname`, a shell script
-/// and anything else that simply reads the file do not. A file that is a value
-/// gets no header, and everything else about it is the same.
+/// and anything else that simply reads the file do not. JSON, which Chromium's
+/// policy is written in, has no comments at all. Such a file gets no header,
+/// and everything else about it is the same.
 ///
 /// The reason is still an argument, because it still reaches the build log and
 /// the message when the write is refused.

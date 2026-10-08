@@ -111,6 +111,9 @@ pub struct Service {
     /// The one case, if any, in which this unit cannot run under the
     /// baseline. A closed list, decided here rather than by the caller.
     pub exception: Option<Exception>,
+    /// A login session on a console of the machine's, for a service that
+    /// puts something on its screen.
+    pub session: Option<Session>,
     /// What pulls it in. Empty means nothing starts it, which is right for a
     /// service a timer or a socket activates.
     pub wanted_by: Vec<String>,
@@ -173,6 +176,16 @@ pub enum Exception {
     /// is running and this module decides what that costs. The list is the
     /// exception, and adding to it is a diff in this file.
     JustInTime(Runtime),
+    /// A web browser (Q-109). It compiles the pages' scripts while it runs,
+    /// as [`Exception::JustInTime`] does, reads what processor and memory the
+    /// machine has from `/proc`, and confines every page it shows in
+    /// namespaces of its own, behind a root of nothing: so
+    /// `MemoryDenyWriteExecute` and `ProcSubset` are lifted, `RestrictNamespaces`
+    /// is narrowed to the three its sandbox is made of rather than lifted, and
+    /// `chroot` is the one system call it makes beyond the baseline's set.
+    /// Each was measured: Chromium does not start without any of them, nor
+    /// with fewer namespaces.
+    Browser,
 }
 
 /// The runtimes that compile while they run.
@@ -210,6 +223,31 @@ impl Exception {
             // One directive, and only that one: a runtime that compiles while
             // it runs keeps every other thing the baseline decided.
             Self::JustInTime(_) => directive == "MemoryDenyWriteExecute",
+            // And it reads what processor and how much memory the machine
+            // has, which /proc says beside the processes.
+            Self::Browser => matches!(directive, "MemoryDenyWriteExecute" | "ProcSubset"),
+        }
+    }
+
+    /// System calls beyond the baseline's set this case makes.
+    fn calls(self) -> &'static [&'static str] {
+        match self {
+            Self::JustInTime(_) => &[],
+            // Its sandbox shuts each page's process out of the file system by
+            // changing its root to an empty directory.
+            Self::Browser => &["chroot"],
+        }
+    }
+
+    /// What a baseline directive says instead for this case, if it is
+    /// narrowed rather than kept or lifted.
+    fn narrows(self, directive: &str) -> Option<&'static str> {
+        match (self, directive) {
+            // A user namespace to drop its rights in, and a process and a
+            // network namespace of a page's own: what Chromium's sandbox is
+            // made of. The others stay closed.
+            (Self::Browser, "RestrictNamespaces") => Some("user pid net"),
+            _ => None,
         }
     }
 
@@ -221,8 +259,31 @@ impl Exception {
                  that compiles while it runs makes a page writable and then executable",
                 runtime.name()
             ),
+            Self::Browser => "runs a web browser and therefore has MemoryDenyWriteExecute \
+                              lifted, because it compiles the scripts of the pages it shows; \
+                              ProcSubset lifted, because it reads the processor and the memory \
+                              the machine has from /proc; RestrictNamespaces narrowed to user, \
+                              pid and net, which its sandbox confines each page in; and chroot \
+                              allowed, which it shuts each page out of the file system with"
+                .to_owned(),
         }
     }
+}
+
+/// A login session on one of the machine's consoles, which is what a program
+/// that draws on the screen runs in (Q-109).
+///
+/// logind gives the session's account the console's display and input devices
+/// and takes them away again when the session ends, so the service holds no
+/// grant to any device for it: what it draws on is handed over, not opened.
+/// The session is the account's, which is why it needs a [`User::Fixed`] one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Session {
+    /// The PAM service the session is opened through, a file under
+    /// `/etc/pam.d` the caller writes.
+    pub pam: String,
+    /// The virtual console, by number: `1` is `/dev/tty1`. Its getty makes way.
+    pub console: u8,
 }
 
 /// What happens when a service stops.
@@ -375,6 +436,7 @@ impl Service {
             mounts: Vec::new(),
             wanted_by: Vec::new(),
             exception: None,
+            session: None,
         }
     }
 
@@ -555,6 +617,13 @@ fn what_it_is(out: &mut String, service: &Service) {
             let _ = writeln!(out, "{directive}={}", units.join(" "));
         }
     }
+    if let Some(session) = &service.session {
+        // The console's getty makes way, and the session starts once logins
+        // are allowed at all.
+        let getty = format!("getty@tty{}.service", session.console);
+        let _ = writeln!(out, "Conflicts={getty}");
+        let _ = writeln!(out, "After={getty} systemd-user-sessions.service");
+    }
 }
 
 /// The part of `[Service]` the caller described.
@@ -577,6 +646,9 @@ fn what_it_does(out: &mut String, service: &Service) {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
         }
+    }
+    if let Some(session) = &service.session {
+        session_on_its_console(out, session);
     }
 
     if let Some(directory) = &service.working_directory {
@@ -618,6 +690,27 @@ fn what_it_does(out: &mut String, service: &Service) {
     if let Some(tasks) = service.limits.tasks {
         let _ = writeln!(out, "TasksMax={tasks}");
     }
+}
+
+/// A session opened through PAM on its console, which the service holds as
+/// its terminal: what logind needs to make the session the console's, and to
+/// hand it the screen.
+fn session_on_its_console(out: &mut String, session: &Session) {
+    let tty = format!("tty{}", session.console);
+    let _ = writeln!(out, "PAMName={}", session.pam);
+    let _ = writeln!(out, "TTYPath=/dev/{tty}");
+    for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
+        let _ = writeln!(out, "{directive}=yes");
+    }
+    // It has to be the console's, or it is not the session on the screen.
+    let _ = writeln!(out, "StandardInput=tty-fail");
+    // What it makes under /run is the account's alone, as a session's runtime
+    // directory is.
+    let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+    let _ = writeln!(out, "StandardOutput=journal");
+    let _ = writeln!(out, "StandardError=journal");
+    let _ = writeln!(out, "UtmpIdentifier={tty}");
+    let _ = writeln!(out, "UtmpMode=user");
 }
 
 /// A command as systemd reads it back: the same words, in the same order.
@@ -726,6 +819,30 @@ fn listed(paths: &[String]) -> String {
 /// systemd ignores with a warning nobody reads at boot, a word that is not the
 /// word, a working directory with its last space gone.
 fn unsayable(service: &Service) -> Option<String> {
+    if let Some(session) = &service.session {
+        if service.user == User::Dynamic {
+            return Some(
+                "a login session is an account's, and a dynamic user is nobody's".to_owned(),
+            );
+        }
+        if session.pam.is_empty()
+            || !session
+                .pam
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        {
+            return Some(format!(
+                "{:?} is not the name of a PAM service: lower-case letters, digits and `-`",
+                session.pam
+            ));
+        }
+        if !(1..=63).contains(&session.console) {
+            return Some(format!(
+                "tty{} is not a virtual console: they are numbered from 1 to 63",
+                session.console
+            ));
+        }
+    }
     let commands = service.start_before.iter().chain([&service.start]);
     if let Some(word) = commands.flatten().find(|word| word.contains('\0')) {
         return Some(format!(
@@ -786,17 +903,31 @@ fn unsayable(service: &Service) -> Option<String> {
     None
 }
 
+/// The address families a service may open a socket in: what its network
+/// says, and for a session on the screen what a compositor needs whatever it
+/// reaches -- a local socket its clients connect to, and netlink, over which
+/// udev says that a screen or a keyboard came or went.
+fn families(service: &Service) -> String {
+    let network = service.network.families();
+    if service.session.is_none() {
+        return network.to_owned();
+    }
+    let mut families: Vec<&str> = network.split(' ').filter(|f| *f != "none").collect();
+    for needed in ["AF_UNIX", "AF_NETLINK"] {
+        if !families.contains(&needed) {
+            families.push(needed);
+        }
+    }
+    families.join(" ")
+}
+
 /// The part of `[Service]` this project decided, and the caller did not.
 fn what_was_decided(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
     if service.network == Network::None {
         let _ = writeln!(out, "PrivateNetwork=yes");
     }
-    let _ = writeln!(
-        out,
-        "RestrictAddressFamilies={}",
-        service.network.families()
-    );
+    let _ = writeln!(out, "RestrictAddressFamilies={}", families(service));
 
     // Sorted and deduplicated: a granted capability is reviewed, and the same
     // set written two ways would read as two different grants.
@@ -819,6 +950,12 @@ fn what_was_decided(out: &mut String, service: &Service) {
     for device in devices {
         let _ = writeln!(out, "DeviceAllow={}", device.directive());
     }
+    // A session's console is the one device it opens itself, and it closes
+    // the policy for every other: the screen and the input are handed over
+    // by logind, opened by logind, and need no grant.
+    if let Some(session) = &service.session {
+        let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
+    }
 
     for (directive, value) in BASELINE {
         // An excepted unit is missing exactly the directives its case cannot
@@ -829,7 +966,19 @@ fn what_was_decided(out: &mut String, service: &Service) {
         {
             continue;
         }
+        let value = service
+            .exception
+            .and_then(|exception| exception.narrows(directive))
+            .unwrap_or(value);
         let _ = writeln!(out, "{directive}={value}");
+        if *directive == "SystemCallFilter"
+            && let Some(calls) = service
+                .exception
+                .map(Exception::calls)
+                .filter(|calls| !calls.is_empty())
+        {
+            let _ = writeln!(out, "SystemCallFilter={}", calls.join(" "));
+        }
     }
 
     if let Some(exception) = service.exception {

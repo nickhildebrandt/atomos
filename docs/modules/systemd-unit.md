@@ -147,6 +147,18 @@ under a comment in the unit that says atomos decided them:
 - `DeviceAllow` appears once per device granted, and not at all otherwise:
   systemd closes its device policy as soon as anything is listed.
 - A user of its own, always: `DynamicUser=yes`, or a named service account.
+- **A session on a console** (`Session`, Q-109), for a service that draws on the
+  screen: `PAMName=` with the caller's PAM service, the console as its terminal
+  (`TTYPath=/dev/ttyN`, reset, hung up and deallocated around it,
+  `StandardInput=tty-fail` with the output in the journal, a `utmp` entry), the
+  console's getty made way for (`Conflicts=` and `After=`, and after logins are
+  allowed at all), `RuntimeDirectoryMode=0700`, `DeviceAllow=/dev/ttyN rw` —
+  which closes the device policy for everything else, because the screen and the
+  input are handed over by logind — and `AF_UNIX AF_NETLINK` added to the
+  socket families whatever the network says: a compositor's clients connect
+  locally, and udev reports screens and keyboards over netlink. Refused for a
+  dynamic user, whose session would be nobody's, for a PAM name that is not one,
+  and for a console outside 1 to 63.
 
 What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-decided)):
 
@@ -156,12 +168,20 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   instead, visible in the unit.
 - **A way to run as `root`.** There is no variant for it. A service that needs
   root is a design conversation, not a field.
-- **A way to lift a directive.** The one exception is a closed list of *cases*:
-  `Exception::JustInTime(Runtime)` for a Java virtual machine, a JavaScript
-  engine or the .NET runtime, which lifts `MemoryDenyWriteExecute` and nothing
-  else, and writes into the unit what was lifted and why
-  ([§15](../../CONTRIBUTING.md#15-exceptions), item 6). A caller names the
-  runtime, never the directive.
+- **A way to lift a directive.** The exceptions are a closed list of *cases*,
+  each writing into the unit what was lifted and why
+  ([§15](../../CONTRIBUTING.md#15-exceptions), item 6). A caller names the case,
+  never the directive:
+  - `Exception::JustInTime(Runtime)` for a Java virtual machine, a JavaScript
+    engine or the .NET runtime, which lifts `MemoryDenyWriteExecute` and nothing
+    else;
+  - `Exception::Browser` (Q-109), each part measured — Chromium does not start
+    without it: `MemoryDenyWriteExecute` and `ProcSubset` lifted, because it
+    compiles the pages' scripts and reads the processor and the memory from
+    `/proc`; `RestrictNamespaces` *narrowed* to `user pid net` rather than
+    lifted, the three its sandbox confines each page in; and `chroot` allowed
+    beyond `@system-service`, which the sandbox shuts each page out of the file
+    system with.
 
 ## Tests
 
@@ -174,6 +194,9 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_capability_is_granted_positively_and_never_by_default`, `the_same_capabilities_written_two_ways_are_one_grant` | L1 | An empty bounding set written out; grants sorted and deduplicated |
 | `a_device_is_something_a_service_asks_for_and_nothing_else_reaches`, `the_same_devices_asked_for_twice_are_one_grant`, `every_device_in_the_list_names_a_path_the_kernel_has` | L1 | `DeviceAllow` only for what was asked |
 | `a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field` | L1 | Each runtime lifts `MemoryDenyWriteExecute` only, the unit says so, and every other line of the baseline stays |
+| `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
+| `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
+| `a_session_that_cannot_be_said_is_refused` | L1 | A dynamic user, a PAM name with a slash or none at all, console 0 and console 64 are each refused, and nothing is written |
 | `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses |
 | `the_same_description_renders_the_same_bytes` | L1 | Determinism |
 | `a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link`, `installing_twice_ends_in_the_same_state` | L1 | The unit carries the system-file header; the enabling link is relative; a second run is not refused |

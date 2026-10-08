@@ -26,6 +26,7 @@ pub mod hostname;
 pub mod identity;
 pub mod kernel;
 pub mod keyboard;
+pub mod kiosk;
 pub mod locale;
 pub mod manuals;
 pub mod networkmanager;
@@ -85,6 +86,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(ssh::Ssh))?;
     registry.add(Box::new(time::Time))?;
     registry.add(Box::new(files::Files))?;
+    registry.add(Box::new(kiosk::Kiosk))?;
     Ok(registry)
 }
 

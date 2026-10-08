@@ -676,36 +676,77 @@ const KIOSK_NOT_BUILT_YET: &[(&str, &str)] = &[(
     "what a first boot does is derived and printed, and nothing runs it yet",
 )];
 
+/// The page the example shows, which the test serves in its place.
+const KIOSK_PAGE: &str = "https://intranet.example.com/lobby";
+
+/// What the test serves instead: a page whose colour is the answer.
+const PAGE: &str = include_str!("fixtures/kiosk.html");
+
+/// The page's colours, as `fixtures/kiosk.html` paints them.
+const IN_ITS_LANGUAGE: [u8; 3] = [0x00, 0x66, 0xcc];
+const ON_ITS_KEYBOARD: [u8; 3] = [0x00, 0xaa, 0x44];
+
+/// The packages that are an X server, none of which a kiosk brings (§12c).
+const X_SERVERS: &[&str] = &[
+    "xserver-xorg-core",
+    "xwayland",
+    "xserver-common",
+    "xvfb",
+    "xnest",
+    "xserver-xephyr",
+    "tigervnc-standalone-server",
+];
+
 #[test]
-fn a_kiosk_boots_over_the_network_into_the_machine_it_describes() {
+fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
     // The network_boot target end to end: the configuration becomes one UKI,
     // the host serves it over HTTP, and a machine with no disk at all fetches
     // it from the address its network handed out and starts it -- firmware,
-    // HTTP, kernel, systemd -- and then answers its own claims.
+    // HTTP, kernel, systemd -- answers its own claims, and shows its page on
+    // its screen, in its language and typed on its keyboard (Q-109).
     let at = workspace("built-kiosk");
+    let served_from = at.join("served");
+    std::fs::create_dir_all(&served_from).expect("a directory to serve");
+    std::fs::write(served_from.join("kiosk.html"), PAGE).expect("the page");
+    let served = Served::start(&served_from);
+
+    // The example, showing the page the host serves rather than its own.
+    let example =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(KIOSK_CONFIGURATION))
+            .expect("the example");
+    assert!(
+        example.contains(KIOSK_PAGE),
+        "the example shows {KIOSK_PAGE}"
+    );
+    let configuration = at.join("kiosk.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        example.replace(KIOSK_PAGE, &served.url("kiosk.html")),
+    )
+    .expect("the configuration");
+
     // Bound to the card it boots on: a machine booted over the network has no
     // installer, and its wiring is known when it is built (Q-052).
     let image = build_for(
         &at,
-        KIOSK_CONFIGURATION,
+        configuration.to_str().expect("a path that is text"),
         &format!(
             "settings: 1\nhostname: kiosk01\nnetworks:\n  - name: office\n    port: \
              {NETWORK_CARD}\n    tagged: false\nvault:\n  unlock: tpm\n"
         ),
     );
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
-    let file = at.join("kiosk.efi");
-    std::fs::write(&file, &image).expect("a file to serve");
+    std::fs::write(served_from.join("kiosk.efi"), &image).expect("a file to serve");
+    nothing_of_it_is_an_x_server(&at);
 
-    let served = Served::start(&file);
-    let machine = Machine::boot_network(&Firmware::find(), served.url(), &at, MEMORY);
+    let machine = Machine::boot_network(&Firmware::find(), &served.url("kiosk.efi"), &at, MEMORY);
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
         Duration::from_secs(180),
     ));
 
     assert!(
-        said.contains("Start HTTP Boot over IPv4") && served.fetched() >= 1,
+        said.contains("Start HTTP Boot over IPv4") && served.fetched("kiosk.efi") >= 1,
         "the firmware did not fetch the image over the network:\n{}",
         tail(&said)
     );
@@ -725,6 +766,73 @@ fn a_kiosk_boots_over_the_network_into_the_machine_it_describes() {
         "something failed to start: {failures:?}"
     );
     every_claim_it_makes_about_itself(&said, KIOSK_NOT_BUILT_YET, 40);
+
+    // The page on the screen, in the machine's language.
+    on_the_screen(&machine, IN_ITS_LANGUAGE, "the page, in German", &said);
+    assert!(served.fetched("kiosk.html") >= 1, "the page was fetched");
+    // And the machine's keyboard: where a US keyboard has `y`, a German one
+    // has `z`, and the page turns green only for that.
+    machine.press(&["y"]).expect("a key pressed");
+    on_the_screen(
+        &machine,
+        ON_ITS_KEYBOARD,
+        "a `z` typed on a German keyboard",
+        &said,
+    );
+}
+
+/// Wait until most of the screen is this colour, and fail naming what it
+/// showed instead.
+fn on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said: &str) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    loop {
+        let picture = machine.screen();
+        if let Ok(picture) = &picture
+            && picture.share_of(colour, 2) > 0.9
+        {
+            return;
+        }
+        if std::time::Instant::now() > deadline {
+            let shown = picture.map_or_else(
+                |why| why,
+                |picture| {
+                    let (commonest, share) = picture.commonest();
+                    format!(
+                        "{}x{}, mostly {commonest:?} ({:.0}%)",
+                        picture.width,
+                        picture.height,
+                        share * 100.0
+                    )
+                },
+            );
+            panic!(
+                "{what} is not on the screen: it shows {shown}\n{}",
+                tail(&machine.said().replace(said, ""))
+            );
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
+/// None of what the kiosk installed is an X server, by the build's own record
+/// of every package in the image.
+fn nothing_of_it_is_an_x_server(at: &Path) {
+    let record: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(at.join("image.manifest.json")).expect("the record"),
+    )
+    .expect("the record is JSON");
+    let installed: Vec<&str> = record["packages"]
+        .as_array()
+        .expect("the packages")
+        .iter()
+        .filter_map(|package| package["name"].as_str())
+        .collect();
+    assert!(installed.contains(&"weston"), "the kiosk is in it");
+    let servers: Vec<&&str> = installed
+        .iter()
+        .filter(|name| X_SERVERS.contains(name))
+        .collect();
+    assert!(servers.is_empty(), "an X server came with it: {servers:?}");
 }
 
 // --- a machine that runs a network -------------------------------------------

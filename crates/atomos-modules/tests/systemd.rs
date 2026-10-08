@@ -13,7 +13,7 @@ use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{
     self, Capability, Conditions, Device, Directories, Exception, Kind, Limits, Network, Restart,
-    Runtime, Service, User,
+    Runtime, Service, Session, User,
 };
 
 /// The directives of a rendered unit, by name, with the last value winning —
@@ -453,6 +453,152 @@ fn a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field() {
                 "{directive} moved for {runtime:?}"
             );
         }
+    }
+}
+
+#[test]
+fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
+    // Q-109, each measured: it compiles the pages' scripts, reads the
+    // processor and the memory from /proc, builds its sandbox from exactly
+    // these three namespaces, and shuts each page out with chroot.
+    let unit = unit_of(&plain().excepted(Exception::Browser));
+    let rendered = directives(&unit);
+    assert!(!rendered.contains_key("MemoryDenyWriteExecute"), "{unit}");
+    assert!(!rendered.contains_key("ProcSubset"), "{unit}");
+    assert_eq!(rendered["RestrictNamespaces"], "user pid net");
+    assert!(
+        unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=chroot\n"),
+        "the baseline's set and one call more, in that order: {unit}"
+    );
+    assert!(unit.contains("Excepted from the baseline"), "{unit}");
+    let baseline = directives(&unit_of(&plain()));
+    for (directive, value) in &baseline {
+        if matches!(
+            directive.as_str(),
+            "MemoryDenyWriteExecute" | "ProcSubset" | "RestrictNamespaces" | "SystemCallFilter"
+        ) {
+            continue;
+        }
+        assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
+    }
+}
+
+/// A service that draws on the screen, as the kiosk's does.
+fn on_the_screen() -> Service {
+    Service {
+        user: User::Fixed("kiosk".to_owned()),
+        session: Some(Session {
+            pam: "atomos-kiosk".to_owned(),
+            console: 1,
+        }),
+        ..plain()
+    }
+}
+
+#[test]
+fn a_session_on_a_console_is_the_console_s_and_logind_s() {
+    let unit = unit_of(&on_the_screen());
+    let rendered = directives(&unit);
+    for (directive, value) in [
+        ("PAMName", "atomos-kiosk"),
+        ("TTYPath", "/dev/tty1"),
+        ("TTYReset", "yes"),
+        ("TTYVHangup", "yes"),
+        ("TTYVTDisallocate", "yes"),
+        ("StandardInput", "tty-fail"),
+        ("StandardOutput", "journal"),
+        ("StandardError", "journal"),
+        ("UtmpIdentifier", "tty1"),
+        ("UtmpMode", "user"),
+        ("RuntimeDirectoryMode", "0700"),
+        ("Conflicts", "getty@tty1.service"),
+        // The console is the one device it opens, and that closes the rest:
+        // the screen and the input are logind's to hand over.
+        ("DeviceAllow", "/dev/tty1 rw"),
+    ] {
+        assert_eq!(
+            rendered.get(directive).map(String::as_str),
+            Some(value),
+            "{directive}: {unit}"
+        );
+    }
+    assert!(
+        unit.contains("After=getty@tty1.service systemd-user-sessions.service"),
+        "{unit}"
+    );
+    // Whatever network it reaches, a compositor's clients talk to it locally
+    // and udev tells it about screens and keyboards over netlink.
+    assert_eq!(rendered["RestrictAddressFamilies"], "AF_UNIX AF_NETLINK");
+    let reaching = directives(&unit_of(&on_the_screen().reaching(Network::Internet)));
+    assert_eq!(
+        reaching["RestrictAddressFamilies"],
+        "AF_UNIX AF_INET AF_INET6 AF_NETLINK"
+    );
+    let granted = unit_of(&Service {
+        devices: vec![Device::GraphicsCompute],
+        ..on_the_screen()
+    });
+    assert!(
+        granted.contains("DeviceAllow=/dev/dri/renderD128 rw\nDeviceAllow=/dev/tty1 rw\n"),
+        "{granted}"
+    );
+}
+
+#[test]
+fn a_session_that_cannot_be_said_is_refused() {
+    for (service, why) in [
+        (
+            Service {
+                user: User::Dynamic,
+                ..on_the_screen()
+            },
+            "a dynamic user is nobody's",
+        ),
+        (
+            Service {
+                session: Some(Session {
+                    pam: "../login".to_owned(),
+                    console: 1,
+                }),
+                ..on_the_screen()
+            },
+            "is not the name of a PAM service",
+        ),
+        (
+            Service {
+                session: Some(Session {
+                    pam: String::new(),
+                    console: 1,
+                }),
+                ..on_the_screen()
+            },
+            "is not the name of a PAM service",
+        ),
+        (
+            Service {
+                session: Some(Session {
+                    pam: "kiosk".to_owned(),
+                    console: 0,
+                }),
+                ..on_the_screen()
+            },
+            "is not a virtual console",
+        ),
+        (
+            Service {
+                session: Some(Session {
+                    pam: "kiosk".to_owned(),
+                    console: 64,
+                }),
+                ..on_the_screen()
+            },
+            "is not a virtual console",
+        ),
+    ] {
+        let said = systemd::install(&mut Rootfs::new(), &service)
+            .expect_err(why)
+            .to_string();
+        assert!(said.contains(why), "{said}");
     }
 }
 

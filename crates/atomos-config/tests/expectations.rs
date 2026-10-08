@@ -516,7 +516,7 @@ fn every_running_service_is_confined_or_named_with_its_reason() {
     );
     assert!(!passed, "{said}");
     assert!(
-        said.contains("nothing names why: caddy.service rogue.service"),
+        said.contains("neither confined nor named: caddy.service rogue.service"),
         "every one is named: {said}"
     );
     // Each name is a reason: none may be said in fewer words than a sentence.
@@ -524,6 +524,92 @@ fn every_running_service_is_confined_or_named_with_its_reason() {
         assert!(pattern.ends_with(".service"), "{pattern}");
         assert!(why.split(' ').count() > 5, "{pattern}: {why}");
     }
+}
+
+/// A kiosk run by this account, showing this address.
+fn a_kiosk_of(user: &str, url: &str) -> String {
+    format!(
+        "schema: 2\nname: lobby\nusers:\n  - name: {user}\n    service: true\nkiosk:\n  user: \
+         {user}\n  url: \"{url}\"\n"
+    )
+}
+
+#[test]
+fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
+    let none = derive(&config("schema: 2\nname: minimal\n"));
+    assert!(
+        !none.iter().any(|e| e.id.starts_with("kiosk:")),
+        "no kiosk, no claim"
+    );
+
+    let claims: Vec<_> = derive(&config(&a_kiosk_of("kiosk", "https://example.com/lobby")))
+        .into_iter()
+        .filter(|e| e.id.starts_with("kiosk:"))
+        .collect();
+    let ids: Vec<&str> = claims.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["kiosk:running", "kiosk:shows", "kiosk:hardened"]);
+    let Check::CommandSucceeds { argv } = &claims[2].check else {
+        panic!("a script: {:?}", claims[2].check);
+    };
+    for property in [
+        "'MemoryDenyWriteExecute=no'",
+        "'ProcSubset=all'",
+        "'RestrictNamespaces=net pid user'",
+        "'NoNewPrivileges=yes'",
+        "'ProtectSystem=strict'",
+    ] {
+        assert!(argv[2].contains(property), "{property} in {}", argv[2]);
+    }
+    assert_eq!(claims[2].level, Level::Two);
+}
+
+#[test]
+fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
+    // A process called chromium, of this test's own account, started with the
+    // address -- one with a quote in it, which the script has to say as it is.
+    let account = std::process::Command::new("id")
+        .arg("-un")
+        .output()
+        .expect("id runs");
+    let account = String::from_utf8(account.stdout)
+        .expect("text")
+        .trim()
+        .to_owned();
+    let url = "https://example.com/it's";
+    let at = std::env::temp_dir().join(format!("atomos-kiosk-claim-{}", std::process::id()));
+    std::fs::create_dir_all(&at).expect("a directory");
+    let chromium = at.join("chromium");
+    std::fs::copy("/bin/sh", &chromium).expect("a program called chromium");
+    let mut browser = std::process::Command::new(&chromium)
+        .args(["-c", "sleep 30; :", url])
+        .spawn()
+        .expect("it runs");
+    // Until the copy has its own name in /proc, which it has once it runs.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+
+    let asked = |user: &str, url: &str| {
+        let claim = derive(&config(&a_kiosk_of(user, url)))
+            .into_iter()
+            .find(|e| e.id == "kiosk:shows")
+            .expect("claimed");
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a script: {:?}", claim.check);
+        };
+        std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .status()
+            .expect("sh runs")
+            .success()
+    };
+    let shown = asked(&account, url);
+    let elsewhere = asked(&account, "https://example.com/other");
+    let somebody_else = asked("nobodyatall", url);
+    let _ = browser.kill();
+    let _ = browser.wait();
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(shown, "the page, shown by {account}'s chromium");
+    assert!(!elsewhere, "another page is not this one");
+    assert!(!somebody_else, "nor is another account's browser");
 }
 
 #[test]

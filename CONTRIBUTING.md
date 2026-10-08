@@ -1312,7 +1312,8 @@ The exceptions are written down with their reason, in one list the running
 machine is held to (`AS_SHIPPED`, [the hardening module](docs/modules/hardening.md#hardening)):
 `sshd` and the console logins, which start every session and would confine
 every shell a user logs in to; the bus; systemd's own services, which systemd
-confines itself. Every other service that runs is confined or fails the boot
+confines itself; and the account's service manager logind starts beside a
+session on the screen. Every other service that runs is confined or fails the boot
 test until it is, or until its reason is on the list. A oneshot needs no entry:
 it has finished before anything could reach it. §12a is kept: the package's unit
 stays untouched, and the drop-in changes not what the daemon does but what it

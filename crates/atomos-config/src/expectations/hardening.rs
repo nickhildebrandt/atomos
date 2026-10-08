@@ -119,6 +119,12 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
         "ships confined by NetworkManager: no network, and no capability but reading what \
          root reads",
     ),
+    (
+        "user@*.service",
+        "the service manager logind starts beside every session that can hold the screen -- \
+         the kiosk's: it runs as that account, with that account's rights, and nothing is \
+         installed to run in it",
+    ),
 ];
 
 /// Every running service confined, or named in [`AS_SHIPPED`]: asked of
@@ -143,8 +149,7 @@ fn every_daemon(out: &mut Vec<Expectation>) {
          *90-atomos-hardening.conf*) continue ;; esac\n\
          \x20 unnamed=\"$unnamed $unit\"\n\
          done\n\
-         test -z \"$unnamed\" || {{ echo \"running as their packages ship them, and nothing \
-         names why:$unnamed\"; exit 1; }}\n"
+         test -z \"$unnamed\" || {{ echo \"neither confined nor named:$unnamed\"; exit 1; }}\n"
     );
     out.push(Expectation {
         id: "hardening:every_daemon_confined_or_named".to_owned(),

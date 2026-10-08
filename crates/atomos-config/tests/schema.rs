@@ -65,6 +65,40 @@ fn the_network_booted_example_parses_and_is_the_other_end_of_the_range() {
          so declaring pools is a contradiction the check step refuses"
     );
     assert!(config.ssh.is_none(), "nothing logs into a kiosk");
+    let kiosk = config.kiosk.expect("and it is one");
+    assert_eq!(kiosk.user.value, "kiosk");
+    assert!(
+        kiosk.url.value.starts_with("https://"),
+        "{}",
+        kiosk.url.value
+    );
+}
+
+#[test]
+fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
+    let kiosk = |url: &str| {
+        format!("users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: {url}\n")
+    };
+    for url in [
+        "https://intranet.example.com/lobby",
+        "http://10.0.2.2:8080/page.html?screen=1#top",
+        "'https://example.com/a%20b'",
+    ] {
+        parse("test.yaml", &with_preamble(&kiosk(url)))
+            .unwrap_or_else(|error| panic!("{url}: {error}"));
+    }
+    for (url, why) in [
+        ("file:///srv/page.html", "not an http or https address"),
+        ("intranet.example.com", "not an http or https address"),
+        ("https:///lobby", "no host"),
+        ("'https://example.com/a b'", "' ' is not a character"),
+        ("'https://example.com/caf\u{e9}'", "is not a character"),
+        ("'https://example.com/\"x\"'", "is not a character"),
+    ] {
+        let invalid = expect_invalid(&kiosk(url));
+        assert_eq!(invalid.field, "kiosk.url");
+        assert!(invalid.problem.contains(why), "{url}: {}", invalid.problem);
+    }
 }
 
 // --- schema version ----------------------------------------------------

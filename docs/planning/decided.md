@@ -39,18 +39,3 @@ putting an image on a device are separate acts. Whether it lives in the CLI or a
 crate of its own is decided by which is cleaner. Writing to a block device needs
 root; that is **checked, and said clearly, before anything is written**, never
 discovered halfway.
-
-## Q-109 — The kiosk: Weston and Chromium
-
-A `kiosk:` block, with a **user** that is required — declared under `users` and
-named here. As that user, **Weston** runs from a systemd unit at boot, hardened
-as far as it goes, and in it **Chromium in kiosk mode**, hardened as far as it
-goes; the kiosk is used through it. Weston rather than `cage`, because of the
-principle below: no X server in what atomos ships. Weston's configuration is set
-for the kiosk case — its kiosk shell, no panel, no idle lock — and the
-machine's locale, keyboard and regional settings reach Weston and Chromium in
-full. `drivers:` decides the graphics stack, as it does now.
-
-The acceptance test serves a page of one colour from the host and reads the
-guest's screen with QEMU's `screendump`: the page is on the screen, or the test
-fails. A general `session:` block stays possible for later.

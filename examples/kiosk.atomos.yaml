@@ -29,10 +29,16 @@ networks:
     address: dhcp
     public: true
 
+# The account the kiosk runs as: a service's, which nobody logs in as.
 users:
   - name: kiosk
-    shell: /usr/sbin/nologin
-    groups: [video, audio]
+    service: true
+
+# One page, in the machine's language and on its keyboard. Weston and Chromium
+# show it on the console, on Wayland; how they are confined is not a field.
+kiosk:
+  user: kiosk
+  url: https://intranet.example.com/lobby
 
 # Nothing to install and nothing to install onto. The image is fetched by the
 # firmware every time, which is why there is no `storage` block here: a pool

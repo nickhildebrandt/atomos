@@ -73,6 +73,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     an_isolated_service_is_not_also_reachable(path, config)?;
     a_reachable_service_says_on_which_port(path, config)?;
     services_reach_declared_networks(path, config)?;
+    the_kiosk_runs_as_a_service_user(path, config)?;
     // After what a service is, because a state that an isolated service
     // could not have anyway is that service's contradiction first.
     state::validate(path, config)?;
@@ -474,6 +475,80 @@ fn a_service_user_is_not_a_person(path: &str, config: &Config) -> Result<(), Con
         }
     }
     Ok(())
+}
+
+/// The kiosk runs as an account `users` declares, and one nobody logs in as.
+///
+/// A requirement, never filled in (§11c): the account is named, not made up.
+/// And a service account, as a service's is: the kiosk is shown to whoever
+/// walks past, so the account it runs as is not one with a password, a shell
+/// or a key that would let somebody in as it.
+fn the_kiosk_runs_as_a_service_user(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let Some(kiosk) = &config.kiosk else {
+        return Ok(());
+    };
+    let named = &kiosk.user;
+    let Some(account) = config
+        .users
+        .iter()
+        .find(|user| user.name.value == named.value)
+    else {
+        let declared: Vec<&str> = config
+            .users
+            .iter()
+            .filter(|user| user.is_a_service())
+            .map(|user| user.name.value.as_str())
+            .collect();
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "the kiosk runs as {:?}, which no account declares",
+                named.value
+            ),
+            primary: Anchor {
+                location: location(named),
+                field: "kiosk.user".to_owned(),
+                note: "this is a reference, never a declaration (§11c)".to_owned(),
+            },
+            related: Vec::new(),
+            remedy: if declared.is_empty() {
+                "declare it under `users` with `service: true`, which is where accounts come \
+                 into being"
+                    .to_owned()
+            } else {
+                format!(
+                    "the service users declared are: {}. Or declare this one under `users` \
+                     with `service: true`",
+                    declared.join(", ")
+                )
+            },
+        }
+        .at());
+    };
+    if account.is_a_service() {
+        return Ok(());
+    }
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the kiosk runs as {:?}, which is a person's account",
+            named.value
+        ),
+        primary: Anchor {
+            location: location(named),
+            field: "kiosk.user".to_owned(),
+            note: "the kiosk is shown to whoever walks past".to_owned(),
+        },
+        related: vec![Anchor {
+            location: location(&account.name),
+            field: "users.name".to_owned(),
+            note: "and this account is one somebody could log in as".to_owned(),
+        }],
+        remedy: "mark the account `service: true`, which takes its password, shell, home and \
+                 keys away, or give the kiosk an account of its own"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// A service user with a key on it is a way in nobody declared.

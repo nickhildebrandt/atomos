@@ -1,0 +1,31 @@
+<!doctype html>
+<!--
+  What the kiosk acceptance test serves, and reads back off the guest's screen.
+
+  One colour, which is the answer: blue when the browser speaks the machine's
+  language (German), red when it does not. Once a key is pressed, green when
+  the key a US keyboard has `y` on typed `z` -- which is what a German keyboard
+  puts there -- and orange for anything else. Grey is a page whose script never
+  ran.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>atomos kiosk</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #808080; cursor: none; }
+</style>
+</head>
+<body>
+<script>
+  const IN_ITS_LANGUAGE = "#0066cc", NOT_IN_ITS_LANGUAGE = "#cc0000";
+  const ON_ITS_KEYBOARD = "#00aa44", NOT_ON_ITS_KEYBOARD = "#ff8800";
+  document.body.style.background =
+    navigator.language.startsWith("de") ? IN_ITS_LANGUAGE : NOT_IN_ITS_LANGUAGE;
+  addEventListener("keydown", (key) => {
+    document.body.style.background =
+      key.code === "KeyY" && key.key === "z" ? ON_ITS_KEYBOARD : NOT_ON_ITS_KEYBOARD;
+  });
+</script>
+</body>
+</html>

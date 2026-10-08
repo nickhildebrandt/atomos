@@ -1,57 +1,55 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! One file, served over HTTP to a machine that boots from the network.
+//! A directory's files, served over HTTP to a machine on QEMU's network.
 //!
 //! A `network_boot` image is fetched by the firmware every time the machine
 //! starts. The harness serves it the way the network it boots from would --
 //! over HTTP, from the host, which a guest on QEMU's own network reaches at
 //! `10.0.2.2` -- so that an acceptance test boots it the way it is meant to be
-//! booted rather than from a disk it never has.
+//! booted rather than from a disk it never has. A kiosk's page is served the
+//! same way, beside it.
 //!
-//! Not a web server: one path, `HEAD` and `GET`, one request per connection,
-//! and anything else answered 404. It stops when it is dropped.
+//! Not a web server: the files directly in one directory, each under its own
+//! name, `HEAD` and `GET`, one request per connection, and anything else
+//! answered 404. The directory is read when a request comes, so a file put
+//! there after the server started -- an image built for a page whose address
+//! had to be known first -- is served too. It stops when it is dropped.
 
 use std::fs::File;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// Where a guest on QEMU's user network finds the host.
 const THE_HOST: &str = "10.0.2.2";
 
-/// A file being served, until this is dropped.
+/// A directory being served, until this is dropped.
 #[derive(Debug)]
 pub struct Served {
-    url: String,
     address: SocketAddr,
     stop: Arc<AtomicBool>,
-    fetched: Arc<AtomicUsize>,
+    /// Every file fetched whole, by name, in the order it was.
+    fetched: Arc<Mutex<Vec<String>>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Served {
-    /// Serve `file` under its own name.
+    /// Serve the files directly in `directory`, each under its own name.
     ///
     /// # Panics
     ///
-    /// If no port on the loopback can be had, or the file has no name.
+    /// If no port on the loopback can be had.
     #[must_use]
-    pub fn start(file: &Path) -> Self {
+    pub fn start(directory: &Path) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
         let address = listener.local_addr().expect("the port it was given");
-        let name = file
-            .file_name()
-            .expect("a file served has a name")
-            .to_string_lossy()
-            .into_owned();
-        let path = format!("/{name}");
-        let file = file.to_owned();
+        let directory = directory.to_owned();
         let stop = Arc::new(AtomicBool::new(false));
-        let fetched = Arc::new(AtomicUsize::new(0));
+        let fetched = Arc::new(Mutex::new(Vec::new()));
         let thread = std::thread::spawn({
             let stop = Arc::clone(&stop);
             let fetched = Arc::clone(&fetched);
@@ -63,15 +61,15 @@ impl Served {
                     // A connection that went wrong is the guest's to retry,
                     // and what it made of that is in what it says.
                     if let Ok(connection) = connection
-                        && answer(connection, &path, &file).unwrap_or(false)
+                        && let Ok(Some(name)) = answer(connection, &directory)
+                        && let Ok(mut fetched) = fetched.lock()
                     {
-                        fetched.fetch_add(1, Ordering::SeqCst);
+                        fetched.push(name);
                     }
                 }
             }
         });
         Self {
-            url: format!("http://{THE_HOST}:{}/{name}", address.port()),
             address,
             stop,
             fetched,
@@ -79,16 +77,19 @@ impl Served {
         }
     }
 
-    /// Where a guest on QEMU's user network fetches it from.
+    /// Where a guest on QEMU's user network fetches the file of this name.
     #[must_use]
-    pub fn url(&self) -> &str {
-        &self.url
+    pub fn url(&self, name: &str) -> String {
+        format!("http://{THE_HOST}:{}/{name}", self.address.port())
     }
 
-    /// How many times it was fetched whole: a `GET` answered to the end.
+    /// How many times the file of this name was fetched whole: a `GET`
+    /// answered to the end.
     #[must_use]
-    pub fn fetched(&self) -> usize {
-        self.fetched.load(Ordering::SeqCst)
+    pub fn fetched(&self, name: &str) -> usize {
+        self.fetched
+            .lock()
+            .map_or(0, |fetched| fetched.iter().filter(|&n| n == name).count())
     }
 
     /// Where it is served on the host, for a test of the server itself.
@@ -109,8 +110,32 @@ impl Drop for Served {
     }
 }
 
-/// Answer one request. True for a `GET` of the file, answered to the end.
-fn answer(mut connection: TcpStream, path: &str, file: &Path) -> std::io::Result<bool> {
+/// The file a request names, if it names one directly in the directory: one
+/// path segment, and not `.` or `..`.
+fn named(directory: &Path, target: &str) -> Option<(String, PathBuf)> {
+    let name = target.strip_prefix('/')?;
+    if name.is_empty() || name.contains(['/', '\\']) || name == "." || name == ".." {
+        return None;
+    }
+    let path = directory.join(name);
+    path.is_file().then(|| (name.to_owned(), path))
+}
+
+/// What a file is, by its name: an image the firmware starts, a page, or
+/// bytes.
+fn content_type(name: &str) -> &'static str {
+    // `application/efi` is what the UEFI specification calls an image the
+    // firmware should start, rather than a disk it should mount.
+    match Path::new(name).extension().and_then(|e| e.to_str()) {
+        Some("efi") => "application/efi",
+        Some("html") => "text/html; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Answer one request. The name of the file, for a `GET` of one answered to
+/// the end.
+fn answer(mut connection: TcpStream, directory: &Path) -> std::io::Result<Option<String>> {
     connection.set_read_timeout(Some(Duration::from_secs(10)))?;
     let mut reader = BufReader::new(connection.try_clone()?);
     let mut request = String::new();
@@ -124,30 +149,28 @@ fn answer(mut connection: TcpStream, path: &str, file: &Path) -> std::io::Result
     }
 
     let mut words = request.split_whitespace();
-    match (words.next(), words.next()) {
-        (Some(method @ ("GET" | "HEAD")), Some(target)) if target == path => {
-            let length = std::fs::metadata(file)?.len();
-            // `application/efi` is what the UEFI specification calls an image
-            // the firmware should start, rather than a disk it should mount.
-            write!(
-                connection,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/efi\r\nContent-Length: {length}\r\n\
-                 Connection: close\r\n\r\n"
-            )?;
-            if method == "HEAD" {
-                return Ok(false);
-            }
-            std::io::copy(&mut File::open(file)?, &mut connection)?;
-            Ok(true)
-        }
-        _ => {
-            write!(
-                connection,
-                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-            )?;
-            Ok(false)
-        }
+    let (Some(method @ ("GET" | "HEAD")), Some((name, path))) = (
+        words.next(),
+        words.next().and_then(|target| named(directory, target)),
+    ) else {
+        write!(
+            connection,
+            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )?;
+        return Ok(None);
+    };
+    let length = std::fs::metadata(&path)?.len();
+    write!(
+        connection,
+        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {length}\r\n\
+         Connection: close\r\n\r\n",
+        content_type(&name)
+    )?;
+    if method == "HEAD" {
+        return Ok(None);
     }
+    std::io::copy(&mut File::open(&path)?, &mut connection)?;
+    Ok(Some(name))
 }
 
 #[cfg(test)]
@@ -169,24 +192,28 @@ mod tests {
     }
 
     #[test]
-    fn the_file_is_served_whole_under_its_name_and_nothing_else_is() {
+    fn each_file_is_served_whole_under_its_name_and_nothing_else_is() {
         let directory = std::env::temp_dir().join(format!("served-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).expect("a directory");
-        let file = directory.join("image.efi");
-        let bytes: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
-        std::fs::write(&file, &bytes).expect("the file");
-
-        let served = Served::start(&file);
+        std::fs::create_dir_all(directory.join("inner")).expect("a directory");
+        std::fs::write(directory.join("inner/hidden"), b"no").expect("a file one level down");
+        let served = Served::start(&directory);
         assert!(
-            served.url().starts_with("http://10.0.2.2:"),
+            served.url("image.efi").starts_with("http://10.0.2.2:"),
             "{}",
-            served.url()
+            served.url("image.efi")
         );
-        assert!(served.url().ends_with("/image.efi"), "{}", served.url());
+        assert!(served.url("image.efi").ends_with("/image.efi"));
+
+        // Put there after the server started, as an image built for a page
+        // whose address had to be known first is.
+        let bytes: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(directory.join("image.efi"), &bytes).expect("the image");
+        std::fs::write(directory.join("page.html"), b"<p>hello</p>").expect("the page");
 
         let head = asked(&served, "HEAD /image.efi HTTP/1.1\r\nHost: x\r\n\r\n");
         let head = String::from_utf8(head).expect("headers are text");
         assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+        assert!(head.contains("Content-Type: application/efi\r\n"), "{head}");
         assert!(head.contains("Content-Length: 300000\r\n"), "{head}");
         assert!(head.ends_with("\r\n\r\n"), "a HEAD has no body: {head:?}");
 
@@ -197,13 +224,25 @@ mod tests {
             .map(|end| &get[end + 4..])
             .expect("headers, then the body");
         assert_eq!(body, &bytes[..]);
+        let page = asked(&served, "GET /page.html HTTP/1.1\r\n\r\n");
+        let page = String::from_utf8(page).expect("text");
+        assert!(page.contains("text/html; charset=utf-8"), "{page}");
+        assert!(page.ends_with("<p>hello</p>"), "{page}");
 
-        let missing = asked(&served, "GET /other.efi HTTP/1.1\r\n\r\n");
-        assert!(missing.starts_with(b"HTTP/1.1 404"), "only the one file");
-        let other = asked(&served, "PUT /image.efi HTTP/1.1\r\n\r\n");
-        assert!(other.starts_with(b"HTTP/1.1 404"), "only reading it");
+        for elsewhere in [
+            "GET /other.efi",
+            "GET /inner/hidden",
+            "GET /../served",
+            "GET /",
+            "GET /.",
+            "PUT /image.efi",
+        ] {
+            let answer = asked(&served, &format!("{elsewhere} HTTP/1.1\r\n\r\n"));
+            assert!(answer.starts_with(b"HTTP/1.1 404"), "{elsewhere}");
+        }
 
-        assert_eq!(served.fetched(), 1, "one GET of the file, answered whole");
+        assert_eq!(served.fetched("image.efi"), 1, "one GET, answered whole");
+        assert_eq!(served.fetched("page.html"), 1);
         drop(served);
         std::fs::remove_dir_all(&directory).expect("cleaned up");
     }

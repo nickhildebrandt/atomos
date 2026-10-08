@@ -88,6 +88,10 @@ pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 pub struct Machine {
     guest: Child,
     serial: PathBuf,
+    /// Its QMP socket, which what is on its screen is asked through.
+    qmp: PathBuf,
+    /// Where a picture of its screen is written.
+    picture: PathBuf,
 }
 
 impl Machine {
@@ -192,6 +196,9 @@ impl Machine {
     /// IPv6 too, for the same reason. `url` is as the guest sees it, which is
     /// what [`crate::served::Served::url`] gives.
     ///
+    /// It has a screen, as the kiosks it stands for do: a VGA card, whose
+    /// picture [`Self::screen`] takes.
+    ///
     /// # Panics
     ///
     /// As [`Self::boot`].
@@ -211,6 +218,8 @@ impl Machine {
                 format!("user,id=net,ipv6=off,bootfile={}", url.replace(',', ",,")),
                 "-device".to_owned(),
                 format!("virtio-net-pci,netdev=net,romfile=,mac={NETWORK_CARD}"),
+                "-device".to_owned(),
+                "VGA".to_owned(),
             ],
         )
     }
@@ -221,6 +230,8 @@ impl Machine {
         std::fs::copy(&firmware.variables, &variables)
             .expect("the firmware variables are readable");
         let serial = workspace.join("serial.log");
+        let qmp = workspace.join("qmp.sock");
+        let _ = std::fs::remove_file(&qmp);
 
         // To a file rather than to a pipe: what a machine says is read while
         // it is still running, and a pipe would have to be drained by
@@ -241,10 +252,37 @@ impl Machine {
                 variables.display()
             ))
             .args(medium)
+            .arg("-qmp")
+            .arg(format!("unix:{},server=on,wait=off", qmp.display()))
             .spawn()
             .expect("qemu-system-x86_64 runs; the effect stage checks that it is installed");
 
-        Self { guest, serial }
+        Self {
+            guest,
+            serial,
+            qmp,
+            picture: workspace.join("screen.ppm"),
+        }
+    }
+
+    /// What its screen shows now.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked, or the machine has no screen.
+    pub fn screen(&self) -> Result<crate::screen::Picture, String> {
+        crate::screen::shown(&self.qmp, &self.picture)
+    }
+
+    /// Press each key once, in order, by where it is on the keyboard: QEMU's
+    /// names for keys are a US keyboard's, and the machine's layout decides
+    /// what each one types.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked, or does not know a key.
+    pub fn press(&self, keys: &[&str]) -> Result<(), String> {
+        crate::screen::press(&self.qmp, keys)
     }
 
     /// Everything the machine has said so far.
