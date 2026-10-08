@@ -160,6 +160,17 @@ under a comment in the unit that says atomos decided them:
   dynamic user, whose session would be nobody's, for a PAM name that is not one,
   and for a console outside 1 to 63.
 
+**Mounts** (`Mount`, `systemd::mount`, Q-061), the second kind of unit it
+writes, because there is no `/etc/fstab` (master prompt D-30): what, where, the
+filesystem and its options, under the name systemd insists on —
+`escaped_path` is what `systemd-escape --path` makes of the path, and `Where=`
+is the path that name says, so a doubled slash or a `.` in it cannot make a
+unit systemd refuses. Every mount is `nodev,nosuid`, waits ten seconds for its
+device (`JobTimeoutSec=`) and has the device waited for no longer
+(`JobRunningTimeoutSec=` in a drop-in for the device), and is enabled for
+`local-fs.target`. A relative path, a `..`, a `%` or a line break, and an option
+with a comma, a space or nothing in it, are refused.
+
 What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-decided)):
 
 - **`PrivateDevices`.** It takes away `/dev/net/tun`, which a VPN needs, and the
@@ -196,6 +207,9 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field` | L1 | Each runtime lifts `MemoryDenyWriteExecute` only, the unit says so, and every other line of the baseline stays |
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
 | `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
+| `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
+| `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, `%`, a line break, and an option with a comma, a space or nothing in it |
+| `systemd_verifies_every_mount_under_the_name_it_insists_on` | oracle | Every name is `systemd-escape --path`'s, and `systemd-analyze verify` loads each unit — it refuses one whose `Where=` is not its name's path. A name with a colon is held to the first and not given to the second, which cannot process such a file at all |
 | `a_session_that_cannot_be_said_is_refused` | L1 | A dynamic user, a PAM name with a slash or none at all, console 0 and console 64 are each refused, and nothing is written |
 | `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses |
 | `the_same_description_renders_the_same_bytes` | L1 | Determinism |

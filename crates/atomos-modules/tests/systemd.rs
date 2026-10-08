@@ -12,8 +12,8 @@ use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{
-    self, Capability, Conditions, Device, Directories, Exception, Kind, Limits, Network, Restart,
-    Runtime, Service, Session, User,
+    self, Capability, Conditions, Device, Directories, Exception, Kind, Limits, Mount, Network,
+    Restart, Runtime, Service, Session, User,
 };
 
 /// The directives of a rendered unit, by name, with the last value winning —
@@ -1379,4 +1379,159 @@ fn systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
         .collect();
     expected.sort();
     assert_eq!(asked, expected, "{unit}");
+}
+
+// --- mounts (Q-061) ----------------------------------------------------------
+
+/// A mount of the pool `system`'s subvolume `srv` at this path.
+fn mount_at(path: &str) -> Mount {
+    Mount {
+        what: "/dev/disk/by-label/system".to_owned(),
+        path: path.to_owned(),
+        kind: "btrfs".to_owned(),
+        options: vec!["subvol=/srv".to_owned()],
+        because: "The subvolume srv of the pool system".to_owned(),
+    }
+}
+
+/// Paths whose unit names are not their paths with the slashes changed.
+const AWKWARD_PATHS: &[&str] = &[
+    "/srv",
+    "/var/lib/private/metrics",
+    "/srv/my-data",
+    "/srv/.hidden/x",
+    "/srv/a b",
+    "/srv/caf\u{e9}",
+    "/srv/x:y_z.1",
+];
+
+#[test]
+fn a_mount_is_named_as_systemd_names_its_path_and_where_matches_it() {
+    for (path, name, normal) in [
+        ("/srv", "srv", "/srv"),
+        ("/srv/my-data", "srv-my\\x2ddata", "/srv/my-data"),
+        ("/.hidden", "\\x2ehidden", "/.hidden"),
+        ("/srv/.hidden/x", "srv-.hidden-x", "/srv/.hidden/x"),
+        ("/srv//data/./", "srv-data", "/srv/data"),
+        ("/srv/caf\u{e9}", "srv-caf\\xc3\\xa9", "/srv/caf\u{e9}"),
+    ] {
+        assert_eq!(systemd::escaped_path(path), name, "{path}");
+        let mut rootfs = Rootfs::new();
+        systemd::mount(&mut rootfs, &mount_at(path)).unwrap_or_else(|error| panic!("{error}"));
+        let unit = String::from_utf8(
+            rootfs
+                .read(&format!("/etc/systemd/system/{name}.mount"))
+                .unwrap_or_else(|| panic!("{path} is written as {name}.mount"))
+                .to_vec(),
+        )
+        .expect("text");
+        assert!(unit.contains(&format!("\nWhere={normal}\n")), "{unit}");
+    }
+    assert_eq!(systemd::escaped_path("/"), "-");
+}
+
+#[test]
+fn a_mount_that_cannot_be_said_is_refused_and_nothing_is_written() {
+    let with_options = |options: &[&str]| Mount {
+        options: options.iter().map(|&option| option.to_owned()).collect(),
+        ..mount_at("/srv")
+    };
+    for (mount, why) in [
+        (mount_at("srv"), "not an absolute path"),
+        (
+            Mount {
+                what: "tmpfs".to_owned(),
+                ..mount_at("/srv")
+            },
+            "is not a device",
+        ),
+        (mount_at("/srv/../etc"), "not an absolute path"),
+        (mount_at("/srv/100%"), "cannot be one line of a unit"),
+        (mount_at("/srv/a\nb"), "cannot be one line of a unit"),
+        (with_options(&["subvol=/a,ro"]), "is not one mount option"),
+        (with_options(&["subvol=/a b"]), "is not one mount option"),
+        (with_options(&[""]), "is not one mount option"),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::mount(&mut rootfs, &mount)
+            .expect_err(why)
+            .to_string();
+        assert!(said.contains(why), "{said}");
+        assert!(rootfs.is_empty(), "nothing written for {:?}", mount.path);
+    }
+}
+
+#[test]
+fn a_mount_that_cannot_be_written_says_which() {
+    // A tree where the unit, or the device's drop-in, would go is taken by
+    // something else: the refusal names it rather than a mount half written.
+    for taken in [
+        "/etc/systemd/system/srv.mount/",
+        "/etc/systemd/system/dev-disk-by\\x2dlabel-system.device.d",
+    ] {
+        let mut rootfs = Rootfs::new();
+        if let Some(directory) = taken.strip_suffix('/') {
+            rootfs
+                .directory(directory, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+                .expect("a directory in the way");
+        } else {
+            rootfs
+                .write(taken, b"in the way", 0o644)
+                .expect("a file in the way");
+        }
+        let said = systemd::mount(&mut rootfs, &mount_at("/srv"))
+            .expect_err(taken)
+            .to_string();
+        assert!(said.contains("writing"), "{taken}: {said}");
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd's tools, and the mechanism stage runs it"]
+fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
+    let at = std::env::temp_dir().join(format!("atomos-mounts-{}", std::process::id()));
+    std::fs::create_dir_all(&at).expect("a directory");
+    for path in AWKWARD_PATHS {
+        let escaped = std::process::Command::new("systemd-escape")
+            .args(["--path", "--suffix=mount", "--", path])
+            .output()
+            .expect("systemd-escape runs");
+        let name = String::from_utf8(escaped.stdout)
+            .expect("text")
+            .trim()
+            .to_owned();
+        assert_eq!(
+            format!("{}.mount", systemd::escaped_path(path)),
+            name,
+            "{path}"
+        );
+
+        // `systemd-analyze verify` cannot process a file whose name holds a
+        // colon at all, which a unit's name may; the name is held to
+        // systemd-escape's above either way.
+        if name.contains(':') {
+            continue;
+        }
+        let mut rootfs = Rootfs::new();
+        systemd::mount(&mut rootfs, &mount_at(path)).unwrap_or_else(|error| panic!("{error}"));
+        let file = at.join(&name);
+        std::fs::write(
+            &file,
+            rootfs
+                .read(&format!("/etc/systemd/system/{name}"))
+                .expect("the unit"),
+        )
+        .expect("written");
+        let verified = std::process::Command::new("systemd-analyze")
+            .args(["verify", "--man=no"])
+            .arg(&file)
+            .output()
+            .expect("systemd-analyze runs");
+        assert!(
+            verified.status.success(),
+            "{path}: {}",
+            String::from_utf8_lossy(&verified.stderr)
+        );
+    }
+    let _ = std::fs::remove_dir_all(&at);
 }

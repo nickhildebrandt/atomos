@@ -35,6 +35,27 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
 }
 
 #[test]
+fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
+    let pool = "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+                enforce_integrity: false\n      subvolumes:\n        - name: work\n          \
+                mount: /srv/work\n";
+    let said = |rest: &str| {
+        derive(&parse("gw.yaml", &format!("schema: 2\nname: gw\n{pool}{rest}")).expect("parses"))
+            .into_iter()
+            .find(|part| part.about == "storage")
+            .expect("named")
+            .instead
+    };
+    assert!(
+        said("").contains("each mount fails at boot"),
+        "{}",
+        said("")
+    );
+    let vm = said("target: vm\nvm:\n  pools:\n    data: 1GiB\n");
+    assert!(vm.contains("Q-114"), "{vm}");
+}
+
+#[test]
 fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
     let source = "schema: 2\nname: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
                   encrypted: true\n      subvolumes:\n        - name: work\n          \

@@ -240,3 +240,43 @@ Chromium's policy can hold it to an allow-list (`URLBlocklist: ["*"]` and
 the one way a kiosk can end up showing something its configuration did not
 name, and a login page on another host is common enough that "only the origin"
 would be the reason somebody asks for a switch.
+
+## Q-114 — Who makes a virtual machine's pool a filesystem?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-08 |
+| **Area** | Storage (installer step 2), the `vm` target, Q-061 |
+| **Status** | open — the image's half of storage is built for an installation; a virtual machine's pools wait for this |
+
+Q-061 decided how an image mounts its pools: the pool's label is its name, one
+mount unit per subvolume, and a machine whose pool is missing fails at boot,
+loudly and within seconds — *on a target that needs configuring*. An
+installation is one: the installer makes the pool on the disks it was given.
+A virtual machine is not: its disk is built whole, with a partition per pool at
+the size the image gave it ([the VM target](planning/the-vm-target.md)), and
+nobody installs it. Today that partition is empty, and nothing turns it into a
+btrfs filesystem with the pool's name and its subvolumes.
+
+1. **The build.** The partition is made into a filesystem when the disk is
+   written: `mkfs.btrfs` from the image's own `btrfs-progs`, run in the build
+   sandbox on a sparse file of the partition's size, with the pool's name as
+   its label, its subvolumes made by `--subvol`, and its UUIDs derived from the
+   configuration so that the same configuration is the same disk (§13). The
+   file is written into the disk where the partition is. The virtual machine
+   boots with its pools there, the mount units are the installation's, and the
+   acceptance test answers the `storage:` claims instead of excusing them.
+2. **The first boot.** A unit on the virtual machine formats the partition the
+   build laid out — found by the GPT name the build gave it — when it holds no
+   filesystem at all, and makes the subvolumes. The image stays small, and
+   making a filesystem is code that runs on a machine, which the installer will
+   need too.
+3. **Neither, yet.** A virtual machine's pools stay empty and unmounted until
+   the installer exists, and whatever makes them then is reused.
+
+**My leaning:** 1. A virtual machine's disk is the one disk the build has in
+front of it, so making its filesystem is part of building it, as laying out its
+partitions already is; and nothing that runs on a machine ever decides on its
+own that a partition looks empty enough to format. Until this is answered a
+virtual machine with a pool gets no mount units — a mount that could only ever
+fail is not one to write.

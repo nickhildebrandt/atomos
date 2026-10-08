@@ -57,6 +57,7 @@ them.
 | [`ssh`](ssh.md) | Remote access: keys only, nothing forwarded, and no host key that was made at build time | `ssh` |
 | [`time`](time.md) | The clock on every machine, and a time server on the networks it runs | Nothing — time is not a field |
 | [`hardening`](hardening.md) | The kernel settings every image gets, the one the role decides, and the modules no machine may load | Nothing — §12 is not a block |
+| [`storage`](storage.md) | The image's half of the pools: the tools, and a mount unit per subvolume that fails within seconds when the pool is not there | `storage`, and a service's `subvolume` |
 | [`kiosk`](kiosk.md) | One page on the screen, as one account: Weston and Chromium, on Wayland, in a session on the first console, confined as far as a browser goes | `kiosk` |
 
 A base module has two faces and they are deliberately different sizes

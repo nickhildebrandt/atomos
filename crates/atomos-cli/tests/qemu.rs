@@ -68,7 +68,7 @@ fn a_configuration_becomes_a_machine_that_starts() {
     it_handed_over(&said);
     the_system_came_up(&said);
     every_claim_it_makes_about_itself(&said, NOT_BUILT_YET, 40);
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, NOT_MOUNTED_YET);
 }
 
 /// Build the flagship example the way an operator builds a test image.
@@ -485,8 +485,8 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
     ),
     (
         "storage:",
-        "there is no storage module: a pool, its subvolumes and what mounts them are the \
-         installer's half as well",
+        "the image mounts the pool and nothing makes it: the filesystem on the disks is the \
+         installer's, which is not built (see NOT_MOUNTED_YET)",
     ),
     (
         "target:first_boot_runs_once",
@@ -556,20 +556,57 @@ fn every_claim_it_makes_about_itself(said: &str, not_built: &[(&str, &str)], at_
 /// network whose socket nothing names here -- the gateway is built without
 /// settings, because its uplink is PPPoE (Q-112) -- and binds the interface
 /// when it appears rather than refusing to start (Q-091).
-fn nothing_failed_to_start(said: &str) {
+fn nothing_failed_to_start(said: &str, not_mounted: &[(&str, &str)]) {
     let failures: Vec<&str> = said
         .lines()
-        .filter(|line| line.contains("Failed to start"))
+        .filter(|line| {
+            line.contains("Failed to start")
+                // A mount's failure as the journal says it, whole: the
+                // console's own line shortens the unit's name in the middle.
+                || (line.contains("systemd[1]:") && UNMOUNTED.iter().any(|said| line.contains(said)))
+        })
         // The daemon's own unit exits non-zero when a claim failed, which is
         // its report rather than the system failing to come up. What it found
         // is asserted where the claims are.
         .filter(|line| !line.contains("atomos-testd"))
+        .filter(|line| !not_mounted.iter().any(|(unit, _)| line.contains(unit)))
         .collect();
     assert!(
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
+    // And what is excused fails, loudly: a mount that waited quietly for a
+    // pool that is not there would be the boot Q-061 decided against.
+    for (unit, why) in not_mounted {
+        assert!(
+            said.lines().any(|line| line.contains(unit)
+                && UNMOUNTED.iter().any(|said| line.contains(said))),
+            "{unit} was excused ({why}) and did not fail: work that has landed, or a mount \
+             that waits in silence:\n{}",
+            tail(said)
+        );
+    }
 }
+
+/// What systemd says of a mount that did not happen: its own wait ran out, the
+/// device's did first, or the filesystem refused.
+const UNMOUNTED: &[&str] = &[
+    "Timed out mounting",
+    "Dependency failed for",
+    "Failed to mount",
+];
+
+/// What the gateway does not mount yet, and why: the pool is made by the
+/// installer, which is not built, and each of its mounts fails at boot --
+/// within seconds and visibly, because a machine whose data is not there is
+/// broken (Q-061). The list falls away the day the installer makes a pool.
+const NOT_MOUNTED_YET: &[(&str, &str)] = &[
+    (
+        "srv.mount",
+        "the pool `system` is made by the installer, which is not built",
+    ),
+    ("var-lib-postgresql.mount", "the same pool"),
+];
 
 /// What the daemon said, whichever way its lines reached the console.
 ///
@@ -600,8 +637,8 @@ const VM_CONFIGURATION: &str = "../../examples/runner.atomos.yaml";
 const VM_NOT_BUILT_YET: &[(&str, &str)] = &[
     (
         "storage:",
-        "the partition is on the disk at its size, and nothing makes a filesystem on it or \
-         mounts it yet -- that is the storage module, the same as for an installation",
+        "the partition is on the disk at its size, and who makes it a filesystem is Q-114: \
+         until then nothing does, and nothing mounts it",
     ),
     (
         "target:first_boot_runs_once",

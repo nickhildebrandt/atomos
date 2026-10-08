@@ -35,7 +35,7 @@ this whole document is about.
 | | | |
 | --- | --- | --- |
 | 1 | `atomos-init` | Unpacks the image into RAM, finds the data partition, hands over to systemd (built) |
-| 2 | The data partition is mounted | Storage: **not built** |
+| 2 | The data partition is mounted | Storage: the mounts are built; making the pool is **not** |
 | 3 | The machine ID is read from it, or written there on a first boot | Storage: **not built** |
 | 4 | The vault is unlocked — a passphrase on the console or a TPM sealed to the boot PCRs (Q-014) | **Not built** |
 | 5 | The runtime vault is available, and writes land in it (Q-016) | **Not built** |

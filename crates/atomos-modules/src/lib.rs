@@ -34,6 +34,7 @@ pub mod networks;
 pub mod packages;
 pub mod services;
 pub mod ssh;
+pub mod storage;
 pub mod systemd;
 pub mod systemfile;
 pub mod time;
@@ -87,6 +88,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(time::Time))?;
     registry.add(Box::new(files::Files))?;
     registry.add(Box::new(kiosk::Kiosk))?;
+    registry.add(Box::new(storage::Storage))?;
     Ok(registry)
 }
 

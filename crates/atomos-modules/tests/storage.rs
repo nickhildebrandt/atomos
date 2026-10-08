@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The image's half of the pools (Q-061).
+//!
+//! What a build writes so that a machine mounts its pools: the tools, and one
+//! mount unit per subvolume. Whether the pool is there is the machine's
+//! question -- the claims ask it, and until the installer makes pools the
+//! acceptance test excuses them by name.
+
+mod base;
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use atomos_config::parse;
+use atomos_engine::plan::{self, Auxiliary};
+use atomos_engine::run;
+use atomos_engine::store::Cache;
+use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::{Rootfs, Sources};
+
+/// A sandbox that installs nothing and remembers what it was asked for.
+#[derive(Default)]
+struct Recording {
+    asked: Mutex<Vec<String>>,
+}
+
+impl Sandbox for Recording {
+    fn run(
+        &self,
+        image: &Rootfs,
+        commands: &[Vec<String>],
+        _: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, Refusal> {
+        let mut asked = self.asked.lock().expect("nothing else holds it");
+        for command in commands {
+            asked.extend(command.iter().cloned());
+        }
+        Ok(Rootfs::seeded(image.entries().clone()).expect("a tree the image can hold"))
+    }
+}
+
+fn build(source: &str, sandbox: &Recording) -> Rootfs {
+    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        sandbox,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    image
+}
+
+fn text(image: &Rootfs, path: &str) -> String {
+    String::from_utf8(
+        image
+            .read(path)
+            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
+            .to_vec(),
+    )
+    .expect("a text file")
+}
+
+/// Two subvolumes with mounts of their own, and one a service keeps its
+/// state on.
+const INSTALLED: &str = "\
+schema: 2
+name: gw
+services:
+  - name: metrics
+    description: Counts things
+    command: /usr/bin/metrics
+    isolated: false
+    subvolume: metrics
+storage:
+  pools:
+    - name: system
+      disks: 2
+      subvolumes:
+        - name: postgres
+          mount: /var/lib/postgresql
+        - name: srv
+          mount: /srv
+        - name: metrics
+";
+
+#[test]
+fn every_subvolume_is_mounted_by_a_unit_of_its_own_from_the_pool_s_label() {
+    let sandbox = Recording::default();
+    let image = build(INSTALLED, &sandbox);
+    for (unit, path, subvolume) in [
+        (
+            "var-lib-postgresql.mount",
+            "/var/lib/postgresql",
+            "postgres",
+        ),
+        ("srv.mount", "/srv", "srv"),
+        (
+            "var-lib-private-metrics.mount",
+            "/var/lib/private/metrics",
+            "metrics",
+        ),
+    ] {
+        let mount = text(&image, &format!("/etc/systemd/system/{unit}"));
+        for line in [
+            "What=/dev/disk/by-label/system\n".to_owned(),
+            format!("Where={path}\n"),
+            "Type=btrfs\n".to_owned(),
+            format!("Options=nodev,nosuid,subvol=/{subvolume}\n"),
+            // Loud and fast: a missing pool is a broken machine (Q-061).
+            "JobTimeoutSec=10s\n".to_owned(),
+            "WantedBy=local-fs.target\n".to_owned(),
+        ] {
+            assert!(mount.contains(&line), "{line:?} in {unit}:\n{mount}");
+        }
+        assert!(
+            matches!(
+                image
+                    .entry(&format!("/etc/systemd/system/local-fs.target.wants/{unit}"))
+                    .map(|entry| &entry.content),
+                Some(Content::Symlink(target)) if *target == format!("../{unit}")
+            ),
+            "{unit} is enabled"
+        );
+    }
+    // And the pool's device is waited for no longer than its mounts wait.
+    let patience = text(
+        &image,
+        "/etc/systemd/system/dev-disk-by\\x2dlabel-system.device.d/10-atomos-patience.conf",
+    );
+    assert!(
+        patience.contains("JobRunningTimeoutSec=10s\n"),
+        "{patience}"
+    );
+    let asked = sandbox.asked.lock().expect("ours");
+    assert!(asked.iter().any(|word| word == "btrfs-progs"), "{asked:?}");
+}
+
+#[test]
+fn a_virtual_machine_s_pool_is_made_by_nobody_yet_and_mounted_by_nothing() {
+    // Q-114: its partitions are laid out empty, and a mount that could only
+    // ever fail is not one to write.
+    let sandbox = Recording::default();
+    let image = build(
+        "schema: 2\nname: runner\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      \
+         disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: work\n          \
+         mount: /srv/work\nvm:\n  pools:\n    data: 2GiB\n",
+        &sandbox,
+    );
+    assert!(!image.exists("/etc/systemd/system/srv-work.mount"));
+    let asked = sandbox.asked.lock().expect("ours");
+    assert!(!asked.iter().any(|word| word == "btrfs-progs"), "{asked:?}");
+}
+
+#[test]
+fn a_machine_without_pools_mounts_nothing() {
+    let image = build("schema: 2\nname: plain\n", &Recording::default());
+    assert!(
+        !image.entries().keys().any(|path| std::path::Path::new(path)
+            .extension()
+            .is_some_and(|e| e == "mount")),
+        "no mount unit at all"
+    );
+}
+
+#[test]
+fn a_step_with_nothing_to_mount_is_refused_rather_than_guessed_at() {
+    use atomos_modulekit::{Build, Module as _, Step};
+
+    let sandbox = Recording::default();
+    let mut image = base::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+        written: &atomos_modulekit::Written::default(),
+    };
+    let Err(error) =
+        atomos_modules::storage::Storage.run(&Step::new("storage", "mount nothing"), &mut build)
+    else {
+        panic!("a step with nothing to mount should be refused");
+    };
+    assert!(error.to_string().contains("nothing to mount"), "{error}");
+}

@@ -1859,6 +1859,9 @@ stage_mechanism() {
         # systemd in test mode loads units as any user and starts nothing; it
         # is how a unit's words are asked of the program that reads them.
         "atomos-modules:/usr/lib/systemd/systemd systemd-analyze:systemd_reads"
+        # A mount unit's name is its path as systemd escapes it, and systemd
+        # refuses one whose Where= says otherwise (Q-061).
+        "atomos-modules:systemd-escape systemd-analyze:systemd_verifies"
         # And systemd's own measure of what a daemon of Debian's may do once
         # atomos's drop-in is laid over it, held under its ceiling (Q-091).
         "atomos-modules:systemd-analyze:systemd_analyze_scores"

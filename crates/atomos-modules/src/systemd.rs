@@ -990,6 +990,160 @@ fn what_was_decided(out: &mut String, service: &Service) {
     }
 }
 
+/// A filesystem mounted at boot: a mount unit, which is how this project says
+/// where something is mounted -- there is no `/etc/fstab` (master prompt D-30).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mount {
+    /// What is mounted, as a path the kernel's devices appear under:
+    /// `/dev/disk/by-label/data`.
+    pub what: String,
+    /// Where: an absolute path, which also names the unit.
+    pub path: String,
+    /// The filesystem: `btrfs`.
+    pub kind: String,
+    /// Its options, beside the ones every mount here has.
+    pub options: Vec<String>,
+    /// Why, in one line, for the unit's description and the build log.
+    pub because: String,
+}
+
+/// What every mount here has: nothing on it is a device node, and nothing on
+/// it runs with more rights than whoever started it (§12). Not `noexec`: a
+/// service may keep what it runs where it keeps its state.
+const MOUNT_OPTIONS: &[&str] = &["nodev", "nosuid"];
+
+/// How long a mount waits for its device before it fails, and how long the
+/// device is waited for at all (Q-061). A missing pool is a broken machine and
+/// should look like one -- in seconds, rather than after the minute and a half
+/// systemd waits for a device by default, which is a boot somebody sits out
+/// rather than one somebody reports.
+const MOUNT_PATIENCE: &str = "10s";
+
+/// The name systemd insists a unit for this path has: what `systemd-escape
+/// --path` makes of it.
+///
+/// The slashes between the path's parts are dashes, and everything that is not
+/// a letter, a digit, `:`, `_` or a `.` past the first character -- a dash
+/// included -- is written as `\xNN`, byte by byte. `/` alone is `-`.
+#[must_use]
+pub fn escaped_path(path: &str) -> String {
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    if parts.is_empty() {
+        return "-".to_owned();
+    }
+    let mut out = String::with_capacity(path.len());
+    for (n, byte) in parts.join("/").bytes().enumerate() {
+        match byte {
+            b'/' => out.push('-'),
+            b'.' if n > 0 => out.push('.'),
+            byte if byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_') => {
+                out.push(char::from(byte));
+            }
+            byte => {
+                let _ = write!(out, "\\x{byte:02x}");
+            }
+        }
+    }
+    out
+}
+
+/// Write a mount unit and enable it for the local filesystems.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a path that is not absolute, something mounted
+/// that is not a device, a line that is not one, or an option a mount unit
+/// cannot list as given; [`Error::Tree`], naming the unit.
+pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
+    let refused = |problem: String| Error::Unsupported {
+        module: ID,
+        problem: format!("the mount at {}: {problem}", mount.path),
+    };
+    if !mount.path.starts_with('/') || mount.path.split('/').any(|part| part == "..") {
+        return Err(refused("not an absolute path".to_owned()));
+    }
+    if !mount.what.starts_with("/dev/") {
+        return Err(refused(format!(
+            "{:?} is not a device: what is mounted here is a pool",
+            mount.what
+        )));
+    }
+    if let Some(line) = [&mount.what, &mount.path, &mount.kind, &mount.because]
+        .into_iter()
+        .find(|line| line.chars().any(char::is_control) || line.contains('%'))
+    {
+        return Err(refused(format!("{line:?} cannot be one line of a unit")));
+    }
+    if let Some(option) = mount
+        .options
+        .iter()
+        .find(|option| option.is_empty() || option.contains([',', ' ', '%']))
+    {
+        return Err(refused(format!("{option:?} is not one mount option")));
+    }
+
+    // systemd refuses a mount whose `Where=` is not the path its name says,
+    // so both are the path as systemd writes it: no empty part, no `.`.
+    let path = format!(
+        "/{}",
+        mount
+            .path
+            .split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect::<Vec<_>>()
+            .join("/")
+    );
+    let name = format!("{}.mount", escaped_path(&path));
+    // The device's own wait as well: one that ran on for its minute and a
+    // half after the mount gave up would hold the boot's jobs for nothing.
+    let device = format!("{}.device", escaped_path(&mount.what));
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{device}.d/10-atomos-patience.conf"),
+            contents: format!("[Unit]\nJobRunningTimeoutSec={MOUNT_PATIENCE}\n"),
+            because: format!("how long {} is waited for", mount.what),
+        },
+    )?;
+    let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
+    options.extend(mount.options.iter().map(String::as_str));
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{name}"),
+            contents: format!(
+                "[Unit]\n\
+                 Description={}\n\
+                 JobTimeoutSec={MOUNT_PATIENCE}\n\
+                 \n\
+                 [Mount]\n\
+                 What={}\n\
+                 Where={}\n\
+                 Type={}\n\
+                 Options={}\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy=local-fs.target\n",
+                mount.because,
+                mount.what,
+                path,
+                mount.kind,
+                options.join(",")
+            ),
+            because: format!("the mount at {}", mount.path),
+        },
+    )?;
+    rootfs
+        .link(
+            &format!("{DIRECTORY}/local-fs.target.wants/{name}"),
+            &format!("../{name}"),
+        )
+        .map_err(|source| Error::tree(ID, format!("enabling {name}"), source))
+}
+
 /// Where a package's own units live.
 pub(crate) const PACKAGED: &str = "/usr/lib/systemd/system";
 

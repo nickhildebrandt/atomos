@@ -60,10 +60,10 @@ examples/office-gateway.atomos.yaml: valid
     forwarding           on                               because it serves private
     first boot           remembered                       because `target: installation` has a disk to remember it on
   not built yet:
-    storage              no pool is made, encrypted or mounted yet, so what is written under a subvolume's mount point lives in memory and is gone at the next boot; that is the installer phase
+    storage              each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot and a service that keeps its state there does not start; making the pool is the installer phase
     networks             no declared network comes up: which socket each one is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
     vault: references    no secret reaches the image yet; the vault's runtime half is what delivers them
-  steps:        20
+  steps:        21
 ```
 
 The `decided:` lines are everything the configuration implies without saying
@@ -208,16 +208,17 @@ machine can be started from: a Unified Kernel Image.
 ```
 $ atomos build examples/office-gateway.atomos.yaml --output gw.efi
 examples/office-gateway.atomos.yaml: built gw.efi
-  base:         sha256:520c7157b4b1c3c46fa56bac0e748ea21d60956c0512b300e3b16d8757f68e2d
+  base:         sha256:d405c1e1d9eecbf30022d23766a0eea235e7f499aa33e357dfd29271a839f82a
   debian:       stable, which is trixie for this build
+  archive:      Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked now
   note: the configuration names 1 secret(s), and there is no vault at examples/office-gateway.atomos.vault
         the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
   decided:
     resolver             this machine, on the loopback    because it serves private
     forwarding           on                               because it serves private
     first boot           remembered                       because `target: installation` has a disk to remember it on
-  from base:    3268 paths
-  steps:        20 ran, 0 from the cache
+  from base:    3270 paths
+  steps:        21 ran, 0 from the cache
     - close everything but 6 opening(s) and 1 route(s)
     - install a kernel to boot
     - make the manual pages readable
@@ -228,6 +229,7 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - ask 9.9.9.9 and 149.112.112.112 about the rest
     - install busybox, tcpdump, vim
     - install the ssh server
+    - mount /var/lib/postgresql, /srv
     - harden the kernel, and route
     - call the machine gw01
     - say this image is office_gateway
@@ -238,12 +240,12 @@ examples/office-gateway.atomos.yaml: built gw.efi
     - create the account nick
     - copy ./motd to /etc/motd
     - let nick log in with 2 keys
-  root:         18701 paths, 245575680 bytes
-  bootable:     279944704 bytes
-  uki:          gw.efi, 279944704 bytes
+  root:         18804 paths, 248619008 bytes
+  bootable:     285012992 bytes
+  uki:          gw.efi, 285012992 bytes
   manifest:     gw.manifest.json
   sbom:         gw.spdx.json
-warning: storage is not built yet: no pool is made, encrypted or mounted yet, so what is written under a subvolume's mount point lives in memory and is gone at the next boot; that is the installer phase
+warning: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot and a service that keeps its state there does not start; making the pool is the installer phase
 warning: networks is not built yet: no declared network comes up: which socket each one is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning: vault: references is not built yet: no secret reaches the image yet; the vault's runtime half is what delivers them
 ```

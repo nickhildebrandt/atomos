@@ -43,9 +43,18 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     {
         out.push(Unbuilt {
             about: "storage",
-            instead: "no pool is made, encrypted or mounted yet, so what is written under a \
-                      subvolume's mount point lives in memory and is gone at the next boot; \
-                      that is the installer phase",
+            // An installation mounts its pools, which nobody makes yet; a
+            // virtual machine's disk has the partitions, which nobody makes
+            // a filesystem of (Q-114).
+            instead: if config.target_or_default() == crate::schema::Target::Installation {
+                "each subvolume is mounted from its pool, and no pool is made or encrypted yet, \
+                 so each mount fails at boot and a service that keeps its state there does not \
+                 start; making the pool is the installer phase"
+            } else {
+                "the disk has a partition for each pool, and nothing makes it a filesystem or \
+                 mounts it yet (Q-114), so what is written under a subvolume's mount point lives \
+                 in memory and is gone at the next boot"
+            },
         });
     }
     // Bound to a machine, its networks have their profiles; otherwise the
