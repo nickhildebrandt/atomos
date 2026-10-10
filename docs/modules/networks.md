@@ -137,6 +137,7 @@ level is the one the code assigns:
 | `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive" |
 | `networks:configured/<network>` | L2 | `nmcli` knows a connection by exactly that name |
 | `networks:address/<network>` | L2 | `nmcli` shows the address, or `auto` for `dhcp`, or `pppoe` — what the profile holds, not yet what the interface answers on |
+| `networks:up/<network>` | L3 | `ip -4 -o address show dev <network>` shows `inet <address> `, as the kernel writes it — or for `dhcp` an address marked `dynamic`, a lease a server on the other end handed out. What the profile came to. Not for `pppoe`, whose session has claims of its own |
 | `networks:served/<network>` | L1 | A `provider` network has its `interface=` line in `/etc/dnsmasq.d/10-<network>.conf` |
 | `networks:serves_nothing/<network>` | L1 | A `consumer` network has none in any of dnsmasq's files — the negative that matters |
 | `networks:dhcp_range/<network>` | L1 | The range is in that file |
@@ -165,13 +166,16 @@ network's profile is there, its address is DHCP's, and its default route leaves
 through it — every network claim holds. It boots
 [the office gateway](../../examples/office-gateway.atomos.yaml) without
 settings, because its `external` network is PPPoE (Q-112), and excuses by name
-`networks:configured/`, `networks:address/`, `networks:vlan/`,
-`networks:public/` and `networks:pppoe_`: each asks `nmcli` about a profile
-there is none of. Every other claim either example derives has to pass.
+`networks:configured/`, `networks:address/`, `networks:up/`, `networks:vlan/`,
+`networks:public/` and `networks:pppoe_`: each asks about a profile there is
+none of, or what would have come of it. Every other claim either example
+derives has to pass.
 
 A router and a client boot side by side on **two wires**, each machine bundling
-its two cards into a bond in LACP (Q-116): the router serves its network over
-the bond and the client is handed its address over it. The client, booted
+its two cards into a bond in LACP (Q-116): the router serves two networks over
+the bond — `private` untagged, `guests` in VLAN 20 — and the client is handed
+an address on each over it, so that its `networks:up/guests` is a lease that
+crossed both bonds tagged. The client, booted
 second, claims `networks:aggregated/lan` and holds it — the two bonds agreed on
 one aggregator across both wires. The router asks the same before the client
 is up, and excuses it by name for that reason.

@@ -1,7 +1,7 @@
-# A virtual machine that runs a network: the acceptance test of what a machine
-# serves on one (Q-052, Q-091). It joins the host's network on one card, which
-# is its way out, and runs `private` on the other, a wire to the client next
-# to it.
+# A virtual machine that runs two networks: the acceptance test of what a
+# machine serves on one (Q-052, Q-091). It joins the host's network on one
+# card, which is its way out, and runs `private` and `guests` on a bond of the
+# other two, two wires to the client next to it -- `guests` tagged (Q-116).
 
 schema: 2
 name: router
@@ -18,6 +18,12 @@ networks:
     address: 192.168.10.1/24
     dhcp:
       range: 192.168.10.100-192.168.10.200
+  - name: guests
+    role: provider
+    vlan: 20
+    address: 192.168.20.1/24
+    dhcp:
+      range: 192.168.20.100-192.168.20.200
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -25,4 +31,6 @@ dns:
 firewall:
   routes:
     - from: private
+      to: uplink
+    - from: guests
       to: uplink

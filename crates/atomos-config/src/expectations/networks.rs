@@ -41,6 +41,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     for network in &config.networks {
         out.extend(connection(network));
+        out.extend(up(network));
         out.extend(role_claims(config, network));
         out.extend(vlan(config, network));
         out.extend(bonded(config, network));
@@ -98,6 +99,41 @@ fn connection(network: &Network) -> Vec<Expectation> {
             },
         },
     ]
+}
+
+/// The network is up on the running machine: the device of its name carries
+/// its address -- the declared one, or one a DHCP server handed out, which the
+/// kernel marks `dynamic`. What the profile says is the claim above; this is
+/// whether anything came of it, and for a lease, that a server on the other
+/// end answered.
+fn up(network: &Network) -> Vec<Expectation> {
+    let name = &network.name.value;
+    let needle = match network.address.value.as_str() {
+        // The session's device and its address are the PPPoE claims'.
+        "pppoe" => return Vec::new(),
+        "dhcp" => " dynamic ".to_owned(),
+        // As the kernel writes it, which is the one way the schema takes it,
+        // with the space after it, so that 10.0.0.1/2 cannot pass on
+        // 10.0.0.1/24.
+        address => format!("inet {address} "),
+    };
+    vec![Expectation {
+        id: format!("networks:up/{name}"),
+        level: Level::Three,
+        origin: Origin::declared("networks.address", network.address.defined.line()),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "ip".to_owned(),
+                "-4".to_owned(),
+                "-o".to_owned(),
+                "address".to_owned(),
+                "show".to_owned(),
+                "dev".to_owned(),
+                name.clone(),
+            ],
+            needle,
+        },
+    }]
 }
 
 /// What the role promises, from the side it promises it.

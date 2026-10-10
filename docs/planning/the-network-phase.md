@@ -251,8 +251,10 @@ resolver carries something to ask it with.
    `plugins=keyfile`, `no-auto-default=*`. **Built.**
 2. **The keyfile writer**, as a pure function with the oracle behind it:
    `atomos_settings::profiles`, the `.link` files and the keyfiles for ethernet,
-   VLAN and wireless networks, held to `nmcli --offline`. **Built** — but for
-   PPPoE, which waits for [Q-112](../QUESTIONS.md).
+   VLAN and wireless networks and bonds, held to `nmcli --offline`. **Built** —
+   but for PPPoE: Q-112 named its devices, and it waits for the vault at boot
+   that delivers its password ([Q-120](../QUESTIONS.md)) and for a modem port
+   that carries only VLAN 7 ([Q-121](../QUESTIONS.md)).
 3. **The settings YAML** — [installer step 1](the-installer.md), the format
    that supplies the bindings. **Built.**
 4. **The thing that combines them** — D's build flag, `atomos build
@@ -262,7 +264,10 @@ resolver carries something to ask it with.
 5. **`.link` files** for the untagged networks — written by the same function,
    so the installer writes them when it calls it.
 6. **LACP, and several networks per port in anger** — what the master prompt's
-   bar asks for, once one network works.
+   bar asks for, once one network works. **Built** (Q-116): a bond in the
+   settings is a port like a card, LACP by default, and a router and a client
+   boot over two wires each, agree on LACP and carry two networks over it —
+   one untagged, one in VLAN 20 — the client holding a lease on each.
 
 ## What the three questions turned into
 

@@ -882,6 +882,50 @@ fn a_dhcp_consumer_is_claimed_to_use_automatic_addressing() {
     assert_eq!(needle, "auto");
 }
 
+#[test]
+fn a_network_is_claimed_up_with_its_address_or_a_lease() {
+    // What the profile came to on the running machine: the declared address,
+    // with the space after it so that a shorter prefix cannot pass on a longer
+    // one, or, for DHCP, an address a server handed out, which the kernel
+    // marks `dynamic`. A PPPoE session is the PPPoE claims' to ask about.
+    let source = indoc! {"
+        schema: 2
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 20
+            address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+          - name: external
+            role: consumer
+            address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe_isp
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+    "};
+    let expectations = derive(&config(source));
+    let up = |network: &str, needle: &str| {
+        assert_eq!(
+            check_of(&expectations, &format!("networks:up/{network}")),
+            Check::CommandOutputContains {
+                argv: argv(&["ip", "-4", "-o", "address", "show", "dev", network]),
+                needle: needle.to_owned(),
+            }
+        );
+    };
+    up("private", "inet 192.168.10.1/24 ");
+    up("wan", " dynamic ");
+    assert!(
+        !expectations.iter().any(|e| e.id == "networks:up/external"),
+        "a PPPoE session is asked about by its own claims"
+    );
+}
+
 // --- storage -----------------------------------------------------------
 
 #[test]

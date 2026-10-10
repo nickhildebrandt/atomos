@@ -453,10 +453,10 @@ fn the_system_came_up(said: &str) {
 const NOT_BUILT_YET: &[(&str, &str)] = &[
     // One entry per kind rather than a blanket `networks:`, because the backend
     // itself is built now and a claim that passes has no business being
-    // excused. Every one of these asks `nmcli` about a profile, and there are
-    // no profiles: which socket a network is on decides both the connection's
-    // type and a VLAN's parent, so it comes from outside the configuration
-    // (the network phase, Q-052).
+    // excused. Every one of these asks `nmcli` about a profile, or the kernel
+    // about what a profile brings up, and there are no profiles: which socket
+    // a network is on decides both the connection's type and a VLAN's parent,
+    // so it comes from outside the configuration (the network phase, Q-052).
     (
         "networks:configured/",
         "there is no keyfile for the network yet",
@@ -464,6 +464,10 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
     (
         "networks:address/",
         "an address lives in a keyfile, and there is none",
+    ),
+    (
+        "networks:up/",
+        "and with no keyfile no device carries the network's address",
     ),
     ("networks:vlan/", "so does a VLAN id"),
     (
@@ -1060,8 +1064,14 @@ const CLIENT_NOT_BUILT_YET: &[(&str, &str)] = &[(
 )];
 
 /// Settings that bundle these cards into a bond called `trunk`, and bind each
-/// named network to the card with this address -- or to the bond -- untagged.
-fn settings_binding(hostname: &str, trunk: &[&str], cards: &[(&str, &str)]) -> String {
+/// named network to the card with this address -- or to the bond -- untagged,
+/// and each `tagged` one with its VLAN id.
+fn settings_binding(
+    hostname: &str,
+    trunk: &[&str],
+    cards: &[(&str, &str)],
+    tagged: &[(&str, &str)],
+) -> String {
     use std::fmt::Write as _;
     let mut settings = format!("settings: 1\nhostname: {hostname}\n");
     if !trunk.is_empty() {
@@ -1072,10 +1082,14 @@ fn settings_binding(hostname: &str, trunk: &[&str], cards: &[(&str, &str)]) -> S
         );
     }
     settings.push_str("networks:\n");
-    for (network, card) in cards {
+    let bound = cards
+        .iter()
+        .map(|binding| (binding, false))
+        .chain(tagged.iter().map(|binding| (binding, true)));
+    for ((network, port), tagged) in bound {
         let _ = write!(
             settings,
-            "  - name: {network}\n    port: {card}\n    tagged: false\n"
+            "  - name: {network}\n    port: {port}\n    tagged: {tagged}\n"
         );
     }
     settings.push_str("vault:\n  unlock: tpm\n");
@@ -1084,12 +1098,13 @@ fn settings_binding(hostname: &str, trunk: &[&str], cards: &[(&str, &str)]) -> S
 
 #[test]
 fn a_router_serves_its_network_to_a_machine_on_it() {
-    // Q-052, Q-091 and Q-116 end to end: a machine that runs a network, bound
-    // to its cards, and a second one on two wires to it. Each bundles its two
-    // cards into a bond and the two bonds agree on LACP over the wires; the
+    // Q-052, Q-091 and Q-116 end to end: a machine that runs two networks,
+    // bound to its cards, and a second one on two wires to it. Each bundles
+    // its two cards into a bond and the two bonds agree on LACP over the
+    // wires, which carry both networks -- one untagged, one in VLAN 20. The
     // router's dnsmasq starts under the drop-in that confines it and answers
-    // over them: the client is handed its address and its way out by it, and
-    // the router resolves through itself.
+    // on each: the client is handed an address on both by it, and its way
+    // out on the one it calls public, and the router resolves through itself.
     let router_at = workspace("built-router");
     build_for(
         &router_at,
@@ -1098,13 +1113,19 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
             "router",
             &PRIVATE_CARDS,
             &[("uplink", UPLINK_CARD), ("private", "trunk")],
+            &[("guests", "trunk")],
         ),
     );
     let client_at = workspace("built-client");
     build_for(
         &client_at,
         CLIENT_CONFIGURATION,
-        &settings_binding("client", &CLIENT_CARDS, &[("lan", "trunk")]),
+        &settings_binding(
+            "client",
+            &CLIENT_CARDS,
+            &[("lan", "trunk")],
+            &[("guests", "trunk")],
+        ),
     );
 
     // A port for each wire nobody else has: asked of the kernel, and given

@@ -994,6 +994,7 @@ fn addresses_that_are_not_addresses_are_rejected() {
         "192.168.10.1.5/24", // five octets
         "192.168.10/24",     // three octets
         "192.168.010.1/24",  // leading zero: octal to some parsers, not to others
+        "192.168.10.1/024",  // and in the length, which is /24 written back
         "192.168.10.256/24", // octet out of range
         "static",
         "",

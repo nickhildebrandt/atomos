@@ -407,6 +407,11 @@ fn validate_ssid(path: &str, ssid: &Spanned<String>) -> Result<(), ConfigError> 
 #[must_use]
 pub fn parse_cidr(value: &str) -> Option<([u8; 4], u8)> {
     let (address, prefix) = value.split_once('/')?;
+    // A leading zero refused here as in an octet: `/024` is `/24` to the
+    // kernel, and an address is written the one way it writes it back.
+    if prefix.len() > 1 && prefix.starts_with('0') {
+        return None;
+    }
     let prefix: u8 = decimal(prefix)?;
     if prefix > 32 {
         return None;

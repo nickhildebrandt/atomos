@@ -1,6 +1,7 @@
-# A virtual machine that joins the router's network and nothing else: what
-# it is handed there -- an address, a way out, a resolver -- is what the
-# router's dnsmasq serves.
+# A virtual machine that joins the router's two networks and nothing else:
+# what it is handed there -- an address on each, a way out, a resolver -- is
+# what the router's dnsmasq serves. Its way out is `lan`; `guests` arrives
+# tagged on the same bond and gives it an address and no route.
 
 schema: 2
 name: client
@@ -11,3 +12,7 @@ networks:
     role: consumer
     address: dhcp
     public: true
+  - name: guests
+    role: consumer
+    vlan: 20
+    address: dhcp
