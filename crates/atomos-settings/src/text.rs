@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-use crate::{Bond, Key, Mode, Pool, Refused, Settings, Unlocking, VERSION, Wiring, check::Error};
+use crate::{Bond, Key, Mode, Pool, Refused, Settings, Unlocking, Wiring, check::Error};
 
 /// A line and a column in the file.
 pub(crate) type Position = (u64, u64);
@@ -24,7 +24,6 @@ pub(crate) type Position = (u64, u64);
 /// the refusal is about.
 #[derive(Debug, Default)]
 pub(crate) struct Places {
-    pub(crate) version: Option<Position>,
     pub(crate) hostname: Option<Position>,
     pub(crate) unlock: Option<Position>,
     pub(crate) bonds: BTreeMap<String, Position>,
@@ -43,14 +42,11 @@ fn at<T>(spanned: &Spanned<T>) -> Position {
 /// The file as `serde` sees it.
 ///
 /// Separate from [`Settings`] rather than derived on it, because what is
-/// convenient to parse and what is convenient to use are different shapes: the
-/// version is a field here and a refusal there, and `vault.unlock` is a word
-/// here and a type there.
+/// convenient to parse and what is convenient to use are different shapes:
+/// `vault.unlock` is a word here and a type there.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
-    /// Which version wrote it.
-    settings: Spanned<u32>,
     /// What the machine is called.
     hostname: Spanned<String>,
     /// Sockets bundled into one port.
@@ -105,16 +101,6 @@ struct Vault {
     unlock: Spanned<String>,
 }
 
-/// Just the version, read before anything else.
-///
-/// A later atomos may have added a field, and what says so is the version, not
-/// the field it added: read strictly first, such a file would be "not a
-/// settings file".
-#[derive(Debug, Deserialize)]
-struct JustTheVersion {
-    settings: Spanned<u32>,
-}
-
 /// What the parser said, for the person who wrote the file.
 ///
 /// Without the lines it quotes, which may hold the passphrase a file was
@@ -166,47 +152,20 @@ impl serde_saphyr::MessageFormatter for InTheFileSTerms {
             // Only the widths this file has: another falls back to the
             // library's words rather than to a line no file reaches.
             Error::InvalidScalar { ty: "boolean", .. } => "expected true or false here".into(),
-            Error::InvalidScalar { ty: "u32", .. } => up_to(u32::MAX.into()),
             _ => serde_saphyr::UserMessageFormatter.format_message(error),
         }
     }
-}
-
-/// What a field of a whole number type takes.
-fn up_to(largest: u64) -> Cow<'static, str> {
-    format!("expected a whole number from 0 to {largest} here").into()
 }
 
 /// Read a settings file.
 ///
 /// # Errors
 ///
-/// [`Error::Unreadable`] for something that is not this file at all,
-/// [`Error::Later`] or [`Error::Earlier`] for a version this atomos does not
-/// know, and [`Error::Unusable`] for a word where a choice was expected.
+/// [`Error::Unreadable`] for something that is not this file at all, and
+/// [`Error::Unusable`] for a word where a choice was expected. No version is
+/// read: the reader keeps itself compatible with every earlier form of the
+/// file once there is a stable one (§13a).
 pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
-    if let Ok(version) = serde_saphyr::from_str::<JustTheVersion>(written)
-        && version.settings.value != VERSION
-    {
-        let wrote = version.settings.value;
-        let error = if wrote > VERSION {
-            Error::Later {
-                wrote,
-                known: VERSION,
-            }
-        } else {
-            Error::Earlier {
-                wrote,
-                known: VERSION,
-            }
-        };
-        let places = Places {
-            version: Some(at(&version.settings)),
-            ..Places::default()
-        };
-        return Err(Refused::at(error, &places));
-    }
-
     let file: File = serde_saphyr::from_str(written).map_err(|error| {
         Refused::at(
             Error::Unreadable {
@@ -265,7 +224,6 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
 /// Where everything a refusal can name was written.
 fn places_of(file: &File) -> Places {
     let mut places = Places {
-        version: Some(at(&file.settings)),
         hostname: Some(at(&file.hostname)),
         unlock: Some(at(&file.vault.unlock)),
         layout: file.layout.as_ref().map(at),
@@ -369,7 +327,6 @@ pub(crate) fn write(settings: &Settings) -> String {
          every update.\n\
          # No secret belongs in here: a passphrase, a key and a password are \
          the vault's.\n\
-         settings: {VERSION}\n\
          \n\
          # What this machine is called. Asked for once, at installation.\n\
          hostname: {}",

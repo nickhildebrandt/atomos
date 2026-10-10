@@ -1,6 +1,6 @@
 [package]
 name = "atomos-settings"
-description = "The settings file: the machine's own bindings, with a parser, a writer and a version"
+description = "The settings file: the machine's own bindings, with a parser and a writer"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

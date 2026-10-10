@@ -265,7 +265,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-vault` | Secrets, keys, TPM |
 | `atomos-agent` | The runtime Unix socket: networks, WireGuard profiles, access |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
-| `atomos-settings` | The settings file: the machine's own bindings, with a parser, a writer and a version |
+| `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-installer` | The program that assigns hardware and writes those bindings, with its terminal interface |
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
 | `atomos-output` | How every tool shows what it does: the route, its steps, the log and the summary (§6b) |
@@ -1836,6 +1836,28 @@ nothing, every time it happens. So waits are bounded deliberately rather than by
 a library's default, requests that do not depend on each other do not wait for
 each other, and a build that is going to fail says so before it does work it
 will throw away.
+
+## §13a Our files carry no version
+
+**No file atomos writes and reads back carries a version** — not the
+configuration, not the settings file, not the vault, not the record of a build
+(the owner, Q-122). A version field is a promise to keep reading old forms that
+nothing enforces, and a refusal by number of a file a reader could have
+understood.
+
+**From 1.0 on, the part that reads a file keeps itself compatible with every
+earlier form of it**: the reader of the settings, the reader of the
+configuration, the reader of the vault — each migrates what it finds by itself,
+or simply still reads it, and a newer atomos never refuses a file an older one
+wrote. That is the contract in place of a version number, and it binds the
+reader, because the reader is the one that knows both forms.
+
+**Before 1.0 — atomos is 0.x — a format may break.** A change to what a file
+says needs no compatibility with what it said before, and the owner says when
+the stable line begins.
+
+Formats that are somebody else's keep their own versions: qcow2's header,
+Argon2's parameters, OpenPGP's packets, an OCI manifest's media type.
 
 ## §14 Runtime model
 

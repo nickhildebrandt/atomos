@@ -460,7 +460,6 @@ fn the_record(
     packages: Vec<manifest::Package>,
 ) -> Manifest {
     Manifest {
-        manifest: manifest::VERSION,
         atomos: env!("CARGO_PKG_VERSION"),
         configuration: config.name.value.clone(),
         built: manifest::now(),

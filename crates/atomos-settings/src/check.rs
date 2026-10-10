@@ -28,32 +28,6 @@ pub enum Error {
         at: Option<(u64, u64)>,
     },
 
-    /// A later atomos wrote it.
-    #[error(
-        "these settings were written by a later atomos (version {wrote}, and this one knows \
-         {known}). A binding read wrongly is a machine that comes up on the wrong socket, so \
-         this is refused rather than half-understood"
-    )]
-    Later {
-        /// The version in the file.
-        wrote: u32,
-        /// The version this crate knows.
-        known: u32,
-    },
-
-    /// A version before the first this crate reads.
-    #[error(
-        "these settings say version {wrote}, which is older than any this atomos reads (it \
-         knows {known}). A binding read wrongly is a machine that comes up on the wrong socket, \
-         so this is refused rather than guessed at"
-    )]
-    Earlier {
-        /// The version in the file.
-        wrote: u32,
-        /// The version this crate knows.
-        known: u32,
-    },
-
     /// A value nothing can be made of.
     #[error("{field} is {value:?}, and has to be {expected}")]
     Unusable {

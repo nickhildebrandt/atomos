@@ -227,7 +227,6 @@ name = "atomos-installer"
 version = "0.1.0"
 dependencies = [
  "atomos-output",
- "atomos-settings",
 ]
 
 [[package]]

@@ -1,4 +1,3 @@
-settings: 1
 hostname: gw01
 bonds:
   - name: trunk

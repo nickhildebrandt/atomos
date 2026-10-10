@@ -56,8 +56,8 @@ existing. The order is the order the dependencies fall in, not a priority.
 
 ### 1. The settings file — the format, and nothing that uses it · **built**
 
-A file on the machine that holds the bindings, with a parser, a writer and a
-version: [`atomos-settings`](../settings.md). It is its own crate because three
+A file on the machine that holds the bindings, with a parser and a writer:
+[`atomos-settings`](../settings.md). It is its own crate because three
 sides read it and do not know each other, and the tool that writes it is a
 second crate because a terminal interface in the same crate as a file format is
 a crate nobody can test (Q-054).

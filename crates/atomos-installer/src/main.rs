@@ -5,7 +5,7 @@
 //! An image describes a *system*. It does not describe which socket, which disk
 //! or which machine — those are hardware, and hardware is assigned against the
 //! machine in front of you (`Q-034`). This is the one place that assignment
-//! happens, and [`atomos_settings`] is the file it writes.
+//! happens, and `atomos-settings` is the file it writes.
 //!
 //! Three jobs that are not the same job, cut into steps in
 //! [the installer](../../../docs/planning/the-installer.md): **install** binds
@@ -30,9 +30,8 @@
 #![warn(missing_docs)]
 
 fn main() -> std::process::ExitCode {
-    atomos_output::Output::new(false).error(&format!(
-        "atomos-installer is not built yet. It will write version {} of the settings file",
-        atomos_settings::VERSION
-    ));
+    atomos_output::Output::new(false).error(
+        "atomos-installer is not built yet. It will write the settings file a machine keeps",
+    );
     std::process::ExitCode::FAILURE
 }

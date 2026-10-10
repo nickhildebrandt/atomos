@@ -51,10 +51,10 @@ fn gateway() -> Settings {
 }
 
 /// The smallest thing that is still settings: a machine with a name and a vault.
-const BARE: &str = "settings: 1\nhostname: box\nvault:\n  unlock: passphrase\n";
+const BARE: &str = "hostname: box\nvault:\n  unlock: passphrase\n";
 
 fn bare(rest: &str) -> String {
-    format!("settings: 1\nhostname: box\nvault:\n  unlock: tpm\n{rest}")
+    format!("hostname: box\nvault:\n  unlock: tpm\n{rest}")
 }
 
 // --- the round trip ----------------------------------------------------
@@ -190,38 +190,19 @@ fn the_port_answers_to_the_name_of_its_untagged_network() {
 // --- what is refused ---------------------------------------------------
 
 #[test]
-fn a_file_from_a_later_atomos_is_refused_by_number() {
-    let Err(error) = Settings::read("settings: 2\nhostname: box\nvault:\n  unlock: tpm\n") else {
-        panic!("a version this one does not know is not a version to guess at");
-    };
-    assert_eq!(error.error, Error::Later { wrote: 2, known: 1 });
-    assert_eq!(error.position, Some((1, 11)), "at the version");
-    assert!(error.to_string().contains("wrong socket"), "{error}");
-
-    // With a field this one has never heard of, which is what a later version
-    // is likely to have: the version is what says so, not the field.
-    let Err(error) = Settings::read(
-        "settings: 2\nhostname: box\nvault:\n  unlock: tpm\nuplink:\n  backup: lte\n",
-    ) else {
-        panic!("a version this one does not know is not a version to guess at");
-    };
-    assert_eq!(error.error, Error::Later { wrote: 2, known: 1 }, "{error}");
-}
-
-#[test]
 fn an_empty_name_serial_or_layout_is_refused_where_it_was_written() {
     for (rest, named, line) in [
         (
             "storage:\n  - pool: \"\"\n    disks: [a]\n",
             "storage.pool",
-            6,
+            5,
         ),
         (
             "storage:\n  - pool: data\n    disks: [\"\"]\n",
             "storage.disks",
-            7,
+            6,
         ),
-        ("layout: \"\"\n", "layout", 5),
+        ("layout: \"\"\n", "layout", 4),
     ] {
         let Err(error) = Settings::read(&bare(rest)) else {
             panic!("{named} empty is not a {named}");
@@ -235,16 +216,6 @@ fn an_empty_name_serial_or_layout_is_refused_where_it_was_written() {
 }
 
 #[test]
-fn a_version_before_the_first_is_not_called_later() {
-    let Err(error) = Settings::read("settings: 0\nhostname: box\nvault:\n  unlock: tpm\n") else {
-        panic!("no atomos wrote version 0");
-    };
-    assert_eq!(error.error, Error::Earlier { wrote: 0, known: 1 });
-    assert_eq!(error.position, Some((1, 11)), "at the version");
-    assert!(!error.to_string().contains("later"), "{error}");
-}
-
-#[test]
 fn something_that_is_not_a_settings_file_says_so() {
     let Err(error) = Settings::read("this is a shopping list\n") else {
         panic!("that is not settings");
@@ -255,30 +226,20 @@ fn something_that_is_not_a_settings_file_says_so() {
 #[test]
 fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
     for (written, said) in [
-        ("- settings: 1\n", "expected `key: value` lines here"),
+        ("- ", "expected `key: value` lines here"),
         (
-            "settings: 1\nhostname: box\nnetworks: [a]\n",
+            "hostname: box\nnetworks: [a]\n",
             "expected `key: value` lines here",
         ),
-        ("settings: one\n", "a whole number from 0 to 4294967295"),
         (
-            "settings: 1\nhostname: box\nnetworks:\n  - name: wan\n    tagged: maybe\n",
+            "hostname: box\nnetworks:\n  - name: wan\n    tagged: maybe\n",
             "expected true or false here",
         ),
+        ("hostname: box\nnetworks: wan\n", "expected a list here"),
+        ("hostname: [box\n", "expected a single value here"),
+        ("hostname:\n", "expected a value here, and found none"),
         (
-            "settings: 1\nhostname: box\nnetworks: wan\n",
-            "expected a list here",
-        ),
-        (
-            "settings: 1\nhostname: [box\n",
-            "expected a single value here",
-        ),
-        (
-            "settings: 1\nhostname:\n",
-            "expected a value here, and found none",
-        ),
-        (
-            "settings: 1\nhostname: box\nvault:\n  unlock: tpm\n---\n",
+            "hostname: box\nvault:\n  unlock: tpm\n---\n",
             "multiple found",
         ),
     ] {
@@ -298,14 +259,13 @@ fn a_file_that_does_not_parse_says_where_and_nothing_more() {
     // The position the way every refusal gives it; none of the lines around
     // it, which could hold a passphrase that never belonged here; and not the
     // parser's advice to the program that called it.
-    let Err(error) =
-        Settings::read("settings: 1\nhostname: box\nhostname: again\nvault:\n  unlock: tpm\n")
+    let Err(error) = Settings::read("hostname: box\nhostname: again\nvault:\n  unlock: tpm\n")
     else {
         panic!("a key written twice");
     };
-    assert_eq!(error.position, Some((3, 1)), "{error}");
+    assert_eq!(error.position, Some((2, 1)), "{error}");
     let said = error.to_string();
-    assert!(said.starts_with("3:1: "), "{said}");
+    assert!(said.starts_with("2:1: "), "{said}");
     assert!(!said.contains("DuplicateKeyPolicy"), "{said}");
     assert!(!said.contains(" | "), "{said}");
     assert!(!said.contains("at line"), "said once: {said}");
@@ -313,7 +273,7 @@ fn a_file_that_does_not_parse_says_where_and_nothing_more() {
 
 #[test]
 fn a_way_of_opening_the_vault_that_does_not_exist_is_refused() {
-    let Err(error) = Settings::read("settings: 1\nhostname: box\nvault:\n  unlock: hope\n") else {
+    let Err(error) = Settings::read("hostname: box\nvault:\n  unlock: hope\n") else {
         panic!("hope is not a key");
     };
     assert!(error.to_string().contains("passphrase, or tpm"), "{error}");
@@ -322,22 +282,16 @@ fn a_way_of_opening_the_vault_that_does_not_exist_is_refused() {
 #[test]
 fn a_name_the_kernel_would_not_take_is_refused() {
     for name in ["", "-gw", "gw-", "GW01", "gw01.office.example.com", "gw_01"] {
-        let source = format!("settings: 1\nhostname: \"{name}\"\nvault:\n  unlock: tpm\n");
+        let source = format!("hostname: \"{name}\"\nvault:\n  unlock: tpm\n");
         let Err(error) = Settings::read(&source) else {
             panic!("{name:?} is not a hostname");
         };
         assert!(error.to_string().contains("hostname"), "{error}");
     }
     // Sixty-three is the label limit, and the limit is the last name that works.
-    let source = format!(
-        "settings: 1\nhostname: {}\nvault:\n  unlock: tpm\n",
-        "a".repeat(63)
-    );
+    let source = format!("hostname: {}\nvault:\n  unlock: tpm\n", "a".repeat(63));
     assert!(Settings::read(&source).is_ok());
-    let source = format!(
-        "settings: 1\nhostname: {}\nvault:\n  unlock: tpm\n",
-        "a".repeat(64)
-    );
+    let source = format!("hostname: {}\nvault:\n  unlock: tpm\n", "a".repeat(64));
     assert!(Settings::read(&source).is_err());
 }
 
@@ -556,7 +510,7 @@ fn a_field_nobody_knows_is_refused_rather_than_ignored() {
             "adpot",
         ),
         (
-            "settings: 1\nhostname: box\nvault:\n  unlock: tpm\n  pcrs: [7]\n".to_owned(),
+            "hostname: box\nvault:\n  unlock: tpm\n  pcrs: [7]\n".to_owned(),
             "pcrs",
         ),
     ] {
@@ -581,7 +535,7 @@ fn a_pool_being_adopted_says_so() {
 #[test]
 fn both_ways_of_opening_a_vault_round_trip() {
     for (word, key) in [("passphrase", Key::Passphrase), ("tpm", Key::Tpm)] {
-        let source = format!("settings: 1\nhostname: box\nvault:\n  unlock: {word}\n");
+        let source = format!("hostname: box\nvault:\n  unlock: {word}\n");
         let settings = Settings::read(&source).expect("it reads");
         assert_eq!(settings.vault.by, key);
         assert_eq!(key.word(), word);
@@ -635,7 +589,7 @@ fn a_mode_nobody_knows_is_refused_where_it_was_written() {
     let error = Settings::read(&source).expect_err("the kernel's word is not the file's");
     assert!(error.to_string().contains("bonds.mode"), "{error}");
     assert!(error.to_string().contains("lacp, active-backup"), "{error}");
-    assert_eq!(error.position, Some((7, 11)), "{error}");
+    assert_eq!(error.position, Some((6, 11)), "{error}");
 }
 
 /// What reading this refuses with.
@@ -657,7 +611,7 @@ fn a_bond_of_one_socket_is_a_socket_and_refused() {
          port: uplink\n    tagged: false\n",
     ));
     assert!(
-        said.contains("bundles 1 socket(s)") && said.ends_with("at Some(6)"),
+        said.contains("bundles 1 socket(s)") && said.ends_with("at Some(5)"),
         "{said}"
     );
 }
@@ -681,7 +635,7 @@ fn a_socket_belongs_to_one_bond_and_carries_nothing_else() {
         "{and_bound}"
     );
     assert!(
-        and_bound.ends_with("at Some(13)"),
+        and_bound.ends_with("at Some(12)"),
         "at the network's port: {and_bound}"
     );
 }
@@ -709,14 +663,14 @@ fn a_bond_is_named_apart_from_the_networks_and_once() {
         "bonds:\n  - name: Uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n",
     ));
     assert!(
-        unnamed.contains("bonds.name") && unnamed.ends_with("at Some(6)"),
+        unnamed.contains("bonds.name") && unnamed.ends_with("at Some(5)"),
         "{unnamed}"
     );
     let no_socket = refused(&bare(
         "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, eth0]\n",
     ));
     assert!(
-        no_socket.contains("bonds.ports") && no_socket.ends_with("at Some(7)"),
+        no_socket.contains("bonds.ports") && no_socket.ends_with("at Some(6)"),
         "{no_socket}"
     );
 }
@@ -727,7 +681,7 @@ fn a_bond_nothing_is_on_is_refused() {
         "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n",
     ));
     assert!(
-        said.contains("carries no network") && said.ends_with("at Some(6)"),
+        said.contains("carries no network") && said.ends_with("at Some(5)"),
         "{said}"
     );
 }

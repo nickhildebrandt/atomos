@@ -36,7 +36,7 @@ fn declared() -> Vec<Declared> {
 
 fn settings(hostname: &str) -> Settings {
     Settings::read(&format!(
-        "settings: 1\nhostname: {hostname}\nnetworks:\n  - name: private\n    port: \
+        "hostname: {hostname}\nnetworks:\n  - name: private\n    port: \
          a4:bb:6d:00:1f:02\n    tagged: false\n  - name: guests\n    port: a4:bb:6d:00:1f:02\n    \
          tagged: true\n  - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\nvault:\n  \
          unlock: tpm\n"
@@ -48,7 +48,7 @@ fn settings(hostname: &str) -> Settings {
 /// LACP, and the guest network tagged on the bond.
 fn bonded(hostname: &str) -> Settings {
     Settings::read(&format!(
-        "settings: 1\nhostname: {hostname}\nbonds:\n  - name: trunk\n    ports: \
+        "hostname: {hostname}\nbonds:\n  - name: trunk\n    ports: \
          [a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03]\nnetworks:\n  - name: private\n    port: \
          trunk\n    tagged: false\n  - name: guests\n    port: trunk\n    tagged: true\n  \
          - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\nvault:\n  unlock: tpm\n"
@@ -60,7 +60,7 @@ fn bonded(hostname: &str) -> Settings {
 /// they are in (Q-119): the bond of two, and the wireless card.
 fn slotted(hostname: &str) -> Settings {
     Settings::read(&format!(
-        "settings: 1\nhostname: {hostname}\nbonds:\n  - name: trunk\n    ports: \
+        "hostname: {hostname}\nbonds:\n  - name: trunk\n    ports: \
          [pci-0000:03:00.0, pci-0000:03:00.1]\nnetworks:\n  - name: private\n    port: \
          trunk\n    tagged: false\n  - name: guests\n    port: trunk\n    tagged: true\n  \
          - name: office\n    port: pci-0000:04:00.0\n    tagged: false\nvault:\n  unlock: tpm\n"

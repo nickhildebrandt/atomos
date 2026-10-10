@@ -14,15 +14,11 @@ use base64ct::{Base64Unpadded as Base64, Encoding as _};
 
 use crate::Cost;
 
-/// The first line of every vault written now, which is how one is recognised:
-/// version 2, sealed whole (Q-100).
-pub(crate) const MAGIC: &str = "atomos vault 2";
+/// The first line of every vault, which is how one is recognised. What it is,
+/// not which atomos wrote it: a vault carries no version (§13a).
+pub(crate) const MAGIC: &str = "atomos vault";
 
-/// The first line of a vault written before the seal. It is still read, and
-/// it becomes version 2 the next time anything in it changes.
-pub(crate) const UNSEALED: &str = "atomos vault 1";
-
-/// What the last line of a version 2 vault starts with: its seal, over every
+/// What the last line of a vault starts with: its seal, over every
 /// line above it. A space, which an entry line never has before its tab, so the
 /// seal can never be read as an entry -- whatever an entry is called.
 const SEAL: &str = "sealed ";
@@ -137,12 +133,11 @@ pub(crate) struct File {
     pub(crate) wrapped: Vec<u8>,
     /// The entries, still sealed, by name.
     pub(crate) entries: BTreeMap<String, Vec<u8>>,
-    /// The seal over the whole file, for a version 2 vault; a version 1 vault
-    /// has none.
-    pub(crate) seal: Option<Seal>,
+    /// The seal over the whole file.
+    pub(crate) seal: Seal,
 }
 
-/// A version 2 vault's seal, and the text it was made over.
+/// A vault's seal, and the text it was made over.
 pub(crate) struct Seal {
     /// The nonce and the tag.
     pub(crate) sealed: Vec<u8>,
@@ -243,15 +238,9 @@ pub(crate) fn read(written: &str) -> Result<File, Error> {
             Some((start, raw.strip_suffix('\n').unwrap_or(raw)))
         });
     let mut next = || lines.next().map(|(_, line)| line);
-    let sealed = match next() {
-        Some(MAGIC) => true,
-        Some(UNSEALED) => false,
-        _ => {
-            return Err(damaged(
-                "the first line is neither \"atomos vault 2\" nor \"atomos vault 1\"",
-            ));
-        }
-    };
+    if next() != Some(MAGIC) {
+        return Err(damaged("the first line is not \"atomos vault\""));
+    }
     let header = next()
         .ok_or_else(|| damaged("there is no header line"))?
         .to_owned();
@@ -275,11 +264,6 @@ pub(crate) fn read(written: &str) -> Result<File, Error> {
             ));
         }
         if let Some(written_seal) = line.strip_prefix(SEAL) {
-            if !sealed {
-                return Err(damaged(
-                    "a version 1 vault has no seal, and this one has a line for one",
-                ));
-            }
             seal = Some(Seal {
                 sealed: Base64::decode_vec(written_seal)
                     .map_err(|_| damaged("the seal is not base64"))?,
@@ -302,12 +286,12 @@ pub(crate) fn read(written: &str) -> Result<File, Error> {
             });
         }
     }
-    if sealed && seal.is_none() {
-        return Err(damaged(
-            "a version 2 vault ends with its seal, and this one does not: it was cut short, or \
-             the seal was taken away",
-        ));
-    }
+    let seal = seal.ok_or_else(|| {
+        damaged(
+            "a vault ends with its seal, and this one does not: it was cut short, or the seal \
+             was taken away",
+        )
+    })?;
 
     Ok(File {
         header,
@@ -379,7 +363,7 @@ pub(crate) fn usable_name(name: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, MAGIC, UNSEALED, header, parameters, read, usable_name, with_seal, write};
+    use super::{Error, MAGIC, header, parameters, read, usable_name, with_seal, write};
     use crate::Cost;
     use std::collections::BTreeMap;
 
@@ -462,54 +446,55 @@ mod tests {
         assert_eq!(back.entries.len(), 2);
         assert_eq!(back.entries["first"], vec![1u8; 8]);
         assert_eq!(back.wrapped, vec![9u8; 8]);
-        let seal = back.seal.expect("a version 2 vault has its seal");
-        assert_eq!(seal.sealed, vec![3u8; 40]);
-        assert_eq!(seal.over, super::covered(&lines));
+        assert_eq!(back.seal.sealed, vec![3u8; 40]);
+        assert_eq!(back.seal.over, super::covered(&lines));
 
-        // Version 1 is read too, without one: it gets one the next time it is
-        // written.
-        let older = read(&lines.replacen(MAGIC, UNSEALED, 1)).expect("version 1");
-        assert!(older.seal.is_none());
+        // Without its seal it is no vault: nothing is read that a seal does
+        // not cover.
+        let Err(unsealed) = read(&lines) else {
+            panic!("a vault with no seal");
+        };
+        assert!(
+            unsealed.to_string().contains("ends with its seal"),
+            "{unsealed}"
+        );
     }
 
     #[test]
     fn a_file_that_is_not_a_vault_says_so_before_anybody_is_asked_for_a_passphrase() {
         for (broken, expected) in [
             ("something else entirely\n", "first line"),
-            ("atomos vault 2\n", "no header line"),
-            ("atomos vault 1\n", "no header line"),
+            ("atomos vault 2\n", "first line"),
+            ("atomos vault 1\n", "first line"),
+            ("atomos vault\n", "no header line"),
             (
-                "atomos vault 1\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\n",
+                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\n",
                 "no master key",
             ),
             (
-                "atomos vault 1\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nnot base64!\n",
+                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nnot base64!\n",
                 "master key line is not base64",
             ),
             (
-                "atomos vault 1\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nno tab here\n",
+                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nno tab here\n",
                 "has no tab",
             ),
             (
-                "atomos vault 1\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nname\tnot base64!\n",
+                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nname\tnot base64!\n",
                 "not base64",
             ),
             (
-                "atomos vault 2\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nname\tAAAA\n",
+                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nname\tAAAA\n",
                 "ends with its seal, and this one does not",
             ),
             (
-                "atomos vault 2\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nsealed AAAA\n\
+                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nsealed AAAA\n\
                  name\tAAAA\n",
                 "something after the seal",
             ),
             (
-                "atomos vault 2\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nsealed not!\n",
+                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nsealed not!\n",
                 "seal is not base64",
-            ),
-            (
-                "atomos vault 1\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nsealed AAAA\n",
-                "version 1 vault has no seal",
             ),
         ] {
             let Err(error) = read(broken) else {
@@ -555,7 +540,7 @@ mod properties {
 
     use proptest::prelude::*;
 
-    use super::{MAGIC, UNSEALED, header, read, with_seal, write};
+    use super::{MAGIC, header, read, with_seal, write};
     use crate::Cost;
 
     /// One line of something that looks like a vault, often enough that the
@@ -563,7 +548,6 @@ mod properties {
     fn line() -> impl Strategy<Value = String> {
         prop_oneof![
             Just(MAGIC.to_owned()),
-            Just(UNSEALED.to_owned()),
             "sealed [A-Za-z0-9+/=]{0,40}",
             "\\$argon2id\\$v=19\\$m=[0-9]{1,7},t=[0-9]{1,2},p=[0-9]{1,2}\\$[A-Za-z0-9+/]{0,30}",
             "[A-Za-z0-9+/=]{0,40}",

@@ -30,6 +30,10 @@ wlan_office	3sT…            <- one line per entry: name, tab, sealed value
 wireguard_server	9aQ…
 ```
 
+(The first line is `atomos vault` today, with no number, and the file ends with
+the seal [decision 0019](0019-the-vault-sealed-whole.md) added: a file atomos
+reads back carries no version, §13a.)
+
 Four things follow from it being text with one entry per line, and all four are
 the reason:
 

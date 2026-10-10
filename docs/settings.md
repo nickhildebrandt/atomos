@@ -13,7 +13,6 @@ installed**, lives on its disk, and survives every update: an update replaces
 the UKI, never the machine's bindings.
 
 ```yaml
-settings: 1
 hostname: gw01
 
 bonds:
@@ -65,6 +64,15 @@ passphrase, a key, a PPPoE password: all of them are the vault's (master prompt
 section 20, Q-047). What `vault.unlock` records is *which* of the two ways this
 machine is opened, which is not a secret and is the one thing the machine has to
 know before it can ask for one.
+
+## No version, and a reader that keeps up
+
+The file says which machine, not which atomos wrote it: there is no version
+line ([§13a](../CONTRIBUTING.md#13a-our-files-carry-no-version), Q-122). A
+machine keeps its settings for years while newer atomos releases update it, so
+from 1.0 on **the reader keeps itself compatible with every earlier form of the
+file** — it migrates what it finds, or simply still reads it — rather than
+refusing an older file by number. Before 1.0 the format may still change.
 
 ## What each part says, and why it is that and not something else
 
@@ -144,7 +152,6 @@ somebody is still standing in front of the machine.
 
 | Refused | Because |
 | --- | --- |
-| A version this atomos does not know, later or earlier | A binding read wrongly is a machine that comes up on the wrong socket. The version is read before anything else, so a later file with a field this one has never heard of says so by its number |
 | A hostname the kernel would not take | One label, `a-z0-9-`, not starting or ending with a hyphen, and not a fully qualified name — the domain is the image's |
 | A port that is not a hardware address, a PCI slot, nor a bond | Six lowercase hex pairs, or `pci-` with the domain, bus, device and function in lowercase hex as udev writes them, so that what the installer writes into a `.link` file matches — or the name of a bond under `bonds` |
 | A bond of fewer than two sockets | One socket is a port of its own, named by its address |

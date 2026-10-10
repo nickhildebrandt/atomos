@@ -130,7 +130,6 @@ fn record() -> atomos_engine::manifest::Manifest {
     let packages = atomos_engine::manifest::installed(&image, &catalogue);
     {
         atomos_engine::manifest::Manifest {
-            manifest: 1,
             atomos: "0.1.0",
             configuration: "office_gateway".to_owned(),
             built: "2026-10-07T12:00:00Z".to_owned(),

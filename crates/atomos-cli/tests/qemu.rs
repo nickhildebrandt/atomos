@@ -338,9 +338,9 @@ fn the_build_said_what_it_built(said: &str, image: &[u8]) {
 /// what is in it, rather than about some build.
 fn the_record_is_of_this_build(record: &str, said: &str) {
     let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
-    assert_eq!(
-        manifest["manifest"], 2,
-        "the shape of record with every file in it"
+    assert!(
+        manifest.get("manifest").is_none(),
+        "a record carries no version (§13a)"
     );
     assert_eq!(
         manifest["image"]["bytes"],
@@ -900,7 +900,7 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
         &at,
         configuration.to_str().expect("a path that is text"),
         &format!(
-            "settings: 1\nhostname: kiosk01\nnetworks:\n  - name: office\n    port: \
+            "hostname: kiosk01\nnetworks:\n  - name: office\n    port: \
              {NETWORK_CARD}\n    tagged: false\nvault:\n  unlock: tpm\n"
         ),
     );
@@ -1078,7 +1078,7 @@ fn settings_binding(
     tagged: &[(&str, &str)],
 ) -> String {
     use std::fmt::Write as _;
-    let mut settings = format!("settings: 1\nhostname: {hostname}\n");
+    let mut settings = format!("hostname: {hostname}\n");
     if !trunk.is_empty() {
         let _ = write!(
             settings,

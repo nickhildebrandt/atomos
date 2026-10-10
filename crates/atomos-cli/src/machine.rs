@@ -565,7 +565,7 @@ mod tests {
 
     fn settings(hostname: &str, network: &str) -> Settings {
         Settings::read(&format!(
-            "settings: 1\nhostname: {hostname}\nnetworks:\n  - name: {network}\n    port: \
+            "hostname: {hostname}\nnetworks:\n  - name: {network}\n    port: \
              52:54:00:12:34:56\n    tagged: false\nvault:\n  unlock: tpm\n"
         ))
         .expect("settings")

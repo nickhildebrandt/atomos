@@ -67,7 +67,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-051 | Replacement text released: the `contract` stage fails when a module answers `cache_epoch` with anything but the computed table, and the build script fails the build if it cannot read a module's source. The hand-raised epoch and its `CACHE_EPOCH-UNCHANGED` justification are gone — §13 |
 | Q-052 | `NetworkManager` stays — WLAN and PPPoE were the reason and remain it. The **installer writes the binding as a keyfile of its own** that NetworkManager loads beside the ones in the image: nothing is patched, and no unit regenerates anything at each boot. Written once, because changed wiring is a deliberate act — an installation or a reconfiguration. A live boot has no installer and is therefore allowed to have no binding. PXE always has a fixed configuration written at build time: the same pure function, run earlier. The oracle is `nmcli --offline connection modify` — [the network phase](planning/the-network-phase.md) |
 | Q-053 | Both, derived rather than configured: a machine with a provider network gets `nameserver 127.0.0.1` and a dnsmasq that also listens on the loopback; a consumer-only machine gets `NetworkManager`'s own management with `dns=default`. The claim in each case is a real name resolution on the running machine |
-| Q-054 | Two new crates, not one: `atomos-settings` for the shared format — parser, writer, version — because it is a contract between sides that do not know each other and two parsers would drift, and `atomos-installer` for the tool with its terminal interface, which only uses it. §5 names both |
+| Q-054 | Two new crates, not one: `atomos-settings` for the shared format — parser and writer; the version it had is withdrawn by Q-122 — because it is a contract between sides that do not know each other and two parsers would drift, and `atomos-installer` for the tool with its terminal interface, which only uses it. §5 names both |
 | Q-055 | Keep the effect, take the decision: this project writes its own exclusion file, Docker's go, and the reason is in ours so that the next base image cannot change it behind us. All of Docker's principles are kept — no fsync, the cache deleted, no translations — because they are right for a sandbox that is thrown away. **One exception: manual pages and documentation stay in the image**, because an atomos machine is one where `man nft` works for somebody at the console at three in the morning |
 | Q-056 | Released: the SSH key pair with `ssh-keygen -y` as its oracle, and the `NetworkManager` keyfile with `nmcli --offline connection modify` in a round trip — §7 |
 | Q-057 | The **drop-in is the pattern**: a package's own file is never touched and behaviour is changed beside it, which is configuration in §12a's sense. Nothing a package ships is deleted — `sftp-server` stays and SFTP is always on, the option to turn it off falls away with the deletion, and the two cron scripts are **neutralised** by an apt configuration of ours that sets every `APT::Periodic` key to zero. Disabling a timer stays configuration — §12a |
@@ -135,32 +135,8 @@ the number meaningful, because code comments and documents refer to them.
 | Q-119 | Compile time, and **no boot-time service**: a stateless image is bound by the build, an installed machine by the installer on its disk, neither needs anything before udev, and no §15 exception is opened. `port:` on a network in the YAML takes a hardware address, a bond or a PCI path; bound there, it is not bound again in the settings; a stateless network nobody binds is a build error. Built, and booted: a client bound by the PCI slots of its cards, with no settings file — [the schema](schema/README.md#naming-the-socket-when-every-machine-has-the-same-one), [the settings file](settings.md) |
 | Q-120 | The secret agent speaks D-Bus through `zbus`, under a §14 exception as narrow as `atomos-oci`'s; a virtual machine — and only one — opens its vault from a hypervisor credential, said in its summary, never as a fallback after a TPM seal — [decided, to build](planning/decided.md#q-120--zbus-for-the-secret-agent-and-a-hypervisor-credential-for-a-vm) |
 | Q-121 | A socket that carries only PPPoE networks, each tagged, is allowed and named after the network — `external_port`, `external_vlan`, the session `external` — the port rule unchanged for every other socket: the provider's interface has rules of its own — [decided, to build](planning/decided.md#q-121--a-socket-only-pppoe-uses) |
+| Q-122 | No file atomos writes and reads back carries a version — configuration, settings, vault, build record. From 1.0 on, every reader keeps itself compatible with every earlier form of its file, migrating by itself; before 1.0 a format may break, and the owner says when stable begins — [§13a](../CONTRIBUTING.md#13a-our-files-carry-no-version) |
 
 ---
 
-## Q-122 — The settings file's `settings: 1`: the same as the configuration's version?
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-10 |
-| **Area** | Q-054 (the settings format: parser, writer, version), the removal of `schema:` |
-| **Status** | open — the configuration's `schema:` is gone as ordered; this one is kept until answered |
-
-The configuration's `schema: 2` is removed: it came from the old Go build, and
-the new YAML needs no version. The **settings file** has a version line of its
-own, `settings: 1`, and it is not the same kind of thing. Q-054 decided it with
-the format — "parser, writer, version" — because the settings file is the one
-file that **outlives the atomos that wrote it**: the installer writes it onto a
-machine's disk, and every later update, built by a newer atomos, reads it back.
-A configuration lives beside the atomos that builds it; a settings file lives
-on a machine for years.
-
-a. **Keep `settings: 1`**, as Q-054 decided: a newer atomos that changes the
-   format can tell an old file from a new one and say what to do, instead of
-   refusing a field it no longer knows on a machine nobody is looking at.
-b. **Remove it too**, for the same reason as `schema:`: one format, the one this
-   atomos reads, and a format change handled when there is one.
-
-**My recommendation: a** — the version exists for the case where the reader is
-newer than the writer, which is the ordinary case for this file and never the
-case for a configuration.
+No question is open.

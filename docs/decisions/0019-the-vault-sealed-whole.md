@@ -41,7 +41,11 @@ sealed 8kQw…                <- every line above, sealed with the master key
 - **The line cannot be an entry.** It starts with `sealed` and a space, and an
   entry line has a tab before anything else; a name may not contain a space.
 - **Version 1 is still read**, with no seal, and every write writes version 2:
-  a vault becomes sealed the first time anything in it changes.
+  a vault becomes sealed the first time anything in it changes. *Amended by
+  Q-122:* a vault carries no version — its first line is `atomos vault` — and an
+  unsealed one is no longer read: before 1.0 a format may break, and from then
+  on the reader keeps itself compatible without a number
+  ([§13a](../../CONTRIBUTING.md#13a-our-files-carry-no-version)).
 - **The names stay readable without the passphrase** (0012): `atomos validate`
   reads them, and cannot check the seal — it trusts nothing of a vault but the
   names it holds.

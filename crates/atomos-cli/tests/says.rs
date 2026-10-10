@@ -231,7 +231,7 @@ fn every_command_runs_to_its_end_without_a_person() {
     std::fs::write(at.join("gw.img"), &image).expect("an image");
     std::fs::write(
         at.join("machine.yaml"),
-        "settings: 1\nhostname: gw01\nvault:\n  unlock: passphrase\n",
+        "hostname: gw01\nvault:\n  unlock: passphrase\n",
     )
     .expect("settings");
 

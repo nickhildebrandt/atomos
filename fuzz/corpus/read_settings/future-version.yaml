@@ -1,4 +1,0 @@
-settings: 2
-hostname: box
-vault:
-  unlock: tpm

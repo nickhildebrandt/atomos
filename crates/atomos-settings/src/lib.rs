@@ -34,7 +34,6 @@
 //! (master prompt section 20, `Q-047`).
 //!
 //! ```text
-//! settings: 1
 //! hostname: gw01
 //!
 //! bonds:
@@ -90,7 +89,6 @@ impl Refused {
     pub(crate) fn at(error: Error, places: &text::Places) -> Self {
         let position = match &error {
             Error::Unreadable { at, .. } => *at,
-            Error::Later { .. } | Error::Earlier { .. } => places.version,
             Error::Unusable { field, value, .. } => match *field {
                 "hostname" => places.hostname,
                 "vault.unlock" => places.unlock,
@@ -127,13 +125,6 @@ impl Refused {
         Self { position, error }
     }
 }
-
-/// The version this crate writes, and the only one it reads.
-///
-/// A file from a later atomos is refused by number rather than
-/// half-understood: a binding read wrongly is a machine that comes up on the
-/// wrong socket.
-pub const VERSION: u32 = 1;
 
 /// Everything a machine knows about itself that its image cannot.
 #[derive(Debug, Clone, PartialEq, Eq)]

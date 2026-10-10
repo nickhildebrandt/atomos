@@ -32,15 +32,6 @@ fn seen(vault: &Vault, name: &str) -> Vec<u8> {
         .clone()
 }
 
-/// The same file as version 1 wrote it: the old first line, and no seal.
-fn as_version_1(written: &str) -> String {
-    written
-        .replacen("atomos vault 2\n", "atomos vault 1\n", 1)
-        .split_inclusive('\n')
-        .filter(|line| !line.starts_with("sealed "))
-        .collect()
-}
-
 /// A vault with two entries in it, and what it is written as.
 fn two_entries() -> (Vault, String) {
     let mut vault = Vault::create(&phrase("a long passphrase"), Cost::FLOOR).expect("a vault");
@@ -197,14 +188,6 @@ fn an_entry_moved_to_another_name_does_not_open() {
         panic!("a renamed line opened");
     };
     assert!(matches!(error, Error::Unsealed), "{error}");
-
-    // And a version 1 vault, which has no seal, still refuses the entry.
-    let opened =
-        Vault::open(&as_version_1(&swapped), &phrase("a long passphrase")).expect("it still opens");
-    let Err(error) = opened.get("wlan_elsewhere") else {
-        panic!("that is not where it was sealed");
-    };
-    assert!(error.to_string().contains("does not open"), "{error}");
 }
 
 #[test]
@@ -220,16 +203,6 @@ fn a_secret_that_was_edited_stops_being_a_secret() {
         panic!("an edited line opened");
     };
     assert!(matches!(error, Error::Unsealed), "{error}");
-
-    // Without a seal -- version 1 -- the entry itself refuses, and only it.
-    let opened =
-        Vault::open(&as_version_1(&damaged), &phrase("a long passphrase")).expect("it still opens");
-    assert!(opened.get("pppoe-isp").is_err());
-    assert_eq!(
-        seen(&opened, "wlan_office"),
-        b"the wireless passphrase",
-        "and the entry beside it is untouched"
-    );
 }
 
 #[test]
@@ -283,8 +256,8 @@ fn a_line_taken_away_or_added_stops_the_vault_opening() {
         assert!(matches!(error, Error::Unsealed), "{error}");
     }
 
-    // A vault without its seal is not a version 2 vault at all, and says so
-    // before anybody is asked for a passphrase.
+    // A vault without its seal is no vault at all, and says so before
+    // anybody is asked for a passphrase.
     let unsealed: String = written
         .split_inclusive('\n')
         .filter(|line| !line.starts_with("sealed "))
@@ -293,27 +266,6 @@ fn a_line_taken_away_or_added_stops_the_vault_opening() {
         Vault::names(&unsealed),
         Err(Error::Damaged { .. })
     ));
-}
-
-#[test]
-fn a_version_1_vault_opens_and_is_sealed_when_it_is_written_again() {
-    let (_, written) = two_entries();
-    let older = as_version_1(&written);
-    assert!(older.starts_with("atomos vault 1\n"), "{older}");
-
-    let opened = Vault::open(&older, &phrase("a long passphrase")).expect("version 1 opens");
-    assert_eq!(seen(&opened, "pppoe-isp"), b"hunter2");
-    let again = opened.written().expect("written");
-    assert!(again.starts_with("atomos vault 2\n"), "{again}");
-    assert!(
-        again
-            .lines()
-            .last()
-            .is_some_and(|line| line.starts_with("sealed ")),
-        "{again}"
-    );
-    let reopened = Vault::open(&again, &phrase("a long passphrase")).expect("it opens");
-    assert_eq!(seen(&reopened, "wlan_office"), b"the wireless passphrase");
 }
 
 #[test]

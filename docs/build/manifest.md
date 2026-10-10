@@ -12,9 +12,12 @@ explains it.
 
 ## What it says
 
+No version is among it: a record is read by whatever reads it as it is, and
+from 1.0 on atomos keeps every field it once wrote meaning what it meant
+([§13a](../../CONTRIBUTING.md#13a-our-files-carry-no-version)).
+
 | Field | |
 | --- | --- |
-| `manifest` | Which shape of record this is: raised when a field changes meaning or goes, not when one is added. `2` since `image` is the UKI whatever the target and every file is under `outputs` (Q-085) |
 | `atomos` | The version that built it |
 | `configuration` | The configuration's `name` |
 | `built` | When the build finished, RFC 3339 in UTC |

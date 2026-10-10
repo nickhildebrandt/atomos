@@ -12,7 +12,7 @@
 //! derivation is [decision 0001](../../../docs/decisions/0001-argon2-parameters.md).
 //!
 //! ```text
-//! atomos vault 2
+//! atomos vault
 //! $argon2id$v=19$m=1048576,t=3,p=4$c29tZSBzYWx0
 //! IhVn…                       <- the master key, wrapped
 //! wlan_office\t3sT…           <- one line per entry: name, tab, sealed value
@@ -180,8 +180,8 @@ impl Vault {
         })
     }
 
-    /// Open a vault that was written before -- a version 2 vault only if
-    /// every line is the one its seal was made over.
+    /// Open a vault that was written before -- only if every line is the one
+    /// its seal was made over.
     ///
     /// # Errors
     ///
@@ -207,10 +207,8 @@ impl Vault {
         // The whole file, before any of it is trusted: an entry put back from
         // an older version of the vault opens with its name as well as it ever
         // did, and only a seal over every line says it is not this vault's
-        // (Q-100). A version 1 vault has none; the next write gives it one.
-        if let Some(sealed) = &file.seal {
-            seal::unseal(&master, &sealed.sealed, &sealed.over).map_err(|()| Error::Unsealed)?;
-        }
+        // (Q-100).
+        seal::unseal(&master, &file.seal.sealed, &file.seal.over).map_err(|()| Error::Unsealed)?;
 
         Ok(Self {
             header: file.header,

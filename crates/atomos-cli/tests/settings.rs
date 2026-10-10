@@ -35,7 +35,7 @@ fn check(path: &Path) -> (bool, String) {
     (produced.status.success(), said)
 }
 
-const GATEWAY: &str = "settings: 1\nhostname: gw01\nnetworks:\n  \
+const GATEWAY: &str = "hostname: gw01\nnetworks:\n  \
      - name: wan\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n  \
      - name: private\n    port: a4:bb:6d:00:1f:02\n    tagged: false\n  \
      - name: guests\n    port: a4:bb:6d:00:1f:02\n    tagged: true\n\
@@ -68,7 +68,7 @@ fn a_machine_with_nothing_bound_yet_says_so_in_words() {
     let at = workspace("bare");
     let (ok, said) = check(&written(
         &at,
-        "settings: 1\nhostname: box\nvault:\n  unlock: passphrase\n",
+        "hostname: box\nvault:\n  unlock: passphrase\n",
     ));
     assert!(ok, "{said}");
     assert!(said.contains("none bound yet"), "{said}");
@@ -81,22 +81,15 @@ fn a_machine_with_nothing_bound_yet_says_so_in_words() {
 fn a_file_that_would_leave_a_machine_unable_to_come_up_is_refused() {
     let at = workspace("refused");
     for (contents, expected) in [
+        ("hostname: GW\nvault:\n  unlock: tpm\n", "hostname"),
         (
-            "settings: 1\nhostname: GW\nvault:\n  unlock: tpm\n",
-            "hostname",
-        ),
-        (
-            "settings: 2\nhostname: gw\nvault:\n  unlock: tpm\n",
-            "later atomos",
-        ),
-        (
-            "settings: 1\nhostname: gw\nvault:\n  unlock: tpm\nnetworks:\n  \
+            "hostname: gw\nvault:\n  unlock: tpm\nnetworks:\n  \
              - name: a\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n  \
              - name: b\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
             "both untagged",
         ),
         (
-            "settings: 1\nhostname: gw\nvault:\n  unlock: tpm\nstorage:\n  \
+            "hostname: gw\nvault:\n  unlock: tpm\nstorage:\n  \
              - pool: one\n    disks: [S1]\n  - pool: two\n    disks: [S1]\n",
             "one pool",
         ),
@@ -158,7 +151,7 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
             ),
         );
         let settings = atomos_settings::Settings::read(&format!(
-            "settings: 1\nhostname: box\nnetworks:\n  - name: {name:?}\n    port: \
+            "hostname: box\nnetworks:\n  - name: {name:?}\n    port: \
              a4:bb:6d:00:1f:01\n    tagged: false\nvault:\n  unlock: tpm\n"
         ));
         assert_eq!(
@@ -175,7 +168,7 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
             ),
         );
         let settings = atomos_settings::Settings::read(&format!(
-            "settings: 1\nhostname: box\nstorage:\n  - pool: {name:?}\n    disks: [S1]\n\
+            "hostname: box\nstorage:\n  - pool: {name:?}\n    disks: [S1]\n\
              vault:\n  unlock: tpm\n"
         ));
         assert_eq!(

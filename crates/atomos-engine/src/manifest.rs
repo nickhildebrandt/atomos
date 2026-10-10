@@ -21,19 +21,12 @@ use sha2::{Digest as _, Sha256};
 
 use crate::upstream::Asked;
 
-/// Which shape of record this is. Raised when a field changes meaning or goes;
-/// adding one does not. 2: `image` is the UKI whatever the target, and every
-/// file written is under `outputs` (Q-085).
-pub(crate) const VERSION: u32 = 2;
-
 /// Where `dpkg` keeps what is installed.
 const DPKG_STATUS: &str = "/var/lib/dpkg/status";
 
 /// The record of one build.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Manifest {
-    /// Which shape of record this is.
-    pub manifest: u32,
     /// The atomos that built it.
     pub atomos: &'static str,
     /// The configuration's `name`.

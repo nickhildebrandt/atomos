@@ -1,4 +1,3 @@
-settings: 1
 hostname: box
 vault:
   unlock: passphrase

@@ -1,6 +1,5 @@
 # Which machine this is. Written when it was installed, kept across every update.
 # No secret belongs in here: a passphrase, a key and a password are the vault's.
-settings: 1
 
 # What this machine is called. Asked for once, at installation.
 hostname: gw01
