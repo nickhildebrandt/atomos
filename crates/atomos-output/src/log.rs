@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The log: what every part of atomos says about itself.
+//!
+//! Every module and every part of the software can log, through `tracing`,
+//! at whatever level suits the line. What is seen of it is one switch: with
+//! `--verbose`, every line, laid out between the steps -- when, how loud,
+//! where from, what; without it, the warnings and the errors. Either way the
+//! newest line is what the running step shows it is doing, so that a package
+//! step that takes a minute says which package it is on.
+
+use std::fmt::Write as _;
+use std::time::Duration;
+
+use tracing::field::{Field, Visit};
+use tracing::level_filters::LevelFilter;
+use tracing::subscriber::Interest;
+use tracing::{Event, Level, Metadata, Subscriber};
+use tracing_subscriber::layer::{Context, Layer};
+
+use crate::Output;
+use crate::look::{self, Look};
+
+/// The display, as what hears the log.
+pub(crate) struct Log {
+    output: Output,
+}
+
+impl Log {
+    pub(crate) fn new(output: Output) -> Self {
+        Self { output }
+    }
+
+    /// Whether a line is heard at all. atomos's own, down to its debugging
+    /// -- the running step shows what it says -- and with `--verbose` down to
+    /// its tracing; everybody else's, warnings and errors, and everything with
+    /// `--verbose`.
+    fn wanted(&self, metadata: &Metadata<'_>) -> bool {
+        let level = *metadata.level();
+        if level <= Level::WARN || self.output.verbose() {
+            return true;
+        }
+        metadata.target().starts_with("atomos") && level <= Level::DEBUG
+    }
+}
+
+impl<S: Subscriber> Layer<S> for Log {
+    fn register_callsite(&self, metadata: &'static Metadata<'static>) -> Interest {
+        if self.wanted(metadata) {
+            Interest::always()
+        } else {
+            Interest::never()
+        }
+    }
+
+    fn enabled(&self, metadata: &Metadata<'_>, _: Context<'_, S>) -> bool {
+        self.wanted(metadata)
+    }
+
+    fn max_level_hint(&self) -> Option<LevelFilter> {
+        Some(if self.output.verbose() {
+            LevelFilter::TRACE
+        } else {
+            LevelFilter::DEBUG
+        })
+    }
+
+    fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
+        let mut text = Text::default();
+        event.record(&mut text);
+        let metadata = event.metadata();
+        self.output
+            .logged(*metadata.level(), metadata.target(), &text.finished());
+    }
+}
+
+/// A line's message and its other fields, as text.
+#[derive(Default)]
+struct Text {
+    message: String,
+    fields: String,
+}
+
+impl Text {
+    fn finished(self) -> String {
+        if self.fields.is_empty() {
+            self.message
+        } else if self.message.is_empty() {
+            self.fields.trim_start().to_owned()
+        } else {
+            format!("{}{}", self.message, self.fields)
+        }
+    }
+}
+
+impl Visit for Text {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        if field.name() == "message" {
+            self.message.push_str(value);
+        } else {
+            let _ = write!(self.fields, " {}={value:?}", field.name());
+        }
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "message" {
+            let _ = write!(self.message, "{value:?}");
+        } else {
+            let _ = write!(self.fields, " {}={value:?}", field.name());
+        }
+    }
+}
+
+/// A logged line as `--verbose` shows it: when, since the command started;
+/// how loud; which part of atomos; what. A message of several lines keeps
+/// its later lines under its first.
+pub(crate) fn laid_out(
+    look: Look,
+    since: Duration,
+    level: Level,
+    target: &str,
+    message: &str,
+) -> String {
+    let when = format!("{:>9.3}", since.as_secs_f64());
+    let (loud, coloured) = match level {
+        Level::ERROR => ("error", look.bad("error")),
+        Level::WARN => ("warn", look.warn("warn")),
+        Level::INFO => ("info", look.good("info")),
+        Level::DEBUG => ("debug", look.dim("debug")),
+        Level::TRACE => ("trace", look.dim("trace")),
+    };
+    // atomos's own parts without the name every one of them starts with, and
+    // in a column of their own, so that the messages start under each other.
+    let part = format!("{:<16}", target.strip_prefix("atomos_").unwrap_or(target));
+    let padding = " ".repeat(5 - loud.len());
+    let head = format!(
+        "   {} {coloured}{padding} {} ",
+        look.dim(&when),
+        look.dim(&part)
+    );
+    let indent = " ".repeat(look::width(&head));
+    let message = message.trim_end().replace('\n', &format!("\n{indent}"));
+    format!("{head}{message}")
+}

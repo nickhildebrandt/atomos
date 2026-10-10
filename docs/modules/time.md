@@ -31,8 +31,9 @@ is decided by one thing in the configuration:
 | The `networks` with `role: provider`, through their `address` | One `allow` line each, naming the network around the address with the host part cleared: `192.168.10.1/24` becomes `allow 192.168.10.0/24`, and `10.20.30.1/20` becomes `allow 10.20.16.0/20` |
 | No network with `role: provider` | No `allow` line: the machine keeps its own clock and answers nobody about it |
 
-The build log says which of the two it is: `keep the clock`, or
-`keep the clock, and serve it on 192.168.10.0/24 and 10.20.16.0/20`.
+The build says which of the two it is: `Configure time synchronisation
+(chrony)`, or `Configure time synchronisation (chrony), serving
+192.168.10.0/24, 10.20.16.0/20`.
 
 Two things are decided here and not offered:
 

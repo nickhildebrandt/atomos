@@ -148,5 +148,5 @@ fn the_step_says_what_it_is_for() {
         .iter()
         .map(|planned| planned.step.summary.as_str())
         .collect();
-    assert_eq!(summaries, ["make the manual pages readable"]);
+    assert_eq!(summaries, ["Install manual page viewer (man-db)"]);
 }

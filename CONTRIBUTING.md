@@ -227,13 +227,14 @@ every check this repository holds its own code to.
 
 ## §5 Workspace and dependency direction
 
-All seventeen crates are created on day one, even while empty. Cutting a grown
+All nineteen crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
-seventeen, each time deliberately and with the reason written down (`Q-015`,
-`Q-019`, `Q-054`). That
+seventeen, then nineteen, each time deliberately and with the reason written
+down (`Q-015`, `Q-019`, `Q-054`, and the owner's order of 2026-10-10 that put
+showing and asking each in a crate of its own, §6b). That
 is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-agent`, and did not, so that the agent
@@ -267,6 +268,8 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser, a writer and a version |
 | `atomos-installer` | The program that assigns hardware and writes those bindings, with its terminal interface |
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
+| `atomos-output` | How every tool shows what it does: the route, its steps, the log and the summary (§6b) |
+| `atomos-tui` | Everything a tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -285,6 +288,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-installer` depends on `atomos-settings` and on what it needs to look
   at the machine in front of it, and on nothing from the build side either. It
   runs where the hardware is.
+- `atomos-output` and `atomos-tui` depend on nothing of this project. Every
+  tool shows and asks through them, and they cannot reach into what they show.
 - `atomos-template` depends on nothing of this project, and on nothing that can
   reach a process or a file. That is the split §15.7 grants: **gathering** a
   value by running a command is the resolution phase's work (§14b),
@@ -603,9 +608,12 @@ a disk, checking a settings file, installing a machine — not for one of them.
   as professional output. Colour only where a terminal takes it, and never as the
   only carrier of meaning.
 
-**Enforcement:** the `contract` stage refuses a print macro in a tool's crate
-outside `atomos-output` — the daemons that run inside an image, which answer a
-serial line rather than a person, are the named exception.
+**Enforcement:** the `contract` stage refuses a print macro, and a write to
+standard output or standard error, in every crate but `atomos-output` and
+`atomos-tui`. The daemons that run inside an image, which answer a serial line
+or a socket rather than a person, are the named exception, and so is one line
+by its exact text: the notice the inside of the build sandbox gives the build
+that started it, which that build says as a warning.
 
 ### One switch for detail
 
@@ -626,8 +634,9 @@ that the look, the keys and the quality cannot drift apart. Both crates rest on
 widely used Rust libraries: `atomos-output` for status that asks nothing,
 `atomos-tui` for questions.
 
-**Enforcement:** the dependency check allows the terminal-interface library in
-`atomos-tui` alone.
+**Enforcement:** the `contract` stage allows a terminal library — `console`,
+`indicatif`, `ratatui`, `crossterm` and their kind — in `atomos-tui` and
+`atomos-output` alone.
 
 ### Every command runs without a person
 

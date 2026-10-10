@@ -1,21 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos write-image`: a disk image onto a device, as `dd` writes it, and
-//! visibly (Q-085).
+//! visibly (Q-085, Q-111).
 //!
 //! Building an image and putting it on a stick are two acts, so this is a
 //! command of its own and nothing in a configuration: it writes a `raw` image
-//! -- or, once there is one, an installer medium -- onto a device, every byte
-//! of it, with the progress on the screen. Everything that could stop it is
-//! asked before the first byte is written: whether the image is one, whether
-//! the device is a whole disk, large enough and in use by nothing, and whether
-//! this is root, which writing to a device needs -- never found out halfway.
+//! -- or, once there is one, an installer medium -- onto a device, with the
+//! progress on the screen. Everything that could stop it is asked before the
+//! first byte is written: whether the image is one, whether the device is a
+//! whole disk, large enough and in use by nothing, and whether this is root,
+//! which writing to a device needs -- never found out halfway.
+//!
+//! **And a person says yes to the disk by name** (Q-111): its vendor, model,
+//! size and whether it is removable, out of `/sys/block`, and the word `yes`
+//! typed out -- or `--yes`, for a script. A run with nobody there and no
+//! `--yes` is refused before the first step. A disk that is not removable is
+//! not refused: a server's second disk is a disk somebody writes an image onto.
+//!
+//! What the image does not store is not written as zeroes: the device is told
+//! to zero those ranges itself (`fallocate` with `FALLOC_FL_ZERO_RANGE`, the
+//! kernel's `BLKZEROOUT`), which a disk that knows how does without a byte of
+//! them crossing the bus.
 
+use std::cell::Cell;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
+use atomos_output::{Output, Route, Summary};
 
 /// How much is read and written at once.
 const CHUNK: usize = 4 << 20;
@@ -29,45 +42,22 @@ enum Destination {
     File,
 }
 
-/// How `write-image` says how far it is.
-pub(crate) struct Progress {
-    /// A bar on the terminal, or nothing when the output is not one.
-    bar: Option<indicatif::ProgressBar>,
+/// How far the write is, said to the step it is.
+struct Moved<'a> {
+    route: &'a Route,
+    step: usize,
+    done: Cell<u64>,
+    total: u64,
 }
 
-impl Progress {
-    /// On this bar, which the display draws when the error stream is a
-    /// terminal and nobody asked for quiet; a line at the end either way.
-    pub(crate) fn new(bar: Option<indicatif::ProgressBar>) -> Self {
-        Self { bar }
-    }
-
-    fn start(&self, total: u64) {
-        if let Some(bar) = &self.bar {
-            bar.set_length(total);
-            bar.set_style(
-                indicatif::ProgressStyle::with_template(
-                    "  {bar:40} {bytes} of {total_bytes}, {bytes_per_sec}, {eta} left",
-                )
-                .unwrap_or_else(|_| indicatif::ProgressStyle::default_bar()),
-            );
-        }
-    }
-
+impl Moved<'_> {
     fn advance(&self, bytes: u64) {
-        if let Some(bar) = &self.bar {
-            bar.inc(bytes);
-        }
-    }
-
-    fn done(&self) {
-        if let Some(bar) = &self.bar {
-            bar.finish_and_clear();
-        }
+        self.done.set(self.done.get() + bytes);
+        self.route.bytes(self.step, self.done.get(), self.total);
     }
 }
 
-/// Write `source` onto `destination`; answers what to say about it.
+/// Write `source` onto `destination`, confirmed by a person or by `--yes`.
 ///
 /// # Errors
 ///
@@ -76,51 +66,146 @@ impl Progress {
 pub(crate) fn write_image(
     source: &Path,
     destination: &Path,
-    progress: &Progress,
-) -> Result<String> {
-    let mut image =
-        std::fs::File::open(source).with_context(|| format!("cannot read {}", source.display()))?;
-    let size = image
-        .metadata()
-        .with_context(|| format!("cannot read {}", source.display()))?
-        .len();
-    is_a_disk_image(&mut image, size).with_context(|| format!("{}", source.display()))?;
-
+    yes: bool,
+    output: &Output,
+) -> Result<()> {
     let kind = destination_of(destination)?;
-    let mut out = match kind {
-        Destination::Device => the_device(source, destination, size)?,
-        Destination::File => std::fs::File::create(destination)
-            .with_context(|| format!("cannot write {}", destination.display()))?,
-    };
+    // Before the first step: a run that would stop to ask, with nobody there
+    // to answer, is refused now rather than halfway (§6b).
+    if kind == Destination::Device && !yes && !atomos_tui::attended() {
+        return Err(atomos_tui::Error::Unattended(format!(
+            "writing over {}",
+            destination.display()
+        ))
+        .into());
+    }
 
-    let started = std::time::Instant::now();
-    progress.start(size);
-    let copied = copy(&mut image, &mut out, size, &kind, progress)
-        .and_then(|()| {
-            // On the device, not in the page cache: a stick pulled out the
-            // moment this says it is done has the image on it.
+    let route = output.route(format!(
+        "Write {} to {}",
+        source.display(),
+        destination.display()
+    ));
+    let checking_source = route.add(format!("Check source image {}", source.display()));
+    let checking_destination = route.add(format!("Check destination {}", destination.display()));
+    let writing = route.add("Write image");
+    let flushing = route.add(if kind == Destination::Device {
+        "Flush to the device"
+    } else {
+        "Flush to disk"
+    });
+    route.plan();
+
+    let (mut image, size) = route.run(checking_source, || {
+        let mut image = std::fs::File::open(source)
+            .with_context(|| format!("cannot read {}", source.display()))?;
+        let size = image
+            .metadata()
+            .with_context(|| format!("cannot read {}", source.display()))?
+            .len();
+        is_a_disk_image(&mut image, size).with_context(|| format!("{}", source.display()))?;
+        Ok::<_, anyhow::Error>((image, size))
+    })?;
+    let (mut out, disk) = route.run(checking_destination, || match kind {
+        Destination::Device => {
+            the_device(source, destination, size).map(|(file, disk)| (file, Some(disk)))
+        }
+        Destination::File => std::fs::File::create(destination)
+            .map(|file| (file, None))
+            .with_context(|| format!("cannot write {}", destination.display())),
+    })?;
+
+    if let Some(disk) = &disk
+        && !yes
+    {
+        let confirmed = output.suspended(|| {
+            atomos_tui::confirm(
+                &format!(
+                    "Everything on {} ({disk}) will be overwritten.",
+                    destination.display()
+                ),
+                "yes",
+            )
+        })?;
+        if !confirmed {
+            anyhow::bail!(
+                "not confirmed, and nothing has been written to {}",
+                destination.display()
+            );
+        }
+    }
+
+    let moved = Moved {
+        route: &route,
+        step: writing,
+        done: Cell::new(0),
+        total: size,
+    };
+    let interrupted = |error: anyhow::Error| {
+        error.context(format!(
+            "writing {} to {}: what is there now is neither the old contents nor the image",
+            source.display(),
+            destination.display()
+        ))
+    };
+    route
+        .run(writing, || copy(&mut image, &mut out, size, &kind, &moved))
+        .map_err(interrupted)?;
+    // On the device, not in the page cache: a stick pulled out the moment this
+    // says it is done has the image on it.
+    route
+        .run(flushing, || {
             out.sync_all().context("making sure it reached the device")
         })
-        .with_context(|| {
-            format!(
-                "writing {} to {}: what is there now is neither the old contents nor the image",
-                source.display(),
-                destination.display()
-            )
-        });
-    progress.done();
-    copied?;
-    Ok(format!(
-        "wrote {} to {}: {size} bytes in {:.1?}{}",
-        source.display(),
-        destination.display(),
-        started.elapsed(),
-        if kind == Destination::Device {
-            "; it may be removed now"
-        } else {
-            ""
-        }
-    ))
+        .map_err(interrupted)?;
+    route.finish();
+
+    output.summary(&written(
+        source,
+        destination,
+        disk.as_deref(),
+        size,
+        route.elapsed(),
+    ));
+    Ok(())
+}
+
+/// What `write-image` says when it is done.
+fn written(
+    source: &Path,
+    destination: &Path,
+    disk: Option<&str>,
+    size: u64,
+    took: std::time::Duration,
+) -> Summary {
+    let mut summary = Summary::new("Image written");
+    summary.row(["Image", &source.display().to_string()]);
+    summary.row([
+        "Written to".to_owned(),
+        match disk {
+            Some(disk) => format!("{} ({disk})", destination.display()),
+            None => destination.display().to_string(),
+        },
+    ]);
+    summary.row([
+        "Size",
+        &format!("{} ({size} bytes)", atomos_output::size(size)),
+    ]);
+    summary.row(["Took", &atomos_output::duration(took)]);
+    if let Some(rate) = per_second(size, took) {
+        summary.row(["Rate", &format!("{}/s", atomos_output::size(rate))]);
+    }
+    if disk.is_some() {
+        summary.row(["Device", "flushed; it may be removed now"]);
+    }
+    summary
+}
+
+/// Bytes a second, over a time long enough to say one.
+fn per_second(bytes: u64, took: std::time::Duration) -> Option<u64> {
+    let micros = u64::try_from(took.as_micros())
+        .ok()
+        .filter(|micros| *micros > 0)?;
+    u64::try_from(u128::from(bytes) * 1_000_000 / u128::from(micros)).ok()
 }
 
 /// Refuse what is not a disk image: a GUID partition table where one starts,
@@ -182,8 +267,8 @@ fn destination_of(destination: &Path) -> Result<Destination> {
 }
 
 /// The device, opened for this program alone, once everything that would
-/// stop the write has been asked.
-fn the_device(source: &Path, device: &Path, size: u64) -> Result<std::fs::File> {
+/// stop the write has been asked; and what it is, as a person recognises it.
+fn the_device(source: &Path, device: &Path, size: u64) -> Result<(std::fs::File, String)> {
     // First, because it is the one a person can do something about at once.
     if !rustix::process::geteuid().is_root() {
         anyhow::bail!(
@@ -241,7 +326,36 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<std::fs::File> 
             device.display()
         );
     }
-    Ok(file)
+    Ok((file, described(&sys, holds)))
+}
+
+/// A disk as a person recognises it: who made it, what it is called, how
+/// large it is, and whether it comes out -- `SanDisk Cruzer Blade, 28.7 GiB,
+/// removable`. What the kernel does not know is left out rather than guessed.
+fn described(sys: &Path, holds: u64) -> String {
+    let read = |name: &str| {
+        std::fs::read_to_string(sys.join(name))
+            .ok()
+            .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|text| !text.is_empty())
+    };
+    let mut parts = Vec::new();
+    let maker: Vec<String> = [read("device/vendor"), read("device/model")]
+        .into_iter()
+        .flatten()
+        .collect();
+    if !maker.is_empty() {
+        parts.push(maker.join(" "));
+    }
+    parts.push(atomos_output::size(holds));
+    parts.push(
+        match read("removable").as_deref() {
+            Some("1") => "removable",
+            _ => "not removable",
+        }
+        .to_owned(),
+    );
+    parts.join(", ")
 }
 
 /// Where the disk under `sys` or any of its partitions is mounted, as
@@ -285,7 +399,7 @@ fn copy(
     out: &mut std::fs::File,
     size: u64,
     kind: &Destination,
-    progress: &Progress,
+    progress: &Moved<'_>,
 ) -> Result<()> {
     let mut buffer = vec![0u8; CHUNK];
     let mut at = 0;
@@ -321,13 +435,32 @@ fn copy(
     Ok(())
 }
 
-/// This many zeroes, written.
+/// This many zeroes from `out`'s position on, and the position after them.
+///
+/// The device is told to zero the range itself -- `FALLOC_FL_ZERO_RANGE`, the
+/// kernel's `BLKZEROOUT` -- which a disk that can does without the zeroes
+/// crossing the bus, and the kernel does for one that cannot. Written by hand
+/// only where the kernel refuses the call: a device older than it, or a range
+/// it will not take.
 fn zeroes(
     out: &mut std::fs::File,
     mut left: u64,
     buffer: &mut [u8],
-    progress: &Progress,
+    progress: &Moved<'_>,
 ) -> Result<()> {
+    let at = out.stream_position()?;
+    if rustix::fs::fallocate(
+        &*out,
+        rustix::fs::FallocateFlags::ZERO_RANGE | rustix::fs::FallocateFlags::KEEP_SIZE,
+        at,
+        left,
+    )
+    .is_ok()
+    {
+        out.seek(SeekFrom::Start(at + left))?;
+        progress.advance(left);
+        return Ok(());
+    }
     buffer.fill(0);
     while left > 0 {
         let take = usize::try_from(left.min(buffer.len() as u64))?;
@@ -342,7 +475,9 @@ fn zeroes(
 mod tests {
     use std::path::Path;
 
-    use super::{Progress, mounted, refused, write_image};
+    use atomos_output::Output;
+
+    use super::{mounted, refused, write_image};
 
     /// The first kilobyte of a GPT disk.
     fn gpt() -> [u8; 1024] {
@@ -393,17 +528,13 @@ mod tests {
         std::fs::write(&source, &image).expect("written");
         let destination = directory.join("copy.img");
 
-        let said = write_image(&source, &destination, &Progress::new(None)).expect("written");
+        let output = Output::new(false);
+        write_image(&source, &destination, false, &output).expect("written");
         let copied = std::fs::read(&destination).expect("there");
-        let refused = write_image(
-            &directory.join("missing"),
-            &destination,
-            &Progress::new(None),
-        );
-        let onto_a_directory = write_image(&source, &directory, &Progress::new(None));
+        let refused = write_image(&directory.join("missing"), &destination, false, &output);
+        let onto_a_directory = write_image(&source, &directory, false, &output);
         let _ = std::fs::remove_dir_all(&directory);
         assert!(copied == image, "the copy is the image");
-        assert!(said.contains("16777216 bytes"), "{said}");
         assert!(refused.is_err());
         assert!(format!("{:#}", onto_a_directory.expect_err("refused")).contains("neither a disk"));
     }
@@ -432,8 +563,10 @@ mod tests {
         let mut image = vec![0u8; 1 << 20];
         image[..1024].copy_from_slice(&gpt());
         std::fs::write(&source, &image).expect("written");
-        let said =
-            write_image(&source, &disk, &Progress::new(None)).map_err(|error| format!("{error:#}"));
+        // Confirmed in advance, so that what refuses it is the one thing
+        // asked before any question: whether this is root.
+        let said = write_image(&source, &disk, true, &Output::new(false))
+            .map_err(|error| format!("{error:#}"));
         let _ = std::fs::remove_dir_all(&directory);
         let said = said.expect_err("refused");
         assert!(
@@ -468,7 +601,7 @@ mod tests {
             .output()
             .expect("losetup runs");
         let device = String::from_utf8_lossy(&attached.stdout).trim().to_owned();
-        let written = write_image(&source, Path::new(&device), &Progress::new(None));
+        let written = write_image(&source, Path::new(&device), true, &Output::new(false));
         let _ = std::process::Command::new("losetup")
             .args(["-d", &device])
             .status();

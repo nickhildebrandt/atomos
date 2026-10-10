@@ -171,8 +171,8 @@ fn the_step_says_which_kind_it_is_making() {
     let (service, service_key) =
         key("schema: 2\nname: gw\nusers:\n  - name: backups\n    service: true\n");
 
-    assert_eq!(person, "create the account backups");
-    assert_eq!(service, "create the service user backups");
+    assert_eq!(person, "Create user account: backups");
+    assert_eq!(service, "Create service account: backups");
     assert_ne!(person_key, service_key);
 }
 
@@ -243,9 +243,9 @@ ssh:
     assert_eq!(
         summaries,
         [
-            "create the account ada",
-            "create the account grace",
-            "let ada log in with 2 keys"
+            "Create user account: ada",
+            "Create user account: grace",
+            "Authorize SSH keys for ada: 2 keys"
         ]
     );
 }

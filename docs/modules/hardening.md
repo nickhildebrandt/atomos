@@ -23,8 +23,8 @@ whether the machine forwards packets. A machine with at least one network of
 `role: provider` runs a network of its own and is a router, so it forwards; a
 machine whose networks are all `role: consumer` — or that has none — does not,
 because a consumer-only machine that forwards is a router nobody asked for
-([networks](networks.md)). The step's summary says which: `harden the kernel`,
-or `harden the kernel, and route`.
+([networks](networks.md)). The step's name says which: `Harden kernel settings`,
+or `Harden kernel settings, and enable IP forwarding`.
 
 ### The kernel settings
 

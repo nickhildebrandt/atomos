@@ -50,7 +50,7 @@ fn it_says_what_the_file_means_rather_than_what_it_says() {
     let (ok, said) = check(&written(&at, GATEWAY));
     assert!(ok, "{said}");
 
-    assert!(said.contains("hostname:     gw01"), "{said}");
+    assert!(said.contains("\u{2502} Hostname  gw01"), "{said}");
     assert!(said.contains("the TPM"), "{said}");
     // The one line that is worth the whole command: a tagged network says which
     // socket's name it sits on, which is what a VLAN's parent is.
@@ -60,7 +60,7 @@ fn it_says_what_the_file_means_rather_than_what_it_says() {
         "{said}"
     );
     assert!(said.contains("2 disk(s), created here"), "{said}");
-    assert!(said.contains("layout:       0e5c1d2b"), "{said}");
+    assert!(said.contains("\u{2502} Layout    0e5c1d2b"), "{said}");
 }
 
 #[test]

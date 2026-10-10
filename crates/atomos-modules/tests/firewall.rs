@@ -557,8 +557,14 @@ fn a_route_to_a_network_that_is_not_public_translates_nothing() {
 #[test]
 fn the_step_says_how_many_of_each_it_wrote() {
     for (source, summary) in [
-        ("schema: 2\nname: gw\n", "close everything"),
-        (ROUTER, "close everything but 4 opening(s) and 1 route(s)"),
+        (
+            "schema: 2\nname: gw\n",
+            "Configure firewall (nftables): deny everything",
+        ),
+        (
+            ROUTER,
+            "Configure firewall (nftables): deny by default, 4 openings, 1 forwarding route",
+        ),
     ] {
         let config = parse("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");

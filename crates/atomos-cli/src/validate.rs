@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos validate`: whether a configuration would build, here and now,
+//! without building anything.
+
+use std::path::Path;
+
+use anyhow::{Context as _, Result};
+use atomos_config::{advisories, expectations};
+use atomos_output::{Output, Summary};
+
+use crate::reading::{self, Reading};
+
+/// Check a configuration, and say what it is and what a build of it would do.
+pub(crate) fn validate(
+    path: &Path,
+    show_expectations: bool,
+    show_plan: bool,
+    output: &Output,
+) -> Result<()> {
+    let route = output.route(format!("Validate {}", path.display()));
+    let reading = Reading::on(&route);
+    let gathering = route.add("Gather the files and values the build reads");
+    let deriving = route.add("Derive build plan");
+    route.plan();
+
+    let (display, read) = reading::checked(path, &route, &reading)?;
+    let config = &read.config;
+
+    // Everything that can still fail comes before the summary: a source the
+    // build cannot read is found by reading it, the way the build will, and a
+    // "valid" above that error would be the one line a script looks for.
+    let registry = atomos_modules::registry().context("building the module registry")?;
+    let sources = crate::sources_beside(path);
+    // Against no material: validating makes no key, because a command that
+    // reads a configuration should not leave a private key on the disk. A
+    // generated key is therefore absent from this plan and present in the
+    // build's, which is why the modules are told which of the two they are
+    // planning for (`Generated::unknown`).
+    let nothing_generated = atomos_modulekit::Generated::unknown();
+    let aux = route.run(gathering, || {
+        atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
+            .with_context(|| format!("{display}: reading what the build would read"))
+            .map_err(|error| read.lines.of(error))
+    })?;
+    let plan = route.run(deriving, || {
+        atomos_engine::plan::derive(config, &registry, &aux)
+            .with_context(|| format!("{display}: working out what a build would do"))
+            .map_err(|error| read.lines.of(error))
+    })?;
+    route.finish();
+
+    let claims = expectations::derive(config);
+    let mut summary = Summary::new("Configuration valid");
+    summary.row(["File", display.as_str()]);
+    summary.row(["Name", config.name.value.as_str()]);
+    if let Some(description) = &config.description {
+        summary.row(["Description", description.value.as_str()]);
+    }
+    summary.row(["Packages", &config.packages.len().to_string()]);
+    summary.row(["Users", &config.users.len().to_string()]);
+    summary.row(["Expectations", &claims.len().to_string()]);
+    // Always, rather than only on request: a configuration that plans no
+    // steps builds nothing, and that is worth seeing without asking for it.
+    summary.row(["Build steps", &plan.len().to_string()]);
+    read.told(&mut summary);
+
+    if show_plan {
+        summary.section("Build plan");
+        for (index, planned) in plan.steps.iter().enumerate() {
+            // The key is what the cache stores the result under, shortened to
+            // its beginning: the whole thing is sixty-four characters and
+            // nobody reads past the first few, while the full one is in the
+            // record -- where the beginning is what finds it.
+            let key = planned.key.to_string();
+            summary.row([
+                format!("{}.", index + 1),
+                planned.module.to_owned(),
+                key.get(..12).unwrap_or(&key).to_owned(),
+                planned.step.summary.clone(),
+            ]);
+        }
+    }
+
+    if show_expectations {
+        summary.section("Expectations");
+        for claim in &claims {
+            let origin = match claim.origin.line {
+                Some(line) => format!("{}:{line}", claim.origin.field),
+                None => format!("{} (default)", claim.origin.field),
+            };
+            summary.row([
+                claim.id.clone(),
+                format!("level {:?}", claim.level),
+                format!("from {origin}"),
+            ]);
+        }
+    }
+    output.summary(&summary);
+
+    read.noted(path, output);
+    // Never an error, and never silent: whether a resolver answers depends on
+    // the network the target will be on, and the build machine is somewhere
+    // else. The same question is asked again on the machine itself, where the
+    // answer means something.
+    for advisory in advisories::gather(config) {
+        let where_it_is = advisory.line.map_or_else(
+            || advisory.field.clone(),
+            |line| format!("{}:{line}", advisory.field),
+        );
+        output.note(&format!(
+            "{}\nfrom {where_it_is}; {}",
+            advisory.noticed, advisory.because
+        ));
+    }
+    Ok(())
+}

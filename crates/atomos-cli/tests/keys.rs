@@ -55,7 +55,7 @@ fn validating_a_configuration_leaves_no_key_behind() {
     // it cannot make a key for.
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--plan"]);
     assert!(ok, "{said}");
-    assert!(said.contains("create the account nick"), "{said}");
+    assert!(said.contains("Create user account: nick"), "{said}");
 }
 
 #[test]

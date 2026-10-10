@@ -64,8 +64,9 @@ write two sentences.
 | [0020](0020-jemalloc.md) | `atomos` allocates through jemalloc, which gives back what a build has freed: the peak halved, the time unchanged |
 | [0021](0021-a-value-is-one-value.md) | Every value a configuration prints is one YAML value, placed where the configuration's own parser (`granit-parser`) says it lands and read again to prove it; `\| raw` is the one way to print structure |
 | [0022](0022-the-order-is-worked-out.md) | The order steps run in is worked out from what each declares it reads and writes, checked when it runs; the expensive first, contradictions an abort |
-| [0023](0023-the-command-line-shows-and-says.md) | The command line draws the plan as progress on a terminal, logs at the level asked for down to every request, and completes in every common shell: `indicatif`, `tracing`, `clap_complete` |
+| [0023](0023-the-command-line-shows-and-says.md) | The command line completes in every common shell: `clap_complete` *(its progress and its levels superseded by 0028)* |
 | [0024](0024-a-verifier-of-our-own.md) | Debian's signed release files are checked by a narrow OpenPGP verifier of our own on `ring`, held to `sqv` and `gpgv` and fuzzed; no new crate, no exception |
 | [0025](0025-each-package-checksummed-and-an-sbom.md) | Each package's checksum from the archive's signed index, read once per change of it; an SPDX 2.3 bill of materials beside every image; `lzma-rust2` unpacks the index |
 | [0026](0026-the-accounts-debian-makes.md) | The accounts Debian makes — base-passwd's with ids, the ones packages create by name — carried in atomos and written from the archive by a script, never read off the build machine |
 | [0027](0027-every-disk-from-one-layout.md) | Every disk format — qcow2, vmdk, vhd, raw — written from one layout by writers of our own, each on a thread of its own, named after one stem |
+| [0028](0028-one-way-of-speaking.md) | Every tool shows its route, one line per step with a check mark when done, and a framed summary through `atomos-output`; asks through `atomos-tui`; one `--verbose`, one `--yes` |

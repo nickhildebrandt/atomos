@@ -215,12 +215,12 @@ fn every_served_network_is_a_step_of_its_own() {
         [
             // The backend first, because there is nothing to serve a network on
             // until something owns the interfaces -- and once for the machine.
-            "let NetworkManager own the interfaces",
+            "Install NetworkManager to manage the interfaces",
             // Then where to ask: a served network whose resolver has nowhere to
             // forward to answers only for the names it knows.
-            "ask 9.9.9.9 and 149.112.112.112 about the rest",
-            "serve the private network",
-            "serve the guest network"
+            "Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112",
+            "Configure DHCP and DNS for network private",
+            "Configure DHCP and DNS for network guest"
         ]
     );
 }
@@ -550,7 +550,7 @@ fn bound() -> Rootfs {
     assert!(
         plan.steps
             .iter()
-            .any(|planned| planned.step.summary == "bind the networks to the sockets of gw"),
+            .any(|planned| planned.step.summary == "Bind networks to the interfaces of gw"),
         "a step of its own"
     );
     let mut image = base::image();

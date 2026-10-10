@@ -16,17 +16,50 @@
 //! a secret is the machine, and the machine gets it from the vault directly.
 //!
 //! **Take a passphrase on the command line.** An argument is visible in the
-//! process list to every account on the machine. It is read from the terminal
-//! with the echo off, or — when there is no terminal — from standard input,
-//! which is what a script should be using anyway.
+//! process list to every account on the machine. It is typed on the terminal
+//! with the echo off, or -- when nobody is there to type it, under `--yes` or
+//! without a terminal -- read from standard input, one line per answer, which
+//! is what a script should be using anyway.
 
 use std::io::{IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result};
+use atomos_output::{Output, Summary};
 use atomos_vault::{Cost, Vault};
 use secrecy::SecretBox;
-use zeroize::Zeroizing;
+
+/// How a vault command has the answers it needs: asked on the terminal, or
+/// read from standard input when nobody is there.
+pub(crate) struct Asking {
+    yes: bool,
+}
+
+impl Asking {
+    /// Under `--yes` or not.
+    pub(crate) fn new(yes: bool) -> Self {
+        Self { yes }
+    }
+
+    /// Before the first step: whether every answer the command needs can be
+    /// had. Under `--yes` nobody is asked, so they come from standard input --
+    /// which, when it is the terminal, is a person after all.
+    fn ready(&self, answers: &[&str]) -> Result<()> {
+        if self.yes && std::io::stdin().is_terminal() {
+            anyhow::bail!(
+                "--yes says nobody is there to ask, so {} come(s) from standard input, a line \
+                 each, in that order -- and standard input is this terminal. Pipe them in",
+                answers.join(", then ")
+            );
+        }
+        Ok(())
+    }
+
+    /// One answer, nobody watching it being typed.
+    fn secret(what: &str) -> Result<SecretBox<str>> {
+        atomos_tui::secret(what).with_context(|| format!("asking for {what}"))
+    }
+}
 
 /// What a vault file is called when nobody says.
 ///
@@ -47,7 +80,7 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
 /// mistyped is a vault nothing reads — if one is already there — a new vault
 /// where one exists is every secret in the old one gone — if the passphrase is
 /// empty, or if it cannot be written.
-pub(crate) fn create(config: &Path) -> Result<()> {
+pub(crate) fn create(config: &Path, asking: &Asking, output: &Output) -> Result<()> {
     if !config.is_file() {
         anyhow::bail!(
             "there is no configuration at {}. A vault goes beside the configuration whose \
@@ -64,21 +97,33 @@ pub(crate) fn create(config: &Path) -> Result<()> {
         );
     }
 
-    let passphrase = asked_for("a passphrase for the new vault")?;
+    asking.ready(&["the passphrase", "the passphrase again"])?;
+    let passphrase = Asking::secret("a passphrase for the new vault")?;
     if secrecy::ExposeSecret::expose_secret(&passphrase).is_empty() {
         anyhow::bail!(
             "an empty passphrase locks nothing. Type one -- or, from a script, put it on \
              standard input twice, a line each, as it is asked for twice"
         );
     }
-    let again = asked_for("the same passphrase again")?;
+    let again = Asking::secret("the same passphrase again")?;
     if !same(&passphrase, &again) {
         anyhow::bail!("the two passphrases are not the same");
     }
 
-    let vault = Vault::create(&passphrase, Cost::DEFAULT).context("making the vault")?;
-    write(path, &vault)?;
-    say!("{}: a vault with nothing in it", path.display());
+    let route = output.route(format!("Create vault {}", path.display()));
+    let deriving = route.add("Derive the vault key from the passphrase (Argon2id)");
+    let writing = route.add("Seal and write the vault");
+    route.plan();
+    let vault = route.run(deriving, || {
+        Vault::create(&passphrase, Cost::DEFAULT).context("making the vault")
+    })?;
+    route.run(writing, || write(path, &vault))?;
+    route.finish();
+
+    let mut summary = Summary::new("Vault created");
+    summary.row(["Vault", &path.display().to_string()]);
+    summary.row(["Entries", "none yet"]);
+    output.summary(&summary);
     Ok(())
 }
 
@@ -88,16 +133,15 @@ pub(crate) fn create(config: &Path) -> Result<()> {
 ///
 /// If the vault cannot be opened, the name is not usable, or the file cannot
 /// be written.
-pub(crate) fn set(config: &Path, entry: &str) -> Result<()> {
+pub(crate) fn set(config: &Path, entry: &str, asking: &Asking, output: &Output) -> Result<()> {
     let path = &existing(config)?;
     // Before anything is typed: a name the vault cannot hold, found after the
     // passphrase, the key derived from it and the secret, is a person asked
     // for all three for nothing.
     atomos_vault::usable_name(entry).context("naming the entry")?;
-    let passphrase = asked_for("the vault's passphrase")?;
-    let mut vault = open(path, &passphrase)?;
-
-    let secret = asked_for(&format!("the secret for {entry:?}"))?;
+    asking.ready(&["the passphrase", &format!("the secret for {entry:?}")])?;
+    let passphrase = Asking::secret("the vault's passphrase")?;
+    let secret = Asking::secret(&format!("the secret for {entry:?}"))?;
     // Nothing typed, or standard input that ended: an empty entry would be
     // delivered to a machine as its secret, and fail there instead of here.
     if secrecy::ExposeSecret::expose_secret(&secret).is_empty() {
@@ -106,15 +150,29 @@ pub(crate) fn set(config: &Path, entry: &str) -> Result<()> {
              and an empty secret is not one. Nothing in the vault was changed"
         );
     }
-    let bytes = SecretBox::new(Box::new(
-        secrecy::ExposeSecret::expose_secret(&secret)
-            .as_bytes()
-            .to_vec(),
-    ));
-    vault.put(entry, &bytes).context("putting it in")?;
 
-    write(path, &vault)?;
-    say!("{}: {entry} is in the vault", path.display());
+    let route = output.route(format!("Store {entry} in {}", path.display()));
+    let opening = route.add("Open the vault (Argon2id)");
+    let storing = route.add(format!("Store entry {entry}"));
+    let writing = route.add("Seal and write the vault");
+    route.plan();
+    let mut vault = route.run(opening, || open(path, &passphrase))?;
+    route.run(storing, || {
+        let bytes = SecretBox::new(Box::new(
+            secrecy::ExposeSecret::expose_secret(&secret)
+                .as_bytes()
+                .to_vec(),
+        ));
+        vault.put(entry, &bytes).context("putting it in")
+    })?;
+    route.run(writing, || write(path, &vault))?;
+    route.finish();
+
+    let mut summary = Summary::new("Entry stored");
+    summary.row(["Vault", &path.display().to_string()]);
+    summary.row(["Entry", entry]);
+    summary.row(["Entries", &names(path)?.len().to_string()]);
+    output.summary(&summary);
     Ok(())
 }
 
@@ -123,20 +181,36 @@ pub(crate) fn set(config: &Path, entry: &str) -> Result<()> {
 /// # Errors
 ///
 /// If the vault cannot be opened or written, or there is no such entry.
-pub(crate) fn remove(config: &Path, entry: &str) -> Result<()> {
+pub(crate) fn remove(config: &Path, entry: &str, asking: &Asking, output: &Output) -> Result<()> {
     let path = &existing(config)?;
-    let passphrase = asked_for("the vault's passphrase")?;
-    let mut vault = open(path, &passphrase)?;
+    asking.ready(&["the passphrase"])?;
+    let passphrase = Asking::secret("the vault's passphrase")?;
 
-    if !vault.remove(entry) {
-        anyhow::bail!(
-            "the vault holds no entry called {entry:?}; `atomos vault list {}` says what it \
-             holds",
-            config.display()
-        );
-    }
-    write(path, &vault)?;
-    say!("{}: {entry} is gone", path.display());
+    let route = output.route(format!("Remove {entry} from {}", path.display()));
+    let opening = route.add("Open the vault (Argon2id)");
+    let removing = route.add(format!("Remove entry {entry}"));
+    let writing = route.add("Seal and write the vault");
+    route.plan();
+    let mut vault = route.run(opening, || open(path, &passphrase))?;
+    route.run(removing, || {
+        if vault.remove(entry) {
+            Ok(())
+        } else {
+            Err(anyhow::anyhow!(
+                "the vault holds no entry called {entry:?}; `atomos vault list {}` says what it \
+                 holds",
+                config.display()
+            ))
+        }
+    })?;
+    route.run(writing, || write(path, &vault))?;
+    route.finish();
+
+    let mut summary = Summary::new("Entry removed");
+    summary.row(["Vault", &path.display().to_string()]);
+    summary.row(["Entry", entry]);
+    summary.row(["Entries", &names(path)?.len().to_string()]);
+    output.summary(&summary);
     Ok(())
 }
 
@@ -149,17 +223,23 @@ pub(crate) fn remove(config: &Path, entry: &str) -> Result<()> {
 /// # Errors
 ///
 /// If the file cannot be read or is not a vault.
-pub(crate) fn list(config: &Path) -> Result<()> {
+pub(crate) fn list(config: &Path, output: &Output) -> Result<()> {
     let path = &existing(config)?;
-    let names = names(path)?;
-    if names.is_empty() {
-        say!("{}: a vault with nothing in it", path.display());
-        return Ok(());
+    let route = output.route(format!("List {}", path.display()));
+    let reading = route.add("Read the entry names, which are in the clear");
+    route.plan();
+    let names = route.run(reading, || names(path))?;
+    route.finish();
+
+    let mut summary = Summary::new(format!("Vault {}", path.display()));
+    summary.row(["Entries", &names.len().to_string()]);
+    if !names.is_empty() {
+        summary.section("Names");
+        for name in names {
+            summary.row([name]);
+        }
     }
-    say!("{}: {} entr(ies)", path.display(), names.len());
-    for name in names {
-        say!("  {name}");
-    }
+    output.summary(&summary);
     Ok(())
 }
 
@@ -229,83 +309,6 @@ fn write(path: &Path, vault: &Vault) -> Result<()> {
         .with_context(|| format!("cannot write {}", beside.display()))?;
     std::fs::rename(&beside, path)
         .with_context(|| format!("cannot move {} into place", beside.display()))
-}
-
-/// Ask for something nobody should see being typed.
-///
-/// From the terminal with the echo off where there is one, and from standard
-/// input where there is not — which is what a script should be using, and what
-/// makes this usable without a person.
-fn asked_for(what: &str) -> Result<SecretBox<str>> {
-    let input = std::io::stdin();
-    let terminal = input.is_terminal();
-    let quiet = if terminal {
-        print!("{what}: ");
-        std::io::stdout().flush().context("writing the prompt")?;
-        Some(silence(&input)?)
-    } else {
-        None
-    };
-    let read = a_line();
-    if let Some(quiet) = &quiet {
-        restore(&input, quiet);
-        say!();
-    }
-    let line = read.with_context(|| format!("reading {what}"))?;
-    let text =
-        std::str::from_utf8(&line).map_err(|_| anyhow::anyhow!("{what} is not UTF-8 text"))?;
-    Ok(SecretBox::new(Box::from(one_line(text))))
-}
-
-/// The longest line [`a_line`] takes.
-const LONGEST: usize = 64 * 1024;
-
-/// One line of standard input, read from its descriptor a byte at a time.
-///
-/// Not through the standard library's `stdin`: that keeps a buffer of its own
-/// for as long as the program runs, and what it held last would be the
-/// passphrase. And into a buffer of one size from the start, wiped when it
-/// goes, because a buffer that grows leaves its smaller self behind unwiped.
-fn a_line() -> Result<Zeroizing<Vec<u8>>> {
-    let mut line = Zeroizing::new(Vec::with_capacity(LONGEST));
-    let mut byte = Zeroizing::new([0u8; 1]);
-    loop {
-        match rustix::io::read(rustix::stdio::stdin(), &mut *byte) {
-            Ok(0) => break,
-            Ok(_) if byte[0] == b'\n' => break,
-            Ok(_) if line.len() == LONGEST => {
-                bail!(
-                    "the line is longer than {LONGEST} bytes, which no passphrase or secret here is"
-                )
-            }
-            Ok(_) => line.push(byte[0]),
-            Err(rustix::io::Errno::INTR) => {}
-            Err(error) => return Err(std::io::Error::from(error).into()),
-        }
-    }
-    Ok(line)
-}
-
-/// A line as it was meant, without what ended it: a newline, or the carriage
-/// return and newline a script written elsewhere ends one with.
-fn one_line(line: &str) -> &str {
-    let line = line.strip_suffix('\n').unwrap_or(line);
-    line.strip_suffix('\r').unwrap_or(line)
-}
-
-/// Turn the terminal's echo off, and answer what it was.
-fn silence(terminal: &std::io::Stdin) -> Result<rustix::termios::Termios> {
-    let was = rustix::termios::tcgetattr(terminal).context("asking the terminal how it is set")?;
-    let mut quiet = was.clone();
-    quiet.local_modes -= rustix::termios::LocalModes::ECHO;
-    rustix::termios::tcsetattr(terminal, rustix::termios::OptionalActions::Flush, &quiet)
-        .context("turning the echo off")?;
-    Ok(was)
-}
-
-/// Put the terminal back, whatever happened.
-fn restore(terminal: &std::io::Stdin, was: &rustix::termios::Termios) {
-    let _ = rustix::termios::tcsetattr(terminal, rustix::termios::OptionalActions::Flush, was);
 }
 
 /// Whether two secrets are the same, without saying how they differ.

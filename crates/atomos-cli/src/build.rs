@@ -1,0 +1,444 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos build`: one configuration, one image, and what the operator keeps.
+//!
+//! The route is worked out before anything is fetched: the reading, the plan
+//! and every stage the engine will go through, then keeping the material and
+//! putting the files in place. What the reader sees is that route walked, step
+//! by step, and a summary of what came of it.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use anyhow::{Context as _, Result};
+use atomos_engine::progress::{Ended, Progress};
+use atomos_engine::store::Cache;
+use atomos_engine::upstream::Asked;
+use atomos_output::{Output, Route, Summary, size};
+
+use crate::reading::{self, Read, Reading};
+use crate::{Wanted, Where, material, placing};
+
+/// Everything a build has before its route is known: the configuration read,
+/// the programs and paths checked, the cache open, the material loaded and the
+/// plan derived -- each a step the reader sees, before the count of them all.
+struct Ready {
+    display: String,
+    read: Read,
+    init: Vec<u8>,
+    testd: Option<Vec<u8>>,
+    named: placing::Named,
+    registry: atomos_modulekit::Registry,
+    store: Cache,
+    sandbox: atomos_engine::sandbox::Sandbox,
+    kept_in: PathBuf,
+    wants: Vec<atomos_engine::material::Want>,
+    given: atomos_engine::material::Given,
+    sources: atomos_modulekit::Sources,
+    prepared: atomos_engine::build::Prepared,
+}
+
+/// The steps before the route is known.
+fn ready(
+    path: &Path,
+    asked: &Where<'_>,
+    fresh: bool,
+    wanted: Wanted<'_>,
+    route: &Route,
+) -> Result<Ready> {
+    let reading = Reading::on(route);
+    let (display, mut read) = reading::checked(path, route, &reading)?;
+    if let Some(settings) = asked.settings {
+        route.step(
+            format!("Bind machine settings from {}", settings.display()),
+            || {
+                let machine = reading::settings_read(settings)?;
+                crate::machine::bind(&mut read.config, &machine)
+                    .with_context(|| format!("{display} for the machine in {}", settings.display()))
+            },
+        )?;
+    }
+    let config = &read.config;
+    let (init, testd, named) = route.step("Check output paths and boot programs", || {
+        let init = crate::init_binary(asked.init)?;
+        let testd = match wanted {
+            Wanted::ATest(named) => Some(crate::shipped_program(named, crate::TESTD)?),
+            Wanted::WhatShips => None,
+        };
+        let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
+        named.can_go(config)?;
+        Ok::<_, anyhow::Error>((init, testd, named))
+    })?;
+    let registry = atomos_modules::registry().context("building the module registry")?;
+
+    // A build that is told to be fresh still keeps what it produces: the point
+    // of it is to distrust what is stored, not to stop storing.
+    let root = match asked.cache {
+        Some(cache) => cache.clone(),
+        None => crate::default_cache()?,
+    };
+    let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
+        let store = if fresh {
+            Cache::fresh(root.clone())
+        } else {
+            Cache::at(root.clone())
+        }
+        .context("opening the cache")?;
+        Ok::<_, anyhow::Error>((store, sandbox_for(&root, fresh)?))
+    })?;
+
+    // What the operator already has, before anything is built: a second image
+    // of one machine is an update, and an update that rotates the identity
+    // every client trusts is an update that breaks them all (§13).
+    let kept_in = asked
+        .keys
+        .cloned()
+        .unwrap_or_else(|| material::beside(path));
+    let wants = atomos_engine::material::Material::wanted(config);
+    let given = if wants.is_empty() {
+        atomos_engine::material::Given::new()
+    } else {
+        route.step(
+            format!("Load key material from {}", kept_in.display()),
+            || {
+                let given = material::given(&kept_in, &wants)
+                    .with_context(|| format!("reading the material in {}", kept_in.display()))?;
+                material::ready(&kept_in, &wants)
+                    .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
+                Ok::<_, anyhow::Error>(given)
+            },
+        )?
+    };
+    let sources = crate::sources_beside(path);
+    let prepared = route.step(
+        if wants.is_empty() {
+            "Derive build plan"
+        } else {
+            "Generate key material and derive build plan"
+        },
+        || {
+            atomos_engine::build::prepare(config, &registry, &sources, &given)
+                .with_context(|| format!("{display}: working out what to build"))
+                .map_err(|error| read.lines.of(error))
+        },
+    )?;
+    Ok(Ready {
+        display,
+        read,
+        init,
+        testd,
+        named,
+        registry,
+        store,
+        sandbox,
+        kept_in,
+        wants,
+        given,
+        sources,
+        prepared,
+    })
+}
+
+/// Build the image a configuration describes.
+pub(crate) fn build(
+    path: &Path,
+    asked: &Where<'_>,
+    fresh: bool,
+    wanted: Wanted<'_>,
+    output: &Output,
+) -> Result<()> {
+    let route = output.route(format!("Build {}", path.display()));
+    let Ready {
+        display,
+        read,
+        init,
+        testd,
+        named,
+        registry,
+        store,
+        sandbox,
+        kept_in,
+        wants,
+        given,
+        sources,
+        prepared,
+    } = ready(path, asked, fresh, wanted, &route)?;
+    let config = &read.config;
+
+    let fitting = match &testd {
+        Some(testd) => atomos_engine::deliver::Fitting::Test { testd },
+        None => atomos_engine::deliver::Fitting::Shipped,
+    };
+    let stages = prepared.stages(config, fitting);
+    let placed: Vec<usize> = stages
+        .names()
+        .iter()
+        .map(|name| route.add(name.as_str()))
+        .collect();
+    let first = placed.first().copied().unwrap_or_default();
+    let keeping = (!wants.is_empty())
+        .then(|| route.add(format!("Store key material in {}", kept_in.display())));
+    let recording = route.add("Write build record and SBOM");
+    let placing_step = route.add("Move outputs into place");
+    route.plan();
+
+    let leg = Leg {
+        route: &route,
+        first,
+        running: Mutex::new(Vec::new()),
+    };
+    let mut placing = placing::Placing::default();
+    let built = atomos_engine::build::build(
+        (config, &registry, &sources),
+        &sandbox,
+        &store,
+        prepared,
+        atomos_engine::build::Delivery {
+            init: &init,
+            fitting,
+            given: &given,
+            variables: &read.variables.how,
+            progress: &leg,
+        },
+        &mut placing::Opening {
+            named: &named,
+            placing: &mut placing,
+        },
+    )
+    // The file, so that where a step says it was declared -- a line and a
+    // column -- is somewhere a person can go (§6).
+    .with_context(|| format!("{display}: building the image"))
+    .map_err(|error| {
+        leg.failed();
+        read.lines.of(error)
+    })?;
+
+    // The material is kept before the image takes the place of the last one:
+    // an image that trusts a key whose private half was never written is a
+    // machine nobody can reach, and whatever is said or written about the
+    // build afterwards -- a report into a closed pipe, a full disk for the
+    // manifest -- must not be able to come between the two (§13).
+    let written = match keeping {
+        Some(keeping) => route.run(keeping, || {
+            material::keep(&kept_in, &built.material)
+                .with_context(|| format!("keeping the material in {}", kept_in.display()))
+        })?,
+        None => Vec::new(),
+    };
+    // The record and the bill of materials made from it, written whole before
+    // the images take their places and put beside them with them, so that
+    // nothing said afterwards -- into a closed pipe, onto a full disk -- can
+    // leave a new image beside the last one's record (§13, Q-084).
+    route.run(recording, || {
+        placing.write(&named.record(), built.manifest.json().as_bytes())?;
+        placing.write(
+            &named.sbom(),
+            atomos_engine::sbom::spdx(&built.manifest).as_bytes(),
+        )
+    })?;
+    route.run(placing_step, || placing.place())?;
+    route.finish();
+
+    output.summary(&summary(&display, &named, &read, &built, &route));
+    if !built.material.is_empty() {
+        output.summary(&kept(&kept_in, &built.material, &written));
+    }
+    read.noted(path, output);
+    // Not a failure -- the image is there -- but not silence either: a build
+    // that caches nothing looks exactly like one that is slow for a reason
+    // nobody can see.
+    for unstored in &built.report.unstored {
+        output.warning(&format!(
+            "{:?} was built but not kept: {}",
+            unstored.summary, unstored.why
+        ));
+    }
+    // Last, so that it is what a person sees: an image whose packages are
+    // older than the archive is an image somebody has to know about (Q-082).
+    // What nothing builds yet is in the record as a warning too, and the
+    // summary has said it under its own heading already.
+    let unbuilt: Vec<String> = atomos_config::unbuilt::derive(&read.config)
+        .into_iter()
+        .map(|part| part.warning())
+        .collect();
+    for warning in built
+        .warnings
+        .iter()
+        .filter(|warning| !unbuilt.contains(warning))
+    {
+        output.warning(warning);
+    }
+    Ok(())
+}
+
+/// The engine's stages, as steps on the route from `first` on.
+struct Leg<'a> {
+    route: &'a Route,
+    first: usize,
+    /// Stages that began and have not ended: the one a build fails in is one
+    /// of them.
+    running: Mutex<Vec<usize>>,
+}
+
+impl Leg<'_> {
+    fn running(&self) -> std::sync::MutexGuard<'_, Vec<usize>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The build failed: in every stage still running.
+    fn failed(&self) {
+        for stage in std::mem::take(&mut *self.running()) {
+            self.route.fail(self.first + stage);
+        }
+    }
+}
+
+impl Progress for Leg<'_> {
+    fn began(&self, stage: usize) {
+        self.running().push(stage);
+        self.route.begin(self.first + stage);
+    }
+
+    fn ended(&self, stage: usize, how: Ended) {
+        self.running().retain(|running| *running != stage);
+        self.route.end(
+            self.first + stage,
+            match how {
+                Ended::Ran => atomos_output::Ended::Done,
+                Ended::FromTheCache => atomos_output::Ended::Cached,
+            },
+        );
+    }
+}
+
+/// A sandbox of its own per build, in a directory beside the cache that every
+/// build's sandbox shares (Q-077): what it materialises is a whole root
+/// filesystem, and that belongs where the operating system may clear it rather
+/// than in whatever directory somebody ran the build from.
+///
+/// With Debian's packages kept between builds and shared by all of them (§13) —
+/// but not for a build told to be fresh: that is a build that distrusts what is
+/// stored, and it fetches the base image again too.
+fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
+    let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
+        .context("preparing the build sandbox")?;
+    Ok(if fresh {
+        sandbox
+    } else {
+        sandbox.with_packages(root.join("packages"))
+    })
+}
+
+/// A size as a person reads it, and as a script compares it.
+fn sized(bytes: u64) -> String {
+    format!("{} ({bytes} bytes)", size(bytes))
+}
+
+/// What a build says when it is done: what it stood on, what it did, what it
+/// made, and the record of it beside the image.
+fn summary(
+    display: &str,
+    named: &placing::Named,
+    read: &Read,
+    built: &atomos_engine::Built,
+    route: &Route,
+) -> Summary {
+    let mut summary = Summary::new("Build complete");
+    summary.row(["Configuration", display]);
+    summary.row(["Base image", built.base.as_str()]);
+    if !built.release.is_empty() {
+        summary.row([
+            "Debian",
+            &format!("stable, which is {} for this build", built.release),
+        ]);
+    }
+    match &built.upstream {
+        Asked::Nothing => {}
+        Asked::Answered { source, .. } => {
+            summary.row(["Archive", &format!("{source}, asked now")]);
+        }
+        Asked::Remembered { source, .. } | Asked::Unknown { source, .. } => {
+            summary.row([
+                "Archive",
+                &format!("{source}, NOT ANSWERED -- see the warning below"),
+            ]);
+        }
+    }
+    summary.row([
+        "Steps",
+        &format!(
+            "{} run, {} from the cache",
+            built.report.ran.len(),
+            built.report.reused.len()
+        ),
+    ]);
+    summary.row(["From base", &format!("{} paths", built.from_base)]);
+    summary.row([
+        "Root filesystem",
+        &format!("{} paths, {}", built.entries, sized(built.root)),
+    ]);
+    summary.row(["Boot image", &sized(built.bytes)]);
+    summary.row(["Took", &atomos_output::duration(route.elapsed())]);
+    read.told(&mut summary);
+
+    // Each file the build wrote, and what a raw disk of a machine that is not
+    // virtual is, where nobody can miss it (Q-085).
+    summary.section("Files");
+    let installed = read.config.target_or_default() != atomos_config::schema::Target::Vm;
+    for artefact in read.config.artefacts() {
+        let Some(written) = built
+            .outputs
+            .iter()
+            .find(|output| output.format == artefact.as_str())
+        else {
+            continue;
+        };
+        let mut about = sized(written.bytes);
+        if installed && artefact == atomos_config::schema::Artefact::Raw {
+            about.push_str(" -- ONLY THE ESP: a boot stick, not an installed system");
+        }
+        summary.row([
+            artefact.as_str().to_owned(),
+            about,
+            named.file(artefact).display().to_string(),
+        ]);
+    }
+    summary.row([
+        "record".to_owned(),
+        String::new(),
+        named.record().display().to_string(),
+    ]);
+    summary.row([
+        "sbom".to_owned(),
+        String::new(),
+        named.sbom().display().to_string(),
+    ]);
+    summary
+}
+
+/// The second half of what a build delivers, said on its own and plainly:
+/// this is the only moment the private half exists anywhere the operator can
+/// reach, and a build that wrote it silently is a build after which somebody
+/// deletes a directory they needed (§6a, §13).
+fn kept(
+    directory: &Path,
+    material: &atomos_engine::material::Material,
+    written: &[PathBuf],
+) -> Summary {
+    let mut summary = Summary::new(format!("Key material in {}", directory.display()));
+    for (name, _) in material.pairs() {
+        let how = if material.fresh().iter().any(|made| made == name) {
+            "made now -- this is the only copy of the private half"
+        } else {
+            "kept from an earlier build"
+        };
+        summary.row([name, how]);
+    }
+    if !written.is_empty() {
+        summary.section("Written");
+        for path in written {
+            summary.row([path.display().to_string()]);
+        }
+    }
+    summary
+}

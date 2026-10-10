@@ -29,10 +29,10 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-fn main() {
-    eprintln!(
-        "atomos-installer: not implemented yet. It will write version {} of the settings file",
+fn main() -> std::process::ExitCode {
+    atomos_output::Output::new(false).error(&format!(
+        "atomos-installer is not built yet. It will write version {} of the settings file",
         atomos_settings::VERSION
-    );
-    std::process::exit(1);
+    ));
+    std::process::ExitCode::FAILURE
 }

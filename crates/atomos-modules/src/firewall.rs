@@ -301,11 +301,16 @@ impl Module for Firewall {
         let openings = openings(config);
         let crossings = config.firewall.routes.len();
         let summary = match (openings.len(), crossings) {
-            (0, 0) => "close everything".to_owned(),
-            (open, 0) => format!("close everything but {open} opening(s)"),
-            (open, across) => {
-                format!("close everything but {open} opening(s) and {across} route(s)")
-            }
+            (0, 0) => "Configure firewall (nftables): deny everything".to_owned(),
+            (open, 0) => format!(
+                "Configure firewall (nftables): deny by default, {}",
+                counted(open, "opening")
+            ),
+            (open, across) => format!(
+                "Configure firewall (nftables): deny by default, {}, {}",
+                counted(open, "opening"),
+                counted(across, "forwarding route")
+            ),
         };
 
         Ok(vec![
@@ -557,6 +562,15 @@ const SSH_RATE: &str = "30/minute";
 /// connections rather than packets precisely because the traffic *inside* a
 /// connection is the operator's business and not something to cap by guess.
 const SERVICE_RATE: &str = "300/second";
+
+/// A count and what it counts, as a person says it: `1 opening`, `6 openings`.
+fn counted(count: usize, what: &str) -> String {
+    if count == 1 {
+        format!("1 {what}")
+    } else {
+        format!("{count} {what}s")
+    }
+}
 
 /// The openings as they appear in the ruleset.
 fn written(openings: &[Opening]) -> String {

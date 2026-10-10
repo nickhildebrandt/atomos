@@ -451,7 +451,8 @@ pub fn run(
     watched(plan, registry, image, sources, sandbox, cache, &Silent)
 }
 
-/// Run every step of a plan, saying to `progress` as each begins and ends.
+/// Run every step of a plan, saying to `progress` as each begins and ends: by
+/// its place in the plan, counting from nought.
 ///
 /// # Errors
 ///
@@ -486,7 +487,7 @@ pub fn watched(
     let mut installed_afresh = false;
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
-        progress.began(position);
+        progress.began(index);
         let Planned {
             step,
             module,
@@ -532,7 +533,7 @@ pub fn watched(
             tracing::debug!("step {position}: {key}");
             report.reused.push(step.summary.clone());
             report.from_cache.push(true);
-            progress.ended(position, Ended::FromTheCache);
+            progress.ended(index, Ended::FromTheCache);
             continue;
         }
 
@@ -574,7 +575,7 @@ pub fn watched(
         }
         report.ran.push(step.summary.clone());
         report.from_cache.push(false);
-        progress.ended(position, Ended::Ran);
+        progress.ended(index, Ended::Ran);
     }
     Ok(report)
 }

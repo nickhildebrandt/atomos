@@ -129,7 +129,7 @@ impl Module for Kernel {
         };
         Ok(vec![
             apt::installing(
-                Step::new(ID, "install a kernel to boot"),
+                Step::new(ID, "Install Linux kernel and microcode"),
                 packages(hardware).iter().copied(),
             )
             .with("hardware", hardware),

@@ -713,14 +713,22 @@ fn wait_for_the_package_cache(queue: &std::fs::File) -> std::io::Result<()> {
     match queue.try_lock() {
         Ok(()) => Ok(()),
         Err(std::fs::TryLockError::WouldBlock) => {
-            eprintln!(
-                "{NOTICE}another build is using the shared package cache; waiting for its \
-                 package step to finish"
+            notice(
+                "another build is using the shared package cache; waiting for its package step \
+                 to finish",
             );
             queue.lock()
         }
         Err(std::fs::TryLockError::Error(error)) => Err(error),
     }
+}
+
+/// Say something to the build that started this sandbox, which it says as a
+/// warning: on this process's standard error, a pipe that build reads, not a
+/// person. The one line atomos writes around `atomos-output` (§6b).
+fn notice(text: &str) {
+    use std::io::Write as _;
+    let _ = writeln!(std::io::stderr(), "{NOTICE}{text}");
 }
 
 /// A file to lock, made if it is not there.

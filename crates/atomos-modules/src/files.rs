@@ -68,7 +68,7 @@ impl Module for Files {
 
                 // The accounts, for who the copy belongs to, and the place it
                 // goes -- with everything below it, for a tree.
-                let step = Step::new(ID, format!("copy {from} to {to}"))
+                let step = Step::new(ID, format!("Copy file: {from} to {to}"))
                     .reads(Place::path(account::PASSWD))
                     .reads(Place::path(account::GROUP))
                     .writes(if file.is_recursive() {

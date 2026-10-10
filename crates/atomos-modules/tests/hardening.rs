@@ -214,7 +214,10 @@ fn the_step_says_which_of_the_two_it_is() {
 
     let steps = plan::steps_of(&plan, "hardening");
     assert_eq!(steps.len(), 1);
-    assert_eq!(steps[0].step.summary, "harden the kernel, and route");
+    assert_eq!(
+        steps[0].step.summary,
+        "Harden kernel settings, and enable IP forwarding"
+    );
 }
 
 // --- which modules may load ------------------------------------------

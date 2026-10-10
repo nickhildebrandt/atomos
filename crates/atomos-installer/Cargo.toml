@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+atomos-output = { version = "0.1.0", path = "../atomos-output" }
 atomos-settings = { version = "0.1.0", path = "../atomos-settings" }
 
 [lints]

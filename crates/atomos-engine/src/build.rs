@@ -24,7 +24,7 @@ use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
 
 use crate::manifest::{self, Manifest};
 use crate::material::{self, Material};
-use crate::progress::{Phase, Progress};
+use crate::progress::{self, At, Progress, Shifted, Stages};
 use crate::store::Cache;
 use crate::upstream::{self, Asked};
 use crate::{audit, bootstrap, deliver, plan, run};
@@ -213,86 +213,133 @@ impl std::fmt::Debug for Delivery<'_> {
     }
 }
 
+/// What a build works out before it touches anything: the material it makes,
+/// and the plan.
+///
+/// Apart from the rest because whoever watches a build is told every stage it
+/// will go through before the first begins, and the steps of the plan are most
+/// of them ([`Prepared::stages`]).
+#[derive(Debug)]
+pub struct Prepared {
+    material: Material,
+    plan: plan::Plan,
+}
+
+impl Prepared {
+    /// The plan: every step, in order, with its key.
+    #[must_use]
+    pub fn plan(&self) -> &plan::Plan {
+        &self.plan
+    }
+
+    /// Every stage a build of this goes through, in order: what [`build`]
+    /// says to its [`Progress`] as it goes.
+    #[must_use]
+    pub fn stages(&self, config: &Config, fitting: deliver::Fitting<'_>) -> Stages {
+        Stages::of(
+            &self.plan,
+            matches!(fitting, deliver::Fitting::Test { .. }),
+            &config.artefacts(),
+        )
+    }
+}
+
+/// Produce the material and derive the plan.
+///
+/// The material before the plan, because a module that puts a generated
+/// public key into a step is a module whose step cannot be keyed until the key
+/// exists. Nothing here reaches the network: a configuration no plan can be
+/// derived from should not cost a pull.
+///
+/// # Errors
+///
+/// [`Error`]: the material could not be made, or the plan not derived.
+pub fn prepare(
+    config: &Config,
+    registry: &Registry,
+    sources: &Sources,
+    given: &material::Given,
+) -> Result<Prepared, Error> {
+    let started = std::time::Instant::now();
+    let material = Material::produced(&Material::wanted(config), given)?;
+    let generated = material.generated();
+    // What the steps read is gathered before the plan, because a plan cannot
+    // be keyed without knowing what went into it.
+    let aux = plan::gather(config, registry, sources, &generated)?;
+    let plan = plan::derive(config, registry, &aux)?;
+    tracing::debug!("the plan worked out in {:.0?}", started.elapsed());
+    Ok(Prepared { material, plan })
+}
+
 /// Build an image from a configuration, and write it out in every format the
-/// configuration names.
+/// configuration names: the configuration, with the modules that build it and
+/// the files beside it it names, in the sandbox, on the cache.
 ///
 /// # Errors
 ///
 /// [`Error`], naming which piece failed and what it said.
 pub fn build(
-    config: &Config,
-    registry: &Registry,
-    sources: &Sources,
+    (config, registry, sources): (&Config, &Registry, &Sources),
     sandbox: &dyn Sandbox,
     cache: &Cache,
+    prepared: Prepared,
     delivery: Delivery<'_>,
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
-    let assembled = assemble(
-        config,
-        registry,
-        sources,
+    let at = prepared.stages(config, delivery.fitting).at;
+    let watching = delivery.progress;
+    let mut assembled = assembled(
+        (config, registry, sources),
         sandbox,
         cache,
-        delivery.given,
-        delivery.progress,
+        prepared,
+        &at,
+        watching,
     )?;
-    let mut assembled = assembled;
     // Before anything is packed: the kernel travels in the UKI's own section,
     // and a second copy inside the root filesystem is twelve megabytes of RAM
     // for the life of the machine.
-    let kernel = deliver::take_the_kernel(&mut assembled.rootfs)?;
+    let kernel = progress::stage(watching, at.kernel, || {
+        deliver::take_the_kernel(&mut assembled.rootfs).map_err(Error::from)
+    })?;
 
-    if let deliver::Fitting::Test { testd } = delivery.fitting {
-        fit_for_a_test(config, &mut assembled.rootfs, testd)?;
+    if let (deliver::Fitting::Test { testd }, Some(fitting)) = (delivery.fitting, at.fitting) {
+        progress::stage(watching, fitting, || {
+            fit_for_a_test(config, &mut assembled.rootfs, testd)
+        })?;
     }
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the fitting is on, and nothing has been packed yet.
-    audit::fit_to_ship(&assembled.rootfs)?;
+    progress::stage(watching, at.audit, || {
+        audit::fit_to_ship(&assembled.rootfs).map_err(Error::from)
+    })?;
 
     // What else is needed of the tree, taken before it is packed and let go.
-    delivery.progress.phase(Phase::Packing);
     let packing = std::time::Instant::now();
-    let ingredients = deliver::ingredients(&assembled.rootfs, &kernel)?;
-    let release = codename(&assembled.rootfs);
-    let packages = manifest::installed(&assembled.rootfs, &assembled.catalogue);
+    let (ingredients, release, packages) = progress::stage(watching, at.inventory, || {
+        let ingredients = deliver::ingredients(&assembled.rootfs, &kernel)?;
+        let release = codename(&assembled.rootfs);
+        let packages = manifest::installed(&assembled.rootfs, &assembled.catalogue);
+        Ok::<_, Error>((ingredients, release, packages))
+    })?;
     let told = about_the_tree(&packages, &release, assembled.upstream.state().is_some());
     assembled.warnings.extend(told);
     let entries = assembled.rootfs.len();
 
-    // Everything but the root filesystem, which is then packed where it stays:
-    // inside the initramfs, inside the UKI, in memory — the packed image is
-    // not the output, it is what goes inside the output.
-    let virtual_machine = config.target_or_default() == Target::Vm;
-    let mut unfinished = deliver::start(
-        ingredients,
-        &kernel,
-        delivery.init,
-        assembled
-            .rescue
-            .as_ref()
-            .map(|shell| shell.program.as_slice()),
-        delivery.fitting,
-        virtual_machine,
-    )?;
-    let tree = bootstrap::tree(&assembled.rootfs)?;
-    // Every block found in the cache rather than compressed again when the
-    // tree is the one packed last time — most of a warm build (Q-028).
-    let zstd = Zstd::default();
-    let compressor = cache.remembering(&zstd, zstd.described());
-    let root = squashfs::append(&tree, unfinished.root(), &compressor)?;
-    if let Err(why) = compressor.finish() {
-        assembled.report.unstored.push(crate::store::Unstored {
-            summary: "the packed image".to_owned(),
-            why,
-        });
-    }
-    // The root filesystem, uncompressed, is in the packed image now; held
-    // until this returns, it would sit beside the image for no reason.
-    drop(tree);
-    drop(std::mem::take(&mut assembled.rootfs));
-    let bootable = unfinished.finish()?;
+    let (unfinished, root) = progress::stage(watching, at.pack, || {
+        packed(
+            config,
+            &mut assembled,
+            ingredients,
+            &kernel,
+            &delivery,
+            cache,
+        )
+    })?;
+    let bootable = progress::stage(watching, at.boot, || {
+        unfinished.finish().map_err(Error::from)
+    })?;
     tracing::info!(
         "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \
          {:.1?}",
@@ -304,7 +351,15 @@ pub fn build(
     // Every format the configuration names, each on a thread of its own: a
     // virtual machine as its disk, a UKI as itself (Q-085, Q-110).
     let written = std::time::Instant::now();
-    let files = crate::outputs::write(config, &bootable, outputs)?;
+    let files = crate::outputs::write(
+        config,
+        &bootable,
+        outputs,
+        &Shifted {
+            first: at.outputs,
+            to: watching,
+        },
+    )?;
     tracing::info!(
         "wrote {} in {:.1?}",
         files
@@ -333,7 +388,6 @@ pub fn build(
         packages,
     );
 
-    delivery.progress.finished();
     Ok(Built {
         base: assembled.base,
         from_base: assembled.from_base,
@@ -348,6 +402,50 @@ pub fn build(
         manifest,
         outputs: files,
     })
+}
+
+/// Everything but the root filesystem, and the root filesystem packed where it
+/// stays: inside the initramfs, inside the UKI, in memory -- the packed image
+/// is not the output, it is what goes inside the output. Answers it unfinished,
+/// with the size of the packed root.
+///
+/// The tree is let go once it is packed: the root filesystem, uncompressed,
+/// is in the packed image by then, and held until the build returns it would
+/// sit beside the image for no reason.
+fn packed(
+    config: &Config,
+    assembled: &mut Assembled,
+    ingredients: deliver::Ingredients,
+    kernel: &deliver::Kernel,
+    delivery: &Delivery<'_>,
+    cache: &Cache,
+) -> Result<(deliver::Unfinished, u64), Error> {
+    let mut unfinished = deliver::start(
+        ingredients,
+        kernel,
+        delivery.init,
+        assembled
+            .rescue
+            .as_ref()
+            .map(|shell| shell.program.as_slice()),
+        delivery.fitting,
+        config.target_or_default() == Target::Vm,
+    )?;
+    let tree = bootstrap::tree(&assembled.rootfs)?;
+    // Every block found in the cache rather than compressed again when the
+    // tree is the one packed last time — most of a warm build (Q-028).
+    let zstd = Zstd::default();
+    let compressor = cache.remembering(&zstd, zstd.described());
+    let root = squashfs::append(&tree, unfinished.root(), &compressor)?;
+    if let Err(why) = compressor.finish() {
+        assembled.report.unstored.push(crate::store::Unstored {
+            summary: "the packed image".to_owned(),
+            why,
+        });
+    }
+    drop(tree);
+    drop(std::mem::take(&mut assembled.rootfs));
+    Ok((unfinished, root))
 }
 
 /// The record of a build (§13): what it was built from, every step and whether
@@ -575,37 +673,37 @@ pub fn assemble(
     given: &material::Given,
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
-    progress.phase(Phase::Planning);
-    let started = std::time::Instant::now();
-    // The material before the plan, because a module that puts a generated
-    // public key into a step is a module whose step cannot be keyed until the
-    // key exists.
-    let material = Material::produced(&Material::wanted(config), given)?;
-    let generated = material.generated();
+    let prepared = prepare(config, registry, sources, given)?;
+    let at = prepared.stages(config, deliver::Fitting::Shipped).at;
+    assembled(
+        (config, registry, sources),
+        sandbox,
+        cache,
+        prepared,
+        &at,
+        progress,
+    )
+}
 
-    // The plan next, because it needs nothing from the network and a
-    // configuration no plan can be derived from should not cost a pull. What
-    // the steps read is gathered before it, because a plan cannot be keyed
-    // without knowing what went into it.
-    let aux = plan::gather(config, registry, sources, &generated)?;
-    let plan = plan::derive(config, registry, &aux)?;
-    tracing::debug!("the plan worked out in {:.0?}", started.elapsed());
-    progress.planned(
-        &plan
-            .steps
-            .iter()
-            .map(|planned| planned.step.summary.as_str())
-            .collect::<Vec<_>>(),
-    );
-
+/// [`assemble`], with the plan already derived and every stage's place known.
+fn assembled(
+    (config, registry, sources): (&Config, &Registry, &Sources),
+    sandbox: &dyn Sandbox,
+    cache: &Cache,
+    prepared: Prepared,
+    at: &At,
+    progress: &dyn Progress,
+) -> Result<Assembled, Error> {
+    let Prepared { material, plan } = prepared;
     // Before the base image is fetched: a build whose first package step cannot
     // run should say so before anything is downloaded (§13: both paths).
-    if plan.installs() {
-        sandbox.ready().map_err(Error::Sandbox)?;
+    if let Some(stage) = at.sandbox {
+        progress::stage(progress, stage, || sandbox.ready().map_err(Error::Sandbox))?;
     }
 
-    progress.phase(Phase::Fetching);
-    let base = bootstrap::fetch(bootstrap::BASE_IMAGE, cache)?;
+    let base = progress::stage(progress, at.fetch, || {
+        bootstrap::fetch(bootstrap::BASE_IMAGE, cache).map_err(Error::from)
+    })?;
     let digest = base.digest.clone();
     let mut unkept = base.unkept;
     let mut rootfs = base.rootfs;
@@ -615,9 +713,6 @@ pub fn assemble(
     // from the first step that installs packages on, on the state of the archive
     // too — asked only when some step does install (Q-079).
     let cache = cache.on(&digest);
-    if plan.installs() {
-        progress.phase(Phase::Asking);
-    }
     // Generous: what is fetched is held to its exact size afterwards -- a
     // release file to what one is, an index to what its release file says.
     let archive = atomos_oci::archive::Archive::default();
@@ -626,32 +721,37 @@ pub fn assemble(
             .fetch(url, FETCHED_AT_MOST)
             .map_err(|error| error.to_string())
     };
-    let heard = upstream::ask(
-        registry,
-        &rootfs,
-        &cache,
-        plan.installs(),
-        &fetch,
-        std::time::SystemTime::now(),
-    );
+    let heard = progress::stage(progress, at.release, || {
+        Ok::<_, Error>(upstream::ask(
+            registry,
+            &rootfs,
+            &cache,
+            plan.installs(),
+            &fetch,
+            std::time::SystemTime::now(),
+        ))
+    })?;
     let upstream = heard.asked;
     unkept.extend(heard.unkept);
-    let (catalogue, unread) = catalogue(&heard.indexes, &cache, &fetch, &plan)?;
-    let (rescue, no_rescue) = match crate::rescue::shell(&catalogue, &cache, &fetch) {
-        Ok(shell) => (Some(shell), None),
-        Err(why) => (
-            None,
-            Some(format!(
-                "the initramfs carries no rescue shell ({why}): `atomos.rescue` on this \
-                 image's command line would find nothing to start"
-            )),
-        ),
-    };
+    let (catalogue, unread) = progress::stage(progress, at.indexes, || {
+        catalogue(&heard.indexes, &cache, &fetch, &plan)
+    })?;
+    let (rescue, no_rescue) = progress::stage(progress, at.rescue, || {
+        Ok::<_, Error>(match crate::rescue::shell(&catalogue, &cache, &fetch) {
+            Ok(shell) => (Some(shell), None),
+            Err(why) => (
+                None,
+                Some(format!(
+                    "the initramfs carries no rescue shell ({why}): `atomos.rescue` on this \
+                     image's command line would find nothing to start"
+                )),
+            ),
+        })
+    })?;
     let cache = match upstream {
         Asked::Nothing => cache,
         _ => cache.beyond(upstream.state()),
     };
-    progress.phase(Phase::Running);
     let started = std::time::Instant::now();
     let mut report = run::watched(
         &plan,
@@ -660,7 +760,10 @@ pub fn assemble(
         sources,
         sandbox,
         &cache,
-        progress,
+        &Shifted {
+            first: at.steps,
+            to: progress,
+        },
     )
     .map_err(Box::new)?;
     tracing::info!(
@@ -678,7 +781,7 @@ pub fn assemble(
     // said (§6a), and the manifest keeps what was said.
     let unbuilt = atomos_config::unbuilt::derive(config)
         .into_iter()
-        .map(|part| format!("{} is not built yet: {}", part.about, part.instead));
+        .map(|part| part.warning());
     let warnings = unbuilt
         .chain(upstream.warning())
         .chain(unread)

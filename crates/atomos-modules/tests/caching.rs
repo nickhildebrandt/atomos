@@ -119,11 +119,11 @@ fn a_change_costs_the_step_it_changed_and_everything_after_it() {
         .collect();
     let at = order
         .iter()
-        .position(|summary| *summary == "call the machine other")
+        .position(|summary| *summary == "Set hostname: other")
         .expect("the changed step is in the plan");
 
     assert!(
-        report.ran.contains(&"call the machine other".to_owned()),
+        report.ran.contains(&"Set hostname: other".to_owned()),
         "the step that changed ran: {report:?}"
     );
     for summary in &order[at..] {
@@ -175,7 +175,7 @@ fn a_second_configuration_reuses_what_the_first_one_did() {
     }
     assert_eq!(
         report.ran.first().map(String::as_str),
-        Some("call the machine gw02"),
+        Some("Set hostname: gw02"),
         "and what ran again begins with what changed: {report:?}"
     );
 }

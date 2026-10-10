@@ -236,9 +236,9 @@ impl Module for Hardening {
             Step::new(
                 ID,
                 if routes {
-                    "harden the kernel, and route"
+                    "Harden kernel settings, and enable IP forwarding"
                 } else {
-                    "harden the kernel"
+                    "Harden kernel settings"
                 },
             )
             .reads_nothing()

@@ -119,9 +119,12 @@ impl Module for Time {
             .collect();
 
         let summary = if served.is_empty() {
-            "keep the clock".to_owned()
+            "Configure time synchronisation (chrony)".to_owned()
         } else {
-            format!("keep the clock, and serve it on {}", served.join(" and "))
+            format!(
+                "Configure time synchronisation (chrony), serving {}",
+                served.join(", ")
+            )
         };
         Ok(vec![
             apt::installing(Step::new(ID, summary), [PACKAGE]).with("served", served.join(" ")),

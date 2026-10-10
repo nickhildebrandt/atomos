@@ -21,6 +21,7 @@ use atomos_image::sparse::{Disk, Stretch};
 use sha2::{Digest as _, Sha256};
 
 use crate::manifest;
+use crate::progress::{self, Progress};
 
 /// Where a build writes what it made.
 pub trait Outputs {
@@ -63,6 +64,9 @@ pub enum Error {
 /// Write the UKI in every format asked for -- an installer medium is not built
 /// yet, and is said to be elsewhere -- and answer what each file is.
 ///
+/// Each format is a stage of its own to `progress`, counted from nought in the
+/// order the configuration names them, and begins and ends on its own thread.
+///
 /// # Errors
 ///
 /// [`Error`], naming the format that failed.
@@ -70,6 +74,7 @@ pub fn write(
     config: &Config,
     uki: &[u8],
     outputs: &mut dyn Outputs,
+    progress: &dyn Progress,
 ) -> Result<Vec<manifest::Output>, Error> {
     let artefacts: Vec<Artefact> = config
         .artefacts()
@@ -100,12 +105,17 @@ pub fn write(
     std::thread::scope(|scope| {
         let writing: Vec<_> = files
             .into_iter()
-            .map(|(artefact, mut file)| {
+            .enumerate()
+            .map(|(stage, (artefact, mut file))| {
                 let disk = disk.as_ref();
                 let identity = &identity;
                 (
                     artefact,
-                    scope.spawn(move || one(artefact, uki, disk, identity, &mut file)),
+                    scope.spawn(move || {
+                        progress::stage(progress, stage, || {
+                            one(artefact, uki, disk, identity, &mut file)
+                        })
+                    }),
                 )
             })
             .collect();

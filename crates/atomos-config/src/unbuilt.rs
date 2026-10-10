@@ -7,8 +7,8 @@
 //! today still means the same thing when it does. But a field accepted and
 //! then not acted on is a decision made silently — the machine simply lacks
 //! what the file says it has — and that is what §6a forbids. So every such part
-//! of a configuration is listed here, and both commands say so: `validate` with
-//! the rest of what it found, `build` as a warning, which the manifest keeps.
+//! of a configuration is listed here, and both commands say so in their
+//! summaries, under a heading of its own; the manifest keeps it as a warning.
 //!
 //! An entry goes when the part it names is built; the acceptance test's list
 //! of claims that may fail for the same reason goes with it.
@@ -22,6 +22,14 @@ pub struct Unbuilt {
     pub about: &'static str,
     /// What the image has instead, and what it waits for.
     pub instead: &'static str,
+}
+
+impl Unbuilt {
+    /// As the build's record keeps it among its warnings.
+    #[must_use]
+    pub fn warning(&self) -> String {
+        format!("{} is not built yet: {}", self.about, self.instead)
+    }
 }
 
 /// Every part of this configuration that nothing builds yet, in a settled

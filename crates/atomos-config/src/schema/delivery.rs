@@ -112,6 +112,19 @@ impl Artefact {
     pub fn is_disk(self) -> bool {
         self.is_virtual_disk() || self == Self::Raw
     }
+
+    /// What it is, as a person names it: `qcow2 disk image`.
+    #[must_use]
+    pub fn described(self) -> &'static str {
+        match self {
+            Self::Uki => "unified kernel image",
+            Self::LiveInstaller => "live installer medium",
+            Self::Qcow2 => "qcow2 disk image",
+            Self::Vmdk => "VMDK disk image",
+            Self::Vhd => "VHD disk image",
+            Self::Raw => "raw disk image",
+        }
+    }
 }
 
 /// The artefacts produced when `output` is not written, for every target but
@@ -153,14 +166,17 @@ mod tests {
         ];
         let mut names: Vec<&str> = every.iter().map(|format| format.as_str()).collect();
         let mut endings: Vec<&str> = every.iter().map(|format| format.extension()).collect();
+        let mut described: Vec<&str> = every.iter().map(|format| format.described()).collect();
         names.sort_unstable();
         names.dedup();
         endings.sort_unstable();
         endings.dedup();
+        described.sort_unstable();
+        described.dedup();
         assert_eq!(
-            (names.len(), endings.len()),
-            (6, 6),
-            "two files of one name"
+            (names.len(), endings.len(), described.len()),
+            (6, 6, 6),
+            "two files of one name, or two formats one description"
         );
         let disks: Vec<&str> = every
             .iter()

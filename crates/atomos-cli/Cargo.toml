@@ -17,22 +17,19 @@ atomos-config = { version = "0.1.0", path = "../atomos-config" }
 atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
 atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
 atomos-modules = { version = "0.1.0", path = "../atomos-modules" }
+atomos-output = { version = "0.1.0", path = "../atomos-output" }
 atomos-settings = { version = "0.1.0", path = "../atomos-settings" }
+atomos-tui = { version = "0.1.0", path = "../atomos-tui" }
 atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
 clap = { version = "4.6.7", features = ["derive"] }
 # Completion scripts for every common shell, from the parser itself:
 # decision 0023.
 clap_complete = "4.6.11"
 clap_complete_nushell = "4.6.2"
-# The plan drawn as it runs, on a terminal and nowhere else: decision 0023.
-indicatif = "0.18.6"
-rustix = { version = "1.1.5", features = ["termios", "stdio", "fs", "process"] }
+rustix = { version = "1.1.5", features = ["fs", "process"] }
 secrecy = "0.10.3"
 # The allocator, for the one binary: decision 0020.
 tikv-jemallocator = "0.7.0"
-# What the build says about itself, written at the level asked for:
-# decision 0023.
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["ansi", "env-filter", "fmt", "std"] }
 zeroize = "1.8.2"
 
 [dev-dependencies]

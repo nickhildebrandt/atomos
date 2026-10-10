@@ -83,7 +83,7 @@ impl Module for Manuals {
         // and an option for it would be an option somebody turns off to save
         // four megabytes and regrets at three in the morning.
         Ok(vec![apt::installing(
-            Step::new(ID, "make the manual pages readable"),
+            Step::new(ID, "Install manual page viewer (man-db)"),
             [PACKAGE],
         )])
     }

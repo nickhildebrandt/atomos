@@ -63,7 +63,7 @@ impl Module for Services {
                 let name = &service.name.value;
                 // The unit, its link, and a look at where a package would have
                 // put a unit of the same name.
-                let mut step = Step::new(ID, format!("run {name}"))
+                let mut step = Step::new(ID, format!("Install service unit: {name}"))
                     .reads(Place::path(format!("{}/{name}.service", systemd::PACKAGED)))
                     .writes(Place::path(format!(
                         "{}/{name}.service",

@@ -182,10 +182,10 @@ fn a_machine_that_serves_nothing_answers_nobody() {
 #[test]
 fn the_step_says_which_of_the_two_it_is() {
     for (source, expected) in [
-        (LAPTOP, "keep the clock"),
+        (LAPTOP, "Configure time synchronisation (chrony)"),
         (
             GATEWAY,
-            "keep the clock, and serve it on 192.168.10.0/24 and 10.20.16.0/20",
+            "Configure time synchronisation (chrony), serving 192.168.10.0/24, 10.20.16.0/20",
         ),
     ] {
         let config = parse("gw.yaml", source).expect("the fixture parses");

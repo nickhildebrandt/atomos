@@ -12,31 +12,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use atomos_config::{advisories, expectations, inputs};
-use atomos_engine::store::Cache;
-use atomos_engine::upstream::Asked;
 use atomos_modulekit::Sources;
+use atomos_output::{Output, say};
 use clap::{Parser, Subcommand};
-
-/// A line of what a command says, on standard output.
-///
-/// A reader that stopped listening -- `atomos validate --expectations | head`
-/// -- ends the command the way it ends every other tool, with the status a
-/// shell reports for a pipe that closed, rather than a panic over the rest of
-/// the report. Everything a command has to leave behind is in place before it
-/// says anything, so nothing is lost by stopping there.
-macro_rules! say {
-    ($($line:tt)*) => {{
-        use std::io::Write as _;
-        if writeln!(std::io::stdout(), $($line)*).is_err() {
-            std::process::exit(crate::THE_READER_IS_GONE);
-        }
-    }};
-}
-
-/// What a shell reports for a command a closed pipe stopped: 128 and the
-/// signal's number, 13.
-const THE_READER_IS_GONE: i32 = 141;
 
 /// Build a bootable system image from one declarative file.
 #[derive(Debug, Parser)]
@@ -52,15 +30,16 @@ struct Cli {
     #[command(subcommand)]
     command: Command,
 
-    /// Say more: once for what each part of a build took, twice for every
-    /// key, command and request as well, three times for everything.
-    /// `ATOMOS_LOG` takes a filter of its own, `atomos_oci=trace`.
-    #[arg(short, long, action = clap::ArgAction::Count, global = true)]
-    verbose: u8,
+    /// Show everything: every line every part of atomos logs, laid out
+    /// between the steps. Without it, the steps, the warnings and the summary.
+    #[arg(short, long, global = true)]
+    verbose: bool,
 
-    /// Say nothing but errors, and draw no progress.
-    #[arg(short, long, global = true, conflicts_with = "verbose")]
-    quiet: bool,
+    /// Nobody is there to ask: every confirmation counts as given, and every
+    /// answer comes from an argument, a file or standard input. What a run
+    /// without a person would lack is said before the first step.
+    #[arg(short, long, global = true)]
+    yes: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -70,21 +49,23 @@ enum Command {
         /// The configuration file to read.
         config: PathBuf,
 
-        /// Also print the expectations the configuration implies.
+        /// Also list the expectations the configuration implies.
         #[arg(long)]
         expectations: bool,
 
-        /// Also print the steps a build would take, in order.
+        /// Also list the steps a build would take, in order.
         #[arg(long)]
         plan: bool,
     },
 
-    /// Write a raw disk image onto a device, every byte, with the progress on
-    /// the screen: a boot stick from `output: [raw]` (Q-085).
+    /// Write a raw disk image onto a device, with the progress on the screen:
+    /// a boot stick from `output: [raw]` (Q-085).
     ///
     /// Everything that would stop it is asked first: whether the image is a
     /// disk image, whether the device is a whole disk, large enough and in use
     /// by nothing, and whether this is root, which writing to a device needs.
+    /// Then the disk is named -- vendor, model, size -- and writing over it
+    /// has to be confirmed, by typing `yes` or with `--yes` (Q-111).
     WriteImage {
         /// The image: a `raw` one, which ends in `.img`.
         source: PathBuf,
@@ -255,11 +236,13 @@ enum Secrets {
     },
 }
 
+mod build;
 mod machine;
 mod material;
 mod placing;
+mod reading;
+mod validate;
 mod vault;
-mod watch;
 mod write_image;
 
 /// jemalloc rather than glibc's allocator, which kept about half of a build's
@@ -271,55 +254,41 @@ static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let verbosity = watch::Verbosity::of(cli.quiet, cli.verbose);
-    let terminal = watch::on_a_terminal();
-    let watching = watch::Watching::new(verbosity, terminal);
+    let output = Output::new(cli.verbose);
     // The inside of a sandbox is this program too, and logs nothing: its
     // standard error is how it speaks to the build that started it -- a
     // notice, or why it failed -- and that build logs it.
-    let listening = match cli.command {
-        Command::Sandbox { .. } => Ok(()),
-        _ => watch::listen(verbosity, watching.above(), terminal),
-    };
-    let result = listening.and_then(|()| run(&cli, &watching));
-    // Gone before anything is said, so that what is said is not drawn over.
-    watching.done();
-    match result {
+    if !matches!(cli.command, Command::Sandbox { .. }) {
+        output.listen();
+    }
+    match run(&cli, &output) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             // The chain is the message. Each layer added the context it had,
-            // and printing only the outermost would throw away the line number
+            // and saying only the outermost would throw away the line number
             // the parser worked to keep. Each cause is said once, by the layer
             // that returns it (§6).
-            eprintln!("error: {error:#}");
+            output.error(&format!("{error:#}"));
             ExitCode::FAILURE
         }
     }
 }
 
-fn run(cli: &Cli, watching: &watch::Watching) -> Result<()> {
+fn run(cli: &Cli, output: &Output) -> Result<()> {
     match &cli.command {
         Command::Validate {
             config,
-            expectations: show,
+            expectations,
             plan,
-        } => validate(config, *show, *plan),
+        } => validate::validate(config, *expectations, *plan, output),
         Command::Render { config } => render(config),
         Command::WriteImage {
             source,
             destination,
-        } => {
-            let said = write_image::write_image(
-                source,
-                destination,
-                &write_image::Progress::new(watching.bar()),
-            )?;
-            say!("{said}");
-            Ok(())
-        }
+        } => write_image::write_image(source, destination, cli.yes, output),
         Command::Build {
             config,
-            output,
+            output: named,
             init,
             cache,
             keys,
@@ -327,10 +296,10 @@ fn run(cli: &Cli, watching: &watch::Watching) -> Result<()> {
             fresh,
             for_a_test,
             testd,
-        } => build(
+        } => build::build(
             config,
             &Where {
-                output: output.as_ref(),
+                output: named.as_ref(),
                 init: init.as_ref(),
                 cache: cache.as_ref(),
                 keys: keys.as_ref(),
@@ -342,25 +311,37 @@ fn run(cli: &Cli, watching: &watch::Watching) -> Result<()> {
             } else {
                 Wanted::WhatShips
             },
-            watching,
+            output,
         ),
         Command::Completions { shell } => {
             completions(*shell);
             Ok(())
         }
-        Command::Vault { what } => match what {
-            Secrets::Init { config } => vault::create(config),
-            Secrets::Set { config, entry } => vault::set(config, entry),
-            Secrets::Remove { config, entry } => vault::remove(config, entry),
-            Secrets::List { config } => vault::list(config),
-        },
+        Command::Vault { what } => {
+            let asking = vault::Asking::new(cli.yes);
+            match what {
+                Secrets::Init { config } => vault::create(config, &asking, output),
+                Secrets::Set { config, entry } => vault::set(config, entry, &asking, output),
+                Secrets::Remove { config, entry } => vault::remove(config, entry, &asking, output),
+                Secrets::List { config } => vault::list(config, output),
+            }
+        }
         Command::Settings { what } => match what {
-            Machine::Check { settings } => settings_check(settings),
+            Machine::Check { settings } => machine::check(settings, output),
         },
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
     }
+}
+
+/// Print the rendered configuration, and nothing else, so it can be piped.
+fn render(path: &Path) -> Result<()> {
+    let display = path.display().to_string();
+    let source = reading::hand_written(path)?;
+    let (_, rendered) = reading::resolved(path, &display, &source)?;
+    atomos_output::answer(&rendered);
+    Ok(())
 }
 
 /// The completion script for a shell, on standard output -- made from the
@@ -462,674 +443,6 @@ fn directory_of(config: &Path) -> &Path {
 /// and `office-gateway.atomos.keys`.
 fn beside(configuration: &Path, ending: &str) -> PathBuf {
     configuration.with_extension(ending)
-}
-
-/// Resolve every `vault:` reference against the vault beside the
-/// configuration.
-///
-/// The names in a vault are stored in the clear precisely so that this can be
-/// done without anybody typing a passphrase (master prompt section 20).
-///
-/// A vault that is **not there** is a note rather than an error: a
-/// configuration is often read on a machine that is not the one holding its
-/// secrets, and refusing would make `validate` useless there. What needs the
-/// secret is the machine, through the vault's runtime half, which is not built
-/// yet — and which is said as such.
-///
-/// A vault that **is** there and does not hold a name is an error: that is a
-/// reference to something that does not exist, which is the same kind of
-/// mistake as a network nobody declared.
-///
-/// Answers what to say about it, which the command says after its own first
-/// line rather than before it.
-fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result<Vec<String>> {
-    let references = config.references();
-    if references.is_empty() {
-        return Ok(Vec::new());
-    }
-    // Names, not the places they are named: one secret two fields refer to is
-    // one secret.
-    let names = references
-        .iter()
-        .map(|reference| reference.entry)
-        .collect::<std::collections::BTreeSet<_>>()
-        .len();
-
-    let beside = vault::beside(path);
-    if !beside.exists() {
-        return Ok(vec![
-            format!(
-                "  note: the configuration names {names} secret(s), and there is no vault at {}",
-                beside.display()
-            ),
-            format!(
-                "        the names would be checked against it without a passphrase; \
-                 `atomos vault init {}` makes one",
-                path.display()
-            ),
-        ]);
-    }
-
-    let held = vault::names(&beside)?;
-    for reference in &references {
-        if held.iter().any(|name| name == reference.entry) {
-            continue;
-        }
-        anyhow::bail!(
-            "{display}:{}: {}: the vault holds no entry called {:?}\n  \
-             expected: one of the {} entr(ies) in {}\n  \
-             found:    nothing of that name\n  \
-             put it in with `atomos vault set {} {}`, or refer to one that is there",
-            reference.at,
-            reference.field,
-            reference.entry,
-            held.len(),
-            beside.display(),
-            display,
-            reference.entry
-        );
-    }
-    Ok(vec![format!(
-        "  secrets:      {names} name(s), all in the vault"
-    )])
-}
-
-/// Read a configuration, resolve it, and check it, the way `validate` does.
-///
-/// Both commands do this and neither may do it differently: a build that
-/// checked less than `validate` would be a build that succeeds on a
-/// configuration the check refuses (master prompt section 24).
-///
-/// **Resolution comes first** (§14b): the `variables` block is read out of the
-/// file before anything else, every variable is resolved once — a literal, a
-/// file, a command on the build machine — and the configuration is rendered with
-/// the values. What is parsed, checked, planned and built is that rendered text,
-/// so there is nothing left to look up anywhere behind this function.
-fn checked(path: &Path) -> Result<(String, Read)> {
-    let display = path.display().to_string();
-    let source = hand_written(path)?;
-
-    let (resolved, rendered) = resolved(path, &display, &source)?;
-    let lines = Lines {
-        display: display.clone(),
-        rendered: rendered != source,
-    };
-
-    let config = atomos_config::parse(&display, &rendered).map_err(|error| lines.of(error))?;
-    inputs::check(&config, path).map_err(|error| lines.of(error))?;
-    let secrets = secrets(&display, &config, path).map_err(|error| lines.of(error))?;
-    Ok((
-        display,
-        Read {
-            config,
-            variables: resolved,
-            secrets,
-            lines,
-        },
-    ))
-}
-
-/// A settings file, read and checked: where a refusal is, the way every other
-/// error says it -- file, line and column (§6).
-fn settings_read(path: &Path) -> Result<atomos_settings::Settings> {
-    let written = hand_written(path)?;
-    atomos_settings::Settings::read(&written).map_err(|refused| match refused.position {
-        Some((line, column)) => {
-            anyhow::anyhow!("{}:{line}:{column}: {}", path.display(), refused.error)
-        }
-        None => anyhow::anyhow!("{}: {}", path.display(), refused.error),
-    })
-}
-
-/// A file a person writes, read as the text it has to be.
-///
-/// Where it is not UTF-8, the line and column of the first byte that is not:
-/// the standard library says only that there is one somewhere, and a file
-/// saved in another encoding is usually right but for one accented letter.
-fn hand_written(path: &Path) -> Result<String> {
-    let display = path.display();
-    let bytes = std::fs::read(path).with_context(|| format!("cannot read {display}"))?;
-    String::from_utf8(bytes).map_err(|error| {
-        let before = error
-            .as_bytes()
-            .get(..error.utf8_error().valid_up_to())
-            .and_then(|valid| std::str::from_utf8(valid).ok())
-            .unwrap_or_default();
-        let line = before.matches('\n').count() + 1;
-        let column = before
-            .rsplit('\n')
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .count()
-            + 1;
-        anyhow::anyhow!(
-            "{display}:{line}:{column}: not UTF-8 from here -- saved in another encoding, or \
-             not text at all; save it as UTF-8"
-        )
-    })
-}
-
-/// Whose lines the line numbers in an error are.
-///
-/// They are lines of the text that was parsed. When rendering changed the text
-/// -- a loop wrote lines the source does not have -- that is not the file on
-/// disk, and every error that can carry one says so: the parser's, and as much
-/// the inputs', the vault's, the plan's and a step's, which all point into the
-/// same text.
-struct Lines {
-    /// The configuration, as the commands name it.
-    display: String,
-    /// Whether rendering changed anything.
-    rendered: bool,
-}
-
-impl Lines {
-    /// The error, with the note when its lines are not the file's.
-    fn of(&self, error: impl Into<anyhow::Error>) -> anyhow::Error {
-        let error = error.into();
-        if !self.rendered {
-            return error;
-        }
-        let display = &self.display;
-        error.context(format!(
-            "{display} after its variables were resolved; `atomos render {display}` prints \
-             the text the line numbers refer to"
-        ))
-    }
-}
-
-/// Resolve a configuration's variables and render it (§14b).
-fn resolved(
-    path: &Path,
-    display: &str,
-    source: &str,
-) -> Result<(atomos_engine::variables::Resolved, String)> {
-    let declared = atomos_config::schema::variables::block_of(display, source)?;
-    // No context of its own: the error starts with the file, line and column
-    // of the variable, and says which variable and what it was doing.
-    let resolved = atomos_engine::variables::resolve(display, &declared, directory_of(path))?;
-    let rendered = atomos_engine::variables::rendered(display, source, &resolved)?;
-    Ok((resolved, rendered))
-}
-
-/// Print the rendered configuration, and nothing else, so it can be piped.
-fn render(path: &Path) -> Result<()> {
-    let display = path.display().to_string();
-    let source = hand_written(path)?;
-    let (_, rendered) = resolved(path, &display, &source)?;
-    {
-        use std::io::Write as _;
-        if std::io::stdout().write_all(rendered.as_bytes()).is_err() {
-            std::process::exit(THE_READER_IS_GONE);
-        }
-    }
-    Ok(())
-}
-
-/// A configuration as a command has it: the model, and what filling it in took.
-///
-/// The second half is not decoration. A value that came from a command is an
-/// input like a package version (§13), so it is printed, and a person who asks
-/// why a machine says `v2.1.3` gets the command that said so.
-struct Read {
-    /// The configuration itself, rendered and checked.
-    config: atomos_config::Config,
-    /// Every variable, and where its value came from.
-    variables: atomos_engine::variables::Resolved,
-    /// What there is to say about the secrets it names.
-    secrets: Vec<String>,
-    /// Whose lines an error's line numbers are.
-    lines: Lines,
-}
-
-/// Print every decision the configuration implies without saying so (§6a).
-///
-/// Always printed, never behind a flag: a derived decision that is only visible
-/// to somebody who asked for it is a silent one for everybody else.
-fn say_what_was_decided(config: &atomos_config::Config) {
-    let decided = atomos_config::decisions::derive(config);
-    say!("  decided:");
-    for decision in &decided {
-        say!(
-            "    {:<20} {:<32} because {}",
-            decision.about,
-            decision.decided,
-            decision.because
-        );
-    }
-}
-
-/// Print what the configuration says and nothing builds yet, when there is
-/// anything: a field accepted and not acted on is a decision made silently
-/// unless it is said (§6a). The build says the same as a warning.
-fn say_what_is_not_built(config: &atomos_config::Config) {
-    let unbuilt = atomos_config::unbuilt::derive(config);
-    if unbuilt.is_empty() {
-        return;
-    }
-    say!("  not built yet:");
-    for part in &unbuilt {
-        say!("    {:<20} {}", part.about, part.instead);
-    }
-}
-
-/// Print what the resolution phase did, when it did anything.
-fn say_what_was_resolved(resolved: &atomos_engine::variables::Resolved) {
-    if resolved.how.is_empty() {
-        return;
-    }
-    say!("  variables:    {}", resolved.how.len());
-    for filled in &resolved.how {
-        say!(
-            "    {:<20} {:<28} from {}",
-            filled.name,
-            filled.value,
-            filled.from
-        );
-    }
-}
-
-fn validate(path: &Path, show_expectations: bool, show_plan: bool) -> Result<()> {
-    // Three parts, in order: syntax, coherence, then inputs. The third is the
-    // only one that looks at the machine, and it is why `validate` answers
-    // "would this build run through here and now" rather than "is this text
-    // well formed".
-    let (display, read) = checked(path)?;
-    let config = &read.config;
-    let claims = expectations::derive(config);
-
-    // Everything that can still fail comes before the first line printed: a
-    // source the build cannot read is found by reading it, the way the build
-    // will, and a "valid" above that error would be the one line a script
-    // looks for.
-    let registry = atomos_modules::registry().context("building the module registry")?;
-    let sources = sources_beside(path);
-    // Against no material: validating makes no key, because a command that
-    // reads a configuration should not leave a private key on the disk. A
-    // generated key is therefore absent from this plan and present in the
-    // build's, which is why the modules are told which of the two they are
-    // planning for (`Generated::unknown`).
-    let nothing_generated = atomos_modulekit::Generated::unknown();
-    let aux = atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
-        .with_context(|| format!("{display}: reading what the build would read"))
-        .map_err(|error| read.lines.of(error))?;
-    let plan = atomos_engine::plan::derive(config, &registry, &aux)
-        .with_context(|| format!("{display}: working out what a build would do"))
-        .map_err(|error| read.lines.of(error))?;
-
-    say!("{display}: valid");
-    say!("  name:         {}", config.name.value);
-    if let Some(description) = config.description.as_ref().map(|d| &d.value) {
-        say!("  description:  {description}");
-    }
-    say!("  packages:     {}", config.packages.len());
-    say!("  users:        {}", config.users.len());
-    say!("  expectations: {}", claims.len());
-    for line in &read.secrets {
-        say!("{line}");
-    }
-    say_what_was_resolved(&read.variables);
-    say_what_was_decided(config);
-    say_what_is_not_built(config);
-
-    // Printed always rather than only on request, because the count belongs
-    // beside the others: a configuration that plans no steps builds nothing,
-    // and that is worth seeing without asking for it.
-    say!("  steps:        {}", plan.len());
-
-    if show_plan {
-        say!();
-        for (index, planned) in plan.steps.iter().enumerate() {
-            // The key is what the cache stores the result under, shortened to
-            // its beginning: the whole thing is sixty-four characters and
-            // nobody reads past the first few, while the full one is in the
-            // manifest -- where the beginning is what finds it.
-            let key = planned.key.to_string();
-            say!(
-                "  {:>3}. {:<14} {:<44} {}",
-                index + 1,
-                planned.module,
-                planned.step.summary,
-                &key[..12]
-            );
-        }
-    }
-
-    // Never an error, and never silent: whether a resolver answers depends on
-    // the network the target will be on, and the build machine is somewhere
-    // else. The same question is asked again on the machine itself, where the
-    // answer means something.
-    for advisory in advisories::gather(config) {
-        let where_it_is = advisory.line.map_or_else(
-            || advisory.field.clone(),
-            |line| format!("{}:{line}", advisory.field),
-        );
-        say!();
-        say!("  note: {}", advisory.noticed);
-        say!("        from {where_it_is}; {}", advisory.because);
-    }
-
-    if show_expectations {
-        say!();
-        for claim in &claims {
-            let origin = match claim.origin.line {
-                Some(line) => format!("{}:{line}", claim.origin.field),
-                None => format!("{} (default)", claim.origin.field),
-            };
-            say!(
-                "  {:<34} level {:<5} from {origin}",
-                claim.id,
-                format!("{:?}", claim.level)
-            );
-        }
-    }
-
-    Ok(())
-}
-
-/// A sandbox of its own per build, in a directory beside the cache that every
-/// build's sandbox shares (Q-077): what it materialises is a whole root
-/// filesystem, and that belongs where the operating system may clear it rather
-/// than in whatever directory somebody ran the build from.
-///
-/// With Debian's packages kept between builds and shared by all of them (§13) —
-/// but not for a build told to be fresh: that is a build that distrusts what is
-/// stored, and it fetches the base image again too.
-fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
-    let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
-        .context("preparing the build sandbox")?;
-    Ok(if fresh {
-        sandbox
-    } else {
-        sandbox.with_packages(root.join("packages"))
-    })
-}
-
-fn build(
-    path: &Path,
-    asked: &Where<'_>,
-    fresh: bool,
-    wanted: Wanted<'_>,
-    progress: &dyn atomos_engine::progress::Progress,
-) -> Result<()> {
-    let Where {
-        output,
-        init,
-        cache,
-        keys,
-        settings,
-    } = *asked;
-    let (display, mut read) = checked(path)?;
-    if let Some(settings) = settings {
-        let machine = settings_read(settings)?;
-        machine::bind(&mut read.config, &machine)
-            .with_context(|| format!("{display} for the machine in {}", settings.display()))?;
-    }
-    let config = &read.config;
-    let init = init_binary(init)?;
-    let testd = match wanted {
-        Wanted::ATest(named) => Some(shipped_program(named, TESTD)?),
-        Wanted::WhatShips => None,
-    };
-
-    let named = placing::Named::new(output.map(PathBuf::as_path), config);
-    named.can_go(config)?;
-    let registry = atomos_modules::registry().context("building the module registry")?;
-
-    // A build that is told to be fresh still keeps what it produces: the point
-    // of it is to distrust what is stored, not to stop storing.
-    let root = match cache {
-        Some(cache) => cache.clone(),
-        None => default_cache()?,
-    };
-    let store = if fresh {
-        Cache::fresh(root.clone())
-    } else {
-        Cache::at(root.clone())
-    }
-    .context("opening the cache")?;
-
-    // What the operator already has, before anything is built: a second image
-    // of one machine is an update, and an update that rotates the identity
-    // every client trusts is an update that breaks them all (§13).
-    let kept_in = keys.cloned().unwrap_or_else(|| material::beside(path));
-    let wanted = atomos_engine::material::Material::wanted(config);
-    let given = material::given(&kept_in, &wanted)
-        .with_context(|| format!("reading the material in {}", kept_in.display()))?;
-    material::ready(&kept_in, &wanted)
-        .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
-
-    let sandbox = sandbox_for(&root, fresh)?;
-    // The material is kept before the image takes the place of the last one:
-    // an image that trusts a key whose private half was never written is a
-    // machine nobody can reach, and whatever is said or written about the
-    // build afterwards -- a report into a closed pipe, a full disk for the
-    // manifest -- must not be able to come between the two (§13).
-    let mut placing = placing::Placing::default();
-    let built = atomos_engine::build::build(
-        config,
-        &registry,
-        &sources_beside(path),
-        &sandbox,
-        &store,
-        atomos_engine::build::Delivery {
-            init: &init,
-            fitting: match &testd {
-                Some(testd) => atomos_engine::deliver::Fitting::Test { testd },
-                None => atomos_engine::deliver::Fitting::Shipped,
-            },
-            given: &given,
-            variables: &read.variables.how,
-            progress,
-        },
-        &mut placing::Opening {
-            named: &named,
-            placing: &mut placing,
-        },
-    )
-    // The file, so that where a step says it was declared -- a line and a
-    // column -- is somewhere a person can go (§6).
-    .with_context(|| format!("{display}: building the image"))
-    .map_err(|error| read.lines.of(error))?;
-    let written = material::keep(&kept_in, &built.material)
-        .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
-    // The record and the bill of materials made from it, written whole before
-    // the images take their places and put beside them with them, so that
-    // nothing said afterwards -- into a closed pipe, onto a full disk -- can
-    // leave a new image beside the last one's record (§13, Q-084).
-    placing.write(&named.record(), built.manifest.json().as_bytes())?;
-    placing.write(
-        &named.sbom(),
-        atomos_engine::sbom::spdx(&built.manifest).as_bytes(),
-    )?;
-    placing.place()?;
-
-    say_what_was_built(&display, &named, &read, &built);
-
-    // The second half of what this build delivers, said last and said plainly:
-    // this is the only moment the private half exists anywhere the operator can
-    // reach, and a build that wrote it silently is a build after which somebody
-    // deletes a directory they needed (§6a, §13).
-    if !built.material.is_empty() {
-        say!("  keys:         {}", kept_in.display());
-        for (name, _) in built.material.pairs() {
-            let how = if built.material.fresh().iter().any(|made| made == name) {
-                "made now -- this is the only copy of the private half"
-            } else {
-                "kept from an earlier build"
-            };
-            say!("    - {name}: {how}");
-        }
-        for path in &written {
-            say!("    + {}", path.display());
-        }
-    }
-
-    // Last, so that it is the line a person sees: an image whose packages are
-    // older than the archive is an image somebody has to know about (Q-082).
-    for warning in &built.warnings {
-        eprintln!("warning: {warning}");
-    }
-    Ok(())
-}
-
-/// What a build says when it is done: what it stood on, what it did, what it
-/// made, and the record of it beside the image.
-fn say_what_was_built(
-    display: &str,
-    named: &placing::Named,
-    read: &Read,
-    built: &atomos_engine::Built,
-) {
-    let files: Vec<(PathBuf, &atomos_engine::manifest::Output)> = built
-        .outputs
-        .iter()
-        .filter_map(|output| {
-            let artefact = read
-                .config
-                .artefacts()
-                .into_iter()
-                .find(|artefact| artefact.as_str() == output.format)?;
-            Some((named.file(artefact), output))
-        })
-        .collect();
-    say!(
-        "{display}: built {}",
-        files
-            .iter()
-            .map(|(file, _)| file.display().to_string())
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-    say!("  base:         {}", built.base);
-    if !built.release.is_empty() {
-        say!(
-            "  debian:       stable, which is {} for this build",
-            built.release
-        );
-    }
-    match &built.upstream {
-        Asked::Nothing => {}
-        Asked::Answered { source, .. } => say!("  archive:      {source}, asked now"),
-        Asked::Remembered { source, .. } | Asked::Unknown { source, .. } => {
-            say!("  archive:      {source}, NOT ANSWERED -- see the warning below");
-        }
-    }
-    for line in &read.secrets {
-        say!("{line}");
-    }
-    say_what_was_resolved(&read.variables);
-    say_what_was_decided(&read.config);
-    say!("  from base:    {} paths", built.from_base);
-    say!(
-        "  steps:        {} ran, {} from the cache",
-        built.report.ran.len(),
-        built.report.reused.len()
-    );
-    for summary in &built.report.ran {
-        say!("    - {summary}");
-    }
-    for summary in &built.report.reused {
-        say!("    = {summary}");
-    }
-    // Not a failure -- the image is there -- but not silence either: a build
-    // that caches nothing looks exactly like one that is slow for a reason
-    // nobody can see.
-    for unstored in &built.report.unstored {
-        eprintln!(
-            "warning: {:?} was built but not kept: {}",
-            unstored.summary, unstored.why
-        );
-    }
-    say!(
-        "  root:         {} paths, {} bytes",
-        built.entries,
-        built.root
-    );
-    say!("  bootable:     {} bytes", built.bytes);
-    // Each file the build wrote, and what a raw disk of a machine that is not
-    // virtual is, where nobody can miss it (Q-085).
-    let installed = read.config.target_or_default() != atomos_config::schema::Target::Vm;
-    for (file, output) in &files {
-        say!(
-            "  {:<14}{}, {} bytes{}",
-            format!("{}:", output.format),
-            file.display(),
-            output.bytes,
-            if installed && output.format == "raw" {
-                " -- ONLY THE ESP: a boot stick, not an installed system"
-            } else {
-                ""
-            }
-        );
-    }
-    say!("  manifest:     {}", named.record().display());
-    say!("  sbom:         {}", named.sbom().display());
-}
-
-/// Read a settings file and say what it binds.
-///
-/// What it prints is the shape of the machine rather than the file's own text:
-/// somebody checking a file they wrote by hand wants to know what it *means*,
-/// and the file is right there to read.
-fn settings_check(path: &Path) -> Result<()> {
-    let settings = settings_read(path)?;
-
-    say!("{}: usable settings", path.display());
-    say!("  hostname:     {}", settings.hostname);
-    say!(
-        "  vault:        opened by {}",
-        match settings.vault.by {
-            atomos_settings::Key::Passphrase => "a passphrase on the console",
-            atomos_settings::Key::Tpm => "the TPM, sealed to the boot measurements",
-        }
-    );
-
-    if settings.networks.is_empty() {
-        say!("  networks:     none bound yet");
-    } else {
-        say!("  networks:     {}", settings.networks.len());
-        for wiring in &settings.networks {
-            // The port's own name as well, because that is what a VLAN sits on
-            // and the thing somebody is usually checking.
-            let how = if wiring.tagged {
-                match settings.port_is_called(&wiring.port) {
-                    Some(native) => format!("tagged, on top of {native}"),
-                    None => "tagged".to_owned(),
-                }
-            } else {
-                "untagged, and the socket answers to this name".to_owned()
-            };
-            say!("    - {:<12} {} ({how})", wiring.name, wiring.port);
-        }
-    }
-
-    if settings.storage.is_empty() {
-        say!("  storage:      no pool bound yet");
-    } else {
-        say!("  storage:      {}", settings.storage.len());
-        for pool in &settings.storage {
-            let how = if pool.adopt {
-                "adopted, not created"
-            } else {
-                "created here"
-            };
-            say!(
-                "    - {:<12} {} disk(s), {how}: {}",
-                pool.pool,
-                pool.disks.len(),
-                pool.disks.join(", ")
-            );
-        }
-    }
-
-    if let Some(layout) = &settings.layout {
-        say!("  layout:       {layout}");
-    } else {
-        say!("  layout:       none recorded, so no storage was installed against it");
-    }
-    Ok(())
 }
 
 /// Where a build reads from and writes to, where the command line said so:
@@ -1291,7 +604,7 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{cache_under, hand_written, not_an_init};
+    use super::{cache_under, not_an_init};
 
     #[test]
     fn the_cache_goes_where_the_user_s_cache_is_and_nowhere_anybody_could_guess() {
@@ -1312,19 +625,6 @@ mod tests {
         // one another user can make first.
         let said = format!("{:#}", cache_under(None, given("")).expect_err("refused"));
         assert!(said.contains("--cache"), "{said}");
-    }
-
-    #[test]
-    fn a_file_in_another_encoding_is_refused_where_it_stops_being_text() {
-        let path = std::env::temp_dir().join(format!("atomos-latin1-{}.yaml", std::process::id()));
-        std::fs::write(&path, b"schema: 2\nname: x\ndescription: caf\xe9\n").expect("written");
-        let said = hand_written(&path).map_err(|error| format!("{error:#}"));
-        let _ = std::fs::remove_file(&path);
-        let said = said.expect_err("Latin-1 is not UTF-8");
-        assert!(
-            said.starts_with(&format!("{}:3:17: not UTF-8", path.display())),
-            "{said}"
-        );
     }
 
     /// The first bytes of a 64-bit ELF, with room for one program header.

@@ -60,7 +60,7 @@ later still.
   the first, the service is enabled through the second, the package comes from
   the third.
 - **Reached only through [`networks`](networks.md)**, in the step the build log
-  calls `let NetworkManager own the interfaces`. It is the first of that
+  calls `Install NetworkManager to manage the interfaces`. It is the first of that
   module's steps, because everything else on a network needs something to own
   the interfaces.
 

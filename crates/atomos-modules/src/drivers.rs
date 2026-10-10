@@ -240,7 +240,7 @@ impl Module for Drivers {
         let step = apt::installing(
             Step::new(
                 ID,
-                format!("install and configure the drivers for {}", names.join(", ")),
+                format!("Install and configure drivers: {}", names.join(", ")),
             ),
             packages(&categories),
         )

@@ -57,7 +57,10 @@ fn a_vault_is_made_filled_and_listed() {
 
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    assert!(said.contains("nothing in it"), "{said}");
+    assert!(
+        said.contains("Vault created") && said.contains("none yet"),
+        "{said}"
+    );
 
     let (ok, said) = run(
         &at,
@@ -149,7 +152,11 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     // machine that is not the one holding its secrets.
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
-    assert!(said.contains("there is no vault at"), "{said}");
+    assert!(said.contains("no vault at gw.atomos.vault"), "{said}");
+    assert!(
+        said.contains("`atomos vault init gw.atomos.yaml` makes one"),
+        "{said}"
+    );
 
     // With a vault that does not hold it: an error, with the line.
     run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);

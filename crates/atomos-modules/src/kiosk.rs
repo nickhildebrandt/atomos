@@ -173,7 +173,7 @@ impl Module for Kiosk {
                 Step::new(
                     ID,
                     format!(
-                        "show {} on the console, as {}",
+                        "Configure kiosk session: {} as {}",
                         kiosk.url.value, kiosk.user.value
                     ),
                 ),

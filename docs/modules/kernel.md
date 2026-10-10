@@ -100,7 +100,7 @@ is asked and, in one case, plays the hook that makes an initramfs anyway:
 | `every_image_gets_a_kernel_and_the_program_that_starts_it` | L1 | `linux-image-amd64` and `systemd-boot-efi` are asked for |
 | `no_package_builds_an_initramfs_in_this_image` | L1 | `INITRD=No` is in the install's environment |
 | `an_initramfs_that_appeared_anyway_does_not_ship` | L1 | The initramfs is gone and the kernel beside it is still there |
-| `the_step_is_there_whatever_the_configuration_says` | L1 | One step, `install a kernel to boot`, with or without other packages |
+| `the_step_is_there_whatever_the_configuration_says` | L1 | One step, `Install Linux kernel and microcode`, with or without other packages |
 | `every_image_gets_both_vendors_microcode_and_a_real_machine_the_firmware` | L1 | All four of microcode and firmware on a real machine |
 | `a_virtual_machine_gets_the_microcode_and_no_firmware_blobs` | L1 | `target: vm` keeps the microcode and drops the firmware |
 

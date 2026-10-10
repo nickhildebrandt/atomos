@@ -197,9 +197,9 @@ impl Module for Ssh {
         // a step of its own the plan can put last, so that letting somebody
         // else in does not install the server again (Q-106).
         Ok(vec![
-            apt::installing(Step::new(ID, "install the ssh server"), [PACKAGE])
+            apt::installing(Step::new(ID, "Install OpenSSH server"), [PACKAGE])
                 .declared("ssh.users", Some(at(&ssh.users))),
-            Step::new(ID, format!("let {} in over ssh", allowed.join(" and ")))
+            Step::new(ID, format!("Allow SSH login: {}", allowed.join(", ")))
                 .reads_nothing()
                 .writes(Place::path(CONFIGURATION))
                 .with("users", allowed.join(&SEPARATOR.to_string()))

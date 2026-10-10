@@ -286,7 +286,7 @@ files:
             .unwrap_or_else(|| panic!("no step {summary:?}"))
     };
     assert!(
-        at("let ada log in") < at("copy"),
+        at("Authorize SSH keys for ada") < at("Copy file"),
         "the directory before what is in it"
     );
 

@@ -64,6 +64,74 @@ fn declared(config: &Config) -> Vec<Declared> {
         .collect()
 }
 
+/// Read a settings file and say what it binds.
+///
+/// What it says is the shape of the machine rather than the file's own text:
+/// somebody checking a file they wrote by hand wants to know what it *means*,
+/// and the file is right there to read.
+pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> Result<()> {
+    let route = output.route(format!("Check {}", path.display()));
+    let reading = route.add("Read settings and check them for contradictions");
+    route.plan();
+    let settings = route.run(reading, || crate::reading::settings_read(path))?;
+    route.finish();
+
+    let mut summary = atomos_output::Summary::new("Settings usable");
+    summary.row(["File", &path.display().to_string()]);
+    summary.row(["Hostname", settings.hostname.as_str()]);
+    summary.row([
+        "Vault",
+        match settings.vault.by {
+            atomos_settings::Key::Passphrase => "opened by a passphrase on the console",
+            atomos_settings::Key::Tpm => "opened by the TPM, sealed to the boot measurements",
+        },
+    ]);
+    match &settings.layout {
+        Some(layout) => summary.row(["Layout", layout.as_str()]),
+        None => summary.row([
+            "Layout",
+            "none recorded, so no storage was installed against it",
+        ]),
+    };
+
+    summary.section("Networks");
+    if settings.networks.is_empty() {
+        summary.row(["none bound yet"]);
+    }
+    for wiring in &settings.networks {
+        // The port's own name as well, because that is what a VLAN sits on
+        // and the thing somebody is usually checking.
+        let how = if wiring.tagged {
+            match settings.port_is_called(&wiring.port) {
+                Some(native) => format!("tagged, on top of {native}"),
+                None => "tagged".to_owned(),
+            }
+        } else {
+            "untagged, and the socket answers to this name".to_owned()
+        };
+        summary.row([wiring.name.clone(), wiring.port.clone(), how]);
+    }
+
+    summary.section("Storage");
+    if settings.storage.is_empty() {
+        summary.row(["no pool bound yet"]);
+    }
+    for pool in &settings.storage {
+        let how = if pool.adopt {
+            "adopted, not created"
+        } else {
+            "created here"
+        };
+        summary.row([
+            pool.pool.clone(),
+            format!("{} disk(s), {how}", pool.disks.len()),
+            pool.disks.join(", "),
+        ]);
+    }
+    output.summary(&summary);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_settings::{Address, Settings};

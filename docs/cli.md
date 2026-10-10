@@ -8,6 +8,15 @@ Everything atomos does is a verb on this one binary. There is no daemon, no
 state directory it manages behind your back, and no configuration for the tool
 itself — the tool's only input is the file you hand it.
 
+Every command speaks the same way ([§6b](../CONTRIBUTING.md), [decision
+0028](decisions/0028-one-way-of-speaking.md)): it works out its **route** first
+and says how many steps it has, walks it with one line per running step, prints
+each finished step as a line of its own with a check mark, and ends with a
+**summary** in a frame. The steps go to standard error and the summary to
+standard output. Two options are the same on every command — `--verbose` for
+everything that is logged, `--yes` for a run with nobody there — and are
+described [at the end](#how-it-speaks).
+
 ## `atomos validate <config>`
 
 Reads a configuration, checks it, and says what it describes. Builds nothing.
@@ -22,65 +31,91 @@ Before all three, the **resolution phase**: the `variables:` block is read, ever
 variable is filled once — a literal, a file, a command run on the build machine —
 and the configuration is rendered with the values (§14b). So `validate` runs the
 same commands a build would, and a configuration whose variables cannot be
-resolved fails here rather than halfway through a build. Each one is printed with
-the value and where it came from, because a command's output is an input and
-somebody will ask where a version number came from:
+resolved fails here rather than halfway through a build. Each one is in the
+summary with its value and where it came from, because a command's output is an
+input and somebody will ask where a version number came from:
 
 ```
 $ atomos validate gateway.atomos.yaml
-gateway.atomos.yaml: valid
-  name:         gw
-  description:  gateway 2.4.1 (1d17b9b)
-  packages:     0
-  users:        0
-  expectations: 47
-  variables:    2
-    release              2.4.1                        from a literal
-    revision             1d17b9b                      from /usr/bin/git rev-parse --short HEAD
-  decided:
-    resolver             whatever the network hands out   because it is on no network of its own making
-    forwarding           off                              because it is on no network of its own making
-    first boot           remembered                       because an installation, which is the default target, has a disk to remember it on
-    output               uki                              because `output` is not written, and a machine is booted from that
-  steps:        10
+Validate gateway.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables                                              0.0 s
+ ✓ [2/6] Check schema and coherence                                                            0.0 s
+ ✓ [3/6] Check build inputs on this machine                                                    0.0 s
+ ✓ [4/6] Check secret references against the vault                                             0.0 s
+ ✓ [5/6] Gather the files and values the build reads                                           0.0 s
+ ✓ [6/6] Derive build plan                                                                     0.0 s
+┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
+│ File          gateway.atomos.yaml                                                                │
+│ Name          gw                                                                                 │
+│ Description   gateway 2.4.1 (1d17b9b)                                                            │
+│ Packages      0                                                                                  │
+│ Users         0                                                                                  │
+│ Expectations  55                                                                                 │
+│ Build steps   10                                                                                 │
+├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
+│ release   2.4.1    from a literal                                                                │
+│ revision  1d17b9b  from /usr/bin/git rev-parse --short HEAD                                      │
+├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
+│ resolver    whatever the network hands out  because it is on no network of its own making        │
+│ forwarding  off                             because it is on no network of its own making        │
+│ first boot  remembered                      because an installation, which is the default        │
+│                                             target, has a disk to remember it on                 │
+│ output      uki                             because `output` is not written, and a machine is    │
+│                                             booted from that                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ```
 $ atomos validate examples/office-gateway.atomos.yaml
-examples/office-gateway.atomos.yaml: valid
-  name:         office_gateway
-  description:  Gateway and app host for the Berlin office
-  packages:     3
-  users:        1
-  expectations: 133
-  note: the configuration names 1 secret(s), and there is no vault at examples/office-gateway.atomos.vault
-        the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
-  decided:
-    resolver             this machine, on the loopback    because it serves private
-    forwarding           on                               because it serves private
-    first boot           remembered                       because `target: installation` has a disk to remember it on
-  not built yet:
-    storage              each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot and a service that keeps its state there does not start; making the pool is the installer phase
-    networks             no declared network comes up: which socket each one is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
-    vault: references    no secret reaches the image yet; the vault's runtime half is what delivers them
-  steps:        21
+Validate examples/office-gateway.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables
+ ✓ [2/6] Check schema and coherence
+ ✓ [3/6] Check build inputs on this machine
+ ✓ [4/6] Check secret references against the vault
+ ✓ [5/6] Gather the files and values the build reads
+ ✓ [6/6] Derive build plan
+┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
+│ File          examples/office-gateway.atomos.yaml                                                │
+│ Name          office_gateway                                                                     │
+│ Description   Gateway and app host for the Berlin office                                         │
+│ Packages      3                                                                                  │
+│ Users         1                                                                                  │
+│ Expectations  133                                                                                │
+│ Build steps   21                                                                                 │
+│ Secrets       1 named; no vault at examples/office-gateway.atomos.vault                          │
+├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
+│ resolver    this machine, on the loopback  because it serves private                             │
+│ forwarding  on                             because it serves private                             │
+│ first boot  remembered                     because `target: installation` has a disk to remember │
+│                                            it on                                                 │
+├─ Not built yet ──────────────────────────────────────────────────────────────────────────────────┤
+│ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
+│                    yet, so each mount fails at boot and a service that keeps its state there     │
+│                    does not start; making the pool is the installer phase                        │
+│ networks           no declared network comes up: which socket each one is on is the machine's    │
+│                    settings', written by the installer, which is not built -- `--settings`       │
+│                    builds the image for one machine whose wiring is known                        │
+│ vault: references  no secret reaches the image yet; the vault's runtime half is what delivers    │
+│                    them                                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
 ```
 
-The `decided:` lines are everything the configuration implies without saying
-so — a machine that serves a network asks its own resolver and forwards packets,
-an installation remembers its first boot — each with what it was derived from
-(§6a). They are always printed, by `validate` and by `build` alike, because a
-derived decision only somebody who asked for it can see is a silent one for
-everybody else. `build` adds one more: which Debian release `stable` meant for
-that build.
+**Decisions** are everything the configuration implies without saying so — a
+machine that serves a network asks its own resolver and forwards packets, an
+installation remembers its first boot — each with what it was derived from
+(§6a). They are always in the summary, of `validate` and of `build` alike,
+because a derived decision only somebody who asked for it can see is a silent
+one for everybody else. `build` adds one more: which Debian release `stable`
+meant for that build.
 
-The `not built yet:` lines are the parts of the file that are settled in the
-schema and that nothing builds yet — the machine will lack what they say, and
-a file accepted and not acted on is a decision made silently unless it is said.
-`build` says the same as a warning, and the manifest keeps it. A line goes when
-the part it names is built.
+**Not built yet** lists the parts of the file that are settled in the schema and
+that nothing builds yet — the machine will lack what they say, and a file
+accepted and not acted on is a decision made silently unless it is said.
+`build` says the same in its summary, and the manifest keeps it among its
+warnings. A row goes when the part it names is built.
 
-The step count is the point. Every declaration in the file is a claim about the
+The count of build steps is the point. Every declaration in the file is a claim about the
 finished system, and validating tells you how many claims you just made — before
 anything is built, and without a VM.
 
@@ -89,7 +124,7 @@ anything is built, and without a VM.
 | `--expectations` | List the claims, each with its level and the declaration it came from |
 | `--plan` | List the steps a build would take, in order, with the beginning of the key each one's result is cached under — enough to find the whole key in a build's manifest |
 
-The step count is always shown, because a configuration that plans no steps
+The count of build steps is always shown, because a configuration that plans no steps
 builds nothing and that is worth seeing without asking for it. Working the plan
 out needs no network: it is a function of the configuration, the modules and the
 files the configuration ships, which are read because a step's key covers what
@@ -101,12 +136,24 @@ fail.
 
 ```
 $ atomos validate examples/office-gateway.atomos.yaml --expectations
-  identity:image_id                  level One   from name:10
-  identity:pretty_name               level One   from description:11
-  system:hostname/file               level One   from system.hostname:17
-  system:hostname/live               level Three from system.hostname:17
-  system:fqdn                        level Three from domain:14
-  ...
+...
+├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
+│ identity:image_id               level One    from name:10                                        │
+│ identity:pretty_name            level One    from description:11                                 │
+│ system:hostname/file            level One    from system.hostname:17                             │
+│ system:hostname/live            level Three  from system.hostname:17                             │
+│ system:fqdn                     level Three  from domain:14                                      │
+...
+```
+
+```
+$ atomos validate examples/runner.atomos.yaml --plan
+...
+├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
+│ 1.    firewall   ...  Configure firewall (nftables): deny everything
+│ 2.    kernel     ...  Install Linux kernel and microcode
+│ 3.    keyboard   ...  Set keyboard layout: us
+...
 ```
 
 A claim marked `(default)` instead of a line number was derived from a default
@@ -124,17 +171,40 @@ and named after it. One vault per configuration, because that is what a
 $ atomos vault init examples/office-gateway.atomos.yaml
 a passphrase for the new vault:
 the same passphrase again:
-examples/office-gateway.atomos.vault: a vault with nothing in it
+Create vault examples/office-gateway.atomos.vault · 2 steps
+ ✓ [1/2] Derive the vault key from the passphrase (Argon2id)                                   1.8 s
+ ✓ [2/2] Seal and write the vault                                                              0.0 s
+┌─ Vault created ───────────────────────────────┐
+│ Vault    examples/office-gateway.atomos.vault │
+│ Entries  none yet                             │
+└───────────────────────────────────────────────┘
 
 $ atomos vault set examples/office-gateway.atomos.yaml pppoe_isp
 the vault's passphrase:
 the secret for "pppoe_isp":
-examples/office-gateway.atomos.vault: pppoe_isp is in the vault
+Store pppoe_isp in examples/office-gateway.atomos.vault · 3 steps
+ ✓ [1/3] Open the vault (Argon2id)                                                             1.7 s
+ ✓ [2/3] Store entry pppoe_isp                                                                 0.0 s
+ ✓ [3/3] Seal and write the vault                                                              0.0 s
+┌─ Entry stored ────────────────────────────────┐
+│ Vault    examples/office-gateway.atomos.vault │
+│ Entry    pppoe_isp                            │
+│ Entries  1                                    │
+└───────────────────────────────────────────────┘
 
 $ atomos vault list examples/office-gateway.atomos.yaml
-examples/office-gateway.atomos.vault: 1 entr(ies)
-  pppoe_isp
+List examples/office-gateway.atomos.vault · 1 step
+ ✓ [1/1] Read the entry names, which are in the clear                                          0.0 s
+┌─ Vault examples/office-gateway.atomos.vault ─┐
+│ Entries  1                                   │
+├─ Names ──────────────────────────────────────┤
+│ pppoe_isp                                    │
+└──────────────────────────────────────────────┘
 ```
+
+Everything a command asks is asked **before its first step**, and the work
+follows: a passphrase typed wrong is found by opening the vault, after the
+secret has been typed too, rather than in the middle of a route.
 
 | Verb | |
 | --- | --- |
@@ -150,8 +220,11 @@ and the machine takes it from the vault directly.
 
 **Nothing is typed on the command line.** An argument is visible in the process
 list to every account on the machine, so a passphrase and a secret are read
-from the terminal with the echo off — or, where there is no terminal, from
-standard input, which is what a script should be using anyway.
+from the terminal with the echo off — or, where nobody is there to type them,
+from standard input, one line each, in the order they would have been asked:
+which is what a script should be using anyway. Under `--yes` a standard input
+that is the terminal is refused before anything is asked, naming the answers
+that would have been read from it.
 
 ### What the check step does with it
 
@@ -170,20 +243,24 @@ contradicts itself, and says what it binds.
 
 ```
 $ atomos settings check gw01.settings.yaml
-gw01.settings.yaml: usable settings
-  hostname:     gw01
-  vault:        opened by the TPM, sealed to the boot measurements
-  networks:     3
-    - wan          a4:bb:6d:00:1f:01 (untagged, and the socket answers to this name)
-    - private      a4:bb:6d:00:1f:02 (untagged, and the socket answers to this name)
-    - guests       a4:bb:6d:00:1f:02 (tagged, on top of private)
-  storage:      1
-    - data         2 disk(s), created here: S3Z8NB0KA12345, S3Z8NB0KA67890
-  layout:       0e5c1d2b9a7f4e63
+Check gw01.settings.yaml · 1 step
+ ✓ [1/1] Read settings and check them for contradictions                                       0.0 s
+┌─ Settings usable ─────────────────────────────────────────────────────────┐
+│ File      gw01.settings.yaml                                              │
+│ Hostname  gw01                                                            │
+│ Vault     opened by the TPM, sealed to the boot measurements              │
+│ Layout    0e5c1d2b9a7f4e63                                                │
+├─ Networks ────────────────────────────────────────────────────────────────┤
+│ wan      a4:bb:6d:00:1f:01  untagged, and the socket answers to this name │
+│ private  a4:bb:6d:00:1f:02  untagged, and the socket answers to this name │
+│ guests   a4:bb:6d:00:1f:02  tagged, on top of private                     │
+├─ Storage ─────────────────────────────────────────────────────────────────┤
+│ data  2 disk(s), created here  S3Z8NB0KA12345, S3Z8NB0KA67890             │
+└───────────────────────────────────────────────────────────────────────────┘
 ```
 
-What it prints is what the file *means* rather than what it says — the file is
-right there to read. The line worth the whole command is the third network's: a
+What it says is what the file *means* rather than what it says — the file is
+right there to read. The row worth the whole command is the third network's: a
 tagged network names the socket it sits on top of, which is what a VLAN's parent
 is and the thing somebody is usually checking.
 
@@ -207,56 +284,97 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office-gateway.atomos.yaml --output gw.efi
-examples/office-gateway.atomos.yaml: built gw.efi
-  base:         sha256:d405c1e1d9eecbf30022d23766a0eea235e7f499aa33e357dfd29271a839f82a
-  debian:       stable, which is trixie for this build
-  archive:      Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked now
-  note: the configuration names 1 secret(s), and there is no vault at examples/office-gateway.atomos.vault
-        the names would be checked against it without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
-  decided:
-    resolver             this machine, on the loopback    because it serves private
-    forwarding           on                               because it serves private
-    first boot           remembered                       because `target: installation` has a disk to remember it on
-  from base:    3270 paths
-  steps:        21 ran, 0 from the cache
-    - close everything but 6 opening(s) and 1 route(s)
-    - install a kernel to boot
-    - make the manual pages readable
-    - keep the clock, and serve it on 192.168.10.0/24
-    - lay the keyboard out as de
-    - speak de_DE.UTF-8
-    - let NetworkManager own the interfaces
-    - ask 9.9.9.9 and 149.112.112.112 about the rest
-    - install busybox, tcpdump, vim
-    - install the ssh server
-    - mount /var/lib/postgresql, /srv
-    - harden the kernel, and route
-    - call the machine gw01
-    - say this image is office_gateway
-    - serve the private network
-    - run intranet
-    - let nick in over ssh
-    - keep time in Europe/Berlin
-    - create the account nick
-    - copy ./motd to /etc/motd
-    - let nick log in with 2 keys
-  root:         18804 paths, 248619008 bytes
-  bootable:     285012992 bytes
-  uki:          gw.efi, 285012992 bytes
-  manifest:     gw.manifest.json
-  sbom:         gw.spdx.json
-warning: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot and a service that keeps its state there does not start; making the pool is the installer phase
-warning: networks is not built yet: no declared network comes up: which socket each one is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
-warning: vault: references is not built yet: no secret reaches the image yet; the vault's runtime half is what delivers them
+Build examples/office-gateway.atomos.yaml · 41 steps
+ ✓ [ 1/41] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/41] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/41] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/41] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/41] Check output paths and boot programs                                                0.0 s
+ ✓ [ 6/41] Open build cache in /home/nick/.cache/atomos                                        0.0 s
+ ✓ [ 7/41] Derive build plan                                                                   0.0 s
+ ✓ [ 8/41] Check build sandbox                                                                 0.0 s
+ ✓ [ 9/41] Fetch base image debian:stable-slim                                                 0.6 s
+ ✓ [10/41] Verify signed Debian archive release                                                0.2 s
+ ✓ [11/41] Read package indexes                                                                0.0 s
+ ✓ [12/41] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [13/41] Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route      2.5 s
+ ✓ [14/41] Install Linux kernel and microcode                                                 11.4 s
+ ✓ [15/41] Install manual page viewer (man-db)                                                 3.8 s
+ ✓ [16/41] Configure time synchronisation (chrony), serving 192.168.10.0/24                    8.8 s
+ ✓ [17/41] Set keyboard layout: de                                                             5.2 s
+ ✓ [18/41] Set system locale: de_DE.UTF-8                                                      4.4 s
+ ✓ [19/41] Install NetworkManager to manage the interfaces                                     8.3 s
+ ✓ [20/41] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                        6.2 s
+ ✓ [21/41] Install packages: busybox, tcpdump, vim                                             5.1 s
+ ✓ [22/41] Install OpenSSH server                                                              5.3 s
+ ✓ [23/41] Configure mounts: /var/lib/postgresql, /srv                                         3.9 s
+ ✓ [24/41] Harden kernel settings, and enable IP forwarding                                    0.0 s
+ ✓ [25/41] Set hostname: gw01                                                                  0.0 s
+ ✓ [26/41] Write OS identification: office_gateway                                             0.0 s
+ ✓ [27/41] Configure DHCP and DNS for network private                                          0.0 s
+ ✓ [28/41] Install service unit: intranet                                                      0.0 s
+ ✓ [29/41] Allow SSH login: nick                                                               0.0 s
+ ✓ [30/41] Set timezone: Europe/Berlin                                                         0.0 s
+ ✓ [31/41] Create user account: nick                                                           0.0 s
+ ✓ [32/41] Copy file: ./motd to /etc/motd                                                      0.0 s
+ ✓ [33/41] Authorize SSH keys for nick: 2 keys                                                 0.0 s
+ ✓ [34/41] Extract kernel for boot image                                                       0.0 s
+ ✓ [35/41] Audit root filesystem for shipping                                                  0.0 s
+ ✓ [36/41] Record installed packages                                                           0.0 s
+ ✓ [37/41] Compress root filesystem (squashfs, zstd)                                           1.7 s
+ ✓ [38/41] Assemble initramfs and unified kernel image                                         0.0 s
+ ✓ [39/41] Write unified kernel image                                                          0.2 s
+ ✓ [40/41] Write build record and SBOM                                                         0.0 s
+ ✓ [41/41] Move outputs into place                                                             0.0 s
+┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
+│ Configuration    examples/office-gateway.atomos.yaml                                             │
+│ Base image       sha256:d405c1e1d9eecbf30022d23766a0eea235e7f499aa33e357dfd29271a839f82a         │
+│ Debian           stable, which is trixie for this build                                          │
+│ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
+│                  now                                                                             │
+│ Steps            21 run, 0 from the cache                                                        │
+│ From base        3270 paths                                                                      │
+│ Root filesystem  18804 paths, 237.1 MiB (248619008 bytes)                                        │
+│ Boot image       271.8 MiB (285012992 bytes)                                                     │
+│ Took             1 min 08 s                                                                      │
+│ Secrets          1 named; no vault at examples/office-gateway.atomos.vault                       │
+├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
+│ resolver    this machine, on the loopback  because it serves private                             │
+│ forwarding  on                             because it serves private                             │
+│ first boot  remembered                     because `target: installation` has a disk to remember │
+│                                            it on                                                 │
+├─ Not built yet ──────────────────────────────────────────────────────────────────────────────────┤
+│ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
+│                    yet, so each mount fails at boot and a service that keeps its state there     │
+│                    does not start; making the pool is the installer phase                        │
+│ networks           no declared network comes up: which socket each one is on is the machine's    │
+│                    settings', written by the installer, which is not built -- `--settings`       │
+│                    builds the image for one machine whose wiring is known                        │
+│ vault: references  no secret reaches the image yet; the vault's runtime half is what delivers    │
+│                    them                                                                          │
+├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
+│ uki     271.8 MiB (285012992 bytes)  gw.efi                                                      │
+│ record                               gw.manifest.json                                            │
+│ sbom                                 gw.spdx.json                                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init
+      examples/office-gateway.atomos.yaml` makes one
 ```
 
+The route is worked out before anything is fetched — the reading, the plan, and
+every stage the build will go through — and each step is named as what it does,
+the module's step with its particulars after the colon. A step whose result was
+kept from an earlier build says `cached` where its time would be.
+
 Two sizes, because there are two things: the **root filesystem**, packed as a
-squashfs, and the **bootable file** that carries it — kernel, initramfs,
-command line and the root filesystem inside it, in one `.efi` the firmware
-loads directly ([the UKI](output/uki.md)). Copy it to an EFI System Partition
-as `EFI/BOOT/BOOTX64.EFI` and the machine boots it. Then one line per file the
-build wrote: the UKI here, and for a configuration whose `output` names disks,
-each disk — written from the one system, at once ([the disks](output/disks.md)).
+squashfs, and the **boot image** that carries it — kernel, initramfs, command
+line and the root filesystem inside it, in one `.efi` the firmware loads
+directly ([the UKI](output/uki.md)). Copy it to an EFI System Partition as
+`EFI/BOOT/BOOTX64.EFI` and the machine boots it. Each size is said as a person
+reads it and, in brackets, to the byte. Then one row per file the build wrote:
+the UKI here, and for a configuration whose `output` names disks, each disk —
+written from the one system, at once, each a step of its own on the route ([the
+disks](output/disks.md)).
 
 It checks the configuration first, exactly as `validate` does — a build that
 checked less than the check step would be a build that succeeds on a
@@ -271,7 +389,7 @@ materials** made from it, SPDX 2.3 as JSON (§12).
 
 When a step that installs packages comes from the cache without the archive
 having been checked, or when the archive could not be asked, the build says so
-**as its last line**, and the record says it too ([the
+**as a warning after the summary**, and the record says it too ([the
 cache](build/cache.md)).
 
 ### A build delivers two things
@@ -281,10 +399,12 @@ today, a certificate and a WireGuard key later — the build also writes the
 material the operator has to keep, and says so:
 
 ```
-  keys:         examples/office-gateway.atomos.keys
-    - ssh-nick: made now -- this is the only copy of the private half
-    + examples/office-gateway.atomos.keys/ssh-nick
-    + examples/office-gateway.atomos.keys/ssh-nick.pub
+┌─ Key material in examples/office-gateway.atomos.keys ───────────┐
+│ ssh-nick  made now -- this is the only copy of the private half │
+├─ Written ───────────────────────────────────────────────────────┤
+│ examples/office-gateway.atomos.keys/ssh-nick                    │
+│ examples/office-gateway.atomos.keys/ssh-nick.pub                │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 The private half is at 0600 in that directory and nowhere else: not in the
@@ -347,48 +467,69 @@ owners inside a user namespace, so a build running as an ordinary user still
 produces a root filesystem that belongs to `root`.
 
 A step that has been done before is not done again: its result is put back from
-the [cache](build/cache.md) and the module is never called. Such a step is
-printed with `=` rather than `-`. A build from a full cache and a build from an
+the [cache](build/cache.md) and the module is never called. Such a step says
+`cached` where its time would be. A build from a full cache and a build from an
 empty one produce the same image.
 
 ### While it runs
 
-On a terminal, a build draws what it is doing on standard error: the part it is
-in — working out the plan, fetching the base image, asking the archive, running
-the steps, packing the image — and, once the plan is known, a bar with the step
-that is running:
+On a terminal, the step that is running is one line with its activity
+indicator, what it is doing now — the newest line the step logged, apt's
+`Unpacking chromium …` in a package step — and the time it has taken; under it,
+a bar over the whole route:
 
 ```
-⠙ running the steps 0:14
-██████████████░░░░░░░░░░░░░░░░  9/20 install busybox, tcpdump, vim
+ ✓ [15/41] Install manual page viewer (man-db)                                                 3.8 s
+ ⠼ [16/41] Configure time synchronisation (chrony), serving 192.168.10.0/24  Setting up adduse 1.3 s
+   ━━━━━━━━━━━╸──────────────────── Step 16 of 41  20.0 s
 ```
 
-It goes away before the report is printed, and it is never drawn anywhere but on
-a terminal: in a pipe or in CI the report alone is the output
-([decision 0023](decisions/0023-the-command-line-shows-and-says.md)).
+When it ends, the line becomes the check-marked line of a finished step and the
+next one starts below it; the bar goes when the route is walked, before the
+summary. Where standard error is not a terminal — a pipe, a CI log — nothing is
+drawn: each step is its line when it has ended, and nothing is redrawn.
 
 What the programs in the [sandbox](build/sandbox.md) print — apt's hundreds of
 lines, standard output and standard error in the order they came — is read
-rather than let through: line by line into the log at `-vv`, and the last thirty
-lines into the error when one of them fails, which is where they are wanted.
-What the sandbox says itself is apart from that: that it is waiting for another
-build's package step, which is a warning, or why it failed, which is part of the
-error.
+rather than let through: line by line into the log, the newest of them on the
+running step's line, and the last thirty into the error when one of them fails,
+which is where they are wanted. What the sandbox says itself is apart from that:
+that it is waiting for another build's package step, which is a warning, or why
+it failed, which is part of the error.
 
 ## `atomos write-image <source> <destination>`
 
-Puts a `raw` image — a boot stick from `output: [raw]` — onto a device, every
-byte of it, as `dd` would, with the progress on the screen (Q-085). Building an
-image and putting it on a stick are two acts, so this is a command and nothing
-in a configuration.
+Puts a `raw` image — a boot stick from `output: [raw]` — onto a device, with the
+progress on the screen (Q-085, Q-111). Building an image and putting it on a
+stick are two acts, so this is a command and nothing in a configuration.
 
 ```console
 $ sudo atomos write-image gw.img /dev/sdb
-wrote gw.img to /dev/sdb: 4362076160 bytes in 1m 52s; it may be removed now
+Write gw.img to /dev/sdb · 4 steps
+ ✓ [1/4] Check source image gw.img                                                             0.0 s
+ ✓ [2/4] Check destination /dev/sdb                                                            0.0 s
+Everything on /dev/sdb (SanDisk Cruzer Blade, 28.7 GiB, removable) will be overwritten. Type yes to go on: yes
+ ✓ [3/4] Write image                                                                       1 min 52 s
+ ✓ [4/4] Flush to the device                                                                   2.1 s
+┌─ Image written ──────────────────────────────────────────────────┐
+│ Image       gw.img                                               │
+│ Written to  /dev/sdb (SanDisk Cruzer Blade, 28.7 GiB, removable) │
+│ Size        4.1 GiB (4362076160 bytes)                           │
+│ Took        1 min 54 s                                           │
+│ Rate        36.5 MiB/s                                           │
+│ Device      flushed; it may be removed now                       │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
-Everything that would stop it is asked before the first byte is written, and the
-answer says that nothing has been:
+**The disk is named and confirmed** before a byte is written: its vendor, model,
+size and whether it comes out, as the kernel knows them under `/sys/block`, and
+the word `yes` typed in full — anything else, `y` included, is no. `--yes`
+confirms in advance, for a script; with no terminal and no `--yes` the command
+is refused before its first step. A disk that is not removable is named as such
+and not refused: a server's second disk is a disk somebody writes an image onto.
+
+Everything else that would stop it is asked first too, and the answer says that
+nothing has been written:
 
 | Refused | Because |
 | --- | --- |
@@ -400,33 +541,39 @@ answer says that nothing has been:
 | A disk something else holds — a swap, a RAID, a volume group | Opened for this program alone, which the kernel refuses then |
 | A disk smaller than the image | It does not fit |
 
-The device gets every byte: what the image holds, and zeroes where it holds
-nothing — a stick holds whatever was on it before. A file as the destination is
-a copy, holes and all. It finishes by making sure everything reached the device,
-so a stick pulled out when it says so has the image on it.
+The device gets every byte of the image: what the image holds is written, and
+where it holds nothing the device is told to zero the range itself
+(`FALLOC_FL_ZERO_RANGE`, the kernel's `BLKZEROOUT`) — a stick holds whatever was
+on it before, and a disk that can zero a range does it without the zeroes
+crossing the bus. A file as the destination is a copy, holes and all. It
+finishes by making sure everything reached the device, so a stick pulled out
+when it says so has the image on it.
 
-## How much it says
+## How it speaks
 
-Every command takes the same two options:
+Every command takes the same two options, and no others for the same purpose
+([§6b](../CONTRIBUTING.md)):
 
-| | Standard error |
+| | |
 | --- | --- |
-| `-q`, `--quiet` | Errors, and nothing drawn |
-| no option | Warnings, and the progress on a terminal |
-| `-v` | What each part took: the plan, the base image, each step and how long it ran, the packing, each variable |
-| `-vv` | Every key, every command the sandbox runs, every request to a registry, every package apt installs |
-| `-vvv` | Everything: what a request accepted, the sandbox's environment |
+| `-v`, `--verbose` | Everything: every line every part of atomos logs — each key, each command the sandbox runs, each request to a registry, what each part took — laid out between the steps. Without it, the steps, the warnings and the summary. A switch, not a count: `-vv` is refused |
+| `-y`, `--yes` | Nobody is there: every confirmation counts as given, and every answer comes from an argument, a file or standard input. What a run without a person would lack is said before the first step, naming every answer missing |
 
-`ATOMOS_LOG` takes a filter of its own and wins over the options:
-`ATOMOS_LOG=atomos_oci=trace` for the registry alone,
-`ATOMOS_LOG=atomos_engine=debug,atomos_oci=info` for two parts at two levels. A
-filter it cannot read is an error, not a quieter log; set to nothing, it is
-not set. Log lines are written above the progress, never through it.
+With `--verbose`, a logged line is its time since the command started, how loud
+it is, which part of atomos said it, and what:
 
-What a command answers is the same at every level: the report and the plan on
-standard output, and after a build the `warning:` lines about what it made — a
-step that was not kept, packages older than the archive. `-q` quiets the log
-and the drawing, not the answer.
+```
+ ✓ [5/6] Gather the files and values the build reads                                           0.0 s
+       0.005 debug engine::plan     planned 1: firewall -- "Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route", 8c94addc…
+       0.005 info  engine::plan     the plan: 21 step(s), 11 of them running a program
+ ✓ [6/6] Derive build plan                                                                     0.0 s
+```
+
+What a command answers — its summary, a listing, a script — is the same with
+and without it. **Without a terminal** a command behaves as under `--yes`,
+except that it gives no confirmation of its own accord: a question it would
+have asked refuses it before its first step. Colour is used only on a terminal,
+never as the only carrier of meaning, and not at all with `NO_COLOR` set.
 
 ## Completion
 
@@ -452,14 +599,14 @@ machine is somewhere else — a different uplink, a different firewall, a
 different country. A build that failed over that would be a build that refuses
 to produce an image for a network it was never on.
 
-So `validate` asks, and says what it found, and carries on:
+So `validate` asks, says what it found as a note after its summary, and
+carries on:
 
 ```
-  note: 192.0.2.1 did not answer from this machine
-        from dns.upstream:8; the machine that boots this image is on a different
-        network than the one that built it, so this is worth knowing and not
-        worth stopping for. The image claims it can reach this resolver, and
-        that claim is checked on the machine itself
+note: 192.0.2.1 did not answer from this machine
+      from dns.upstream:8; the machine that boots this image is on a different network than the
+      one that built it, so this is worth knowing and not worth stopping for. The image claims
+      it can reach this resolver, and that claim is checked on the machine itself
 ```
 
 The exit code is unchanged. The same question is asked again as an expectation
@@ -469,20 +616,24 @@ on the machine that will use the resolver, where the answer means something.
 
 ```
 $ atomos validate gw.yaml
+Validate gw.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables                                              0.0 s
+   [2/6] Check schema and coherence                                               failed after 0.0 s
 error: gw.yaml:6:11: system.locale: missing the codeset
-  expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
-  found:    "de_DE"
-  a codeset is required, and it must be UTF-8
+         expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
+         found:    "de_DE"
+         a codeset is required, and it must be UTF-8
 ```
 
-File, line and column; the field by the name you wrote it under; what was
-expected against what was found; and what to do. That shape is required of every
+The step that failed says so in its place on the route, and the route stops
+there. Then the error: file, line and column; the field by the name you wrote
+it under; what was expected against what was found; and what to do. That shape is required of every
 error in the project (CONTRIBUTING.md §6), and the exit code is non-zero.
 
 A key misspelling is answered with the set of keys that would have worked:
 
 ```
-error: gw.yaml:7:3: unknown field `keybord`, expected one of hostname, timezone, keyboard, locale, country
+error: gw.yaml:6:3: unknown field `keybord`, expected one of hostname, timezone, keyboard, locale, country
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written

@@ -85,7 +85,7 @@ impl Module for Locale {
 
         // A locale other than the one the C library carries is a package to
         // install, and so a program run; the one it carries is two files.
-        let step = Step::new(ID, format!("speak {locale}"));
+        let step = Step::new(ID, format!("Set system locale: {locale}"));
         let step = if locale == atomos_config::schema::DEFAULT_LOCALE {
             step.reads_nothing()
                 .writes(Place::path(LOCALE_CONF))

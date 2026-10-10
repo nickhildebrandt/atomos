@@ -99,7 +99,7 @@ impl Module for Keyboard {
 
         Ok(vec![
             apt::installing(
-                Step::new(ID, format!("lay the keyboard out as {layout}")),
+                Step::new(ID, format!("Set keyboard layout: {layout}")),
                 [APPLIES_IT],
             )
             .declared("system.keyboard", system.keyboard.as_ref().map(at))

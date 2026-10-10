@@ -445,7 +445,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the seventeen crates. The table lives here, in one
+    # §5: the direction between the nineteen crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     local crates_seen=0 edges_seen=0
     local allowed_table=(
@@ -455,7 +455,7 @@ check_dependency_direction() {
         # states is about what the target-side crates may depend on -- nothing
         # from the build side -- and that is unchanged: the edge points the
         # other way.
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit atomos-vault atomos-settings"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit atomos-vault atomos-settings atomos-output atomos-tui"
         "atomos-config:"
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template"
         "atomos-modulekit: atomos-config atomos-testkit"
@@ -474,11 +474,16 @@ check_dependency_direction() {
         # depends on nothing: whoever may read the settings may not inherit half
         # the build through them.
         "atomos-settings:"
-        "atomos-installer: atomos-settings"
+        "atomos-installer: atomos-settings atomos-output atomos-tui"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project, and the modules that render
         # something pull it in rather than reimplementing a substitution each.
         "atomos-template:"
+        # How every tool shows what it does, and how every tool asks (§6b):
+        # leaves, so that every tool can use them and none of them can reach
+        # into what it shows.
+        "atomos-output:"
+        "atomos-tui:"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -489,7 +494,7 @@ check_dependency_direction() {
             if [ "${entry%%:*}" = "$crate" ]; then allowed="${entry#*: }"; found=1; break; fi
         done
         if [ "$found" -eq 0 ]; then
-            fail "$(rel "$manifest") declares crate \"$crate\", not one of the seventeen in §5"
+            fail "$(rel "$manifest") declares crate \"$crate\", not one of the nineteen in §5"
             action "either rename it or amend §5 and this table together"
             continue
         fi
@@ -1136,9 +1141,48 @@ check_no_unwrap() {
     note "$inspected source(s) outside the test kit call neither unwrap nor expect outside tests"
 }
 
+check_one_way_of_speaking() {
+    # §6b: every tool shows what it does through atomos-output and asks through
+    # atomos-tui, and nothing prints around them. The daemons that run inside
+    # an image answer a serial line or a socket rather than a person, and are
+    # the named exception; so is the one line the inside of the build sandbox
+    # says to the build that started it, which that build says as a warning.
+    local exempt='^crates/atomos-(output|tui|init|testd|agent|dyndns)/'
+    local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
+    local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
+    local inspected=0
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        [[ "$relpath" =~ $exempt ]] && continue
+        inspected=$((inspected + 1))
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            if [ "$relpath" = "crates/atomos-engine/src/sandbox/mod.rs" ] && [[ "$text" =~ $notice ]]; then
+                continue
+            fi
+            fail "$relpath:$line prints around atomos-output (§6b)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+            action "say it through atomos_output: a step, a summary, a warning, say!, or the log"
+        done < <(production_code "$file" | grep -nE "$printing" || true)
+    done < <(tracked_files 'crates/*/src/*.rs')
+
+    # One terminal-interface library, and only where the questions are.
+    local tui='^[[:space:]]*(ratatui|crossterm|termion|cursive|dialoguer|inquire|console|indicatif)[[:space:]]*(=|\.)'
+    while IFS= read -r manifest; do
+        local crate; crate="$(basename "$(dirname "$manifest")")"
+        case "$crate" in atomos-tui|atomos-output) continue ;; esac
+        awk '/^\[/ { in_deps = ($0 ~ /^\[(build-)?dependencies\]/); next } in_deps' "$manifest" \
+            | grep -qE "$tui" || continue
+        fail "$crate depends on a terminal library itself (§6b keeps them in atomos-tui and atomos-output)"
+        action "ask through atomos_tui, show through atomos_output"
+    done < <(crate_manifests)
+    note "$inspected source(s) outside the two output crates and the in-image daemons print nothing themselves"
+}
+
 stage_contract() {
     check_language
     check_no_unwrap
+    check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands
     check_modules_resolve_nothing

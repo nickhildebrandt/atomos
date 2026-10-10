@@ -1,0 +1,633 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! How every atomos tool shows what it does (CONTRIBUTING §6b).
+//!
+//! One crate, so that building an image, writing one to a disk, checking a
+//! settings file and installing a machine look the same and cannot drift
+//! apart. Every tool prints through it and nothing prints around it.
+//!
+//! - **The route first.** A command works out every step it will take, says
+//!   how many there are, and walks them: [`Route`].
+//! - **One line per running step**, with the activity indicator on it, and a
+//!   bar over the whole route beneath; **a finished step is a line of its own
+//!   with a check mark**.
+//! - **The summary at the end is laid out**, in a frame: [`Summary`].
+//! - **One switch for detail.** Without it, the steps, the warnings and the
+//!   summary; with it, everything every part of atomos logs, between the
+//!   steps, laid out the same way.
+//!
+//! Status goes to standard error and what a command answers -- a summary, a
+//! report, a script -- to standard output, so that a pipe gets the answer and
+//! nothing drawn. Where standard error is not a terminal nothing is drawn at
+//! all: a finished step is still its line, and no line is ever redrawn into a
+//! log.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+use std::io::{IsTerminal as _, Write as _};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::Instant;
+
+use indicatif::{MultiProgress, ProgressDrawTarget};
+use tracing::Level;
+
+mod log;
+mod look;
+mod route;
+mod summary;
+
+pub use look::{duration, size};
+pub use route::{Ended, Route};
+pub use summary::Summary;
+
+/// What a shell reports for a command a closed pipe stopped: 128 and the
+/// signal's number, 13.
+pub const THE_READER_IS_GONE: i32 = 141;
+
+/// Where a command shows what it does.
+///
+/// One per process, made before anything is shown and handed to whatever
+/// shows something. Cheap to clone: every clone is the same display.
+#[derive(Clone)]
+pub struct Output {
+    shared: Arc<Shared>,
+}
+
+impl std::fmt::Debug for Output {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Output")
+            .field("verbose", &self.shared.verbose)
+            .field("drawn", &self.shared.drawn)
+            .finish_non_exhaustive()
+    }
+}
+
+struct Shared {
+    verbose: bool,
+    drawn: bool,
+    look: look::Look,
+    bars: MultiProgress,
+    sink: Sink,
+    started: Instant,
+    /// The route being walked, which a log line is about.
+    following: Mutex<Weak<route::Shared>>,
+}
+
+/// Where the status goes.
+enum Sink {
+    /// Standard error, as every command has it.
+    Error,
+    /// Kept, for a test to read.
+    #[cfg(test)]
+    Kept(Arc<Mutex<Vec<u8>>>),
+}
+
+impl Output {
+    /// The display of a command, on its standard error: drawn when that is a
+    /// terminal, in colour when it is and `NO_COLOR` does not say otherwise,
+    /// and saying everything when `verbose`.
+    #[must_use]
+    pub fn new(verbose: bool) -> Self {
+        let drawn = std::io::stderr().is_terminal() && !dumb();
+        Self::with(verbose, drawn, drawn && coloured(), Sink::Error)
+    }
+
+    fn with(verbose: bool, drawn: bool, colour: bool, sink: Sink) -> Self {
+        let bars = MultiProgress::with_draw_target(if drawn {
+            ProgressDrawTarget::stderr()
+        } else {
+            ProgressDrawTarget::hidden()
+        });
+        Self {
+            shared: Arc::new(Shared {
+                verbose,
+                drawn,
+                look: look::Look::new(colour),
+                bars,
+                sink,
+                started: Instant::now(),
+                following: Mutex::new(Weak::new()),
+            }),
+        }
+    }
+
+    /// Hear what every part of atomos logs, from now on, for the rest of the
+    /// process.
+    ///
+    /// Once per process: a second display that asked would be heard by
+    /// nobody, and is not an error -- a test starts several commands in one
+    /// process.
+    pub fn listen(&self) {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        let subscriber = tracing_subscriber::registry().with(log::Log::new(self.clone()));
+        let _ = tracing::subscriber::set_global_default(subscriber);
+    }
+
+    /// A route, under a title that says what the command does to what:
+    /// `Build office_gateway`.
+    #[must_use]
+    pub fn route(&self, title: impl Into<String>) -> Route {
+        Route::new(self.clone(), title.into())
+    }
+
+    /// The summary, on standard output, in its frame.
+    pub fn summary(&self, summary: &Summary) {
+        let terminal = std::io::stdout().is_terminal() && !dumb();
+        let look = look::Look::new(terminal && coloured());
+        let width = if terminal {
+            terminal_width(&console::Term::stdout())
+        } else {
+            look::PLAIN_WIDTH
+        };
+        answer(&summary.framed(look, width));
+    }
+
+    /// Do something with nothing drawn: ask a question, between two steps.
+    /// What is drawn comes back afterwards.
+    pub fn suspended<R>(&self, work: impl FnOnce() -> R) -> R {
+        if self.shared.drawn {
+            self.shared.bars.suspend(work)
+        } else {
+            work()
+        }
+    }
+
+    /// Something a person has to know about what was done, said where they
+    /// see it whatever they asked for.
+    pub fn warning(&self, text: &str) {
+        self.labelled(&self.shared.look.warn("warning:"), text);
+    }
+
+    /// Something worth knowing that is not wrong: a fact the command decided
+    /// or found, said once.
+    pub fn note(&self, text: &str) {
+        self.labelled(&self.shared.look.strong("note:"), text);
+    }
+
+    /// Why the command failed: the last thing it says.
+    pub fn error(&self, text: &str) {
+        self.labelled(&self.shared.look.bad("error:"), text);
+    }
+
+    /// A label and a text, the text's later lines under its first -- and on a
+    /// terminal broken to its width, so that a line is never cut where the
+    /// terminal ends.
+    fn labelled(&self, label: &str, text: &str) {
+        let indent = look::width(label) + 1;
+        let lines = if self.shared.drawn {
+            look::wrap(text, self.width().saturating_sub(indent))
+        } else {
+            text.split('\n').map(str::to_owned).collect()
+        };
+        let text = lines.join(&format!("\n{}", " ".repeat(indent)));
+        self.emit(&format!("{label} {text}"));
+    }
+
+    /// A line of status, above whatever is drawn.
+    pub(crate) fn emit(&self, line: &str) {
+        // A standard error nobody reads is no reason to stop a command.
+        match &self.shared.sink {
+            Sink::Error if self.shared.drawn => self.shared.bars.suspend(|| {
+                let _ = writeln!(std::io::stderr(), "{line}");
+            }),
+            Sink::Error => {
+                let _ = writeln!(std::io::stderr(), "{line}");
+            }
+            #[cfg(test)]
+            Sink::Kept(kept) => {
+                let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+                let _ = writeln!(kept, "{line}");
+            }
+        }
+    }
+
+    /// A line something logged: laid out between the steps when everything
+    /// is asked for, a warning or an error whatever is asked for, and in
+    /// either case what the running step is doing now.
+    pub(crate) fn logged(&self, level: Level, target: &str, message: &str) {
+        let look = self.shared.look;
+        if self.shared.verbose {
+            self.emit(&log::laid_out(
+                look,
+                self.shared.started.elapsed(),
+                level,
+                target,
+                message,
+            ));
+        } else if level == Level::ERROR {
+            self.error(message);
+        } else if level == Level::WARN {
+            self.warning(message);
+        }
+        if level > Level::WARN {
+            let following = self
+                .shared
+                .following
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .upgrade();
+            if let Some(route) = following {
+                route.said(look, message);
+            }
+        }
+    }
+
+    /// The route a log line is about from now on.
+    pub(crate) fn follow(&self, route: &Arc<route::Shared>) {
+        *self
+            .shared
+            .following
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(route);
+    }
+
+    pub(crate) fn verbose(&self) -> bool {
+        self.shared.verbose
+    }
+
+    pub(crate) fn drawn(&self) -> bool {
+        self.shared.drawn
+    }
+
+    pub(crate) fn look(&self) -> look::Look {
+        self.shared.look
+    }
+
+    pub(crate) fn bars(&self) -> &MultiProgress {
+        &self.shared.bars
+    }
+
+    /// How wide a status line is.
+    pub(crate) fn width(&self) -> usize {
+        if self.shared.drawn {
+            terminal_width(&console::Term::stderr())
+        } else {
+            look::PLAIN_WIDTH
+        }
+    }
+
+    /// A display that draws nothing and keeps what it says, for a test.
+    #[cfg(test)]
+    pub(crate) fn kept(verbose: bool) -> (Self, Arc<Mutex<Vec<u8>>>) {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        (
+            Self::with(verbose, false, false, Sink::Kept(Arc::clone(&kept))),
+            kept,
+        )
+    }
+}
+
+/// What a command answers, on standard output, as it is.
+///
+/// A reader that stopped listening -- `atomos validate --plan | head` -- ends
+/// the command the way it ends every other tool, with the status a shell
+/// reports for a closed pipe, rather than a panic over the rest of the answer.
+/// A command has everything it leaves behind in place before it answers, so
+/// nothing is lost by stopping there.
+pub fn answer(text: &str) {
+    let mut out = std::io::stdout().lock();
+    if out
+        .write_all(text.as_bytes())
+        .and_then(|()| out.flush())
+        .is_err()
+    {
+        std::process::exit(THE_READER_IS_GONE);
+    }
+}
+
+/// A line of what a command answers, on standard output: [`answer`], with the
+/// line's end.
+#[macro_export]
+macro_rules! say {
+    () => {
+        $crate::answer("\n")
+    };
+    ($($line:tt)*) => {
+        $crate::answer(&format!("{}\n", format_args!($($line)*)))
+    };
+}
+
+/// Whether the terminal says it can draw nothing: `TERM=dumb`, as an editor's
+/// shell has it.
+fn dumb() -> bool {
+    std::env::var_os("TERM").is_some_and(|term| term == "dumb")
+}
+
+/// Whether colour is wanted: always, unless `NO_COLOR` says otherwise -- set
+/// and not empty, as no-color.org has it.
+fn coloured() -> bool {
+    std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
+}
+
+/// The width of a terminal, up to the widest a line gets.
+fn terminal_width(terminal: &console::Term) -> usize {
+    usize::from(terminal.size().1).clamp(40, look::WIDEST)
+}
+
+#[cfg(test)]
+mod tests {
+    //! What a command shows, read back as a log file would have it.
+
+    use std::sync::{Arc, Mutex};
+
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    use crate::{Ended, Output, Summary};
+
+    /// What was said, as text.
+    fn said(kept: &Arc<Mutex<Vec<u8>>>) -> String {
+        String::from_utf8(kept.lock().expect("one test").clone()).expect("text")
+    }
+
+    /// Every line, with what is at its end taken off: what a step took is the one
+    /// thing a test cannot know.
+    fn timeless(text: &str) -> Vec<String> {
+        text.lines()
+            .map(|line| {
+                let line = line.trim_end();
+                match line.rsplit_once("  ") {
+                    Some((left, right)) if right.ends_with(" s") || right == "cached" => {
+                        left.trim_end().to_owned()
+                    }
+                    _ => line.to_owned(),
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_route_is_said_with_its_length_and_every_step_numbered_from_one() {
+        let (output, kept) = Output::kept(false);
+        let route = output.route("Build gw");
+        // Two steps before the rest is known, as a build reads its configuration.
+        route
+            .step("Read configuration", || Ok::<_, ()>(()))
+            .expect("read");
+        route
+            .step("Derive build plan", || Ok::<_, ()>(()))
+            .expect("planned");
+        assert_eq!(said(&kept), "", "held until the route's length is known");
+        let fetch = route.add("Fetch base image");
+        let install = route.add("Install packages: vim");
+        route.plan();
+        route.run(fetch, || Ok::<_, ()>(())).expect("fetched");
+        route.begin(install);
+        route.end(install, Ended::Cached);
+        route.finish();
+        assert_eq!(
+            timeless(&said(&kept)),
+            [
+                "Build gw \u{b7} 4 steps",
+                " \u{2713} [1/4] Read configuration",
+                " \u{2713} [2/4] Derive build plan",
+                " \u{2713} [3/4] Fetch base image",
+                " \u{2713} [4/4] Install packages: vim",
+            ]
+        );
+        assert!(
+            said(&kept)
+                .lines()
+                .last()
+                .is_some_and(|line| line.ends_with(" cached"))
+        );
+        assert_eq!(
+            said(&kept).lines().nth(1).map(str::len),
+            Some(100 + 2),
+            "spread across the width, the check mark two bytes more than its column"
+        );
+    }
+
+    #[test]
+    fn a_step_that_fails_before_the_plan_says_what_ended_before_it() {
+        let (output, kept) = Output::kept(false);
+        let route = output.route("Build gw");
+        route
+            .step("Read configuration", || Ok::<_, ()>(()))
+            .expect("read");
+        let failed = route.step("Derive build plan", || Err::<(), _>("no"));
+        assert_eq!(failed, Err("no"));
+        let text = said(&kept);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 2, "{text}");
+        assert!(
+            lines[0].starts_with(" \u{2713} [1] Read configuration"),
+            "{text}"
+        );
+        assert!(lines[1].starts_with("   [2] Derive build plan"), "{text}");
+        assert!(lines[1].contains("failed after "), "{text}");
+    }
+
+    #[test]
+    fn a_step_that_fails_on_a_planned_route_says_so_in_its_place() {
+        let (output, kept) = Output::kept(false);
+        let route = output.route("Write image");
+        let only = route.add("Write raw image");
+        route.add("never reached");
+        route.plan();
+        route.begin(only);
+        route.bytes(only, 1, 2);
+        route.fail(only);
+        let text = said(&kept);
+        assert!(text.starts_with("Write image \u{b7} 2 steps\n"), "{text}");
+        assert!(text.contains("   [1/2] Write raw image"), "{text}");
+        assert!(!text.contains("never reached"), "{text}");
+    }
+
+    #[test]
+    fn one_step_is_one_step() {
+        let (output, kept) = Output::kept(false);
+        let route = output.route("Check");
+        route.add("the one");
+        route.plan();
+        route.plan();
+        assert_eq!(said(&kept), "Check \u{b7} 1 step\n", "and planned once");
+    }
+
+    #[test]
+    fn a_place_that_is_not_on_the_route_changes_nothing() {
+        let (output, kept) = Output::kept(false);
+        let route = output.route("Check");
+        route.plan();
+        route.begin(7);
+        route.bytes(7, 1, 2);
+        route.end(7, Ended::Done);
+        route.fail(8);
+        // A step ended twice, or never begun, ends at once.
+        let index = route.add("late");
+        route.end(index, Ended::Done);
+        assert_eq!(
+            timeless(&said(&kept)),
+            ["Check \u{b7} 0 steps", " \u{2713} [1/1] late"]
+        );
+        assert!(format!("{route:?}").contains("planned: true"));
+    }
+
+    #[test]
+    fn the_summary_is_framed_and_its_columns_line_up() {
+        let mut summary = Summary::new("Build complete");
+        summary
+            .row(["Configuration", "gw.atomos.yaml"])
+            .row(["Steps", "21 run, 0 cached"])
+            .section("Files")
+            .row(["gw.efi", "UKI", "93.7 MiB"])
+            .row(["gw.qcow2", "qcow2", "120.1 MiB"])
+            .section("Empty");
+        let framed = summary.framed(crate::look::Look::new(false), 80);
+        let across = |count: usize| "\u{2500}".repeat(count);
+        let expected = [
+            format!("\u{250c}\u{2500} Build complete {}\u{2510}", across(16)),
+            "\u{2502} Configuration  gw.atomos.yaml   \u{2502}".to_owned(),
+            "\u{2502} Steps          21 run, 0 cached \u{2502}".to_owned(),
+            format!("\u{251c}\u{2500} Files {}\u{2524}", across(25)),
+            "\u{2502} gw.efi    UKI    93.7 MiB       \u{2502}".to_owned(),
+            "\u{2502} gw.qcow2  qcow2  120.1 MiB      \u{2502}".to_owned(),
+            format!("\u{251c}\u{2500} Empty {}\u{2524}", across(25)),
+            format!("\u{2514}{}\u{2518}", across(33)),
+        ];
+        assert_eq!(framed, format!("{}\n", expected.join("\n")));
+    }
+
+    #[test]
+    fn a_crowded_table_gives_its_last_column_the_room() {
+        let mut summary = Summary::new("Decided");
+        summary.row([
+            "a name far wider than a third",
+            "a choice",
+            "and a reason that has to wrap",
+        ]);
+        let framed = summary.framed(crate::look::Look::new(false), 44);
+        let lines: Vec<&str> = framed.lines().collect();
+        assert!(
+            lines.iter().all(|line| line.chars().count() == 44),
+            "{framed}"
+        );
+        assert!(
+            lines[1].starts_with("\u{2502} a name far    a choice  and a reason"),
+            "{framed}"
+        );
+    }
+
+    #[test]
+    fn a_summary_wider_than_the_terminal_wraps_its_last_column() {
+        let mut summary = Summary::new("Valid");
+        summary
+            .row([
+                "decided",
+                "a long reason that does not fit on one line of this",
+            ])
+            .section("Second")
+            .row(["only"]);
+        let framed = summary.framed(crate::look::Look::new(false), 32);
+        let lines: Vec<&str> = framed.lines().collect();
+        assert!(
+            lines.iter().all(|line| line.chars().count() == 32),
+            "every line as wide as the frame:\n{framed}"
+        );
+        assert!(
+            lines[1].starts_with("\u{2502} decided  a long reason"),
+            "{framed}"
+        );
+        assert!(
+            lines[2].starts_with("\u{2502}          does not fit"),
+            "{framed}"
+        );
+    }
+
+    #[test]
+    fn a_warning_keeps_its_later_lines_under_its_first() {
+        let (output, kept) = Output::kept(false);
+        output.warning("first\nsecond");
+        output.note("a fact");
+        output.error("why");
+        assert_eq!(
+            said(&kept),
+            "warning: first\n         second\nnote: a fact\nerror: why\n"
+        );
+    }
+
+    /// Run `log` with the display listening, and answer what it said.
+    fn heard(verbose: bool, log: impl FnOnce()) -> String {
+        let (output, kept) = Output::kept(verbose);
+        let subscriber = tracing_subscriber::registry().with(crate::log::Log::new(output));
+        tracing::subscriber::with_default(subscriber, log);
+        said(&kept)
+    }
+
+    #[test]
+    fn without_verbose_only_warnings_and_errors_are_said() {
+        let text = heard(false, || {
+            tracing::trace!("tracing");
+            tracing::debug!("debugging");
+            tracing::info!("informing");
+            tracing::warn!(entry = "x", "a warning");
+            tracing::error!("an error");
+        });
+        assert_eq!(
+            text, "warning: a warning entry=\"x\"\nerror: an error\n",
+            "fields after the message"
+        );
+    }
+
+    #[test]
+    fn with_verbose_every_line_is_laid_out() {
+        let text = heard(true, || {
+            tracing::trace!(target: "atomos_engine::sandbox", "first\nsecond");
+            tracing::debug!(count = 3_u8);
+            tracing::info!("informing");
+            tracing::warn!("warning");
+            tracing::error!("an error");
+            tracing::info!(target: "elsewhere", "theirs");
+        });
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 7, "{text}");
+        assert!(
+            lines[0].ends_with(" trace engine::sandbox  first"),
+            "{text}"
+        );
+        let indent = lines[0].find("first").expect("the message");
+        assert_eq!(lines[1], format!("{}second", " ".repeat(indent)));
+        assert!(
+            lines[2].ends_with(" debug output::tests    count=3"),
+            "{text}"
+        );
+        assert!(lines[3].contains(" info  "), "{text}");
+        assert!(lines[4].contains(" warn  "), "{text}");
+        assert!(lines[5].contains(" error "), "{text}");
+        assert!(lines[6].ends_with(" elsewhere        theirs"), "{text}");
+    }
+
+    #[test]
+    fn what_others_log_below_a_warning_is_heard_only_with_verbose() {
+        let text = heard(false, || {
+            tracing::info!(target: "elsewhere", "theirs");
+            tracing::warn!(target: "elsewhere", "theirs too");
+        });
+        assert_eq!(text, "warning: theirs too\n");
+    }
+
+    #[test]
+    fn a_line_logged_while_a_step_runs_is_what_it_does_now() {
+        // Nothing is drawn here, so what the step shows is not to be seen; what
+        // is checked is that saying it to a route, running or not, is harmless.
+        let (output, kept) = Output::kept(false);
+        let route = output.route("Build gw");
+        let index = route.add("Install packages: vim");
+        route.plan();
+        output.logged(tracing::Level::INFO, "atomos_engine", "before");
+        route.begin(index);
+        output.logged(tracing::Level::DEBUG, "atomos_engine", "Unpacking vim");
+        route.end(index, Ended::Done);
+        drop(route);
+        output.logged(tracing::Level::DEBUG, "atomos_engine", "after the route");
+        assert_eq!(timeless(&said(&kept)).len(), 2);
+    }
+
+    #[test]
+    fn the_display_says_how_it_was_made() {
+        let (output, _) = Output::kept(true);
+        let debugged = format!("{output:?}");
+        assert!(debugged.contains("verbose: true") && debugged.contains("drawn: false"));
+    }
+}

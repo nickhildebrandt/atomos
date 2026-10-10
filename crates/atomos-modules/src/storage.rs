@@ -80,7 +80,7 @@ impl Module for Storage {
         };
         let paths: Vec<&str> = mounted.iter().map(|one| one.path.as_str()).collect();
         let mut step = apt::installing(
-            Step::new(ID, format!("mount {}", paths.join(", "))),
+            Step::new(ID, format!("Configure mounts: {}", paths.join(", "))),
             [PACKAGE],
         )
         .declared("storage.pools.name", at(&first.pool.name));

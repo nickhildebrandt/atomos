@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a build tells whoever is watching it: the plan before it runs, and each
-//! step as it begins and ends -- in order, from the cache or run.
+//! What a build tells whoever is watching it: every stage before the first
+//! begins, and each as it begins and ends -- in order, from the cache or run.
 
 use std::sync::Mutex;
 
-use atomos_engine::progress::{Ended, Phase, Progress};
+use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
 use atomos_modulekit::{Build, Module, Place, Registry, Rootfs, Sources, Step};
@@ -24,12 +24,6 @@ impl Recorded {
 }
 
 impl Progress for Recorded {
-    fn phase(&self, phase: Phase) {
-        self.say(format!("phase {}", phase.says()));
-    }
-    fn planned(&self, steps: &[&str]) {
-        self.say(format!("planned {}", steps.join(", ")));
-    }
     fn began(&self, position: usize) {
         self.say(format!("began {position}"));
     }
@@ -98,10 +92,10 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
         assert_eq!(
             recorded.said(),
             [
+                "began 0".to_owned(),
+                format!("ended 0 {how}"),
                 "began 1".to_owned(),
                 format!("ended 1 {how}"),
-                "began 2".to_owned(),
-                format!("ended 2 {how}"),
             ],
             "round {round}"
         );
@@ -138,9 +132,9 @@ impl Module for Installs {
 }
 
 #[test]
-fn the_plan_is_said_before_anything_is_fetched() {
-    // A build that cannot install stops before it fetches anything -- and by
-    // then whoever is watching has the plan, and nothing about a fetch.
+fn a_build_that_cannot_install_stops_at_its_first_stage() {
+    // A build that cannot install stops before it fetches anything: the
+    // stage that asks whether the sandbox can be made began, and did not end.
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
     let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
@@ -155,28 +149,61 @@ fn the_plan_is_said_before_anything_is_fetched() {
         &recorded,
     );
     assert!(refused.is_err(), "no sandbox, no build");
-    assert_eq!(
-        recorded.said(),
-        ["phase working out the plan", "planned install something"]
-    );
+    assert_eq!(recorded.said(), ["began 0"]);
 }
 
 #[test]
-fn every_part_says_itself() {
-    for phase in [
-        Phase::Planning,
-        Phase::Fetching,
-        Phase::Asking,
-        Phase::Running,
-        Phase::Packing,
-    ] {
-        assert!(!phase.says().is_empty(), "{phase:?}");
-    }
-    // And nobody watching hears it all and does nothing.
+fn every_stage_is_known_before_the_first_begins() {
+    let mut registry = Registry::new();
+    registry.add(Box::new(Installs)).expect("registers");
+    let config = atomos_config::parse(
+        "gw.yaml",
+        "schema: 2\nname: gw\noutput: [uki, raw, live_installer]\n",
+    )
+    .expect("it parses");
+    let prepared = atomos_engine::build::prepare(
+        &config,
+        &registry,
+        &Sources::new("/nonexistent"),
+        &atomos_engine::material::Given::new(),
+    )
+    .expect("a plan");
+    let shipped = prepared.stages(&config, atomos_engine::deliver::Fitting::Shipped);
+    assert_eq!(
+        shipped.names(),
+        [
+            "Check build sandbox",
+            "Fetch base image debian:stable-slim",
+            "Verify signed Debian archive release",
+            "Read package indexes",
+            "Fetch rescue shell (busybox-static)",
+            "install something",
+            "Extract kernel for boot image",
+            "Audit root filesystem for shipping",
+            "Record installed packages",
+            "Compress root filesystem (squashfs, zstd)",
+            "Assemble initramfs and unified kernel image",
+            "Write unified kernel image",
+            "Write raw disk image",
+        ],
+        "the installer medium is not built yet, and not a stage"
+    );
+    let tested = prepared.stages(
+        &config,
+        atomos_engine::deliver::Fitting::Test { testd: b"testd" },
+    );
+    assert_eq!(tested.names().len(), shipped.names().len() + 1);
+    assert!(
+        tested
+            .names()
+            .contains(&"Install test daemon and expectations".to_owned())
+    );
+    assert_eq!(prepared.plan().len(), 1);
+}
+
+#[test]
+fn nobody_watching_hears_it_all_and_does_nothing() {
     let silent = atomos_engine::progress::Silent;
-    silent.phase(Phase::Packing);
-    silent.planned(&["a step"]);
-    silent.began(1);
-    silent.ended(1, Ended::Ran);
-    silent.finished();
+    silent.began(0);
+    silent.ended(0, Ended::Ran);
 }

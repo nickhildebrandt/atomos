@@ -176,20 +176,23 @@ impl Module for Identity {
         // What it says lives in the release file it rewrites, and it makes the
         // machine forget the build's identity -- both of which a package's
         // own scripts touch too, so they are what it reads as well.
-        let mut step = Step::new(ID, format!("say this image is {}", config.name.value))
-            .reads(Place::path(OS_RELEASE))
-            .reads(Place::path(DBUS_MACHINE_ID))
-            .writes(Place::path(OS_RELEASE))
-            .writes(Place::path(TARGET))
-            .writes(Place::path(MACHINE_ID))
-            .writes(Place::path(DBUS_MACHINE_ID))
-            .declared("name", at(&config.name))
-            .with("name", &config.name.value)
-            // In the step because it decides what is written: an image that
-            // changed how it reaches its machine is a different image, and one
-            // served from the cache with the previous answer would tell the
-            // first boot the wrong thing.
-            .with("target", config.target_or_default().as_str());
+        let mut step = Step::new(
+            ID,
+            format!("Write OS identification: {}", config.name.value),
+        )
+        .reads(Place::path(OS_RELEASE))
+        .reads(Place::path(DBUS_MACHINE_ID))
+        .writes(Place::path(OS_RELEASE))
+        .writes(Place::path(TARGET))
+        .writes(Place::path(MACHINE_ID))
+        .writes(Place::path(DBUS_MACHINE_ID))
+        .declared("name", at(&config.name))
+        .with("name", &config.name.value)
+        // In the step because it decides what is written: an image that
+        // changed how it reaches its machine is a different image, and one
+        // served from the cache with the previous answer would tell the
+        // first boot the wrong thing.
+        .with("target", config.target_or_default().as_str());
         if let Some(description) = &config.description {
             step = step.with("description", &description.value);
         }

@@ -193,10 +193,10 @@ fn every_file_is_the_one_the_record_names(record: &str, at: &Path, said: &str) {
         );
         let bytes = std::fs::metadata(&file).expect("there").len();
         assert_eq!(written["bytes"], bytes, "{format}");
-        assert_eq!(
-            report_line(said, format),
-            format!("{}, {bytes} bytes", file.display()),
-            "{format}: the report names the file"
+        let row = report_line(said, format);
+        assert!(
+            row.contains(&format!("({bytes} bytes)")) && row.ends_with(&file.display().to_string()),
+            "{format}: the report names the file and its size: {row}"
         );
     }
 }
@@ -294,30 +294,39 @@ fn the_sbom_is_the_records(sbom: &str, record: &str) {
     }
 }
 
-/// The value after a label in the build's report: `  steps:        18 ran`.
+/// The value after a label in the summary a build ends with.
 fn report_line<'a>(said: &'a str, label: &str) -> &'a str {
+    // `│ Boot image       201.7 MiB (211534336 bytes)      │`
     said.lines()
-        .find_map(|line| line.strip_prefix(&format!("  {label}:")))
-        .map_or_else(
-            || panic!("the build reports no {label}:\n{said}"),
-            str::trim,
-        )
+        .find_map(|line| {
+            let row = line
+                .strip_prefix("\u{2502} ")?
+                .strip_suffix("\u{2502}")?
+                .trim_end();
+            let rest = row.strip_prefix(label)?;
+            rest.starts_with("  ").then(|| rest.trim())
+        })
+        .unwrap_or_else(|| panic!("the build reports no {label}:\n{said}"))
+}
+
+/// The exact size a summary gives in parentheses: `201.7 MiB (211534336 bytes)`.
+fn bytes_in(value: &str) -> u64 {
+    value
+        .rsplit_once('(')
+        .and_then(|(_, inside)| inside.strip_suffix(" bytes)"))
+        .and_then(|bytes| bytes.parse().ok())
+        .unwrap_or_else(|| panic!("no size in bytes in {value:?}"))
 }
 
 /// What the report says about the file is the file.
 fn the_build_said_what_it_built(said: &str, image: &[u8]) {
     assert_eq!(
-        report_line(said, "bootable"),
-        format!("{} bytes", image.len()),
+        bytes_in(report_line(said, "Boot image")),
+        image.len() as u64,
         "the size a person is told is the file they get"
     );
-    // `18706 paths, 245833728 bytes`
-    let root: u64 = report_line(said, "root")
-        .rsplit(", ")
-        .next()
-        .and_then(|bytes| bytes.strip_suffix(" bytes"))
-        .and_then(|bytes| bytes.parse().ok())
-        .unwrap_or_else(|| panic!("the root's size is a number:\n{said}"));
+    // `18706 paths, 234.4 MiB (245833728 bytes)`
+    let root = bytes_in(report_line(said, "Root filesystem"));
     assert!(
         root < image.len() as u64,
         "the root filesystem travels inside it: {root} in {}",
@@ -334,16 +343,16 @@ fn the_record_is_of_this_build(record: &str, said: &str) {
         "the shape of record with every file in it"
     );
     assert_eq!(
-        format!("{} bytes", manifest["image"]["bytes"]),
-        report_line(said, "bootable"),
+        manifest["image"]["bytes"],
+        bytes_in(report_line(said, "Boot image")),
         "the UKI, which every file carries"
     );
-    assert_eq!(manifest["base"]["digest"], report_line(said, "base"));
+    assert_eq!(manifest["base"]["digest"], report_line(said, "Base image"));
 
     let steps = manifest["steps"].as_array().expect("a list of steps");
     assert_eq!(
-        report_line(said, "steps"),
-        format!("{} ran, 0 from the cache", steps.len()),
+        report_line(said, "Steps"),
+        format!("{} run, 0 from the cache", steps.len()),
         "every step of the plan, once, and each one run"
     );
     assert!(

@@ -23,8 +23,8 @@ fn the_worked_example_validates() {
         String::from_utf8_lossy(&out.stderr)
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("valid"), "{stdout}");
-    assert!(stdout.contains("expectations:"), "{stdout}");
+    assert!(stdout.contains("Configuration valid"), "{stdout}");
+    assert!(stdout.contains("\u{2502} Expectations  133"), "{stdout}");
 }
 
 #[test]
@@ -159,15 +159,16 @@ fn the_plan_shows_the_beginning_of_each_key() {
         String::from_utf8_lossy(&out.stderr)
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
+    // `│   1.  firewall  418a94c270ab  Configure firewall (nftables): …`
     let shown: Vec<&str> = stdout
         .lines()
-        .filter(|line| {
-            line.trim_start()
-                .split('.')
-                .next()
-                .is_some_and(|n| n.parse::<u32>().is_ok())
+        .filter_map(|line| line.strip_prefix("\u{2502} "))
+        .filter_map(|row| {
+            let mut words = row.split_whitespace();
+            words.next()?.strip_suffix('.')?.parse::<u32>().ok()?;
+            words.next()?;
+            words.next()
         })
-        .filter_map(|line| line.split_whitespace().last())
         .collect();
 
     let source = std::fs::read_to_string(path).expect("the example");
@@ -240,7 +241,10 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     // configuration's directory.
     let line = said
         .lines()
-        .find(|line| line.trim_start().starts_with("here "))
+        .find(|line| {
+            line.trim_start_matches(['\u{2502}', ' '])
+                .starts_with("here ")
+        })
         .unwrap_or_else(|| panic!("the variable is not said:\n{said}"));
     assert!(
         line.contains(&here.display().to_string()),
@@ -272,6 +276,20 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     let _ = std::fs::remove_dir_all(&at);
     assert!(out.status.success(), "{said}");
-    assert!(said.starts_with("gw.atomos.yaml: valid"), "{said}");
-    assert!(said.contains("names 1 secret(s)"), "{said}");
+    let row = |name: &str| {
+        said.lines()
+            .position(|line| line.starts_with(&format!("\u{2502} {name} ")))
+            .unwrap_or_else(|| panic!("no {name}:\n{said}"))
+    };
+    assert!(row("File") < row("Secrets"), "{said}");
+    let secrets = said.lines().nth(row("Secrets")).unwrap_or_default();
+    assert!(
+        secrets.contains(" 1 named; no vault at gw.atomos.vault"),
+        "{said}"
+    );
+    assert!(
+        said.lines()
+            .nth(row("File"))
+            .is_some_and(|line| line.contains(" gw.atomos.yaml "))
+    );
 }

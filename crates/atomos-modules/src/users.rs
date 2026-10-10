@@ -89,11 +89,11 @@ impl Module for Users {
                 let step = Step::new(
                     ID,
                     format!(
-                        "create the {} {}",
+                        "Create {}: {}",
                         if user.is_a_service() {
-                            "service user"
+                            "service account"
                         } else {
-                            "account"
+                            "user account"
                         },
                         user.name.value
                     ),
@@ -150,9 +150,9 @@ impl Module for Users {
                 Step::new(
                     ID,
                     format!(
-                        "let {name} log in with {}",
+                        "Authorize SSH keys for {name}: {}",
                         if count == 1 {
-                            "one key".to_owned()
+                            "1 key".to_owned()
                         } else {
                             format!("{count} keys")
                         }

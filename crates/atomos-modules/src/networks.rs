@@ -119,7 +119,7 @@ impl Module for Networks {
             // named. It is in the step because it decides what the step writes.
             steps.push(
                 apt::installing(
-                    Step::new(ID, "let NetworkManager own the interfaces"),
+                    Step::new(ID, "Install NetworkManager to manage the interfaces"),
                     networkmanager::PACKAGES.iter().copied(),
                 )
                 .declared(
@@ -153,7 +153,10 @@ impl Module for Networks {
                 apt::installing(
                     Step::new(
                         ID,
-                        format!("ask {} about the rest", resolvers.join(" and ")),
+                        format!(
+                            "Configure DNS forwarding (dnsmasq): {}",
+                            resolvers.join(", ")
+                        ),
                     ),
                     dnsmasq::PACKAGES.iter().copied(),
                 )
@@ -170,14 +173,16 @@ impl Module for Networks {
                 .map(|network| {
                     // One step per served network, so that adding a second one
                     // does not redo the first.
-                    let mut step =
-                        Step::new(ID, format!("serve the {} network", network.name.value))
-                            .reads_nothing()
-                            .writes(Place::path(dnsmasq::served_file(&network.name.value)))
-                            .declared("networks", at(&network.name))
-                            .with("network", &network.name.value)
-                            .with("address", &network.address.value)
-                            .with("host", config.hostname_or_default());
+                    let mut step = Step::new(
+                        ID,
+                        format!("Configure DHCP and DNS for network {}", network.name.value),
+                    )
+                    .reads_nothing()
+                    .writes(Place::path(dnsmasq::served_file(&network.name.value)))
+                    .declared("networks", at(&network.name))
+                    .with("network", &network.name.value)
+                    .with("address", &network.address.value)
+                    .with("host", config.hostname_or_default());
 
                     if let Some(dhcp) = &network.dhcp {
                         step = step.with("pool", &dhcp.range.value);
@@ -211,7 +216,7 @@ impl Module for Networks {
                     .fold(
                         Step::new(
                             ID,
-                            format!("bind the networks to the sockets of {}", machine.hostname),
+                            format!("Bind networks to the interfaces of {}", machine.hostname),
                         )
                         .reads_nothing(),
                         |step, file| {

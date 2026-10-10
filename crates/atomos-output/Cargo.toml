@@ -1,0 +1,21 @@
+[package]
+name = "atomos-output"
+description = "How every atomos tool shows what it does: the route, its steps, the log and the summary"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# Widths, colours and whether a stream is a terminal: decision 0028.
+console = "0.16.6"
+# The running steps and the bar over the whole route: decision 0028.
+indicatif = "0.18.6"
+# What every part of atomos says about itself, received and laid out here:
+# decision 0028.
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
+
+[lints]
+workspace = true

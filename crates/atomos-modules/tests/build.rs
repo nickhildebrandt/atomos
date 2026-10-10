@@ -91,7 +91,7 @@ fn a_configuration_becomes_a_tree() {
     );
 
     assert!(
-        report.ran.contains(&"call the machine gw01".to_owned()),
+        report.ran.contains(&"Set hostname: gw01".to_owned()),
         "{report:?}"
     );
     assert!(
@@ -231,11 +231,11 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
         "a step that writes files before a program that could replace them: {steps:#?}"
     );
     for cheap in [
-        "call the machine gw01",
-        "keep time in Europe/Berlin",
-        "let nick in over ssh",
-        "let nick log in with 2 keys",
-        "copy ./motd to /etc/motd",
+        "Set hostname: gw01",
+        "Set timezone: Europe/Berlin",
+        "Allow SSH login: nick",
+        "Authorize SSH keys for nick: 2 keys",
+        "Copy file: ./motd to /etc/motd",
     ] {
         assert!(
             steps
@@ -247,7 +247,7 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
     assert!(
         steps
             .iter()
-            .any(|(_, summary, program)| *summary == "install the ssh server" && *program),
+            .any(|(_, summary, program)| *summary == "Install OpenSSH server" && *program),
         "and the server is installed by a step of its own: {steps:#?}"
     );
 
@@ -485,7 +485,12 @@ fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
          storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
          subvolumes:\n        - name: metrics\n",
     );
-    assert!(report.ran.contains(&"run metrics".to_owned()), "{report:?}");
+    assert!(
+        report
+            .ran
+            .contains(&"Install service unit: metrics".to_owned()),
+        "{report:?}"
+    );
 
     let unit = workspace.read("etc/systemd/system/metrics.service");
     assert!(unit.contains("ExecStart=/usr/bin/thing --flag"), "{unit}");
@@ -570,11 +575,14 @@ fn two_services_are_two_units_and_two_steps() {
     let services: Vec<&String> = report
         .ran
         .iter()
-        .filter(|summary| summary.starts_with("run "))
+        .filter(|summary| summary.starts_with("Install service unit: "))
         .collect();
     assert_eq!(
         services,
-        [&"run one".to_owned(), &"run two".to_owned()],
+        [
+            &"Install service unit: one".to_owned(),
+            &"Install service unit: two".to_owned()
+        ],
         "in the order the file lists them: {report:?}"
     );
     assert!(
@@ -654,7 +662,7 @@ ssh:
     let mut workspace = Workspace::new();
     let report = build(&mut workspace, source);
     assert!(
-        report.ran.contains(&"create the account ada".to_owned()),
+        report.ran.contains(&"Create user account: ada".to_owned()),
         "{report:?}"
     );
 

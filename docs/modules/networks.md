@@ -30,10 +30,10 @@ The build log shows it as these steps, in this order:
 
 | Step | When | Why it is a step of its own |
 | --- | --- | --- |
-| `let NetworkManager own the interfaces` | `networks` is not empty | One for the machine: a second network does not install the backend again |
-| `ask <a> and <b> about the rest` | A `dns` block exists | Where the machine asks is one fact about the machine |
-| `serve the <name> network` | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
-| `bind the networks to the sockets of <machine>` | Built with `--settings` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again |
+| `Install NetworkManager to manage the interfaces` | `networks` is not empty | One for the machine: a second network does not install the backend again |
+| `Configure DNS forwarding (dnsmasq): <a>, <b>` | A `dns` block exists | Where the machine asks is one fact about the machine |
+| `Configure DHCP and DNS for network <name>` | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
+| `Bind networks to the interfaces of <machine>` | Built with `--settings` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again |
 
 ## Parameters
 
@@ -330,8 +330,9 @@ firewall:
 ```
 
 The plan for it has four `networks` steps: the backend with the resolver on
-this machine, `ask 9.9.9.9 and 149.112.112.112 about the rest`,
-`serve the private network` and `serve the guest network`. `uplink` and
+this machine, `Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112`,
+`Configure DHCP and DNS for network private` and `Configure DHCP and DNS for
+network guest`. `uplink` and
 `fallback` are not served; `vlan`, `public`, `pppoe` and `wlan` become claims
 now and keyfiles when the network phase lands.
 

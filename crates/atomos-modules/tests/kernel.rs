@@ -139,7 +139,7 @@ fn the_step_is_there_whatever_the_configuration_says() {
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         let steps = plan::steps_of(&plan, "kernel");
         assert_eq!(steps.len(), 1, "{source}");
-        assert_eq!(steps[0].step.summary, "install a kernel to boot");
+        assert_eq!(steps[0].step.summary, "Install Linux kernel and microcode");
     }
 }
 
