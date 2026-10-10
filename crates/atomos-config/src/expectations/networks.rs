@@ -101,37 +101,33 @@ fn connection(network: &Network) -> Vec<Expectation> {
     ]
 }
 
-/// The network is up on the running machine: the device of its name carries
-/// its address -- the declared one, or one a DHCP server handed out, which the
-/// kernel marks `dynamic`. What the profile says is the claim above; this is
-/// whether anything came of it, and for a lease, that a server on the other
-/// end answered.
+/// The network is up on the running machine: the device of its name has a
+/// carrier and carries its address -- the declared one, or for DHCP one of
+/// global scope, which only a server's answer gives it: link-local addresses
+/// are no lease, and the kernel's `dynamic` flag is missing from an infinite
+/// one. What the profile says is the claim above; this is whether anything
+/// came of it.
 fn up(network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
-    let needle = match network.address.value.as_str() {
+    let address = match network.address.value.as_str() {
         // The session's device and its address are the PPPoE claims'.
         "pppoe" => return Vec::new(),
-        "dhcp" => " dynamic ".to_owned(),
+        "dhcp" => format!("ip -4 -o address show dev '{name}' scope global | grep -q ' inet '"),
         // As the kernel writes it, which is the one way the schema takes it,
         // with the space after it, so that 10.0.0.1/2 cannot pass on
         // 10.0.0.1/24.
-        address => format!("inet {address} "),
+        address => format!("ip -4 -o address show dev '{name}' | grep -qF ' inet {address} '"),
     };
     vec![Expectation {
         id: format!("networks:up/{name}"),
         level: Level::Three,
         origin: Origin::declared("networks.address", network.address.defined.line()),
-        check: Check::CommandOutputContains {
+        check: Check::CommandSucceeds {
             argv: vec![
-                "ip".to_owned(),
-                "-4".to_owned(),
-                "-o".to_owned(),
-                "address".to_owned(),
-                "show".to_owned(),
-                "dev".to_owned(),
-                name.clone(),
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!("ip -o link show dev '{name}' | grep -q LOWER_UP && {address}"),
             ],
-            needle,
         },
     }]
 }

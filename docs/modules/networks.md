@@ -137,7 +137,7 @@ level is the one the code assigns:
 | `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive" |
 | `networks:configured/<network>` | L2 | `nmcli` knows a connection by exactly that name |
 | `networks:address/<network>` | L2 | `nmcli` shows the address, or `auto` for `dhcp`, or `pppoe` — what the profile holds, not yet what the interface answers on |
-| `networks:up/<network>` | L3 | `ip -4 -o address show dev <network>` shows `inet <address> `, as the kernel writes it — or for `dhcp` an address marked `dynamic`, a lease a server on the other end handed out. What the profile came to. Not for `pppoe`, whose session has claims of its own |
+| `networks:up/<network>` | L3 | `ip -o link show dev <network>` says `LOWER_UP`, a carrier, and `ip -4 -o address show dev <network>` shows `inet <address> ` as the kernel writes it — or for `dhcp` an address of global scope, which only a server's answer gives it: not a link-local one, and not by the `dynamic` flag, which an infinite lease lacks. What the profile came to. Not for `pppoe`, whose session has claims of its own |
 | `networks:served/<network>` | L1 | A `provider` network has its `interface=` line in `/etc/dnsmasq.d/10-<network>.conf` |
 | `networks:serves_nothing/<network>` | L1 | A `consumer` network has none in any of dnsmasq's files — the negative that matters |
 | `networks:dhcp_range/<network>` | L1 | The range is in that file |

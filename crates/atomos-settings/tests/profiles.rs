@@ -238,7 +238,7 @@ fn a_bond_is_the_port_of_the_network_on_it_and_its_sockets_are_its_ports() {
     for line in [
         "type=bond\n",
         "interface-name=private\n",
-        "[bond]\nmode=802.3ad\nmiimon=100\n",
+        "[bond]\nmode=802.3ad\nmiimon=100\nlacp_rate=fast\n",
         "method=manual\naddress1=192.168.10.1/24\n",
     ] {
         assert!(private.contains(line), "{line:?} in:\n{private}");
@@ -310,6 +310,13 @@ fn every_mode_is_the_kernel_s_and_a_wireless_network_is_on_no_bond() {
         .contents;
         assert!(
             private.contains(&format!("[bond]\nmode={}\nmiimon=100\n", mode.kernel())),
+            "{private}"
+        );
+        // LACP's rate is LACP's alone: the other modes have no messages to
+        // send faster, and NetworkManager refuses the option beside them.
+        assert_eq!(
+            private.contains("lacp_rate=fast\n"),
+            mode == Mode::Lacp,
             "{private}"
         );
     }

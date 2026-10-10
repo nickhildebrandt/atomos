@@ -97,12 +97,20 @@ a carriage return is part of the field it is in.
 | `artefact` | kind |
 
 **A machine is given time to settle.** A claim about what the machine *does* —
-level three or four — that fails is asked again, once a second, until twenty
-seconds after the daemon started; one about a file is asked once. A machine
-that was just started is still arriving — a lease on its way, a socket getting
-its network's name, a service binding it — and what is claimed is the machine it
-settles into, not the moment before. A claim that holds once holds; one that
-never does is reported with what it said the last time.
+level three or four — that fails is asked again, once a second, until
+forty-five seconds after the daemon started; one about a file is asked once. A
+machine that was just started is still arriving — a lease on its way, a socket
+getting its network's name, a service binding it — and what is claimed is the
+machine it settles into, not the moment before. A claim that holds once holds;
+one that never does is reported with what it said the last time.
+
+Forty-five seconds is how long NetworkManager waits for a lease before it gives
+up (`ipv4.dhcp-timeout`'s default): a lease within that is one the machine was
+meant to wait for. Twenty were too few for one over a bond in LACP, measured on
+the wire — the bond carries nothing for the eight seconds its aggregator
+selection takes, and by then the DHCP client has backed off to a try thirteen
+seconds later. A boot whose live claims all hold is answered as soon as they
+do; only one with a claim that keeps failing waits the whole time.
 
 An unknown kind is **not** ignored: it is reported as a claim this daemon does
 not understand, which is what a version mismatch between the two halves looks

@@ -34,7 +34,13 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 /// started. A machine that was just started is still arriving -- a lease on
 /// its way, a socket getting its network's name, a service binding it -- and
 /// what is claimed is the machine it settles into, not the moment before.
-const SETTLING: std::time::Duration = std::time::Duration::from_secs(20);
+///
+/// As long as NetworkManager waits for a lease before it gives up, its
+/// default `ipv4.dhcp-timeout`: a lease that comes within that is one the
+/// machine was meant to wait for. Over a bond in LACP one takes about twenty
+/// seconds -- the bond carries nothing for the eight its aggregator selection
+/// takes, and by then the DHCP client has backed off to its next try.
+const SETTLING: std::time::Duration = std::time::Duration::from_secs(45);
 
 fn main() -> ExitCode {
     let path = std::env::args().nth(1).unwrap_or_else(|| CLAIMS.to_owned());

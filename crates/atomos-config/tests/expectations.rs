@@ -884,10 +884,11 @@ fn a_dhcp_consumer_is_claimed_to_use_automatic_addressing() {
 
 #[test]
 fn a_network_is_claimed_up_with_its_address_or_a_lease() {
-    // What the profile came to on the running machine: the declared address,
-    // with the space after it so that a shorter prefix cannot pass on a longer
-    // one, or, for DHCP, an address a server handed out, which the kernel
-    // marks `dynamic`. A PPPoE session is the PPPoE claims' to ask about.
+    // What the profile came to on the running machine: a carrier, and the
+    // declared address, with the space after it so that a shorter prefix
+    // cannot pass on a longer one -- or, for DHCP, an address of global scope,
+    // which only a lease gives. A PPPoE session is the PPPoE claims' to ask
+    // about.
     let source = indoc! {"
         schema: 2
         name: gw
@@ -909,17 +910,26 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
           upstream: [9.9.9.9, 149.112.112.112]
     "};
     let expectations = derive(&config(source));
-    let up = |network: &str, needle: &str| {
+    let up = |network: &str, address: &str| {
         assert_eq!(
             check_of(&expectations, &format!("networks:up/{network}")),
-            Check::CommandOutputContains {
-                argv: argv(&["ip", "-4", "-o", "address", "show", "dev", network]),
-                needle: needle.to_owned(),
+            Check::CommandSucceeds {
+                argv: argv(&[
+                    "sh",
+                    "-c",
+                    &format!("ip -o link show dev '{network}' | grep -q LOWER_UP && {address}"),
+                ]),
             }
         );
     };
-    up("private", "inet 192.168.10.1/24 ");
-    up("wan", " dynamic ");
+    up(
+        "private",
+        "ip -4 -o address show dev 'private' | grep -qF ' inet 192.168.10.1/24 '",
+    );
+    up(
+        "wan",
+        "ip -4 -o address show dev 'wan' scope global | grep -q ' inet '",
+    );
     assert!(
         !expectations.iter().any(|e| e.id == "networks:up/external"),
         "a PPPoE session is asked about by its own claims"

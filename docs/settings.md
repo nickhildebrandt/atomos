@@ -103,9 +103,12 @@ profile:
 | `balance-tlb` | `balance-tlb` | Outgoing traffic shared by load, incoming on one socket. No switch support needed |
 | `balance-alb` | `balance-alb` | Both directions shared by load. No switch support needed |
 
-Every mode checks each socket's link every 100 ms (`miimon=100`). The hash LACP
-spreads traffic by is the kernel's default, layer 2, which every switch that
-speaks 802.3ad accepts.
+Every mode checks each socket's link every 100 ms (`miimon=100`). LACP asks
+its partner for a message every second rather than every thirty
+(`lacp_rate=fast`): a socket whose partner went quiet — a switch port that is up
+and passes nothing — leaves the bond after three seconds rather than ninety. The
+hash LACP spreads traffic by is the kernel's default, layer 2, which every
+switch that speaks 802.3ad accepts.
 
 **The disks**, pool by pool, by **serial number**. Not `/dev/sda`: that is where
 the kernel happened to find it this boot, and a machine whose pool depends on the

@@ -36,7 +36,7 @@ use std::fmt::Write as _;
 
 use sha2::{Digest as _, Sha256};
 
-use crate::{Bond, Settings};
+use crate::{Bond, Mode, Settings};
 
 /// A network as the image declares it: what it is, without where it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -263,6 +263,14 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
                 "\n[bond]\nmode={}\nmiimon={LINK_CHECKED_EVERY}\n",
                 bond.mode.kernel()
             );
+            // LACP's own messages every second rather than every thirty: a
+            // bond whose partner answers late -- a switch that boots after
+            // it -- carries traffic within seconds rather than half a
+            // minute, and one whose partner is gone stops sending to it after
+            // three seconds rather than ninety.
+            if bond.mode == Mode::Lacp {
+                contents.push_str("lacp_rate=fast\n");
+            }
         }
         Kind::Vlan { id, parent } => {
             // Reordered headers: what every other VLAN device looks like to
