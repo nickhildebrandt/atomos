@@ -133,4 +133,66 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
-No question is open.
+## Q-117 — apt and dpkg: what was measured, and three cuts that need you
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-10 |
+| **Area** | The `apt` module, the planner (Q-106), the build sandbox (decision 0010), §13 |
+| **Status** | open — measured; the safe gain is built; three structural cuts wait for this |
+
+[Measurement 0027](measurements/0027-where-a-package-step-goes.md) has every
+number; the short version, as asked:
+
+1. **The split.** One apt run, cold: the gateway's 125 packages take index 1.0 s,
+   download 5.0–6.0 s, **unpack 3.3 s (18 %)**, configure 5.4 s, apt around dpkg
+   3.0 s; the kiosk's 351 take index 1.1 s, download 11.7–18.9 s, **unpack
+   9.7 s (25 %)**, configure 7.2 s, apt 5.8 s. Downloaded already, unpacking is
+   26 % and 41 %. Decompression is 6.0 s of the kiosk's 9.7 s unpack.
+2. **What dpkg can do by itself: nothing.** `DPKG_DEB_THREADS_MAX` leaves
+   unpacking Chromium at 2.02 s either way, though its payload has 14 xz blocks;
+   there is no switch to the system's decompressor, and `xz -T0` per package is
+   slower over all 351 (6.88 s against 6.01 s), because almost every package is
+   small and single-block.
+3. **Clone, patch, own fetching.** A clone: no, for the reasons you gave. A
+   patch that unpacks in parallel: sixteen packages at once decompress in 1.03 s
+   instead of 6.01 s, so **at most ~6 s of a kiosk's ~40 s cold build and ~2 s of
+   a gateway's** — not worth a dpkg fork carried across releases. Fetching the
+   `.deb`s ourselves: **no gain** — apt's one pipelined connection did 11.6 s,
+   four persistent connections 11.8 s, eight 23.1 s; the link is the limit.
+
+**What the measurement found instead: the step structure.** The gateway's
+eleven package steps took **38.4 s**; the same packages in one apt run take
+12.8 s. Each step re-read all package lists three times because apt's binary
+caches were off. **Built**: apt's parse of the lists is kept beside the shared
+lists (`Dir::Cache::srcpkgcache`), outside the image — **38.4 s → 30.7 s**, the
+cold build 54.6 s → 42–47 s, nothing in the image changed.
+
+What is left is about **1.5 s of fixed cost per package step**: the index check
+(0.4 s), apt's resolving (0.3 s), `autoclean` (0.15 s), and the sandbox's
+boundary, which grows with the tree from 0.25 s to 0.85 s. Three cuts, each a
+change of something decided:
+
+a. **One index check per build.** The first package step that runs in a build
+   runs `apt-get update`; later steps of the same build do not, because apt
+   refreshed the shared lists minutes ago in this build and the engine's check
+   of the archive (Q-079) says nothing changed since. **About 4 s** per gateway.
+   It moves §13's line: atomos would decide, besides *whether* apt runs, that apt
+   already refreshed its lists in this build.
+b. **Adjacent package steps as one apt run.** The planner already puts every
+   package step first (Q-106); running them as one sandbox and one `apt-get
+   install` saves the fixed cost of all but one — **about 13 s** of a cold
+   gateway. The price is the cache's grain: an edit of one module's packages
+   reinstalls all of them (~13 s) rather than its own step and those after it.
+c. **An overlay at the sandbox's boundary.** The tree stays data (decision
+   0010), but within a build it is written to disk once, mounted read-only under
+   an overlay with a fresh upper directory per step, and only the upper
+   directory — what the step changed — is read back. **About 5–7 s** per
+   gateway, more for larger images, and it scales with what a step changes
+   rather than with the whole tree. It changes decision 0010's mechanism.
+
+**My leaning:** **a** and **c**, not **b**. Both keep every step its own cache
+entry and change no image; **b** trades the cheap edit Q-106 bought for a faster
+cold build, and an edit is what a person waits for most often.
+
+No other question is open.

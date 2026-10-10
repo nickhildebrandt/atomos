@@ -269,11 +269,14 @@ Acquire::Languages \"none\";
 // -- and until then they are a quarter of the size.
 Acquire::GzipIndexes \"true\";
 
-// No binary cache of the package lists, and no archive cache. What was
-// unpacked is in the image; keeping the .deb it came from as well would ship
-// every package twice.
+// apt's parse of the lists, kept beside the lists, which the build shares
+// between its steps and its runs and which never become part of the image:
+// without it every apt command of every step reads all of them again, a
+// second and more of each small step (measurement 0027). The parse that adds
+// what is installed is not kept: it changes with every step, and keeping it
+// measured no faster.
 Dir::Cache::pkgcache \"\";
-Dir::Cache::srcpkgcache \"\";
+Dir::Cache::srcpkgcache \"/var/lib/apt/lists/srcpkgcache.bin\";
 
 // A suggested package is not a reason to keep something installed.
 Apt::AutoRemove::SuggestsImportant \"false\";
