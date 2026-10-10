@@ -70,3 +70,4 @@ write two sentences.
 | [0026](0026-the-accounts-debian-makes.md) | The accounts Debian makes — base-passwd's with ids, the ones packages create by name — carried in atomos and written from the archive by a script, never read off the build machine |
 | [0027](0027-every-disk-from-one-layout.md) | Every disk format — qcow2, vmdk, vhd, raw — written from one layout by writers of our own, each on a thread of its own, named after one stem |
 | [0028](0028-one-way-of-speaking.md) | Every tool shows its route, one line per step with a check mark when done, and a framed summary through `atomos-output`; asks through `atomos-tui`; one `--verbose`, one `--yes` |
+| [0029](0029-a-btrfs-writer-of-our-own.md) | A virtual machine's pools are written by a btrfs writer of our own: the state `mkfs.btrfs --rootdir` leaves, held to it line for line and byte for byte but for what the configuration decides |

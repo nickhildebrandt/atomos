@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod btrfs;
 pub mod disk;
 pub mod fat;
 pub mod gpt;

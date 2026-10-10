@@ -1930,6 +1930,9 @@ stage_mechanism() {
         # The daemon's reading of what nftables answers, asked of nftables.
         "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
         "atomos-config:/usr/sbin/mkfs.btrfs:the_smallest_pool"
+        # A virtual machine's pool, held to the filesystem mkfs.btrfs makes, but
+        # for what the configuration decides (Q-118).
+        "atomos-image:/usr/sbin/mkfs.btrfs btrfs unshare:mkfs_btrfs_makes_the_filesystem_the_writer_makes"
         "atomos-image:partx:partx_reads_back_the_partitions"
         "atomos-image:qemu-img:qemu_img"
         "atomos-image:qemu-img partx mtype:the_whole_disk_reads_back"
