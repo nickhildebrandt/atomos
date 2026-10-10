@@ -44,21 +44,6 @@ discovered halfway.
 
 The entries below were answered 2026-10-10.
 
-## Q-111 — `atomos write-image` asks, and zeroes the rest with `BLKZEROOUT`
-
-**It asks**, naming the disk — vendor, model, size, removable or not, read from
-`/sys/block` — and writes only after `yes`. `--yes` answers it for a script;
-without a terminal and without `--yes` it refuses. A question that names the
-disk costs a second and is the one protection against the mistake the checks
-cannot see. A non-removable disk is **not** refused for being one.
-
-**What the image does not hold is zeroed with `BLKZEROOUT`**: the device's own
-command where it has one — fast on an SSD or an NVMe drive — and otherwise no
-slower than `dd`.
-
-**Condition:** `write-image` is **at least as fast as `dd`**, ideally faster:
-optimised as far as it goes, and measured against `dd`.
-
 ## Q-112 — A PPPoE network's session has its name
 
 **The session device has the network's name**: the `ppp` device that carries
@@ -78,33 +63,18 @@ port needs securing of its own, it secures it. The configuration is as safe as
 it can be and the right decision is always made automatically, so that a
 misconfiguration by the user is practically impossible.
 
-## Q-113 — The kiosk, in three dimensions
-
-**Navigation** is configured in the YAML, and both are possible: only the page's
-own origin (that of `kiosk.url`), or a list of further allowed sites in an
-`allow` field.
-
-**And the kiosk is broader**, in three dimensions that combine freely:
-
-- **What is shown.** A web page — **remote**, or **served on the machine
-  itself** by code deployed there, whose dependencies on the system have to be
-  right (an app hangs off the network target anyway, and so does Chromium) —
-  **or any application instead**: any command, things copied over. Every kind of
-  application and command can be named for a kiosk.
-- **With or without a display — several backends.** A graphical application
-  needs Weston; one that is not does not, and the configuration can say so.
-- **Root or not.** A `needs_root` field: when true, the kiosk runs as root —
-  a hardware service, say — and **the build warns** that this may be unsafe.
-
-**Chromium's defaults:** for a web page atomos configures Chromium sensibly
-through the managed policies it ships, so the browser is right for a kiosk from
-the start. Language and the like come from the settings that hold for the whole
-system: the locale and the keyboard.
-
-**Fixed frame:** no unit Debian ships is changed. No shipped file is touched;
-only units of atomos's own are added (§12a).
-
 ## Q-114 — The build makes a virtual machine's pools; persistence follows from the configuration
+
+**Built:** mounts by UUID, label or btrfs subvolume, on every target —
+[the schema](../schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is),
+[the storage module](../modules/storage.md) — and persistence decided from the
+pools, a stateless image saying that it is one —
+[the schema](../schema/README.md#pools-decide-what-the-first-boot-remembers).
+**Left:** the pools the build makes, which wait for
+[Q-118](../QUESTIONS.md#q-118--a-virtual-machines-pool-mkfsbtrfs-makes-a-different-disk-every-time);
+the assignment file in the image and the service that applies it, and interface
+assignments in the YAML, which wait for
+[Q-119](../QUESTIONS.md#q-119--the-assignment-at-boot-what-the-service-applies-and-when).
 
 **The build** makes a virtual machine's pool partition a filesystem when it
 writes the disk: `mkfs.btrfs` from the image's own `btrfs-progs`, in the build
@@ -192,16 +162,3 @@ All four points as recommended:
    **kernel** which unit is on the other end of the socket (the peer's cgroup),
    **never what it says it is**. NetworkManager's two secrets go through a secret
    agent of atomos's that asks the same way.
-
-## Q-116 — Bonds in the settings file
-
-A **`bonds:` part of the settings file**, each bond a name and the hardware
-addresses of its ports; a network's `port:` names a bond as it names a hardware
-address. The bond **is** the port, the port rule is unchanged, and a bond name
-that collides with a network's is refused.
-
-**Not only LACP**: the common modes — **LACP** (802.3ad) as the main and default
-case, the link checked every 100 ms, the switch on the other side configured to
-match; **active-backup**; and the **balance** modes — under clear names rather
-than the kernel's abbreviations (`lacp`, `active-backup`, `balance-rr`,
-`balance-xor`, …), mapped to the kernel's internally.
