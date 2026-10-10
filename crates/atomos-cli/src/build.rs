@@ -38,6 +38,33 @@ struct Ready {
     prepared: atomos_engine::build::Prepared,
 }
 
+/// The configuration bound to the machine it is built for (Q-052, Q-119):
+/// by the sockets it names itself, by a settings file, or both -- and, for a
+/// stateless image, every network or none of the build.
+fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<()> {
+    let file = file
+        .map(|path| reading::settings_read(path).map(|settings| (path, settings)))
+        .transpose()?;
+    let settings = crate::machine::settings_for(
+        display,
+        &read.config,
+        file.as_ref().map(|(_, settings)| settings),
+    )
+    .map_err(|error| read.lines.of(error))?;
+    crate::machine::every_network_is_bound(display, &read.config, settings.as_ref())
+        .map_err(|error| read.lines.of(error))?;
+    let Some(settings) = settings else {
+        return Ok(());
+    };
+    // With a file, or on a machine nothing installs, every network is bound
+    // now; otherwise those the configuration leaves are the installer's.
+    let every = file.is_some() || !read.config.is_persistent();
+    crate::machine::bind(&mut read.config, &settings, every).with_context(|| match &file {
+        Some((path, _)) => format!("{display} for the machine in {}", path.display()),
+        None => format!("{display} on the sockets it names"),
+    })
+}
+
 /// The steps before the route is known.
 fn ready(
     path: &Path,
@@ -48,15 +75,12 @@ fn ready(
 ) -> Result<Ready> {
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(path, route, &reading)?;
-    if let Some(settings) = asked.settings {
-        route.step(
-            format!("Bind machine settings from {}", settings.display()),
-            || {
-                let machine = reading::settings_read(settings)?;
-                crate::machine::bind(&mut read.config, &machine)
-                    .with_context(|| format!("{display} for the machine in {}", settings.display()))
-            },
-        )?;
+    if asked.settings.is_some() || !read.config.networks.is_empty() {
+        let step = match asked.settings {
+            Some(settings) => format!("Bind machine settings from {}", settings.display()),
+            None => "Bind networks to their sockets".to_owned(),
+        };
+        route.step(step, || bound(&display, &mut read, asked.settings))?;
     }
     let config = &read.config;
     let (init, testd, named) = route.step("Check output paths and boot programs", || {

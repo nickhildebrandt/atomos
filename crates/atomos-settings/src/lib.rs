@@ -167,12 +167,13 @@ pub struct Settings {
 pub struct Wiring {
     /// The network, by the name the image gave it.
     pub name: String,
-    /// The port, by the hardware address of the interface on it -- or by the
-    /// name of a [`Bond`] of several.
+    /// The port, by the hardware address of the interface on it, by the PCI
+    /// slot it is in (`pci-0000:03:00.0`, Q-119) -- or by the name of a
+    /// [`Bond`] of several.
     ///
-    /// A MAC rather than a kernel name: `enp3s0` is a name the kernel invents
+    /// Either rather than a kernel name: `enp3s0` is a name the kernel invents
     /// from a bus position, and a machine that gets a second card renames the
-    /// first. The installer writes a `.link` file matching this address, and
+    /// first. A `.link` file matches the address or the slot, and
     /// `systemd-udevd` gives the socket the network's name before anything else
     /// looks.
     pub port: String,
@@ -197,7 +198,7 @@ pub struct Bond {
     pub name: String,
     /// How the sockets share the traffic.
     pub mode: Mode,
-    /// The sockets, by hardware address.
+    /// The sockets, by hardware address or PCI slot.
     pub ports: Vec<String>,
 }
 
@@ -327,6 +328,25 @@ impl Settings {
         let (settings, places) = text::read(written)?;
         check::everything(&settings).map_err(|error| Refused::at(error, &places))?;
         Ok(settings)
+    }
+
+    /// Refuse settings that contradict themselves: what [`Settings::read`]
+    /// asks of a file, asked of settings put together some other way -- the
+    /// bindings a configuration writes itself, alone or with a file's (Q-119),
+    /// held to the one rule rather than to a second copy of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], the first one found, naming the thing.
+    pub fn check(&self) -> Result<(), Error> {
+        check::everything(self)
+    }
+
+    /// Whether a port names a socket -- by its hardware address or its PCI
+    /// slot -- rather than a bond.
+    #[must_use]
+    pub fn is_a_socket(port: &str) -> bool {
+        check::socket(port)
     }
 
     /// The settings as they are written down.

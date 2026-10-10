@@ -85,7 +85,12 @@ pub(crate) fn checked(path: &Path, route: &Route, reading: &Reading) -> Result<(
     // "would this build run through here and now" rather than "is this text
     // well formed".
     let config = route.run(reading.check, || {
-        atomos_config::parse(&display, &rendered).map_err(|error| lines.of(error))
+        let config = atomos_config::parse(&display, &rendered).map_err(|error| lines.of(error))?;
+        // The sockets the configuration names itself are held to the
+        // settings' rules here, before anything is built: whether the rest is
+        // bound is the build's to say, which knows whether it has a file.
+        crate::machine::settings_for(&display, &config, None).map_err(|error| lines.of(error))?;
+        Ok::<_, anyhow::Error>(config)
     })?;
     route.run(reading.inputs, || {
         inputs::check(&config, path).map_err(|error| lines.of(error))

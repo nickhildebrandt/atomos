@@ -16,6 +16,7 @@ fn machine(hostname: &str) -> Machine {
             mode: 0o600,
             contents: "[connection]\nid=office\n".to_owned(),
         }],
+        bound: vec!["office".to_owned()],
         tagged: Vec::new(),
         bonds: Vec::new(),
     }
@@ -150,5 +151,108 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
             .iter()
             .any(|claim| claim.id.starts_with("networks:bonded/")),
         "a socket is no bond"
+    );
+}
+
+#[test]
+fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
+    // Untagged, the device of the network's name is the socket -- by its
+    // address or by the slot sysfs links it to; tagged, the kernel has a VLAN
+    // device of that name with that id (Q-119).
+    let source = "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
+                  port: pci-0000:03:00.0\n    tagged: false\n  - name: guests\n    role: \
+                  consumer\n    address: dhcp\n    vlan: 20\n    port: pci-0000:03:00.0\n    \
+                  tagged: true\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+                  public: true\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n";
+    let config = atomos_config::parse("gw.yaml", source).expect("parses");
+    let claims = atomos_config::expectations::derive(&config);
+    let claim = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    assert_eq!(
+        claim("networks:on_port/lan").check,
+        atomos_config::expectations::Check::CommandOutputContains {
+            argv: vec![
+                "readlink".to_owned(),
+                "-f".to_owned(),
+                "/sys/class/net/lan/device".to_owned()
+            ],
+            needle: "/0000:03:00.0\n".to_owned(),
+        }
+    );
+    assert_eq!(claim("networks:on_port/lan").origin.field, "networks.port");
+    assert_eq!(
+        claim("networks:on_port/wan").check,
+        atomos_config::expectations::Check::FileContains {
+            path: "/sys/class/net/wan/address".to_owned(),
+            needle: "a4:bb:6d:00:1f:01\n".to_owned(),
+        }
+    );
+    assert_eq!(
+        claim("networks:tagged/guests").check,
+        atomos_config::expectations::Check::FileContains {
+            path: "/proc/net/vlan/config".to_owned(),
+            needle: "guests         | 20  | ".to_owned(),
+        }
+    );
+    assert_eq!(claim("networks:tagged/guests").origin.line, Some(13));
+    assert!(
+        !claims
+            .iter()
+            .any(|claim| claim.id == "networks:on_port/guests"),
+        "a tagged network is no socket"
+    );
+}
+
+#[test]
+fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
+    let source = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
+                  dhcp\n    public: true\n    port: trunk\n    tagged: false\nbonds:\n  - name: \
+                  trunk\n    mode: lacp\n    ports: [pci-0000:03:00.0, pci-0000:03:00.1]\n";
+    let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
+    let mut bound = machine("gw");
+    bound.bonds = vec![atomos_config::machine::Bonded {
+        network: "uplink".to_owned(),
+        mode: "802.3ad".to_owned(),
+        ports: 2,
+    }];
+    config.bind(bound).expect("bound");
+    let claims = atomos_config::expectations::derive(&config);
+    let origin = |id: &str| {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("no {id}"));
+        (claim.origin.field.clone(), claim.origin.line)
+    };
+    assert_eq!(
+        origin("networks:bonded/uplink"),
+        ("bonds.mode".to_owned(), Some(11))
+    );
+    assert_eq!(
+        origin("networks:aggregated/uplink"),
+        ("bonds.ports".to_owned(), Some(12))
+    );
+
+    // A bond whose mode is the default points at its name instead.
+    let mut config =
+        atomos_config::parse("gw.yaml", &source.replace("    mode: lacp\n", "")).expect("parses");
+    let mut bound = machine("gw");
+    bound.bonds = vec![atomos_config::machine::Bonded {
+        network: "uplink".to_owned(),
+        mode: "802.3ad".to_owned(),
+        ports: 2,
+    }];
+    config.bind(bound).expect("bound");
+    let bonded = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "networks:bonded/uplink")
+        .expect("claimed");
+    assert_eq!(
+        (bonded.origin.field.as_str(), bonded.origin.line),
+        ("bonds.name", Some(10))
     );
 }

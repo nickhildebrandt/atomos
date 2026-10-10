@@ -2597,3 +2597,112 @@ fn a_mount_point_and_a_label_are_short_enough_to_name_their_units_after() {
     )
     .expect("a mount whose unit can be named");
 }
+
+// --- sockets named in the configuration (Q-119) -------------------------
+
+/// A network this machine joins, with whatever binding lines are given.
+fn joined(binding: &str) -> String {
+    format!("networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n{binding}")
+}
+
+#[test]
+fn a_network_names_its_socket_by_address_slot_or_bond() {
+    for binding in [
+        "    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
+        "    port: pci-0000:03:00.0\n    tagged: false\n",
+    ] {
+        parse("test.yaml", &with_preamble(&joined(binding)))
+            .unwrap_or_else(|error| panic!("{binding}: {error}"));
+    }
+    let bonded = format!(
+        "{}bonds:\n  - name: trunk\n    mode: active-backup\n    ports: [pci-0000:03:00.0, \
+         pci-0000:03:00.1]\n",
+        joined("    port: trunk\n    tagged: false\n")
+    );
+    let config = parse("test.yaml", &with_preamble(&bonded)).expect("a bond by its slots");
+    assert_eq!(
+        config.bonds[0].mode_or_default(),
+        atomos_config::schema::bonds::Mode::ActiveBackup
+    );
+}
+
+#[test]
+fn a_port_and_whether_it_is_tagged_come_together() {
+    for (binding, field, why) in [
+        (
+            "    tagged: false\n",
+            "networks.tagged",
+            "tagged on no port",
+        ),
+        (
+            "    port: a4:bb:6d:00:1f:01\n",
+            "networks.port",
+            "without saying whether",
+        ),
+        (
+            "    port: enp3s0\n    tagged: false\n",
+            "networks.port",
+            "not a socket, and no bond",
+        ),
+        (
+            "    port: \"A4:BB:6D:00:1F:01\"\n    tagged: false\n",
+            "networks.port",
+            "not a socket",
+        ),
+        (
+            "    port: pci-0000:03:20.0\n    tagged: false\n",
+            "networks.port",
+            "not a socket",
+        ),
+        (
+            "    port: pci-0000:03:00.0\n    tagged: true\n",
+            "networks.tagged",
+            "no VLAN id",
+        ),
+    ] {
+        let invalid = expect_invalid(&joined(binding));
+        assert_eq!(invalid.field, field, "{binding}");
+        assert!(
+            invalid.problem.contains(why),
+            "{binding}: {}",
+            invalid.problem
+        );
+    }
+}
+
+#[test]
+fn a_bond_is_named_once_and_bundles_sockets() {
+    for (bonds, field, why) in [
+        (
+            "bonds:\n  - name: Trunk\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+            "bonds.name",
+            "not a usable bond name",
+        ),
+        (
+            "bonds:\n  - name: trunk\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n  - \
+             name: trunk\n    ports: [a4:bb:6d:00:1f:03, a4:bb:6d:00:1f:04]\n",
+            "bonds.name",
+            "declared twice",
+        ),
+        (
+            "bonds:\n  - name: trunk\n    ports: [eth0, eth1]\n",
+            "bonds.ports",
+            "not a socket",
+        ),
+    ] {
+        let invalid = expect_invalid(bonds);
+        assert_eq!(invalid.field, field, "{bonds}");
+        assert!(
+            invalid.problem.contains(why),
+            "{bonds}: {}",
+            invalid.problem
+        );
+    }
+    // A mode the settings file does not know is no mode.
+    let error = parse(
+        "test.yaml",
+        &with_preamble("bonds:\n  - name: trunk\n    mode: roundrobin\n    ports: []\n"),
+    )
+    .expect_err("an unknown mode");
+    assert!(matches!(error, ConfigError::Parse { .. }), "{error}");
+}

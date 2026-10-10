@@ -8,9 +8,10 @@
 //! machine in front of it. A machine that boots over the network has no
 //! installer, and a virtual machine's sockets are whatever its hypervisor was
 //! told: for those the build is given the settings, and writes the profiles
-//! the installer would. Made by whoever reads the settings -- this crate
-//! depends on nothing (§5) -- and carried here, so that the modules that write
-//! them see one configuration.
+//! the installer would. Or the configuration names the sockets itself, when
+//! every machine it builds has the same ones (Q-119). Made by whoever reads
+//! the settings -- this crate depends on nothing (§5) -- and carried here, so
+//! that the modules that write them see one configuration.
 
 use crate::schema::Config;
 
@@ -21,6 +22,10 @@ pub struct Machine {
     pub hostname: String,
     /// The files that bind its networks to its sockets.
     pub profiles: Vec<Profile>,
+    /// The networks those files bind: every one, or -- on a machine an
+    /// installer will bind the rest of -- those the configuration names a
+    /// socket for.
+    pub bound: Vec<String>,
     /// The networks that arrive on their socket tagged with their VLAN id. One
     /// that arrives untagged is the socket itself, and carries no tag on this
     /// machine, whatever id the network has.
@@ -63,6 +68,14 @@ pub struct TwoNames {
     pub settings: String,
     /// What the configuration says.
     pub configured: String,
+}
+
+impl Machine {
+    /// Whether this network is bound to its socket in this image.
+    #[must_use]
+    pub fn binds(&self, network: &str) -> bool {
+        self.bound.iter().any(|bound| bound == network)
+    }
 }
 
 impl Config {

@@ -1,21 +1,288 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A configuration bound to the machine a settings file describes (Q-052).
+//! A configuration bound to the machine it runs on (Q-052, Q-119).
 //!
 //! Here because this is the one crate that reads both files: the configuration
 //! says what each network is, the settings which socket it is on, and
 //! [`atomos_settings::profiles`] -- the function the installer will call on the
 //! machine -- makes the files that bind them.
+//!
+//! A configuration may say the socket itself, as `port:` on a network and
+//! `bonds:` beside them, when every machine it builds has the same ones
+//! (Q-119). Those bindings are settings like a file's: they are put together
+//! with the file's, when there is one, and held to the settings' one set of
+//! rules -- the port rule, a socket in one bond -- rather than to a second copy
+//! of it. A network is bound in one place: the configuration or the file.
 
 use anyhow::{Context as _, Result};
 use atomos_config::Config;
+use atomos_config::error::{Anchor, ConfigError, Contradiction, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
-use atomos_config::schema::Role;
-use atomos_settings::{Address, Declared, Settings};
+use atomos_config::schema::{Role, at};
+use atomos_settings::{Address, Bond, Declared, Key, Mode, Settings, Unlocking, Wiring};
+
+/// The settings an image is built with: what the configuration binds itself,
+/// what the settings file binds, or both -- or nothing, when neither binds
+/// anything.
+///
+/// Without a file, what the configuration binds makes settings of their own:
+/// the machine's name from the configuration, its wiring, and the one way a
+/// machine no installer prepared opens its vault, a passphrase.
+///
+/// # Errors
+///
+/// A [`ConfigError`] at the line of the configuration the binding is wrong
+/// at: a network bound in both places, a bond declared in both, or a binding
+/// the settings' rules refuse.
+pub(crate) fn settings_for(
+    path: &str,
+    config: &Config,
+    file: Option<&Settings>,
+) -> Result<Option<Settings>, ConfigError> {
+    let (bonds, networks) = own(config);
+    let Some(mut settings) = file.cloned().or_else(|| {
+        (!networks.is_empty() || !bonds.is_empty()).then(|| Settings {
+            hostname: config.hostname_or_default().to_owned(),
+            bonds: Vec::new(),
+            networks: Vec::new(),
+            storage: Vec::new(),
+            vault: Unlocking {
+                by: Key::Passphrase,
+            },
+            layout: None,
+        })
+    }) else {
+        return Ok(None);
+    };
+    for wiring in &networks {
+        if settings
+            .networks
+            .iter()
+            .any(|bound| bound.name == wiring.name)
+        {
+            return Err(refused(
+                path,
+                config,
+                &format!(
+                    "the network {:?} is bound here and in the settings",
+                    wiring.name
+                ),
+                Some(&wiring.name),
+                "one place per network (Q-119): leave `port:` out here, or the network out of \
+                 the settings",
+            ));
+        }
+    }
+    for bond in &bonds {
+        if settings.bond(&bond.name).is_some() {
+            return Err(refused(
+                path,
+                config,
+                &format!(
+                    "the bond {:?} is declared here and in the settings",
+                    bond.name
+                ),
+                Some(&bond.name),
+                "one place per bond: declare it in one of the two",
+            ));
+        }
+    }
+    settings.bonds.extend(bonds);
+    settings.networks.extend(networks);
+    settings.check().map_err(|error| {
+        refused(
+            path,
+            config,
+            &error.to_string(),
+            named(&error),
+            "the sockets a configuration names are held to the same rules as a settings file's",
+        )
+    })?;
+    Ok(Some(settings))
+}
+
+/// What the configuration binds itself: its bonds, and its networks that
+/// have a `port`.
+fn own(config: &Config) -> (Vec<Bond>, Vec<Wiring>) {
+    let bonds = config
+        .bonds
+        .iter()
+        .map(|bond| Bond {
+            name: bond.name.value.clone(),
+            mode: mode(bond.mode_or_default()),
+            ports: bond.ports.iter().map(|port| port.value.clone()).collect(),
+        })
+        .collect();
+    let networks = config
+        .networks
+        .iter()
+        .filter_map(|network| {
+            let port = network.port.as_ref()?;
+            Some(Wiring {
+                name: network.name.value.clone(),
+                port: port.value.clone(),
+                tagged: network.tagged.as_ref().is_some_and(|tagged| tagged.value),
+            })
+        })
+        .collect();
+    (bonds, networks)
+}
+
+/// The settings' word for a configuration's mode: the same words, which
+/// `the_modes_a_configuration_writes_are_the_settings_modes` keeps one list.
+fn mode(written: atomos_config::schema::bonds::Mode) -> Mode {
+    Mode::ALL
+        .into_iter()
+        .find(|mode| mode.word() == written.word())
+        .unwrap_or(Mode::Lacp)
+}
+
+/// The network, bond or socket a refusal is about, by the name it gives.
+fn named(error: &atomos_settings::Error) -> Option<&str> {
+    use atomos_settings::Error;
+    match error {
+        Error::Unusable { value, .. } => Some(value),
+        Error::Twice { name, .. } | Error::BondLikeANetwork { name } => Some(name),
+        Error::TooFewPorts { bond, .. } | Error::IdleBond { bond } => Some(bond),
+        Error::PortTwice { port, .. } | Error::NoNativeNetwork { port, .. } => Some(port),
+        Error::TwoNativeNetworks { second, .. } => Some(second),
+        _ => None,
+    }
+}
+
+/// A binding refused at the line of the configuration that says it: the
+/// network, bond or socket by that name, or the first binding there is.
+fn refused(
+    path: &str,
+    config: &Config,
+    problem: &str,
+    name: Option<&str>,
+    remedy: &str,
+) -> ConfigError {
+    let said: Option<(Location, &str)> = name
+        .and_then(|name| {
+            config
+                .networks
+                .iter()
+                .find(|network| network.name.value == name)
+                .and_then(|network| network.port.as_ref())
+                .map(|port| (at(port), "networks.port"))
+                .or_else(|| {
+                    config
+                        .bonds
+                        .iter()
+                        .find(|bond| bond.name.value == name)
+                        .map(|bond| (at(&bond.name), "bonds.name"))
+                })
+                .or_else(|| {
+                    config
+                        .networks
+                        .iter()
+                        .filter_map(|network| network.port.as_ref())
+                        .chain(config.bonds.iter().flat_map(|bond| &bond.ports))
+                        .find(|port| port.value == name)
+                        .map(|port| (at(port), "networks.port"))
+                })
+        })
+        .or_else(|| {
+            config
+                .networks
+                .iter()
+                .find_map(|network| network.port.as_ref())
+                .map(|port| (at(port), "networks.port"))
+        });
+    let (location, field) = said.unwrap_or((at(&config.name), "name"));
+    Contradiction {
+        path: path.to_owned(),
+        problem: problem.to_owned(),
+        primary: Anchor {
+            location,
+            field: field.to_owned(),
+            note: "bound here".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}
+
+/// The networks nobody binds, on a machine nothing will install: a stateless
+/// image comes up with every network it declares or is not built (Q-119).
+///
+/// # Errors
+///
+/// A [`ConfigError`] at the first network nothing binds, naming them all.
+pub(crate) fn every_network_is_bound(
+    path: &str,
+    config: &Config,
+    settings: Option<&Settings>,
+) -> Result<(), ConfigError> {
+    if config.is_persistent() {
+        return Ok(());
+    }
+    let unbound: Vec<&atomos_config::schema::Network> = config
+        .networks
+        .iter()
+        .filter(|network| {
+            !settings.is_some_and(|settings| {
+                settings
+                    .networks
+                    .iter()
+                    .any(|wiring| wiring.name == network.name.value)
+            })
+        })
+        .collect();
+    let Some(first) = unbound.first() else {
+        return Ok(());
+    };
+    let names: Vec<&str> = unbound
+        .iter()
+        .map(|network| network.name.value.as_str())
+        .collect();
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{} bound to no socket, and this image is stateless",
+            if names.len() == 1 {
+                format!("the network {} is", names[0])
+            } else {
+                format!("the networks {} are", names.join(", "))
+            }
+        ),
+        primary: Anchor {
+            location: at(&first.name),
+            field: "networks.name".to_owned(),
+            note: "declared, and nowhere bound".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "nothing installs a stateless image, so nothing would bind it later: give each \
+                 a `port:` here, or build with `--settings` naming its socket"
+            .to_owned(),
+    }
+    .at())
+}
 
 /// Bind the configuration to the machine these settings describe.
-pub(crate) fn bind(config: &mut Config, settings: &Settings) -> Result<()> {
-    let profiles = atomos_settings::profiles(&declared(config), settings)?;
+///
+/// With a settings file every network is bound, or the machine comes up
+/// without one; without a file the configuration binds what it can name, and
+/// the networks it leaves are the installer's.
+pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Result<()> {
+    let declared: Vec<Declared> = declared(config)
+        .into_iter()
+        .filter(|network| {
+            every
+                || settings
+                    .networks
+                    .iter()
+                    .any(|wiring| wiring.name == network.name)
+        })
+        .collect();
+    let profiles = atomos_settings::profiles(&declared, settings)?;
+    let bound = declared
+        .iter()
+        .map(|network| network.name.clone())
+        .collect();
     config
         .bind(Machine {
             hostname: settings.hostname.clone(),
@@ -27,6 +294,7 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings) -> Result<()> {
                     contents: file.contents,
                 })
                 .collect(),
+            bound,
             tagged: settings
                 .networks
                 .iter()
@@ -159,9 +427,141 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
 
 #[cfg(test)]
 mod tests {
-    use atomos_settings::{Address, Settings};
+    use atomos_settings::{Address, Mode, Settings};
 
-    use super::{bind, declared};
+    use super::{bind, declared, every_network_is_bound, settings_for};
+
+    /// A network this machine joins, bound as the lines say.
+    fn joining(rest: &str) -> atomos_config::Config {
+        atomos_config::parse(
+            "gw.yaml",
+            &format!(
+                "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n{rest}"
+            ),
+        )
+        .expect("parses")
+    }
+
+    #[test]
+    fn the_modes_a_configuration_writes_are_the_settings_modes() {
+        for mode in Mode::ALL {
+            let config = atomos_config::parse(
+                "gw.yaml",
+                &format!(
+                    "name: gw\nbonds:\n  - name: trunk\n    mode: {}\n    ports: \
+                     [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+                    mode.word()
+                ),
+            )
+            .unwrap_or_else(|error| panic!("{}: {error}", mode.word()));
+            assert_eq!(super::mode(config.bonds[0].mode_or_default()), mode);
+        }
+    }
+
+    #[test]
+    fn the_sockets_a_configuration_takes_are_the_settings_sockets() {
+        // Written twice, because the settings crate depends on nothing (§5):
+        // held to one rule here, where both are read.
+        for port in [
+            "a4:bb:6d:00:1f:01",
+            "A4:BB:6D:00:1F:01",
+            "a4:bb:6d:00:1f",
+            "pci-0000:03:00.0",
+            "pci-0000:03:1f.7",
+            "pci-0000:03:20.0",
+            "pci-0000:03:00.8",
+            "pci-03:00.0",
+            "0000:03:00.0",
+            "enp3s0",
+        ] {
+            let configured = atomos_config::schema::bonds::is_hardware_address(port)
+                || atomos_config::schema::bonds::is_pci_path(port);
+            assert_eq!(configured, Settings::is_a_socket(port), "{port}");
+        }
+    }
+
+    #[test]
+    fn what_the_configuration_binds_is_settings_of_its_own() {
+        let config = joining("    port: pci-0000:03:00.0\n    tagged: false\n");
+        let settings = settings_for("gw.yaml", &config, None)
+            .expect("checked")
+            .expect("something is bound");
+        assert_eq!(settings.hostname, "gw");
+        assert_eq!(settings.networks[0].port, "pci-0000:03:00.0");
+        assert!(
+            settings_for("gw.yaml", &joining(""), None)
+                .expect("checked")
+                .is_none(),
+            "nothing bound, no settings"
+        );
+    }
+
+    #[test]
+    fn a_binding_the_settings_rules_refuse_is_refused_at_its_line() {
+        // Two networks untagged on one socket: the port rule, at the second.
+        let config = atomos_config::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
+             port: a4:bb:6d:00:1f:01\n    tagged: false\n  - name: wan\n    role: consumer\n    \
+             address: dhcp\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
+        )
+        .expect("parses");
+        let said = settings_for("gw.yaml", &config, None)
+            .expect_err("refused")
+            .to_string();
+        assert!(said.starts_with("gw.yaml:11:11: "), "{said}");
+        assert!(said.contains("both untagged"), "{said}");
+    }
+
+    #[test]
+    fn a_network_is_bound_in_the_configuration_or_in_the_settings() {
+        let config = joining("    port: a4:bb:6d:00:1f:01\n    tagged: false\n");
+        let said = settings_for("gw.yaml", &config, Some(&settings("gw", "lan")))
+            .expect_err("bound twice")
+            .to_string();
+        assert!(said.starts_with("gw.yaml:6:11: "), "{said}");
+        assert!(said.contains("here and in the settings"), "{said}");
+
+        // Across the two, the port rule is one rule: lan untagged on the
+        // socket the settings put another network on untagged.
+        let mut file = settings("gw", "wan");
+        file.networks[0].port = "a4:bb:6d:00:1f:01".to_owned();
+        let config = atomos_config::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
+             port: a4:bb:6d:00:1f:01\n    tagged: false\n  - name: wan\n    role: consumer\n    \
+             address: dhcp\n",
+        )
+        .expect("parses");
+        let said = settings_for("gw.yaml", &config, Some(&file))
+            .expect_err("two untagged on one socket")
+            .to_string();
+        assert!(said.contains("both untagged"), "{said}");
+    }
+
+    #[test]
+    fn a_stateless_image_binds_every_network_or_is_not_built() {
+        let config = joining("");
+        let said = every_network_is_bound("gw.yaml", &config, None)
+            .expect_err("unbound")
+            .to_string();
+        assert!(
+            said.starts_with("gw.yaml:3:11: the network lan is bound to no socket"),
+            "{said}"
+        );
+        assert!(said.contains("--settings"), "{said}");
+        every_network_is_bound("gw.yaml", &config, Some(&settings("gw", "lan")))
+            .expect("bound by the settings");
+        // With a pool, the installer binds what the configuration leaves.
+        let persistent = atomos_config::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
+             storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: \
+             false\n      subvolumes:\n        - name: srv\n          mount: /srv\n",
+        )
+        .expect("parses");
+        every_network_is_bound("gw.yaml", &persistent, None).expect("the installer's");
+    }
 
     fn settings(hostname: &str, network: &str) -> Settings {
         Settings::read(&format!(
@@ -177,7 +577,7 @@ mod tests {
     #[test]
     fn a_configuration_is_bound_with_the_profiles_its_networks_become() {
         let mut config = atomos_config::parse("kiosk.yaml", KIOSK).expect("parses");
-        bind(&mut config, &settings("kiosk01", "office")).expect("bound");
+        bind(&mut config, &settings("kiosk01", "office"), true).expect("bound");
         let machine = config.machine.as_ref().expect("a machine");
         let paths: Vec<&str> = machine
             .profiles
@@ -198,12 +598,12 @@ mod tests {
         let mut config = atomos_config::parse("kiosk.yaml", KIOSK).expect("parses");
         let said = format!(
             "{:#}",
-            bind(&mut config, &settings("kiosk01", "lab")).expect_err("not declared")
+            bind(&mut config, &settings("kiosk01", "lab"), true).expect_err("not declared")
         );
         assert!(said.contains("lab"), "{said}");
         let said = format!(
             "{:#}",
-            bind(&mut config, &settings("kiosk02", "office")).expect_err("two names")
+            bind(&mut config, &settings("kiosk02", "office"), true).expect_err("two names")
         );
         assert!(said.contains("kiosk02"), "{said}");
         assert!(config.machine.is_none());

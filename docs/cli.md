@@ -96,9 +96,9 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
 │                    yet, so each mount fails at boot and a service that keeps its state there     │
 │                    does not start; making the pool is the installer phase                        │
-│ networks           no declared network comes up: which socket each one is on is the machine's    │
-│                    settings', written by the installer, which is not built -- `--settings`       │
-│                    builds the image for one machine whose wiring is known                        │
+│ networks           a network without `port:` does not come up: which socket it is on is the      │
+│                    machine's settings', written by the installer, which is not built --          │
+│                    `--settings` builds the image for one machine whose wiring is known           │
 │ vault: references  no secret reaches the image yet; the vault's runtime half is what delivers    │
 │                    them                                                                          │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -351,9 +351,9 @@ Build examples/office-gateway.atomos.yaml · 41 steps
 │ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
 │                    yet, so each mount fails at boot and a service that keeps its state there     │
 │                    does not start; making the pool is the installer phase                        │
-│ networks           no declared network comes up: which socket each one is on is the machine's    │
-│                    settings', written by the installer, which is not built -- `--settings`       │
-│                    builds the image for one machine whose wiring is known                        │
+│ networks           a network without `port:` does not come up: which socket it is on is the      │
+│                    machine's settings', written by the installer, which is not built --          │
+│                    `--settings` builds the image for one machine whose wiring is known           │
 │ vault: references  no secret reaches the image yet; the vault's runtime half is what delivers    │
 │                    them                                                                          │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤

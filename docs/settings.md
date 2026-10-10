@@ -75,10 +75,18 @@ to take it from DHCP — only a PXE-booted machine, which has no installer, gets
 its name that way.
 
 **The wiring**, network by network: the socket it is on, by the **hardware
-address** of the interface. Not `enp3s0` — that is a name the kernel invents
-from a bus position, and a machine that gets a second card renames the first. The
-installer writes a `.link` file matching the address, and `systemd-udevd` gives
-the socket the network's name before anything else looks.
+address** of the interface or by the **PCI slot** it is in, as udev writes the
+device's `ID_PATH` (`pci-0000:03:00.0`, Q-119). Not `enp3s0` — that is a name
+the kernel invents from a bus position, and a machine that gets a second card
+renames the first. The installer writes a `.link` file matching the address or
+the slot (`MACAddress=` or `Path=`), and `systemd-udevd` gives the socket the
+network's name before anything else looks.
+
+A configuration may bind a network itself, as `port:` and `tagged:` on it, with
+its own `bonds:` — when every machine it builds has the same sockets
+([the schema](schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)).
+Those bindings are put together with this file's and held to the same rules by
+the same check; a network bound there is refused here.
 
 `tagged` is the port rule of §11c, written down per machine: **exactly one
 network per socket arrives untagged**, and any number arrive tagged on top of it.
@@ -87,7 +95,7 @@ because the untagged network is what gives the socket its name, and a tagged
 network's VLAN device sits on that name.
 
 **The bonds** (Q-116): two or more sockets bundled into one port, each bond a
-name and the hardware addresses of its sockets. A network's `port` names a bond
+name and its sockets, by hardware address or PCI slot. A network's `port` names a bond
 as it names a socket, and **the bond is the port**: the port rule holds for it
 unchanged — one network untagged, whose name the bond's device takes, any
 number tagged on top — and its sockets carry nothing but the bond. The modes
@@ -138,7 +146,7 @@ somebody is still standing in front of the machine.
 | --- | --- |
 | A version this atomos does not know, later or earlier | A binding read wrongly is a machine that comes up on the wrong socket. The version is read before anything else, so a later file with a field this one has never heard of says so by its number |
 | A hostname the kernel would not take | One label, `a-z0-9-`, not starting or ending with a hyphen, and not a fully qualified name — the domain is the image's |
-| A port that is not a hardware address, nor a bond | Six lowercase hex pairs, so that what the installer writes into a `.link` file matches — or the name of a bond under `bonds` |
+| A port that is not a hardware address, a PCI slot, nor a bond | Six lowercase hex pairs, or `pci-` with the domain, bus, device and function in lowercase hex as udev writes them, so that what the installer writes into a `.link` file matches — or the name of a bond under `bonds` |
 | A bond of fewer than two sockets | One socket is a port of its own, named by its address |
 | A socket in two bonds, or in a bond and bound to a network as well | A socket in a bond carries the bond and nothing else |
 | A bond with a network's name, or one bond listed twice | A network's `port` names a bond or a socket; the two kinds of name are kept apart |
@@ -167,9 +175,9 @@ a machine it will never see, and the tests run it with neither (Q-052, Q-060):
 
 | File | For | What it says |
 | --- | --- | --- |
-| `/etc/systemd/network/10-atomos-<network>.link` | Every socket, by the network that arrives on it untagged | The socket with this hardware address is called `<network>`; `systemd-udevd` names it so at every boot, before anything looks |
+| `/etc/systemd/network/10-atomos-<network>.link` | Every socket, by the network that arrives on it untagged | The socket with this hardware address (`MACAddress=`), or in this PCI slot (`Path=`), is called `<network>`; `systemd-udevd` names it so at every boot, before anything looks |
 | `/etc/NetworkManager/system-connections/<network>.nmconnection`, mode 0600 | Every network | `ethernet` on the renamed socket, `bond` in its mode as the bond's device, `vlan` with its id on top of the port's untagged network, or `wifi` with its SSID; the address or DHCP; IPv6 disabled |
-| `/etc/NetworkManager/system-connections/<network>-port-<address>.nmconnection`, mode 0600 | Every socket of a bond | A port of the bond, found by its hardware address, with no address and no name of its own — no `.link` file renames it, because the bond's device has the network's name |
+| `/etc/NetworkManager/system-connections/<network>-port-<socket>.nmconnection`, mode 0600 | Every socket of a bond | A port of the bond, found by its hardware address (`ethernet.mac-address`) or its slot (`match.path`), with no address and no name of its own — no `.link` file renames it, because the bond's device has the network's name |
 
 Every profile's uuid is derived from the machine's name and the network's, so
 NetworkManager never rewrites one with a uuid of its own — on a RAM overlay that

@@ -13,12 +13,13 @@
 //!
 //! What comes out is two kinds of file. A `.link` file per socket, which
 //! `systemd-udevd` reads at every boot to give the socket with that hardware
-//! address the name of the network that arrives on it untagged; and a
+//! address, or in that PCI slot, the name of the network that arrives on it
+//! untagged; and a
 //! NetworkManager keyfile per network, hanging off that name. A **bond**
 //! (Q-116) is the same port by other means: the network that arrives on it
 //! untagged is the bond's device, of that name, and each of its sockets is a
 //! keyfile of its own that makes it a port of the bond, found by its hardware
-//! address and given no address of its own. Four decisions in every keyfile,
+//! address or its slot and given no address of its own. Four decisions in every keyfile,
 //! none of them syntax:
 //!
 //! - **The uuid is derived**, from the machine's name and the network's: a
@@ -197,7 +198,15 @@ const LINK_CHECKED_EVERY: u32 = 100;
 /// it -- and with no address of its own, which NetworkManager does not give a
 /// port.
 fn bonded(machine: &str, network: &str, bond: &Bond, port: &str) -> File {
-    let id = format!("{network}-port-{}", port.replace(':', ""));
+    let id = format!("{network}-port-{}", port.replace([':', '.'], ""));
+    // Found by its hardware address, or by the slot it is in, which udev
+    // calls the device's path -- a list to NetworkManager, written the way it
+    // writes one back.
+    let found = if crate::check::pci_path(port) {
+        format!("[match]\npath={port};\n")
+    } else {
+        format!("[ethernet]\nmac-address={}\n", port.to_ascii_uppercase())
+    };
     File {
         path: format!("{KEYFILES}/{id}.nmconnection"),
         mode: 0o600,
@@ -211,10 +220,8 @@ fn bonded(machine: &str, network: &str, bond: &Bond, port: &str) -> File {
              controller={network}\n\
              port-type=bond\n\
              \n\
-             [ethernet]\n\
-             mac-address={}\n",
+             {found}",
             uuid(&format!("atomos:{machine}:port:{port}")),
-            port.to_ascii_uppercase(),
             bond = bond.name,
         ),
     }
@@ -222,14 +229,19 @@ fn bonded(machine: &str, network: &str, bond: &Bond, port: &str) -> File {
 
 /// The `.link` file that gives a socket its network's name.
 fn link(name: &str, port: &str) -> File {
+    let (which, matched) = if crate::check::pci_path(port) {
+        ("in this PCI slot", format!("Path={port}"))
+    } else {
+        ("with this hardware address", format!("MACAddress={port}"))
+    };
     File {
         path: format!("{LINKS}/10-atomos-{name}.link"),
         mode: 0o644,
         contents: format!(
-            "# Written by atomos: the socket with this hardware address is the network\n\
+            "# Written by atomos: the socket {which} is the network\n\
              # {name}, which every rule and every service names it by.\n\
              [Match]\n\
-             MACAddress={port}\n\
+             {matched}\n\
              \n\
              [Link]\n\
              Name={name}\n"

@@ -4,7 +4,8 @@
 //!
 //! Names are logical — `private`, `external`, `guest` — never `eth0`. The file
 //! describes networks; which socket each one is gets decided by the installer
-//! against the machine in front of it.
+//! against the machine in front of it — or written here, as `port:`, when it is
+//! the same on every machine the file builds (Q-119).
 //!
 //! A network can be a VLAN, and ideally is: then a switch can simply be
 //! plugged in and several networks share one physical interface without the
@@ -73,6 +74,20 @@ pub struct Network {
     /// `address: pppoe`.
     #[serde(default)]
     pub pppoe: Option<Pppoe>,
+
+    /// The socket this network is on, when it is the same on every machine
+    /// this file builds: a hardware address, the PCI slot as udev writes it
+    /// (`pci-0000:03:00.0`), or a bond under `bonds` (Q-119). Left out, the
+    /// machine's settings say it -- the installer's, or `--settings` -- and a
+    /// network bound here is bound there no more.
+    #[serde(default)]
+    pub port: Option<Spanned<String>>,
+
+    /// Whether the network arrives on that port with its VLAN tag. Only, and
+    /// always, beside `port`: exactly one network arrives untagged on a port,
+    /// and which one is not guessed.
+    #[serde(default)]
+    pub tagged: Option<Spanned<bool>>,
 }
 
 impl Network {
@@ -178,9 +193,14 @@ pub(super) fn secrets(path: &str, networks: &[Network]) -> Result<(), ConfigErro
 /// # Errors
 ///
 /// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, networks: &[Network]) -> Result<(), ConfigError> {
+pub(super) fn validate(
+    path: &str,
+    networks: &[Network],
+    bonds: &[super::bonds::Bond],
+) -> Result<(), ConfigError> {
     for network in networks {
         validate_name(path, &network.name)?;
+        validate_port(path, network, bonds)?;
         validate_address(path, network)?;
         match &network.vlan {
             Some(vlan) => validate_vlan(path, vlan)?,
@@ -229,6 +249,79 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
             .to_owned(),
     }
     .at())
+}
+
+/// A port, and whether the network is tagged on it: the two together or
+/// neither, and a port written as a socket or the name of a declared bond.
+fn validate_port(
+    path: &str,
+    network: &Network,
+    bonds: &[super::bonds::Bond],
+) -> Result<(), ConfigError> {
+    let refused =
+        |location, field: &str, problem: &str, expected: &str, found: String, remedy: &str| {
+            crate::error::Invalid {
+                path: path.to_owned(),
+                location,
+                field: field.to_owned(),
+                problem: problem.to_owned(),
+                expected: expected.to_owned(),
+                found,
+                remedy: remedy.to_owned(),
+            }
+            .at()
+        };
+    match (&network.port, &network.tagged) {
+        (None, None) => Ok(()),
+        (None, Some(tagged)) => Err(refused(
+            at(tagged),
+            "networks.tagged",
+            "tagged on no port",
+            "`tagged` beside a `port`",
+            tagged.value.to_string(),
+            "`tagged` says how a port carries the network: name the port with `port`, or leave \
+             both to the machine's settings",
+        )),
+        (Some(port), None) => Err(refused(
+            at(port),
+            "networks.port",
+            "a port without saying whether the network is tagged on it",
+            "`tagged: false` for the one network that arrives untagged, `tagged: true` for \
+             the others",
+            format!("{:?}", port.value),
+            "exactly one network arrives untagged on a port, and which one is written rather \
+             than guessed",
+        )),
+        (Some(_), Some(tagged)) if tagged.value && network.vlan.is_none() => Err(refused(
+            at(tagged),
+            "networks.tagged",
+            "tagged, and with no VLAN id to be tagged with",
+            "`vlan:` beside `tagged: true`",
+            "true".to_owned(),
+            "a tagged network arrives under its id: write the id, or bind it untagged",
+        )),
+        (Some(port), Some(_)) => {
+            let value = &port.value;
+            if super::bonds::is_hardware_address(value)
+                || super::bonds::is_pci_path(value)
+                || bonds.iter().any(|bond| &bond.name.value == value)
+            {
+                return Ok(());
+            }
+            Err(refused(
+                at(port),
+                "networks.port",
+                "not a socket, and no bond of that name",
+                &format!(
+                    "{}, or the name of a bond under `bonds`",
+                    super::bonds::A_SOCKET
+                ),
+                format!("{value:?}"),
+                "name the socket by what does not change with the order the kernel found it in \
+                 -- not `enp3s0`; `ip link` shows the address, `udevadm info` the slot as ID_PATH",
+            ))
+        }
+    }
 }
 
 /// `dhcp`, `pppoe`, or an address with a prefix length.

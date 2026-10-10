@@ -539,6 +539,7 @@ fn bound() -> Rootfs {
                     "[Match]\nMACAddress=52:54:00:00:00:01\n\n[Link]\nName=private\n",
                 ),
             ],
+            bound: vec!["private".to_owned()],
             tagged: Vec::new(),
             bonds: Vec::new(),
         })

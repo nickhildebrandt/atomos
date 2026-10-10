@@ -42,6 +42,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     for network in &config.networks {
         out.extend(connection(network));
         out.extend(up(network));
+        out.extend(on_its_port(network));
         out.extend(role_claims(config, network));
         out.extend(vlan(config, network));
         out.extend(bonded(config, network));
@@ -129,6 +130,61 @@ fn up(network: &Network) -> Vec<Expectation> {
                 format!("ip -o link show dev '{name}' | grep -q LOWER_UP && {address}"),
             ],
         },
+    }]
+}
+
+/// A network the configuration names the socket of (Q-119) is on that
+/// socket: untagged, the device of its name is the socket -- the one with that
+/// hardware address, or in that PCI slot -- and tagged, it is a VLAN device of
+/// the kernel's with the network's id. A bond's claims are the bond's.
+fn on_its_port(network: &Network) -> Vec<Expectation> {
+    let (Some(port), Some(tagged)) = (&network.port, &network.tagged) else {
+        return Vec::new();
+    };
+    let name = &network.name.value;
+    if tagged.value {
+        // With its id, which the schema requires of a tagged network.
+        return network
+            .vlan
+            .iter()
+            .map(|vlan| Expectation {
+                id: format!("networks:tagged/{name}"),
+                level: Level::Three,
+                origin: Origin::declared("networks.tagged", tagged.defined.line()),
+                // The kernel's own table of VLAN devices, a line each: the
+                // name padded to fifteen, then the id -- so that 2 cannot pass
+                // on 20.
+                check: Check::FileContains {
+                    path: "/proc/net/vlan/config".to_owned(),
+                    needle: format!("{name:<15}| {}  | ", vlan.value),
+                },
+            })
+            .collect();
+    }
+    let origin = Origin::declared("networks.port", port.defined.line());
+    let check = if crate::schema::bonds::is_hardware_address(&port.value) {
+        Check::FileContains {
+            path: format!("/sys/class/net/{name}/address"),
+            needle: format!("{}\n", port.value),
+        }
+    } else if let Some(slot) = port.value.strip_prefix("pci-") {
+        // The device the socket is, as sysfs links it: its PCI address last.
+        Check::CommandOutputContains {
+            argv: vec![
+                "readlink".to_owned(),
+                "-f".to_owned(),
+                format!("/sys/class/net/{name}/device"),
+            ],
+            needle: format!("/{slot}\n"),
+        }
+    } else {
+        return Vec::new();
+    };
+    vec![Expectation {
+        id: format!("networks:on_port/{name}"),
+        level: Level::Three,
+        origin,
+        check,
     }]
 }
 
@@ -336,7 +392,29 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
         _ => "adaptive load balancing",
     };
     let ports = bond.ports;
-    let origin = Origin::declared("networks.name", network.name.defined.line());
+    // A bond the configuration declares is where its claims point: its mode
+    // for what the driver says, its sockets for what the switch agreed to.
+    let declared = network.port.as_ref().and_then(|port| {
+        config
+            .bonds
+            .iter()
+            .find(|declared| declared.name.value == port.value)
+    });
+    let named = Origin::declared("networks.name", network.name.defined.line());
+    let origin = declared.map_or_else(
+        || named.clone(),
+        |declared| {
+            declared.mode.as_ref().map_or_else(
+                || Origin::declared("bonds.name", declared.name.defined.line()),
+                |mode| Origin::declared("bonds.mode", mode.defined.line()),
+            )
+        },
+    );
+    let aggregated = declared
+        .and_then(|declared| declared.ports.first())
+        .map_or(named, |port| {
+            Origin::declared("bonds.ports", port.defined.line())
+        });
     let script = |body: String| Check::CommandSucceeds {
         argv: vec![
             "sh".to_owned(),
@@ -347,7 +425,7 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
     let mut claims = vec![Expectation {
         id: format!("networks:bonded/{name}"),
         level: Level::Three,
-        origin: origin.clone(),
+        origin,
         check: script(format!(
             "grep -qx 'Bonding Mode: {says}' \"$f\" && \
              [ \"$(grep -c '^Slave Interface:' \"$f\")\" -eq {ports} ] && \
@@ -359,7 +437,7 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
             id: format!("networks:aggregated/{name}"),
             // The switch's answer as much as this machine's.
             level: Level::Four,
-            origin,
+            origin: aggregated,
             check: script(format!(
                 "a=$(sed -n '/^Active Aggregator Info:/,/^$/p' \"$f\") && \
                  printf '%s\\n' \"$a\" | grep -qx \"$(printf '\\t')Number of ports: {ports}\" && \

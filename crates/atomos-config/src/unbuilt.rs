@@ -66,13 +66,25 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
         });
     }
     // Bound to a machine, its networks have their profiles; otherwise the
-    // sockets are the machine's settings', which only the installer writes.
-    if !config.networks.is_empty() && config.machine.is_none() {
+    // sockets are the machine's settings', which only the installer writes --
+    // or, on a machine nothing installs, the build's to be given (Q-119).
+    let unbound = config.networks.iter().any(|network| {
+        !config
+            .machine
+            .as_ref()
+            .is_some_and(|machine| machine.binds(&network.name.value))
+    });
+    if unbound {
         out.push(Unbuilt {
             about: "networks",
-            instead: "no declared network comes up: which socket each one is on is the \
-                      machine's settings', written by the installer, which is not built -- \
-                      `--settings` builds the image for one machine whose wiring is known",
+            instead: if config.is_persistent() {
+                "a network without `port:` does not come up: which socket it is on is the \
+                 machine's settings', written by the installer, which is not built -- \
+                 `--settings` builds the image for one machine whose wiring is known"
+            } else {
+                "a stateless image is built with every network bound, and a network without \
+                 `port:` here is bound by `--settings` or the build refuses it"
+            },
         });
     }
     if !config.references().is_empty() {

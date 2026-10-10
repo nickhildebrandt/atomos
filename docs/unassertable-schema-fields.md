@@ -35,6 +35,7 @@ never excused by another one that happens to share its last name.
 | Field | Reason it cannot be asserted |
 | --- | --- |
 | `users` | A container, not a setting. The list itself carries no value; every claim comes from the accounts in it, each of which is asserted to exist, to have the right shell and groups, to hold the declared keys, and — the one that matters — to have no usable password. |
+| `bonds` | A container, not a setting. Each bond is claimed through the network on it: its mode and its sockets up (`networks:bonded`, from `bonds.mode`), and in LACP the switch's aggregator (`networks:aggregated`, from `bonds.ports`). |
 | `networks` | A container, not a setting. The list carries no value; every claim comes from the networks in it, each of which is asserted to be configured, to hold the declared address, and — for a consumer — to serve nothing. |
 | `files` | A container, not a setting. Every claim comes from the copies in it: each is asserted to exist, to hold what its source holds, and to carry the declared mode, owner and group. |
 | `dns` | A container, not a setting. It holds only `upstream`, and every claim comes from the resolvers in it — each written down, each reached, and that the machine asks nowhere else. |

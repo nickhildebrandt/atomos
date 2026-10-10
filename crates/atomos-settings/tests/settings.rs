@@ -342,12 +342,34 @@ fn a_name_the_kernel_would_not_take_is_refused() {
 }
 
 #[test]
+fn a_socket_is_named_by_its_hardware_address_or_its_pci_slot() {
+    // The slot as udev's ID_PATH has it, which a `.link` file matches with
+    // `Path=` (Q-119): the same on every machine of one build.
+    for port in ["a4:bb:6d:00:1f:01", "pci-0000:03:00.0", "pci-0001:1f:1f.7"] {
+        let source = bare(&format!(
+            "networks:\n  - name: wan\n    port: \"{port}\"\n    tagged: false\n"
+        ));
+        Settings::read(&source).unwrap_or_else(|error| panic!("{port}: {error}"));
+        assert!(Settings::is_a_socket(port), "{port}");
+    }
+    assert!(!Settings::is_a_socket("trunk"), "a bond is no socket");
+}
+
+#[test]
 fn a_socket_that_is_not_a_socket_is_refused() {
     for address in [
         "enp3s0",
         "a4:bb:6d:00:1f",
         "A4:BB:6D:00:1F:01",
         "a4bb6d001f01",
+        // A slot written another way than udev writes it: no domain, upper
+        // case, a device past the thirty-second, a ninth function, no prefix.
+        "pci-03:00.0",
+        "pci-0000:03:0A.0",
+        "pci-0000:03:20.0",
+        "pci-0000:03:00.8",
+        "0000:03:00.0",
+        "pci-0000:03:00",
     ] {
         let source = bare(&format!(
             "networks:\n  - name: wan\n    port: \"{address}\"\n    tagged: false\n"

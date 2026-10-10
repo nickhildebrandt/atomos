@@ -8,6 +8,7 @@
 //! Every type here rejects unknown fields. A misspelled key is a mistake the
 //! reader wants to hear about immediately, not a setting silently ignored.
 
+pub mod bonds;
 mod delivery;
 pub mod dns;
 pub mod drivers;
@@ -100,6 +101,11 @@ pub struct Config {
     /// Logical networks and what we are on each of them.
     #[serde(default)]
     pub networks: Vec<Network>,
+
+    /// Sockets bundled into one port, for a network's `port` to name, when
+    /// every machine this file builds has the same ones (Q-119).
+    #[serde(default)]
+    pub bonds: Vec<bonds::Bond>,
 
     /// Which hardware this machine has to work with, in coarse categories.
     ///
@@ -245,7 +251,8 @@ impl Config {
         files::validate(path, &self.files)?;
         services::validate(path, &self.services)?;
         users::validate(path, &self.users)?;
-        networks::validate(path, &self.networks)?;
+        bonds::validate(path, &self.bonds)?;
+        networks::validate(path, &self.networks, &self.bonds)?;
         drivers::validate(path, &self.drivers)?;
         if let Some(vm) = &self.vm {
             vm::validate(path, &vm.value)?;

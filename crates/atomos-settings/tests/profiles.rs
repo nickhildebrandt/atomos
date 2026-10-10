@@ -56,6 +56,18 @@ fn bonded(hostname: &str) -> Settings {
     .expect("settings")
 }
 
+/// The same gateway on identical hardware, its sockets named by the PCI slots
+/// they are in (Q-119): the bond of two, and the wireless card.
+fn slotted(hostname: &str) -> Settings {
+    Settings::read(&format!(
+        "settings: 1\nhostname: {hostname}\nbonds:\n  - name: trunk\n    ports: \
+         [pci-0000:03:00.0, pci-0000:03:00.1]\nnetworks:\n  - name: private\n    port: \
+         trunk\n    tagged: false\n  - name: guests\n    port: trunk\n    tagged: true\n  \
+         - name: office\n    port: pci-0000:04:00.0\n    tagged: false\nvault:\n  unlock: tpm\n"
+    ))
+    .expect("settings")
+}
+
 fn file<'a>(files: &'a [atomos_settings::File], path: &str) -> &'a atomos_settings::File {
     files
         .iter()
@@ -328,6 +340,30 @@ fn every_mode_is_the_kernel_s_and_a_wireless_network_is_on_no_bond() {
     );
 }
 
+#[test]
+fn a_socket_named_by_its_slot_is_matched_by_its_slot() {
+    // A `.link` file with `Path=` for the card, and the bond's sockets found
+    // by `match.path` -- never by a hardware address nobody wrote down.
+    let files = profiles(&declared(), &slotted("gw01")).expect("bound");
+    let link = &file(&files, "etc/systemd/network/10-atomos-office.link").contents;
+    assert!(
+        link.contains("[Match]\nPath=pci-0000:04:00.0\n\n[Link]\nName=office\n"),
+        "{link}"
+    );
+    assert!(!link.contains("MACAddress"), "{link}");
+    let port = &file(
+        &files,
+        "etc/NetworkManager/system-connections/private-port-pci-000003000.nmconnection",
+    )
+    .contents;
+    assert!(
+        port.contains("controller=private\nport-type=bond\n"),
+        "{port}"
+    );
+    assert!(port.contains("[match]\npath=pci-0000:03:00.0;\n"), "{port}");
+    assert!(!port.contains("mac-address"), "{port}");
+}
+
 /// What NetworkManager makes of a keyfile: its own, as `nmcli --offline`
 /// writes it back -- every key and value of ours has to be in it, so that a
 /// value it dropped or changed is one this test does not let through.
@@ -337,6 +373,7 @@ fn nmcli_reads_every_profile_as_written() {
     use std::io::Write as _;
     let mut files = profiles(&declared(), &settings("gw01")).expect("bound");
     files.extend(profiles(&declared(), &bonded("gw01")).expect("bound"));
+    files.extend(profiles(&declared(), &slotted("gw01")).expect("bound"));
     for profile in files
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))

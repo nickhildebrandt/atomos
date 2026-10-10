@@ -24,7 +24,16 @@ pub(crate) fn validate(
     let deriving = route.add("Derive build plan");
     route.plan();
 
-    let (display, read) = reading::checked(path, &route, &reading)?;
+    let (display, mut read) = reading::checked(path, &route, &reading)?;
+    // What the configuration binds itself is bound here as the build binds it,
+    // so that its claims and its plan are the build's; what it leaves is the
+    // installer's or a settings file's, which validating has neither of.
+    if let Some(settings) = crate::machine::settings_for(&display, &read.config, None)
+        .map_err(|error| read.lines.of(error))?
+    {
+        crate::machine::bind(&mut read.config, &settings, false)
+            .with_context(|| format!("{display} on the sockets it names"))?;
+    }
     let config = &read.config;
 
     // Everything that can still fail comes before the summary: a source the

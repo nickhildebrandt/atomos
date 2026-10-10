@@ -51,7 +51,8 @@ accident — which is how ports get left open.
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` — each a `name` and a `mount`, or a `name` alone for a subvolume a service keeps its state on, which is then mounted where that state is |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `domain` | string | The one name this instance answers to, inside and out |
-| `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan` |
+| `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)) |
+| `bonds` | list | Sockets bundled into one port a network's `port` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `ports` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve. Needed once it serves a network |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
@@ -839,7 +840,8 @@ configured with, and this file is where they agree.
 
 Whether this machine's port carries it tagged or untagged is a different
 question and a hardware one, recorded by the installer against the machine in
-front of it. "Untagged here" is not the absence of an id.
+front of it — or here, beside the port, when every machine has the same one
+(below). "Untagged here" is not the absence of an id.
 
 A network this machine only **joins** may leave it out, and often should: that
 id is somebody else's to decide. It may also set one — with PPPoE a provider
@@ -851,6 +853,56 @@ two names for it would mean a firewall between them that does not exist.
 There is **one domain** for the whole instance, the same inside and out.
 Networks take subdomains below it, written out rather than derived from the
 network name.
+
+### Naming the socket, when every machine has the same one
+
+Which socket a network is on is a machine's, and usually the installer's to
+record. When every machine the file builds has the same sockets — identical
+machines, a network-booted fleet, a virtual machine's cards — the file may say
+it itself (Q-119): `port:` on the network, and `tagged:` beside it.
+
+```yaml
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    port: trunk
+    tagged: false
+  - name: guests
+    role: provider
+    vlan: 20
+    address: 192.168.20.1/24
+    port: trunk
+    tagged: true
+  - name: uplink
+    role: consumer
+    address: dhcp
+    public: true
+    port: pci-0000:01:00.0
+    tagged: false
+
+bonds:
+  - name: trunk
+    mode: lacp
+    ports: [pci-0000:03:00.0, pci-0000:03:00.1]
+```
+
+A port is named by what does not change with the order the kernel found it in:
+the **PCI slot**, as udev writes the device's `ID_PATH` (`pci-0000:03:00.0`) —
+the same slot on every machine of one build — or a **hardware address**, which
+is one card's and so one machine's; or a **bond** under `bonds`, as the settings
+file declares one. `tagged` comes with every `port` and never without one:
+exactly one network arrives untagged on a port, and which one is written rather
+than guessed.
+
+These bindings are the settings file's kind of thing, and held to the same
+rules — the port rule, a socket in one bond, no bond nothing uses — by the same
+check, before anything is built. **A network is bound in one place**: one with
+a `port:` here, bound again in the settings, is refused, as is a bond declared
+in both. What the file leaves unbound is the installer's; on a **stateless**
+image nothing installs it, so the build refuses one it leaves unbound unless
+`--settings` binds it, and names every network that is.
 
 ### Dialling a PPPoE connection
 
