@@ -2,6 +2,10 @@
 # what it is handed there -- an address on each, a way out, a resolver -- is
 # what the router's dnsmasq serves. Its way out is `lan`; `guests` arrives
 # tagged on the same bond and gives it an address and no route.
+#
+# It names its sockets itself, by the PCI slots its two cards are in, and is
+# built with no settings file (Q-119): every client of this kind has them in
+# the same slots.
 
 name: client
 target: vm
@@ -11,7 +15,16 @@ networks:
     role: consumer
     address: dhcp
     public: true
+    port: trunk
+    tagged: false
   - name: guests
     role: consumer
     vlan: 20
     address: dhcp
+    port: trunk
+    tagged: true
+
+bonds:
+  - name: trunk
+    mode: lacp
+    ports: [pci-0000:00:10.0, pci-0000:00:11.0]

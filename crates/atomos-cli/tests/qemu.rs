@@ -1041,6 +1041,11 @@ const UPLINK_CARD: &str = "52:54:00:00:01:01";
 const PRIVATE_CARDS: [&str; 2] = ["52:54:00:00:01:02", "52:54:00:00:01:03"];
 const CLIENT_CARDS: [&str; 2] = ["52:54:00:00:02:01", "52:54:00:00:02:02"];
 
+/// The PCI slots the client's two cards are in, which its configuration names
+/// them by -- `pci-0000:00:10.0` and `pci-0000:00:11.0` -- binding its own
+/// networks with no settings file (Q-119).
+const CLIENT_SLOTS: [u8; 2] = [0x10, 0x11];
+
 /// What the router does not make true when its daemon asks, and why: what is
 /// not built yet, by the rule of [`NOT_BUILT_YET`] -- and what needs the
 /// machine on the other end of its bond, which boots after it.
@@ -1098,13 +1103,15 @@ fn settings_binding(
 
 #[test]
 fn a_router_serves_its_network_to_a_machine_on_it() {
-    // Q-052, Q-091 and Q-116 end to end: a machine that runs two networks,
-    // bound to its cards, and a second one on two wires to it. Each bundles
-    // its two cards into a bond and the two bonds agree on LACP over the
-    // wires, which carry both networks -- one untagged, one in VLAN 20. The
-    // router's dnsmasq starts under the drop-in that confines it and answers
-    // on each: the client is handed an address on both by it, and its way
-    // out on the one it calls public, and the router resolves through itself.
+    // Q-052, Q-091, Q-116 and Q-119 end to end: a machine that runs two
+    // networks, bound to its cards by its settings, and a second one on two
+    // wires to it, which binds its own networks in its configuration, to the
+    // PCI slots of its cards. Each bundles its two cards into a bond and the
+    // two bonds agree on LACP over the wires, which carry both networks --
+    // one untagged, one in VLAN 20. The router's dnsmasq starts under the
+    // drop-in that confines it and answers on each: the client is handed an
+    // address on both by it, and its way out on the one it calls public, and
+    // the router resolves through itself.
     let router_at = workspace("built-router");
     build_for(
         &router_at,
@@ -1116,17 +1123,9 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
             &[("guests", "trunk")],
         ),
     );
+    // The client binds its networks itself, to the slots its cards are in.
     let client_at = workspace("built-client");
-    build_for(
-        &client_at,
-        CLIENT_CONFIGURATION,
-        &settings_binding(
-            "client",
-            &CLIENT_CARDS,
-            &[("lan", "trunk")],
-            &[("guests", "trunk")],
-        ),
-    );
+    built(&client_at, CLIENT_CONFIGURATION, true, None);
 
     // A port for each wire nobody else has: asked of the kernel, and given
     // back for QEMU to listen on.
@@ -1151,14 +1150,17 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
             Card {
                 mac: UPLINK_CARD,
                 netdev: "user,ipv6=off",
+                slot: None,
             },
             Card {
                 mac: PRIVATE_CARDS[0],
                 netdev: &listening[0],
+                slot: None,
             },
             Card {
                 mac: PRIVATE_CARDS[1],
                 netdev: &listening[1],
+                slot: None,
             },
         ],
     );
@@ -1181,10 +1183,12 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
             Card {
                 mac: CLIENT_CARDS[0],
                 netdev: &connecting[0],
+                slot: Some(CLIENT_SLOTS[0]),
             },
             Card {
                 mac: CLIENT_CARDS[1],
                 netdev: &connecting[1],
+                slot: Some(CLIENT_SLOTS[1]),
             },
         ],
     );

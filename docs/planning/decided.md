@@ -70,8 +70,9 @@ misconfiguration by the user is practically impossible.
 [the storage module](../modules/storage.md) — and persistence decided from the
 pools, a stateless image saying that it is one —
 [the schema](../schema/README.md#pools-decide-what-the-first-boot-remembers).
-**Left:** the pools the build makes, by the writer Q-118 decided; interface
-assignments in the YAML, as Q-119 decided.
+**Left:** the pools the build makes, by the writer Q-118 decided. Interface
+assignments in the YAML are built, as Q-119 decided them —
+[the schema](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one).
 
 **The build** makes a virtual machine's pool partition a filesystem when it
 writes the disk: the pool's name as its label, its subvolumes, and UUIDs derived
@@ -207,31 +208,6 @@ the layout, the comparison fails in the test at once.
 
 **Condition:** worked on very carefully and tested enormously thoroughly — it
 has to be sound, and work with btrfs without any restriction.
-
-## Q-119 — Bound at compile time, and no service at boot
-
-**Way a, and the boot-time service is dropped** — deliberately taking back that
-part of Q-114 ("a small Rust service applies the assignment at every boot").
-
-A **stateless image** is bound by the build at compile time (`atomos build
---settings` writes the `.link` files and keyfiles) — no service at run time. An
-**installed machine** has its binding written to its disk by the installer,
-where it is at boot anyway and loaded natively. **Neither** needs a service
-that runs before udev, and so the §15 exception with the `PrivateTmp` ordering
-cycle is not opened at all.
-
-**What stays of Q-119:**
-
-- **The identifier in the YAML:** `port:` on a network takes a hardware
-  address, a bond **or a PCI path** (`pci-0000:03:00.0`, udev's `ID_PATH`,
-  matched by a `.link` file with `Path=`). A PCI path names the same slot on
-  every machine of the same build — exactly what "identical machines, known
-  interfaces" needs.
-- A network assigned in the YAML is not asked by the installer; binding it a
-  second time in the settings is refused (one place per thing, §11c). A
-  stateless target with a declared network that neither the YAML nor
-  `--settings` binds is a **build error** that names it — instead of today's
-  "not built yet".
 
 ## Q-120 — zbus for the secret agent, and a hypervisor credential for a VM
 

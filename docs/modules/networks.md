@@ -177,7 +177,9 @@ A router and a client boot side by side on **two wires**, each machine bundling
 its two cards into a bond in LACP (Q-116): the router serves two networks over
 the bond — `private` untagged, `guests` in VLAN 20 — and the client is handed
 an address on each over it, so that its `networks:up/guests` is a lease that
-crossed both bonds tagged. The client, booted
+crossed both bonds tagged. The router is bound by a settings file, by hardware
+address; the client binds itself, in its configuration, by the **PCI slots** of
+its cards and with no settings file at all (Q-119). The client, booted
 second, claims `networks:aggregated/lan` and holds it — the two bonds agreed on
 one aggregator across both wires. The router asks the same before the client
 is up, and excuses it by name for that reason.

@@ -76,6 +76,10 @@ pub struct Card<'a> {
     pub mac: &'a str,
     /// The QEMU network, as `-netdev` takes it without its id.
     pub netdev: &'a str,
+    /// The PCI slot it is in on the machine's first bus, when a configuration
+    /// names it by that (Q-119): `0x10` is `pci-0000:00:10.0`. Left to QEMU
+    /// otherwise.
+    pub slot: Option<u8>,
 }
 
 /// The hardware address of the card a machine booted over the network has:
@@ -206,8 +210,11 @@ impl Machine {
                 // With a speed and a duplex, as a real card has: a bond in
                 // LACP aggregates no link that cannot say either.
                 format!(
-                    "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full",
-                    card.mac
+                    "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full{}",
+                    card.mac,
+                    card.slot
+                        .map(|slot| format!(",addr={slot:#04x}"))
+                        .unwrap_or_default()
                 ),
             ]);
         }

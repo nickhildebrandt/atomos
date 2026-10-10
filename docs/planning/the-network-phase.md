@@ -259,8 +259,9 @@ resolver carries something to ask it with.
    that supplies the bindings. **Built.**
 4. **The thing that combines them** — D's build flag, `atomos build
    --settings`, **built**: the kiosk example boots over the network bound to its
-   card and its network claims hold. The installer's half waits for the
-   installer.
+   card and its network claims hold. And the configuration's own bindings,
+   `port:` and `bonds:` (Q-119), **built**: held to the same check, booted with
+   no settings file. The installer's half waits for the installer.
 5. **`.link` files** for the untagged networks — written by the same function,
    so the installer writes them when it calls it.
 6. **LACP, and several networks per port in anger** — what the master prompt's
