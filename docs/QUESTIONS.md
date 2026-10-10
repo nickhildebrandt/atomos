@@ -369,4 +369,46 @@ hypervisor is the one thing a VM trusts already. Until this is answered, the
 vault stays out of the image (as today) and PPPoE (Q-112), whose password it
 delivers, waits with it.
 
+---
+
+## Q-121 — PPPoE over VLAN 7 on a socket of its own: the port rule refuses it
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-10 |
+| **Area** | Q-112 (PPPoE device names), Q-046 and §11c (the port rule), the settings check |
+| **Status** | open — found while preparing Q-112; Q-112 itself waits for Q-120 |
+
+The commonest German uplink is PPPoE **tagged with VLAN 7** on a socket that
+carries nothing else — the modem's port. The schema says so (`vlan: 7` beside
+`address: pppoe`), and the settings bind it `tagged: true`. But **the port rule
+(§11c, Q-046) refuses a socket with only tagged networks**: exactly one network
+arrives untagged on every socket, because that network's name is what the
+socket is called and what a VLAN device sits on. So the commonest uplink cannot
+be bound today, and declaring an untagged network on the modem's port to
+satisfy the rule would be a network that is not there.
+
+Q-112 names two devices: the session `external`, and the port PPPoE runs over,
+`external_port`. Over VLAN 7 there are three — the session, the VLAN device the
+frames go out on, and the socket under it — and the socket has no network to be
+named after.
+
+a. **A socket that carries only PPPoE networks, each tagged, is allowed**, and
+   named after the network: the socket `external_port`, the VLAN device on it
+   `external_vlan`, the session `external` — each cut to fifteen characters and
+   refused where it collides with another network's name, as Q-112 decided.
+   Nothing but the session carries an address; the firewall's rules name
+   `external`, and the port and the VLAN device accept nothing (default deny,
+   no address, no route). The port rule stays one rule for every other socket.
+b. **Keep the port rule as it is**: a modem port with VLAN 7 needs an untagged
+   network declared beside it — one with no address of its own, which the
+   schema would have to learn first.
+c. **Bind it untagged and let `vlan:` imply the tag** for PPPoE alone — which
+   breaks the rule that a network bound untagged carries no tag on this machine,
+   whatever its id.
+
+**My recommendation: a** — the rule exists so that every socket has a name and
+a tagged network has something to sit on, and a socket only PPPoE uses gets
+both from the PPPoE network itself, without a network that is not there.
+
 No other question is open.
