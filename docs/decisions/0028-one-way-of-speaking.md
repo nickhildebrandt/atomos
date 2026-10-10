@@ -31,8 +31,12 @@ the build.
   `Route`, plans it — which prints the title and how many steps there are —
   and walks it: `begin`, `end` (done or cached), `fail`, `bytes` for a step that
   moves them. A running step is one line with its indicator, its place
-  `[ 9/41]`, its name, what it is doing now and its time; under the running
-  steps, a bar over the whole route with *Step 9 of 41*. A step that ends is
+  `[ 9/41]`, its name and its time, and under it, once it logs anything, a dim
+  line `╰─` with what it is doing now — of its own, so that a long one never
+  pushes the time off the step's line (the owner, after the first look); under
+  the running steps, a bar over the whole route with *Step 9 of 41*. Every line
+  is the terminal's full width, times and frame at its right edge; a hundred
+  columns where there is no terminal. A step that ends is
   printed above as a line of its own: a green check mark, its place, its name,
   and at the end of the line its time or `cached`. A failed one says `failed
   after 18.2 s` in the same place, and the error follows. Steps a command runs

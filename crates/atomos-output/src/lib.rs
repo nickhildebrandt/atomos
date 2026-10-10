@@ -229,7 +229,7 @@ impl Output {
                 .unwrap_or_else(PoisonError::into_inner)
                 .upgrade();
             if let Some(route) = following {
-                route.said(look, message);
+                route.said(look, &self.shared.bars, message);
             }
         }
     }
@@ -323,7 +323,7 @@ fn coloured() -> bool {
 
 /// The width of a terminal, up to the widest a line gets.
 fn terminal_width(terminal: &console::Term) -> usize {
-    usize::from(terminal.size().1).clamp(40, look::WIDEST)
+    usize::from(terminal.size().1).max(look::NARROWEST)
 }
 
 #[cfg(test)]
@@ -483,7 +483,7 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_is_framed_and_its_columns_line_up() {
+    fn the_summary_is_framed_as_wide_as_a_line_and_its_columns_line_up() {
         let mut summary = Summary::new("Build complete");
         summary
             .row(["Configuration", "gw.atomos.yaml"])
@@ -492,19 +492,23 @@ mod tests {
             .row(["gw.efi", "UKI", "93.7 MiB"])
             .row(["gw.qcow2", "qcow2", "120.1 MiB"])
             .section("Empty");
+        // Eighty wide, as every line is on an eighty-column terminal: the
+        // frame's right edge where the steps' times end.
         let framed = summary.framed(crate::look::Look::new(false), 80);
         let across = |count: usize| "\u{2500}".repeat(count);
+        let row = |text: &str| format!("\u{2502} {text:<76} \u{2502}");
         let expected = [
-            format!("\u{250c}\u{2500} Build complete {}\u{2510}", across(16)),
-            "\u{2502} Configuration  gw.atomos.yaml   \u{2502}".to_owned(),
-            "\u{2502} Steps          21 run, 0 cached \u{2502}".to_owned(),
-            format!("\u{251c}\u{2500} Files {}\u{2524}", across(25)),
-            "\u{2502} gw.efi    UKI    93.7 MiB       \u{2502}".to_owned(),
-            "\u{2502} gw.qcow2  qcow2  120.1 MiB      \u{2502}".to_owned(),
-            format!("\u{251c}\u{2500} Empty {}\u{2524}", across(25)),
-            format!("\u{2514}{}\u{2518}", across(33)),
+            format!("\u{250c}\u{2500} Build complete {}\u{2510}", across(61)),
+            row("Configuration  gw.atomos.yaml"),
+            row("Steps          21 run, 0 cached"),
+            format!("\u{251c}\u{2500} Files {}\u{2524}", across(70)),
+            row("gw.efi    UKI    93.7 MiB"),
+            row("gw.qcow2  qcow2  120.1 MiB"),
+            format!("\u{251c}\u{2500} Empty {}\u{2524}", across(70)),
+            format!("\u{2514}{}\u{2518}", across(78)),
         ];
         assert_eq!(framed, format!("{}\n", expected.join("\n")));
+        assert!(framed.lines().all(|line| crate::look::width(line) == 80));
     }
 
     #[test]

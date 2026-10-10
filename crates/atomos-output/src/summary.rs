@@ -56,14 +56,16 @@ impl Summary {
         self
     }
 
-    /// The summary in its frame, at most `width` wide.
+    /// The summary in its frame, `width` wide.
     pub(crate) fn framed(&self, look: Look, width: usize) -> String {
         let sections: Vec<&Section> = self
             .sections
             .iter()
             .filter(|section| section.heading.is_some() || !section.rows.is_empty())
             .collect();
-        let inner = self.inner(&sections, width);
+        // As wide as every other line: the frame's right edge where the
+        // steps' times are.
+        let inner = width.saturating_sub(4).max(20);
         let mut lines = vec![rule(look, '\u{250c}', Some(&self.title), '\u{2510}', inner)];
         for (index, section) in sections.iter().enumerate() {
             match &section.heading {
@@ -86,21 +88,6 @@ impl Summary {
         framed.push('\n');
         framed
     }
-
-    /// The width inside the frame: what the widest line needs, within what
-    /// there is.
-    fn inner(&self, sections: &[&Section], width: usize) -> usize {
-        let headings = std::iter::once(&self.title)
-            .chain(
-                sections
-                    .iter()
-                    .filter_map(|section| section.heading.as_ref()),
-            )
-            .map(|heading| look::width(heading) + 2);
-        let rows = sections.iter().map(|section| section.natural());
-        let natural = headings.chain(rows).max().unwrap_or(0);
-        natural.min(width.saturating_sub(4)).max(20)
-    }
 }
 
 impl Section {
@@ -118,12 +105,6 @@ impl Section {
             }
         }
         widths
-    }
-
-    /// The width it needs with nothing wrapped.
-    fn natural(&self) -> usize {
-        let widths = self.widths();
-        widths.iter().sum::<usize>() + GAP * widths.len().saturating_sub(1)
     }
 
     /// Its rows as lines of `inner` columns at most, the last column taking

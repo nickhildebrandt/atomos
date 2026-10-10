@@ -27,12 +27,16 @@ pub(crate) const SPINNER: &[&str] = &[
 pub(crate) const BAR: &str = "\u{2501}\u{2578}\u{2500}";
 
 /// How wide a line is when nothing says: a log file, a pipe. Wide enough for
-/// a digest and its label on one line, which is what a script looks for.
+/// a digest and its label on one line, which is what a script looks for. On
+/// a terminal a line is as wide as the terminal, whatever that is.
 pub(crate) const PLAIN_WIDTH: usize = 100;
 
-/// The widest a line gets on a wide terminal: a step's name, a gap and its
-/// time stay within one glance.
-pub(crate) const WIDEST: usize = 110;
+/// The narrowest a terminal is taken to be: a step's place, a short name and
+/// its time, which a narrower one cuts anyway.
+pub(crate) const NARROWEST: usize = 40;
+
+/// What a running step is doing now, under it: the line's start.
+pub(crate) const ACTIVITY: &str = "\u{2570}\u{2500}";
 
 /// Whether colour is used, and the styles when it is.
 #[derive(Debug, Clone, Copy)]

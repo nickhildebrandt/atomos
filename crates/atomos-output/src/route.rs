@@ -5,10 +5,11 @@
 //!
 //! A command adds its steps, plans the route -- which says how many there are
 //! -- and walks it. A step that runs is one line with the activity indicator
-//! and the time it has taken, and under every running step the bar over the
-//! whole route with *step 9 of 41*. A step that ends becomes a line of its
-//! own, above, with the check mark and what it took; a step that fails says
-//! so in the same place.
+//! and the time it has taken; once anything it does is logged, a line of its
+//! own under it says what it is doing now; and under every running step the
+//! bar over the whole route with *step 9 of 41*. A step that ends becomes a
+//! line of its own, above, with the check mark and what it took; a step that
+//! fails says so in the same place.
 //!
 //! A command may run a few steps before it can know the rest -- reading the
 //! configuration is how a build learns its plan. Those are steps like any
@@ -21,7 +22,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use indicatif::{ProgressBar, ProgressState, ProgressStyle};
+use indicatif::{MultiProgress, ProgressBar, ProgressState, ProgressStyle};
 
 use crate::Output;
 use crate::look::{self, CHECK, Look};
@@ -74,6 +75,8 @@ enum Phase {
     Running {
         since: Instant,
         bar: Option<ProgressBar>,
+        /// What it is doing now, under it: there once anything is logged.
+        doing: Option<ProgressBar>,
     },
     Done {
         took: Duration,
@@ -99,30 +102,43 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A line the log said, as what the newest running step is doing now.
-    pub(crate) fn said(&self, look: Look, text: &str) {
-        let state = self.state();
+    /// A line the log said, as what the newest running step is doing now:
+    /// on a line of its own under the step's, which it never makes longer.
+    pub(crate) fn said(&self, look: Look, bars: &MultiProgress, text: &str) {
+        let mut state = self.state();
         let Some(&index) = state.running.last() else {
             return;
         };
-        let Some(step) = state.steps.get(index) else {
+        let Some(Step {
+            phase:
+                Phase::Running {
+                    bar: Some(bar),
+                    doing,
+                    ..
+                },
+            ..
+        }) = state.steps.get_mut(index)
+        else {
             return;
         };
-        if let Phase::Running { bar: Some(bar), .. } = &step.phase {
-            // One line of it, without what would move the cursor.
-            let line: String = text
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .chars()
-                .filter(|character| !character.is_control())
-                .collect();
-            let line = line.trim();
-            if line.is_empty() {
-                return;
-            }
-            bar.set_message(format!("{}  {}", step.name, look.dim(line)));
+        // One line of it, without what would move the cursor.
+        let line: String = text
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .filter(|character| !character.is_control())
+            .collect();
+        let line = line.trim();
+        if line.is_empty() {
+            return;
         }
+        let doing = doing.get_or_insert_with(|| {
+            let doing = bars.insert_after(bar, ProgressBar::new_spinner());
+            doing.set_style(doing_style(look));
+            doing
+        });
+        doing.set_message(line.to_owned());
     }
 }
 
@@ -229,6 +245,7 @@ impl Route {
         step.phase = Phase::Running {
             since: Instant::now(),
             bar,
+            doing: None,
         };
         state.running.push(index);
         if let Some(overall) = &state.overall {
@@ -281,10 +298,10 @@ impl Route {
             return;
         };
         let took = match std::mem::replace(&mut step.phase, Phase::Waiting) {
-            Phase::Running { since, bar } => {
-                if let Some(bar) = bar {
+            Phase::Running { since, bar, doing } => {
+                for bar in bar.iter().chain(&doing) {
                     bar.finish_and_clear();
-                    self.output.bars().remove(&bar);
+                    self.output.bars().remove(bar);
                 }
                 since.elapsed()
             }
@@ -379,9 +396,11 @@ impl Drop for Route {
             }
         }
         for step in &mut state.steps {
-            if let Phase::Running { bar: Some(bar), .. } = &step.phase {
-                bar.finish_and_clear();
-                self.output.bars().remove(bar);
+            if let Phase::Running { bar, doing, .. } = &step.phase {
+                for bar in bar.iter().chain(doing) {
+                    bar.finish_and_clear();
+                    self.output.bars().remove(bar);
+                }
             }
         }
         if let Some(overall) = state.overall.take() {
@@ -445,6 +464,17 @@ fn running_style(look: Look) -> ProgressStyle {
         .with_key("took", took)
 }
 
+/// What a running step is doing now: the newest line it logged, dim, under
+/// it and set off from it, cut where the terminal ends.
+fn doing_style(look: Look) -> ProgressStyle {
+    let template = if look.colour() {
+        format!("   {} {{wide_msg:.dim}}", look.dim(look::ACTIVITY))
+    } else {
+        format!("   {} {{wide_msg}}", look::ACTIVITY)
+    };
+    ProgressStyle::with_template(&template).unwrap_or_else(|_| ProgressStyle::default_spinner())
+}
+
 /// A running step that moves bytes: how many, how fast, how long still.
 fn bytes_style(look: Look) -> ProgressStyle {
     let template = if look.colour() {
@@ -464,9 +494,9 @@ fn bytes_style(look: Look) -> ProgressStyle {
 /// The bar over the whole route.
 fn overall_style(look: Look) -> ProgressStyle {
     let template = if look.colour() {
-        "   {bar:32.green/dim} {msg}  {took:.dim}"
+        "   {bar:32.green/dim} {wide_msg} {took:.dim}"
     } else {
-        "   {bar:32} {msg}  {took}"
+        "   {bar:32} {wide_msg} {took}"
     };
     ProgressStyle::with_template(template)
         .unwrap_or_else(|_| ProgressStyle::default_bar())
@@ -477,4 +507,53 @@ fn overall_style(look: Look) -> ProgressStyle {
 /// The time a bar has been there, the way every time is written.
 fn took(state: &ProgressState, out: &mut dyn std::fmt::Write) {
     let _ = out.write_str(&look::duration(state.elapsed()));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use tracing::Level;
+
+    use super::{Ended, Phase};
+    use crate::{Output, Sink};
+
+    #[test]
+    fn what_a_step_does_now_is_a_line_of_its_own_under_it() {
+        // Drawn, so that a running step has a line to stay short: the newest
+        // logged line goes under it, and the step's own line keeps its name.
+        let output = Output::with(
+            false,
+            true,
+            false,
+            Sink::Kept(Arc::new(Mutex::new(Vec::new()))),
+        );
+        let route = output.route("Build gw");
+        let step = route.add("Install packages: chromium");
+        route.plan();
+        route.begin(step);
+        output.logged(
+            Level::INFO,
+            "sandbox",
+            "Unpacking chromium (140.0-1) ...\nmore",
+        );
+        {
+            let state = route.shared.state();
+            let Phase::Running {
+                bar: Some(bar),
+                doing: Some(doing),
+                ..
+            } = &state.steps[step].phase
+            else {
+                panic!("a running step with a line under it");
+            };
+            assert_eq!(bar.message(), "Install packages: chromium");
+            assert_eq!(doing.message(), "Unpacking chromium (140.0-1) ...");
+        }
+        route.end(step, Ended::Done);
+        assert!(matches!(
+            route.shared.state().steps[step].phase,
+            Phase::Done { .. }
+        ));
+    }
 }

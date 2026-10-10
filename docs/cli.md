@@ -178,10 +178,10 @@ the same passphrase again:
 Create vault examples/office-gateway.atomos.vault · 2 steps
  ✓ [1/2] Derive the vault key from the passphrase (Argon2id)                                   1.8 s
  ✓ [2/2] Seal and write the vault                                                              0.0 s
-┌─ Vault created ───────────────────────────────┐
-│ Vault    examples/office-gateway.atomos.vault │
-│ Entries  none yet                             │
-└───────────────────────────────────────────────┘
+┌─ Vault created ──────────────────────────────────────────────────────────────────────────────────┐
+│ Vault    examples/office-gateway.atomos.vault                                                    │
+│ Entries  none yet                                                                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 $ atomos vault set examples/office-gateway.atomos.yaml pppoe_isp
 the vault's passphrase:
@@ -190,20 +190,20 @@ Store pppoe_isp in examples/office-gateway.atomos.vault · 3 steps
  ✓ [1/3] Open the vault (Argon2id)                                                             1.7 s
  ✓ [2/3] Store entry pppoe_isp                                                                 0.0 s
  ✓ [3/3] Seal and write the vault                                                              0.0 s
-┌─ Entry stored ────────────────────────────────┐
-│ Vault    examples/office-gateway.atomos.vault │
-│ Entry    pppoe_isp                            │
-│ Entries  1                                    │
-└───────────────────────────────────────────────┘
+┌─ Entry stored ───────────────────────────────────────────────────────────────────────────────────┐
+│ Vault    examples/office-gateway.atomos.vault                                                    │
+│ Entry    pppoe_isp                                                                               │
+│ Entries  1                                                                                       │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 $ atomos vault list examples/office-gateway.atomos.yaml
 List examples/office-gateway.atomos.vault · 1 step
  ✓ [1/1] Read the entry names, which are in the clear                                          0.0 s
-┌─ Vault examples/office-gateway.atomos.vault ─┐
-│ Entries  1                                   │
-├─ Names ──────────────────────────────────────┤
-│ pppoe_isp                                    │
-└──────────────────────────────────────────────┘
+┌─ Vault examples/office-gateway.atomos.vault ─────────────────────────────────────────────────────┐
+│ Entries  1                                                                                       │
+├─ Names ──────────────────────────────────────────────────────────────────────────────────────────┤
+│ pppoe_isp                                                                                        │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 Everything a command asks is asked **before its first step**, and the work
@@ -249,18 +249,18 @@ contradicts itself, and says what it binds.
 $ atomos settings check gw01.settings.yaml
 Check gw01.settings.yaml · 1 step
  ✓ [1/1] Read settings and check them for contradictions                                       0.0 s
-┌─ Settings usable ─────────────────────────────────────────────────────────┐
-│ File      gw01.settings.yaml                                              │
-│ Hostname  gw01                                                            │
-│ Vault     opened by the TPM, sealed to the boot measurements              │
-│ Layout    0e5c1d2b9a7f4e63                                                │
-├─ Networks ────────────────────────────────────────────────────────────────┤
-│ wan      a4:bb:6d:00:1f:01  untagged, and the socket answers to this name │
-│ private  a4:bb:6d:00:1f:02  untagged, and the socket answers to this name │
-│ guests   a4:bb:6d:00:1f:02  tagged, on top of private                     │
-├─ Storage ─────────────────────────────────────────────────────────────────┤
-│ data  2 disk(s), created here  S3Z8NB0KA12345, S3Z8NB0KA67890             │
-└───────────────────────────────────────────────────────────────────────────┘
+┌─ Settings usable ────────────────────────────────────────────────────────────────────────────────┐
+│ File      gw01.settings.yaml                                                                     │
+│ Hostname  gw01                                                                                   │
+│ Vault     opened by the TPM, sealed to the boot measurements                                     │
+│ Layout    0e5c1d2b9a7f4e63                                                                       │
+├─ Networks ───────────────────────────────────────────────────────────────────────────────────────┤
+│ wan      a4:bb:6d:00:1f:01  untagged, and the socket answers to this name                        │
+│ private  a4:bb:6d:00:1f:02  untagged, and the socket answers to this name                        │
+│ guests   a4:bb:6d:00:1f:02  tagged, on top of private                                            │
+├─ Storage ────────────────────────────────────────────────────────────────────────────────────────┤
+│ data  2 disk(s), created here  S3Z8NB0KA12345, S3Z8NB0KA67890                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 What it says is what the file *means* rather than what it says — the file is
@@ -403,12 +403,12 @@ today, a certificate and a WireGuard key later — the build also writes the
 material the operator has to keep, and says so:
 
 ```
-┌─ Key material in examples/office-gateway.atomos.keys ───────────┐
-│ ssh-nick  made now -- this is the only copy of the private half │
-├─ Written ───────────────────────────────────────────────────────┤
-│ examples/office-gateway.atomos.keys/ssh-nick                    │
-│ examples/office-gateway.atomos.keys/ssh-nick.pub                │
-└─────────────────────────────────────────────────────────────────┘
+┌─ Key material in examples/office-gateway.atomos.keys ────────────────────────────────────────────┐
+│ ssh-nick  made now -- this is the only copy of the private half                                  │
+├─ Written ────────────────────────────────────────────────────────────────────────────────────────┤
+│ examples/office-gateway.atomos.keys/ssh-nick                                                     │
+│ examples/office-gateway.atomos.keys/ssh-nick.pub                                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 The private half is at 0600 in that directory and nowhere else: not in the
@@ -478,15 +478,22 @@ empty one produce the same image.
 ### While it runs
 
 On a terminal, the step that is running is one line with its activity
-indicator, what it is doing now — the newest line the step logged, apt's
-`Unpacking chromium …` in a package step — and the time it has taken; under it,
-a bar over the whole route:
+indicator, its name and the time it has taken. Once it logs anything, what it
+is doing now — the newest line, apt's `Unpacking chromium …` in a package step
+— is a dim line of its own under it, set off by `╰─`, cut where the terminal
+ends rather than pushing the time off the line. Under the running steps, a bar
+over the whole route:
 
 ```
- ✓ [15/41] Install manual page viewer (man-db)                                                 3.8 s
- ⠼ [16/41] Configure time synchronisation (chrony), serving 192.168.10.0/24  Setting up adduse 1.3 s
-   ━━━━━━━━━━━╸──────────────────── Step 16 of 41  20.0 s
+ ✓ [13/31] Configure firewall (nftables): deny everything                                      1.9 s
+ ⠇ [14/31] Install Linux kernel and microcode                                                  2.7 s
+   ╰─ Unpacking linux-image-6.12.111+deb13-amd64 (6.12.111-1) ...
+   ━━━━━━━━━━━━━╸────────────────── Step 14 of 31                                             18.0 s
 ```
+
+Every line is as wide as the terminal, whatever that is: the times, the bar's
+included, end at its right edge, and so does the summary's frame. Where nothing
+says how wide — a pipe, a log — a line is a hundred columns.
 
 When it ends, the line becomes the check-marked line of a finished step and the
 next one starts below it; the bar goes when the route is walked, before the
@@ -495,8 +502,8 @@ drawn: each step is its line when it has ended, and nothing is redrawn.
 
 What the programs in the [sandbox](build/sandbox.md) print — apt's hundreds of
 lines, standard output and standard error in the order they came — is read
-rather than let through: line by line into the log, the newest of them on the
-running step's line, and the last thirty into the error when one of them fails,
+rather than let through: line by line into the log, the newest of them under
+the running step's line, and the last thirty into the error when one of them fails,
 which is where they are wanted. What the sandbox says itself is apart from that:
 that it is waiting for another build's package step, which is a warning, or why
 it failed, which is part of the error.
@@ -515,14 +522,14 @@ Write gw.img to /dev/sdb · 4 steps
 Everything on /dev/sdb (SanDisk Cruzer Blade, 28.7 GiB, removable) will be overwritten. Type yes to go on: yes
  ✓ [3/4] Write image                                                                       1 min 52 s
  ✓ [4/4] Flush to the device                                                                   2.1 s
-┌─ Image written ──────────────────────────────────────────────────┐
-│ Image       gw.img                                               │
-│ Written to  /dev/sdb (SanDisk Cruzer Blade, 28.7 GiB, removable) │
-│ Size        4.1 GiB (4362076160 bytes)                           │
-│ Took        1 min 54 s                                           │
-│ Rate        36.5 MiB/s                                           │
-│ Device      flushed; it may be removed now                       │
-└──────────────────────────────────────────────────────────────────┘
+┌─ Image written ──────────────────────────────────────────────────────────────────────────────────┐
+│ Image       gw.img                                                                               │
+│ Written to  /dev/sdb (SanDisk Cruzer Blade, 28.7 GiB, removable)                                 │
+│ Size        4.1 GiB (4362076160 bytes)                                                           │
+│ Took        1 min 54 s                                                                           │
+│ Rate        36.5 MiB/s                                                                           │
+│ Device      flushed; it may be removed now                                                       │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 **The disk is named and confirmed** before a byte is written: its vendor, model,
