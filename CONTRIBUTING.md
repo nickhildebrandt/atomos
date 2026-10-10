@@ -575,6 +575,74 @@ without a line saying so.
 the commands print from, so a derived decision that is not in it is a decision
 that is not derived there.
 
+## §6b The command line speaks one way
+
+Four rules, set by the owner as fixed parts of this contract (2026-10-10). They
+hold for **every** atomos tool and command — building an image, writing one to
+a disk, checking a settings file, installing a machine — not for one of them.
+
+### One way of showing progress, everywhere
+
+**Every command shows what it does the same way**, from one crate,
+`atomos-output`, which every tool prints through and nothing prints around:
+
+- **The route first.** A command works out every step it will take before it
+  takes the first, and shows how many there are — *step 3 of 41*, with real
+  numbers, and a progress bar over the whole run.
+- **One line per running step**, with the activity indicator on that line —
+  never a second line for the same step.
+- **A finished step is a line of its own with a check mark**, and the next step
+  starts below it. A failed one says so in the same place, and the run stops
+  there.
+- **Steps are named as what they do**, in precise, sober words — "Install
+  packages: nftables, chrony", not a phrase that plays — and fine enough that the
+  list says what happens.
+- **The summary at the end is laid out**, as a table or a framed block, not a
+  heap of lines.
+- **No emoji.** A check mark is the one symbol, and it is drawn so that it reads
+  as professional output. Colour only where a terminal takes it, and never as the
+  only carrier of meaning.
+
+**Enforcement:** the `contract` stage refuses a print macro in a tool's crate
+outside `atomos-output` — the daemons that run inside an image, which answer a
+serial line rather than a person, are the named exception.
+
+### One switch for detail
+
+**`-v` / `--verbose`, the same on every command, and nothing between.** There
+are no levels: without it, the steps and the summary; with it, everything —
+every module's log lines and every diagnostic — between the steps, still laid
+out. Every module and every part of the software can log, and verbose is where
+it is seen.
+
+**Enforcement:** a test asks every command for `--verbose` and refuses a
+counted flag.
+
+### One terminal interface
+
+**Everything interactive is one crate**, `atomos-tui` — the installer, asking
+for a secret on a machine without persistence, and whatever comes later — so
+that the look, the keys and the quality cannot drift apart. Both crates rest on
+widely used Rust libraries: `atomos-output` for status that asks nothing,
+`atomos-tui` for questions.
+
+**Enforcement:** the dependency check allows the terminal-interface library in
+`atomos-tui` alone.
+
+### Every command runs without a person
+
+**Every command and every interface can be run completely non-interactively.**
+One option, the same everywhere — `--yes` — means that nobody is there: every
+confirmation counts as given, and everything that would otherwise be asked comes
+from a parameter, a file or the vault. **Before the first step**, a command
+checks that a run without a person can finish; what is missing is an error then,
+naming every missing answer, and never a question halfway through. Without a
+terminal, a command behaves as under `--yes` except that it gives no
+confirmation of its own accord: it refuses.
+
+**Enforcement:** a test runs every command with `--yes` and no terminal, and
+fails one that waits for input.
+
 ## §7 Tests
 
 **No module without tests. No merge without a green pipeline. No exceptions.**
@@ -1394,6 +1462,10 @@ completely, because a minimal, closed configuration is what §12 is for.
 | A configuration file of our own | **Ours**, to rewrite entirely where that produces a smaller and more closed system |
 | A binary, a library, a data file, a script a package installed | **Untouched.** Never deleted — see below |
 
+**Confirmed by the owner, for every case** (2026-10-10, for the kiosk in
+particular): no unit Debian ships is changed and no shipped file is touched;
+what atomos adds are units, drop-ins and files of its own.
+
 The reason is maintenance, and it is the same reason §3 gives for linking rather
 than invoking: a project that starts editing the units of the distribution it is
 built on has taken over their maintenance without saying so, and every upgrade
@@ -1734,6 +1806,13 @@ the build, in installation and in the tests, including in code that is already
 written. When every feature stands there is one large pass over all of it.
 Each gain is measured before and after — a change made for speed that nobody
 measured is a change made for a feeling.
+
+**Without compromise, and all of it** (the owner, 2026-10-10). The whole
+process is optimised continuously — `write-image` above all, which is held to
+being at least as fast as `dd`, and every other part as well. The execution plan
+(Q-106) keeps being sharpened: when, how, where and what runs, the order of the
+steps, their dependencies and their shape. At **every** process somebody comes
+across, the question is whether more can be had — within every principle here.
 
 **Both paths, and the unhappy one especially.** Speed is looked for on the path
 where everything works and on the path where something does not: a registry or a
