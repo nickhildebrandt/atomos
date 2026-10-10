@@ -25,3 +25,9 @@ holds it to that, line for line and byte for byte but for the times
 At boot the kernel finds it by its label and mounts each subvolume where the
 configuration says, through the [`storage`](../modules/storage.md) module's
 mount units, as it mounts an installed machine's pools.
+
+Two disks built from one configuration hold the same filesystem, UUIDs and
+all, as two copies of one disk would — which is §13 and is harmless to the
+machines, each of which sees only its own disk. A host that attaches both at
+once sees one filesystem twice; give the second machine a name of its own, and
+its pools are another filesystem.

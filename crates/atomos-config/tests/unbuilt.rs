@@ -36,6 +36,8 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
 
 #[test]
 fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
+    // An installation's pools wait for the installer; a virtual machine's are
+    // made by the build (Q-114, Q-118), and nothing is missing of them.
     let pool = "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
                 enforce_integrity: false\n      subvolumes:\n        - name: work\n          \
                 mount: /srv/work\n";
@@ -43,16 +45,14 @@ fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
         derive(&parse("gw.yaml", &format!("name: gw\n{pool}{rest}")).expect("parses"))
             .into_iter()
             .find(|part| part.about == "storage")
-            .expect("named")
-            .instead
+            .map(|part| part.instead)
     };
+    let installed = said("").expect("named");
     assert!(
-        said("").contains("each mount fails at boot"),
-        "{}",
-        said("")
+        installed.contains("each mount fails at boot"),
+        "{installed}"
     );
-    let vm = said("target: vm\nvm:\n  pools:\n    data: 1GiB\n");
-    assert!(vm.contains("Q-114"), "{vm}");
+    assert_eq!(said("target: vm\nvm:\n  pools:\n    data: 1GiB\n"), None);
 }
 
 #[test]

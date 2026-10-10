@@ -2394,6 +2394,13 @@ stage_effect() {
         "/usr/share/OVMF/OVMF_VARS_4M.fd:UEFI variables"
         "/usr/lib/systemd/boot/efi/linuxx64.efi.stub:systemd's EFI stub"
         "/usr/bin/busybox:a static busybox for the guest"
+        # The VM's disks: filesystems somebody else made for it to mount, and
+        # the pool it leaves behind, read back off the qcow2.
+        "/usr/sbin/mkfs.ext4:e2fsprogs, for a filesystem the VM mounts"
+        "/usr/sbin/mkfs.btrfs:btrfs-progs, for a filesystem the VM mounts"
+        "/usr/bin/btrfs:btrfs-progs, to check the pool the VM leaves"
+        "/usr/bin/qemu-img:qemu-img, to read a disk back"
+        "/usr/bin/partx:util-linux's partx, to find a pool on a disk"
     )
     local entry
     for entry in "${needs[@]}"; do

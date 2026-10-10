@@ -3,7 +3,8 @@
 One system, written in every format the configuration's `output` names (Q-085):
 the build lays the disk out once — the [partition table](gpt.md), the
 [ESP](fat.md) with the [UKI](uki.md) on it, and for a virtual machine a partition
-per pool — and each format is another way of writing that one disk down. The
+per pool holding [the pool's filesystem](btrfs.md) — and each format is another
+way of writing that one disk down. The
 disk is described as the few pieces of it that hold anything, so no format ever
 holds its zeroes in memory, and most do not store them at all.
 
@@ -26,8 +27,8 @@ file and as a warning:
 ```
 
 **Every identifier on a disk is derived from the configuration** — the table's,
-the partitions', a VHD's, a VMDK's content identifier — so two builds of one
-machine are the same files (§13).
+the partitions', a pool's filesystem's, a VHD's, a VMDK's content identifier —
+so two builds of one machine are the same files (§13).
 
 **Written together.** Once the UKI exists the formats do not depend on each
 other, so each is written on a thread of its own, the UKI itself among them

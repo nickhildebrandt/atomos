@@ -3,8 +3,10 @@
 ## Summary
 
 The image's half of the pools ([Q-061](../QUESTIONS.md#settled)). A pool is made
-by whoever has its disks in front of them — the installer, on the machine — and
-found by its name: the label of its filesystem is the pool's name. What the
+by whoever has its disks in front of them — the installer, on the machine, or
+for a virtual machine the build, on the partition its disk has for the pool
+([Q-114, Q-118](../output/btrfs.md)) — and found by its name: the label of its
+filesystem is the pool's name. What the
 image holds is everything else: `btrfs-progs`, to look at a pool, and one mount
 unit per subvolume, at the subvolume's own `mount` or where the service that
 keeps its state on it keeps it ([Q-093](../QUESTIONS.md#settled)).
@@ -13,7 +15,7 @@ A machine whose pool is not there fails each mount at boot, **within ten
 seconds and visibly**: a machine whose data is not there is broken, and should
 look broken rather than slow.
 
-And **`mounts`** ([Q-114](../planning/decided.md#q-114--the-build-makes-a-virtual-machines-pools-persistence-follows-from-the-configuration)):
+And **`mounts`** ([Q-114](../QUESTIONS.md#settled)):
 a filesystem that exists already — a disk a hypervisor attaches, a cloud's
 volume, a stick — found by its UUID or its label, a subvolume of it for btrfs,
 mounted the same way on **every** target. It is the one storage a machine
@@ -72,7 +74,7 @@ after the mount had given up.
 | Assertion | Why it is there |
 | --- | --- |
 | Each subvolume — two with a `mount`, one a service keeps its state on — has a mount unit from the pool's label, at its path, `btrfs`, `nodev,nosuid,subvol=/<name>`, waiting ten seconds, enabled for `local-fs.target`; the pool's device is waited for ten seconds; `btrfs-progs` is installed | The image's half, whole |
-| A virtual machine with a pool gets no mount unit and no `btrfs-progs` | Q-114 |
+| A virtual machine's pool is mounted as an installation's is — a unit from the pool's label with `subvol=`, and `btrfs-progs` installed | Q-114, Q-118: the build makes it |
 | A machine without pools has no mount unit at all | Nothing that could fail |
 | A step with nothing to mount is refused | Nothing is guessed |
 | A runner VM's two `mounts` — one by UUID, one a subvolume by label — are units from `/dev/disk/by-uuid/…` with no type, and from `/dev/disk/by-label/…` as `btrfs` with `subvol=`, `nodev,nosuid`, enabled, their devices waited for ten seconds; `btrfs-progs` is not installed for them | Q-114: on any target, with nothing installed |
@@ -104,11 +106,16 @@ and every acceptance test excuses the claim by name.
 **Derived claims** — `storage:exists`, `disks`, `integrity`, `encrypted` per
 pool and `storage:mounted`, `subvol` per mount — are described with
 [the schema](../schema/README.md#storage-says-how-many-disks-never-which) and
-answered once a pool exists. Until the installer makes one, the acceptance test
-excuses them by name, and holds the gateway's two mounts to **failing at boot
-by name** (`NOT_MOUNTED_YET` in `crates/atomos-cli/tests/qemu.rs`): a mount
-that waited in silence would be the boot Q-061 decided against, and the list
-falls away the day the installer makes a pool.
+answered once a pool exists. **A virtual machine's pool exists**: the
+acceptance test boots the runner from its disk and every one of them holds —
+the pool found by its label, one device, its data unmirrored, not encrypted,
+its subvolume mounted — and, shut down by its power button, the pool is
+`btrfs check`-clean with a generation past the one it was made in: the kernel
+used it. An installation's pool waits for the installer: the acceptance test
+excuses its claims by name and holds the gateway's two mounts to **failing at
+boot by name** (`NOT_MOUNTED_YET` in `crates/atomos-cli/tests/qemu.rs`): a
+mount that waited in silence would be the boot Q-061 decided against, and the
+list falls away the day the installer makes a pool.
 
 ## Pitfalls
 

@@ -63,72 +63,6 @@ port needs securing of its own, it secures it. The configuration is as safe as
 it can be and the right decision is always made automatically, so that a
 misconfiguration by the user is practically impossible.
 
-## Q-114 — The build makes a virtual machine's pools; persistence follows from the configuration
-
-**Built:** mounts by UUID, label or btrfs subvolume, on every target —
-[the schema](../schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is),
-[the storage module](../modules/storage.md) — and persistence decided from the
-pools, a stateless image saying that it is one —
-[the schema](../schema/README.md#pools-decide-what-the-first-boot-remembers).
-**Left:** the pools the build makes, by the writer Q-118 decided. Interface
-assignments in the YAML are built, as Q-119 decided them —
-[the schema](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one).
-
-**The build** makes a virtual machine's pool partition a filesystem when it
-writes the disk: the pool's name as its label, its subvolumes, and UUIDs derived
-from the configuration so that the same configuration is the same disk (§13) —
-written by atomos's own btrfs writer, because `mkfs.btrfs` cannot be made to
-write the same bytes twice (Q-118). The
-build is the one place that knows deterministically what belongs on the disk,
-and **nothing that runs on a machine ever decides "looks empty, I will format
-it"** — that logic belongs to the installer alone, where a person assigns the
-disk.
-
-**Persistence is a property of the configuration, not of the delivery** (Q-063):
-a configuration without pools is stateless, one with pools persistent, and one
-configuration can in principle be either — a runner without, a development VM
-with. Who makes the pools follows from the delivery:
-
-- **a virtual machine** — the build, as above;
-- **network boot with persistence on real hardware** — the installer, still to
-  come; `network_boot` refuses `state` until then (Q-093);
-- **live or network boot without state** — boots through and is never set up.
-
-**Every configuration can be built stateless**, the one exception being disks
-and pools, which are incompatible with statelessness by nature and not needed
-there. Everything else has to be expressible without persistence.
-
-**Mounts, a general feature.** A mount is declared by **UUID, label, or
-btrfs-specifically**, and becomes a systemd `.mount` unit — "always mount the
-disk with this UUID". It is the **one disk and storage feature available in a
-stateless image**, a VM or network-booted, because runner VMs often have no disk
-at all.
-
-**Assignments without persistence.** The hardware-bound checks the installer
-otherwise makes — the PPPoE connection, the assignments — cannot run on a
-stateless machine; the build says, as an **info**, that they do not. *The
-service this answer decided — the assignment file in the image, applied at
-every boot by a small Rust service of atomos's own — is **withdrawn by
-Q-119**: a stateless image is bound by the build at compile time, an installed
-machine by the installer on its disk, and neither needs a service at boot.*
-
-**No separate persistence option.** atomos **decides by itself** whether
-persistence, and so an installer, is possible, and says — an **info**, not a
-warning — only for a stateless image that it is one.
-
-**How a stateless configuration comes about.** **As much as possible in the
-YAML**: everything that is not sensitive, network interface assignments
-included. When something needed is missing, that is a **clear build error**.
-**Secrets never go into the YAML**; they always go through the **vault** —
-interactively, through a terminal interface that asks and configures, or
-configured beforehand and then run through non-interactively. **None of this
-interactive configuring happens on the machine the image is built on.**
-
-**Interface assignments in the YAML generally**, in the persistent case too:
-identical machines whose interfaces are known can be assigned in advance — by
-the identifier that identifies an interface best. Every other non-sensitive
-setting can be kept in the YAML as well.
-
 ## Q-115 — The vault at boot
 
 All four points as recommended:
@@ -189,28 +123,6 @@ and that edit is the one a person waits for most often while developing.
 
 Both are wanted changes, and the rules they touch may be adapted in
 CONTRIBUTING: §13's line for a, decision 0010 for c.
-
-## Q-118 — A btrfs writer of atomos's own
-
-**Way a.** atomos gets **its own btrfs writer**, as it already writes squashfs,
-FAT, GPT, qcow2, VMDK and VHD itself. It writes **only the empty btrfs
-filesystem a pool starts as**, deterministically and byte for byte the same —
-the superblock and its copies, a leaf for each internal tree, every UUID and
-time derived from the configuration. **No btrfs driver, no rewrite**: at run
-time the real kernel btrfs takes over without any restriction.
-
-Why: `mkfs.btrfs` draws the chunk tree's and the subvolumes' UUIDs at random
-and sets the times from the clock (it does not read `SOURCE_DATE_EPOCH`); two
-runs differ in 2032 bytes, and §13's byte identity would be impossible.
-
-Held to two oracles: `btrfs check` must call the result valid, and the tree
-dump (`btrfs inspect-internal dump-tree`) must match the one of a real
-`mkfs.btrfs` — but for the UUIDs and times derived on purpose. Fuzzed at the
-writer besides, and mounted and booted in the VM. Should a future btrfs change
-the layout, the comparison fails in the test at once.
-
-**Condition:** worked on very carefully and tested enormously thoroughly — it
-has to be sound, and work with btrfs without any restriction.
 
 ## Q-120 — zbus for the secret agent, and a hypervisor credential for a VM
 

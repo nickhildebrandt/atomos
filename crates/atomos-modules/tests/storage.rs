@@ -143,9 +143,9 @@ fn every_subvolume_is_mounted_by_a_unit_of_its_own_from_the_pool_s_label() {
 }
 
 #[test]
-fn a_virtual_machine_s_pool_is_made_by_nobody_yet_and_mounted_by_nothing() {
-    // Q-114: its partitions are laid out empty, and a mount that could only
-    // ever fail is not one to write.
+fn a_virtual_machine_s_pool_is_mounted_as_an_installation_s_is() {
+    // Q-114, Q-118: the build makes it on the disk's partition, labelled with
+    // its name, and it is found and mounted by that like any pool.
     let sandbox = Recording::default();
     let image = build(
         "name: runner\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      \
@@ -153,9 +153,11 @@ fn a_virtual_machine_s_pool_is_made_by_nobody_yet_and_mounted_by_nothing() {
          mount: /srv/work\nvm:\n  pools:\n    data: 2GiB\n",
         &sandbox,
     );
-    assert!(!image.exists("/etc/systemd/system/srv-work.mount"));
+    let unit = text(&image, "/etc/systemd/system/srv-work.mount");
+    assert!(unit.contains("What=/dev/disk/by-label/data\n"), "{unit}");
+    assert!(unit.contains("subvol=/work"), "{unit}");
     let asked = sandbox.asked.lock().expect("ours");
-    assert!(!asked.iter().any(|word| word == "btrfs-progs"), "{asked:?}");
+    assert!(asked.iter().any(|word| word == "btrfs-progs"), "{asked:?}");
 }
 
 #[test]

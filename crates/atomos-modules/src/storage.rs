@@ -20,10 +20,10 @@
 //! - **No `/etc/fstab`** (master prompt D-30): mount units, named as systemd
 //!   names them after their paths.
 //!
-//! A virtual machine's pools are made by nobody yet ([Q-114], Q-118): its
-//! partitions are laid out empty, so it gets no mount units -- a mount that
-//! could only ever fail is not one to write. A machine booted over the network
-//! has no pools at all; the check step refuses them.
+//! A virtual machine's pools are made by the build, on the partitions its disk
+//! has for them ([Q-114], Q-118): found by their names like an installation's,
+//! and mounted the same way. A machine booted over the network has no pools
+//! at all; the check step refuses them.
 //!
 //! **And `mounts`** (Q-114): a filesystem that exists already, found by its
 //! UUID or its label -- a subvolume of it, for btrfs -- mounted the same way, on
@@ -91,9 +91,12 @@ const FOUND: &str = "found:";
 /// made for it.
 fn pools(config: &Config) -> Option<Step> {
     let storage = config.storage.as_ref()?;
-    // Only a machine somebody installs has its pools made for it (Q-114).
-    if config.target_or_default() != Target::Installation {
-        return None;
+    // An installation's pools are made by the installer, a virtual
+    // machine's by the build (Q-114); a machine booted over the network has
+    // none. Matched whole, so that a target to come is decided, not defaulted.
+    match config.target_or_default() {
+        Target::Installation | Target::Vm => {}
+        Target::NetworkBoot => return None,
     }
     let mounted = storage.mounted(&config.services);
     let first = mounted.first()?;

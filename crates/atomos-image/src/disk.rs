@@ -3,8 +3,9 @@
 //! A whole virtual machine's disk: the three encoders put together.
 //!
 //! What the `vm` target produces ([§14a], Q-070): one qcow2 file holding a GUID
-//! partition table, an EFI System Partition with the UKI on it, and one empty
-//! partition per storage pool, in the order the configuration declares them.
+//! partition table, an EFI System Partition with the UKI on it, and one
+//! partition per storage pool, in the order the configuration declares them,
+//! each holding the empty btrfs filesystem the pool starts as (Q-114, Q-118).
 //! Firmware reads the table, finds the ESP, and starts `/EFI/BOOT/BOOTX64.EFI`;
 //! nothing else about the disk matters until the machine is up.
 //!
@@ -69,6 +70,9 @@ pub struct Data {
     pub bytes: u64,
     /// Its identifier, derived by the caller.
     pub guid: Guid,
+    /// The filesystem on it, as the pieces that hold anything, by their
+    /// offset in the partition.
+    pub filesystem: Option<crate::btrfs::Written>,
 }
 
 /// What goes on the disk.
@@ -191,14 +195,15 @@ impl Laid<'_> {
     }
 
     /// What is on the disk, in order: the table at the front, the ESP's
-    /// pieces, the backup table at the end.
+    /// pieces, each data partition's filesystem, the backup table at the end.
     ///
-    /// The data partitions are not extents at all: they are empty, and every
-    /// format says so without storing them. Nor is most of the ESP: its pieces
-    /// are its tables, its directories and the UKI, which is the caller's own
-    /// bytes rather than a copy.
+    /// Most of the disk is not an extent at all: a filesystem is its
+    /// superblocks and a leaf per tree, and most of the ESP is free, its
+    /// pieces its tables, its directories and the UKI, which is the caller's
+    /// own bytes rather than a copy. Every format says the rest is zeroes
+    /// without storing it.
     #[must_use]
-    pub fn extents(&self) -> Vec<Extent<'_>> {
+    pub fn extents<'b>(&'b self, data: &'b [Data]) -> Vec<Extent<'b>> {
         let back = (self.placed.sectors - gpt::Written::reserved_at_the_end()) * SECTOR;
         let mut extents = vec![Extent {
             at: 0,
@@ -208,6 +213,14 @@ impl Laid<'_> {
             at: self.placed.esp.0 * SECTOR + piece.at,
             bytes: &piece.bytes,
         }));
+        for (partition, (first, _)) in data.iter().zip(&self.placed.data) {
+            if let Some(filesystem) = &partition.filesystem {
+                extents.extend(filesystem.pieces.iter().map(|(at, bytes)| Extent {
+                    at: first * SECTOR + at,
+                    bytes,
+                }));
+            }
+        }
         extents.push(Extent {
             at: back,
             bytes: &self.table.back,
@@ -225,7 +238,7 @@ impl Laid<'_> {
 /// written.
 pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error> {
     let laid = lay_out(layout)?;
-    let extents = laid.extents();
+    let extents = laid.extents(&layout.data);
     Ok(qcow2::write(
         &Disk {
             sectors: laid.sectors(),

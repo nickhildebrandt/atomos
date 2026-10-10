@@ -79,7 +79,9 @@ converts the file back to raw and finds the bytes that were written.
 Above them, [`disk`](../../crates/atomos-image/src/disk.rs) lays the disk out:
 the ESP at one mebibyte, 4 GiB and 64 MiB on every disk (Q-097), then one partition per pool in
 declaration order, every one aligned to a mebibyte, the disk the sum plus the
-backup table. An acceptance test boots it through OVMF with nothing but the
+backup table. Each pool's partition holds the empty btrfs filesystem the build
+writes for it ([its format](../output/btrfs.md),
+[decision 0029](../decisions/0029-a-btrfs-writer-of-our-own.md)). An acceptance test boots it through OVMF with nothing but the
 qcow2 on a `virtio` disk, and the kernel finds both partitions where the table
 put them.
 

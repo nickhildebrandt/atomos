@@ -215,6 +215,16 @@ pub fn press(socket: &Path, keys: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
+/// Press the machine's power button: ACPI's, which a guest shuts down
+/// cleanly on -- its filesystems committed and unmounted.
+///
+/// # Errors
+///
+/// When QEMU cannot be asked.
+pub fn power_button(socket: &Path) -> Result<(), String> {
+    Qmp::connect(socket)?.execute(r#"{"execute":"system_powerdown"}"#)
+}
+
 #[cfg(test)]
 mod tests {
     use super::Picture;

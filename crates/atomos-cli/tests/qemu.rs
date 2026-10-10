@@ -671,18 +671,11 @@ fn filesystem(at: &Path, name: &str, command: &[&str]) -> PathBuf {
 /// What the virtual machine does not make true yet, and why. The same rule as
 /// [`NOT_BUILT_YET`]: every line is something not built, and a line that
 /// matches nothing is work that has landed.
-const VM_NOT_BUILT_YET: &[(&str, &str)] = &[
-    (
-        "storage:",
-        "the partition is on the disk at its size, and who makes it a filesystem is Q-114: \
-         until then nothing does, and nothing mounts it",
-    ),
-    (
-        "first_boot:runs_once",
-        "whether the first boot is remembered is derived and printed, and nothing runs the \
-         first boot yet",
-    ),
-];
+const VM_NOT_BUILT_YET: &[(&str, &str)] = &[(
+    "first_boot:runs_once",
+    "whether the first boot is remembered is derived and printed, and nothing runs the \
+     first boot yet",
+)];
 
 #[test]
 fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
@@ -751,7 +744,10 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         );
     }
 
-    let machine =
+    // The pool as the build made it: whole, and the generation it starts at.
+    let made = the_pool_on(&file, &at);
+
+    let mut machine =
         Machine::boot_disk_beside(&Firmware::find(), &file, &[&cache, &scratch], &at, 2048);
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -791,6 +787,91 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         "something failed to start: {failures:?}"
     );
     every_claim_it_makes_about_itself(&said, VM_NOT_BUILT_YET, 30);
+
+    // And the pool the build made is one the kernel kept using: shut down by
+    // its power button, the machine has written to it -- a generation past
+    // the one it was made in -- and `btrfs check` finds it whole (Q-118).
+    machine
+        .power_off(Duration::from_secs(120))
+        .unwrap_or_else(|why| panic!("{why}"));
+    let left = the_pool_on(&file, &at);
+    assert!(
+        left > made,
+        "the kernel committed to the pool: generation {made} when made, {left} when left"
+    );
+}
+
+/// The second partition of a qcow2 disk -- a virtual machine's first pool --
+/// as a file of its own, which `btrfs check` must find whole: its generation.
+fn the_pool_on(disk: &Path, at: &Path) -> u64 {
+    let raw = at.join("after.img");
+    let pool = at.join("pool.img");
+    let converted = Command::new("qemu-img")
+        .args(["convert", "-O", "raw", "-S", "4k"])
+        .arg(disk)
+        .arg(&raw)
+        .status()
+        .expect("qemu-img runs");
+    assert!(converted.success(), "qemu-img convert");
+    let listed = Command::new("partx")
+        .args(["-g", "-o", "START,SECTORS", "--nr", "2"])
+        .arg(&raw)
+        .output()
+        .expect("partx runs");
+    let listed = String::from_utf8_lossy(&listed.stdout);
+    let mut words = listed
+        .split_whitespace()
+        .map(|word| word.parse::<u64>().expect("a number"));
+    let (start, sectors) = (
+        words.next().expect("a start"),
+        words.next().expect("a length"),
+    );
+    {
+        use std::io::{Read, Seek, SeekFrom, Write};
+        let mut from = std::fs::File::open(&raw).expect("the disk");
+        let mut to = std::fs::File::create(&pool).expect("the pool");
+        to.set_len(sectors * 512).expect("sized");
+        from.seek(SeekFrom::Start(start * 512)).expect("seek");
+        // Block by block, leaving what is zero a hole.
+        let mut block = vec![0u8; 1 << 20];
+        let mut left = sectors * 512;
+        let mut written = 0u64;
+        while left > 0 {
+            let take = usize::try_from(left.min(block.len() as u64)).expect("a size");
+            from.read_exact(&mut block[..take]).expect("read");
+            if block[..take].iter().any(|byte| *byte != 0) {
+                to.seek(SeekFrom::Start(written)).expect("seek");
+                to.write_all(&block[..take]).expect("write");
+            }
+            written += take as u64;
+            left -= take as u64;
+        }
+    }
+    let _ = std::fs::remove_file(&raw);
+    let check = Command::new("btrfs")
+        .args(["check", "--readonly"])
+        .arg(&pool)
+        .output()
+        .expect("btrfs check runs");
+    assert!(
+        check.status.success(),
+        "btrfs check of the pool after the machine ran:\n{}{}",
+        String::from_utf8_lossy(&check.stdout),
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let superblock = Command::new("btrfs")
+        .args(["inspect-internal", "dump-super"])
+        .arg(&pool)
+        .output()
+        .expect("btrfs runs");
+    let superblock = String::from_utf8_lossy(&superblock.stdout);
+    let generation = superblock
+        .lines()
+        .find_map(|line| line.strip_prefix("generation"))
+        .and_then(|rest| rest.trim().parse().ok())
+        .expect("a generation");
+    let _ = std::fs::remove_file(&pool);
+    generation
 }
 
 // --- the network_boot target ---------------------------------------------

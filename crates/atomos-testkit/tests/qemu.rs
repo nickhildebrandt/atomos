@@ -747,6 +747,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
                 name: "data".to_owned(),
                 bytes: 256 * 1024 * 1024,
                 guid: guid(2),
+                filesystem: None,
             }],
         },
         &mut file,

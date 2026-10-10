@@ -11,6 +11,7 @@
 
 use std::process::Command;
 
+use atomos_image::btrfs::{self, Filesystem, Subvolume};
 use atomos_image::disk::{self, Data, ESP, Layout};
 use atomos_image::gpt::Guid;
 
@@ -26,12 +27,14 @@ fn two_pools() -> Vec<Data> {
             name: "data".to_owned(),
             bytes: 512 * 1024 * 1024,
             guid: guid(2),
+            filesystem: None,
         },
         Data {
             name: "logs".to_owned(),
             // Not a whole mebibyte, so the next thing has to be aligned.
             bytes: 200 * 1024 * 1024 + 4096,
             guid: guid(3),
+            filesystem: None,
         },
     ]
 }
@@ -88,6 +91,62 @@ fn the_disk_stores_what_is_on_it_and_not_the_room_around_it() {
         packed.bytes
     );
     assert_eq!(&out[0..4], b"QFI\xfb");
+}
+
+#[test]
+fn a_pool_s_filesystem_is_on_its_partition_where_the_kernel_looks() {
+    // Q-118: the kernel finds btrfs by its superblock, 64 KiB into the
+    // partition -- not into the disk. Every piece of the filesystem is at its
+    // own offset from the partition's first byte; the pool beside it, which
+    // has none, adds nothing.
+    let mut data = two_pools();
+    let filesystem = btrfs::write(&Filesystem {
+        bytes: data[0].bytes,
+        label: "data",
+        fsid: [1; 16],
+        device: [2; 16],
+        chunk_tree: [3; 16],
+        top: [4; 16],
+        subvolumes: vec![Subvolume {
+            name: "work",
+            uuid: [5; 16],
+        }],
+        time: 0,
+    })
+    .expect("a filesystem");
+    data[0].filesystem = Some(filesystem.clone());
+    let uki = vec![0xAB; 4096];
+    let layout = Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: &uki,
+        data,
+    };
+    let laid = disk::lay_out(&layout).expect("laid out");
+    let first = disk::place(ESP, &layout.data).data[0].0 * 512;
+    let extents = laid.extents(&layout.data);
+
+    let superblock = extents
+        .iter()
+        .find(|extent| extent.at == first + 64 * 1024)
+        .expect("the superblock, 64 KiB into the partition");
+    assert_eq!(&superblock.bytes[64..72], b"_BHRfS_M");
+    for (offset, bytes) in &filesystem.pieces {
+        assert!(
+            extents
+                .iter()
+                .any(|extent| extent.at == first + offset && extent.bytes == bytes.as_slice()),
+            "the piece at {offset} is on the partition"
+        );
+    }
+    let second = disk::place(ESP, &layout.data).data[1];
+    let (start, end) = (second.0 * 512, (second.0 + second.1) * 512);
+    assert!(
+        !extents
+            .iter()
+            .any(|extent| (start..end).contains(&extent.at)),
+        "the pool without a filesystem is a hole"
+    );
 }
 
 #[test]

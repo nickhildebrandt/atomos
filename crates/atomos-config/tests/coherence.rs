@@ -2485,6 +2485,16 @@ fn a_target_nobody_wrote_is_said_rather_than_pointed_at() {
 #[test]
 fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
     use atomos_config::ConfigError;
+    use std::fmt::Write as _;
+
+    // Sixteen more beside the one there is.
+    let seventeen = (0..16).fold("      subvolumes:\n".to_owned(), |mut out, i| {
+        let _ = write!(
+            out,
+            "        - name: extra{i}\n          mount: /srv/extra{i}\n"
+        );
+        out
+    });
 
     for (source, says) in [
         (
@@ -2500,6 +2510,15 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
             "has no size",
         ),
         (VM.replace("disks: 1", "disks: 2"), "more than one disk"),
+        // What the build cannot make of the pool it makes (Q-118).
+        (
+            VM.replace("disks: 1", "disks: 1\n      encrypted: true"),
+            "an encrypted pool on a virtual machine",
+        ),
+        (
+            VM.replace("      subvolumes:\n", &seventeen),
+            "more subvolumes than a virtual machine's pool",
+        ),
         (format!("{VM}output: [uki]\n"), "asked for no disk"),
         (
             format!("{VM}output: [qcow2, live_installer]\n"),

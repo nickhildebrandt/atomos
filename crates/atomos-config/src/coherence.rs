@@ -1562,6 +1562,54 @@ fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), ConfigE
     the_outputs_fit_the_target(path, config)?;
     if config.target_or_default() == Target::Vm {
         every_vm_pool_is_one_sized_partition(path, config)?;
+        every_vm_pool_is_one_the_build_can_make(path, config)?;
+    }
+    Ok(())
+}
+
+/// The most subvolumes a virtual machine's pool has: what one leaf of each of
+/// its trees holds with names as long as a name gets, which is the filesystem
+/// the build writes (Q-118).
+const VM_SUBVOLUMES: usize = 16;
+
+/// A virtual machine's pool is made by the build (Q-114, Q-118): an empty
+/// btrfs filesystem with its subvolumes, and nothing the build cannot make --
+/// no encryption, which needs a key the machine is given rather than one the
+/// build would have to keep, and no more subvolumes than the filesystem it
+/// writes holds.
+fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
+        if let Some(encrypted) = pool.encrypted.as_ref().filter(|encrypted| encrypted.value) {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: "an encrypted pool on a virtual machine".to_owned(),
+                primary: Anchor {
+                    location: location(encrypted),
+                    field: "storage.pools.encrypted".to_owned(),
+                    note: format!("pool {:?}", pool.name.value),
+                },
+                related: target_anchor(config, "vm: the build makes the pool"),
+                remedy: "the build makes a virtual machine's pool, and a key it encrypted one \
+                         with would be a key the build keeps: leave `encrypted` out, and let \
+                         the hypervisor encrypt the disk"
+                    .to_owned(),
+            }
+            .at());
+        }
+        if pool.subvolumes.len() > VM_SUBVOLUMES {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: location(&pool.subvolumes[VM_SUBVOLUMES].name),
+                field: "storage.pools.subvolumes".to_owned(),
+                problem: "more subvolumes than a virtual machine's pool is made with".to_owned(),
+                expected: format!("at most {VM_SUBVOLUMES}"),
+                found: pool.subvolumes.len().to_string(),
+                remedy: "the build makes the pool's filesystem with each of its trees in one \
+                         block; put the rest in a second pool"
+                    .to_owned(),
+            }
+            .at());
+        }
     }
     Ok(())
 }

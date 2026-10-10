@@ -303,8 +303,17 @@ vm:
 
 `target: vm` builds one `qcow2` file: a partition table, an EFI System Partition
 with the UKI on it, and **one partition per pool**, in the order `storage`
-declares them. The ESP is 4 GiB and 64 MiB, on every disk and for every
-build — room for the largest UKI FAT32 can hold — and the disk is the sum.
+declares them, **each made a btrfs filesystem by the build** — the pool's name
+as its label, its subvolumes in it — so that the machine finds and mounts it at
+its first boot as an installed machine finds its pools (Q-114,
+[the pool's filesystem](../output/btrfs.md)). The ESP is 4 GiB and 64 MiB, on
+every disk and for every build — room for the largest UKI FAT32 can hold — and
+the disk is the sum.
+
+What the build cannot make is refused: a VM's pool is not `encrypted` — a key
+the build encrypted it with would be a key the build keeps, and the hypervisor
+encrypts the disk instead — and it has at most sixteen subvolumes, which is what
+the filesystem the build writes holds in one block per tree.
 
 The sizes are under `vm`, **at the level of the image and not on the pool**
 (Q-070): a real machine's pools are sized by disks the build never sees, so

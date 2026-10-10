@@ -322,6 +322,24 @@ impl Machine {
         crate::screen::press(&self.qmp, keys)
     }
 
+    /// Shut the machine down as its power button does, and wait until it has
+    /// stopped: what a test that looks at its disk afterwards needs, the
+    /// guest's filesystems committed and unmounted rather than cut off.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked, or the machine has not stopped in time.
+    pub fn power_off(&mut self, patience: Duration) -> Result<String, String> {
+        crate::screen::power_button(&self.qmp)?;
+        let said = self.finished(patience);
+        match self.guest.try_wait() {
+            Ok(Some(_)) => Ok(said),
+            _ => Err(format!(
+                "the machine did not stop within {patience:?} of its power button"
+            )),
+        }
+    }
+
     /// Everything the machine has said so far.
     #[must_use]
     pub fn said(&self) -> String {

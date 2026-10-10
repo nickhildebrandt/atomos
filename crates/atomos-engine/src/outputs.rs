@@ -50,6 +50,16 @@ pub enum Error {
     #[error("laying out the disk")]
     Disk(#[from] disk::Error),
 
+    /// A pool's filesystem could not be made.
+    #[error("making the filesystem of the pool {pool}")]
+    Pool {
+        /// Which pool.
+        pool: String,
+        /// What the writer said.
+        #[source]
+        source: atomos_image::btrfs::Error,
+    },
+
     /// One format could not be written.
     #[error("writing the {format} image")]
     Format {
@@ -90,12 +100,16 @@ pub fn write(
         files.push((*artefact, file));
     }
 
-    let laid = if artefacts.iter().any(|artefact| artefact.is_disk()) {
-        Some(disk::lay_out(&layout(config, uki))?)
+    let layout = if artefacts.iter().any(|artefact| artefact.is_disk()) {
+        Some(layout(config, uki)?)
     } else {
         None
     };
-    let extents = laid.as_ref().map(disk::Laid::extents).unwrap_or_default();
+    let laid = layout.as_ref().map(disk::lay_out).transpose()?;
+    let extents = match (&laid, &layout) {
+        (Some(laid), Some(layout)) => laid.extents(&layout.data),
+        _ => Vec::new(),
+    };
     let disk = laid.as_ref().map(|laid| Disk {
         sectors: laid.sectors(),
         extents: &extents,
@@ -234,45 +248,77 @@ fn digest(disk: &Disk<'_>, after: &[u8]) -> String {
 /// How the disk is laid out: the UKI on the ESP, and for a virtual machine a
 /// partition per pool in the order the configuration declares them, each the
 /// size `vm.pools` gives it — which the check step has already made sure
-/// exists. A machine that is not virtual gets the ESP alone: its pools are its
-/// real disks, which the installer lays out (Q-085).
+/// exists — and each holding the pool's filesystem, made here (Q-114): the
+/// pool's name as its label, its subvolumes in the order they are declared. A
+/// machine that is not virtual gets the ESP alone: its pools are its real
+/// disks, which the installer lays out (Q-085).
 ///
 /// The identifiers are **derived from the configuration**, never random: a
 /// fresh GUID per build would make two builds of one machine two different
 /// disks (§13). The name of the build and what the identifier is for go into a
 /// digest, and a partition keeps its identifier for as long as its pool keeps
-/// its name.
-fn layout<'a>(config: &Config, uki: &'a [u8]) -> disk::Layout<'a> {
-    let guid = |role: &str| {
+/// its name -- and a filesystem its UUIDs, a subvolume its own for as long as
+/// it keeps its name. Its times are the epoch, as every file in the image has.
+fn layout<'a>(config: &Config, uki: &'a [u8]) -> Result<disk::Layout<'a>, Error> {
+    let derived = |role: &str| {
         let digest = crate::keys::digest(format!("atomos:{}:{role}", config.name.value).as_bytes());
         let mut bytes = [0u8; 16];
         bytes.copy_from_slice(&digest[..16]);
-        atomos_image::gpt::Guid::from_bytes(bytes)
+        bytes
     };
+    // A UUID made from a name, as RFC 9562 has it: version 8, its variant.
+    let uuid = |role: &str| {
+        let mut bytes = derived(role);
+        bytes[6] = (bytes[6] & 0x0f) | 0x80;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        bytes
+    };
+    let guid = |role: &str| atomos_image::gpt::Guid::from_bytes(derived(role));
     let sizes = config.vm.as_ref().map(|vm| &vm.value.pools);
-    let data = if config.target_or_default() == Target::Vm {
-        config
-            .storage
-            .iter()
-            .flat_map(|storage| &storage.pools)
-            .map(|pool| disk::Data {
-                name: pool.name.value.clone(),
-                bytes: sizes
-                    .and_then(|sizes| sizes.get(&pool.name.value))
-                    .and_then(|size| atomos_config::schema::vm::size_of(&size.value))
-                    .unwrap_or(atomos_config::schema::vm::MINIMUM_POOL),
-                guid: guid(&format!("pool:{}", pool.name.value)),
+    let mut data = Vec::new();
+    if config.target_or_default() == Target::Vm {
+        for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
+            let name = &pool.name.value;
+            let bytes = sizes
+                .and_then(|sizes| sizes.get(name))
+                .and_then(|size| atomos_config::schema::vm::size_of(&size.value))
+                .unwrap_or(atomos_config::schema::vm::MINIMUM_POOL);
+            let role = |what: &str| uuid(&format!("pool:{name}:{what}"));
+            let filesystem = atomos_image::btrfs::write(&atomos_image::btrfs::Filesystem {
+                bytes,
+                label: name,
+                fsid: role("filesystem"),
+                device: role("device"),
+                chunk_tree: role("chunk tree"),
+                top: role("top level"),
+                subvolumes: pool
+                    .subvolumes
+                    .iter()
+                    .map(|subvolume| atomos_image::btrfs::Subvolume {
+                        name: &subvolume.name.value,
+                        uuid: role(&format!("subvolume:{}", subvolume.name.value)),
+                    })
+                    .collect(),
+                time: 0,
             })
-            .collect()
-    } else {
-        Vec::new()
-    };
-    disk::Layout {
+            .map_err(|source| Error::Pool {
+                pool: name.clone(),
+                source,
+            })?;
+            data.push(disk::Data {
+                name: name.clone(),
+                bytes,
+                guid: guid(&format!("pool:{name}")),
+                filesystem: Some(filesystem),
+            });
+        }
+    }
+    Ok(disk::Layout {
         guid: guid("disk"),
         esp: guid("esp"),
         uki,
         data,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -307,7 +353,7 @@ vm:
 
     #[test]
     fn the_partitions_follow_the_pools_in_the_order_they_are_declared() {
-        let layout = layout(&config(TWO_POOLS), b"a uki");
+        let layout = layout(&config(TWO_POOLS), b"a uki").expect("laid out");
         let names: Vec<&str> = layout.data.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(
             names,
@@ -322,8 +368,8 @@ vm:
     fn the_identifiers_are_the_configurations_and_not_the_moments() {
         // §13: two builds of one machine are one disk, so no GUID is random --
         // and two machines are two disks, so the name is in every one of them.
-        let once = layout(&config(TWO_POOLS), b"a uki");
-        let again = layout(&config(TWO_POOLS), b"a uki");
+        let once = layout(&config(TWO_POOLS), b"a uki").expect("laid out");
+        let again = layout(&config(TWO_POOLS), b"a uki").expect("laid out");
         assert_eq!(once.guid, again.guid);
         assert_eq!(once.esp, again.esp);
         assert_eq!(once.data[0].guid, again.data[0].guid);
@@ -331,7 +377,8 @@ vm:
         let other = layout(
             &config(&TWO_POOLS.replace("name: runner", "name: other")),
             b"a uki",
-        );
+        )
+        .expect("laid out");
         assert_ne!(once.guid, other.guid);
         assert_ne!(once.data[0].guid, other.data[0].guid);
         assert_ne!(
@@ -341,12 +388,46 @@ vm:
     }
 
     #[test]
+    fn each_pool_is_made_a_filesystem_of_the_configurations_and_not_the_moments() {
+        // Q-114, Q-118: the same configuration is the same filesystem, byte
+        // for byte; another pool, or another machine, is another one.
+        let pieces = |source: &str, which: usize| {
+            layout(&config(source), b"a uki")
+                .expect("laid out")
+                .data
+                .remove(which)
+                .filesystem
+                .expect("made")
+                .pieces
+        };
+        let once = pieces(TWO_POOLS, 0);
+        assert_eq!(once, pieces(TWO_POOLS, 0));
+        assert_ne!(once, pieces(TWO_POOLS, 1));
+        assert_ne!(
+            once,
+            pieces(&TWO_POOLS.replace("name: runner", "name: other"), 0)
+        );
+        // Its label is the pool's name, which the mounts find it by.
+        let superblock = &once
+            .iter()
+            .find(|(at, _)| *at == 64 * 1024)
+            .expect("a superblock")
+            .1;
+        assert_eq!(&superblock[299..304], b"data\0");
+    }
+
+    #[test]
     fn a_machine_that_is_not_virtual_is_a_disk_with_only_its_esp() {
         // Its pools are its real disks, which the installer lays out (Q-085).
         let installed = TWO_POOLS
             .replace("target: vm\n", "")
             .replace("vm:\n  pools:\n    cache: 1GiB\n    data: 8GiB\n", "");
-        assert!(layout(&config(&installed), b"a uki").data.is_empty());
+        assert!(
+            layout(&config(&installed), b"a uki")
+                .expect("laid out")
+                .data
+                .is_empty()
+        );
     }
 
     #[test]
@@ -379,7 +460,7 @@ vm:
 
     #[test]
     fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp() {
-        let layout = layout(&config("name: runner\ntarget: vm\n"), b"a uki");
+        let layout = layout(&config("name: runner\ntarget: vm\n"), b"a uki").expect("laid out");
         assert!(layout.data.is_empty());
     }
 }
