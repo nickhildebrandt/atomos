@@ -6,7 +6,7 @@
   language (German), red when it does not. Once a key is pressed, green when
   the key a US keyboard has `y` on typed `z` -- which is what a German keyboard
   puts there -- and orange for anything else. Grey is a page whose script never
-  ran.
+  ran. `a` goes to ALLOWED, an origin the kiosk is allowed to go to (Q-113).
 -->
 <html>
 <head>
@@ -23,6 +23,10 @@
   document.body.style.background =
     navigator.language.startsWith("de") ? IN_ITS_LANGUAGE : NOT_IN_ITS_LANGUAGE;
   addEventListener("keydown", (key) => {
+    if (key.code === "KeyA") {
+      location.href = "ALLOWED";
+      return;
+    }
     document.body.style.background =
       key.code === "KeyY" && key.key === "z" ? ON_ITS_KEYBOARD : NOT_ON_ITS_KEYBOARD;
   });

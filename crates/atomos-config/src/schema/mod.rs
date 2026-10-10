@@ -131,7 +131,7 @@ pub struct Config {
     /// One page, shown on the machine's screen as one user. Absent means the
     /// machine shows nothing of its own accord.
     #[serde(default)]
-    pub kiosk: Option<Kiosk>,
+    pub kiosk: Option<Spanned<Kiosk>>,
 
     /// Remote access. Absent means SSH is off.
     #[serde(default)]
@@ -288,7 +288,7 @@ impl Config {
             ssh::validate(path, ssh)?;
         }
         if let Some(kiosk) = &self.kiosk {
-            kiosk::validate(path, kiosk)?;
+            kiosk::validate(path, &kiosk.value)?;
         }
 
         // Level two runs only once every declaration is valid on its own

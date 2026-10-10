@@ -547,9 +547,19 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
         .filter(|e| e.id.starts_with("kiosk:"))
         .collect();
     let ids: Vec<&str> = claims.iter().map(|e| e.id.as_str()).collect();
-    assert_eq!(ids, ["kiosk:running", "kiosk:shows", "kiosk:hardened"]);
-    let Check::CommandSucceeds { argv } = &claims[2].check else {
-        panic!("a script: {:?}", claims[2].check);
+    assert_eq!(
+        ids,
+        [
+            "kiosk:running",
+            "kiosk:shows",
+            "kiosk:as",
+            "kiosk:display",
+            "kiosk:hardened"
+        ]
+    );
+    let hardened = &claims[4];
+    let Check::CommandSucceeds { argv } = &hardened.check else {
+        panic!("a script: {:?}", hardened.check);
     };
     for property in [
         "'MemoryDenyWriteExecute=no'",
@@ -560,7 +570,58 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
     ] {
         assert!(argv[2].contains(property), "{property} in {}", argv[2]);
     }
-    assert_eq!(claims[2].level, Level::Two);
+    assert_eq!(hardened.level, Level::Two);
+}
+
+#[test]
+fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_service() {
+    let claims = |kiosk: &str| -> Vec<(String, String)> {
+        derive(&config(&format!(
+            "schema: 2\nname: lobby\nservices:\n  - name: app\n    description: The app\n    \
+             command: /usr/bin/app\n    isolated: true\nkiosk:\n{kiosk}"
+        )))
+        .into_iter()
+        .filter(|e| e.id.starts_with("kiosk:"))
+        .map(|e| (e.id.clone(), format!("{:?} {}", e.check, e.origin.field)))
+        .collect()
+    };
+    let console = claims(
+        "  needs_root: true\n  command: [/usr/bin/htop, -d, '10']\n  display: console\n  \
+         service: app\n",
+    );
+    let said = |id: &str| {
+        console.iter().find(|(claim, _)| claim == id).map_or_else(
+            || panic!("no {id} in {console:?}"),
+            |(_, said)| said.clone(),
+        )
+    };
+    assert!(
+        said("kiosk:shows").contains("'/usr/bin/htop'"),
+        "{}",
+        said("kiosk:shows")
+    );
+    assert!(said("kiosk:shows").ends_with(" kiosk.command"));
+    assert!(
+        said("kiosk:as").contains("User=root\\n"),
+        "{}",
+        said("kiosk:as")
+    );
+    assert!(said("kiosk:as").ends_with(" kiosk.needs_root"));
+    assert!(
+        said("kiosk:display").contains("/dev/tty1"),
+        "{}",
+        said("kiosk:display")
+    );
+    assert!(
+        said("kiosk:waits").contains("'app.service'"),
+        "{}",
+        said("kiosk:waits")
+    );
+    assert!(
+        said("kiosk:hardened").contains("'MemoryDenyWriteExecute=yes'"),
+        "no browser's exceptions: {}",
+        said("kiosk:hardened")
+    );
 }
 
 #[test]

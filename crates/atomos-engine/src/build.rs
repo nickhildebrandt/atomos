@@ -782,7 +782,9 @@ fn assembled(
     let unbuilt = atomos_config::unbuilt::derive(config)
         .into_iter()
         .map(|part| part.warning());
-    let warnings = unbuilt
+    let warnings = atomos_config::caveats::derive(config)
+        .into_iter()
+        .chain(unbuilt)
         .chain(upstream.warning())
         .chain(unread)
         .chain(no_rescue)

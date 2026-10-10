@@ -284,6 +284,10 @@ pub struct Session {
     pub pam: String,
     /// The virtual console, by number: `1` is `/dev/tty1`. Its getty makes way.
     pub console: u8,
+    /// Whether what the program writes is the screen -- a program that draws
+    /// in text on the console -- rather than the journal's, as a compositor's
+    /// is.
+    pub text: bool,
 }
 
 /// What happens when a service stops.
@@ -707,7 +711,11 @@ fn session_on_its_console(out: &mut String, session: &Session) {
     // What it makes under /run is the account's alone, as a session's runtime
     // directory is.
     let _ = writeln!(out, "RuntimeDirectoryMode=0700");
-    let _ = writeln!(out, "StandardOutput=journal");
+    let _ = writeln!(
+        out,
+        "StandardOutput={}",
+        if session.text { "tty" } else { "journal" }
+    );
     let _ = writeln!(out, "StandardError=journal");
     let _ = writeln!(out, "UtmpIdentifier={tty}");
     let _ = writeln!(out, "UtmpMode=user");

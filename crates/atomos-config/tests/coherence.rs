@@ -2821,3 +2821,83 @@ fn a_file_copied_where_a_mount_covers_it_is_refused() {
         refused.related
     );
 }
+
+#[test]
+fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
+    let kiosk = |body: &str| {
+        format!(
+            "schema: 2\nname: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
+             user: kiosk\n{body}"
+        )
+    };
+    for (body, problem) in [
+        (
+            "  url: https://example.com/\n  command: [/usr/bin/foot]\n",
+            "shows a page and an application",
+        ),
+        ("  display: weston\n", "the kiosk shows nothing"),
+        (
+            "  command: [/usr/bin/foot]\n  allow: [https://cdn.example.com]\n",
+            "origins are allowed to a kiosk that shows no page",
+        ),
+        (
+            "  url: https://example.com/\n  display: console\n",
+            "a web page on a console",
+        ),
+    ] {
+        let refused = expect_contradiction(&kiosk(body));
+        assert!(
+            refused.problem.contains(problem),
+            "{body}: {}",
+            refused.problem
+        );
+    }
+    accepts(&kiosk("  command: [/usr/bin/htop]\n  display: console\n"));
+    accepts(&kiosk(
+        "  url: https://example.com/\n  allow: [https://cdn.example.com]\n",
+    ));
+}
+
+#[test]
+fn a_kiosk_runs_as_its_account_or_as_root_said_so_and_never_both() {
+    let root = "schema: 2\nname: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n  \
+                display: console\n";
+    accepts(root);
+    let both = expect_contradiction(&root.replace(
+        "kiosk:\n",
+        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n",
+    ));
+    assert!(
+        both.problem.contains("as root and as an account"),
+        "{}",
+        both.problem
+    );
+    let nobody =
+        expect_contradiction("schema: 2\nname: lobby\nkiosk:\n  command: [/usr/bin/console-app]\n");
+    assert!(
+        nobody.problem.contains("as nobody in particular"),
+        "{}",
+        nobody.problem
+    );
+    assert_eq!(nobody.primary.field, "kiosk");
+}
+
+#[test]
+fn a_kiosk_waits_for_a_declared_service() {
+    let waits = |services: &str| {
+        format!(
+            "schema: 2\nname: lobby\nusers:\n  - name: kiosk\n    service: true\n{services}\
+             kiosk:\n  user: kiosk\n  url: http://localhost:8080/\n  service: dashboard\n"
+        )
+    };
+    let refused = expect_contradiction(&waits(""));
+    assert!(
+        refused.problem.contains("which no service declares"),
+        "{}",
+        refused.problem
+    );
+    accepts(&waits(
+        "services:\n  - name: dashboard\n    description: The dashboard\n    command: \
+         /usr/bin/dashboard\n    isolated: true\n",
+    ));
+}

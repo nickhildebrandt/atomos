@@ -65,12 +65,14 @@ fn the_network_booted_example_parses_and_is_the_other_end_of_the_range() {
          so declaring pools is a contradiction the check step refuses"
     );
     assert!(config.ssh.is_none(), "nothing logs into a kiosk");
-    let kiosk = config.kiosk.expect("and it is one");
-    assert_eq!(kiosk.user.value, "kiosk");
+    let kiosk = config.kiosk.expect("and it is one").value;
+    assert_eq!(kiosk.account(), "kiosk");
     assert!(
-        kiosk.url.value.starts_with("https://"),
-        "{}",
-        kiosk.url.value
+        kiosk
+            .origin()
+            .is_some_and(|origin| origin.starts_with("https://")),
+        "{:?}",
+        kiosk.origin()
     );
 }
 
@@ -98,6 +100,49 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         let invalid = expect_invalid(&kiosk(url));
         assert_eq!(invalid.field, "kiosk.url");
         assert!(invalid.problem.contains(why), "{url}: {}", invalid.problem);
+    }
+}
+
+#[test]
+fn a_kiosk_allows_origins_and_runs_a_command_as_written() {
+    let kiosk = |rest: &str| {
+        format!("users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n{rest}")
+    };
+    for rest in [
+        "  url: https://intranet.example.com/lobby\n  allow: [https://cdn.example.com, \
+         'http://10.0.2.2:8080/']\n",
+        "  command: [/usr/bin/foot, --fullscreen]\n",
+        "  command: [/usr/bin/htop]\n  display: console\n",
+    ] {
+        parse("test.yaml", &with_preamble(&kiosk(rest)))
+            .unwrap_or_else(|error| panic!("{rest}: {error}"));
+    }
+    for (rest, field, why) in [
+        (
+            "  url: https://a.example.com\n  allow: [https://cdn.example.com/assets]\n",
+            "kiosk.allow",
+            "with a path",
+        ),
+        (
+            "  url: https://a.example.com\n  allow: [cdn.example.com]\n",
+            "kiosk.allow",
+            "not an http or https address",
+        ),
+        (
+            "  command: [foot]\n",
+            "kiosk.command",
+            "not an absolute path",
+        ),
+        ("  command: []\n", "kiosk.command", "not an absolute path"),
+        (
+            "  command: [/usr/bin/foot, \"a\\nb\"]\n",
+            "kiosk.command",
+            "control character",
+        ),
+    ] {
+        let invalid = expect_invalid(&kiosk(rest));
+        assert_eq!(invalid.field, field, "{rest}");
+        assert!(invalid.problem.contains(why), "{rest}: {}", invalid.problem);
     }
 }
 

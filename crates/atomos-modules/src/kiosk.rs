@@ -1,31 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `kiosk` — one page on the machine's screen, as one account (Q-109).
+//! `kiosk` — one thing on the machine's screen, as one account (Q-109, Q-113).
 //!
-//! **Weston**, in its kiosk shell, runs from a unit of atomos's as the account
-//! the block names, in a login session on the first console; in it **Chromium**,
-//! in kiosk mode, shows the page. Weston starts Chromium itself and stops when
-//! Chromium does, so a browser that exits is a unit that restarts rather than
-//! an empty screen.
+//! **A page**: **Weston**, in its kiosk shell, runs from a unit of atomos's as
+//! the account the block names, in a login session on the first console; in
+//! it **Chromium**, in kiosk mode, shows the page and goes nowhere but its
+//! origin and the ones `allow` lists. **An application**: Weston again, with
+//! the command in it instead of the browser -- or, on `display: console`, the
+//! command alone on the first console, drawing in text. Weston starts what it
+//! shows itself and stops when it does, so a program that exits is a unit
+//! that restarts rather than an empty screen. A kiosk that needs root runs as
+//! root, and the build says so every time.
 //!
 //! ## What this module decides, and no configuration can
 //!
 //! - **Wayland, and no X server** (§12c): Weston's own X support is switched
-//!   off, and nothing installed here brings one.
+//!   off, and nothing installed here brings one. An application shown in
+//!   Weston speaks Wayland.
 //! - **The first console.** logind hands a session the screen only while its
 //!   console is the one in front, and nothing would switch to another; its
 //!   getty makes way.
 //! - **Nothing that wanders off.** The screen never blanks and never locks;
 //!   Chromium has no developer tools, downloads, sign-in, sync, password
-//!   manager, extensions, printing, camera, microphone or screen capture, and
-//!   asks nobody anything on its own -- no safe-browsing lookups, no
-//!   translation, no suggestions, no metrics, no component updates. Debian's
-//!   wrapper script is not used: it turns background networking back on.
-//! - **Confined as far as a browser goes**: the baseline every unit of atomos's
-//!   carries, with the one case a browser is ([`systemd::Exception::Browser`]).
-//!   It reaches the network, writes its profile in a state directory of its
-//!   own, opens the graphics card's render node when `drivers` names one, and
-//!   holds no other device: the screen and the input are logind's to hand over.
+//!   manager, extensions, printing, camera, microphone or screen capture, asks
+//!   nobody anything on its own -- no safe-browsing lookups, no translation,
+//!   no suggestions, no metrics, no component updates -- and is refused every
+//!   address but its page's origin and the allowed ones, by the managed policy
+//!   it ships with. Debian's wrapper script is not used: it turns background
+//!   networking back on.
+//! - **Confined as far as it goes**: the baseline every unit of atomos's
+//!   carries, and for a browser the one case it is
+//!   ([`systemd::Exception::Browser`]). It reaches the network, writes in a
+//!   state directory of its own, opens the graphics card's render node when
+//!   `drivers` names one, and holds no other device: the screen and the input
+//!   are logind's to hand over.
+//! - **Waits for what it shows**: the service the block names as serving its
+//!   page, and the network.
 //!
 //! ## What it takes from where it already lives
 //!
@@ -38,7 +48,7 @@ use std::collections::BTreeMap;
 
 use atomos_config::Config;
 use atomos_config::schema::at;
-use atomos_config::schema::kiosk::UNIT;
+use atomos_config::schema::kiosk::{Display, UNIT};
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
@@ -48,8 +58,14 @@ use crate::systemfile::{self, SystemFile};
 /// The name the configuration and the build log use.
 pub const ID: &str = "kiosk";
 
-/// The compositor, the browser, and what opens a login session in logind.
-pub(crate) const PACKAGES: &[&str] = &["weston", "chromium", "libpam-systemd"];
+/// What opens a login session in logind: every kiosk has one.
+const SESSION: &str = "libpam-systemd";
+
+/// The compositor, for a kiosk on Weston.
+const COMPOSITOR: &str = "weston";
+
+/// The browser, for a kiosk that shows a page.
+const BROWSER: &str = "chromium";
 
 /// Chromium in every language but American English, which it carries itself:
 /// a hundred megabytes, so only on a machine whose locale is another.
@@ -152,6 +168,7 @@ impl Module for Kiosk {
         let Some(kiosk) = &config.kiosk else {
             return Ok(Vec::new());
         };
+        let kiosk = &kiosk.value;
         let keyboard = config
             .system
             .as_ref()
@@ -167,25 +184,56 @@ impl Module for Kiosk {
             .map_or(atomos_config::schema::DEFAULT_LOCALE, |system| {
                 system.locale_or_default()
             });
-        let packages = installed(locale);
-        Ok(vec![
-            apt::installing(
-                Step::new(
-                    ID,
-                    format!(
-                        "Configure kiosk session: {} as {}",
-                        kiosk.url.value, kiosk.user.value
-                    ),
-                ),
-                packages.iter().copied(),
+        let display = kiosk.display_or_default();
+        let packages = installed(locale, display, kiosk.url.is_some());
+        let (shows, declared, summary) = match (&kiosk.url, &kiosk.command) {
+            (Some(url), _) => (
+                format!("{PAGE}{}", url.value),
+                ("kiosk.url", at(url)),
+                url.value.clone(),
+            ),
+            (None, Some(command)) => (
+                format!("{COMMAND}{}", command.value.join("\n")),
+                ("kiosk.command", at(command)),
+                command.value.join(" "),
+            ),
+            (None, None) => return Ok(Vec::new()),
+        };
+        let allowed: Vec<String> = kiosk
+            .origin()
+            .into_iter()
+            .chain(
+                kiosk
+                    .allow
+                    .iter()
+                    .map(|allowed| atomos_config::schema::kiosk::origin_of(&allowed.value)),
             )
-            .declared("kiosk.url", at(&kiosk.url))
-            .with("user", kiosk.user.value.as_str())
-            .with("url", kiosk.url.value.as_str())
-            .with("keyboard", keyboard)
-            .with("graphics", if graphics { "yes" } else { "no" })
-            .with("packages", packages.join(" ")),
-        ])
+            .collect();
+        let mut step = apt::installing(
+            Step::new(
+                ID,
+                format!("Configure kiosk session: {summary} as {}", kiosk.account()),
+            ),
+            packages.iter().copied(),
+        )
+        .declared(declared.0, declared.1)
+        .with("user", kiosk.account())
+        .with("shows", shows)
+        .with(
+            "display",
+            match display {
+                Display::Weston => "weston",
+                Display::Console => "console",
+            },
+        )
+        .with("allowed", allowed.join(" "))
+        .with("keyboard", keyboard)
+        .with("graphics", if graphics { "yes" } else { "no" })
+        .with("packages", packages.join(" "));
+        if let Some(service) = &kiosk.service {
+            step = step.with("service", service.value.as_str());
+        }
+        Ok(vec![step])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -195,8 +243,23 @@ impl Module for Kiosk {
                 problem: format!("a step with no {name} in it, which the planner does not produce"),
             })
         };
-        let (user, url, keyboard) = (input("user")?, input("url")?, input("keyboard")?);
-        let graphics = input("graphics")? == "yes";
+        let (user, said, keyboard) = (input("user")?, input("shows")?, input("keyboard")?);
+        let shown = Shown {
+            user,
+            what: if let Some(url) = said.strip_prefix(PAGE) {
+                What::Page(url)
+            } else {
+                What::Application(
+                    said.strip_prefix(COMMAND)
+                        .unwrap_or_default()
+                        .split('\n')
+                        .collect(),
+                )
+            },
+            text: input("display")? == "console",
+            graphics: input("graphics")? == "yes",
+            service: step.inputs.get("service").map(String::as_str),
+        };
 
         apt::install(
             build,
@@ -212,35 +275,70 @@ impl Module for Kiosk {
                 because: "the session the kiosk runs in (kiosk.user)".to_owned(),
             },
         )?;
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: WESTON.to_owned(),
-                contents: weston(keyboard),
-                because: "the kiosk's compositor, on the machine's keyboard (system.keyboard)"
-                    .to_owned(),
-            },
-        )?;
-        // JSON has no comments, so the file is the policy and nothing else.
-        systemfile::install_value(
-            build.image,
-            &SystemFile {
-                path: POLICY.to_owned(),
-                contents: policy(),
-                because: "what the kiosk's browser may do".to_owned(),
-            },
-        )?;
-        systemd::install(build.image, &unit(user, url, graphics))
+        if !shown.text {
+            systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: WESTON.to_owned(),
+                    contents: weston(keyboard),
+                    because: "the kiosk's compositor, on the machine's keyboard (system.keyboard)"
+                        .to_owned(),
+                },
+            )?;
+        }
+        if let What::Page(_) = shown.what {
+            let allowed: Vec<&str> = input("allowed")?.split_whitespace().collect();
+            // JSON has no comments, so the file is the policy and nothing else.
+            systemfile::install_value(
+                build.image,
+                &SystemFile {
+                    path: POLICY.to_owned(),
+                    contents: policy(&allowed),
+                    because: "what the kiosk's browser may do, and where it may go".to_owned(),
+                },
+            )?;
+        }
+        systemd::install(build.image, &unit(&shown))
     }
 }
 
-/// What a kiosk installs on a machine with this locale: its languages too,
-/// unless the locale is American English or no language at all.
-fn installed(locale: &str) -> Vec<&'static str> {
-    let name = locale.split(['.', '@']).next().unwrap_or_default();
-    let mut packages = PACKAGES.to_vec();
-    if !matches!(name, "C" | "POSIX" | "en_US") {
-        packages.push(LANGUAGES);
+/// How a step says what the kiosk shows: `page:` and the address, or
+/// `command:` and its words, a line each.
+const PAGE: &str = "page:";
+const COMMAND: &str = "command:";
+
+/// What a kiosk shows, as its step says it.
+enum What<'a> {
+    /// A web page, by its address.
+    Page(&'a str),
+    /// An application, by its words.
+    Application(Vec<&'a str>),
+}
+
+/// Everything the unit is made from.
+struct Shown<'a> {
+    user: &'a str,
+    what: What<'a>,
+    /// On the console, in text, rather than in Weston.
+    text: bool,
+    graphics: bool,
+    service: Option<&'a str>,
+}
+
+/// What a kiosk installs: a session always, the compositor on Weston, and for
+/// a page the browser -- with its languages, on a machine whose locale is
+/// neither American English nor no language at all.
+fn installed(locale: &str, display: Display, page: bool) -> Vec<&'static str> {
+    let mut packages = vec![SESSION];
+    if display == Display::Weston {
+        packages.push(COMPOSITOR);
+    }
+    if page {
+        packages.push(BROWSER);
+        let name = locale.split(['.', '@']).next().unwrap_or_default();
+        if !matches!(name, "C" | "POSIX" | "en_US") {
+            packages.push(LANGUAGES);
+        }
     }
     packages
 }
@@ -272,64 +370,107 @@ fn weston(keyboard: &str) -> String {
     )
 }
 
-/// The policy, one line each, in a fixed order.
-fn policy() -> String {
-    let lines: Vec<String> = POLICIES
+/// The policy, one line each, in a fixed order: what the browser may do, and
+/// -- every address refused but these origins' -- where it may go.
+fn policy(allowed: &[&str]) -> String {
+    let origins: Vec<String> = allowed.iter().map(|origin| filter(origin)).collect();
+    let mut lines: Vec<String> = POLICIES
         .iter()
         .map(|(name, value)| format!("  \"{name}\": {value}"))
         .collect();
+    lines.push("  \"URLBlocklist\": [\"*\"]".to_owned());
+    lines.push(format!("  \"URLAllowlist\": [{}]", origins.join(", ")));
     format!("{{\n{}\n}}\n", lines.join(",\n"))
 }
 
-/// The unit: Weston as the account, in a session on the console, and Chromium
-/// in it, showing the page.
-fn unit(user: &str, url: &str, graphics: bool) -> Service {
+/// An origin as Chromium's address filter writes one, in JSON: the leading dot
+/// makes it this host and not its subdomains.
+fn filter(origin: &str) -> String {
+    let (scheme, host) = origin.split_once("://").unwrap_or(("", origin));
+    format!("\"{scheme}://.{host}\"")
+}
+
+/// The unit: what the kiosk shows, as its account, in a session on the
+/// console -- in Weston, or on the console itself.
+fn unit(shown: &Shown<'_>) -> Service {
+    // What is started: the browser and the page, or the command.
+    let program: Vec<String> = match &shown.what {
+        What::Page(url) => std::iter::once(CHROMIUM)
+            .chain(CHROMIUM_FLAGS.iter().copied())
+            .chain(std::iter::once(*url))
+            .map(str::to_owned)
+            .collect(),
+        What::Application(words) => words.iter().map(|&word| word.to_owned()).collect(),
+    };
     // The compositor's runtime directory is the unit's own, which systemd
     // makes before the confinement exists. The one logind makes for the
     // session under /run/user comes after it, and inside the confinement it is
     // not there; and the session's variable for it is set last of all, which
     // is why it is set again here, in front of the compositor.
-    let mut start: Vec<String> = [
-        "/usr/bin/env",
-        &format!("XDG_RUNTIME_DIR=/run/{STATE}"),
-        "/usr/bin/weston",
-        &format!("--config={WESTON}"),
-        "--",
-        CHROMIUM,
-    ]
-    .iter()
-    .map(|&word| word.to_owned())
-    .collect();
-    start.extend(CHROMIUM_FLAGS.iter().map(|&flag| flag.to_owned()));
-    start.push(url.to_owned());
-
-    let mut service = Service::new(UNIT, format!("The kiosk, showing {url}"))
+    let start: Vec<String> = if shown.text {
+        program
+    } else {
+        [
+            "/usr/bin/env",
+            &format!("XDG_RUNTIME_DIR=/run/{STATE}"),
+            "/usr/bin/weston",
+            &format!("--config={WESTON}"),
+            "--",
+        ]
+        .iter()
+        .map(|&word| word.to_owned())
+        .chain(program)
+        .collect()
+    };
+    let description = match &shown.what {
+        What::Page(url) => format!("The kiosk, showing {url}"),
+        What::Application(words) => format!(
+            "The kiosk, showing {}",
+            words.first().copied().unwrap_or_default()
+        ),
+    };
+    let mut service = Service::new(UNIT, description)
         .reaching(Network::Internet)
-        .excepted(Exception::Browser)
         .wanted_by("multi-user.target");
+    if let What::Page(_) = shown.what {
+        service = service.excepted(Exception::Browser);
+    }
     service.start = start;
-    service.kind = Kind::Notify;
-    service.user = User::Fixed(user.to_owned());
+    service.kind = if shown.text {
+        Kind::Simple
+    } else {
+        Kind::Notify
+    };
+    service.user = User::Fixed(shown.user.to_owned());
     service.restart = Restart::Always;
     service.session = Some(Session {
         pam: PAM.to_owned(),
         console: CONSOLE,
+        text: shown.text,
     });
     service.directories.state.push(STATE.to_owned());
     service.directories.runtime.push(STATE.to_owned());
     service.environment = BTreeMap::from([
-        // The account has no home: the profile lives in the state directory.
+        // The account has no home: what it keeps lives in the state directory.
         ("HOME".to_owned(), format!("/var/lib/{STATE}")),
-        ("XDG_SESSION_TYPE".to_owned(), "wayland".to_owned()),
         // A session on the seat. logind starts the account's own service
         // manager beside one, as it does for every class that can hold the
         // screen, and nothing here runs in it.
         ("XDG_SESSION_CLASS".to_owned(), "user".to_owned()),
+        (
+            "XDG_SESSION_TYPE".to_owned(),
+            if shown.text { "tty" } else { "wayland" }.to_owned(),
+        ),
     ]);
-    // The page may be on the network the machine joins.
+    // What it shows may be on the network the machine joins, or served by a
+    // service of its own.
     service.wants.push("network-online.target".to_owned());
     service.after.push("network-online.target".to_owned());
-    if graphics {
+    if let Some(serving) = shown.service {
+        service.wants.push(format!("{serving}.service"));
+        service.after.push(format!("{serving}.service"));
+    }
+    if shown.graphics && !shown.text {
         service.devices.push(Device::GraphicsCompute);
     }
     service

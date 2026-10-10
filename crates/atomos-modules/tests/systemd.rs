@@ -490,6 +490,7 @@ fn on_the_screen() -> Service {
         session: Some(Session {
             pam: "atomos-kiosk".to_owned(),
             console: 1,
+            text: false,
         }),
         ..plain()
     }
@@ -534,6 +535,17 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         reaching["RestrictAddressFamilies"],
         "AF_UNIX AF_INET AF_INET6 AF_NETLINK"
     );
+    // A program that draws in text: what it writes is the console's.
+    let text = directives(&unit_of(&Service {
+        session: Some(Session {
+            pam: "atomos-kiosk".to_owned(),
+            console: 1,
+            text: true,
+        }),
+        ..on_the_screen()
+    }));
+    assert_eq!(text["StandardOutput"], "tty");
+    assert_eq!(text["StandardError"], "journal");
     let granted = unit_of(&Service {
         devices: vec![Device::GraphicsCompute],
         ..on_the_screen()
@@ -559,6 +571,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                 session: Some(Session {
                     pam: "../login".to_owned(),
                     console: 1,
+                    text: false,
                 }),
                 ..on_the_screen()
             },
@@ -569,6 +582,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                 session: Some(Session {
                     pam: String::new(),
                     console: 1,
+                    text: false,
                 }),
                 ..on_the_screen()
             },
@@ -579,6 +593,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                 session: Some(Session {
                     pam: "kiosk".to_owned(),
                     console: 0,
+                    text: false,
                 }),
                 ..on_the_screen()
             },
@@ -589,6 +604,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                 session: Some(Session {
                     pam: "kiosk".to_owned(),
                     console: 64,
+                    text: false,
                 }),
                 ..on_the_screen()
             },

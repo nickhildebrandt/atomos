@@ -1,0 +1,25 @@
+<!doctype html>
+<!--
+  Where the kiosk acceptance test's page goes, on an origin the kiosk is
+  allowed to go to (Q-113): purple, the answer that it got here. `b` goes on to
+  REFUSED, an origin it is not allowed to, which the browser must not even ask
+  for.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>atomos kiosk, elsewhere</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #7a3cc2; cursor: none; }
+</style>
+</head>
+<body>
+<script>
+  addEventListener("keydown", (key) => {
+    if (key.code === "KeyB") {
+      location.href = "REFUSED";
+    }
+  });
+</script>
+</body>
+</html>

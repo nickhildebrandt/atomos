@@ -61,7 +61,7 @@ accident — which is how ports get left open.
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
 | `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
-| `kiosk` | map | `user`, a service account `users` declares, and `url`, the page it shows. Absent means the machine shows nothing of its own accord ([one page](#a-kiosk-shows-one-page)) |
+| `kiosk` | map | What it shows — `url`, a page, with `allow` for the origins it may go to besides its own, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, or `needs_root: true` — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine, and so whether first-boot work is remembered. Defaults to `installation` |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
@@ -561,7 +561,7 @@ the ones named, and closed from every other. The second half is where most of
 the claims come from, and it is the half that catches an opening nobody asked
 for.
 
-## A kiosk shows one page
+## A kiosk shows one thing
 
 ```yaml
 users:
@@ -570,19 +570,43 @@ users:
 kiosk:
   user: kiosk
   url: https://intranet.example.com/lobby
+  allow: [https://cdn.example.com]
 ```
 
-Two fields, both required, and everything else about it decided
-([the kiosk module](../modules/kiosk.md)): Weston and Chromium, on Wayland, on
-the first console, confined as far as a browser goes.
+A kiosk is three choices that combine freely (Q-109, Q-113), and everything
+else about it is decided ([the kiosk module](../modules/kiosk.md)): on the
+first console, confined as far as what it shows goes.
 
-**The account is a reference, never a declaration.** It is named here and
-declared under `users`, as a service's account is — `service: true`, because
-the kiosk is shown to whoever walks past and the account it runs as has no way
-in. A name `users` does not declare, or a person's account, is refused at
-`kiosk.user`.
+**What it shows.** A web page, `url` — on the network, or served on the machine
+itself by a service the kiosk then waits for, `service: <name>` — shown by
+Chromium in kiosk mode. The page goes nowhere but **its own origin and the ones
+`allow` lists** (`https://cdn.example.com`, a scheme and a host, never a path):
+every other address is refused by the browser's managed policy, and is never
+even asked for. **Or any application**, `command`: the program by its absolute
+path and its arguments, run as written — installed with `packages`, put there
+with `files`:
 
-**The address is written as an address**: absolute, `http` or `https`, with a
+```yaml
+kiosk:
+  user: kiosk
+  command: [/usr/bin/foot, --fullscreen]
+```
+
+**On what.** `display: weston`, the default: Weston's kiosk shell on Wayland — a
+graphical application there speaks Wayland, because nothing atomos ships brings
+an X server. Or `display: console`: no display server at all, the command alone
+on the first console, drawing in text. A page needs a browser, and a browser
+Weston: `url` with `display: console` is refused.
+
+**As whom.** `user`, a reference and never a declaration: the account is
+declared under `users`, as a service's is — `service: true`, because the kiosk
+is shown to whoever walks past and the account it runs as has no way in. A name
+`users` does not declare, or a person's account, is refused at `kiosk.user`. Or
+`needs_root: true`, for a kiosk that drives hardware only root may touch: it
+runs as root, and **the build warns about it every time**, and the record keeps
+the warning. Both, or neither, is refused.
+
+**An address is written as an address**: absolute, `http` or `https`, with a
 host, and a space or a character beyond ASCII percent-encoded — not left for a
 browser to guess at.
 

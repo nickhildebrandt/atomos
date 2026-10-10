@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The kiosk, claimed on the running machine (Q-109).
+//! The kiosk, claimed on the running machine (Q-109, Q-113).
 //!
 //! That it **runs**: the unit is up, which with Weston telling systemd itself
 //! means the compositor has the screen. That it **shows the page, as the
@@ -17,7 +17,7 @@
 use super::services::BASELINE_AS_SYSTEMD_SHOWS;
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::Config;
-use crate::schema::kiosk::UNIT;
+use crate::schema::kiosk::{Display, Kiosk, UNIT};
 
 /// What a browser is, against the baseline, as systemd shows it: its scripts
 /// compiled while it runs, `/proc` read beyond the processes, and the three
@@ -28,53 +28,160 @@ const A_BROWSER: &[(&str, &str)] = &[
     ("RestrictNamespaces", "net pid user"),
 ];
 
-/// That the kiosk runs, shows its page as its account, and is confined.
+/// That the kiosk runs, shows what it shows as its account, on what it is
+/// shown on, after what it waits for, and is confined.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(kiosk) = &config.kiosk else {
         return Vec::new();
     };
-    let (user, url) = (&kiosk.user.value, &kiosk.url.value);
-    // A process of the account's, started as chromium with the page: looked
-    // for in /proc, the account by name and the program and the address as
-    // words of its command line. Not by the process's name, which Chromium
+    let kiosk = &kiosk.value;
+    let account = kiosk.account();
+    let as_whom = match (&kiosk.user, &kiosk.needs_root) {
+        (Some(user), _) => Origin::declared("kiosk.user", user.defined.line()),
+        (None, Some(root)) => Origin::declared("kiosk.needs_root", root.defined.line()),
+        (None, None) => Origin::defaulted("kiosk"),
+    };
+    let mut out = vec![Expectation {
+        id: "kiosk:running".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("kiosk"),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=ActiveState".to_owned(),
+                format!("{UNIT}.service"),
+            ],
+            needle: "ActiveState=active".to_owned(),
+        },
+    }];
+    // A process of the account's, started as the program with what it shows:
+    // looked for in /proc, the account by name and the program and the address
+    // as words of its command line. Not by the process's name, which Chromium
     // changes to that of its main thread; and the words split at spaces as
     // well, because Chromium writes its command line back as one string. An
     // address holds no space (`kiosk.url` is checked for that).
-    let showing = format!(
+    let (program, word, origin) = match (&kiosk.url, &kiosk.command) {
+        (Some(url), _) => (
+            "*/chromium".to_owned(),
+            Some(url.value.clone()),
+            Origin::declared("kiosk.url", url.defined.line()),
+        ),
+        (None, Some(command)) => (
+            command.value.first().cloned().unwrap_or_default(),
+            None,
+            Origin::declared("kiosk.command", command.defined.line()),
+        ),
+        (None, None) => return out,
+    };
+    out.push(Expectation {
+        id: "kiosk:shows".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                showing(account, &program, word.as_deref()),
+            ],
+        },
+    });
+    out.push(Expectation {
+        id: "kiosk:as".to_owned(),
+        level: Level::Three,
+        origin: as_whom.clone(),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=User".to_owned(),
+                format!("{UNIT}.service"),
+            ],
+            needle: format!("User={account}\n"),
+        },
+    });
+    out.push(shown_on(kiosk, account, &program));
+    if let Some(service) = &kiosk.service {
+        out.push(Expectation {
+            id: "kiosk:waits".to_owned(),
+            level: Level::Two,
+            origin: Origin::declared("kiosk.service", service.defined.line()),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "systemctl show --property=After --value {UNIT}.service | tr ' ' '\\n' \
+                         | grep -qx {}",
+                        quoted(&format!("{}.service", service.value))
+                    ),
+                ],
+            },
+        });
+    }
+    out.push(hardened(as_whom, kiosk.url.is_some()));
+    out
+}
+
+/// The script that finds a process of `account`'s whose first word matches
+/// `program` -- a `case` pattern -- and, when there is one, with `word` among
+/// its words.
+fn showing(account: &str, program: &str, word: Option<&str>) -> String {
+    let with = word.map_or_else(
+        || "exit 0".to_owned(),
+        |word| {
+            format!(
+                "printf '%s\\n' \"$words\" | grep -qxF -- {} && exit 0",
+                quoted(word)
+            )
+        },
+    );
+    let pattern = if program.starts_with('*') {
+        program.to_owned()
+    } else {
+        quoted(program)
+    };
+    format!(
         "for process in /proc/[0-9]*; do \
          [ \"$(stat -c %U \"$process\" 2>/dev/null)\" = {} ] || continue; \
          words=$(tr '\\0 ' '\\n\\n' < \"$process/cmdline\" 2>/dev/null) || continue; \
-         case \"$(printf '%s\\n' \"$words\" | head -n 1)\" in */chromium) ;; *) continue ;; esac; \
-         printf '%s\\n' \"$words\" | grep -qxF -- {} && exit 0; \
+         case \"$(printf '%s\\n' \"$words\" | head -n 1)\" in {pattern}) ;; *) continue ;; esac; \
+         {with}; \
          done; exit 1",
-        quoted(user),
-        quoted(url)
+        quoted(account)
+    )
+}
+
+/// What it is shown on: Weston, running as the account -- or the first
+/// console, which the program has as its terminal.
+fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
+    let origin = kiosk.display.as_ref().map_or_else(
+        || Origin::defaulted("kiosk.display"),
+        |display| Origin::declared("kiosk.display", display.defined.line()),
     );
-    vec![
-        Expectation {
-            id: "kiosk:running".to_owned(),
-            level: Level::Three,
-            origin: Origin::defaulted("kiosk"),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=ActiveState".to_owned(),
-                    format!("{UNIT}.service"),
-                ],
-                needle: "ActiveState=active".to_owned(),
-            },
+    let script = match kiosk.display_or_default() {
+        Display::Weston => showing(account, "*/weston", None),
+        Display::Console => {
+            let pattern = quoted(program);
+            format!(
+                "for process in /proc/[0-9]*; do \
+                 [ \"$(stat -c %U \"$process\" 2>/dev/null)\" = {} ] || continue; \
+                 case \"$(tr '\\0' '\\n' < \"$process/cmdline\" 2>/dev/null | head -n 1)\" in \
+                 {pattern}) ;; *) continue ;; esac; \
+                 [ \"$(readlink \"$process/fd/0\")\" = /dev/tty1 ] && exit 0; \
+                 done; exit 1",
+                quoted(account)
+            )
+        }
+    };
+    Expectation {
+        id: "kiosk:display".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
         },
-        Expectation {
-            id: "kiosk:shows".to_owned(),
-            level: Level::Three,
-            origin: Origin::declared("kiosk.url", kiosk.url.defined.line()),
-            check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), showing],
-            },
-        },
-        hardened(Origin::declared("kiosk.user", kiosk.user.defined.line())),
-    ]
+    }
 }
 
 /// A word as `sh` reads it back: in single quotes, and each single quote in it
@@ -83,13 +190,14 @@ fn quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
 
-/// The baseline as systemd reads the kiosk's unit, with a browser's three
-/// differences and every other property where it was.
-fn hardened(origin: Origin) -> Expectation {
+/// The baseline as systemd reads the kiosk's unit -- with a browser's three
+/// differences when it shows a page -- and every other property where it was.
+fn hardened(origin: Origin, browser: bool) -> Expectation {
+    let differences = if browser { A_BROWSER } else { &[] };
     let expected: Vec<String> = BASELINE_AS_SYSTEMD_SHOWS
         .iter()
         .map(|&(property, value)| {
-            let value = A_BROWSER
+            let value = differences
                 .iter()
                 .find(|(lifted, _)| *lifted == property)
                 .map_or(value, |&(_, instead)| instead);

@@ -236,3 +236,126 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     };
     assert!(error.to_string().contains("no user"), "{error}");
 }
+
+#[test]
+fn a_page_goes_nowhere_but_its_own_origin_and_the_ones_allowed() {
+    let only_its_own = text(&build(&kiosk(""), &Recording::default()), POLICY);
+    let read: serde_json::Value = serde_json::from_str(&only_its_own).expect("JSON");
+    assert_eq!(read["URLBlocklist"], serde_json::json!(["*"]));
+    assert_eq!(
+        read["URLAllowlist"],
+        serde_json::json!(["https://.intranet.example.com"]),
+        "this host, and not its subdomains"
+    );
+    let allowed = text(
+        &build(
+            &kiosk("").replace(
+                "  url: https://intranet.example.com/lobby\n",
+                "  url: https://intranet.example.com/lobby\n  allow: [https://CDN.example.com, \
+                 'http://10.0.2.2:8080/']\n",
+            ),
+            &Recording::default(),
+        ),
+        POLICY,
+    );
+    let read: serde_json::Value = serde_json::from_str(&allowed).expect("JSON");
+    assert_eq!(
+        read["URLAllowlist"],
+        serde_json::json!([
+            "https://.intranet.example.com",
+            "https://.cdn.example.com",
+            "http://.10.0.2.2:8080"
+        ])
+    );
+}
+
+/// A kiosk that shows an application instead of a page.
+fn application(rest: &str) -> String {
+    format!(
+        "schema: 2\nname: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
+         kiosk\n  command: [/usr/bin/foot, --fullscreen]\n{rest}"
+    )
+}
+
+#[test]
+fn an_application_runs_in_weston_as_the_account_with_no_browser_anywhere() {
+    let sandbox = Recording::default();
+    let image = build(&application(""), &sandbox);
+    let unit = text(&image, UNIT);
+    for line in [
+        "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk /usr/bin/weston \
+         --config=/etc/xdg/weston/weston.ini -- /usr/bin/foot --fullscreen\n",
+        "Type=notify\n",
+        "User=kiosk\n",
+        "Description=The kiosk, showing /usr/bin/foot\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    assert!(
+        unit.contains("MemoryDenyWriteExecute=yes\n") && !unit.contains("SystemCallFilter=chroot"),
+        "no browser, so none of a browser's exceptions:\n{unit}"
+    );
+    assert!(!image.exists(POLICY), "and no browser policy");
+    let asked = sandbox.asked.lock().expect("ours");
+    assert!(asked.iter().any(|word| word == "weston"), "{asked:?}");
+    assert!(!asked.iter().any(|word| word == "chromium"), "{asked:?}");
+}
+
+#[test]
+fn an_application_on_the_console_draws_in_text_with_no_compositor() {
+    let sandbox = Recording::default();
+    let image = build(
+        &application("  display: console\n")
+            .replace("[/usr/bin/foot, --fullscreen]", "[/usr/bin/htop]"),
+        &sandbox,
+    );
+    let unit = text(&image, UNIT);
+    for line in [
+        "ExecStart=/usr/bin/htop\n",
+        "Type=simple\n",
+        "TTYPath=/dev/tty1\n",
+        "StandardOutput=tty\n",
+        "Environment=XDG_SESSION_TYPE=tty\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    assert!(!image.exists(WESTON), "no compositor's configuration");
+    let asked = sandbox.asked.lock().expect("ours");
+    assert!(!asked.iter().any(|word| word == "weston"), "{asked:?}");
+    assert!(
+        asked.iter().any(|word| word == "libpam-systemd"),
+        "{asked:?}"
+    );
+}
+
+#[test]
+fn a_kiosk_that_needs_root_runs_as_root_and_one_that_waits_waits() {
+    let root = text(
+        &build(
+            "schema: 2\nname: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/app]\n  \
+             display: console\n",
+            &Recording::default(),
+        ),
+        UNIT,
+    );
+    assert!(root.contains("User=root\n"), "{root}");
+    let waiting = text(
+        &build(
+            &kiosk(
+                "services:\n  - name: dashboard\n    description: The dashboard\n    command: \
+                 /usr/bin/dashboard\n    isolated: true\n",
+            )
+            .replace(
+                "  url: https://intranet.example.com/lobby\n",
+                "  url: http://localhost:8080/\n  service: dashboard\n",
+            ),
+            &Recording::default(),
+        ),
+        UNIT,
+    );
+    assert!(
+        waiting.contains("Wants=network-online.target dashboard.service\n")
+            && waiting.contains("After=network-online.target dashboard.service"),
+        "{waiting}"
+    );
+}

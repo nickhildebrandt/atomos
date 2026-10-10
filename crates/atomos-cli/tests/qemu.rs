@@ -690,13 +690,16 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     let at = workspace("built-vm");
     // The runner as it ships, and two filesystems somebody else made for it,
     // mounted by what they are (Q-114): one by its UUID, and a subvolume of a
-    // btrfs one by its label.
+    // btrfs one by its label. And a kiosk on its console, in text, with no
+    // display server (Q-113).
     let configuration = at.join("runner.atomos.yaml");
     std::fs::write(
         &configuration,
         format!(
             "{}\nmounts:\n  - path: /srv/cache\n    uuid: {CACHE_UUID}\n  \
-             - path: /var/lib/builds\n    label: scratch\n    subvolume: builds\n",
+             - path: /var/lib/builds\n    label: scratch\n    subvolume: builds\n\
+             packages: [procps]\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
+             user: kiosk\n  command: [/usr/bin/top, -b, -d, '5']\n  display: console\n",
             std::fs::read_to_string(VM_CONFIGURATION).expect("the example")
         ),
     )
@@ -763,6 +766,9 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         "mounts:filesystem/var/lib/builds",
         "mounts:subvolume/var/lib/builds",
         "mounts:confined/srv/cache",
+        "kiosk:shows",
+        "kiosk:display",
+        "kiosk:hardened",
     ] {
         assert!(
             reported(&said)
@@ -802,6 +808,16 @@ const KIOSK_PAGE: &str = "https://intranet.example.com/lobby";
 /// What the test serves instead: a page whose colour is the answer.
 const PAGE: &str = include_str!("fixtures/kiosk.html");
 
+/// Where it goes, on an origin the kiosk is allowed to go to.
+const ELSEWHERE: &str = include_str!("fixtures/kiosk-elsewhere.html");
+
+/// The colour of that page.
+const GONE_ELSEWHERE: [u8; 3] = [0x7a, 0x3c, 0xc2];
+
+/// The colour of the page a browser shows for an address its policy refuses:
+/// white, with a little grey on it.
+const REFUSED_BY_POLICY: [u8; 3] = [0xff, 0xff, 0xff];
+
 /// The page's colours, as `fixtures/kiosk.html` paints them.
 const IN_ITS_LANGUAGE: [u8; 3] = [0x00, 0x66, 0xcc];
 const ON_ITS_KEYBOARD: [u8; 3] = [0x00, 0xaa, 0x44];
@@ -825,9 +841,26 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
     // HTTP, kernel, systemd -- answers its own claims, and shows its page on
     // its screen, in its language and typed on its keyboard (Q-109).
     let at = workspace("built-kiosk");
+    // Three origins: the page's, one it may go to, and one it may not (Q-113).
     let served_from = at.join("served");
-    std::fs::create_dir_all(&served_from).expect("a directory to serve");
-    std::fs::write(served_from.join("kiosk.html"), PAGE).expect("the page");
+    let allowed_from = at.join("allowed");
+    let refused_from = at.join("refused");
+    for directory in [&served_from, &allowed_from, &refused_from] {
+        std::fs::create_dir_all(directory).expect("a directory to serve");
+    }
+    let allowed = Served::start(&allowed_from);
+    let refused = Served::start(&refused_from);
+    std::fs::write(
+        served_from.join("kiosk.html"),
+        PAGE.replace("ALLOWED", &allowed.url("elsewhere.html")),
+    )
+    .expect("the page");
+    std::fs::write(
+        allowed_from.join("elsewhere.html"),
+        ELSEWHERE.replace("REFUSED", &refused.url("refused.html")),
+    )
+    .expect("the page it may go to");
+    std::fs::write(refused_from.join("refused.html"), PAGE).expect("the page it may not");
     let served = Served::start(&served_from);
 
     // The example, showing the page the host serves rather than its own.
@@ -839,9 +872,21 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
         "the example shows {KIOSK_PAGE}"
     );
     let configuration = at.join("kiosk.atomos.yaml");
+    let origin = |url: &str| {
+        url.rsplit_once('/')
+            .map_or(url, |(origin, _)| origin)
+            .to_owned()
+    };
     std::fs::write(
         &configuration,
-        example.replace(KIOSK_PAGE, &served.url("kiosk.html")),
+        example.replace(
+            &format!("url: {KIOSK_PAGE}\n"),
+            &format!(
+                "url: {}\n  allow: [{}]\n",
+                served.url("kiosk.html"),
+                origin(&allowed.url("elsewhere.html"))
+            ),
+        ),
     )
     .expect("the configuration");
 
@@ -898,6 +943,27 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
         ON_ITS_KEYBOARD,
         "a `z` typed on a German keyboard",
         &said,
+    );
+    it_goes_only_where_it_may(&machine, &allowed, &refused, &said);
+}
+
+/// Where a kiosk's page may go (Q-113): an allowed origin, and from there one
+/// that is not -- which the browser does not even ask for.
+fn it_goes_only_where_it_may(machine: &Machine, allowed: &Served, refused: &Served, said: &str) {
+    machine.press(&["a"]).expect("a key pressed");
+    on_the_screen(machine, GONE_ELSEWHERE, "the allowed origin's page", said);
+    assert!(allowed.fetched("elsewhere.html") >= 1, "it went there");
+    machine.press(&["b"]).expect("a key pressed");
+    on_the_screen(
+        machine,
+        REFUSED_BY_POLICY,
+        "the browser's page for an address its policy refuses",
+        said,
+    );
+    assert_eq!(
+        refused.fetched("refused.html"),
+        0,
+        "an origin not allowed is never asked for"
     );
 }
 

@@ -17,6 +17,7 @@
 
 pub mod accounts;
 pub mod advisories;
+pub mod caveats;
 mod coherence;
 pub mod country;
 pub mod decisions;
