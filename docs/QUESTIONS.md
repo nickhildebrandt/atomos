@@ -308,4 +308,65 @@ cycle — because it is one mechanism for both lives of a machine, which is what
 "the permutations stay small, no special cases" asks for. **a** is the smaller
 step if you would rather keep compile time wherever it is possible.
 
+---
+
+## Q-120 — The vault at boot: talking to NetworkManager, and a VM that opens unattended
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-10 |
+| **Area** | Q-115 (the vault at boot), Q-112 (PPPoE, whose password it delivers), §4, §5, §14 |
+| **Status** | open — two choices the build of Q-115 cannot make alone |
+
+Q-115 is decided down to its parts: an early unit asks for the passphrase or
+loads the TPM credential, `atomos-agent` holds the open vault and answers on a
+Unix socket, a table in the image says which unit may read which entry, asked
+of the kernel by the peer's cgroup, and **NetworkManager's two secrets go
+through a secret agent of atomos's**. Building it, two things are not settled.
+
+**1. How the secret agent speaks D-Bus.** NetworkManager asks a secret agent
+over the system bus (`org.freedesktop.NetworkManager.SecretAgent.GetSecrets`,
+registered through `AgentManager.Register`); nothing else in atomos speaks
+D-Bus. And the agent runs *in the image*, as a program atomos ships beside
+itself like `atomos-init` — so it has to run on Debian stable whatever the
+build machine is, which is why those are static musl binaries (§5).
+
+a. **`zbus`** — pure Rust, the D-Bus crate most of the ecosystem uses, static
+   with musl at no cost. But it is async inside, with an executor of its own
+   even behind its blocking API, and §14 keeps async in `atomos-oci` alone: it
+   needs a named exception, "the secret agent's bus".
+b. **`dbus`** — the binding of `libdbus`, synchronous, widely used. Linking C is
+   allowed (§3); but a static musl `libdbus` is not something Debian ships, so
+   it would be built from source in the build of the agent — or the agent links
+   the image's own `libdbus` dynamically, glibc and all, and is then built for
+   the image's Debian rather than shipped beside `atomos`.
+c. **A D-Bus client of our own** — the handful of messages the agent needs
+   (authentication, `Hello`, `Register`, answering `GetSecrets` with a
+   dictionary of variants), synchronous, fuzzed at its parser like every other
+   format atomos reads (§4). About two days, and a protocol to own.
+
+**2. How a virtual machine opens its vault with nobody at its console.** Q-115
+names two ways — a passphrase typed when asked, and a credential the installer
+sealed to the TPM. A virtual machine has no installer (Q-114), and a runner VM
+nobody sits at cannot type. systemd already takes credentials **from the
+hypervisor** (SMBIOS type 11, `-smbios type=11,value=io.systemd.credential:…`
+in QEMU; libvirt and Proxmox have their own spelling), and a unit imports them
+with `ImportCredential=`. That would be a third way, for `target: vm`: the
+passphrase handed in by whoever starts the machine — and it is also the one way
+the acceptance test can open a vault without typing at a console.
+
+a. **Allow it**, for virtual machines only and said in their summary: the
+   passphrase as a hypervisor credential; never a fallback after a failed TPM
+   seal (Q-115 stands).
+b. **Not allow it**: a VM's vault is typed at its console, and the acceptance
+   test types it over the serial line.
+
+**My recommendation: 1c and 2a.** 1c because the agent is small, runs as root
+in every machine with a secret, and a protocol of a dozen messages is cheaper to
+own and to fuzz than either an async runtime in the image or a C library built
+for musl; 2a because a runner VM is exactly the machine nobody types at, and the
+hypervisor is the one thing a VM trusts already. Until this is answered, the
+vault stays out of the image (as today) and PPPoE (Q-112), whose password it
+delivers, waits with it.
+
 No other question is open.
