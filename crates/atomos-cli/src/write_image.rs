@@ -70,6 +70,7 @@ pub(crate) fn write_image(
     output: &Output,
 ) -> Result<()> {
     let kind = destination_of(destination)?;
+    the_image_is_not_where_it_goes(source, destination)?;
     // Before the first step: a run that would stop to ask, with nobody there
     // to answer, is refused now rather than halfway (§6b).
     if kind == Destination::Device && !yes && !atomos_tui::attended() {
@@ -98,10 +99,18 @@ pub(crate) fn write_image(
     let (mut image, size) = route.run(checking_source, || {
         let mut image = std::fs::File::open(source)
             .with_context(|| format!("cannot read {}", source.display()))?;
-        let size = image
+        let found = image
             .metadata()
-            .with_context(|| format!("cannot read {}", source.display()))?
-            .len();
+            .with_context(|| format!("cannot read {}", source.display()))?;
+        // A pipe or a device has no length to look at both ends of: an image
+        // is a file atomos wrote.
+        if !found.is_file() {
+            anyhow::bail!(
+                "{} is not a file: an image is the `raw` file a build wrote",
+                source.display()
+            );
+        }
+        let size = found.len();
         is_a_disk_image(&mut image, size).with_context(|| format!("{}", source.display()))?;
         Ok::<_, anyhow::Error>((image, size))
     })?;
@@ -193,26 +202,33 @@ fn written(
         &format!("{} ({size} bytes)", atomos_output::size(size)),
     ]);
     summary.row(["Took", &atomos_output::duration(took)]);
-    if let Some(rate) = per_second(size, took) {
-        summary.row(["Rate", &format!("{}/s", atomos_output::size(rate))]);
-    }
     if disk.is_some() {
+        if let Some(rate) = per_second(size, took) {
+            summary.row(["Rate", &format!("{}/s", atomos_output::size(rate))]);
+        }
         summary.row(["Device", "flushed; it may be removed now"]);
     }
     summary
 }
 
 /// Bytes a second, over a time long enough to say one.
+///
+/// Only for a device, where every byte of the image goes out, holes as
+/// zeroes: into a file the holes stay holes and the data may be shared rather
+/// than copied, and the size over the time is a number nothing moved at.
 fn per_second(bytes: u64, took: std::time::Duration) -> Option<u64> {
     let micros = u64::try_from(took.as_micros())
         .ok()
-        .filter(|micros| *micros > 0)?;
+        .filter(|micros| *micros >= 1_000_000)?;
     u64::try_from(u128::from(bytes) * 1_000_000 / u128::from(micros)).ok()
 }
 
 /// Refuse what is not a disk image: a GUID partition table where one starts,
 /// and none of the formats only a hypervisor reads.
 fn is_a_disk_image(image: &mut std::fs::File, size: u64) -> Result<()> {
+    if size < 1024 {
+        anyhow::bail!("too short to be a disk image: {size} bytes");
+    }
     let mut front = [0u8; 1024];
     image
         .read_exact(&mut front)
@@ -249,6 +265,28 @@ fn refused(front: &[u8; 1024], back: &[u8; 512]) -> Option<String> {
          image from `output`"
             .to_owned()
     })
+}
+
+/// Refuse to write an image over itself -- by its own name, another link to
+/// it, or a device that is the image's own: the destination is emptied before
+/// a byte is copied, and what was the image would be gone.
+fn the_image_is_not_where_it_goes(source: &Path, destination: &Path) -> Result<()> {
+    let (Ok(image), Ok(there)) = (std::fs::metadata(source), std::fs::metadata(destination)) else {
+        return Ok(());
+    };
+    let same_file = image.dev() == there.dev() && image.ino() == there.ino();
+    let same_device = image.file_type().is_block_device()
+        && there.file_type().is_block_device()
+        && image.rdev() == there.rdev();
+    if same_file || same_device {
+        anyhow::bail!(
+            "{} is the image {} itself, and writing it there would empty it before a byte was \
+             copied: name another destination",
+            destination.display(),
+            source.display()
+        );
+    }
+    Ok(())
 }
 
 /// Whether the destination is a device or a file -- or something that is
@@ -411,10 +449,14 @@ fn copy(
     let buffer = &mut storage[start..start + CHUNK];
     let mut at = 0;
     while at < size {
-        // Where the image next holds anything; the end when nothing.
-        let data = rustix::fs::seek(&*image, rustix::fs::SeekFrom::Data(at))
-            .unwrap_or(size)
-            .min(size);
+        // Where the image next holds anything; the end when nothing does. A
+        // filesystem that cannot say is taken to hold data here, so that
+        // nothing it holds is taken for a hole.
+        let data = match rustix::fs::seek(&*image, rustix::fs::SeekFrom::Data(at)) {
+            Ok(data) => data.min(size),
+            Err(rustix::io::Errno::NXIO) => size,
+            Err(_) => at,
+        };
         if data > at {
             let hole = data - at;
             if *kind == Destination::Device {
@@ -623,7 +665,7 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{ALIGNED, Out, mounted, refused, write_image};
+    use super::{ALIGNED, Out, mounted, per_second, refused, write_image};
 
     /// The first kilobyte of a GPT disk.
     fn gpt() -> [u8; 1024] {
@@ -646,6 +688,14 @@ mod tests {
         footer[..8].copy_from_slice(b"conectix");
         assert!(refused(&gpt(), &footer).is_some_and(|why| why.contains("VHD")));
         assert!(refused(&[0; 1024], &[0; 512]).is_some_and(|why| why.contains("GUID")));
+    }
+
+    #[test]
+    fn a_rate_is_said_only_over_a_second() {
+        let second = std::time::Duration::from_secs(1);
+        assert_eq!(per_second(4 << 30, 8 * second), Some(512 << 20));
+        assert_eq!(per_second(4 << 30, second / 2), None);
+        assert_eq!(per_second(4 << 30, std::time::Duration::ZERO), None);
     }
 
     /// Write data, zeroes and a tail that no block is a multiple of, as a
@@ -725,10 +775,33 @@ mod tests {
         let copied = std::fs::read(&destination).expect("there");
         let refused = write_image(&directory.join("missing"), &destination, false, &output);
         let onto_a_directory = write_image(&source, &directory, false, &output);
+        // Never over itself, by its own name or by another: the image would be
+        // emptied before a byte of it was copied.
+        let link = directory.join("link.img");
+        std::os::unix::fs::symlink(&source, &link).expect("a link");
+        let said = |result: anyhow::Result<()>| format!("{:#}", result.expect_err("refused"));
+        let over_itself = said(write_image(&source, &source, false, &output));
+        let over_a_link = said(write_image(&source, &link, false, &output));
+        let still = std::fs::read(&source).expect("there");
+        let from_a_pipe = said(write_image(
+            Path::new("/dev/null"),
+            &destination,
+            false,
+            &output,
+        ));
+        let short = directory.join("short.img");
+        std::fs::write(&short, b"too short").expect("written");
+        let too_short = said(write_image(&short, &destination, false, &output));
         let _ = std::fs::remove_dir_all(&directory);
         assert!(copied == image, "the copy is the image");
         assert!(refused.is_err());
         assert!(format!("{:#}", onto_a_directory.expect_err("refused")).contains("neither a disk"));
+        for said in [&over_itself, &over_a_link] {
+            assert!(said.contains("is the image"), "{said}");
+        }
+        assert!(still == image, "and the image is as it was");
+        assert!(from_a_pipe.contains("is not a file"), "{from_a_pipe}");
+        assert!(too_short.contains("too short"), "{too_short}");
     }
 
     #[test]

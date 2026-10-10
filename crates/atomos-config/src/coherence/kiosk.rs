@@ -100,6 +100,18 @@ fn what_it_shows_goes_with_what_it_is_shown_on(
 
 /// A declared account, or root, said in so many words: one of the two.
 fn it_runs_as_one_account(path: &str, kiosk: &Kiosk, block: Location) -> Result<(), ConfigError> {
+    if kiosk.as_root()
+        && kiosk.url.is_some()
+        && let Some(root) = &kiosk.needs_root
+    {
+        return Err(refused(
+            path,
+            "a web page shown as root",
+            (location(root), "kiosk.needs_root", "beside `url`"),
+            "a browser never needs root, and Chromium refuses to run as root with its \
+             sandbox: show the page as a service account with `user`",
+        ));
+    }
     match (&kiosk.user, kiosk.as_root()) {
         (Some(_), false) | (None, true) => Ok(()),
         (Some(user), true) => Err(refused(

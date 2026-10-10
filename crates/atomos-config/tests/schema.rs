@@ -2582,3 +2582,20 @@ fn a_mount_names_its_filesystem_once_and_by_a_name_udev_links_as_it_is() {
         assert_eq!(refused.field, field, "{body}");
     }
 }
+
+#[test]
+fn a_mount_point_is_one_a_unit_can_say() {
+    for body in [
+        "mounts:\n  - path: \"/srv/50%\"\n    label: scratch\n",
+        "mounts:\n  - path: \"/srv/a\\\\\"\n    label: scratch\n",
+        "storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+         subvolumes:\n        - name: srv\n          mount: \"/srv/50%\"\n",
+    ] {
+        let refused = expect_invalid(body);
+        assert!(
+            refused.problem.contains("cannot say"),
+            "{body}: {}",
+            refused.problem
+        );
+    }
+}

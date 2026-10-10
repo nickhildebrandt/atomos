@@ -244,8 +244,8 @@ fn a_page_goes_nowhere_but_its_own_origin_and_the_ones_allowed() {
     assert_eq!(read["URLBlocklist"], serde_json::json!(["*"]));
     assert_eq!(
         read["URLAllowlist"],
-        serde_json::json!(["https://.intranet.example.com"]),
-        "this host, and not its subdomains"
+        serde_json::json!(["https://.intranet.example.com:443"]),
+        "this host, and not its subdomains; this port, and not every other"
     );
     let allowed = text(
         &build(
@@ -262,8 +262,8 @@ fn a_page_goes_nowhere_but_its_own_origin_and_the_ones_allowed() {
     assert_eq!(
         read["URLAllowlist"],
         serde_json::json!([
-            "https://.intranet.example.com",
-            "https://.cdn.example.com",
+            "https://.intranet.example.com:443",
+            "https://.cdn.example.com:443",
             "http://.10.0.2.2:8080"
         ])
     );

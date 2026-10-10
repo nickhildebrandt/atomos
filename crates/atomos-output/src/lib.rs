@@ -400,6 +400,24 @@ mod tests {
     }
 
     #[test]
+    fn a_route_that_ends_before_its_plan_still_says_what_ended() {
+        // A command that stops outside any step -- a cache nobody can say
+        // where it is -- still shows the steps that had ended.
+        let (output, kept) = Output::kept(false);
+        let route = output.route("Build gw");
+        route
+            .step("Read configuration", || Ok::<_, ()>(()))
+            .expect("read");
+        assert_eq!(said(&kept), "", "held while the route may still be planned");
+        drop(route);
+        assert!(
+            said(&kept).starts_with(" \u{2713} [1] Read configuration"),
+            "{}",
+            said(&kept)
+        );
+    }
+
+    #[test]
     fn a_step_that_fails_before_the_plan_says_what_ended_before_it() {
         let (output, kept) = Output::kept(false);
         let route = output.route("Build gw");

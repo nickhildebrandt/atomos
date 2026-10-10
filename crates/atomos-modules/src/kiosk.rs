@@ -384,10 +384,21 @@ fn policy(allowed: &[&str]) -> String {
 }
 
 /// An origin as Chromium's address filter writes one, in JSON: the leading dot
-/// makes it this host and not its subdomains.
+/// makes it this host and not its subdomains, and the port -- the scheme's own
+/// where the address says none -- this port and not every other.
 fn filter(origin: &str) -> String {
     let (scheme, host) = origin.split_once("://").unwrap_or(("", origin));
-    format!("\"{scheme}://.{host}\"")
+    let port = if host
+        .rsplit_once(':')
+        .is_some_and(|(_, port)| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()))
+    {
+        ""
+    } else if scheme == "https" {
+        ":443"
+    } else {
+        ":80"
+    };
+    format!("\"{scheme}://.{host}{port}\"")
 }
 
 /// The unit: what the kiosk shows, as its account, in a session on the

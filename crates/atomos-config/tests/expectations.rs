@@ -2886,3 +2886,55 @@ fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
         "a filesystem's top is no subvolume"
     );
 }
+
+#[test]
+fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space() {
+    // A script is run by its interpreter, so its path is the command line's
+    // second word; and a path may hold a space, which is not split at.
+    let account = std::process::Command::new("id")
+        .arg("-un")
+        .output()
+        .expect("id runs");
+    let account = String::from_utf8(account.stdout)
+        .expect("text")
+        .trim()
+        .to_owned();
+    let at = std::env::temp_dir().join(format!("atomos kiosk app {}", std::process::id()));
+    std::fs::create_dir_all(&at).expect("a directory");
+    let script = at.join("run.sh");
+    std::fs::write(&script, "sleep 30\n").expect("a script");
+    let script = script.to_str().expect("text").to_owned();
+    let mut running = std::process::Command::new("/bin/sh")
+        .arg(&script)
+        .spawn()
+        .expect("it runs");
+    std::thread::sleep(std::time::Duration::from_millis(200));
+
+    let asked = |program: &str| {
+        let claim = derive(&config(&format!(
+            "schema: 2\nname: lobby\nusers:\n  - name: {account}\n    service: true\nkiosk:\n  \
+             user: {account}\n  command: [\"{program}\"]\n"
+        )))
+        .into_iter()
+        .find(|e| e.id == "kiosk:shows")
+        .expect("claimed");
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a script: {:?}", claim.check);
+        };
+        std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .status()
+            .expect("sh runs")
+            .success()
+    };
+    let found = asked(&script);
+    let elsewhere = asked("/opt/nothing/run.sh");
+    let _ = running.kill();
+    let _ = running.wait();
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(
+        found,
+        "the script, behind its interpreter, with a space in its path"
+    );
+    assert!(!elsewhere, "and not another program");
+}

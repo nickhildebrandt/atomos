@@ -40,7 +40,7 @@ atomos's own (§12a).
 | `kiosk.command` | list of words | — | this or `url` | An application: its program by its absolute path, then its arguments, run as written — no shell, no `PATH` lookup. Installed with `packages`, put there with `files` |
 | `kiosk.display` | `weston` or `console` | `weston` | no | What it is shown on: Weston's kiosk shell, or the first console with no display server, for a command that draws in text. A page needs Weston |
 | `kiosk.user` | account name | — | this or `needs_root` | The account the kiosk runs as. **A requirement**: it has to be declared under `users`, and as a service account (`service: true`) — the kiosk is shown to whoever walks past, so the account it runs as has no password, shell, home or key that would let somebody in as it. Refused otherwise, at this field, naming the service accounts there are |
-| `kiosk.needs_root` | bool | false | this or `user` | Runs it as root instead — a kiosk that drives hardware only root may touch. The build warns every time, and the record keeps the warning |
+| `kiosk.needs_root` | bool | false | this or `user` | Runs it as root instead — a kiosk that drives hardware only root may touch. The build warns every time, and the record keeps the warning. An application only: a browser never needs root, and Chromium will not keep its sandbox as root, so a page shown as root is refused |
 | `kiosk.service` | service name | none | no | The service on this machine that serves what it shows — a page on `localhost`, say: a reference to `services`, which the kiosk wants and starts after |
 
 Absent, the machine shows nothing of its own accord.
@@ -128,8 +128,9 @@ that never blanks or locks, and no requirement that a keyboard be plugged in.
 
 **Nowhere but where it may go** (Q-113): the policy refuses every address
 (`URLBlocklist: ["*"]`) and allows the page's own origin and the ones `allow`
-lists (`URLAllowlist`), each as this host and not its subdomains — a link to
-anywhere else is shown the browser's own refusal, and never asked for.
+lists (`URLAllowlist`), each as this host and not its subdomains, and this
+port — the scheme's own where the address names none — and not every other: a
+link to anywhere else is shown the browser's own refusal, and never asked for.
 
 On the console, `display: console`: the command has the first console as its
 terminal and writes to it (`StandardOutput=tty`), in a session logind knows; no

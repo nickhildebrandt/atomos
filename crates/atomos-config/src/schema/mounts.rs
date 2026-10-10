@@ -84,6 +84,7 @@ impl Mount {
 pub(super) fn validate(path: &str, mounts: &[Mount]) -> Result<(), ConfigError> {
     for mount in mounts {
         super::validate_absolute_path(path, &mount.path, "mounts.path")?;
+        validate_mount_point(path, &mount.path, "mounts.path")?;
         match (&mount.uuid, &mount.label) {
             (Some(_), Some(label)) => {
                 return Err(invalid(
@@ -151,22 +152,56 @@ pub(super) fn validate(path: &str, mounts: &[Mount]) -> Result<(), ConfigError> 
     Ok(())
 }
 
-/// A filesystem UUID as `blkid` writes one: hex digits and hyphens, a
-/// 128-bit UUID or a FAT volume's serial.
+/// A filesystem UUID as `blkid` writes one, which is the name udev links it
+/// under: hex digits and hyphens -- a 128-bit UUID in lower case, as blkid
+/// writes those, or a FAT volume's serial in upper case, as it writes that.
 fn is_uuid(value: &str) -> bool {
-    (4..=36).contains(&value.len())
+    let shaped = (4..=36).contains(&value.len())
         && value.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
         && value.chars().any(|c| c.is_ascii_hexdigit())
         && !value.starts_with('-')
-        && !value.ends_with('-')
+        && !value.ends_with('-');
+    // The long form is the one blkid writes in lower case, and a link in upper
+    // case is one udev never makes: the mount would wait for it at every boot.
+    shaped && (value.len() != 36 || !value.chars().any(|c| c.is_ascii_uppercase()))
 }
 
-/// Text udev puts into a link's name as it is.
+/// Text udev puts into a link's name as it is -- and a name, not `.` or `..`.
 fn is_plain(value: &str, longest: usize) -> bool {
     (1..=longest).contains(&value.len())
+        && value != "."
+        && value != ".."
         && value
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+/// A mount point systemd can say in a unit: no control character, no `%`,
+/// which it reads as a specifier, no space at an end, and no backslash at the
+/// end, which joins a line to the next. Shared with the pools' mounts.
+pub(crate) fn validate_mount_point(
+    path: &str,
+    value: &Spanned<String>,
+    field: &str,
+) -> Result<(), ConfigError> {
+    let text = &value.value;
+    if text.chars().any(char::is_control)
+        || text.contains('%')
+        || text.trim() != text.as_str()
+        || text.ends_with('\\')
+    {
+        return Err(invalid(
+            path,
+            value,
+            field,
+            "a mount point a unit cannot say",
+            "a path with no control character, no `%`, no space at either end and no backslash \
+             at the end",
+            "systemd reads `%` as a specifier and a backslash at the end as a line going on: \
+             name the directory without them",
+        ));
+    }
+    Ok(())
 }
 
 /// A subvolume's path inside its filesystem.
@@ -200,7 +235,7 @@ fn invalid(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_subvolume, is_uuid};
+    use super::{is_plain, is_subvolume, is_uuid};
 
     #[test]
     fn a_uuid_is_what_blkid_writes() {
@@ -219,9 +254,18 @@ mod tests {
             "0e5c/1d2b",
             "----",
             "zzzz-zzzz",
+            "0E5C1D2B-9A7F-4E63-8A1B-2C3D4E5F6A7B",
         ] {
             assert!(!is_uuid(unusable), "{unusable}");
         }
+    }
+
+    #[test]
+    fn a_label_is_a_name_and_not_a_way_up() {
+        assert!(is_plain("scratch", 255));
+        assert!(is_plain(".hidden", 255));
+        assert!(!is_plain(".", 255));
+        assert!(!is_plain("..", 255));
     }
 
     #[test]

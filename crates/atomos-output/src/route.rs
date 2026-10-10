@@ -367,9 +367,17 @@ impl Route {
 
 impl Drop for Route {
     /// Nothing of a route outlives it on the screen: a command that stops
-    /// halfway leaves its lines, not its indicators.
+    /// halfway leaves its lines, not its indicators -- and the lines of the
+    /// steps that ended before it knew its length, which would otherwise never
+    /// be said.
     fn drop(&mut self) {
         let mut state = self.shared.state();
+        if !state.planned {
+            let (look, width) = (self.output.look(), self.output.width());
+            for held in std::mem::take(&mut state.held) {
+                self.output.emit(&line(look, &state, held, width));
+            }
+        }
         for step in &mut state.steps {
             if let Phase::Running { bar: Some(bar), .. } = &step.phase {
                 bar.finish_and_clear();

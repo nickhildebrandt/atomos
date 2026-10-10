@@ -123,10 +123,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// The script that finds a process of `account`'s whose first word matches
-/// `program` -- a `case` pattern -- and, when there is one, with `word` among
-/// its words.
+/// The script that finds a process of `account`'s started as `program` -- a
+/// `case` pattern, matched against the first word of its command line or the
+/// second, for a program an interpreter runs -- and, when there is one, with
+/// `word` among its words. Chromium writes its command line back as one
+/// string, so for it the words are split at spaces as well as at NULs; an
+/// application's are not, because a path may hold a space.
 fn showing(account: &str, program: &str, word: Option<&str>) -> String {
+    let browser = program.starts_with('*');
     let with = word.map_or_else(
         || "exit 0".to_owned(),
         |word| {
@@ -136,16 +140,24 @@ fn showing(account: &str, program: &str, word: Option<&str>) -> String {
             )
         },
     );
-    let pattern = if program.starts_with('*') {
+    let pattern = if browser {
         program.to_owned()
     } else {
         quoted(program)
     };
+    let split = if browser {
+        "'\\0 ' '\\n\\n'"
+    } else {
+        "'\\0' '\\n'"
+    };
     format!(
         "for process in /proc/[0-9]*; do \
          [ \"$(stat -c %U \"$process\" 2>/dev/null)\" = {} ] || continue; \
-         words=$(tr '\\0 ' '\\n\\n' < \"$process/cmdline\" 2>/dev/null) || continue; \
-         case \"$(printf '%s\\n' \"$words\" | head -n 1)\" in {pattern}) ;; *) continue ;; esac; \
+         words=$(tr {split} < \"$process/cmdline\" 2>/dev/null) || continue; \
+         first=$(printf '%s\\n' \"$words\" | head -n 1); \
+         second=$(printf '%s\\n' \"$words\" | sed -n 2p); \
+         case \"$first\" in {pattern}) ;; *) case \"$second\" in {pattern}) ;; *) continue ;; \
+         esac ;; esac; \
          {with}; \
          done; exit 1",
         quoted(account)
@@ -166,8 +178,11 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
             format!(
                 "for process in /proc/[0-9]*; do \
                  [ \"$(stat -c %U \"$process\" 2>/dev/null)\" = {} ] || continue; \
-                 case \"$(tr '\\0' '\\n' < \"$process/cmdline\" 2>/dev/null | head -n 1)\" in \
-                 {pattern}) ;; *) continue ;; esac; \
+                 words=$(tr '\\0' '\\n' < \"$process/cmdline\" 2>/dev/null) || continue; \
+                 first=$(printf '%s\\n' \"$words\" | head -n 1); \
+                 second=$(printf '%s\\n' \"$words\" | sed -n 2p); \
+                 case \"$first\" in {pattern}) ;; *) case \"$second\" in {pattern}) ;; \
+                 *) continue ;; esac ;; esac; \
                  [ \"$(readlink \"$process/fd/0\")\" = /dev/tty1 ] && exit 0; \
                  done; exit 1",
                 quoted(account)

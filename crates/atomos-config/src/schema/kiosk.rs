@@ -223,7 +223,16 @@ fn address(path: &str, value: &Spanned<String>, field: &str) -> Result<(), Confi
             "a kiosk shows a web page; write the address with its scheme",
         ));
     };
-    if rest.split(['/', '?', '#']).next().is_none_or(str::is_empty) {
+    // The host, without who logs in and without the port.
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let host = match host.rsplit_once(':') {
+        Some((name, port)) if !port.contains(']') => name,
+        _ => host,
+    };
+    if host.is_empty() {
         return Err(invalid(
             "no host",
             "write the host the page is on after the scheme",

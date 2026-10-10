@@ -604,7 +604,8 @@ is shown to whoever walks past and the account it runs as has no way in. A name
 `users` does not declare, or a person's account, is refused at `kiosk.user`. Or
 `needs_root: true`, for a kiosk that drives hardware only root may touch: it
 runs as root, and **the build warns about it every time**, and the record keeps
-the warning. Both, or neither, is refused.
+the warning. Both, or neither, is refused — and so is a page shown as root: a
+browser never needs it, and Chromium will not keep its sandbox under it.
 
 **An address is written as an address**: absolute, `http` or `https`, with a
 host, and a space or a character beyond ASCII percent-encoded — not left for a
@@ -702,9 +703,12 @@ format it (Q-114). A mount is `nodev` and `nosuid` like every mount of
 atomos's, waits ten seconds for its filesystem and then fails loudly (Q-061).
 
 Refused: both `uuid` and `label`, or neither; a UUID that is not hex and
-hyphens as `blkid` writes it; a label or a subvolume udev would link with
-escapes; a path the image owns (`/usr`, `/etc`, …); a path that is already a
-mount's or a pool's subvolume's; and a file copied where a mount would cover it.
+hyphens as `blkid` writes it — a long one in lower case, as udev links it; a
+label or a subvolume udev would link with escapes, and `.` or `..` as either; a
+path with a control character, a `%`, a space at either end or a backslash at
+the end, which a mount unit cannot say; a path the image owns (`/usr`, `/etc`,
+…); a path that is already a mount's or a pool's subvolume's; and a file copied
+where a mount would cover it.
 
 ## Two levels of checking, both before anything is built
 

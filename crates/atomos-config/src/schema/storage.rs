@@ -175,6 +175,7 @@ pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), ConfigError>
             validate_subvolume_name(path, &subvolume.name)?;
             if let Some(mount) = &subvolume.mount {
                 super::validate_absolute_path(path, mount, "storage.pools.subvolumes.mount")?;
+                super::mounts::validate_mount_point(path, mount, "storage.pools.subvolumes.mount")?;
             }
         }
     }

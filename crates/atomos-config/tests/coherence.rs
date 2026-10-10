@@ -2872,6 +2872,14 @@ fn a_kiosk_runs_as_its_account_or_as_root_said_so_and_never_both() {
         "{}",
         both.problem
     );
+    let a_page_as_root = expect_contradiction(
+        "schema: 2\nname: lobby\nkiosk:\n  needs_root: true\n  url: https://example.com/\n",
+    );
+    assert!(
+        a_page_as_root.problem.contains("a web page shown as root"),
+        "{}",
+        a_page_as_root.problem
+    );
     let nobody =
         expect_contradiction("schema: 2\nname: lobby\nkiosk:\n  command: [/usr/bin/console-app]\n");
     assert!(
