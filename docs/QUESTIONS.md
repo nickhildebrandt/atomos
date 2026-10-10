@@ -124,12 +124,12 @@ the number meaningful, because code comments and documents refer to them.
 | Q-094 | Every initramfs carries Debian's `busybox-static` at `/bin/busybox`, fetched at build time by the checksum the signed index names (the newest across the suites, in Debian's order of versions), kept, and nowhere in the root filesystem; the record and the SBOM name its package; a test image boots with `atomos.rescue` — [atomos-init](boot/atomos-init.md) |
 | Q-109 | A `kiosk:` block, `user` (a declared service account) and `url`: Weston in its kiosk shell from a unit of atomos's, in a session on the first console, and Chromium in kiosk mode in it, confined as far as a browser goes; the machine's locale and keyboard reach both; no X server; a `screendump` acceptance test reads the page off the screen, in German and typed on a German keyboard — [the kiosk module](modules/kiosk.md) |
 | Q-110 | Every format a build writes is written on a thread of its own once the UKI exists, the UKI among them: 2.7 s for four instead of 5.8 s; steps in parallel wait for a measurement, and keys that depend only on what a step reads are a question of their own when taken up — [decision 0027](decisions/0027-every-disk-from-one-layout.md) |
-| Q-111 | `atomos write-image` asks, naming the disk, and writes after `yes` — `--yes` for scripts, refused without a terminal — zeroing what the image does not hold with `BLKZEROOUT`, at least as fast as `dd` — [decided, to build](planning/decided.md#q-111--atomos-write-image-asks-and-zeroes-the-rest-with-blkzeroout) |
+| Q-111 | `atomos write-image` asks, naming the disk, and writes after `yes` — `--yes` for scripts, refused without a terminal — zeroing what the image does not hold with `BLKZEROOUT` (`FALLOC_FL_ZERO_RANGE`), past the page cache; built. The comparison with `dd` on a device needs root and is still to run — [the CLI](cli.md#atomos-write-image-source-destination) |
 | Q-112 | A PPPoE network's session device has the network's name, its port a derived one; NetworkManager gains `/dev/ppp` and `AF_PPPOX` with the profile; every rule lands on the right interface by itself — [decided, to build](planning/decided.md#q-112--a-pppoe-networks-session-has-its-name) |
 | Q-113 | The kiosk navigates its own origin or an `allow` list; shows a remote or a local web page or any application, with or without a display, as an account or — warned about — as root; Chromium set right by managed policy; no shipped unit touched — [decided, to build](planning/decided.md#q-113--the-kiosk-in-three-dimensions) |
 | Q-114 | The build makes a virtual machine's pools (`mkfs.btrfs` in the sandbox, UUIDs from the configuration); persistence follows from the configuration; mounts by UUID, label or btrfs; a stateless image applies its assignment file at every boot through a service of its own — [decided, to build](planning/decided.md#q-114--the-build-makes-a-virtual-machines-pools-persistence-follows-from-the-configuration) |
 | Q-115 | The vault at boot: the installer seals its key as a TPM-bound systemd credential, an early unit asks or loads it, `atomos-agent` holds it, a table in the image says which unit may read which entry, asked of the kernel — [decided, to build](planning/decided.md#q-115--the-vault-at-boot) |
-| Q-116 | A `bonds:` part of the settings file, the bond named as a port; LACP by default, active-backup and the balance modes under clear names — [decided, to build](planning/decided.md#q-116--bonds-in-the-settings-file) |
+| Q-116 | A `bonds:` part of the settings file, the bond named as a port; LACP by default, active-backup and the balance modes under clear names, checked every 100 ms; built, read back by `nmcli`, and booted: two machines on two wires agree on LACP — [the settings file](settings.md) |
 
 ---
 
@@ -194,5 +194,55 @@ c. **An overlay at the sandbox's boundary.** The tree stays data (decision
 **My leaning:** **a** and **c**, not **b**. Both keep every step its own cache
 entry and change no image; **b** trades the cheap edit Q-106 bought for a faster
 cold build, and an edit is what a person waits for most often.
+
+---
+
+## Q-118 — A virtual machine's pool: `mkfs.btrfs` makes a different disk every time
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-10 |
+| **Area** | Q-114 (the build makes a virtual machine's pools), §13, `atomos-image` |
+| **Status** | open — measured; the pools are not made until this is answered |
+
+Q-114 decided that the build runs `mkfs.btrfs` from the image's own
+`btrfs-progs` in the sandbox, with the UUIDs derived from the configuration *so
+that the same configuration is the same disk*. **That second half cannot be had
+from `mkfs.btrfs`.** Measured with btrfs-progs 6.14, Debian's: two runs on two
+files of 256 MiB, with the same `--label`, `--uuid`, `--device-uuid`, the same
+`--rootdir` and the same `--subvol`s, differ in **2032 bytes**:
+
+- the **chunk tree's UUID** is drawn at random, and every tree block carries it;
+- **each subvolume's UUID** is drawn at random, in its root item and in the UUID
+  tree;
+- the root items' `ctime`/`otime` and the root directories' times are **the
+  clock** when it ran — `SOURCE_DATE_EPOCH` is not read, and no option sets any
+  of the three.
+
+So a virtual machine's disk with a pool would be a different file every build,
+and §13's promise — the same configuration, the same bytes — would end at the
+ESP. Three ways:
+
+a. **A btrfs writer of our own**, as atomos writes squashfs, FAT, GPT, qcow2,
+   VMDK and VHD itself. What a pool needs at build time is small and fixed: an
+   *empty* filesystem with its subvolumes — the superblock and its copies, and
+   one leaf each for the chunk, root, extent, device, filesystem, checksum, UUID
+   and free-space trees — with every UUID and time derived. Held to `btrfs
+   check` and `btrfs inspect-internal dump-tree` against `mkfs.btrfs`'s own
+   output (equal but for the UUIDs and times), fuzzed where it reads, and mounted
+   in the VM boot test. No program on the build path at all. **About a day.**
+b. **`mkfs.btrfs` as decided**, the two UUIDs it takes derived, and the rest a
+   **named exception to §13** beside packages: a VM's disk with pools differs
+   build to build, the UKI on its ESP does not. **An hour or two.**
+c. `mkfs.btrfs`, then rewrite its random UUIDs, its times and every checksum
+   over them ourselves: half a writer's knowledge, and broken the day `mkfs`
+   lays out a tree differently. Not recommended.
+
+**My recommendation: a** — for the reason atomos writes every other format
+itself: byte identity is the contract, the filesystem a pool starts as is tiny
+and fixed, and there are oracles to hold it to. Until this is answered the
+pools stay unmade, as today (the build says so under "Not built yet"); the
+other halves of Q-114 — mounts by UUID, label or btrfs, and the assignment
+service of a stateless image — do not wait for it.
 
 No other question is open.
