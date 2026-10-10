@@ -32,6 +32,7 @@ pub struct Decision {
 pub fn derive(config: &Config) -> Vec<Decision> {
     let mut out = Vec::new();
     out.extend(resolver_and_forwarding(config));
+    out.extend(stateless(config));
     out.push(first_boot(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
@@ -126,6 +127,21 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
     ]
 }
 
+/// That an image is stateless, said only of one that is (Q-114): atomos
+/// decides it from the configuration, and a machine nothing outlives a boot on
+/// is one whose operator should know it -- and whose installer's checks of the
+/// hardware it is bound to do not run, because nothing installs it.
+fn stateless(config: &Config) -> Option<Decision> {
+    (!config.is_persistent()).then(|| Decision {
+        about: "persistence",
+        decided: "none: a stateless image".to_owned(),
+        because: "no pool is declared, so nothing written while it runs outlives a boot, no \
+                  installer is needed, and the checks an installer makes of the hardware do \
+                  not run"
+            .to_owned(),
+    })
+}
+
 /// Whether first-boot work is remembered or repeats.
 fn first_boot(config: &Config) -> Decision {
     let target = config.target_or_default();
@@ -142,8 +158,8 @@ fn first_boot(config: &Config) -> Decision {
         (Target::Vm, false) => {
             format!("{named} has no pool, so its disk has nowhere to remember it")
         }
-        (_, true) => format!("{named} has a disk to remember it on"),
-        (_, false) => format!("{named} has nowhere to remember it"),
+        (_, true) => format!("{named} has a pool to remember it on"),
+        (_, false) => format!("{named} has no pool to remember it on"),
     };
     Decision {
         about: "first boot",

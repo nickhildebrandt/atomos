@@ -85,9 +85,11 @@ and a system file is `0644` with no argument to say otherwise.
 | `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
 | `target:first_boot_runs_once` | L2 | `systemctl cat atomos-first-boot.service` — the unit as systemd loaded it — has a `ConditionPathExists=` line (or, where the first boot is not remembered, has none) | Whether first boot is remembered. Not built yet: the unit is part of the first-boot phase |
 
-Whether the first boot is remembered follows from the target: an installation
-remembers it, a network-booted machine cannot, and a virtual machine does when
-it has a storage pool ([the schema](../schema/README.md#target-decides-what-the-first-boot-remembers)).
+Whether the first boot is remembered follows from the configuration, not the
+delivery (Q-114): a machine with a storage pool has somewhere to remember it and
+does, one without — an installation, a virtual machine or a network-booted
+machine — repeats it at every boot
+([the schema](../schema/README.md#pools-decide-what-the-first-boot-remembers)).
 
 The module's own tests (`crates/atomos-modules/tests/identity.rs`) are L1 and
 assert the parts no claim reaches: the distribution's lines are kept, a

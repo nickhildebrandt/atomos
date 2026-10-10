@@ -565,11 +565,11 @@ what it does when the input is surprising.
 ### A decision the build derives is a decision it says out loud
 
 Much of what a machine is follows from the configuration without being written
-in it: a machine that serves a network asks its own resolver, a virtual machine
-with a data partition remembers its first boot, the wireless country comes from
-the timezone. Deriving these is right — a field for each would be a field for
-contradicting the rest of the file — but a derivation nobody sees is exactly the
-silent behaviour this paragraph forbids.
+in it: a machine that serves a network asks its own resolver, a machine with a
+pool remembers its first boot, the wireless country comes from the timezone.
+Deriving these is right — a field for each would be a field for contradicting
+the rest of the file — but a derivation nobody sees is exactly the silent
+behaviour this paragraph forbids.
 
 So **every derived, implicit decision is printed on the command line when the
 machine is built**, by `atomos validate` and `atomos build` alike: what was
@@ -1877,7 +1877,7 @@ around:
 
 | Target | What it is optimised for |
 | --- | --- |
-| `installation` | Real hardware: the drivers a physical machine needs, and a first boot that is remembered because there is a disk to remember it on |
+| `installation` | Real hardware: the drivers a physical machine needs, and an installer that makes its pools on the disks in front of it |
 | `network_boot` | Arriving over the network with no local state: first-boot work every time, nothing that assumes a disk |
 | `vm` | A hypervisor: `virtio` rather than emulated hardware, the console where a pipeline reads it, and none of the ballast a physical machine needs |
 
@@ -1885,10 +1885,11 @@ The list is closed and each entry is one module's business, which is what keeps
 this from becoming a set of switches: a target is asked for by name, and what
 follows from it is decided in one place (§11b).
 
-A `vm` is the one target whose first boot depends on something else: **with a
-data partition it remembers its first boot like an installation, without one it
-repeats it like a network boot.** That is derived, not configured, and — like
-every derived decision (§6a) — printed when the machine is built.
+**Whether anything outlives a boot is the configuration's, not the target's**
+(Q-063, Q-114): **with a pool, a machine remembers its first boot; without one
+it repeats it, whatever it is delivered as** — and a stateless image says that
+it is one. That is derived, not configured, and — like every derived decision
+(§6a) — printed when the machine is built.
 
 ### One ESP, the same size in every output
 

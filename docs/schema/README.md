@@ -63,7 +63,7 @@ accident — which is how ports get left open.
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` for the origins it may go to besides its own, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, or `needs_root: true` — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
-| `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine, and so whether first-boot work is remembered. Defaults to `installation` |
+| `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
 | `output` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
 
@@ -1082,16 +1082,19 @@ out of parts that each look harmless. That block is not written yet
 ([Q-018](../QUESTIONS.md)); until it is, the check refuses rather than quietly
 honours.
 
-## Target decides what the first boot remembers
+## Pools decide what the first boot remembers
 
-`installation` and `network_boot` differ in one thing that matters: whether
-there is anywhere to record that first-boot work already happened. An
-installation remembers it with a marker on disk. A network-booted machine has
-no disk to remember with, so the work runs every time — which is correct, and
-is why the two cannot be confused.
+Whether anything a machine writes outlives a boot is **a property of the
+configuration, not of how it is delivered** (Q-063, Q-114): a configuration
+with a pool is persistent, and one without is **stateless** — an installation,
+a virtual machine and a network-booted machine alike. A persistent machine
+records that first-boot work already happened, on its pool; a stateless one has
+nowhere to, so the work runs every time — which is correct, and why the two
+cannot be confused. The summary of `validate` and `build` says of a stateless
+image that it is one, among the decisions: a fact, not a warning.
 
-It follows that a network-booted system cannot declare storage pools or ship a
-live installer. Both need the installer to run, and it never does.
+A network-booted system cannot declare storage pools or ship a live installer:
+both need the installer to run, and it never does.
 
 ## Where your own assertions fit
 

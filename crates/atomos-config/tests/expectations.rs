@@ -1098,19 +1098,32 @@ fn first_boot_is_claimed_to_run_once_or_every_time() {
     // An installation that re-ran first-boot work on every boot would
     // regenerate the machine id and the SSH host keys each time, which looks
     // like a network fault rather than a configuration one.
-    let installed = derive(&config("schema: 2\nname: gw\ntarget: installation\n"));
+    // Persistent with a pool, and only then (Q-114).
+    let installed = derive(&config(
+        "schema: 2\nname: gw\ntarget: installation\nstorage:\n  pools:\n    - name: data\n      \
+         disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
+         mount: /srv\n",
+    ));
     let claim = installed
         .iter()
         .find(|e| e.id == "target:first_boot_runs_once")
         .expect("the first-boot claim");
     assert!(matches!(claim.check, Check::CommandOutputContains { .. }));
 
-    let netbooted = derive(&config("schema: 2\nname: gw\ntarget: network_boot\n"));
-    let claim = netbooted
-        .iter()
-        .find(|e| e.id == "target:first_boot_runs_once")
-        .expect("the first-boot claim");
-    assert!(matches!(claim.check, Check::CommandOutputExcludes { .. }));
+    for stateless in [
+        "schema: 2\nname: gw\ntarget: network_boot\n",
+        "schema: 2\nname: gw\ntarget: installation\n",
+    ] {
+        let claims = derive(&config(stateless));
+        let claim = claims
+            .iter()
+            .find(|e| e.id == "target:first_boot_runs_once")
+            .expect("the first-boot claim");
+        assert!(
+            matches!(claim.check, Check::CommandOutputExcludes { .. }),
+            "{stateless}"
+        );
+    }
 }
 
 #[test]
@@ -2685,9 +2698,11 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
             needle: "external".to_owned(),
         }
     );
+    // Without a pool nothing outlives a boot (Q-114): the condition that would
+    // make it run once is claimed absent, by the whole directive's name.
     assert_eq!(
         check_of(&expectations, "target:first_boot_runs_once"),
-        Check::CommandOutputContains {
+        Check::CommandOutputExcludes {
             argv: argv(&["systemctl", "cat", "atomos-first-boot.service"]),
             needle: "ConditionPathExists=".to_owned(),
         }

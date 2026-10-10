@@ -56,12 +56,16 @@ Validate gateway.atomos.yaml · 6 steps
 │ release   2.4.1    from a literal                                                                │
 │ revision  1d17b9b  from /usr/bin/git rev-parse --short HEAD                                      │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ resolver    whatever the network hands out  because it is on no network of its own making        │
-│ forwarding  off                             because it is on no network of its own making        │
-│ first boot  remembered                      because an installation, which is the default        │
-│                                             target, has a disk to remember it on                 │
-│ output      uki                             because `output` is not written, and a machine is    │
-│                                             booted from that                                     │
+│ resolver     whatever the network hands out  because it is on no network of its own making       │
+│ forwarding   off                             because it is on no network of its own making       │
+│ persistence  none: a stateless image         because no pool is declared, so nothing written     │
+│                                              while it runs outlives a boot, no installer is      │
+│                                              needed, and the checks an installer makes of the    │
+│                                              hardware do not run                                 │
+│ first boot   every boot                      because an installation, which is the default       │
+│                                              target, has no pool to remember it on               │
+│ output       uki                             because `output` is not written, and a machine is   │
+│                                              booted from that                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -86,7 +90,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver    this machine, on the loopback  because it serves private                             │
 │ forwarding  on                             because it serves private                             │
-│ first boot  remembered                     because `target: installation` has a disk to remember │
+│ first boot  remembered                     because `target: installation` has a pool to remember │
 │                                            it on                                                 │
 ├─ Not built yet ──────────────────────────────────────────────────────────────────────────────────┤
 │ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
@@ -341,7 +345,7 @@ Build examples/office-gateway.atomos.yaml · 41 steps
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver    this machine, on the loopback  because it serves private                             │
 │ forwarding  on                             because it serves private                             │
-│ first boot  remembered                     because `target: installation` has a disk to remember │
+│ first boot  remembered                     because `target: installation` has a pool to remember │
 │                                            it on                                                 │
 ├─ Not built yet ──────────────────────────────────────────────────────────────────────────────────┤
 │ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
