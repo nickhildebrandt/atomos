@@ -639,8 +639,12 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
     let url = "https://example.com/it's";
     let at = std::env::temp_dir().join(format!("atomos-kiosk-claim-{}", std::process::id()));
     std::fs::create_dir_all(&at).expect("a directory");
+    // A link rather than a copy: a program written here can be held open by
+    // another test's fork at the moment it is run, which the kernel refuses
+    // with "text file busy"; a link writes nothing, and the process still
+    // has the name it was started by.
     let chromium = at.join("chromium");
-    std::fs::copy("/bin/sh", &chromium).expect("a program called chromium");
+    std::os::unix::fs::symlink("/bin/sh", &chromium).expect("a program called chromium");
     let mut browser = std::process::Command::new(&chromium)
         .args(["-c", "sleep 30; :", url])
         .spawn()
