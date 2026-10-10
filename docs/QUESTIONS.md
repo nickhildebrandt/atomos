@@ -245,4 +245,67 @@ pools stay unmade, as today (the build says so under "Not built yet"); the
 other halves of Q-114 — mounts by UUID, label or btrfs, and the assignment
 service of a stateless image — do not wait for it.
 
+---
+
+## Q-119 — The assignment at boot: what the service applies, and when
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-10 |
+| **Area** | Q-114 (stateless assignments, interface assignments in the YAML), Q-052, Q-060, §12, §15 |
+| **Status** | open — a design, and one hardening exception it needs |
+
+Q-114 decided that the assignment file goes into a stateless image and a small
+Rust service of its own applies it at every boot — "as much as possible at
+compile time, only the assignment at run time" — and that interface
+assignments may be written in the YAML, by the identifier that identifies an
+interface best. Building it, three things turned out not to be settled:
+
+1. **What the service applies, given that the build already can.** `atomos
+   build --settings` writes the `.link` files and the keyfiles into the image
+   today — the router, the client and the kiosk boot that way. For a stateless
+   image the assignment is therefore *already* applied at compile time; what a
+   service at boot would add is either nothing, or the same work moved.
+2. **When.** A `.link` file renames a socket only if it is there when
+   `systemd-udevd` first sees the socket, so a service that writes them runs
+   **before udev** — and every unit atomos writes carries the baseline, whose
+   `PrivateTmp=yes` orders a unit after `systemd-tmpfiles-setup.service`, which
+   comes after `local-fs.target`, which waits for devices udev announces: an
+   **ordering cycle**. Such a unit needs `PrivateTmp` lifted, by name, as a new
+   §15 exception — which is a change to CONTRIBUTING.
+3. **The identifier** in the YAML. A hardware address names one machine; the
+   **PCI path** (`pci-0000:03:00.0`, udev's `ID_PATH`, what a `.link` file
+   matches with `Path=`) names *the same slot on every identical machine*, which
+   is what "identical machines whose interfaces are known" asks for.
+
+The ways:
+
+a. **Compile time for what the build knows, the service for the rest.** A
+   stateless image is bound at build, as today; the service is the target-side
+   reader for an *installed* machine, whose settings are on its disk and change
+   only through the installer — applied at boot, before udev, to `/run`. One
+   pure function (`atomos_settings::profiles`) either way.
+b. **One mechanism for every machine.** The build never writes profiles: it
+   writes the networks' declarations (Q-060's second file) and, for a stateless
+   image, the settings file into the image; the service runs before udev at
+   every boot and writes the `.link` files and keyfiles to `/run` — installed or
+   stateless, the same path, no special case.
+c. **After udev and NetworkManager.** The service renames sockets itself over
+   netlink and loads keyfiles through NetworkManager's D-Bus API: no early unit
+   and no exception, much more code, and a socket NetworkManager may have
+   touched first.
+
+And for the YAML: **`port:` on a network**, taking what the settings file takes
+— a hardware address, a bond — **or a PCI path**; a network assigned in the
+YAML is not asked by the installer, and binding it again in the settings is
+refused (one place per thing, §11c). A stateless target with a declared
+network that neither the YAML nor `--settings` binds is a **build error**,
+naming it, as Q-114 decided — instead of today's "not built yet".
+
+**My recommendation: b**, with a §15 exception "a unit that runs before udev:
+`PrivateTmp` lifted, nothing else", held by a boot test that finds no ordering
+cycle — because it is one mechanism for both lives of a machine, which is what
+"the permutations stay small, no special cases" asks for. **a** is the smaller
+step if you would rather keep compile time wherever it is possible.
+
 No other question is open.
