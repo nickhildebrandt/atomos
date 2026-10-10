@@ -110,7 +110,7 @@ pub(crate) fn write_image(
             the_device(source, destination, size).map(|(file, disk)| (file, Some(disk)))
         }
         Destination::File => std::fs::File::create(destination)
-            .map(|file| (file, None))
+            .map(|file| (Out::buffered(file), None))
             .with_context(|| format!("cannot write {}", destination.display())),
     })?;
 
@@ -154,7 +154,9 @@ pub(crate) fn write_image(
     // says it is done has the image on it.
     route
         .run(flushing, || {
-            out.sync_all().context("making sure it reached the device")
+            out.file
+                .sync_all()
+                .context("making sure it reached the device")
         })
         .map_err(interrupted)?;
     route.finish();
@@ -268,7 +270,7 @@ fn destination_of(destination: &Path) -> Result<Destination> {
 
 /// The device, opened for this program alone, once everything that would
 /// stop the write has been asked; and what it is, as a person recognises it.
-fn the_device(source: &Path, device: &Path, size: u64) -> Result<(std::fs::File, String)> {
+fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> {
     // First, because it is the one a person can do something about at once.
     if !rustix::process::geteuid().is_root() {
         anyhow::bail!(
@@ -304,21 +306,22 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(std::fs::File,
     }
     // Exclusively: the kernel refuses a device something else holds, which is
     // what a check of the mounts cannot see -- a swap, a RAID, a volume group.
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .custom_flags(rustix::fs::OFlags::EXCL.bits().cast_signed())
-        .open(device)
-        .with_context(|| {
-            format!(
-                "{} could not be opened for this program alone -- something holds it, a swap, a \
-                 RAID or a volume group -- and nothing has been written",
-                device.display()
-            )
-        })?;
-    let holds = file
+    let block = std::fs::read_to_string(sys.join("queue/logical_block_size"))
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap_or(512);
+    let mut out = Out::open(device, true, block).with_context(|| {
+        format!(
+            "{} could not be opened for this program alone -- something holds it, a swap, a \
+             RAID or a volume group -- and nothing has been written",
+            device.display()
+        )
+    })?;
+    let holds = out
+        .file
         .seek(SeekFrom::End(0))
         .with_context(|| format!("cannot tell how large {} is", device.display()))?;
-    file.seek(SeekFrom::Start(0))?;
+    out.file.seek(SeekFrom::Start(0))?;
     if holds < size {
         anyhow::bail!(
             "{} holds {holds} bytes and the image is {size}: it does not fit, and nothing has \
@@ -326,7 +329,7 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(std::fs::File,
             device.display()
         );
     }
-    Ok((file, described(&sys, holds)))
+    Ok((out, described(&sys, holds)))
 }
 
 /// A disk as a person recognises it: who made it, what it is called, how
@@ -396,79 +399,222 @@ fn mounted(numbers: &[String], mountinfo: &str) -> Vec<String> {
 /// there before; a file is left with holes where the image has them.
 fn copy(
     image: &mut std::fs::File,
-    out: &mut std::fs::File,
+    out: &mut Out,
     size: u64,
     kind: &Destination,
     progress: &Moved<'_>,
 ) -> Result<()> {
-    let mut buffer = vec![0u8; CHUNK];
+    let mut storage = vec![0u8; CHUNK + ALIGNED];
+    // A buffer the kernel can move straight to the device: aligned in memory,
+    // which a vector of bytes is not of its own accord.
+    let start = storage.as_ptr().align_offset(ALIGNED).min(ALIGNED);
+    let buffer = &mut storage[start..start + CHUNK];
     let mut at = 0;
     while at < size {
         // Where the image next holds anything; the end when nothing.
-        let data = rustix::fs::seek(&*image, rustix::fs::SeekFrom::Data(at)).unwrap_or(size);
+        let data = rustix::fs::seek(&*image, rustix::fs::SeekFrom::Data(at))
+            .unwrap_or(size)
+            .min(size);
         if data > at {
             let hole = data - at;
             if *kind == Destination::Device {
-                zeroes(out, hole, &mut buffer, progress)?;
+                out.zero(hole, buffer)?;
             } else {
-                out.seek(SeekFrom::Current(i64::try_from(hole)?))?;
-                progress.advance(hole);
+                out.skip(hole)?;
             }
+            progress.advance(hole);
             at = data;
             continue;
         }
         let hole = rustix::fs::seek(&*image, rustix::fs::SeekFrom::Hole(at)).unwrap_or(size);
+        // Into a file, by the kernel and not through this program: on a
+        // filesystem that shares extents the data is not even copied.
+        if *kind == Destination::File && out.copied(image, at, hole.min(size) - at, progress)? {
+            at = hole.min(size);
+            continue;
+        }
         image.seek(SeekFrom::Start(at))?;
         let mut left = hole.min(size) - at;
         while left > 0 {
             let take = usize::try_from(left.min(CHUNK as u64))?;
             image.read_exact(&mut buffer[..take])?;
-            out.write_all(&buffer[..take])?;
+            out.write(&buffer[..take])?;
             progress.advance(take as u64);
             left -= take as u64;
             at += take as u64;
         }
     }
     if *kind == Destination::File {
-        out.set_len(size)?;
+        out.file.set_len(size)?;
     }
     Ok(())
 }
 
-/// This many zeroes from `out`'s position on, and the position after them.
+/// What a buffer is aligned to for a write past the page cache: the largest
+/// logical block a disk has.
+const ALIGNED: usize = 4096;
+
+/// Where the bytes go, and how.
 ///
-/// The device is told to zero the range itself -- `FALLOC_FL_ZERO_RANGE`, the
-/// kernel's `BLKZEROOUT` -- which a disk that can does without the zeroes
-/// crossing the bus, and the kernel does for one that cannot. Written by hand
-/// only where the kernel refuses the call: a device older than it, or a range
-/// it will not take.
-fn zeroes(
-    out: &mut std::fs::File,
-    mut left: u64,
-    buffer: &mut [u8],
-    progress: &Moved<'_>,
-) -> Result<()> {
-    let at = out.stream_position()?;
-    if rustix::fs::fallocate(
-        &*out,
-        rustix::fs::FallocateFlags::ZERO_RANGE | rustix::fs::FallocateFlags::KEEP_SIZE,
-        at,
-        left,
-    )
-    .is_ok()
-    {
-        out.seek(SeekFrom::Start(at + left))?;
-        progress.advance(left);
-        return Ok(());
+/// Onto a device, **past the page cache** (`O_DIRECT`): what the progress says
+/// is written is on the device rather than in memory, and the flush at the end
+/// is not a minute of silence while a stick takes the hundreds of megabytes the
+/// page cache held back. Such a write wants its buffer, its place and its
+/// length aligned to the device's logical block; one that is not -- the end of
+/// an image whose size is no multiple of it -- goes through the page cache
+/// instead, and the flush at the end covers it.
+struct Out {
+    file: std::fs::File,
+    direct: bool,
+    block: u64,
+    at: u64,
+}
+
+impl Out {
+    /// A device, or a file standing in for one in a test: for this program
+    /// alone if `exclusive`, and past the page cache where the kernel takes
+    /// that for it.
+    fn open(path: &Path, exclusive: bool, block: u64) -> std::io::Result<Self> {
+        let opened = |direct: bool| {
+            let mut flags = rustix::fs::OFlags::empty();
+            if exclusive {
+                flags |= rustix::fs::OFlags::EXCL;
+            }
+            if direct {
+                flags |= rustix::fs::OFlags::DIRECT;
+            }
+            std::fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(flags.bits().cast_signed())
+                .open(path)
+        };
+        match opened(true) {
+            Ok(file) => Ok(Self {
+                file,
+                direct: true,
+                block: block.max(1),
+                at: 0,
+            }),
+            // A filesystem that takes no write past its cache.
+            Err(error) if error.raw_os_error() == Some(rustix::io::Errno::INVAL.raw_os_error()) => {
+                opened(false).map(Self::buffered)
+            }
+            Err(error) => Err(error),
+        }
     }
-    buffer.fill(0);
-    while left > 0 {
-        let take = usize::try_from(left.min(buffer.len() as u64))?;
-        out.write_all(&buffer[..take])?;
-        progress.advance(take as u64);
-        left -= take as u64;
+
+    /// A file, written through the page cache.
+    fn buffered(file: std::fs::File) -> Self {
+        Self {
+            file,
+            direct: false,
+            block: 1,
+            at: 0,
+        }
     }
-    Ok(())
+
+    /// Whether a write of these bytes here can go past the page cache.
+    fn aligned(&self, bytes: &[u8]) -> bool {
+        self.at.is_multiple_of(self.block)
+            && (bytes.len() as u64).is_multiple_of(self.block)
+            && bytes.as_ptr().align_offset(ALIGNED) == 0
+    }
+
+    /// From here on through the page cache.
+    fn through_the_cache(&mut self) -> std::io::Result<()> {
+        if self.direct {
+            let flags = rustix::fs::fcntl_getfl(&self.file)?;
+            rustix::fs::fcntl_setfl(&self.file, flags - rustix::fs::OFlags::DIRECT)?;
+            self.direct = false;
+        }
+        Ok(())
+    }
+
+    /// These bytes, here.
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        if self.direct && !self.aligned(bytes) {
+            self.through_the_cache()?;
+        }
+        self.file.write_all(bytes)?;
+        self.at += bytes.len() as u64;
+        Ok(())
+    }
+
+    /// This many bytes of the image from `from` on, copied by the kernel; or
+    /// nothing and `false` where it copies none between these two files.
+    fn copied(
+        &mut self,
+        image: &std::fs::File,
+        from: u64,
+        length: u64,
+        progress: &Moved<'_>,
+    ) -> std::io::Result<bool> {
+        /// As much as is asked of the kernel at once: often enough for the
+        /// progress to move.
+        const AT_ONCE: u64 = 64 << 20;
+        let (mut source, mut target, mut left) = (from, self.at, length);
+        while left > 0 {
+            let take = usize::try_from(left.min(AT_ONCE)).map_err(std::io::Error::other)?;
+            match rustix::fs::copy_file_range(
+                image,
+                Some(&mut source),
+                &self.file,
+                Some(&mut target),
+                take,
+            ) {
+                Ok(0) => return Err(std::io::ErrorKind::UnexpectedEof.into()),
+                Ok(copied) => {
+                    left -= copied as u64;
+                    progress.advance(copied as u64);
+                }
+                Err(
+                    rustix::io::Errno::XDEV
+                    | rustix::io::Errno::INVAL
+                    | rustix::io::Errno::NOSYS
+                    | rustix::io::Errno::OPNOTSUPP,
+                ) if left == length => return Ok(false),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        self.at = target;
+        self.file.seek(SeekFrom::Start(self.at))?;
+        Ok(true)
+    }
+
+    /// Past this many bytes the image does not hold, leaving a file's hole.
+    fn skip(&mut self, length: u64) -> std::io::Result<()> {
+        self.at += length;
+        self.file.seek(SeekFrom::Start(self.at)).map(drop)
+    }
+
+    /// This many zeroes from here.
+    ///
+    /// The device is told to zero the range itself -- `FALLOC_FL_ZERO_RANGE`,
+    /// the kernel's `BLKZEROOUT` -- which a disk that can does without the
+    /// zeroes crossing the bus, and the kernel does for one that cannot.
+    /// Written by hand only where the kernel refuses the call: a device older
+    /// than it, or a range it will not take.
+    fn zero(&mut self, length: u64, buffer: &mut [u8]) -> std::io::Result<()> {
+        if rustix::fs::fallocate(
+            &self.file,
+            rustix::fs::FallocateFlags::ZERO_RANGE | rustix::fs::FallocateFlags::KEEP_SIZE,
+            self.at,
+            length,
+        )
+        .is_ok()
+        {
+            return self.skip(length);
+        }
+        buffer.fill(0);
+        let mut left = length;
+        while left > 0 {
+            let take =
+                usize::try_from(left.min(buffer.len() as u64)).map_err(std::io::Error::other)?;
+            self.write(&buffer[..take])?;
+            left -= take as u64;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -477,7 +623,7 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{mounted, refused, write_image};
+    use super::{ALIGNED, Out, mounted, refused, write_image};
 
     /// The first kilobyte of a GPT disk.
     fn gpt() -> [u8; 1024] {
@@ -500,6 +646,52 @@ mod tests {
         footer[..8].copy_from_slice(b"conectix");
         assert!(refused(&gpt(), &footer).is_some_and(|why| why.contains("VHD")));
         assert!(refused(&[0; 1024], &[0; 512]).is_some_and(|why| why.contains("GUID")));
+    }
+
+    /// Write data, zeroes and a tail that no block is a multiple of, as a
+    /// device would be written, into a file in `directory`; answer whether the
+    /// writes went past the page cache, and what the file holds.
+    fn as_onto_a_device(directory: &Path) -> (bool, Vec<u8>) {
+        std::fs::create_dir_all(directory).expect("made");
+        let path = directory.join(format!("device-{}", std::process::id()));
+        std::fs::write(&path, vec![0xee; 5 * ALIGNED]).expect("what was there before");
+        let mut out = Out::open(&path, false, 512).expect("opened");
+        let direct = out.direct;
+        let mut storage = vec![0u8; 3 * ALIGNED];
+        let start = storage.as_ptr().align_offset(ALIGNED);
+        let buffer = &mut storage[start..start + 2 * ALIGNED];
+        buffer.fill(0x11);
+        out.write(buffer).expect("two blocks");
+        out.zero(ALIGNED as u64, buffer).expect("one of zeroes");
+        out.write(&[0x22; 100]).expect("a tail");
+        out.file.sync_all().expect("flushed");
+        let held = std::fs::read(&path).expect("there");
+        let _ = std::fs::remove_file(&path);
+        (direct, held)
+    }
+
+    #[test]
+    fn a_device_is_written_past_the_cache_where_it_can_be_and_through_it_where_not() {
+        let expected = |held: &[u8]| {
+            held[..2 * ALIGNED].iter().all(|byte| *byte == 0x11)
+                && held[2 * ALIGNED..3 * ALIGNED].iter().all(|byte| *byte == 0)
+                && held[3 * ALIGNED..3 * ALIGNED + 100]
+                    .iter()
+                    .all(|byte| *byte == 0x22)
+                && held[3 * ALIGNED + 100..].iter().all(|byte| *byte == 0xee)
+        };
+        // A filesystem that writes past its cache, as a disk does: the tail
+        // goes through the cache after the blocks went past it.
+        let (direct, held) =
+            as_onto_a_device(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/devices"));
+        assert!(expected(&held), "every byte where it belongs");
+        // And one that takes no such write: through the cache from the start.
+        let (cached, held) = as_onto_a_device(&std::env::temp_dir().join("atomos-devices"));
+        assert!(expected(&held), "every byte where it belongs");
+        assert!(
+            direct || !cached,
+            "where one goes past the cache, it is the disk's"
+        );
     }
 
     #[test]
