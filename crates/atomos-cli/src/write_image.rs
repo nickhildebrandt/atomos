@@ -97,10 +97,9 @@ pub(crate) fn write_image(
     route.plan();
 
     let (mut image, size) = route.run(checking_source, || {
-        let mut image = std::fs::File::open(source)
-            .with_context(|| format!("cannot read {}", source.display()))?;
-        let found = image
-            .metadata()
+        // Looked at before it is opened: opening a named pipe waits for
+        // somebody to write into it, which nobody may ever do.
+        let found = std::fs::metadata(source)
             .with_context(|| format!("cannot read {}", source.display()))?;
         // A pipe or a device has no length to look at both ends of: an image
         // is a file atomos wrote.
@@ -110,6 +109,8 @@ pub(crate) fn write_image(
                 source.display()
             );
         }
+        let mut image = std::fs::File::open(source)
+            .with_context(|| format!("cannot read {}", source.display()))?;
         let size = found.len();
         is_a_disk_image(&mut image, size).with_context(|| format!("{}", source.display()))?;
         Ok::<_, anyhow::Error>((image, size))
@@ -783,7 +784,18 @@ mod tests {
         let over_itself = said(write_image(&source, &source, false, &output));
         let over_a_link = said(write_image(&source, &link, false, &output));
         let still = std::fs::read(&source).expect("there");
-        let from_a_pipe = said(write_image(
+        // A named pipe nobody writes into: refused, not waited on.
+        let pipe = directory.join("pipe");
+        rustix::fs::mknodat(
+            rustix::fs::CWD,
+            &pipe,
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
+            0,
+        )
+        .expect("a pipe");
+        let from_a_pipe = said(write_image(&pipe, &destination, false, &output));
+        let from_a_device = said(write_image(
             Path::new("/dev/null"),
             &destination,
             false,
@@ -801,6 +813,7 @@ mod tests {
         }
         assert!(still == image, "and the image is as it was");
         assert!(from_a_pipe.contains("is not a file"), "{from_a_pipe}");
+        assert!(from_a_device.contains("is not a file"), "{from_a_device}");
         assert!(too_short.contains("too short"), "{too_short}");
     }
 

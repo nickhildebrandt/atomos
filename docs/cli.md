@@ -553,10 +553,11 @@ crossing the bus. A file as the destination is a copy, holes and all. It
 finishes by making sure everything reached the device, so a stick pulled out
 when it says so has the image on it.
 
-**It is at least as fast as `dd`** (Q-111): it asks the image where its data is
-instead of reading every zero, and hands the data to the kernel to copy —
-measured in [0028](measurements/0028-writing-an-image.md), into a file; onto a
-device the comparison needs root and is still to run.
+**Into a file it is faster than `dd`** (Q-111 asks for at least as fast): it
+asks the image where its data is instead of reading every zero, and hands the
+data to the kernel to copy — measured in
+[0028](measurements/0028-writing-an-image.md). Onto a device the comparison
+needs root and is still to run.
 
 ## How it speaks
 
