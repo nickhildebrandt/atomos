@@ -93,6 +93,14 @@ or label the kernel's probe reads off what is mounted there, the whole line —
 `mounts:subvolume/<path>` where one is named, and `mounts:confined/<path>`,
 `nodev` and `nosuid` among its options.
 
+**Whether the first boot is remembered** is the pools' (Q-114), and claimed
+for every machine, with a pool or without: `first_boot:runs_once` (L2) asks
+`systemctl cat atomos-first-boot.service` — the unit as systemd loaded it — for
+a `ConditionPathExists=` line where there is a pool to record the first boot
+on, and for none where there is not. Its origin is the first pool, or the pools
+that are not there. Not built yet: the unit is part of the first-boot phase,
+and every acceptance test excuses the claim by name.
+
 **Derived claims** — `storage:exists`, `disks`, `integrity`, `encrypted` per
 pool and `storage:mounted`, `subvol` per mount — are described with
 [the schema](../schema/README.md#storage-says-how-many-disks-never-which) and

@@ -1150,7 +1150,7 @@ fn first_boot_is_claimed_to_run_once_or_every_time() {
     ));
     let claim = installed
         .iter()
-        .find(|e| e.id == "target:first_boot_runs_once")
+        .find(|e| e.id == "first_boot:runs_once")
         .expect("the first-boot claim");
     assert!(matches!(claim.check, Check::CommandOutputContains { .. }));
 
@@ -1161,7 +1161,7 @@ fn first_boot_is_claimed_to_run_once_or_every_time() {
         let claims = derive(&config(stateless));
         let claim = claims
             .iter()
-            .find(|e| e.id == "target:first_boot_runs_once")
+            .find(|e| e.id == "first_boot:runs_once")
             .expect("the first-boot claim");
         assert!(
             matches!(claim.check, Check::CommandOutputExcludes { .. }),
@@ -2528,7 +2528,7 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
 
     // With a data partition it remembers its first boot (Q-071).
     assert!(matches!(
-        find("target:first_boot_runs_once").check,
+        find("first_boot:runs_once").check,
         Check::CommandOutputContains { .. }
     ));
 
@@ -2543,7 +2543,7 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
     let stateless = derive(&config("schema: 2\nname: runner\ntarget: vm\n"));
     let first_boot = stateless
         .iter()
-        .find(|e| e.id == "target:first_boot_runs_once")
+        .find(|e| e.id == "first_boot:runs_once")
         .expect("the claim");
     assert!(matches!(
         first_boot.check,
@@ -2745,7 +2745,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     // Without a pool nothing outlives a boot (Q-114): the condition that would
     // make it run once is claimed absent, by the whole directive's name.
     assert_eq!(
-        check_of(&expectations, "target:first_boot_runs_once"),
+        check_of(&expectations, "first_boot:runs_once"),
         Check::CommandOutputExcludes {
             argv: argv(&["systemctl", "cat", "atomos-first-boot.service"]),
             needle: "ConditionPathExists=".to_owned(),

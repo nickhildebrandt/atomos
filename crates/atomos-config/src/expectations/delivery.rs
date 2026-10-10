@@ -2,15 +2,18 @@
 
 //! Expectations derived from `target` and `output`.
 //!
-//! `target` is observable in the running system, because it decides whether
-//! first-boot work is remembered. `output` is not: the running system cannot
-//! see which files came out of the build that made it, so those claims are
-//! checked offline against what the build wrote.
+//! `target` is observable in the running system: the image records it, and a
+//! virtual machine's console and disk are what the target made them. `output`
+//! is not: the running system cannot see which files came out of the build
+//! that made it, so those claims are checked offline against what the build
+//! wrote. Whether first-boot work is remembered is not the target's but the
+//! pools' (Q-114), and claimed with the storage.
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::{Artefact, Config, Target};
 
-/// One claim per artefact, plus two for the first-boot behaviour.
+/// One claim per artefact, the recorded target, and a virtual machine's
+/// console and partitions.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
 
@@ -58,28 +61,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         check: Check::FileEquals {
             path: "/etc/atomos/target".to_owned(),
             content: target.as_str().to_owned(),
-        },
-    });
-
-    // The half that matters: whether first-boot work is remembered. An
-    // installation that re-runs it on every boot would regenerate the machine
-    // id and the SSH host keys each time, which looks like a network fault
-    // rather than a configuration one.
-    out.push(Expectation {
-        id: "target:first_boot_runs_once".to_owned(),
-        // What systemd loaded for the unit, which is the manager's report.
-        level: Level::Two,
-        origin: origin.clone(),
-        check: if config.remembers_its_first_boot() {
-            Check::CommandOutputContains {
-                argv: first_boot_condition(),
-                needle: "ConditionPathExists=".to_owned(),
-            }
-        } else {
-            Check::CommandOutputExcludes {
-                argv: first_boot_condition(),
-                needle: "ConditionPathExists=".to_owned(),
-            }
         },
     });
 
@@ -132,15 +113,4 @@ fn partitions(config: &Config) -> Vec<Expectation> {
             })
         })
         .collect()
-}
-
-/// The unit as systemd loaded it, drop-ins included. Not `systemctl show -p
-/// ConditionPathExists`: conditions are not properties it prints, and that
-/// answered nothing either way.
-fn first_boot_condition() -> Vec<String> {
-    vec![
-        "systemctl".to_owned(),
-        "cat".to_owned(),
-        "atomos-first-boot.service".to_owned(),
-    ]
 }

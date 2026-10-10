@@ -83,13 +83,14 @@ and a system file is `0644` with no argument to say otherwise.
 | `identity:image_id` | L1 | `/usr/lib/os-release` contains `IMAGE_ID=<name>` | The operating system's own statement of what it is names this build — `os-release` is read as written by every tool that asks. Level one, because it is the module's own file read back: the tool that would report it otherwise, `hostnamectl`, asks over a bus the image does not have |
 | `identity:pretty_name` | L1 | `/usr/lib/os-release` contains `PRETTY_NAME="<description>"`, escaped the way the module writes it | The name a person sees in a boot menu is this one. Derived only with a `description` |
 | `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
-| `target:first_boot_runs_once` | L2 | `systemctl cat atomos-first-boot.service` — the unit as systemd loaded it — has a `ConditionPathExists=` line (or, where the first boot is not remembered, has none) | Whether first boot is remembered. Not built yet: the unit is part of the first-boot phase |
 
 Whether the first boot is remembered follows from the configuration, not the
 delivery (Q-114): a machine with a storage pool has somewhere to remember it and
 does, one without — an installation, a virtual machine or a network-booted
 machine — repeats it at every boot
 ([the schema](../schema/README.md#pools-decide-what-the-first-boot-remembers)).
+The claim about it, `first_boot:runs_once`, is the pools' and on the
+[`storage`](storage.md#tests) page.
 
 The module's own tests (`crates/atomos-modules/tests/identity.rs`) are L1 and
 assert the parts no claim reaches: the distribution's lines are kept, a

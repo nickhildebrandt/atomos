@@ -31,16 +31,16 @@
 //!
 //! ## And how it reaches its machine
 //!
-//! `/etc/atomos/target` says `installation`, `network_boot` or `vm`, which is the one
-//! thing about an image that changes what the **first boot** may assume: an
-//! installation has somewhere to record that first-boot work already happened,
-//! and a network-booted machine has nowhere, so it happens again every time.
+//! `/etc/atomos/target` says `installation`, `network_boot` or `vm`: how the
+//! image reached its machine. Whether the **first boot** is remembered is not
+//! in it — that is the pools' (Q-114), decided when the image is built — but
+//! what an installer or an update may assume of the machine is.
 //!
 //! It is written here for the same reason `os-release` is: it is what the image
-//! says about itself, to whatever reads it later — and the thing that will read
-//! it is the first boot, which does not exist yet. A claim about it does
+//! says about itself, to whatever reads it later — the installer and updates,
+//! which do not exist yet. A claim about it does
 //! ([the schema](../../../docs/schema/README.md)), which is why the file is
-//! written now rather than when its reader arrives.
+//! written now rather than when its readers arrive.
 //!
 //! ## The identity this image must *not* have
 //!

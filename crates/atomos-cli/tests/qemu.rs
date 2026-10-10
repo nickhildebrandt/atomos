@@ -502,7 +502,7 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
          installer's, which is not built (see NOT_MOUNTED_YET)",
     ),
     (
-        "target:first_boot_runs_once",
+        "first_boot:runs_once",
         "the image records how it reaches its machine now, but nothing runs the first boot \
          yet -- that belongs with storage",
     ),
@@ -678,7 +678,7 @@ const VM_NOT_BUILT_YET: &[(&str, &str)] = &[
          until then nothing does, and nothing mounts it",
     ),
     (
-        "target:first_boot_runs_once",
+        "first_boot:runs_once",
         "whether the first boot is remembered is derived and printed, and nothing runs the \
          first boot yet",
     ),
@@ -802,7 +802,7 @@ const KIOSK_CONFIGURATION: &str = "../../examples/kiosk.atomos.yaml";
 /// What the kiosk does not make true yet, and why. The same rule as
 /// [`NOT_BUILT_YET`].
 const KIOSK_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "target:first_boot_runs_once",
+    "first_boot:runs_once",
     "what a first boot does is derived and printed, and nothing runs it yet",
 )];
 
@@ -1046,7 +1046,7 @@ const CLIENT_CARDS: [&str; 2] = ["52:54:00:00:02:01", "52:54:00:00:02:02"];
 /// machine on the other end of its bond, which boots after it.
 const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[
     (
-        "target:first_boot_runs_once",
+        "first_boot:runs_once",
         "what a first boot does is derived and printed, and nothing runs it yet",
     ),
     (
@@ -1059,7 +1059,7 @@ const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[
 
 /// What the client does not make true yet, and why.
 const CLIENT_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "target:first_boot_runs_once",
+    "first_boot:runs_once",
     "what a first boot does is derived and printed, and nothing runs it yet",
 )];
 

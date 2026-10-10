@@ -435,6 +435,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));
     out.extend(storage::derive(config));
+    out.push(storage::first_boot(config));
     out.extend(mounts::derive(config));
     out.extend(delivery::derive(config));
     out.extend(hardening::derive(config));

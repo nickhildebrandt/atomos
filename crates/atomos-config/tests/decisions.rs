@@ -103,6 +103,17 @@ fn a_stateless_image_says_it_is_one_and_a_persistent_one_says_nothing() {
     let said = about(&stateless, "persistence");
     assert_eq!(said.decided, "none: a stateless image");
     assert!(said.because.contains("installer"), "{said:?}");
+    assert!(!said.because.contains("mounts"), "{said:?}");
+    // A filesystem somebody else made does outlive a boot, and the decision
+    // does not say otherwise.
+    let mounting =
+        decided("schema: 2\nname: gw\nmounts:\n  - path: /srv/cache\n    label: cache\n");
+    let said = about(&mounting, "persistence");
+    assert_eq!(said.decided, "none: a stateless image");
+    assert!(
+        said.because.contains("but what goes onto its mounts"),
+        "{said:?}"
+    );
     assert!(
         !decided(WITH_A_POOL)
             .iter()

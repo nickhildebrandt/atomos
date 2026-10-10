@@ -2,10 +2,10 @@
 
 //! Where the system is going, and what a build run produces.
 //!
-//! `target` decides first-boot behaviour, because the two cases differ in
-//! whether there is anywhere to remember that first boot already happened.
-//! `output` sits last in the file on purpose: it is the last thing a reader
-//! wants to know, after what the system *is*.
+//! `target` says how the image reaches its machine, and what a disk image of
+//! it holds; whether anything outlives a boot is the pools' (Q-114), not the
+//! target's. `output` sits last in the file on purpose: it is the last thing a
+//! reader wants to know, after what the system *is*.
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -14,18 +14,18 @@ use serde_saphyr::Spanned;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Target {
-    /// Installed to a local disk. First-boot work runs once and is remembered
-    /// by a marker on that disk.
+    /// Installed to a local disk by the installer, which makes its pools
+    /// there.
     #[default]
     Installation,
 
-    /// Booted over the network, with no local state. First-boot work runs on
-    /// every boot, because there is nowhere to record that it did not need to.
+    /// Booted over the network, with no local state: no pools, and so
+    /// first-boot work on every boot.
     NetworkBoot,
 
     /// A virtual machine: its disk, in whichever formats `output` names,
-    /// `virtio` hardware, the console on the serial line. First-boot work is remembered when the disk has a data
-    /// partition to remember it on, and repeats when it has none (§14a).
+    /// `virtio` hardware, the console on the serial line. Its pools are
+    /// partitions of that disk (§14a).
     Vm,
 }
 

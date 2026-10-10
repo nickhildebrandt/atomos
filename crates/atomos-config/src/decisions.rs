@@ -4,8 +4,8 @@
 //!
 //! Much of what a machine is follows from its configuration without being
 //! written in it: a machine that serves a network asks its own resolver and
-//! forwards packets; an installation remembers its first boot and a network-
-//! booted machine does not. Deriving these is right — a field for each would be
+//! forwards packets; a machine with a pool remembers its first boot and one
+//! without is stateless. Deriving these is right — a field for each would be
 //! a field for contradicting the rest of the file — and a derivation nobody sees
 //! is the silent behaviour §6a forbids. So **every derived, implicit decision is
 //! printed when a machine is built**, and this is the one function both
@@ -132,13 +132,20 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
 /// is one whose operator should know it -- and whose installer's checks of the
 /// hardware it is bound to do not run, because nothing installs it.
 fn stateless(config: &Config) -> Option<Decision> {
+    // What is mounted is somebody else's filesystem, and outlives a boot: the
+    // machine keeps nothing of its own, which is not the same as nothing.
+    let kept = if config.mounts.is_empty() {
+        "nothing written while it runs outlives a boot"
+    } else {
+        "nothing written while it runs outlives a boot but what goes onto its mounts"
+    };
     (!config.is_persistent()).then(|| Decision {
         about: "persistence",
         decided: "none: a stateless image".to_owned(),
-        because: "no pool is declared, so nothing written while it runs outlives a boot, no \
-                  installer is needed, and the checks an installer makes of the hardware do \
-                  not run"
-            .to_owned(),
+        because: format!(
+            "no pool is declared, so {kept}, no installer is needed, and the checks an \
+             installer makes of the hardware do not run"
+        ),
     })
 }
 
