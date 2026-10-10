@@ -314,14 +314,25 @@ fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), String> {
     let mut request = [0_u8; 48];
     request[0] = 0x23;
     request[40..].copy_from_slice(&origin);
-    socket
-        .send(&request)
-        .map_err(|error| asking("the request", error))?;
+    // A signal is no answer and no refusal: a child of this daemon ending
+    // while it waits interrupts the wait, and the wait goes on.
+    let again = |error: &std::io::Error| error.kind() == std::io::ErrorKind::Interrupted;
+    loop {
+        match socket.send(&request) {
+            Err(error) if again(&error) => {}
+            sent => break sent,
+        }
+    }
+    .map_err(|error| asking("the request", error))?;
 
     let mut answer = [0_u8; 512];
-    let length = socket
-        .recv(&mut answer)
-        .map_err(|error| asking("no answer", error))?;
+    let length = loop {
+        match socket.recv(&mut answer) {
+            Err(error) if again(&error) => {}
+            received => break received,
+        }
+    }
+    .map_err(|error| asking("no answer", error))?;
     let answer = &answer[..length];
     if answer.len() < request.len() {
         return Err(format!(
