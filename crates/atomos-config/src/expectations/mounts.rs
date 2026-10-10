@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Expectations derived from `mounts` (Q-114).
+//!
+//! Asked of the running machine with `findmnt`, which reads the kernel's mount
+//! table: that something is mounted at the path, that it is the filesystem the
+//! configuration names -- by the UUID or the label the kernel's own probe reads
+//! off it -- and the subvolume where one is named, and that it is mounted the
+//! way every mount of atomos's is, with no device nodes and no set-user-ID.
+
+use super::{Check, Expectation, Level, Origin};
+use crate::schema::{Config, mounts::Found};
+
+/// Four claims at most per mount.
+pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    for mount in &config.mounts {
+        let path = &mount.path.value;
+        let at = Origin::declared("mounts.path", mount.path.defined.line());
+        out.push(Expectation {
+            id: format!("mounts:mounted{path}"),
+            level: Level::Three,
+            origin: at.clone(),
+            check: Check::CommandSucceeds {
+                argv: findmnt(path, "TARGET"),
+            },
+        });
+        let (column, value, origin) = match (mount.found(), &mount.uuid, &mount.label) {
+            (Some(Found::Uuid(uuid)), Some(written), _) => (
+                "UUID",
+                uuid,
+                Origin::declared("mounts.uuid", written.defined.line()),
+            ),
+            (Some(Found::Label(label)), _, Some(written)) => (
+                "LABEL",
+                label,
+                Origin::declared("mounts.label", written.defined.line()),
+            ),
+            _ => continue,
+        };
+        out.push(answered(
+            format!("mounts:filesystem{path}"),
+            origin,
+            path,
+            column,
+            value,
+        ));
+        if let Some(subvolume) = &mount.subvolume {
+            out.push(answered(
+                format!("mounts:subvolume{path}"),
+                Origin::declared("mounts.subvolume", subvolume.defined.line()),
+                path,
+                "FSROOT",
+                &format!("/{}", subvolume.value),
+            ));
+        }
+        out.push(Expectation {
+            id: format!("mounts:confined{path}"),
+            level: Level::Three,
+            origin: at,
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "o=$(findmnt --noheadings --output OPTIONS --mountpoint {}) && \
+                         printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nodev && \
+                         printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nosuid",
+                        quoted(path)
+                    ),
+                ],
+            },
+        });
+    }
+    out
+}
+
+/// `findmnt` asked for one column of what is mounted at `path`, as a command
+/// that fails when nothing is.
+fn findmnt(path: &str, column: &str) -> Vec<String> {
+    [
+        "findmnt",
+        "--noheadings",
+        "--output",
+        column,
+        "--mountpoint",
+        path,
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
+}
+
+/// The claim that `findmnt` answers exactly this for a column -- the whole
+/// line, so that a UUID cannot pass on a longer one.
+fn answered(id: String, origin: Origin, path: &str, column: &str, value: &str) -> Expectation {
+    Expectation {
+        id,
+        level: Level::Three,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: findmnt(path, column),
+            needle: format!("{value}\n"),
+        },
+    }
+}
+
+/// A word as `sh` reads it back: in single quotes, each single quote in it
+/// closed, escaped and opened again.
+fn quoted(word: &str) -> String {
+    format!("'{}'", word.replace('\'', "'\\''"))
+}

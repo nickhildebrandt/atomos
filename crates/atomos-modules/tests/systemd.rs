@@ -1431,6 +1431,34 @@ fn a_mount_is_named_as_systemd_names_its_path_and_where_matches_it() {
 }
 
 #[test]
+fn a_filesystem_of_no_named_type_is_left_to_the_kernel_to_find_out() {
+    let mut rootfs = Rootfs::new();
+    systemd::mount(
+        &mut rootfs,
+        &Mount {
+            what: "/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b".to_owned(),
+            path: "/srv/cache".to_owned(),
+            kind: String::new(),
+            options: Vec::new(),
+            because: "The filesystem by its UUID".to_owned(),
+        },
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/srv-cache.mount")
+            .expect("written")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(!unit.contains("Type="), "{unit}");
+    assert!(
+        unit.contains("Where=/srv/cache\nOptions=nodev,nosuid\n"),
+        "{unit}"
+    );
+}
+
+#[test]
 fn a_mount_that_cannot_be_said_is_refused_and_nothing_is_written() {
     let with_options = |options: &[&str]| Mount {
         options: options.iter().map(|&option| option.to_owned()).collect(),
@@ -1537,5 +1565,30 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
             String::from_utf8_lossy(&verified.stderr)
         );
     }
+    // And one found by its UUID, of no named type.
+    let mut rootfs = Rootfs::new();
+    let mut found = mount_at("/srv/cache");
+    found.what = "/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b".to_owned();
+    found.kind = String::new();
+    found.options = Vec::new();
+    systemd::mount(&mut rootfs, &found).unwrap_or_else(|error| panic!("{error}"));
+    let file = at.join("srv-cache.mount");
+    std::fs::write(
+        &file,
+        rootfs
+            .read("/etc/systemd/system/srv-cache.mount")
+            .expect("the unit"),
+    )
+    .expect("written");
+    let verified = std::process::Command::new("systemd-analyze")
+        .args(["verify", "--man=no"])
+        .arg(&file)
+        .output()
+        .expect("systemd-analyze runs");
+    assert!(
+        verified.status.success(),
+        "by UUID: {}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
     let _ = std::fs::remove_dir_all(&at);
 }

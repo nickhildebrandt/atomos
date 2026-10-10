@@ -20,16 +20,21 @@
 //! - **No `/etc/fstab`** (master prompt D-30): mount units, named as systemd
 //!   names them after their paths.
 //!
-//! A virtual machine's pools are made by nobody yet ([Q-114]): its partitions
-//! are laid out empty, so it gets no mount units -- a mount that could only ever
-//! fail is not one to write. A machine booted over the network has no pools at
-//! all; the check step refuses them.
+//! A virtual machine's pools are made by nobody yet ([Q-114], Q-118): its
+//! partitions are laid out empty, so it gets no mount units -- a mount that
+//! could only ever fail is not one to write. A machine booted over the network
+//! has no pools at all; the check step refuses them.
+//!
+//! **And `mounts`** (Q-114): a filesystem that exists already, found by its
+//! UUID or its label -- a subvolume of it, for btrfs -- mounted the same way, on
+//! every target. It is the one storage a machine without pools has, and it
+//! needs nothing installed: the kernel finds the filesystem's type itself.
 //!
 //! [Q-114]: ../../../docs/QUESTIONS.md
 
 use atomos_config::Config;
 use atomos_config::schema::{Target, at};
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Mount};
@@ -67,68 +72,158 @@ impl Module for Storage {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let Some(storage) = &config.storage else {
-            return Ok(Vec::new());
-        };
-        // Only a machine somebody installs has its pools made for it (Q-114).
-        if config.target_or_default() != Target::Installation {
-            return Ok(Vec::new());
-        }
-        let mounted = storage.mounted(&config.services);
-        let Some(first) = mounted.first() else {
-            return Ok(Vec::new());
-        };
-        let paths: Vec<&str> = mounted.iter().map(|one| one.path.as_str()).collect();
-        let mut step = apt::installing(
-            Step::new(ID, format!("Configure mounts: {}", paths.join(", "))),
-            [PACKAGE],
-        )
-        .declared("storage.pools.name", at(&first.pool.name));
-        for one in &mounted {
-            step = step.with(
-                format!("{MOUNT}{}", one.path),
-                format!("{}\n{}", one.pool.name.value, one.subvolume.name.value),
-            );
-        }
-        Ok(vec![step])
+        Ok(pools(config).into_iter().chain(found(config)).collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let mounts: Vec<(&str, &str, &str)> = step
-            .inputs
-            .iter()
-            .filter_map(|(key, value)| {
-                let path = key.strip_prefix(MOUNT)?;
-                let (pool, subvolume) = value.split_once('\n')?;
-                Some((path, pool, subvolume))
-            })
-            .collect();
-        if mounts.is_empty() {
-            return Err(Error::Unsupported {
-                module: ID,
-                problem: "a step with nothing to mount, which the planner does not produce"
-                    .to_owned(),
-            });
+        if step.inputs.keys().any(|key| key.starts_with(FOUND)) {
+            return mount_what_is_found(step, build);
         }
+        mount_the_pools(step, build)
+    }
+}
 
-        apt::install(
-            build,
-            &Request {
-                packages: vec![PACKAGE.to_owned()],
+/// The input a mount by identity is under: `found:/srv/cache`, saying
+/// `<device>\n<subvolume, or nothing>`.
+const FOUND: &str = "found:";
+
+/// The step that mounts the pools' subvolumes, on a machine whose pools are
+/// made for it.
+fn pools(config: &Config) -> Option<Step> {
+    let storage = config.storage.as_ref()?;
+    // Only a machine somebody installs has its pools made for it (Q-114).
+    if config.target_or_default() != Target::Installation {
+        return None;
+    }
+    let mounted = storage.mounted(&config.services);
+    let first = mounted.first()?;
+    let paths: Vec<&str> = mounted.iter().map(|one| one.path.as_str()).collect();
+    let mut step = apt::installing(
+        Step::new(ID, format!("Configure mounts: {}", paths.join(", "))),
+        [PACKAGE],
+    )
+    .declared("storage.pools.name", at(&first.pool.name));
+    for one in &mounted {
+        step = step.with(
+            format!("{MOUNT}{}", one.path),
+            format!("{}\n{}", one.pool.name.value, one.subvolume.name.value),
+        );
+    }
+    Some(step)
+}
+
+/// The step that mounts what `mounts` names, found by its UUID or label: no
+/// program runs, and what it writes is the units, their links and the devices'
+/// patience.
+fn found(config: &Config) -> Option<Step> {
+    let first = config.mounts.first()?;
+    let paths: Vec<&str> = config
+        .mounts
+        .iter()
+        .map(|mount| mount.path.value.as_str())
+        .collect();
+    let mut step = Step::new(
+        ID,
+        format!("Configure mounts by UUID and label: {}", paths.join(", ")),
+    )
+    .reads_nothing()
+    .declared("mounts.path", at(&first.path));
+    for mount in &config.mounts {
+        let Some(device) = mount.device() else {
+            continue;
+        };
+        let unit = format!("{}.mount", systemd::escaped_path(&mount.path.value));
+        step = step
+            .writes(Place::path(format!("{}/{unit}", systemd::DIRECTORY)))
+            .writes(Place::path(format!(
+                "{}/local-fs.target.wants/{unit}",
+                systemd::DIRECTORY
+            )))
+            .writes(Place::path(format!(
+                "{}/{}.device.d/10-atomos-patience.conf",
+                systemd::DIRECTORY,
+                systemd::escaped_path(&device)
+            )))
+            .with(
+                format!("{FOUND}{}", mount.path.value),
+                format!(
+                    "{device}\n{}",
+                    mount
+                        .subvolume
+                        .as_ref()
+                        .map_or("", |subvolume| subvolume.value.as_str())
+                ),
+            );
+    }
+    Some(step)
+}
+
+/// Write a mount unit for each filesystem `mounts` names.
+fn mount_what_is_found(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    for (key, value) in &step.inputs {
+        let Some(path) = key.strip_prefix(FOUND) else {
+            continue;
+        };
+        let (device, subvolume) = value.split_once('\n').unwrap_or((value, ""));
+        let (kind, options) = if subvolume.is_empty() {
+            (String::new(), Vec::new())
+        } else {
+            ("btrfs".to_owned(), vec![format!("subvol=/{subvolume}")])
+        };
+        systemd::mount(
+            build.image,
+            &Mount {
+                what: device.to_owned(),
+                path: path.to_owned(),
+                kind,
+                options,
+                because: if subvolume.is_empty() {
+                    format!("The filesystem {device}")
+                } else {
+                    format!("The subvolume {subvolume} of {device}")
+                },
             },
         )?;
-        for (path, pool, subvolume) in mounts {
-            systemd::mount(
-                build.image,
-                &Mount {
-                    what: format!("/dev/disk/by-label/{pool}"),
-                    path: path.to_owned(),
-                    kind: "btrfs".to_owned(),
-                    options: vec![format!("subvol=/{subvolume}")],
-                    because: format!("The subvolume {subvolume} of the pool {pool}"),
-                },
-            )?;
-        }
-        Ok(())
     }
+    Ok(())
+}
+
+/// Install what looks at a pool, and write a mount unit for each of its
+/// subvolumes.
+fn mount_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    let mounts: Vec<(&str, &str, &str)> = step
+        .inputs
+        .iter()
+        .filter_map(|(key, value)| {
+            let path = key.strip_prefix(MOUNT)?;
+            let (pool, subvolume) = value.split_once('\n')?;
+            Some((path, pool, subvolume))
+        })
+        .collect();
+    if mounts.is_empty() {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: "a step with nothing to mount, which the planner does not produce".to_owned(),
+        });
+    }
+
+    apt::install(
+        build,
+        &Request {
+            packages: vec![PACKAGE.to_owned()],
+        },
+    )?;
+    for (path, pool, subvolume) in mounts {
+        systemd::mount(
+            build.image,
+            &Mount {
+                what: format!("/dev/disk/by-label/{pool}"),
+                path: path.to_owned(),
+                kind: "btrfs".to_owned(),
+                options: vec![format!("subvol=/{subvolume}")],
+                because: format!("The subvolume {subvolume} of the pool {pool}"),
+            },
+        )?;
+    }
+    Ok(())
 }

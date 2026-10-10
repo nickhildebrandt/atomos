@@ -149,6 +149,34 @@ impl Machine {
         )
     }
 
+    /// Start a machine from a disk image with more disks beside it, each a raw
+    /// file the hypervisor attaches after the first: filesystems somebody else
+    /// made, which the machine finds by what they are.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::boot`].
+    #[must_use]
+    pub fn boot_disk_beside(
+        firmware: &Firmware,
+        disk: &Path,
+        beside: &[&Path],
+        workspace: &Path,
+        megabytes: u32,
+    ) -> Self {
+        let mut drives = vec![
+            "-drive".to_owned(),
+            format!("file={},format=qcow2,if=virtio", disk.display()),
+        ];
+        for other in beside {
+            drives.extend([
+                "-drive".to_owned(),
+                format!("file={},format=raw,if=virtio", other.display()),
+            ]);
+        }
+        Self::start(firmware, workspace, megabytes, &drives)
+    }
+
     /// Start a machine from a disk image with network cards in it, each with a
     /// hardware address a settings file binds a network to, and each on the
     /// QEMU network its `netdev` says: `user` for a way out through the host,

@@ -47,6 +47,7 @@ never excused by another one that happens to share its last name.
 | `storage` | A container, not a setting. It holds only `pools`, and every claim comes from the pools and their subvolumes. |
 | `storage.pools` | A container, as above: the list carries no value of its own. |
 | `storage.pools.subvolumes` | A container, as above. |
+| `mounts` | A container, not a setting. Every claim comes from the mounts in it: that something is mounted at the path, that it is the filesystem the UUID or label names, the subvolume where one is named, and that it carries no device nodes and no set-user-ID. |
 | `vm` | A container, not a setting. It holds only `pools`, and every claim comes from the partitions in it — each at the size written, as the running kernel sees it on its disk. |
 | `system` | A container, not a setting. It carries no value of its own; every claim comes from the five fields inside it: four asserted twice — once against the file and once against the running system — and `country` as the regulatory domain the running kernel reports, where a wireless driver is there to use it. Asserting the block itself would mean asserting that its children exist, which is what they already do. |
 | `services` | A container, not a setting. The list carries no value; every claim comes from the services in it — that the unit exists and carries the command that was written, that the service is running, that it keeps state where it said it would, and that it is reachable from exactly the networks it named and from no others. |

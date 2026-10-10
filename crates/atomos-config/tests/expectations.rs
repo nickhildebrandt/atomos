@@ -2759,3 +2759,54 @@ fn every_service_claims_the_baseline_and_a_runtime_only_its_one_exception() {
         "{origin:?}"
     );
 }
+
+#[test]
+fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
+    let config = atomos_config::parse(
+        "gw.yaml",
+        "schema: 2\nname: runner\ntarget: vm\nmounts:\n  - path: /srv/cache\n    uuid: \
+         0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  - path: /var/lib/builds\n    label: scratch\n    \
+         subvolume: data/builds\n",
+    )
+    .expect("it parses");
+    let claims = atomos_config::expectations::derive(&config);
+    let claim = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("no claim {id}"))
+    };
+    for (id, field, says) in [
+        ("mounts:mounted/srv/cache", "mounts.path", "TARGET"),
+        (
+            "mounts:filesystem/srv/cache",
+            "mounts.uuid",
+            "0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\\n",
+        ),
+        (
+            "mounts:filesystem/var/lib/builds",
+            "mounts.label",
+            "scratch\\n",
+        ),
+        (
+            "mounts:subvolume/var/lib/builds",
+            "mounts.subvolume",
+            "/data/builds\\n",
+        ),
+        ("mounts:confined/srv/cache", "mounts.path", "nosuid"),
+    ] {
+        let found = claim(id);
+        assert_eq!(found.origin.field, field, "{id}");
+        assert!(
+            format!("{:?}", found.check).contains(says),
+            "{id}: {:?}",
+            found.check
+        );
+    }
+    assert!(
+        !claims
+            .iter()
+            .any(|claim| claim.id == "mounts:subvolume/srv/cache"),
+        "a filesystem's top is no subvolume"
+    );
+}

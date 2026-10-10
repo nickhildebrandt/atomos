@@ -13,17 +13,27 @@ A machine whose pool is not there fails each mount at boot, **within ten
 seconds and visibly**: a machine whose data is not there is broken, and should
 look broken rather than slow.
 
+And **`mounts`** ([Q-114](../planning/decided.md#q-114--the-build-makes-a-virtual-machines-pools-persistence-follows-from-the-configuration)):
+a filesystem that exists already — a disk a hypervisor attaches, a cloud's
+volume, a stick — found by its UUID or its label, a subvolume of it for btrfs,
+mounted the same way on **every** target. It is the one storage a machine
+without pools has; nothing is installed for it, because the kernel finds the
+filesystem's type itself.
+
 ## Parameters
 
 None of its own. It reads [the `storage` block](../schema/README.md#storage-says-how-many-disks-never-which):
 each pool's `name` and each subvolume's `name` and `mount`, and a service's
-`subvolume`, whose mount point is that service's state directory.
+`subvolume`, whose mount point is that service's state directory. And
+[`mounts`](../schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is):
+each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
 | --- | --- |
 | `installation` | `btrfs-progs`, and a mount unit per subvolume |
 | `vm` | Nothing yet. The disk's partitions are laid out empty and nothing makes them a filesystem ([Q-114](../QUESTIONS.md)); a mount that could only ever fail is not one to write |
 | `network_boot` | Nothing: the check step refuses pools there, since there is no disk to keep them on |
+| any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed |
 
 ## Prerequisites
 
@@ -65,6 +75,7 @@ after the mount had given up.
 | A virtual machine with a pool gets no mount unit and no `btrfs-progs` | Q-114 |
 | A machine without pools has no mount unit at all | Nothing that could fail |
 | A step with nothing to mount is refused | Nothing is guessed |
+| A runner VM's two `mounts` — one by UUID, one a subvolume by label — are units from `/dev/disk/by-uuid/…` with no type, and from `/dev/disk/by-label/…` as `btrfs` with `subvol=`, `nodev,nosuid`, enabled, their devices waited for ten seconds; `btrfs-progs` is not installed for them | Q-114: on any target, with nothing installed |
 
 The unit writer's tests (`crates/atomos-modules/tests/systemd.rs`) hold the
 names to systemd's escaping — a dash, a dot at the start, a character beyond
@@ -75,6 +86,12 @@ comma, a space or nothing in it is refused with nothing written. An **oracle**,
 `systemd_verifies_every_mount_under_the_name_it_insists_on`, holds every name to
 `systemd-escape --path` and has `systemd-analyze verify` load each unit, which
 refuses one whose `Where=` is not the path its name says.
+
+**Derived claims** for `mounts`, asked of the kernel's mount table with
+`findmnt`: `mounts:mounted/<path>` (L3), `mounts:filesystem/<path>` — the UUID
+or label the kernel's probe reads off what is mounted there, the whole line —
+`mounts:subvolume/<path>` where one is named, and `mounts:confined/<path>`,
+`nodev` and `nosuid` among its options.
 
 **Derived claims** — `storage:exists`, `disks`, `integrity`, `encrypted` per
 pool and `storage:mounted`, `subvol` per mount — are described with

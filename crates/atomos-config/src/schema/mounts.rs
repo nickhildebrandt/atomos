@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Filesystems mounted by what they are, not where they were found (Q-114).
+//!
+//! "Always mount the disk with this UUID": a filesystem that exists already --
+//! on a disk a hypervisor attaches, a volume a cloud hands a runner, a stick
+//! somebody plugs in -- found by its UUID or its label, or a subvolume of a
+//! btrfs one, and mounted at a path. It is the one storage feature a machine
+//! without pools has: a virtual machine or a network-booted one is stateless,
+//! and its disks, if it has any, are somebody else's to make.
+//!
+//! Nothing here makes a filesystem. Making one is the installer's or, for a
+//! virtual machine's pools, the build's (Q-114): a machine never decides that
+//! a disk looks empty and formats it.
+//!
+//! **No device paths.** `/dev/sdb1` is where the kernel found a disk this
+//! boot; the UUID and the label are the filesystem's own, wherever it is.
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use super::at;
+use crate::error::ConfigError;
+
+/// One filesystem, and where it is mounted.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mount {
+    /// The absolute path it is mounted at.
+    pub path: Spanned<String>,
+
+    /// The filesystem, by the UUID it carries -- as `blkid` and
+    /// `/dev/disk/by-uuid` show it. This or `label`, not both.
+    #[serde(default)]
+    pub uuid: Option<Spanned<String>>,
+
+    /// The filesystem, by its label. This or `uuid`, not both.
+    #[serde(default)]
+    pub label: Option<Spanned<String>>,
+
+    /// A subvolume of a btrfs filesystem, mounted instead of its top: the
+    /// subvolume's path inside it.
+    #[serde(default)]
+    pub subvolume: Option<Spanned<String>>,
+}
+
+/// Which of its two names a mount finds its filesystem by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Found<'a> {
+    /// By UUID.
+    Uuid(&'a str),
+    /// By label.
+    Label(&'a str),
+}
+
+impl Mount {
+    /// What the filesystem is found by. A mount with both or neither is
+    /// refused when the file is read; the UUID is taken if both got through.
+    #[must_use]
+    pub fn found(&self) -> Option<Found<'_>> {
+        match (&self.uuid, &self.label) {
+            (Some(uuid), _) => Some(Found::Uuid(&uuid.value)),
+            (None, Some(label)) => Some(Found::Label(&label.value)),
+            (None, None) => None,
+        }
+    }
+
+    /// The device it is, as udev names it: a link under `/dev/disk`.
+    #[must_use]
+    pub fn device(&self) -> Option<String> {
+        self.found().map(|found| match found {
+            Found::Uuid(uuid) => format!("/dev/disk/by-uuid/{uuid}"),
+            Found::Label(label) => format!("/dev/disk/by-label/{label}"),
+        })
+    }
+}
+
+/// Check every mount on its own terms: a path, one name for the filesystem,
+/// and names udev gives a link without escaping anything.
+///
+/// # Errors
+///
+/// Returns the first [`ConfigError::Invalid`] found.
+pub(super) fn validate(path: &str, mounts: &[Mount]) -> Result<(), ConfigError> {
+    for mount in mounts {
+        super::validate_absolute_path(path, &mount.path, "mounts.path")?;
+        match (&mount.uuid, &mount.label) {
+            (Some(_), Some(label)) => {
+                return Err(invalid(
+                    path,
+                    label,
+                    "mounts.label",
+                    "a filesystem named twice, by its UUID and by its label",
+                    "`uuid` or `label`, not both",
+                    "the two could name two filesystems, and a mount is of one: keep the UUID, \
+                     which no other filesystem has",
+                ));
+            }
+            (None, None) => {
+                return Err(invalid(
+                    path,
+                    &mount.path,
+                    "mounts.path",
+                    "a mount of no filesystem in particular",
+                    "`uuid` or `label` beside the path",
+                    "a mount finds its filesystem by what the filesystem is called, never by \
+                     where the kernel found its disk: `blkid` shows both",
+                ));
+            }
+            (Some(uuid), None) => {
+                if !is_uuid(&uuid.value) {
+                    return Err(invalid(
+                        path,
+                        uuid,
+                        "mounts.uuid",
+                        "not a filesystem UUID",
+                        "hex digits and hyphens, as blkid shows it: \
+                         0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b, or ABCD-1234 for FAT",
+                        "copy it from `blkid` on the machine that has the disk",
+                    ));
+                }
+            }
+            (None, Some(label)) => {
+                if !is_plain(&label.value, 255) {
+                    return Err(invalid(
+                        path,
+                        label,
+                        "mounts.label",
+                        "a label udev would write with escapes",
+                        "1 to 255 characters of letters, digits, dot, underscore and hyphen",
+                        "a label with a space or a slash is linked under /dev/disk/by-label with \
+                         escapes in its name; relabel the filesystem, or name it by UUID",
+                    ));
+                }
+            }
+        }
+        if let Some(subvolume) = &mount.subvolume
+            && !is_subvolume(&subvolume.value)
+        {
+            return Err(invalid(
+                path,
+                subvolume,
+                "mounts.subvolume",
+                "not a subvolume's path",
+                "its path inside the filesystem without a leading slash, of letters, digits, dot, \
+                 underscore, hyphen and slash: builds, or data/builds",
+                "no `.` or `..`, no doubled or trailing slash",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A filesystem UUID as `blkid` writes one: hex digits and hyphens, a
+/// 128-bit UUID or a FAT volume's serial.
+fn is_uuid(value: &str) -> bool {
+    (4..=36).contains(&value.len())
+        && value.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+        && value.chars().any(|c| c.is_ascii_hexdigit())
+        && !value.starts_with('-')
+        && !value.ends_with('-')
+}
+
+/// Text udev puts into a link's name as it is.
+fn is_plain(value: &str, longest: usize) -> bool {
+    (1..=longest).contains(&value.len())
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+/// A subvolume's path inside its filesystem.
+fn is_subvolume(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 255
+        && value
+            .split('/')
+            .all(|part| is_plain(part, 255) && part != "." && part != "..")
+}
+
+fn invalid(
+    path: &str,
+    value: &Spanned<String>,
+    field: &str,
+    problem: &str,
+    expected: &str,
+    remedy: &str,
+) -> ConfigError {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(value),
+        field: field.to_owned(),
+        problem: problem.to_owned(),
+        expected: expected.to_owned(),
+        found: format!("{:?}", value.value),
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_subvolume, is_uuid};
+
+    #[test]
+    fn a_uuid_is_what_blkid_writes() {
+        for usable in [
+            "0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b",
+            "ABCD-1234",
+            "1A2B3C4D5E6F7A8B",
+        ] {
+            assert!(is_uuid(usable), "{usable}");
+        }
+        for unusable in [
+            "",
+            "abc",
+            "-abcd",
+            "abcd-",
+            "0e5c/1d2b",
+            "----",
+            "zzzz-zzzz",
+        ] {
+            assert!(!is_uuid(unusable), "{unusable}");
+        }
+    }
+
+    #[test]
+    fn a_subvolume_is_a_path_inside_its_filesystem() {
+        assert!(is_subvolume("builds"));
+        assert!(is_subvolume("data/builds"));
+        for unusable in ["", "/builds", "builds/", "data//builds", "../x", "a b"] {
+            assert!(!is_subvolume(unusable), "{unusable}");
+        }
+    }
+}

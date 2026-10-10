@@ -640,6 +640,30 @@ fn tail(said: &str) -> String {
 /// The virtual machine example.
 const VM_CONFIGURATION: &str = "../../examples/runner.atomos.yaml";
 
+/// The UUID of the filesystem the virtual machine mounts by its UUID.
+const CACHE_UUID: &str = "0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b";
+
+/// A file of 128 MiB in `at` made a filesystem by this command, which is
+/// given the file last: one somebody else made, for a machine to find.
+fn filesystem(at: &Path, name: &str, command: &[&str]) -> PathBuf {
+    let file = at.join(name);
+    std::fs::File::create(&file)
+        .and_then(|made| made.set_len(128 << 20))
+        .expect("a file for the filesystem");
+    let made = Command::new(command[0])
+        .args(&command[1..])
+        .arg(&file)
+        .output()
+        .expect("the filesystem's tool runs");
+    assert!(
+        made.status.success(),
+        "{}: {}",
+        command[0],
+        String::from_utf8_lossy(&made.stderr)
+    );
+    file
+}
+
 /// What the virtual machine does not make true yet, and why. The same rule as
 /// [`NOT_BUILT_YET`]: every line is something not built, and a line that
 /// matches nothing is work that has landed.
@@ -664,7 +688,41 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // the machine answers its own claims, including its console and the size
     // of its pool's partition.
     let at = workspace("built-vm");
-    let disk = build_from(&at, VM_CONFIGURATION);
+    // The runner as it ships, and two filesystems somebody else made for it,
+    // mounted by what they are (Q-114): one by its UUID, and a subvolume of a
+    // btrfs one by its label.
+    let configuration = at.join("runner.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        format!(
+            "{}\nmounts:\n  - path: /srv/cache\n    uuid: {CACHE_UUID}\n  \
+             - path: /var/lib/builds\n    label: scratch\n    subvolume: builds\n",
+            std::fs::read_to_string(VM_CONFIGURATION).expect("the example")
+        ),
+    )
+    .expect("a writable configuration");
+    let cache = filesystem(
+        &at,
+        "cache.img",
+        &["/usr/sbin/mkfs.ext4", "-q", "-U", CACHE_UUID],
+    );
+    let scratch = at.join("scratch.root");
+    std::fs::create_dir_all(scratch.join("builds")).expect("a subvolume's directory");
+    let scratch = filesystem(
+        &at,
+        "scratch.img",
+        &[
+            "/usr/sbin/mkfs.btrfs",
+            "-q",
+            "-L",
+            "scratch",
+            "-r",
+            &scratch.display().to_string(),
+            "-u",
+            "rw:builds",
+        ],
+    );
+    let disk = build_from(&at, &configuration.display().to_string());
     assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
     let file = at.join("runner.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
@@ -686,7 +744,8 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         );
     }
 
-    let machine = Machine::boot_disk(&Firmware::find(), &file, &at, 2048);
+    let machine =
+        Machine::boot_disk_beside(&Firmware::find(), &file, &[&cache, &scratch], &at, 2048);
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
         Duration::from_secs(180),
@@ -698,6 +757,21 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         "the kernel did not find the ESP and the pool's partition:\n{}",
         tail(&said)
     );
+    // Asked, and answered: not only claims that did not fail.
+    for claim in [
+        "mounts:filesystem/srv/cache",
+        "mounts:filesystem/var/lib/builds",
+        "mounts:subvolume/var/lib/builds",
+        "mounts:confined/srv/cache",
+    ] {
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&said)
+        );
+    }
     let failures: Vec<&str> = said
         .lines()
         .filter(|line| line.contains("Failed to start") && !line.contains("atomos-testd"))

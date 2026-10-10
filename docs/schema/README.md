@@ -50,6 +50,7 @@ accident — which is how ports get left open.
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` (default `/bin/bash`) |
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` — each a `name` and a `mount`, or a `name` alone for a subvolume a service keeps its state on, which is then mounted where that state is |
+| `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `domain` | string | The one name this instance answers to, inside and out |
 | `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
@@ -652,6 +653,34 @@ error: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to
   integrity. Give the pool two disks, or set enforce_integrity: false to say in the
   file that errors will be found and not fixed
 ```
+
+### A filesystem that exists already is mounted by what it is
+
+A pool is made by the installer. A filesystem that is **there already** — a
+disk a hypervisor attaches to a runner, a volume a cloud hands it, a stick — is
+mounted by its **UUID** or its **label**, and for btrfs a **subvolume** of it:
+
+```yaml
+mounts:
+  - path: /srv/cache
+    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
+  - path: /var/lib/builds
+    label: scratch
+    subvolume: data/builds
+```
+
+It is the one storage a machine without pools has, and it is there on every
+target: a virtual machine and a network-booted machine are stateless, and their
+disks, if they have any, are somebody else's to make. Never a device path —
+`/dev/sdb1` is where the kernel found a disk this boot — and nothing here ever
+makes a filesystem: a machine does not decide that a disk looks empty and
+format it (Q-114). A mount is `nodev` and `nosuid` like every mount of
+atomos's, waits ten seconds for its filesystem and then fails loudly (Q-061).
+
+Refused: both `uuid` and `label`, or neither; a UUID that is not hex and
+hyphens as `blkid` writes it; a label or a subvolume udev would link with
+escapes; a path the image owns (`/usr`, `/etc`, …); a path that is already a
+mount's or a pool's subvolume's; and a file copied where a mount would cover it.
 
 ## Two levels of checking, both before anything is built
 

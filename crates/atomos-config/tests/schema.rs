@@ -2485,3 +2485,55 @@ fn a_runtime_is_one_of_three_and_nothing_else() {
     // the exception (§15.6).
     assert!(parse("gw.yaml", &with_preamble(&service("python"))).is_err());
 }
+
+// --- mounts (Q-114) ------------------------------------------------------
+
+#[test]
+fn a_filesystem_is_mounted_by_its_uuid_or_its_label() {
+    let config = parse(
+        "test.yaml",
+        &with_preamble(
+            "mounts:\n  - path: /srv/cache\n    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  \
+             - path: /mnt/scratch\n    label: scratch\n    subvolume: data/builds\n",
+        ),
+    )
+    .expect("two mounts");
+    assert_eq!(
+        config.mounts[0].device().as_deref(),
+        Some("/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b")
+    );
+    assert_eq!(
+        config.mounts[1].device().as_deref(),
+        Some("/dev/disk/by-label/scratch")
+    );
+}
+
+#[test]
+fn a_mount_names_its_filesystem_once_and_by_a_name_udev_links_as_it_is() {
+    for (body, field) in [
+        (
+            "mounts:\n  - path: /srv\n    uuid: 0e5c1d2b\n    label: scratch\n",
+            "mounts.label",
+        ),
+        ("mounts:\n  - path: /srv\n", "mounts.path"),
+        (
+            "mounts:\n  - path: /srv\n    uuid: not-a-uuid\n",
+            "mounts.uuid",
+        ),
+        (
+            "mounts:\n  - path: /srv\n    label: \"my disk\"\n",
+            "mounts.label",
+        ),
+        (
+            "mounts:\n  - path: /srv\n    label: scratch\n    subvolume: /builds\n",
+            "mounts.subvolume",
+        ),
+        (
+            "mounts:\n  - path: srv\n    label: scratch\n",
+            "mounts.path",
+        ),
+    ] {
+        let refused = expect_invalid(body);
+        assert_eq!(refused.field, field, "{body}");
+    }
+}

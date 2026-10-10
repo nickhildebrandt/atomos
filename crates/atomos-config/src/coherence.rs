@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
 mod accounts;
 mod firewall;
+mod mounts;
 mod network;
 mod state;
 
@@ -58,6 +59,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     mount_points_do_not_cross_pools(path, config)?;
     mount_points_do_not_hide_the_system(path, config)?;
     pools_are_mounted_somewhere(path, config)?;
+    mounts::validate(path, config)?;
 
     files_do_not_overwrite_each_other(path, config)?;
     files_are_not_hidden_by_a_mount(path, config)?;

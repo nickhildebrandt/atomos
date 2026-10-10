@@ -999,7 +999,8 @@ pub struct Mount {
     pub what: String,
     /// Where: an absolute path, which also names the unit.
     pub path: String,
-    /// The filesystem: `btrfs`.
+    /// The filesystem: `btrfs` -- or nothing, for the kernel to find out
+    /// from the filesystem itself.
     pub kind: String,
     /// Its options, beside the ones every mount here has.
     pub options: Vec<String>,
@@ -1130,15 +1131,18 @@ pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
                  [Mount]\n\
                  What={}\n\
                  Where={}\n\
-                 Type={}\n\
-                 Options={}\n\
+                 {}Options={}\n\
                  \n\
                  [Install]\n\
                  WantedBy=local-fs.target\n",
                 mount.because,
                 mount.what,
                 path,
-                mount.kind,
+                if mount.kind.is_empty() {
+                    String::new()
+                } else {
+                    format!("Type={}\n", mount.kind)
+                },
                 options.join(",")
             ),
             because: format!("the mount at {}", mount.path),

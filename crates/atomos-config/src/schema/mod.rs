@@ -14,6 +14,7 @@ pub mod drivers;
 pub(crate) mod files;
 pub mod firewall;
 pub mod kiosk;
+pub mod mounts;
 pub mod networks;
 mod packages;
 mod services;
@@ -34,6 +35,7 @@ pub use firewall::{
     nft_named_limit, nft_saddr, parse_port, route_limit,
 };
 pub use kiosk::Kiosk;
+pub use mounts::Mount;
 pub use networks::{Authentication, Dhcp, Network, Pppoe, Role, Wlan};
 pub use services::{Runtime, Service};
 pub use ssh::{KeySource, Ssh, SshUser};
@@ -138,6 +140,11 @@ pub struct Config {
     /// Pools and the subvolumes mounted from them.
     #[serde(default)]
     pub storage: Option<Storage>,
+
+    /// Filesystems that exist already, mounted by their UUID or their label:
+    /// the one storage a machine without pools has.
+    #[serde(default)]
+    pub mounts: Vec<Mount>,
 
     /// How this system reaches the machine it runs on. Defaults to an
     /// installation.
@@ -276,6 +283,7 @@ impl Config {
         if let Some(storage) = &self.storage {
             storage::validate(path, storage)?;
         }
+        mounts::validate(path, &self.mounts)?;
         if let Some(ssh) = &self.ssh {
             ssh::validate(path, ssh)?;
         }

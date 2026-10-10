@@ -2743,3 +2743,81 @@ fn a_copy_onto_what_every_image_generates_is_refused_before_the_build() {
         assert!(c.problem.contains(owner), "{to}: {}", c.problem);
     }
 }
+
+// --- mounts (Q-114) ------------------------------------------------------
+
+#[test]
+fn a_mount_over_a_path_the_image_owns_is_refused() {
+    for at in ["/usr", "/etc/ssl", "/"] {
+        let refused = expect_contradiction(&format!(
+            "schema: 2\nname: gw\nmounts:\n  - path: {at}\n    label: scratch\n"
+        ));
+        assert!(
+            refused.problem.contains("is mounted over"),
+            "{at}: {}",
+            refused.problem
+        );
+    }
+    accepts("schema: 2\nname: gw\nmounts:\n  - path: /srv/cache\n    label: scratch\n");
+}
+
+#[test]
+fn one_path_is_one_mount_whatever_mounts_it() {
+    let twice = expect_contradiction(
+        "schema: 2\nname: gw\nmounts:\n  - path: /srv\n    label: one\n  - path: /srv\n    \
+         label: two\n",
+    );
+    assert!(
+        twice
+            .problem
+            .contains("two filesystems are mounted at /srv"),
+        "{}",
+        twice.problem
+    );
+    let with_a_pool = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        storage:
+          pools:
+            - name: data
+              disks: 1
+              enforce_integrity: false
+              subvolumes:
+                - name: srv
+                  mount: /srv
+        mounts:
+          - path: /srv
+            label: scratch
+    "});
+    assert!(
+        with_a_pool.related[0]
+            .note
+            .contains("the subvolume srv of the pool data"),
+        "{:?}",
+        with_a_pool.related
+    );
+}
+
+#[test]
+fn a_file_copied_where_a_mount_covers_it_is_refused() {
+    let refused = expect_contradiction(indoc! {"
+        schema: 2
+        name: gw
+        files:
+          - from: ./motd
+            to: /srv/cache/motd
+        mounts:
+          - path: /srv/cache
+            uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
+    "});
+    assert!(
+        refused.problem.contains("covered by a mount"),
+        "{}",
+        refused.problem
+    );
+    assert!(
+        refused.related[0].note.contains("the filesystem 0e5c1d2b"),
+        "{:?}",
+        refused.related
+    );
+}

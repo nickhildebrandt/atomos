@@ -189,3 +189,56 @@ fn a_step_with_nothing_to_mount_is_refused_rather_than_guessed_at() {
     };
     assert!(error.to_string().contains("nothing to mount"), "{error}");
 }
+
+#[test]
+fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_installed() {
+    // A runner VM with no pools: the one storage it has (Q-114).
+    let sandbox = Recording::default();
+    let image = build(
+        "schema: 2\nname: runner\ntarget: vm\nmounts:\n  - path: /srv/cache\n    uuid: \
+         0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  - path: /var/lib/builds\n    label: scratch\n    \
+         subvolume: data/builds\n",
+        &sandbox,
+    );
+    let by_uuid = text(&image, "/etc/systemd/system/srv-cache.mount");
+    for line in [
+        "What=/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n",
+        "Where=/srv/cache\n",
+        "Options=nodev,nosuid\n",
+        "WantedBy=local-fs.target\n",
+    ] {
+        assert!(by_uuid.contains(line), "{line:?} in:\n{by_uuid}");
+    }
+    assert!(
+        !by_uuid.contains("Type="),
+        "the kernel finds the type itself:\n{by_uuid}"
+    );
+    let subvolume = text(&image, "/etc/systemd/system/var-lib-builds.mount");
+    for line in [
+        "What=/dev/disk/by-label/scratch\n",
+        "Type=btrfs\n",
+        "Options=nodev,nosuid,subvol=/data/builds\n",
+    ] {
+        assert!(subvolume.contains(line), "{line:?} in:\n{subvolume}");
+    }
+    assert!(
+        image
+            .entry("/etc/systemd/system/local-fs.target.wants/srv-cache.mount")
+            .is_some(),
+        "enabled"
+    );
+    let patience = text(
+        &image,
+        "/etc/systemd/system/dev-disk-by\\x2duuid-0e5c1d2b\\x2d9a7f\\x2d4e63\\x2d8a1b\\x2d2c3d4e5f6a7b.device.d/10-atomos-patience.conf",
+    );
+    assert!(patience.contains("JobRunningTimeoutSec=10s"), "{patience}");
+    assert!(
+        !sandbox
+            .asked
+            .lock()
+            .expect("nothing else holds it")
+            .iter()
+            .any(|word| word == "btrfs-progs"),
+        "nothing is installed for a filesystem the kernel mounts"
+    );
+}
