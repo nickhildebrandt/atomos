@@ -158,6 +158,9 @@ The entries below were answered 2026-10-10, in the round after.
 
 ## Q-117 — Two cuts at the package step, and no third
 
+**Built:** a, one index check per build — [measurement 0029](../measurements/0029-one-index-check-per-build.md),
+§13. **Left:** c, the overlay at the sandbox's boundary.
+
 The measurement stands, and with it the verdict on building our own: **no apt
 or dpkg clone, no fork, no fetching of the `.deb`s ourselves.** dpkg can do
 nothing by itself, unpacking in parallel would be a few seconds at most and not
