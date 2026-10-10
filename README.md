@@ -8,8 +8,11 @@ system.
 
 The running system is stateless: the root filesystem is a compressed squashfs
 held in RAM with a tmpfs overlay on top, so a disk failure does not stop the
-machine and the image can be replaced wholesale. Persistent data lives on btrfs
-pools that the YAML describes and the installer binds to real disks.
+machine and the image can be replaced wholesale. Whether anything outlives a
+boot is the configuration's to say: data lives on btrfs pools the YAML
+describes and the installer binds to real disks, and a configuration without a
+pool is a stateless machine, which the build says. A filesystem somebody else
+made is mounted by its UUID or its label.
 
 > **Status: early.** A ground-up rewrite of an earlier Go proof of concept,
 > which is not imported and is not the benchmark for scope or quality.
@@ -24,6 +27,8 @@ What exists today, and is proven by booting it:
 | [The plan](docs/build/plan.md) and its cache keys, and [what a module is](docs/build/modules.md) | Written. A plan is derived reproducibly from a configuration, and twenty-five modules fill it |
 | [The base image](docs/build/base-image.md): naming it, fetching it, verifying it, folding its layers | Written, and tested against a real registry |
 | [The cache](docs/build/cache.md), [the build sandbox](docs/build/sandbox.md), the module standard library, [the record of a build](docs/build/manifest.md) | Written. `atomos build <file>`, and an image it builds boots in the acceptance tests |
+| [The settings file](docs/settings.md): which socket, VLAN or bond each network is on, and the profiles NetworkManager reads from it | Written, held to `nmcli`; a router and a client boot over two wires bonded in LACP, carrying two networks, one tagged |
+| [The command line](docs/cli.md): `validate`, `render`, `build`, `vault`, `settings check`, `write-image` | Written, with one way of speaking: the route of steps upfront and a summary at the end, or for `render` the answer alone ([decision 0028](docs/decisions/0028-one-way-of-speaking.md)) |
 
 The chain is whole: a configuration becomes a plan, the plan runs against
 Debian's base image — in a sandbox where somebody else's program has to run —
