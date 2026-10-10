@@ -71,8 +71,9 @@ disk in two pools.
 The schema half exists and is checked, and **the image's half is built**: the
 [`storage`](../modules/storage.md) module installs `btrfs-progs` and writes a
 mount unit per subvolume, found by the pool's label, failing within ten seconds
-when the pool is not there (Q-061). A virtual machine's pools wait for
-[Q-114](../QUESTIONS.md). What is missing is making the pool — the filesystem on
+when the pool is not there (Q-061). A virtual machine's pools are the build's
+to make (Q-114), which waits for [Q-118](../QUESTIONS.md). What is missing is
+making the pool — the filesystem on
 the disks, its subvolumes, its encryption — which is also the first thing that
 needs the settings file: a pool is *n* disks and the settings file says which.
 

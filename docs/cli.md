@@ -106,12 +106,12 @@ note: the secrets' names would be checked against a vault without a passphrase; 
 ```
 
 **Decisions** are everything the configuration implies without saying so — a
-machine that serves a network asks its own resolver and forwards packets, an
-installation remembers its first boot — each with what it was derived from
-(§6a). They are always in the summary, of `validate` and of `build` alike,
-because a derived decision only somebody who asked for it can see is a silent
-one for everybody else. `build` adds one more: which Debian release `stable`
-meant for that build.
+machine that serves a network asks its own resolver and forwards packets, a
+machine with a pool remembers its first boot, one without is stateless — each
+with what it was derived from (§6a). They are always in the summary, of
+`validate` and of `build` alike, because a derived decision only somebody who
+asked for it can see is a silent one for everybody else. `build` adds one more:
+which Debian release `stable` meant for that build.
 
 **Not built yet** lists the parts of the file that are settled in the schema and
 that nothing builds yet — the machine will lack what they say, and a file
