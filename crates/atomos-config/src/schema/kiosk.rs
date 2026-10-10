@@ -228,10 +228,27 @@ fn address(path: &str, value: &Spanned<String>, field: &str) -> Result<(), Confi
     let host = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
-    let host = match host.rsplit_once(':') {
-        Some((name, port)) if !port.contains(']') => name,
-        _ => host,
+    let (host, port) = match host.rsplit_once(':') {
+        Some((name, port)) if !port.contains(']') => (name, Some(port)),
+        _ => (host, None),
     };
+    // A port is a number a socket can have: what the browser is allowed to
+    // reach is this origin at this port, and an origin whose port the policy
+    // cannot write leaves the page refused with everything else.
+    // And one port: a colon left in the host is a second one, unless the host
+    // is an IPv6 address, which is written in brackets.
+    if let Some(port) = port
+        && (port.is_empty()
+            || !port.bytes().all(|byte| byte.is_ascii_digit())
+            || !port.parse::<u16>().is_ok_and(|port| port > 0)
+            || (host.contains(':') && !host.starts_with('[')))
+    {
+        return Err(invalid(
+            "not a port",
+            "a port is a number from 1 to 65535 after the host's colon; with none, the \
+             scheme's own is meant, and the colon is left out too",
+        ));
+    }
     if host.is_empty() {
         return Err(invalid(
             "no host",

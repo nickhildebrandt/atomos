@@ -608,8 +608,8 @@ the warning. Both, or neither, is refused — and so is a page shown as root: a
 browser never needs it, and Chromium will not keep its sandbox under it.
 
 **An address is written as an address**: absolute, `http` or `https`, with a
-host, and a space or a character beyond ASCII percent-encoded — not left for a
-browser to guess at.
+host, a port — if one is written — from 1 to 65535, and a space or a character
+beyond ASCII percent-encoded — not left for a browser to guess at.
 
 **The language and the keyboard are not fields.** They are the machine's,
 `system.locale` and `system.keyboard`, read from there; a kiosk in another
