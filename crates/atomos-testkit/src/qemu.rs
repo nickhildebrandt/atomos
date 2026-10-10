@@ -175,8 +175,10 @@ impl Machine {
                 "-netdev".to_owned(),
                 format!("{},id=card{index}", card.netdev),
                 "-device".to_owned(),
+                // With a speed and a duplex, as a real card has: a bond in
+                // LACP aggregates no link that cannot say either.
                 format!(
-                    "virtio-net-pci,netdev=card{index},romfile=,mac={}",
+                    "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full",
                     card.mac
                 ),
             ]);

@@ -16,9 +16,14 @@ the UKI, never the machine's bindings.
 settings: 1
 hostname: gw01
 
+bonds:
+  - name: uplink
+    mode: lacp
+    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]
+
 networks:
   - name: wan
-    port: a4:bb:6d:00:1f:01
+    port: uplink
     tagged: false
   - name: private
     port: a4:bb:6d:00:1f:02
@@ -81,6 +86,27 @@ That is required rather than conventional, and the file is refused without it �
 because the untagged network is what gives the socket its name, and a tagged
 network's VLAN device sits on that name.
 
+**The bonds** (Q-116): two or more sockets bundled into one port, each bond a
+name and the hardware addresses of its sockets. A network's `port` names a bond
+as it names a socket, and **the bond is the port**: the port rule holds for it
+unchanged — one network untagged, whose name the bond's device takes, any
+number tagged on top — and its sockets carry nothing but the bond. The modes
+have names that say what they do; what the kernel calls each is written into the
+profile:
+
+| `mode` | The kernel's | What it is |
+| --- | --- | --- |
+| `lacp` — the default | `802.3ad` | Link aggregation negotiated with the switch, which has to be set up to match: every socket carries traffic, and one that fails is dropped by both sides |
+| `active-backup` | `active-backup` | One socket carries everything; another takes over when it fails. Any switch |
+| `balance-rr` | `balance-rr` | Every socket in turn, packet by packet; the switch bundles the ports statically |
+| `balance-xor` | `balance-xor` | A socket chosen by a hash of the addresses; static bundling on the switch |
+| `balance-tlb` | `balance-tlb` | Outgoing traffic shared by load, incoming on one socket. No switch support needed |
+| `balance-alb` | `balance-alb` | Both directions shared by load. No switch support needed |
+
+Every mode checks each socket's link every 100 ms (`miimon=100`). The hash LACP
+spreads traffic by is the kernel's default, layer 2, which every switch that
+speaks 802.3ad accepts.
+
 **The disks**, pool by pool, by **serial number**. Not `/dev/sda`: that is where
 the kernel happened to find it this boot, and a machine whose pool depends on the
 order two controllers answered in eventually does not start. `adopt` says the
@@ -109,7 +135,12 @@ somebody is still standing in front of the machine.
 | --- | --- |
 | A version this atomos does not know, later or earlier | A binding read wrongly is a machine that comes up on the wrong socket. The version is read before anything else, so a later file with a field this one has never heard of says so by its number |
 | A hostname the kernel would not take | One label, `a-z0-9-`, not starting or ending with a hyphen, and not a fully qualified name — the domain is the image's |
-| A port that is not a hardware address | Six lowercase hex pairs, so that what the installer writes into a `.link` file matches |
+| A port that is not a hardware address, nor a bond | Six lowercase hex pairs, so that what the installer writes into a `.link` file matches — or the name of a bond under `bonds` |
+| A bond of fewer than two sockets | One socket is a port of its own, named by its address |
+| A socket in two bonds, or in a bond and bound to a network as well | A socket in a bond carries the bond and nothing else |
+| A bond with a network's name, or one bond listed twice | A network's `port` names a bond or a socket; the two kinds of name are kept apart |
+| A bond no network is on | It would bundle sockets nothing uses |
+| A bond mode it does not know | The six above, by their names — not the kernel's `802.3ad` |
 | Two untagged networks on one socket | Untagged traffic has no tag to tell it apart; one socket cannot be two networks |
 | A socket with only tagged networks | It would have no name for the tagged ones to sit on (§11c) |
 | One network bound twice, or one pool listed twice | Two entries for one thing are the same thing only by coincidence |
@@ -134,7 +165,8 @@ a machine it will never see, and the tests run it with neither (Q-052, Q-060):
 | File | For | What it says |
 | --- | --- | --- |
 | `/etc/systemd/network/10-atomos-<network>.link` | Every socket, by the network that arrives on it untagged | The socket with this hardware address is called `<network>`; `systemd-udevd` names it so at every boot, before anything looks |
-| `/etc/NetworkManager/system-connections/<network>.nmconnection`, mode 0600 | Every network | `ethernet` on the renamed socket, `vlan` with its id on top of the socket's untagged network, or `wifi` with its SSID; the address or DHCP; IPv6 disabled |
+| `/etc/NetworkManager/system-connections/<network>.nmconnection`, mode 0600 | Every network | `ethernet` on the renamed socket, `bond` in its mode as the bond's device, `vlan` with its id on top of the port's untagged network, or `wifi` with its SSID; the address or DHCP; IPv6 disabled |
+| `/etc/NetworkManager/system-connections/<network>-port-<address>.nmconnection`, mode 0600 | Every socket of a bond | A port of the bond, found by its hardware address, with no address and no name of its own — no `.link` file renames it, because the bond's device has the network's name |
 
 Every profile's uuid is derived from the machine's name and the network's, so
 NetworkManager never rewrites one with a uuid of its own — on a RAM overlay that
@@ -145,7 +177,7 @@ on a network somebody else runs cannot become the machine's way out.
 
 Refused, before anything is built: a declared network the settings leave out, a
 bound one the image does not declare, a tagged network with no VLAN id, a
-wireless one bound tagged — and a PPPoE network, whose two devices are not named
+wireless one bound tagged or to a bond — and a PPPoE network, whose two devices are not named
 yet ([Q-112](QUESTIONS.md)). `nmcli --offline` reads every profile back, in the
 `mechanism` stage, with every key and value kept (§7).
 

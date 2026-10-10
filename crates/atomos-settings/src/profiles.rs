@@ -14,8 +14,12 @@
 //! What comes out is two kinds of file. A `.link` file per socket, which
 //! `systemd-udevd` reads at every boot to give the socket with that hardware
 //! address the name of the network that arrives on it untagged; and a
-//! NetworkManager keyfile per network, hanging off that name. Four decisions in
-//! every keyfile, none of them syntax:
+//! NetworkManager keyfile per network, hanging off that name. A **bond**
+//! (Q-116) is the same port by other means: the network that arrives on it
+//! untagged is the bond's device, of that name, and each of its sockets is a
+//! keyfile of its own that makes it a port of the bond, found by its hardware
+//! address and given no address of its own. Four decisions in every keyfile,
+//! none of them syntax:
 //!
 //! - **The uuid is derived**, from the machine's name and the network's: a
 //!   keyfile without one is rewritten by NetworkManager with one it invents,
@@ -32,7 +36,7 @@ use std::fmt::Write as _;
 
 use sha2::{Digest as _, Sha256};
 
-use crate::Settings;
+use crate::{Bond, Settings};
 
 /// A network as the image declares it: what it is, without where it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +99,9 @@ pub enum Unbound {
     /// A wireless network bound as if it were a VLAN.
     #[error("{0} is a wireless network, which no socket carries tagged: bind it untagged")]
     TaggedWireless(String),
+    /// A wireless network bound to a bond.
+    #[error("{0} is a wireless network, which no bond of sockets carries: bind it to its card")]
+    BondedWireless(String),
     /// A PPPoE network, whose two devices are not named yet (Q-112).
     #[error(
         "{0} is a PPPoE network, whose profile is not built yet: which of its two devices has the \
@@ -146,6 +153,16 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             // network, whose name the socket answers to.
             let parent = settings.port_is_called(&wiring.port).unwrap_or_default();
             Kind::Vlan { id, parent }
+        } else if let Some(bond) = settings.bond(&wiring.port) {
+            if network.wlan.is_some() {
+                return Err(Unbound::BondedWireless(network.name.clone()));
+            }
+            files.extend(
+                bond.ports
+                    .iter()
+                    .map(|port| bonded(&settings.hostname, &network.name, bond, port)),
+            );
+            Kind::Bond(bond)
         } else {
             files.push(link(&network.name, &wiring.port));
             match &network.wlan {
@@ -167,6 +184,40 @@ enum Kind<'a> {
     Vlan { id: u16, parent: &'a str },
     /// A wireless card, renamed.
     Wireless { ssid: &'a str },
+    /// A bond of sockets, of the network's name.
+    Bond(&'a Bond),
+}
+
+/// How often a bond checks that each of its sockets has a link, in
+/// milliseconds: what Q-116 settled, for every mode.
+const LINK_CHECKED_EVERY: u32 = 100;
+
+/// The keyfile that makes one socket a port of a bond: found by its hardware
+/// address, under the bond's device -- which has the name of the network on
+/// it -- and with no address of its own, which NetworkManager does not give a
+/// port.
+fn bonded(machine: &str, network: &str, bond: &Bond, port: &str) -> File {
+    let id = format!("{network}-port-{}", port.replace(':', ""));
+    File {
+        path: format!("{KEYFILES}/{id}.nmconnection"),
+        mode: 0o600,
+        contents: format!(
+            "# Written by atomos: a socket of the bond {bond}, which carries the network\n\
+             # {network} of {machine}.\n\
+             [connection]\n\
+             id={id}\n\
+             uuid={}\n\
+             type=ethernet\n\
+             controller={network}\n\
+             port-type=bond\n\
+             \n\
+             [ethernet]\n\
+             mac-address={}\n",
+            uuid(&format!("atomos:{machine}:port:{port}")),
+            port.to_ascii_uppercase(),
+            bond = bond.name,
+        ),
+    }
 }
 
 /// The `.link` file that gives a socket its network's name.
@@ -196,15 +247,23 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
          uuid={}\n\
          type={}\n\
          interface-name={name}\n",
-        uuid(machine, name),
+        uuid(&format!("atomos:{machine}:network:{name}")),
         match kind {
             Kind::Ethernet => "ethernet",
             Kind::Vlan { .. } => "vlan",
             Kind::Wireless { .. } => "wifi",
+            Kind::Bond(_) => "bond",
         }
     );
     match kind {
         Kind::Ethernet => {}
+        Kind::Bond(bond) => {
+            let _ = write!(
+                contents,
+                "\n[bond]\nmode={}\nmiimon={LINK_CHECKED_EVERY}\n",
+                bond.mode.kernel()
+            );
+        }
         Kind::Vlan { id, parent } => {
             // Reordered headers: what every other VLAN device looks like to
             // the programs above it.
@@ -236,10 +295,11 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
     }
 }
 
-/// A uuid that is the same for the same network of the same machine, and
-/// another for any other: derived, version 8 as RFC 9562 has it for one.
-fn uuid(machine: &str, network: &str) -> String {
-    let digest = Sha256::digest(format!("atomos:{machine}:network:{network}").as_bytes());
+/// A uuid that is the same for the same thing of the same machine, and
+/// another for any other: derived from what it is, version 8 as RFC 9562 has it
+/// for one.
+fn uuid(what: &str) -> String {
+    let digest = Sha256::digest(what.as_bytes());
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
     bytes[6] = (bytes[6] & 0x0f) | 0x80;

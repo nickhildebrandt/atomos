@@ -43,6 +43,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(connection(network));
         out.extend(role_claims(config, network));
         out.extend(vlan(config, network));
+        out.extend(bonded(config, network));
         out.extend(public(network));
         out.extend(wlan(network));
         out.extend(pppoe(network));
@@ -277,6 +278,64 @@ fn vlan(config: &Config, network: &Network) -> Vec<Expectation> {
             needle: format!("vlan.id:{}\n", vlan.value),
         },
     }]
+}
+
+/// A network whose port is a bond (Q-116): the bond's device, of the
+/// network's name, is in its mode with every socket's link up -- and in LACP,
+/// a claim about the other side as well: every socket is in the one aggregator
+/// the switch agreed to, which a bond whose partner never answered does not
+/// have, each socket then being an aggregator of its own.
+fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
+    let name = &network.name.value;
+    let Some(bond) = config
+        .machine
+        .as_ref()
+        .and_then(|machine| machine.bonds.iter().find(|bond| &bond.network == name))
+    else {
+        return Vec::new();
+    };
+    // What the bonding driver says of each mode in /proc/net/bonding.
+    let says = match bond.mode.as_str() {
+        "802.3ad" => "IEEE 802.3ad Dynamic link aggregation",
+        "active-backup" => "fault-tolerance (active-backup)",
+        "balance-rr" => "load balancing (round-robin)",
+        "balance-xor" => "load balancing (xor)",
+        "balance-tlb" => "transmit load balancing",
+        _ => "adaptive load balancing",
+    };
+    let ports = bond.ports;
+    let origin = Origin::declared("networks.name", network.name.defined.line());
+    let script = |body: String| Check::CommandSucceeds {
+        argv: vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!("f=/proc/net/bonding/{name}; {body}"),
+        ],
+    };
+    let mut claims = vec![Expectation {
+        id: format!("networks:bonded/{name}"),
+        level: Level::Three,
+        origin: origin.clone(),
+        check: script(format!(
+            "grep -qx 'Bonding Mode: {says}' \"$f\" && \
+             [ \"$(grep -c '^Slave Interface:' \"$f\")\" -eq {ports} ] && \
+             [ \"$(grep -A1 '^Slave Interface:' \"$f\" | grep -c '^MII Status: up$')\" -eq {ports} ]"
+        )),
+    }];
+    if bond.mode == "802.3ad" {
+        claims.push(Expectation {
+            id: format!("networks:aggregated/{name}"),
+            // The switch's answer as much as this machine's.
+            level: Level::Four,
+            origin,
+            check: script(format!(
+                "a=$(sed -n '/^Active Aggregator Info:/,/^$/p' \"$f\") && \
+                 printf '%s\\n' \"$a\" | grep -qx \"$(printf '\\t')Number of ports: {ports}\" && \
+                 ! printf '%s\\n' \"$a\" | grep -q 'Partner Mac Address: 00:00:00:00:00:00'"
+            )),
+        });
+    }
+    claims
 }
 
 /// The public address arrives on exactly one connection, and the claim is

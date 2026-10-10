@@ -543,6 +543,7 @@ fn bound() -> Rootfs {
                 ),
             ],
             tagged: Vec::new(),
+            bonds: Vec::new(),
         })
         .expect("bound");
     let registry = atomos_modules::registry().expect("it registers");

@@ -25,6 +25,20 @@ pub struct Machine {
     /// that arrives untagged is the socket itself, and carries no tag on this
     /// machine, whatever id the network has.
     pub tagged: Vec<String>,
+    /// The networks whose port is a bond of sockets (Q-116).
+    pub bonds: Vec<Bonded>,
+}
+
+/// A network whose port is a bond of sockets: the bond's device has the
+/// network's name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bonded {
+    /// The network.
+    pub network: String,
+    /// The mode, as the kernel's bonding driver calls it: `802.3ad`.
+    pub mode: String,
+    /// How many sockets it bundles.
+    pub ports: usize,
 }
 
 /// One file of a machine's profiles, and where in the image it goes.

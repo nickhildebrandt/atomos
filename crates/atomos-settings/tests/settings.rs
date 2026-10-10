@@ -8,17 +8,25 @@
 //! not take — and the round trip, because this file is written by a program and
 //! then read by a person at the worst possible moment.
 
-use atomos_settings::{Error, Key, Pool, Settings, Unlocking, Wiring};
+use atomos_settings::{Bond, Error, Key, Mode, Pool, Settings, Unlocking, Wiring};
 
-/// A machine with one uplink, one internal network, and a guest network tagged
-/// on the same socket as the internal one.
+/// A machine with one uplink on a bond of two sockets, one internal network,
+/// and a guest network tagged on the same socket as the internal one.
 fn gateway() -> Settings {
     Settings {
         hostname: "gw01".to_owned(),
+        bonds: vec![Bond {
+            name: "uplink".to_owned(),
+            mode: Mode::Lacp,
+            ports: vec![
+                "a4:bb:6d:00:1f:01".to_owned(),
+                "a4:bb:6d:00:1f:03".to_owned(),
+            ],
+        }],
         networks: vec![
             Wiring {
                 name: "wan".to_owned(),
-                port: "a4:bb:6d:00:1f:01".to_owned(),
+                port: "uplink".to_owned(),
                 tagged: false,
             },
             Wiring {
@@ -560,4 +568,170 @@ fn both_ways_of_opening_a_vault_round_trip() {
             settings
         );
     }
+}
+
+// --- bonds (Q-116) -------------------------------------------------------
+
+/// A bond of two sockets with one network on it, in a mode, or in none.
+fn bonded(mode: &str) -> String {
+    bare(&format!(
+        "bonds:\n  - name: uplink\n{mode}    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
+         networks:\n  - name: wan\n    port: uplink\n    tagged: false\n"
+    ))
+}
+
+#[test]
+fn a_bond_is_lacp_unless_it_says_otherwise_and_every_mode_comes_back() {
+    let read = Settings::read(&bonded("")).expect("a bond without a mode");
+    assert_eq!(read.bonds[0].mode, Mode::Lacp);
+    assert_eq!(read.bond("uplink").map(|bond| bond.ports.len()), Some(2));
+    assert_eq!(read.bond("wan"), None, "a network is no bond");
+    for mode in Mode::ALL {
+        let read = Settings::read(&bonded(&format!("    mode: {}\n", mode.word())))
+            .unwrap_or_else(|error| panic!("{}: {error}", mode.word()));
+        assert_eq!(read.bonds[0].mode, mode);
+        assert_eq!(Settings::read(&read.written()).expect("again"), read);
+    }
+    // The kernel's words are the kernel's: only LACP is called otherwise.
+    let kernel: Vec<&str> = Mode::ALL.iter().map(|mode| mode.kernel()).collect();
+    assert_eq!(
+        kernel,
+        [
+            "802.3ad",
+            "active-backup",
+            "balance-rr",
+            "balance-xor",
+            "balance-tlb",
+            "balance-alb"
+        ]
+    );
+}
+
+#[test]
+fn a_mode_nobody_knows_is_refused_where_it_was_written() {
+    let source = bonded("    mode: 802.3ad\n");
+    let error = Settings::read(&source).expect_err("the kernel's word is not the file's");
+    assert!(error.to_string().contains("bonds.mode"), "{error}");
+    assert!(error.to_string().contains("lacp, active-backup"), "{error}");
+    assert_eq!(error.position, Some((7, 11)), "{error}");
+}
+
+/// What reading this refuses with.
+fn refused(source: &str) -> String {
+    match Settings::read(source) {
+        Ok(read) => panic!("read as {read:?}"),
+        Err(error) => format!(
+            "{} at {:?}",
+            error.error,
+            error.position.map(|(line, _)| line)
+        ),
+    }
+}
+
+#[test]
+fn a_bond_of_one_socket_is_a_socket_and_refused() {
+    let said = refused(&bare(
+        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01]\nnetworks:\n  - name: wan\n    \
+         port: uplink\n    tagged: false\n",
+    ));
+    assert!(
+        said.contains("bundles 1 socket(s)") && said.ends_with("at Some(6)"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_socket_belongs_to_one_bond_and_carries_nothing_else() {
+    let in_two = refused(&bare(
+        "bonds:\n  - name: one\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n  \
+         - name: two\n    ports: [a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03]\nnetworks:\n  \
+         - name: wan\n    port: one\n    tagged: false\n  - name: lan\n    port: two\n    \
+         tagged: false\n",
+    ));
+    assert!(in_two.contains("is in \"one\" and in \"two\""), "{in_two}");
+    let and_bound = refused(&bare(
+        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
+         networks:\n  - name: wan\n    port: uplink\n    tagged: false\n  - name: lan\n    \
+         port: a4:bb:6d:00:1f:03\n    tagged: false\n",
+    ));
+    assert!(
+        and_bound.contains("is in \"uplink\" and in \"lan\""),
+        "{and_bound}"
+    );
+    assert!(
+        and_bound.ends_with("at Some(13)"),
+        "at the network's port: {and_bound}"
+    );
+}
+
+#[test]
+fn a_bond_is_named_apart_from_the_networks_and_once() {
+    let like_a_network = refused(&bare(
+        "bonds:\n  - name: wan\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\nnetworks:\n  \
+         - name: wan\n    port: wan\n    tagged: false\n",
+    ));
+    assert!(
+        like_a_network.contains("has the name of a network"),
+        "{like_a_network}"
+    );
+    let twice = refused(&bare(
+        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n  \
+         - name: uplink\n    ports: [a4:bb:6d:00:1f:04, a4:bb:6d:00:1f:05]\nnetworks:\n  \
+         - name: wan\n    port: uplink\n    tagged: false\n",
+    ));
+    assert!(
+        twice.contains("the bond \"uplink\" appears twice"),
+        "{twice}"
+    );
+    let unnamed = refused(&bare(
+        "bonds:\n  - name: Uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n",
+    ));
+    assert!(
+        unnamed.contains("bonds.name") && unnamed.ends_with("at Some(6)"),
+        "{unnamed}"
+    );
+    let no_socket = refused(&bare(
+        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, eth0]\n",
+    ));
+    assert!(
+        no_socket.contains("bonds.ports") && no_socket.ends_with("at Some(7)"),
+        "{no_socket}"
+    );
+}
+
+#[test]
+fn a_bond_nothing_is_on_is_refused() {
+    let said = refused(&bare(
+        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n",
+    ));
+    assert!(
+        said.contains("carries no network") && said.ends_with("at Some(6)"),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_port_rule_holds_for_a_bond_as_for_a_socket() {
+    let tagged_only = refused(&bare(
+        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
+         networks:\n  - name: guests\n    port: uplink\n    tagged: true\n",
+    ));
+    assert!(
+        tagged_only.contains("the socket uplink carries 1 tagged"),
+        "{tagged_only}"
+    );
+    let read = Settings::read(&bare(
+        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
+         networks:\n  - name: wan\n    port: uplink\n    tagged: false\n  - name: guests\n    \
+         port: uplink\n    tagged: true\n",
+    ))
+    .expect("a bond with its own network and one tagged on it");
+    assert_eq!(read.port_is_called("uplink"), Some("wan"));
+    let neither = refused(&bare(
+        "networks:\n  - name: wan\n    port: uplink\n    tagged: false\n",
+    ));
+    assert!(
+        neither.contains("or the name of a bond under `bonds`"),
+        "{neither}"
+    );
 }

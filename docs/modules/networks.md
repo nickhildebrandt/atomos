@@ -142,6 +142,8 @@ level is the one the code assigns:
 | `networks:dhcp_range/<network>` | L1 | The range is in that file |
 | `networks:subdomain/<network>` | L1 | So is `domain=<the full subdomain>` |
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
+| `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |
+| `networks:aggregated/<network>` | L4 | A bond in LACP: its active aggregator holds every socket and names a partner — which a bond whose switch never answered does not have, each socket then being an aggregator of its own. The switch's answer as much as the machine's |
 | `networks:public/<network>` | L3 | `ip route show default` leaves through it |
 | `networks:wlan/<network>` | L2 | `nmcli` shows the SSID |
 | `networks:wlan_secret_not_in_image/<network>` | L1 | No keyfile under `/etc/NetworkManager/system-connections` has a `psk=` line: the passphrase did not become a literal on the way into the image. Every keyfile, not one by a name the installer may write differently |
@@ -166,6 +168,13 @@ settings, because its `external` network is PPPoE (Q-112), and excuses by name
 `networks:configured/`, `networks:address/`, `networks:vlan/`,
 `networks:public/` and `networks:pppoe_`: each asks `nmcli` about a profile
 there is none of. Every other claim either example derives has to pass.
+
+A router and a client boot side by side on **two wires**, each machine bundling
+its two cards into a bond in LACP (Q-116): the router serves its network over
+the bond and the client is handed its address over it. The client, booted
+second, claims `networks:aggregated/lan` and holds it — the two bonds agreed on
+one aggregator across both wires. The router asks the same before the client
+is up, and excuses it by name for that reason.
 
 `tests/networks.rs` binds the gateway to two sockets and reads back the
 `.link` files and the keyfiles, at mode 0600; the profiles themselves are

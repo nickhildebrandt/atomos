@@ -37,9 +37,14 @@
 //! settings: 1
 //! hostname: gw01
 //!
+//! bonds:
+//!   - name: uplink
+//!     mode: lacp
+//!     ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]
+//!
 //! networks:
 //!   - name: wan
-//!     port: a4:bb:6d:00:1f:01
+//!     port: uplink
 //!     tagged: false
 //!   - name: private
 //!     port: a4:bb:6d:00:1f:02
@@ -90,7 +95,9 @@ impl Refused {
                 "hostname" => places.hostname,
                 "vault.unlock" => places.unlock,
                 "layout" => places.layout,
-                "networks.port" => places.ports.get(value).copied(),
+                "bonds.name" => places.bonds.get(value).copied(),
+                "bonds.mode" => places.modes.get(value).copied(),
+                "networks.port" | "bonds.ports" => places.ports.get(value).copied(),
                 "storage.pool" => places.pools.get(value).copied(),
                 "storage.disks" => places.disks.get(value).copied(),
                 _ => places.networks.get(value).copied(),
@@ -103,7 +110,16 @@ impl Refused {
                 what: Named::Network,
                 name,
             } => places.networks.get(name).copied(),
-            Error::NoNativeNetwork { port, .. } => places.ports.get(port).copied(),
+            Error::Twice {
+                what: Named::Bond,
+                name: bond,
+            }
+            | Error::BondLikeANetwork { name: bond }
+            | Error::TooFewPorts { bond, .. }
+            | Error::IdleBond { bond } => places.bonds.get(bond).copied(),
+            Error::PortTwice { port, .. } | Error::NoNativeNetwork { port, .. } => {
+                places.ports.get(port).copied()
+            }
             Error::TwoNativeNetworks { second, .. } => places.networks.get(second).copied(),
             Error::DiskTwice { disk, .. } => places.disks.get(disk).copied(),
             Error::NoDisks { pool } => places.pools.get(pool).copied(),
@@ -128,6 +144,9 @@ pub struct Settings {
     /// machine and not of a system: two machines built from one configuration
     /// are two machines. The installer always asks for one.
     pub hostname: String,
+    /// Sockets bundled into one port (Q-116): what a network's `port` may
+    /// name instead of a hardware address.
+    pub bonds: Vec<Bond>,
     /// Which socket each logical network is on, and whether it is tagged there.
     pub networks: Vec<Wiring>,
     /// Which disks each pool is made of.
@@ -148,7 +167,8 @@ pub struct Settings {
 pub struct Wiring {
     /// The network, by the name the image gave it.
     pub name: String,
-    /// The port, by the hardware address of the interface on it.
+    /// The port, by the hardware address of the interface on it -- or by the
+    /// name of a [`Bond`] of several.
     ///
     /// A MAC rather than a kernel name: `enp3s0` is a name the kernel invents
     /// from a bus position, and a machine that gets a second card renames the
@@ -162,6 +182,83 @@ pub struct Wiring {
     /// rule, and it is required rather than conventional (§11c) — and any
     /// number arrive tagged on top of it.
     pub tagged: bool,
+}
+
+/// Two or more sockets bundled into one port (Q-116).
+///
+/// The bond **is** the port: a network's `port` names it as it names a
+/// hardware address, the port rule holds for it unchanged -- exactly one
+/// network untagged, whose name the bond's device takes -- and its sockets
+/// carry nothing but the bond.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bond {
+    /// What a network's `port` calls it. Not a device's name: the device is
+    /// named after the network that arrives on it untagged, like a socket.
+    pub name: String,
+    /// How the sockets share the traffic.
+    pub mode: Mode,
+    /// The sockets, by hardware address.
+    pub ports: Vec<String>,
+}
+
+/// How a bond's sockets share the traffic, under names that say so rather
+/// than the kernel's abbreviations; [`Mode::kernel`] is what the kernel calls
+/// each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// IEEE 802.3ad link aggregation, negotiated with the switch, which has to
+    /// be set up to match: every socket carries traffic, and one that fails is
+    /// dropped by both sides. The default.
+    Lacp,
+    /// One socket carries everything, and another takes over when it fails:
+    /// works with any switch.
+    ActiveBackup,
+    /// Every socket in turn, packet by packet: the switch has to bundle the
+    /// ports statically.
+    BalanceRr,
+    /// A socket chosen by a hash of the addresses: static bundling on the
+    /// switch.
+    BalanceXor,
+    /// Outgoing traffic shared by load, incoming on one socket: no switch
+    /// support needed.
+    BalanceTlb,
+    /// Both directions shared by load, incoming by answering ARP per peer: no
+    /// switch support needed.
+    BalanceAlb,
+}
+
+impl Mode {
+    /// Every mode, in the order they are offered.
+    pub const ALL: [Self; 6] = [
+        Self::Lacp,
+        Self::ActiveBackup,
+        Self::BalanceRr,
+        Self::BalanceXor,
+        Self::BalanceTlb,
+        Self::BalanceAlb,
+    ];
+
+    /// The word the settings file writes.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Lacp => "lacp",
+            Self::ActiveBackup => "active-backup",
+            Self::BalanceRr => "balance-rr",
+            Self::BalanceXor => "balance-xor",
+            Self::BalanceTlb => "balance-tlb",
+            Self::BalanceAlb => "balance-alb",
+        }
+    }
+
+    /// What the kernel's bonding driver calls it.
+    #[must_use]
+    pub fn kernel(self) -> &'static str {
+        match self {
+            Self::Lacp => "802.3ad",
+            other => other.word(),
+        }
+    }
 }
 
 /// One pool, and the disks it is made of.
@@ -254,5 +351,11 @@ impl Settings {
             .iter()
             .find(|wiring| wiring.port == port && !wiring.tagged)
             .map(|wiring| wiring.name.as_str())
+    }
+
+    /// The bond a network's port names, when it names one.
+    #[must_use]
+    pub fn bond(&self, port: &str) -> Option<&Bond> {
+        self.bonds.iter().find(|bond| bond.name == port)
     }
 }

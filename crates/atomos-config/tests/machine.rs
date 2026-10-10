@@ -17,6 +17,7 @@ fn machine(hostname: &str) -> Machine {
             contents: "[connection]\nid=office\n".to_owned(),
         }],
         tagged: Vec::new(),
+        bonds: Vec::new(),
     }
 }
 
@@ -84,4 +85,70 @@ fn a_network_bound_untagged_claims_no_tag_and_one_bound_tagged_its_own() {
         "untagged, the socket carries no tag"
     );
     assert!(claimed(Some(vec!["private".to_owned()])), "tagged, it does");
+}
+
+#[test]
+fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
+    let source = "schema: 2\nname: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    \
+                  address: dhcp\n    public: true\n";
+    let claims = |mode: &str| {
+        let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
+        let mut bound = machine("gw");
+        bound.bonds = vec![atomos_config::machine::Bonded {
+            network: "uplink".to_owned(),
+            mode: mode.to_owned(),
+            ports: 2,
+        }];
+        config.bind(bound).expect("bound");
+        atomos_config::expectations::derive(&config)
+            .into_iter()
+            .filter(|claim| claim.id.ends_with("/uplink"))
+            .map(|claim| (claim.id, format!("{:?}", claim.check)))
+            .collect::<Vec<_>>()
+    };
+    let claim = |mode: &str| {
+        claims(mode)
+            .into_iter()
+            .find(|(id, _)| id == "networks:bonded/uplink")
+            .map(|(_, check)| check)
+    };
+    let lacp = claim("802.3ad").expect("a claim");
+    assert!(
+        lacp.contains("IEEE 802.3ad Dynamic link aggregation"),
+        "{lacp}"
+    );
+    assert!(lacp.contains("-eq 2"), "both sockets: {lacp}");
+    let aggregated = claims("802.3ad")
+        .into_iter()
+        .find(|(id, _)| id == "networks:aggregated/uplink")
+        .map(|(_, check)| check)
+        .expect("and a claim about the switch");
+    assert!(
+        aggregated.contains("Number of ports: 2") && aggregated.contains("Partner Mac Address"),
+        "{aggregated}"
+    );
+    for (mode, says) in [
+        ("active-backup", "fault-tolerance (active-backup)"),
+        ("balance-rr", "load balancing (round-robin)"),
+        ("balance-xor", "load balancing (xor)"),
+        ("balance-tlb", "transmit load balancing"),
+        ("balance-alb", "adaptive load balancing"),
+    ] {
+        let other = claim(mode).expect("a claim");
+        assert!(other.contains(says), "{mode}: {other}");
+        assert!(
+            !claims(mode)
+                .iter()
+                .any(|(id, _)| id.starts_with("networks:aggregated/")),
+            "{mode} agrees nothing with a switch"
+        );
+    }
+    let mut unbonded = atomos_config::parse("gw.yaml", source).expect("parses");
+    unbonded.bind(machine("gw")).expect("bound");
+    assert!(
+        !atomos_config::expectations::derive(&unbonded)
+            .iter()
+            .any(|claim| claim.id.starts_with("networks:bonded/")),
+        "a socket is no bond"
+    );
 }

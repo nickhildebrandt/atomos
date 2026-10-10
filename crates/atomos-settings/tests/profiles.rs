@@ -44,6 +44,18 @@ fn settings(hostname: &str) -> Settings {
     .expect("settings")
 }
 
+/// The same gateway with its private network on a bond of two sockets, in
+/// LACP, and the guest network tagged on the bond.
+fn bonded(hostname: &str) -> Settings {
+    Settings::read(&format!(
+        "settings: 1\nhostname: {hostname}\nbonds:\n  - name: trunk\n    ports: \
+         [a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03]\nnetworks:\n  - name: private\n    port: \
+         trunk\n    tagged: false\n  - name: guests\n    port: trunk\n    tagged: true\n  \
+         - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\nvault:\n  unlock: tpm\n"
+    ))
+    .expect("settings")
+}
+
 fn file<'a>(files: &'a [atomos_settings::File], path: &str) -> &'a atomos_settings::File {
     files
         .iter()
@@ -202,6 +214,113 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
     assert!(refused.to_string().contains("Q-112"), "{refused}");
 }
 
+#[test]
+fn a_bond_is_the_port_of_the_network_on_it_and_its_sockets_are_its_ports() {
+    let files = profiles(&declared(), &bonded("gw01")).expect("bound");
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "etc/NetworkManager/system-connections/guests.nmconnection",
+            "etc/NetworkManager/system-connections/office.nmconnection",
+            "etc/NetworkManager/system-connections/private-port-a4bb6d001f02.nmconnection",
+            "etc/NetworkManager/system-connections/private-port-a4bb6d001f03.nmconnection",
+            "etc/NetworkManager/system-connections/private.nmconnection",
+            "etc/systemd/network/10-atomos-office.link",
+        ],
+        "no socket of the bond is renamed: the bond's device has the network's name"
+    );
+    let private = &file(
+        &files,
+        "etc/NetworkManager/system-connections/private.nmconnection",
+    )
+    .contents;
+    for line in [
+        "type=bond\n",
+        "interface-name=private\n",
+        "[bond]\nmode=802.3ad\nmiimon=100\n",
+        "method=manual\naddress1=192.168.10.1/24\n",
+    ] {
+        assert!(private.contains(line), "{line:?} in:\n{private}");
+    }
+    let port = file(
+        &files,
+        "etc/NetworkManager/system-connections/private-port-a4bb6d001f03.nmconnection",
+    );
+    assert_eq!(port.mode, 0o600);
+    for line in [
+        "type=ethernet\n",
+        "controller=private\nport-type=bond\n",
+        "[ethernet]\nmac-address=A4:BB:6D:00:1F:03\n",
+    ] {
+        assert!(
+            port.contents.contains(line),
+            "{line:?} in:\n{}",
+            port.contents
+        );
+    }
+    assert!(
+        !port.contents.contains("[ipv4]") && !port.contents.contains("interface-name"),
+        "a port has no address and no name of its own:\n{}",
+        port.contents
+    );
+    let guests = &file(
+        &files,
+        "etc/NetworkManager/system-connections/guests.nmconnection",
+    )
+    .contents;
+    assert!(
+        guests.contains("[vlan]\nid=40\nparent=private\n"),
+        "a tagged network sits on the bond as on a socket:\n{guests}"
+    );
+
+    // Each socket's identity is its own, and the machine's.
+    let uuids: Vec<String> = files
+        .iter()
+        .filter_map(|file| {
+            file.contents
+                .lines()
+                .find_map(|line| line.strip_prefix("uuid="))
+                .map(str::to_owned)
+        })
+        .collect();
+    let mut distinct = uuids.clone();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(distinct.len(), uuids.len(), "{uuids:?}");
+    let again = profiles(&declared(), &bonded("gw01")).expect("bound");
+    assert_eq!(files, again, "§13");
+    assert_ne!(
+        files,
+        profiles(&declared(), &bonded("gw02")).expect("bound")
+    );
+}
+
+#[test]
+fn every_mode_is_the_kernel_s_and_a_wireless_network_is_on_no_bond() {
+    use atomos_settings::Mode;
+    for mode in Mode::ALL {
+        let mut settings = bonded("gw01");
+        settings.bonds[0].mode = mode;
+        let files = profiles(&declared(), &settings).expect("bound");
+        let private = &file(
+            &files,
+            "etc/NetworkManager/system-connections/private.nmconnection",
+        )
+        .contents;
+        assert!(
+            private.contains(&format!("[bond]\nmode={}\nmiimon=100\n", mode.kernel())),
+            "{private}"
+        );
+    }
+    let mut wireless = declared();
+    wireless[0].wlan = Some("Private".to_owned());
+    assert_eq!(
+        profiles(&wireless, &bonded("gw01")),
+        Err(Unbound::BondedWireless("private".to_owned()))
+    );
+}
+
 /// What NetworkManager makes of a keyfile: its own, as `nmcli --offline`
 /// writes it back -- every key and value of ours has to be in it, so that a
 /// value it dropped or changed is one this test does not let through.
@@ -209,7 +328,8 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
 #[ignore = "an oracle: needs nmcli, and the mechanism stage runs it"]
 fn nmcli_reads_every_profile_as_written() {
     use std::io::Write as _;
-    let files = profiles(&declared(), &settings("gw01")).expect("bound");
+    let mut files = profiles(&declared(), &settings("gw01")).expect("bound");
+    files.extend(profiles(&declared(), &bonded("gw01")).expect("bound"));
     for profile in files
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))

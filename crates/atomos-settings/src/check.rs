@@ -124,6 +124,52 @@ pub enum Error {
         /// The pool.
         pool: String,
     },
+
+    /// A bond with the name of a network.
+    #[error(
+        "the bond {name:?} has the name of a network. A network's `port` names a bond or a \
+         socket, so a bond's name and a network's are kept apart"
+    )]
+    BondLikeANetwork {
+        /// The name both have.
+        name: String,
+    },
+
+    /// A bond of one socket, or of none.
+    #[error(
+        "the bond {bond:?} bundles {ports} socket(s), and a bond is two or more: one socket is a \
+         port of its own, named by its hardware address"
+    )]
+    TooFewPorts {
+        /// The bond.
+        bond: String,
+        /// How many sockets it names.
+        ports: usize,
+    },
+
+    /// One socket in two places.
+    #[error(
+        "the socket {port} is in {first:?} and in {second:?}. A socket in a bond carries the bond \
+         and nothing else, and belongs to one bond"
+    )]
+    PortTwice {
+        /// The socket, by hardware address.
+        port: String,
+        /// The bond that names it first.
+        first: String,
+        /// The bond, or the network, that names it again.
+        second: String,
+    },
+
+    /// A bond no network is on.
+    #[error(
+        "the bond {bond:?} carries no network: nothing would use the sockets it bundles. Bind a \
+         network to it with `port: {bond}`, or leave it out"
+    )]
+    IdleBond {
+        /// The bond.
+        bond: String,
+    },
 }
 
 /// What a settings file names, and so may name twice.
@@ -133,6 +179,8 @@ pub enum Named {
     Network,
     /// A pool's disks.
     Pool,
+    /// A bond's sockets.
+    Bond,
 }
 
 impl std::fmt::Display for Named {
@@ -140,6 +188,7 @@ impl std::fmt::Display for Named {
         f.write_str(match self {
             Self::Network => "the network",
             Self::Pool => "the pool",
+            Self::Bond => "the bond",
         })
     }
 }
@@ -154,6 +203,7 @@ impl std::fmt::Display for Named {
 /// booted over the network, is found by its line like any other (§6).
 pub(crate) fn everything(settings: &Settings) -> Result<(), Error> {
     hostname(&settings.hostname)?;
+    bonds(settings)?;
     networks(settings)?;
     storage(settings)?;
     if let Some(layout) = &settings.layout
@@ -220,26 +270,73 @@ fn hostname(name: &str) -> Result<(), Error> {
 }
 
 /// A hardware address, written the way every tool on a Linux machine writes one.
-fn port(address: &str) -> Result<(), Error> {
+fn hardware(address: &str) -> bool {
     let pairs: Vec<&str> = address.split(':').collect();
-    let usable = pairs.len() == 6
+    pairs.len() == 6
         && pairs.iter().all(|pair| {
             pair.len() == 2
                 && pair
                     .chars()
                     .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-        });
-    if usable {
-        return Ok(());
-    }
-    Err(Error::Unusable {
-        field: "networks.port",
-        value: address.to_owned(),
-        expected: "a hardware address as six lowercase hex pairs, a4:bb:6d:00:1f:01",
-    })
+        })
 }
 
-/// The wiring: one name per network, and the port rule.
+/// The bonds: one per name, none named like a network, two sockets or more
+/// each, and a socket in one bond at most.
+fn bonds(settings: &Settings) -> Result<(), Error> {
+    let mut names: BTreeSet<&str> = BTreeSet::new();
+    let mut sockets: BTreeMap<&str, &str> = BTreeMap::new();
+    for bond in &settings.bonds {
+        if !named_by_an_image(&bond.name, 15) {
+            return Err(Error::Unusable {
+                field: "bonds.name",
+                value: bond.name.clone(),
+                expected: "1 to 15 characters of a-z, 0-9 and underscore, starting with a letter",
+            });
+        }
+        if !names.insert(bond.name.as_str()) {
+            return Err(Error::Twice {
+                what: Named::Bond,
+                name: bond.name.clone(),
+            });
+        }
+        if settings
+            .networks
+            .iter()
+            .any(|wiring| wiring.name == bond.name)
+        {
+            return Err(Error::BondLikeANetwork {
+                name: bond.name.clone(),
+            });
+        }
+        if bond.ports.len() < 2 {
+            return Err(Error::TooFewPorts {
+                bond: bond.name.clone(),
+                ports: bond.ports.len(),
+            });
+        }
+        for port in &bond.ports {
+            if !hardware(port) {
+                return Err(Error::Unusable {
+                    field: "bonds.ports",
+                    value: port.clone(),
+                    expected: "a hardware address as six lowercase hex pairs, a4:bb:6d:00:1f:01",
+                });
+            }
+            if let Some(first) = sockets.insert(port.as_str(), bond.name.as_str()) {
+                return Err(Error::PortTwice {
+                    port: port.clone(),
+                    first: first.to_owned(),
+                    second: bond.name.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The wiring: one name per network, each on a socket or a bond, and the port
+/// rule -- for a bond as for a socket.
 fn networks(settings: &Settings) -> Result<(), Error> {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     // Per port: the untagged network if there is one, and how many tagged.
@@ -256,7 +353,27 @@ fn networks(settings: &Settings) -> Result<(), Error> {
                            0-9 and underscore, starting with a letter",
             });
         }
-        port(&wiring.port)?;
+        if settings.bond(&wiring.port).is_none() {
+            if !hardware(&wiring.port) {
+                return Err(Error::Unusable {
+                    field: "networks.port",
+                    value: wiring.port.clone(),
+                    expected: "a hardware address as six lowercase hex pairs, \
+                               a4:bb:6d:00:1f:01, or the name of a bond under `bonds`",
+                });
+            }
+            if let Some(bond) = settings
+                .bonds
+                .iter()
+                .find(|bond| bond.ports.contains(&wiring.port))
+            {
+                return Err(Error::PortTwice {
+                    port: wiring.port.clone(),
+                    first: bond.name.clone(),
+                    second: wiring.name.clone(),
+                });
+            }
+        }
         if !seen.insert(wiring.name.as_str()) {
             return Err(Error::Twice {
                 what: Named::Network,
@@ -278,13 +395,22 @@ fn networks(settings: &Settings) -> Result<(), Error> {
         }
     }
 
-    for (port, (native, tagged)) in ports {
+    for (port, (native, tagged)) in &ports {
         if native.is_none() {
             return Err(Error::NoNativeNetwork {
-                port: port.to_owned(),
-                tagged,
+                port: (*port).to_owned(),
+                tagged: *tagged,
             });
         }
+    }
+    if let Some(idle) = settings
+        .bonds
+        .iter()
+        .find(|bond| !ports.contains_key(bond.name.as_str()))
+    {
+        return Err(Error::IdleBond {
+            bond: idle.name.clone(),
+        });
     }
     Ok(())
 }

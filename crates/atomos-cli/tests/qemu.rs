@@ -890,17 +890,28 @@ const ROUTER_CONFIGURATION: &str = "tests/fixtures/router.atomos.yaml";
 /// One that joins `private` and nothing else.
 const CLIENT_CONFIGURATION: &str = "tests/fixtures/client.atomos.yaml";
 
-/// The router's cards and the client's, by the addresses their settings bind.
+/// The router's cards and the client's, by the addresses their settings bind:
+/// the router's way out, and two wires between the two machines, which each
+/// bundles into one bond (Q-116).
 const UPLINK_CARD: &str = "52:54:00:00:01:01";
-const PRIVATE_CARD: &str = "52:54:00:00:01:02";
-const CLIENT_CARD: &str = "52:54:00:00:02:01";
+const PRIVATE_CARDS: [&str; 2] = ["52:54:00:00:01:02", "52:54:00:00:01:03"];
+const CLIENT_CARDS: [&str; 2] = ["52:54:00:00:02:01", "52:54:00:00:02:02"];
 
-/// What the router does not make true yet, and why. The same rule as
-/// [`NOT_BUILT_YET`].
-const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "target:first_boot_runs_once",
-    "what a first boot does is derived and printed, and nothing runs it yet",
-)];
+/// What the router does not make true when its daemon asks, and why: what is
+/// not built yet, by the rule of [`NOT_BUILT_YET`] -- and what needs the
+/// machine on the other end of its bond, which boots after it.
+const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[
+    (
+        "target:first_boot_runs_once",
+        "what a first boot does is derived and printed, and nothing runs it yet",
+    ),
+    (
+        "networks:aggregated/private",
+        "the router's daemon asks before the client on the other end of the bond has booted, so \
+         no partner has answered yet; the client, booted after it, claims the same of its bond \
+         and proves the two agreed",
+    ),
+];
 
 /// What the client does not make true yet, and why.
 const CLIENT_NOT_BUILT_YET: &[(&str, &str)] = &[(
@@ -908,11 +919,19 @@ const CLIENT_NOT_BUILT_YET: &[(&str, &str)] = &[(
     "what a first boot does is derived and printed, and nothing runs it yet",
 )];
 
-/// Settings that bind each named network to the card with this address,
-/// untagged.
-fn settings_binding(hostname: &str, cards: &[(&str, &str)]) -> String {
+/// Settings that bundle these cards into a bond called `trunk`, and bind each
+/// named network to the card with this address -- or to the bond -- untagged.
+fn settings_binding(hostname: &str, trunk: &[&str], cards: &[(&str, &str)]) -> String {
     use std::fmt::Write as _;
-    let mut settings = format!("settings: 1\nhostname: {hostname}\nnetworks:\n");
+    let mut settings = format!("settings: 1\nhostname: {hostname}\n");
+    if !trunk.is_empty() {
+        let _ = write!(
+            settings,
+            "bonds:\n  - name: trunk\n    mode: lacp\n    ports: [{}]\n",
+            trunk.join(", ")
+        );
+    }
+    settings.push_str("networks:\n");
     for (network, card) in cards {
         let _ = write!(
             settings,
@@ -925,33 +944,43 @@ fn settings_binding(hostname: &str, cards: &[(&str, &str)]) -> String {
 
 #[test]
 fn a_router_serves_its_network_to_a_machine_on_it() {
-    // Q-052 and Q-091 end to end: a machine that runs a network, bound to its
-    // cards, and a second one on a wire to it. The router's dnsmasq starts
-    // under the drop-in that confines it and answers: the client is handed its
-    // address and its way out by it, and the router resolves through itself.
+    // Q-052, Q-091 and Q-116 end to end: a machine that runs a network, bound
+    // to its cards, and a second one on two wires to it. Each bundles its two
+    // cards into a bond and the two bonds agree on LACP over the wires; the
+    // router's dnsmasq starts under the drop-in that confines it and answers
+    // over them: the client is handed its address and its way out by it, and
+    // the router resolves through itself.
     let router_at = workspace("built-router");
     build_for(
         &router_at,
         ROUTER_CONFIGURATION,
         &settings_binding(
             "router",
-            &[("uplink", UPLINK_CARD), ("private", PRIVATE_CARD)],
+            &PRIVATE_CARDS,
+            &[("uplink", UPLINK_CARD), ("private", "trunk")],
         ),
     );
     let client_at = workspace("built-client");
     build_for(
         &client_at,
         CLIENT_CONFIGURATION,
-        &settings_binding("client", &[("lan", CLIENT_CARD)]),
+        &settings_binding("client", &CLIENT_CARDS, &[("lan", "trunk")]),
     );
 
-    // A port for the wire nobody else has: asked of the kernel, and given
+    // A port for each wire nobody else has: asked of the kernel, and given
     // back for QEMU to listen on.
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|listener| listener.local_addr())
-        .expect("a free port")
-        .port();
+    let free = || {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .expect("a free port")
+            .port()
+    };
+    let wires = [free(), free()];
     let firmware = Firmware::find();
+    let listening: Vec<String> = wires
+        .iter()
+        .map(|port| format!("socket,listen=127.0.0.1:{port}"))
+        .collect();
     let router = Machine::boot_disk_wired(
         &firmware,
         &output(&router_at, "qcow2"),
@@ -963,8 +992,12 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
                 netdev: "user,ipv6=off",
             },
             Card {
-                mac: PRIVATE_CARD,
-                netdev: &format!("socket,listen=127.0.0.1:{port}"),
+                mac: PRIVATE_CARDS[0],
+                netdev: &listening[0],
+            },
+            Card {
+                mac: PRIVATE_CARDS[1],
+                netdev: &listening[1],
             },
         ],
     );
@@ -974,15 +1007,25 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     ));
     // The client once the router answers, so that what it is handed is the
     // router's and not a timeout's.
+    let connecting: Vec<String> = wires
+        .iter()
+        .map(|port| format!("socket,connect=127.0.0.1:{port}"))
+        .collect();
     let client = Machine::boot_disk_wired(
         &firmware,
         &output(&client_at, "qcow2"),
         &client_at,
         2048,
-        &[Card {
-            mac: CLIENT_CARD,
-            netdev: &format!("socket,connect=127.0.0.1:{port}"),
-        }],
+        &[
+            Card {
+                mac: CLIENT_CARDS[0],
+                netdev: &connecting[0],
+            },
+            Card {
+                mac: CLIENT_CARDS[1],
+                netdev: &connecting[1],
+            },
+        ],
     );
     let client_said = plain(&client.until(
         &["TESTD summary", "Reached target multi-user.target"],

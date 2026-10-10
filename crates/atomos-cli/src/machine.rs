@@ -9,7 +9,7 @@
 
 use anyhow::{Context as _, Result};
 use atomos_config::Config;
-use atomos_config::machine::{Machine, Profile};
+use atomos_config::machine::{Bonded, Machine, Profile};
 use atomos_config::schema::Role;
 use atomos_settings::{Address, Declared, Settings};
 
@@ -32,6 +32,18 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings) -> Result<()> {
                 .iter()
                 .filter(|wiring| wiring.tagged)
                 .map(|wiring| wiring.name.clone())
+                .collect(),
+            bonds: settings
+                .networks
+                .iter()
+                .filter(|wiring| !wiring.tagged)
+                .filter_map(|wiring| {
+                    settings.bond(&wiring.port).map(|bond| Bonded {
+                        network: wiring.name.clone(),
+                        mode: bond.mode.kernel().to_owned(),
+                        ports: bond.ports.len(),
+                    })
+                })
                 .collect(),
         })
         .context("the machine")
@@ -94,6 +106,17 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
         ]),
     };
 
+    if !settings.bonds.is_empty() {
+        summary.section("Bonds");
+        for bond in &settings.bonds {
+            summary.row([
+                bond.name.clone(),
+                format!("{} ({})", bond.mode.word(), bond.mode.kernel()),
+                bond.ports.join(", "),
+            ]);
+        }
+    }
+
     summary.section("Networks");
     if settings.networks.is_empty() {
         summary.row(["none bound yet"]);
@@ -106,6 +129,8 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
                 Some(native) => format!("tagged, on top of {native}"),
                 None => "tagged".to_owned(),
             }
+        } else if settings.bond(&wiring.port).is_some() {
+            "untagged, and the bond's device has this name".to_owned()
         } else {
             "untagged, and the socket answers to this name".to_owned()
         };
