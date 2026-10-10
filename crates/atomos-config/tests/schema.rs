@@ -2600,3 +2600,39 @@ fn a_mount_point_is_one_a_unit_can_say() {
         );
     }
 }
+
+#[test]
+fn a_mount_point_and_a_label_are_short_enough_to_name_their_units_after() {
+    // A unit is named after its path, every hyphen four characters of the 255
+    // a file's name may have: 124 characters of path are a 279-character name,
+    // which the build could not write. A label is named in its device's unit.
+    let deep = format!("/srv{}", "/a-b-c-d-e-f".repeat(10));
+    let hyphens = "a-".repeat(60);
+    for (body, field) in [
+        (
+            format!("mounts:\n  - path: {deep}\n    label: scratch\n"),
+            "mounts.path",
+        ),
+        (
+            format!(
+                "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+                 enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
+                 mount: {deep}\n"
+            ),
+            "storage.pools.subvolumes.mount",
+        ),
+        (
+            format!("mounts:\n  - path: /srv/cache\n    label: {hyphens}x\n"),
+            "mounts.label",
+        ),
+    ] {
+        assert_eq!(expect_invalid(&body).field, field, "{body}");
+    }
+    // And one that fits is a mount like any other.
+    let fits = format!("/srv{}", "/a-b-c".repeat(5));
+    parse(
+        "test.yaml",
+        &with_preamble(&format!("mounts:\n  - path: {fits}\n    label: scratch\n")),
+    )
+    .expect("a mount whose unit can be named");
+}

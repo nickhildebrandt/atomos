@@ -16,6 +16,8 @@
 //! **No device paths.** `/dev/sdb1` is where the kernel found a disk this
 //! boot; the UUID and the label are the filesystem's own, wherever it is.
 
+use std::fmt::Write as _;
+
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
@@ -122,13 +124,16 @@ pub(super) fn validate(path: &str, mounts: &[Mount]) -> Result<(), ConfigError> 
                 }
             }
             (None, Some(label)) => {
-                if !is_plain(&label.value, 255) {
+                if !is_plain(&label.value, 255)
+                    || !nameable(&format!("/dev/disk/by-label/{}", label.value), ".device.d")
+                {
                     return Err(invalid(
                         path,
                         label,
                         "mounts.label",
-                        "a label udev would write with escapes",
-                        "1 to 255 characters of letters, digits, dot, underscore and hyphen",
+                        "a label udev would write with escapes, or systemd not at all",
+                        "letters, digits, dot, underscore and hyphen, short enough for the name \
+                         of the device's unit -- each hyphen takes four of its 255 characters",
                         "a label with a space or a slash is linked under /dev/disk/by-label with \
                          escapes in its name; relabel the filesystem, or name it by UUID",
                     ));
@@ -161,9 +166,13 @@ fn is_uuid(value: &str) -> bool {
         && value.chars().any(|c| c.is_ascii_hexdigit())
         && !value.starts_with('-')
         && !value.ends_with('-');
-    // The long form is the one blkid writes in lower case, and a link in upper
-    // case is one udev never makes: the mount would wait for it at every boot.
-    shaped && (value.len() != 36 || !value.chars().any(|c| c.is_ascii_uppercase()))
+    // The long form is the one blkid writes in lower case and a FAT serial,
+    // `ABCD-1234`, the one it writes in upper case: a link in the other case
+    // is one udev never makes, and the mount would wait for it at every boot.
+    let fat = value.len() == 9 && value.as_bytes()[4] == b'-';
+    shaped
+        && (value.len() != 36 || !value.chars().any(|c| c.is_ascii_uppercase()))
+        && (!fat || !value.chars().any(|c| c.is_ascii_lowercase()))
 }
 
 /// Text udev puts into a link's name as it is -- and a name, not `.` or `..`.
@@ -201,7 +210,59 @@ pub(crate) fn validate_mount_point(
              name the directory without them",
         ));
     }
+    if !nameable(text, ".mount") {
+        return Err(invalid(
+            path,
+            value,
+            field,
+            "a mount point too long to name its unit after",
+            "a path whose unit's name, as `systemd-escape --path` writes it, fits in 255 \
+             characters -- each character but a letter, a digit, `:`, `_` and `.` taking four",
+            "a mount unit is named after its path, and a file has no longer name: mount it \
+             higher up, or with fewer hyphens and other escaped characters",
+        ));
+    }
     Ok(())
+}
+
+/// The longest name a unit file can have: the longest a file can.
+const LONGEST_UNIT: usize = 255;
+
+/// Whether systemd can name a unit after this path, with this suffix.
+fn nameable(path: &str, suffix: &str) -> bool {
+    escaped_path(path).len() + suffix.len() <= LONGEST_UNIT
+}
+
+/// The name systemd insists a unit for this path has: what `systemd-escape
+/// --path` makes of it. Here rather than with the units, because whether a
+/// path can be mounted at all is the file's to refuse, before a build.
+///
+/// The slashes between the path's parts are dashes, and everything that is not
+/// a letter, a digit, `:`, `_` or a `.` past the first character -- a dash
+/// included -- is written as `\xNN`, byte by byte. `/` alone is `-`.
+#[must_use]
+pub fn escaped_path(path: &str) -> String {
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    if parts.is_empty() {
+        return "-".to_owned();
+    }
+    let mut out = String::with_capacity(path.len());
+    for (n, byte) in parts.join("/").bytes().enumerate() {
+        match byte {
+            b'/' => out.push('-'),
+            b'.' if n > 0 => out.push('.'),
+            byte if byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_') => {
+                out.push(char::from(byte));
+            }
+            byte => {
+                let _ = write!(out, "\\x{byte:02x}");
+            }
+        }
+    }
+    out
 }
 
 /// A subvolume's path inside its filesystem.
@@ -255,6 +316,7 @@ mod tests {
             "----",
             "zzzz-zzzz",
             "0E5C1D2B-9A7F-4E63-8A1B-2C3D4E5F6A7B",
+            "abcd-1234",
         ] {
             assert!(!is_uuid(unusable), "{unusable}");
         }

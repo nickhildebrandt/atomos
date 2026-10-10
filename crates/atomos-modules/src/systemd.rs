@@ -1028,36 +1028,9 @@ const MOUNT_OPTIONS: &[&str] = &["nodev", "nosuid"];
 /// rather than one somebody reports.
 const MOUNT_PATIENCE: &str = "10s";
 
-/// The name systemd insists a unit for this path has: what `systemd-escape
-/// --path` makes of it.
-///
-/// The slashes between the path's parts are dashes, and everything that is not
-/// a letter, a digit, `:`, `_` or a `.` past the first character -- a dash
-/// included -- is written as `\xNN`, byte by byte. `/` alone is `-`.
-#[must_use]
-pub fn escaped_path(path: &str) -> String {
-    let parts: Vec<&str> = path
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-        .collect();
-    if parts.is_empty() {
-        return "-".to_owned();
-    }
-    let mut out = String::with_capacity(path.len());
-    for (n, byte) in parts.join("/").bytes().enumerate() {
-        match byte {
-            b'/' => out.push('-'),
-            b'.' if n > 0 => out.push('.'),
-            byte if byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_') => {
-                out.push(char::from(byte));
-            }
-            byte => {
-                let _ = write!(out, "\\x{byte:02x}");
-            }
-        }
-    }
-    out
-}
+/// The name systemd insists a unit for this path has: the schema's, which
+/// refuses a mount point it cannot name a unit after before anything is built.
+pub use atomos_config::schema::mounts::escaped_path;
 
 /// Write a mount unit and enable it for the local filesystems.
 ///
