@@ -19,6 +19,7 @@
 //! Asked only when a step installs packages: a build that installs nothing
 //! makes no request at all.
 
+use std::fmt::Write as _;
 use std::time::SystemTime;
 
 use atomos_modulekit::upstream::{Archive, Release};
@@ -116,6 +117,99 @@ pub struct Heard {
     /// package's checksum (Q-084): this answer's, or the remembered one's;
     /// none when there is neither.
     pub indexes: Vec<Index>,
+    /// The state this build established by asking, with what was asked: what
+    /// the package indexes apt keeps are held to (Q-117). None unless the
+    /// archive answered this build.
+    pub established: Option<Established>,
+}
+
+/// The state of the archive a build established by asking it, and what it
+/// asked.
+///
+/// A package step refreshes apt's indexes so that it installs from the archive
+/// as it is. Once one step of a build has, a later one need not do it again:
+/// the indexes apt keeps say what state they are of in the same signed release
+/// files this build asked about, and when those hash to the state the build
+/// established, they are that state -- found out once rather than at every
+/// step (Q-117). A file that does not verify, or says another state, is not.
+#[derive(Debug, Clone)]
+pub struct Established {
+    upstreams: Vec<atomos_modulekit::upstream::Upstream>,
+    state: [u8; 32],
+    /// When it was verified: what the kept files are verified as of, being
+    /// the same files when they say the same state.
+    at: SystemTime,
+}
+
+impl Established {
+    /// Whether the release files apt keeps in `lists`, named as apt names
+    /// them, say the archive is in this state.
+    #[must_use]
+    pub fn held_by(&self, lists: &std::path::Path) -> bool {
+        let fetch = |url: &str| {
+            std::fs::read(lists.join(kept_as(url))).map_err(|error| format!("{url}: {error}"))
+        };
+        digest(&self.upstreams, &fetch, self.at).is_ok_and(|(state, _)| state == self.state)
+    }
+}
+
+/// The name apt keeps a fetched file under in its lists: the address without
+/// its scheme, every character apt quotes quoted as `%xx`, and the slashes
+/// turned into underscores -- apt's own `URItoFileName`.
+fn kept_as(url: &str) -> String {
+    let address = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let mut name = String::with_capacity(address.len());
+    for character in address.chars() {
+        match character {
+            '/' => name.push('_'),
+            character
+                if "\\|{}[]<>\"^~_=!@#$%&*".contains(character)
+                    || !character.is_ascii_graphic() =>
+            {
+                let mut bytes = [0u8; 4];
+                for byte in character.encode_utf8(&mut bytes).bytes() {
+                    let _ = write!(name, "%{byte:02x}");
+                }
+            }
+            character => name.push(character),
+        }
+    }
+    name
+}
+
+/// The state every upstream is in, from the release files `fetch` gives: the
+/// digest of what each says, in the order the modules run -- and the indexes
+/// they name -- or why one of them could not be read.
+fn digest(
+    upstreams: &[atomos_modulekit::upstream::Upstream],
+    fetch: Fetch<'_>,
+    now: SystemTime,
+) -> Result<([u8; 32], Vec<Index>), Vec<String>> {
+    let mut hasher = Sha256::new();
+    let mut refused = Vec::new();
+    let mut indexes = Vec::new();
+    for upstream in upstreams {
+        let heard = upstream
+            .asking
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|archive| state_of(archive, fetch, now));
+        match heard {
+            Ok((lines, named)) => {
+                for line in lines {
+                    hasher.update((line.len() as u64).to_le_bytes());
+                    hasher.update(line.as_bytes());
+                }
+                indexes.extend(named);
+            }
+            Err(why) => refused.push(why),
+        }
+    }
+    if refused.is_empty() {
+        Ok((hasher.finalize().into(), indexes))
+    } else {
+        Err(refused)
+    }
 }
 
 /// Ask every module what it installs from, and work out what that means for
@@ -141,6 +235,7 @@ pub fn ask(
         asked: Asked::Nothing,
         unkept: None,
         indexes: Vec::new(),
+        established: None,
     };
     if !installs {
         return nothing();
@@ -162,51 +257,37 @@ pub fn ask(
         .map(|upstream| upstream.source.as_str())
         .collect::<Vec<_>>()
         .join("; ");
-    let mut hasher = Sha256::new();
-    let mut refused = Vec::new();
-    let mut indexes = Vec::new();
-    for upstream in &upstreams {
-        let heard = upstream
-            .asking
-            .as_ref()
-            .map_err(Clone::clone)
-            .and_then(|archive| state_of(archive, fetch, now));
-        match heard {
-            Ok((lines, named)) => {
-                for line in lines {
-                    hasher.update((line.len() as u64).to_le_bytes());
-                    hasher.update(line.as_bytes());
-                }
-                indexes.extend(named);
-            }
-            Err(why) => refused.push(why),
-        }
-    }
-
-    if refused.is_empty() {
-        let state: [u8; 32] = hasher.finalize().into();
-        // Kept for a later build that cannot ask; a cache that cannot keep it
-        // costs that later build its fallback, not this one anything.
-        let unkept = cache
-            .remember(
-                &source,
-                &Remembered {
+    let refused = match digest(&upstreams, fetch, now) {
+        Ok((state, indexes)) => {
+            // Kept for a later build that cannot ask; a cache that cannot keep it
+            // costs that later build its fallback, not this one anything.
+            let unkept = cache
+                .remember(
+                    &source,
+                    &Remembered {
+                        state,
+                        since: SystemTime::now(),
+                        indexes: indexes.clone(),
+                    },
+                )
+                .err()
+                .map(|why| Unstored {
+                    summary: format!("the answer of {source}, for a build that cannot ask"),
+                    why,
+                });
+            return Heard {
+                asked: Asked::Answered { source, state },
+                unkept,
+                indexes,
+                established: Some(Established {
+                    upstreams,
                     state,
-                    since: SystemTime::now(),
-                    indexes: indexes.clone(),
-                },
-            )
-            .err()
-            .map(|why| Unstored {
-                summary: format!("the answer of {source}, for a build that cannot ask"),
-                why,
-            });
-        return Heard {
-            asked: Asked::Answered { source, state },
-            unkept,
-            indexes,
-        };
-    }
+                    at: now,
+                }),
+            };
+        }
+        Err(refused) => refused,
+    };
 
     let why = refused.join("; ");
     match cache.remembered(&source) {
@@ -225,11 +306,13 @@ pub fn ask(
             },
             unkept: None,
             indexes,
+            established: None,
         },
         None => Heard {
             asked: Asked::Unknown { source, why },
             unkept: None,
             indexes: Vec::new(),
+            established: None,
         },
     }
 }
@@ -358,4 +441,27 @@ fn one(
         })
         .collect();
     Ok((lines, indexes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kept_as;
+
+    #[test]
+    fn a_release_file_is_kept_under_the_name_apt_gives_it() {
+        // apt's URItoFileName: no scheme, `_` and the other characters it
+        // quotes as `%xx`, slashes as underscores.
+        assert_eq!(
+            kept_as("http://deb.debian.org/debian/dists/trixie/InRelease"),
+            "deb.debian.org_debian_dists_trixie_InRelease"
+        );
+        assert_eq!(
+            kept_as("http://deb.debian.org/debian-security/dists/trixie-security/InRelease"),
+            "deb.debian.org_debian-security_dists_trixie-security_InRelease"
+        );
+        assert_eq!(
+            kept_as("http://mirror.example/a_b/~c/InRelease"),
+            "mirror.example_a%5fb_%7ec_InRelease"
+        );
+    }
 }

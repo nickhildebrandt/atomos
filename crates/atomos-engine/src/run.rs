@@ -25,6 +25,7 @@ use atomos_modulekit::{Build, Places, Registry, Rootfs, Sandbox, Sources, Step, 
 use crate::plan::{Plan, Planned};
 use crate::progress::{Ended, Progress, Silent};
 use crate::store::{Cache, Unstored};
+use crate::upstream::Established;
 
 /// What went wrong while building.
 ///
@@ -212,6 +213,15 @@ pub struct Report {
 struct Watched<'a> {
     sandbox: &'a dyn Sandbox,
     used: AtomicBool,
+    indexes: &'a Indexes<'a>,
+}
+
+/// What the steps of one build know about the package indexes apt keeps
+/// between them (Q-117): whether one of them refreshed them, and the state of
+/// the archive the build established, which they are held to.
+struct Indexes<'a> {
+    established: Option<&'a Established>,
+    refreshed: AtomicBool,
 }
 
 impl Sandbox for Watched<'_> {
@@ -223,6 +233,29 @@ impl Sandbox for Watched<'_> {
     ) -> Result<Rootfs, Refusal> {
         self.used.store(true, Ordering::Relaxed);
         self.sandbox.run(image, commands, environment)
+    }
+
+    /// Refreshed by a step of this build, and the release files in them
+    /// still the ones this build verified the archive's state from: the state
+    /// found out once, rather than at every step that installs.
+    fn indexes_current(&self) -> bool {
+        let current = self.indexes.refreshed.load(Ordering::Relaxed)
+            && self.indexes.established.is_some_and(|established| {
+                self.sandbox
+                    .kept_indexes()
+                    .is_some_and(|lists| established.held_by(&lists))
+            });
+        let said = if current {
+            "the ones this build refreshed, of the state it established: not refreshed again"
+        } else {
+            "not known to be of this build's state: refreshed"
+        };
+        tracing::debug!("the package indexes are {said}");
+        current
+    }
+
+    fn indexes_refreshed(&self) {
+        self.indexes.refreshed.store(true, Ordering::Relaxed);
     }
 }
 
@@ -309,7 +342,7 @@ fn ran(
     (position, total): (usize, usize),
     image: &mut Rootfs,
     sources: &Sources,
-    sandbox: &dyn Sandbox,
+    (sandbox, indexes): (&dyn Sandbox, &Indexes<'_>),
     written: &Written,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
     let Planned { step, module, .. } = planned;
@@ -318,6 +351,7 @@ fn ran(
     let watched = Watched {
         sandbox,
         used: AtomicBool::new(false),
+        indexes,
     };
     let mut build = Build {
         image,
@@ -448,7 +482,15 @@ pub fn run(
     sandbox: &dyn Sandbox,
     cache: &Cache,
 ) -> Result<Report, Error> {
-    watched(plan, registry, image, sources, sandbox, cache, &Silent)
+    watched(
+        plan,
+        registry,
+        image,
+        sources,
+        (sandbox, None),
+        cache,
+        &Silent,
+    )
 }
 
 /// Run every step of a plan, saying to `progress` as each begins and ends: by
@@ -462,12 +504,16 @@ pub fn watched(
     registry: &Registry,
     image: &mut Rootfs,
     sources: &Sources,
-    sandbox: &dyn Sandbox,
+    (sandbox, established): (&dyn Sandbox, Option<&Established>),
     cache: &Cache,
     progress: &dyn Progress,
 ) -> Result<Report, Error> {
     let total = plan.len();
     let mut report = Report::default();
+    let indexes = Indexes {
+        established,
+        refreshed: AtomicBool::new(false),
+    };
 
     let mut written = who_writes_what(registry);
 
@@ -544,7 +590,7 @@ pub fn watched(
             (position, total),
             image,
             sources,
-            sandbox,
+            (sandbox, &indexes),
             &written,
         )?;
         installed_afresh |= *installs;

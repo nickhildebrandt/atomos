@@ -1727,6 +1727,14 @@ impl atomos_modulekit::Sandbox for Sandbox {
         ran
     }
 
+    /// The shared package cache's indexes, when this sandbox uses it: what
+    /// stays there from one run to the next.
+    fn kept_indexes(&self) -> Option<std::path::PathBuf> {
+        self.packages
+            .as_ref()
+            .map(|packages| packages.join("lists"))
+    }
+
     /// What can be checked without starting anything: a range of ids for this
     /// user, the two programs that map them, and a kernel that has not turned
     /// unprivileged user namespaces off. Each is the usual reason a first

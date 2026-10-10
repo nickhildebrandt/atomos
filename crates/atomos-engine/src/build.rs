@@ -732,6 +732,7 @@ fn assembled(
         ))
     })?;
     let upstream = heard.asked;
+    let established = heard.established;
     unkept.extend(heard.unkept);
     let (catalogue, unread) = progress::stage(progress, at.indexes, || {
         catalogue(&heard.indexes, &cache, &fetch, &plan)
@@ -758,7 +759,7 @@ fn assembled(
         registry,
         &mut rootfs,
         sources,
-        sandbox,
+        (sandbox, established.as_ref()),
         &cache,
         &Shifted {
             first: at.steps,

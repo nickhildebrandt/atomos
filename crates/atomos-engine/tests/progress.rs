@@ -84,7 +84,7 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
             &registry,
             &mut Rootfs::new(),
             &Sources::new("/nonexistent"),
-            &atomos_modulekit::sandbox::Refusing,
+            (&atomos_modulekit::sandbox::Refusing, None),
             &cache,
             &recorded,
         )

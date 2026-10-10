@@ -1795,13 +1795,18 @@ than rebuilding them**: an archive directory that persists across builds, and
 the state of its lists. apt knows from `InRelease` and `Packages` which version
 is current, and fetches a package only when it is missing or out of date.
 
-The division of labour is sharp. **atomos decides one thing alone: whether apt
-runs.** The digest of the signed `InRelease` files of the configured suites is an
+The division of labour is sharp. **atomos decides two things alone: whether apt
+runs, and whether a step refreshes apt's lists once a step of the same build
+has.** The digest of the signed `InRelease` files of the configured suites is an
 input of every step that installs packages, because the step cache sits outside
 apt and would otherwise skip it without a word — a pin nobody wrote down. A
 security update changes `InRelease`, so exactly the steps that install packages
-run again and nothing else does. **Once apt runs, apt decides everything else**,
-and atomos does not interfere.
+run again and nothing else does. The same digest says whether apt's lists are
+current: the first package step that runs in a build refreshes them, and a later
+one installs from them without refreshing as long as the `InRelease` files in
+them still hash to the state this build verified — the signed state found out
+once rather than at every step (Q-117). **Once apt runs, apt decides everything
+else**, and atomos does not interfere.
 
 The two caches cover different holes, which is why both stay: the step cache the
 case "everything is the same", the package cache the case "a step runs after

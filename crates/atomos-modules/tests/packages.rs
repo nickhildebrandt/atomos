@@ -583,3 +583,76 @@ fn an_image_that_does_not_say_what_it_is_gets_no_packages() {
     };
     assert!(error.to_string().contains("VERSION_CODENAME"), "{error}");
 }
+
+/// A sandbox that says whether the package indexes are already this build's
+/// state, and remembers being told they were refreshed.
+struct Indexed {
+    current: bool,
+    recording: Recording,
+    refreshed: std::sync::atomic::AtomicBool,
+}
+
+impl Sandbox for Indexed {
+    fn run(
+        &self,
+        image: &Rootfs,
+        commands: &[Vec<String>],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, Refusal> {
+        self.recording.run(image, commands, environment)
+    }
+    fn indexes_current(&self) -> bool {
+        self.current
+    }
+    fn indexes_refreshed(&self) {
+        self.refreshed
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[test]
+fn the_index_is_refreshed_once_per_build_and_not_at_every_step() {
+    // Q-117: a step after one that refreshed the indexes, while they still
+    // say the state this build established, installs without refreshing them;
+    // a step that refreshes says so, for the steps after it.
+    for current in [false, true] {
+        let sandbox = Indexed {
+            current,
+            recording: Recording::default(),
+            refreshed: std::sync::atomic::AtomicBool::new(false),
+        };
+        let mut image = base::image();
+        let written = atomos_modulekit::Written::default();
+        let sources = Sources::new("/nonexistent");
+        let mut build = atomos_modulekit::Build {
+            image: &mut image,
+            sources: &sources,
+            sandbox: &sandbox,
+            written: &written,
+        };
+        atomos_modules::apt::install(
+            &mut build,
+            &atomos_modules::apt::Request {
+                packages: vec!["vim".to_owned()],
+            },
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+        let asked = sandbox
+            .recording
+            .asked
+            .lock()
+            .expect("nothing else holds it")
+            .clone();
+        let verbs: Vec<&str> = asked.iter().map(|command| command[1].as_str()).collect();
+        if current {
+            assert_eq!(verbs, ["install", "autoclean"], "{asked:?}");
+        } else {
+            assert_eq!(verbs, ["update", "install", "autoclean"], "{asked:?}");
+        }
+        assert_eq!(
+            sandbox.refreshed.load(std::sync::atomic::Ordering::Relaxed),
+            !current,
+            "told only when it refreshed"
+        );
+    }
+}

@@ -53,3 +53,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0026](0026-the-order-worked-out.md) | What does an edit cost once the order is worked out from what steps read and write? |
 | [0027](0027-where-a-package-step-goes.md) | Where does installing packages go — download, unpack, configure — and what would a dpkg patch or our own fetching buy? |
 | [0028](0028-writing-an-image.md) | How fast does `write-image` put an image into a file, against `dd`, and how does it zero a device's holes? |
+| [0029](0029-one-index-check-per-build.md) | What does refreshing apt's lists once per build, rather than at every package step, save? |

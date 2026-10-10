@@ -66,6 +66,25 @@ pub trait Sandbox: Sync {
     fn ready(&self) -> Result<(), Refusal> {
         Ok(())
     }
+
+    /// Where the package indexes its programs find are kept from one run to
+    /// the next: the shared package cache's. None where every run starts from
+    /// none (Q-117).
+    fn kept_indexes(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    /// Whether the package indexes the next run finds are the ones an earlier
+    /// step of this build refreshed, and still of the state of the archive
+    /// this build established -- so that a step may install from them without
+    /// refreshing them again (Q-117). Never true where that cannot be told.
+    fn indexes_current(&self) -> bool {
+        false
+    }
+
+    /// A run just refreshed the package indexes, and finished: what
+    /// [`Sandbox::indexes_current`] answers from for the steps after it.
+    fn indexes_refreshed(&self) {}
 }
 
 /// The sandbox a build has when it has none.

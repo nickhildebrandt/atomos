@@ -675,3 +675,172 @@ fn an_answer_the_cache_cannot_keep_is_said() {
 fn moment(seconds: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
 }
+
+#[test]
+fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
+    // Q-117: what a step installs from without refreshing is apt's kept
+    // release files, held to the state this build verified from the archive.
+    let workspace = Workspace::new("established");
+    let registry = registry_of(archive());
+    let fetch = |_: &str| -> Result<Vec<u8>, String> { Ok(openpgp("trixie-updates.InRelease")) };
+    let heard = upstream::ask(
+        &registry,
+        &Rootfs::new(),
+        &workspace.cache(),
+        true,
+        &fetch,
+        then(),
+    );
+    let established = heard.established.expect("an answer establishes a state");
+
+    let lists = workspace.0.join("lists");
+    std::fs::create_dir_all(&lists).expect("a directory");
+    assert!(!established.held_by(&lists), "nothing kept, nothing held");
+    // Kept as apt keeps it: the address without its scheme, the slashes made
+    // underscores.
+    let kept = lists.join("archive_dists_trixie_InRelease");
+    std::fs::write(&kept, openpgp("trixie-updates.InRelease")).expect("written");
+    assert!(established.held_by(&lists), "the same release file");
+    std::fs::write(&kept, openpgp("trixie-security.InRelease")).expect("written");
+    assert!(
+        !established.held_by(&lists),
+        "a release file of another state"
+    );
+    std::fs::write(&kept, b"not signed").expect("written");
+    assert!(!established.held_by(&lists), "one that does not verify");
+
+    // An archive that could not be asked establishes nothing, even where an
+    // earlier answer stands in for it.
+    let silent = |_: &str| -> Result<Vec<u8>, String> { Err("down".to_owned()) };
+    let remembered = upstream::ask(
+        &registry,
+        &Rootfs::new(),
+        &workspace.cache(),
+        true,
+        &silent,
+        then(),
+    );
+    assert!(matches!(remembered.asked, Asked::Remembered { .. }));
+    assert!(remembered.established.is_none());
+}
+
+/// A module whose step asks whether the package indexes are this build's, and
+/// then says it refreshed them -- what the apt module does.
+struct Refreshes {
+    id: &'static str,
+    after: &'static [&'static str],
+    answers: &'static std::sync::Mutex<Vec<bool>>,
+}
+
+impl Module for Refreshes {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        true
+    }
+    fn after(&self) -> &'static [&'static str] {
+        self.after
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::Config,
+        _: &atomos_modulekit::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        Ok(vec![
+            Step::new(self.id, format!("install for {}", self.id))
+                .writes_anything()
+                .installs(vec![self.id.to_owned()]),
+        ])
+    }
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+        let current = build.sandbox.indexes_current();
+        self.answers.lock().expect("held by nobody").push(current);
+        let _ = build
+            .sandbox
+            .run(build.image, &[], &std::collections::BTreeMap::new());
+        build.sandbox.indexes_refreshed();
+        Ok(())
+    }
+}
+
+/// A sandbox that runs nothing, and keeps its indexes in a directory.
+struct Keeping(std::path::PathBuf);
+
+impl atomos_modulekit::Sandbox for Keeping {
+    fn run(
+        &self,
+        image: &Rootfs,
+        _: &[Vec<String>],
+        _: &std::collections::BTreeMap<String, String>,
+    ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
+        Ok(Rootfs::seeded(image.entries().clone()).expect("the same tree"))
+    }
+    fn kept_indexes(&self) -> Option<std::path::PathBuf> {
+        Some(self.0.clone())
+    }
+}
+
+#[test]
+fn a_step_after_one_that_refreshed_finds_the_indexes_current_while_they_say_the_state() {
+    let workspace = Workspace::new("refreshed");
+    let fetch = |_: &str| -> Result<Vec<u8>, String> { Ok(openpgp("trixie-updates.InRelease")) };
+    let established = upstream::ask(
+        &registry_of(archive()),
+        &Rootfs::new(),
+        &workspace.cache(),
+        true,
+        &fetch,
+        then(),
+    )
+    .established
+    .expect("established");
+    let lists = workspace.0.join("lists");
+    std::fs::create_dir_all(&lists).expect("a directory");
+    let kept = lists.join("archive_dists_trixie_InRelease");
+
+    // Each step asks, the first before anything refreshed them; the second
+    // finds them current only while they hold the state this build verified.
+    for (holds, second) in [(true, true), (false, false)] {
+        let answers: &'static std::sync::Mutex<Vec<bool>> =
+            Box::leak(Box::new(std::sync::Mutex::new(Vec::new())));
+        let mut registry = Registry::new();
+        for (id, after) in [("first", &[][..]), ("second", &["first"][..])] {
+            registry
+                .add(Box::new(Refreshes {
+                    id,
+                    after: Box::leak(after.to_vec().into_boxed_slice()),
+                    answers,
+                }))
+                .expect("registers");
+        }
+        std::fs::write(
+            &kept,
+            openpgp(if holds {
+                "trixie-updates.InRelease"
+            } else {
+                "trixie-security.InRelease"
+            }),
+        )
+        .expect("written");
+        let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+        let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
+        run::watched(
+            &plan,
+            &registry,
+            &mut Rootfs::new(),
+            &Sources::new("/nonexistent"),
+            (&Keeping(lists.clone()), Some(&established)),
+            &Cache::none(),
+            &atomos_engine::progress::Silent,
+        )
+        .expect("it runs");
+        let answered = answers.lock().expect("held by nobody").clone();
+        assert_eq!(answered.len(), 2, "{answered:?}");
+        assert!(!answered[0], "nothing refreshed them before the first step");
+        assert_eq!(answered[1], second, "holds: {holds}");
+    }
+}

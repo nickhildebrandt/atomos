@@ -390,12 +390,19 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     // else's software is let near it. See `taken`.
     let ours = guarded(build);
 
+    // Refreshed once per build rather than at every step that installs: the
+    // indexes a step of this build refreshed are the archive's state found out
+    // already, as long as they still say the state this build verified.
+    let refresh = !build.sandbox.indexes_current();
     let produced = build
         .sandbox
-        .run(build.image, &commands(&packages), &environment())
+        .run(build.image, &commands(&packages, refresh), &environment())
         .map_err(|refusal| {
             Error::sandboxed(ID, format!("installing {}", packages.join(", ")), refusal)
         })?;
+    if refresh {
+        build.sandbox.indexes_refreshed();
+    }
 
     // What the sandbox hands back is the tree as apt left it, so the image
     // becomes that -- and what changed is worked out rather than guessed, so
@@ -629,8 +636,10 @@ pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
 ///
 /// Three commands rather than a shell line -- the index, the install, and
 /// tidying the downloads: the sandbox runs a sequence, so there is nothing here
-/// for a shell to do, and a failure names which of the three it was.
-fn commands(packages: &[String]) -> Vec<Vec<String>> {
+/// for a shell to do, and a failure names which of the three it was. Two when
+/// the indexes need no `refresh`: an earlier step of this build refreshed them,
+/// and they still say the state of the archive this build established (Q-117).
+fn commands(packages: &[String], refresh: bool) -> Vec<Vec<String>> {
     let fixed = |arguments: &[&str]| {
         let mut command = vec![APT_GET.to_owned()];
         command.extend(arguments.iter().map(|argument| (*argument).to_owned()));
@@ -655,26 +664,28 @@ fn commands(packages: &[String]) -> Vec<Vec<String>> {
     ]);
     install.extend(packages.iter().cloned());
 
+    let update = fixed(&[
+        "update",
+        "--quiet",
+        // An index that could not be fetched is an error, not a warning.
+        // Without this, apt-get update says it "used old ones in their place"
+        // and exits 0, and the install that follows works from whatever lists
+        // the shared package cache kept from the last build -- an image older
+        // than the archive, built without a word (§13: the package cache is
+        // checked for freshness every time). Measured with apt 3.0: exit 0
+        // without it, 100 with it, against a mirror that cannot be reached.
+        "--option=APT::Update::Error-Mode=any",
+    ]);
     // And the downloads that no mirror serves any more. Where the build keeps a
     // package cache this is what bounds it -- a superseded version is a file
     // nothing will ask for again -- and where it does not, it is an empty
     // directory being tidied.
-    vec![
-        fixed(&[
-            "update",
-            "--quiet",
-            // An index that could not be fetched is an error, not a warning.
-            // Without this, apt-get update says it "used old ones in their place"
-            // and exits 0, and the install that follows works from whatever lists
-            // the shared package cache kept from the last build -- an image older
-            // than the archive, built without a word (§13: the package cache is
-            // checked for freshness every time). Measured with apt 3.0: exit 0
-            // without it, 100 with it, against a mirror that cannot be reached.
-            "--option=APT::Update::Error-Mode=any",
-        ]),
-        install,
-        fixed(&["autoclean", "--quiet"]),
-    ]
+    let tidy = fixed(&["autoclean", "--quiet"]);
+    if refresh {
+        vec![update, install, tidy]
+    } else {
+        vec![install, tidy]
+    }
 }
 
 /// The environment the module fixes (§15.5).
