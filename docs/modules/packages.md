@@ -126,7 +126,6 @@ a real install is proved to resolve dependencies nobody named.
 ### Minimal
 
 ```yaml
-schema: 2
 name: gateway
 
 packages:
@@ -138,7 +137,6 @@ packages:
 A router's operator tools, and a few things for whoever sits at its console:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01
@@ -157,7 +155,6 @@ packages:
 A version is not part of a name:
 
 ```yaml refused packages
-schema: 2
 name: gateway
 
 packages:

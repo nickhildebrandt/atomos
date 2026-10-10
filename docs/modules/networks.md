@@ -200,7 +200,6 @@ The id is what a second machine on the network has to agree on; untagged is a
 property of one port and is recorded by the installer.
 
 ```yaml refused networks.vlan
-schema: 2
 name: gw
 networks:
   - name: private
@@ -215,7 +214,6 @@ somebody else's DHCP server is already there, and two hand out conflicting
 addresses.
 
 ```yaml refused networks.dhcp.range
-schema: 2
 name: gw
 networks:
   - name: office
@@ -229,7 +227,6 @@ networks:
 nothing.
 
 ```yaml refused networks.subdomain
-schema: 2
 name: gw
 networks:
   - name: private
@@ -246,7 +243,6 @@ told where to ask by whoever runs them, so a `dns` block there is refused as a
 field that does nothing.
 
 ```yaml refused dns.upstream
-schema: 2
 name: laptop
 networks:
   - name: office
@@ -269,7 +265,6 @@ The smallest machine on a network: one it joins and does not run. It gets the
 backend and nothing served.
 
 ```yaml
-schema: 2
 name: laptop
 networks:
   - name: office
@@ -283,7 +278,6 @@ joins as a fallback — on a machine that says it has a wireless card, without
 which a `wlan` block is refused (Q-096) — and a printer that keeps its address.
 
 ```yaml
-schema: 2
 name: branch_gateway
 system:
   hostname: gw02

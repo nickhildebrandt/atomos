@@ -149,7 +149,7 @@ fn plausible_source() -> impl Strategy<Value = String> {
         files,
     )
         .prop_map(|(name, domain, system, networks, users, files)| {
-            let mut out = format!("schema: 2\nname: {name}\n");
+            let mut out = format!("name: {name}\n");
             if let Some(domain) = domain {
                 let _ = writeln!(out, "domain: {domain}");
             }

@@ -77,7 +77,6 @@ for.
 **There is no block to turn it off**, and writing one is an unknown field:
 
 ```yaml refused syntax
-schema: 2
 name: gw
 manuals: false
 ```
@@ -94,7 +93,6 @@ whose configuration installs `tcpdump`, and nowhere else.
 Every image, including the smallest:
 
 ```yaml
-schema: 2
 name: gw
 ```
 
@@ -102,7 +100,6 @@ A machine with tools somebody will want to read about at the console. Each
 package's pages come with it:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01

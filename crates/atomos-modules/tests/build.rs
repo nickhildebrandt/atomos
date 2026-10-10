@@ -85,10 +85,7 @@ fn build(workspace: &mut Workspace, source: &str) -> atomos_engine::Report {
 #[test]
 fn a_configuration_becomes_a_tree() {
     let mut workspace = Workspace::new();
-    let report = build(
-        &mut workspace,
-        "schema: 2\nname: gw\nsystem:\n  hostname: gw01\n",
-    );
+    let report = build(&mut workspace, "name: gw\nsystem:\n  hostname: gw01\n");
 
     assert!(
         report.ran.contains(&"Set hostname: gw01".to_owned()),
@@ -105,7 +102,7 @@ fn the_hostname_defaults_to_the_build_name() {
     // And has to default to the same thing the derived expectation claims, or
     // the image is checked against something it was never asked to be.
     let mut workspace = Workspace::new();
-    build(&mut workspace, "schema: 2\nname: gateway\n");
+    build(&mut workspace, "name: gateway\n");
     assert!(workspace.read("etc/hostname").ends_with("gateway\n"));
 }
 
@@ -114,7 +111,7 @@ fn a_system_file_says_where_it_came_from() {
     // Somebody finding this file on a running machine has to be able to tell
     // that editing it is pointless, and what to edit instead.
     let mut workspace = Workspace::new();
-    build(&mut workspace, "schema: 2\nname: gw\n");
+    build(&mut workspace, "name: gw\n");
 
     let written = workspace.read("etc/hosts");
     assert!(written.starts_with("# Written by atomos:"), "{written}");
@@ -132,7 +129,7 @@ fn a_file_that_is_a_value_is_the_value_and_nothing_else() {
     // the file do not -- and a machine whose name began with a hash mark was
     // found by a daemon asking the machine what it is called.
     let mut workspace = Workspace::new();
-    build(&mut workspace, "schema: 2\nname: gw\n");
+    build(&mut workspace, "name: gw\n");
     assert_eq!(workspace.read("etc/hostname"), "gw\n");
 }
 
@@ -140,7 +137,7 @@ fn a_file_that_is_a_value_is_the_value_and_nothing_else() {
 fn a_system_file_has_the_one_mode_a_system_file_has() {
     // Not a default. Group-writable would mean somebody else can change it.
     let mut workspace = Workspace::new();
-    build(&mut workspace, "schema: 2\nname: gw\n");
+    build(&mut workspace, "name: gw\n");
     assert_eq!(workspace.mode("etc/hostname"), 0o644);
     assert_eq!(workspace.mode("etc/hosts"), 0o644, "however it was written");
 }
@@ -150,9 +147,9 @@ fn building_twice_gives_the_same_tree() {
     // Nothing accumulates: a second run over the same tree writes the same
     // bytes rather than appending to what is there.
     let mut workspace = Workspace::new();
-    build(&mut workspace, "schema: 2\nname: gw\n");
+    build(&mut workspace, "name: gw\n");
     let once = workspace.read("etc/hostname");
-    build(&mut workspace, "schema: 2\nname: gw\n");
+    build(&mut workspace, "name: gw\n");
     assert_eq!(workspace.read("etc/hostname"), once);
 }
 
@@ -261,12 +258,7 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // schema has no field for it (§11b). What it is registered for is the
     // interface other modules call.
     let registry = atomos_modules::registry().expect("registers");
-    let plan = plan::derive(
-        &config("schema: 2\nname: gw\n"),
-        &registry,
-        &Auxiliary::new(),
-    )
-    .expect("a plan");
+    let plan = plan::derive(&config("name: gw\n"), &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(
         plan::steps_of(&plan, "system-file"),
         Vec::<&atomos_engine::Planned>::new()
@@ -339,12 +331,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 fn a_module_that_fails_says_which_step_of_how_many() {
     // A build that says only "failed" leaves a person counting steps by hand.
     let registry = atomos_modules::registry().expect("registers");
-    let plan = plan::derive(
-        &config("schema: 2\nname: gw\n"),
-        &registry,
-        &Auxiliary::new(),
-    )
-    .expect("a plan");
+    let plan = plan::derive(&config("name: gw\n"), &registry, &Auxiliary::new()).expect("a plan");
 
     // A tree the step cannot write into, so it fails for a reason the module
     // reports rather than one the test invents: `/etc` as a symbolic link,
@@ -386,7 +373,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
 
     let mut workspace = Workspace::new();
     let plan = plan::derive(
-        &config("schema: 2\nname: gw\n"),
+        &config("name: gw\n"),
         &atomos_modules::registry().expect("registers"),
         &Auxiliary::new(),
     )
@@ -480,7 +467,7 @@ fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
     let mut workspace = Workspace::new();
     let report = build(
         &mut workspace,
-        "schema: 2\nname: gw\nservices:\n  - name: metrics\n    description: A thing\n    \
+        "name: gw\nservices:\n  - name: metrics\n    description: A thing\n    \
          command: /usr/bin/thing --flag\n    isolated: false\n    subvolume: metrics\n\
          storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
          subvolumes:\n        - name: metrics\n",
@@ -523,7 +510,7 @@ fn a_service_on_a_port_below_1024_may_bind_it_and_no_other_may() {
     let mut workspace = Workspace::new();
     build(
         &mut workspace,
-        "schema: 2\nname: gw\nnetworks:\n  - name: office\n    role: consumer\n    \
+        "name: gw\nnetworks:\n  - name: office\n    role: consumer\n    \
          address: dhcp\nservices:\n  - name: web\n    description: A site\n    \
          command: /usr/bin/site\n    isolated: false\n    port: 80\n    \
          reachable_from: [office]\n  - name: metrics\n    description: Numbers\n    \
@@ -553,7 +540,7 @@ fn one_switch_in_the_configuration_decides_three_things_in_the_unit() {
     let mut workspace = Workspace::new();
     build(
         &mut workspace,
-        "schema: 2\nname: gw\nservices:\n  - name: once\n    description: A thing\n    \
+        "name: gw\nservices:\n  - name: once\n    description: A thing\n    \
          command: /usr/bin/thing\n    isolated: true\n",
     );
 
@@ -568,7 +555,7 @@ fn two_services_are_two_units_and_two_steps() {
     let mut workspace = Workspace::new();
     let report = build(
         &mut workspace,
-        "schema: 2\nname: gw\nservices:\n  - name: one\n    description: One\n    \
+        "name: gw\nservices:\n  - name: one\n    description: One\n    \
          command: /usr/bin/one\n    isolated: true\n  - name: two\n    description: Two\n    \
          command: /usr/bin/two\n    isolated: true\n",
     );
@@ -639,7 +626,6 @@ fn a_declared_user_becomes_an_account_with_its_keys_in_place() {
     // reads columns and a fixture that is indented is a fixture about
     // indentation.
     let source = "\
-schema: 2
 name: gw
 users:
   - name: ada
@@ -696,7 +682,7 @@ fn a_declared_shell_is_the_shell_the_account_gets() {
     let mut workspace = Workspace::new();
     build(
         &mut workspace,
-        "schema: 2\nname: gw\nusers:\n  - name: ada\n    shell: /usr/sbin/nologin\n",
+        "name: gw\nusers:\n  - name: ada\n    shell: /usr/sbin/nologin\n",
     );
     assert!(
         workspace
@@ -712,7 +698,7 @@ fn two_users_are_two_accounts_with_two_ids() {
     let mut workspace = Workspace::new();
     build(
         &mut workspace,
-        "schema: 2\nname: gw\nusers:\n  - name: ada\n  - name: grace\n",
+        "name: gw\nusers:\n  - name: ada\n  - name: grace\n",
     );
 
     let passwd = workspace.read("etc/passwd");
@@ -767,7 +753,7 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
     let registry = atomos_modules::registry().expect("the standard library registers");
     let at_line = |blank_lines: usize| {
         let source = format!(
-            "schema: 2\nname: gw\n{}services:\n  - name: metrics\n    description: A thing\n    \
+            "name: gw\n{}services:\n  - name: metrics\n    description: A thing\n    \
              command: /usr/bin/thing\n    isolated: true\n",
             "\n".repeat(blank_lines)
         );
@@ -790,9 +776,9 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
             declared.at.line,
             declared.at.column
         ),
-        ("services", 4, 11)
+        ("services", 3, 11)
     );
-    assert_eq!(far.step.declared.as_ref().map(|d| d.at.line), Some(8));
+    assert_eq!(far.step.declared.as_ref().map(|d| d.at.line), Some(7));
     assert_eq!(near.key, far.key, "the same work, wherever it is written");
 
     // And what every image gets was asked for by nobody.

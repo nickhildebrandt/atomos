@@ -72,7 +72,6 @@ that when it was tried. The check step refuses that order and spells the right
 one:
 
 ```yaml refused system.locale
-schema: 2
 name: gw
 system:
   locale: sr_RS@latin.UTF-8
@@ -87,14 +86,12 @@ build needs the sandbox for it.
 **UTF-8 or nothing.** A codeset is required and it has to be UTF-8:
 
 ```yaml refused system.locale
-schema: 2
 name: gw
 system:
   locale: de_DE.ISO-8859-1
 ```
 
 ```yaml refused system.locale
-schema: 2
 name: gw
 system:
   locale: de_DE
@@ -113,14 +110,12 @@ nor the timezone names a single country, the territory of the locale does:
 The minimum: `C.UTF-8`, and no `locale.gen`.
 
 ```yaml
-schema: 2
 name: gw
 ```
 
 A machine for German speakers:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01

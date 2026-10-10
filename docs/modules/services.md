@@ -114,7 +114,6 @@ keeps everything else (Q-092). Nothing guesses it from the program's path, which
 a wrapper script would defeat.
 
 ```yaml
-schema: 2
 name: shop
 services:
   - name: app
@@ -165,7 +164,6 @@ rather than resolved by picking one. An isolated service has no port, no
 network that may reach it, and no state:
 
 ```yaml refused services.port
-schema: 2
 name: gw
 networks:
   - name: office
@@ -190,7 +188,6 @@ the image — copied with [files](files.md) or installed by a package — and th
 script is visible where the command line is not:
 
 ```yaml refused services.command
-schema: 2
 name: gw
 services:
   - name: report
@@ -209,7 +206,6 @@ is a line break, which ends a command in a shell and in a unit alike. An
 argument with a space in it wants a script:
 
 ```yaml refused services.command
-schema: 2
 name: gw
 services:
   - name: greeter
@@ -230,7 +226,6 @@ atomos's own modules enable, and anything under `systemd-` or `atomos-`; the
 build refuses a name a package of the configuration installed a unit under:
 
 ```yaml refused services.name
-schema: 2
 name: gw
 services:
   - name: nftables
@@ -276,7 +271,6 @@ The minimum: something that computes and exits, with no network and nowhere to
 write.
 
 ```yaml
-schema: 2
 name: gw
 services:
   - name: tidy
@@ -289,7 +283,6 @@ An exporter the office network may reach on one port and nothing else may, and
 a nightly job that keeps state as a named service user:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01

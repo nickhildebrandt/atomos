@@ -6,7 +6,6 @@
 # implemented, and a test asserts that it parses. The shape it is growing
 # towards is in docs/schema/README.md.
 
-schema: 2
 name: office_gateway
 description: Gateway and app host for the Berlin office
 

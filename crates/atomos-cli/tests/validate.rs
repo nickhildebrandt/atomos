@@ -69,7 +69,7 @@ fn validate_checks_the_inputs_too() {
     let config = dir.join("gw.yaml");
     std::fs::write(
         &config,
-        "schema: 2\nname: gw\nfiles:\n  - from: ./absent\n    to: /etc/motd\n",
+        "name: gw\nfiles:\n  - from: ./absent\n    to: /etc/motd\n",
     )
     .expect("write config");
 
@@ -96,7 +96,7 @@ fn a_source_the_build_cannot_read_is_found_before_anything_says_valid() {
     let config = dir.join("gw.yaml");
     std::fs::write(
         &config,
-        "schema: 2\nname: gw\nfiles:\n  - from: ./motd\n    to: /etc/motd\n",
+        "name: gw\nfiles:\n  - from: ./motd\n    to: /etc/motd\n",
     )
     .expect("write config");
 
@@ -125,7 +125,7 @@ fn a_line_after_rendering_says_it_is_not_the_files_own() {
     let config = dir.join("gw.yaml");
     std::fs::write(
         &config,
-        "schema: 2\nname: gw\nvariables:\n  motd:\n    value: ./absent\n\
+        "name: gw\nvariables:\n  motd:\n    value: ./absent\n\
          files:\n  - from: \"{{ motd }}\"\n    to: /etc/motd\n",
     )
     .expect("write config");
@@ -221,7 +221,7 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     std::fs::create_dir_all(&at).expect("a directory");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "schema: 2\nname: gw\nvariables:\n  here:\n    command: [/usr/bin/pwd]\n",
+        "name: gw\nvariables:\n  here:\n    command: [/usr/bin/pwd]\n",
     )
     .expect("a configuration");
     let out = atomos()
@@ -261,7 +261,7 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     std::fs::create_dir_all(&at).expect("a directory");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "schema: 2\nname: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
+        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: ISP-user\n      \
          password: vault:shared\n  - name: lte\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: LTE-user\n      \

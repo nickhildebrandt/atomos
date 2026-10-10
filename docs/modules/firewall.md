@@ -82,7 +82,7 @@ Fields elsewhere in the configuration reach the ruleset too:
 It runs after [apt](apt.md), [systemd-unit](systemd-unit.md) and
 [packages](packages.md): it installs a package of its own, and two package
 installs in one build should happen in an order somebody can predict. It needs
-nothing from the configuration — a file with only `schema` and `name` gets a
+nothing from the configuration — a file with only a `name` gets a
 firewall.
 
 Every reference in the block is checked before anything is built: a group or a
@@ -293,7 +293,6 @@ No `firewall` block, and still a firewall: input and forward drop everything,
 output is open, and a machine that serves nothing opens nothing.
 
 ```yaml
-schema: 2
 name: appliance
 ```
 
@@ -307,7 +306,6 @@ slowed to ten megabytes a second; and everything leaving through `external`
 leaves as this machine:
 
 ```yaml
-schema: 2
 name: office_router
 system:
   hostname: router01
@@ -379,7 +377,6 @@ A group on `private` cannot narrow a route that starts on `guests`: none of its
 clients is ever the source of that traffic.
 
 ```yaml refused firewall.routes.only
-schema: 2
 name: gw
 
 networks:
@@ -410,7 +407,6 @@ firewall:
 A rate on a group no route is narrowed to:
 
 ```yaml refused firewall.groups.rate
-schema: 2
 name: gw
 
 networks:
@@ -434,7 +430,6 @@ firewall:
 nftables counts bytes per second or per minute, and no further:
 
 ```yaml refused firewall.routes.rate
-schema: 2
 name: gw
 
 networks:

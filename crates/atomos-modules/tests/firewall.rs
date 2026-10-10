@@ -75,14 +75,14 @@ fn rules(image: &Rootfs) -> String {
 fn a_configuration_that_never_mentions_a_firewall_still_gets_one() {
     // There is no field, no switch and no way to ask for none.
     let sandbox = Recording::default();
-    let image = build("schema: 2\nname: gw\n", &sandbox);
+    let image = build("name: gw\n", &sandbox);
     assert!(image.exists("/etc/nftables.conf"));
 }
 
 #[test]
 fn nothing_comes_in_that_was_not_asked_for() {
     let sandbox = Recording::default();
-    let baseline = rules(&build("schema: 2\nname: gw\n", &sandbox));
+    let baseline = rules(&build("name: gw\n", &sandbox));
 
     assert!(
         baseline.contains("hook input priority filter; policy drop"),
@@ -103,7 +103,7 @@ fn a_reply_to_something_this_machine_asked_for_comes_back() {
     // nftables has to be told this. A system that does it invisibly is one
     // where nobody knows it is happening.
     let sandbox = Recording::default();
-    let baseline = rules(&build("schema: 2\nname: gw\n", &sandbox));
+    let baseline = rules(&build("name: gw\n", &sandbox));
 
     assert_eq!(
         baseline
@@ -122,7 +122,7 @@ fn no_rule_names_an_address() {
     // moved, and there would be a window in which it was wrong.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
          address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -132,7 +132,7 @@ fn no_rule_names_an_address() {
 #[test]
 fn icmp_from_outside_is_an_absence_rather_than_a_rule() {
     let sandbox = Recording::default();
-    let baseline = rules(&build("schema: 2\nname: gw\n", &sandbox));
+    let baseline = rules(&build("name: gw\n", &sandbox));
     assert!(
         !baseline.contains("icmp type"),
         "there is no accept for it, which is how it is refused:\n{baseline}"
@@ -147,7 +147,7 @@ fn it_installs_what_it_needs_rather_than_waiting_to_be_given_it() {
     // without it. A configuration that never mentions a firewall still gets
     // one, which is what "always on" means.
     let sandbox = Recording::default();
-    build("schema: 2\nname: gw\n", &sandbox);
+    build("name: gw\n", &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(asked.contains(&"nftables".to_owned()), "{asked:?}");
@@ -159,7 +159,7 @@ fn what_reads_the_rules_at_boot_is_enabled() {
     // is this project's business, and an image is built rather than installed
     // so nothing else would decide it.
     let sandbox = Recording::default();
-    let image = build("schema: 2\nname: gw\n", &sandbox);
+    let image = build("name: gw\n", &sandbox);
 
     assert_eq!(
         image
@@ -173,10 +173,7 @@ fn what_reads_the_rules_at_boot_is_enabled() {
 
 #[test]
 fn the_step_is_there_whatever_the_configuration_says() {
-    for source in [
-        "schema: 2\nname: gw\n",
-        "schema: 2\nname: gw\npackages:\n  - vim\n",
-    ] {
+    for source in ["name: gw\n", "name: gw\npackages:\n  - vim\n"] {
         let config = parse("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
@@ -190,7 +187,7 @@ fn the_step_is_there_whatever_the_configuration_says() {
 fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_one() {
     use atomos_modulekit::sandbox::Refusing;
 
-    let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("the fixture parses");
+    let config = parse("gw.yaml", "name: gw\n").expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -285,7 +282,7 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
 /// A machine that routes, with everything a route can say on it: a group, a
 /// client bound to its hardware, ports, and a limit at each of the three
 /// levels.
-const ROUTER: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
+const ROUTER: &str = "name: gw\nnetworks:\n  - name: private\n    \
                       role: provider\n    vlan: 20\n    address: 192.168.10.1/24\n    dhcp:\n      \
                       range: 192.168.10.100-192.168.10.200\n  - name: external\n    \
                       role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
@@ -303,7 +300,7 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     // its own rather than as the absence of something in a larger test.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 30\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 30\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
@@ -439,7 +436,7 @@ fn a_route_that_names_no_port_carries_tcp_and_udp_and_nothing_else() {
     // assumed: ICMP does not cross either, and there is no field for it.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 40\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 40\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: private\n      to: external\n",
@@ -503,7 +500,7 @@ fn a_route_nobody_limited_carries_no_limit_of_its_own() {
     // is asserted in the chain it belongs to rather than in the whole file.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: private\n      to: external\n",
@@ -544,7 +541,7 @@ fn a_route_to_a_network_that_is_not_public_translates_nothing() {
     // asked from the machine that answered.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 60\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 60\n    \
          address: 192.168.10.1/24\n  - name: guests\n    role: provider\n    vlan: 70\n    \
          address: 192.168.20.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: guests\n      to: private\n",
@@ -558,7 +555,7 @@ fn a_route_to_a_network_that_is_not_public_translates_nothing() {
 fn the_step_says_how_many_of_each_it_wrote() {
     for (source, summary) in [
         (
-            "schema: 2\nname: gw\n",
+            "name: gw\n",
             "Configure firewall (nftables): deny everything",
         ),
         (
@@ -583,7 +580,7 @@ fn a_network_this_machine_serves_can_reach_what_it_serves() {
     // work.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 80\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 80\n    \
          address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
@@ -606,7 +603,7 @@ fn a_network_served_without_a_pool_is_not_offered_addresses() {
     // anything out is an opening nobody asked for.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 85\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 85\n    \
          address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -626,7 +623,7 @@ fn every_opening_says_why_it_is_there() {
     // open, not only that it is.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 90\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 90\n    \
          address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
@@ -645,7 +642,7 @@ fn every_opening_says_why_it_is_there() {
 fn a_service_is_reachable_from_where_it_said_and_nowhere_else() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 100\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 100\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          services:\n  - name: metrics\n    description: A thing\n    \
@@ -667,7 +664,7 @@ fn a_service_is_reachable_from_where_it_said_and_nowhere_else() {
 #[test]
 fn a_machine_that_serves_nothing_and_offers_nothing_opens_nothing() {
     let sandbox = Recording::default();
-    let baseline = rules(&build("schema: 2\nname: gw\n", &sandbox));
+    let baseline = rules(&build("name: gw\n", &sandbox));
     assert!(!baseline.contains("iifname"), "{baseline}");
     assert!(!baseline.contains("accept\t#"), "{baseline}");
 }
@@ -680,7 +677,7 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
     let other = Recording::default();
     let source = |services: &str| {
         format!(
-            "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 110\n    \
+            "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 110\n    \
              address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
              services:\n{services}"
         )
@@ -728,7 +725,7 @@ fn every_service_this_machine_offers_has_a_ceiling() {
     // configuration below says nothing about rates at all.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 120\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 120\n    \
          address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -751,7 +748,7 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
     // misbehave would take the address service away from the whole network.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 130\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 130\n    \
          address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
@@ -816,7 +813,7 @@ fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
 fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 140\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 140\n    \
          address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          users:\n  - name: nick\n    ssh_keys:\n      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n\
          ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys: declared\n",
@@ -883,13 +880,13 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
 #[test]
 #[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
 fn nftables_accepts_every_ruleset_this_module_writes() {
-    let serving = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 150\n    \
+    let serving = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 150\n    \
                    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
 
     for (what, source) in [
         (
             "a machine that serves nothing and opens nothing",
-            "schema: 2\nname: gw\n",
+            "name: gw\n",
         ),
         ("a machine that serves a network", serving),
         ("a router, with groups, limits and translation", ROUTER),
@@ -1175,13 +1172,16 @@ fn the_narrowing_claim_fails_where_the_port_crosses_without_its_groups() {
     let answers = answered(&narrowed, "narrowed", &[listing.as_slice()]);
     narrowing_holds(&answers[0].0, &claimed.check).unwrap_or_else(|why| panic!("{why}"));
 
-    for (n, open) in [
+    for (n, written) in [
         // The route left open, and with it the group's rates, which would
         // limit nothing and are refused without a route narrowed to them.
-        ROUTER
-            .replace("      only: [printers]\n", "")
-            .replace("      rate: 100/minute\n", "")
-            .replace("          rate: 10/second\n", ""),
+        rules(&build(
+            &ROUTER
+                .replace("      only: [printers]\n", "")
+                .replace("      rate: 100/minute\n", "")
+                .replace("          rate: 10/second\n", ""),
+            &sandbox,
+        )),
         narrowed.replace(
             "\t\tiifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } accept",
             "\t\tiifname \"private\" oifname \"external\" tcp dport { 443 } accept",
@@ -1190,11 +1190,6 @@ fn the_narrowing_claim_fails_where_the_port_crosses_without_its_groups() {
     .into_iter()
     .enumerate()
     {
-        let written = if open.starts_with("schema") {
-            rules(&build(&open, &sandbox))
-        } else {
-            open
-        };
         let answers = answered(&written, &format!("unnarrowed{n}"), &[listing.as_slice()]);
         assert!(
             narrowing_holds(&answers[0].0, &claimed.check).is_err(),

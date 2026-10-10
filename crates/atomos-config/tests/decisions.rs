@@ -25,7 +25,6 @@ fn about<'a>(decisions: &'a [Decision], what: &str) -> &'a Decision {
 #[test]
 fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
     let decisions = decided(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -44,7 +43,6 @@ fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
 #[test]
 fn a_machine_that_only_joins_takes_what_it_is_given_and_does_not_route() {
     let decisions = decided(indoc! {"
-        schema: 2
         name: laptop
         networks:
           - name: office
@@ -61,7 +59,7 @@ fn a_machine_that_only_joins_takes_what_it_is_given_and_does_not_route() {
 
     // And a machine on no network of its own making says that instead, rather
     // than blaming a role nobody wrote.
-    let alone = decided("schema: 2\nname: gw\n");
+    let alone = decided("name: gw\n");
     assert!(
         about(&alone, "forwarding").because.contains("no network"),
         "{alone:?}"
@@ -69,7 +67,7 @@ fn a_machine_that_only_joins_takes_what_it_is_given_and_does_not_route() {
 }
 
 /// An installation with one pool, which is what makes it persistent.
-const WITH_A_POOL: &str = "schema: 2\nname: gw\nstorage:\n  pools:\n    - name: data\n      \
+const WITH_A_POOL: &str = "name: gw\nstorage:\n  pools:\n    - name: data\n      \
                            disks: 1\n      enforce_integrity: false\n      subvolumes:\n        \
                            - name: srv\n          mount: /srv\n";
 
@@ -91,23 +89,22 @@ fn the_first_boot_follows_the_pools_and_says_whether_the_target_was_written() {
 
     // Persistence is the configuration's, not the delivery's (Q-114): an
     // installation without a pool keeps nothing either.
-    let nothing_kept = decided("schema: 2\nname: gw\n");
+    let nothing_kept = decided("name: gw\n");
     assert_eq!(about(&nothing_kept, "first boot").decided, "every boot");
-    let network = decided("schema: 2\nname: gw\ntarget: network_boot\n");
+    let network = decided("name: gw\ntarget: network_boot\n");
     assert_eq!(about(&network, "first boot").decided, "every boot");
 }
 
 #[test]
 fn a_stateless_image_says_it_is_one_and_a_persistent_one_says_nothing() {
-    let stateless = decided("schema: 2\nname: gw\n");
+    let stateless = decided("name: gw\n");
     let said = about(&stateless, "persistence");
     assert_eq!(said.decided, "none: a stateless image");
     assert!(said.because.contains("installer"), "{said:?}");
     assert!(!said.because.contains("mounts"), "{said:?}");
     // A filesystem somebody else made does outlive a boot, and the decision
     // does not say otherwise.
-    let mounting =
-        decided("schema: 2\nname: gw\nmounts:\n  - path: /srv/cache\n    label: cache\n");
+    let mounting = decided("name: gw\nmounts:\n  - path: /srv/cache\n    label: cache\n");
     let said = about(&mounting, "persistence");
     assert_eq!(said.decided, "none: a stateless image");
     assert!(
@@ -124,7 +121,7 @@ fn a_stateless_image_says_it_is_one_and_a_persistent_one_says_nothing() {
 
 #[test]
 fn the_order_is_settled_so_two_runs_print_the_same_log() {
-    let source = "schema: 2\nname: gw\n";
+    let source = "name: gw\n";
     assert_eq!(decided(source), decided(source));
     let order: Vec<&str> = decided(source).iter().map(|d| d.about).collect();
     assert_eq!(
@@ -142,7 +139,6 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
 #[test]
 fn a_wireless_card_says_which_country_it_was_given_and_why() {
     let decisions = decided(indoc! {"
-        schema: 2
         name: gw
         system:
           timezone: Europe/Vienna
@@ -153,7 +149,7 @@ fn a_wireless_card_says_which_country_it_was_given_and_why() {
     assert!(country.because.contains("Europe/Vienna"), "{country:?}");
 
     // A machine with no wireless card has no country to decide.
-    let wired = decided("schema: 2\nname: gw\ndrivers: [audio]\n");
+    let wired = decided("name: gw\ndrivers: [audio]\n");
     assert!(!wired.iter().any(|d| d.about == "wireless country"));
 }
 
@@ -161,13 +157,12 @@ fn a_wireless_card_says_which_country_it_was_given_and_why() {
 fn a_virtual_machine_remembers_its_first_boot_exactly_when_it_has_a_pool() {
     // Q-071: with a data partition it remembers like an installation, without
     // one it repeats like a network boot -- derived, and said.
-    let stateless = decided("schema: 2\nname: runner\ntarget: vm\n");
+    let stateless = decided("name: runner\ntarget: vm\n");
     let first_boot = about(&stateless, "first boot");
     assert_eq!(first_boot.decided, "every boot");
     assert!(first_boot.because.contains("no pool"), "{first_boot:?}");
 
     let stateful = decided(indoc! {"
-        schema: 2
         name: runner
         target: vm
         storage:

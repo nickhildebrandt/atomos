@@ -33,16 +33,16 @@ mod tests {
     fn a_kiosk_as_root_is_said_and_one_as_an_account_is_not() {
         let root = crate::parse(
             "k.yaml",
-            "schema: 2\nname: k\nkiosk:\n  needs_root: true\n  command: [/usr/bin/app]\n  \
+            "name: k\nkiosk:\n  needs_root: true\n  command: [/usr/bin/app]\n  \
              display: console\n",
         )
         .expect("parses");
         let said = super::derive(&root);
         assert_eq!(said.len(), 1);
-        assert!(said[0].starts_with("the kiosk runs as root (kiosk.needs_root, line 4)"));
+        assert!(said[0].starts_with("the kiosk runs as root (kiosk.needs_root, line 3)"));
         let account = crate::parse(
             "k.yaml",
-            "schema: 2\nname: k\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
+            "name: k\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
              kiosk\n  command: [/usr/bin/app]\n",
         )
         .expect("parses");

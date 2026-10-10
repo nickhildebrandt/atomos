@@ -216,7 +216,6 @@ needs one.
 Minimal:
 
 ```yaml
-schema: 2
 name: lobby
 users:
   - name: kiosk

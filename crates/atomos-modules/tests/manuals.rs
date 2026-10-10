@@ -80,7 +80,7 @@ impl Sandbox for Installing {
 }
 
 fn build(sandbox: &Installing) -> Rootfs {
-    let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("the fixture parses");
+    let config = parse("gw.yaml", "name: gw\n").expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -141,7 +141,7 @@ fn the_index_built_in_the_sandbox_does_not_travel() {
 
 #[test]
 fn the_step_says_what_it_is_for() {
-    let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("the fixture parses");
+    let config = parse("gw.yaml", "name: gw\n").expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let summaries: Vec<&str> = plan::steps_of(&plan, "manuals")

@@ -43,9 +43,9 @@ fn text(image: &Rootfs, path: &str) -> String {
     .expect("a text file")
 }
 
-const CONSUMER: &str = "schema: 2\nname: laptop\nnetworks:\n  - name: office\n    \
+const CONSUMER: &str = "name: laptop\nnetworks:\n  - name: office\n    \
                         role: consumer\n    address: dhcp\n";
-const PROVIDER: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
+const PROVIDER: &str = "name: gw\nnetworks:\n  - name: private\n    \
                         role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
                         upstream: [9.9.9.9, 149.112.112.112]\n";
 
@@ -56,10 +56,7 @@ fn every_image_is_hardened_without_being_asked() {
     // There is no block for this and there will not be one: §12 says hardening
     // is the default and not switchable, so a configuration with nothing in it
     // still gets all of it.
-    let settings = text(
-        &build("schema: 2\nname: gw\n"),
-        "/etc/sysctl.d/90-atomos.conf",
-    );
+    let settings = text(&build("name: gw\n"), "/etc/sysctl.d/90-atomos.conf");
 
     for wanted in [
         "net.ipv4.tcp_syncookies = 1",
@@ -88,10 +85,7 @@ fn every_image_is_hardened_without_being_asked() {
 
 #[test]
 fn ipv6_is_off_rather_than_partially_supported() {
-    let settings = text(
-        &build("schema: 2\nname: gw\n"),
-        "/etc/sysctl.d/90-atomos.conf",
-    );
+    let settings = text(&build("name: gw\n"), "/etc/sysctl.d/90-atomos.conf");
     assert!(
         settings.contains("net.ipv6.conf.all.disable_ipv6 = 1"),
         "{settings}"
@@ -230,7 +224,7 @@ fn module_loading_is_not_locked_any_more() {
     // Given up on purpose (§12, Q-064): a locked kernel is one in which a
     // device plugged in after boot silently does nothing. Neither the setting
     // nor the unit that used to apply it may come back by accident.
-    let image = build("schema: 2\nname: gw\n");
+    let image = build("name: gw\n");
     let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
     assert!(!settings.contains("modules_disabled"), "{settings}");
     assert!(!image.exists("/etc/systemd/system/atomos-seal-kernel.service"));
@@ -244,7 +238,7 @@ fn every_blocked_module_is_refused_by_name_and_by_alias() {
     // `blacklist` alone stops only loading by alias -- udev seeing a device --
     // and a name asked for directly still loads. `install ... /bin/false`
     // replaces loading with a program that fails, so both are written.
-    let blocklist = text(&build("schema: 2\nname: gw\n"), BLOCKLIST);
+    let blocklist = text(&build("name: gw\n"), BLOCKLIST);
     for (_, modules) in atomos_modules::hardening::BLOCKED {
         for module in *modules {
             assert!(
@@ -334,7 +328,7 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
     }
 
     // And each category says why it is there, in the file a person will read.
-    let blocklist = text(&build("schema: 2\nname: gw\n"), BLOCKLIST);
+    let blocklist = text(&build("name: gw\n"), BLOCKLIST);
     assert!(blocklist.contains("# FireWire"), "{blocklist}");
     assert!(blocklist.contains("squashfs is not here"), "{blocklist}");
 }
@@ -398,7 +392,7 @@ fn a_tree_that_refuses_the_write_says_which_file() {
 fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
     use std::process::Command;
 
-    let blocklist = text(&build("schema: 2\nname: gw\n"), BLOCKLIST);
+    let blocklist = text(&build("name: gw\n"), BLOCKLIST);
     let file = std::env::temp_dir().join(format!("atomos-blocklist-{}.conf", std::process::id()));
     std::fs::write(&file, &blocklist).expect("a file for modprobe to read");
     let config = format!("--config={}", file.display());

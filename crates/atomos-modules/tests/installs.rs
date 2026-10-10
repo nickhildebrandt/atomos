@@ -103,9 +103,9 @@ fn so_does_every_branch_the_examples_do_not_reach() {
     for source in [
         // A virtual machine's kernel, without the firmware of real hardware,
         // and the locale the C library carries, which installs nothing.
-        "schema: 2\nname: vm\ntarget: vm\n",
+        "name: vm\ntarget: vm\n",
         // Every driver category, and a machine that only joins a network.
-        "schema: 2\nname: desk\nsystem:\n  locale: fr_FR.UTF-8\n\
+        "name: desk\nsystem:\n  locale: fr_FR.UTF-8\n\
          drivers: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n\
          networks:\n  - name: office\n    role: consumer\n    address: dhcp\n",
     ] {

@@ -37,7 +37,7 @@ impl Sandbox for Unreached {
 fn every_name_the_archive_does_not_have_is_refused_before_anything_runs() {
     let config = atomos_config::parse(
         "gw.yaml",
-        "schema: 2\nname: gw\npackages:\n  - vim\n  - vimm\n  - tcpdmup\n",
+        "name: gw\npackages:\n  - vim\n  - vimm\n  - tcpdmup\n",
     )
     .expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");

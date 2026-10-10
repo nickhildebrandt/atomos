@@ -16,13 +16,13 @@ use atomos_engine::material::{Error, Given, Material, Want};
 use zeroize::Zeroizing;
 
 /// A configuration whose one account gets its key from the build.
-const GENERATED: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+const GENERATED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
      vlan: 30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
      users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
      - name: nick\n      keys: generate\n";
 
 /// The same machine, with the key written in the file instead.
-const DECLARED: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+const DECLARED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
      vlan: 30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
      users:\n  - name: nick\n    ssh_keys: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs nick@somewhere\"]\n\
      ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys: declared\n";
@@ -52,7 +52,7 @@ fn only_an_account_that_asks_for_a_generated_key_gets_one() {
         "a declared key is in the file; there is nothing for a build to make"
     );
     assert_eq!(
-        wanted("schema: 2\nname: gw\n"),
+        wanted("name: gw\n"),
         Vec::<atomos_engine::material::Want>::new()
     );
 }

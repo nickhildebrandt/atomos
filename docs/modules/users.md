@@ -124,7 +124,6 @@ is refused: as written, the file looks as though it grants access, and it does
 not.
 
 ```yaml refused users.ssh_keys
-schema: 2
 name: gw
 users:
   - name: nick
@@ -137,7 +136,6 @@ user is refused, naming both lines — a service that needs a shell is a service
 somebody logs in as, which is a different thing:
 
 ```yaml refused users.service
-schema: 2
 name: gw
 users:
   - name: backups
@@ -174,7 +172,6 @@ The minimum: an account with no keys, for a machine somebody uses at its own
 screen.
 
 ```yaml
-schema: 2
 name: lobby_kiosk
 system:
   hostname: kiosk01
@@ -188,7 +185,6 @@ A gateway with an administrator who brings their own key, a colleague whose key
 the build makes, and a service user for a nightly job:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01

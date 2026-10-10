@@ -20,7 +20,7 @@ fn config(source: &str) -> atomos_config::Config {
 fn a_minimal_file_still_makes_claims() {
     // Defaults are claims too. A file that declares no timezone still promises
     // the system is on UTC, and that promise is checkable.
-    let expectations = derive(&config("schema: 2\nname: minimal\n"));
+    let expectations = derive(&config("name: minimal\n"));
     let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for expected in [
         "system:hostname/file",
@@ -37,7 +37,7 @@ fn a_minimal_file_still_makes_claims() {
 
 #[test]
 fn the_hostname_defaults_to_the_build_name() {
-    let expectations = derive(&config("schema: 2\nname: minimal\n"));
+    let expectations = derive(&config("name: minimal\n"));
     let hostname = expectations
         .iter()
         .find(|e| e.id == "system:hostname/file")
@@ -58,7 +58,6 @@ fn the_hostname_defaults_to_the_build_name() {
 #[test]
 fn a_declared_value_carries_the_line_it_was_written_on() {
     let source = indoc! {"
-        schema: 2
         name: gw
         system:
           hostname: gw01
@@ -70,7 +69,7 @@ fn a_declared_value_carries_the_line_it_was_written_on() {
         .expect("hostname claim");
     assert_eq!(
         hostname.origin.line,
-        Some(4),
+        Some(3),
         "a failure must be able to point at the declaration"
     );
     assert_eq!(hostname.origin.field, "system.hostname");
@@ -86,7 +85,7 @@ fn every_setting_is_proven_against_the_running_system_not_only_the_file() {
     // check teaches people to ignore checks. It is not an exception any more:
     // console-setup applies it and the claim asks the console what it is
     // holding (Q-045).
-    let expectations = derive(&config("schema: 2\nname: minimal\n"));
+    let expectations = derive(&config("name: minimal\n"));
     for area in ["hostname", "timezone", "keyboard", "locale"] {
         let has_live = expectations
             .iter()
@@ -100,7 +99,7 @@ fn negative_claims_are_derived_too() {
     // Claims that fail on a machine where something is there that should
     // not be: root reachable by a password, the image's own filesystem
     // blocked.
-    let expectations = derive(&config("schema: 2\nname: minimal\n"));
+    let expectations = derive(&config("name: minimal\n"));
     for id in ["system:root/no_password", "hardening:blocked/not_squashfs"] {
         assert!(
             expectations.iter().any(|e| e.id == id),
@@ -114,7 +113,6 @@ fn derivation_is_deterministic() {
     // §13: the same configuration yields a byte-identical expectation set. Two
     // separate parses, because a stray pointer or hash order would show here.
     let source = indoc! {"
-        schema: 2
         name: gw
         description: a gateway
         system:
@@ -138,7 +136,6 @@ fn identifiers_are_unique() {
     // Two claims sharing an identifier means one of them cannot be reported or
     // skipped by name.
     let source = indoc! {"
-        schema: 2
         name: gw
         description: a gateway
         system:
@@ -154,17 +151,16 @@ fn identifiers_are_unique() {
 
 #[test]
 fn a_description_is_claimed_when_present_and_not_when_absent() {
-    let with = derive(&config("schema: 2\nname: gw\ndescription: a gateway\n"));
+    let with = derive(&config("name: gw\ndescription: a gateway\n"));
     assert!(with.iter().any(|e| e.id == "identity:pretty_name"));
 
-    let without = derive(&config("schema: 2\nname: gw\n"));
+    let without = derive(&config("name: gw\n"));
     assert!(!without.iter().any(|e| e.id == "identity:pretty_name"));
 }
 
 #[test]
 fn every_declared_package_is_claimed_installed() {
     let source = indoc! {"
-        schema: 2
         name: gw
         packages:
           - vim
@@ -185,7 +181,7 @@ fn every_declared_package_is_claimed_installed() {
 fn declaring_packages_claims_none_was_left_half_installed() {
     // The negative half. A package left unpacked but unconfigured reports
     // success from apt and breaks at first boot.
-    let source = "schema: 2\nname: gw\npackages:\n  - vim\n";
+    let source = "name: gw\npackages:\n  - vim\n";
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
@@ -207,7 +203,7 @@ fn declaring_packages_claims_none_was_left_half_installed() {
 
 #[test]
 fn a_file_with_no_packages_makes_no_package_claims() {
-    let expectations = derive(&config("schema: 2\nname: gw\n"));
+    let expectations = derive(&config("name: gw\n"));
     assert!(
         !expectations.iter().any(|e| e.id.starts_with("packages:")),
         "claims must follow from declarations, not exist regardless"
@@ -217,7 +213,7 @@ fn a_file_with_no_packages_makes_no_package_claims() {
 #[test]
 fn an_account_is_claimed_to_have_no_usable_password() {
     // Section 20: key pairs only. The claim that matters is the negative one.
-    let source = "schema: 2\nname: gw\nusers:\n  - name: nick\n";
+    let source = "name: gw\nusers:\n  - name: nick\n";
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
@@ -259,7 +255,7 @@ fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
 
 #[test]
 fn group_membership_is_proven_against_the_running_system() {
-    let source = "schema: 2\nname: gw\nusers:\n  - name: nick\n    groups: [sudo]\n";
+    let source = "name: gw\nusers:\n  - name: nick\n    groups: [sudo]\n";
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
@@ -274,7 +270,6 @@ fn group_membership_is_proven_against_the_running_system() {
 #[test]
 fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
     let source = indoc! {"
-        schema: 2
         name: gw
         users:
           - name: svc
@@ -286,13 +281,12 @@ fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
         .find(|e| e.id == "users:shell/svc")
         .expect("the shell claim");
     assert_eq!(claim.origin.field, "users.shell");
-    assert_eq!(claim.origin.line, Some(5));
+    assert_eq!(claim.origin.line, Some(4));
 }
 
 // --- networks and ssh --------------------------------------------------
 
 const COHERENT: &str = indoc! {"
-    schema: 2
     name: gw
     users:
       - name: nick
@@ -324,7 +318,7 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     // Every machine keeps time; a machine that runs a network serves it, and
     // is asked for it on its own address there -- without the prefix, which
     // is how a client addresses it (Q-091).
-    let minimal = derive(&config("schema: 2\nname: minimal\n"));
+    let minimal = derive(&config("name: minimal\n"));
     let ids: Vec<&str> = minimal.iter().map(|e| e.id.as_str()).collect();
     assert!(ids.contains(&"time:kept"), "{ids:?}");
     assert!(
@@ -366,7 +360,7 @@ fn every_daemon_of_debian_s_is_measured_where_it_runs() {
             .filter_map(|e| e.id.strip_prefix("hardening:confined/").map(str::to_owned))
             .collect()
     };
-    assert_eq!(confined("schema: 2\nname: minimal\n"), ["chrony.service"]);
+    assert_eq!(confined("name: minimal\n"), ["chrony.service"]);
     assert_eq!(
         confined(COHERENT),
         [
@@ -376,7 +370,6 @@ fn every_daemon_of_debian_s_is_measured_where_it_runs() {
         ]
     );
     let joins = indoc! {"
-        schema: 2
         name: client
         networks:
           - name: lan
@@ -426,7 +419,7 @@ fn every_daemon_against(
     dropped_in: &[(&str, &str)],
 ) -> (bool, String) {
     use std::fmt::Write as _;
-    let claim = derive(&config("schema: 2\nname: minimal\n"))
+    let claim = derive(&config("name: minimal\n"))
         .into_iter()
         .find(|e| e.id == "hardening:every_daemon_confined_or_named")
         .expect("claimed on every machine");
@@ -529,14 +522,14 @@ fn every_running_service_is_confined_or_named_with_its_reason() {
 /// A kiosk run by this account, showing this address.
 fn a_kiosk_of(user: &str, url: &str) -> String {
     format!(
-        "schema: 2\nname: lobby\nusers:\n  - name: {user}\n    service: true\nkiosk:\n  user: \
+        "name: lobby\nusers:\n  - name: {user}\n    service: true\nkiosk:\n  user: \
          {user}\n  url: \"{url}\"\n"
     )
 }
 
 #[test]
 fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
-    let none = derive(&config("schema: 2\nname: minimal\n"));
+    let none = derive(&config("name: minimal\n"));
     assert!(
         !none.iter().any(|e| e.id.starts_with("kiosk:")),
         "no kiosk, no claim"
@@ -577,7 +570,7 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
 fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_service() {
     let claims = |kiosk: &str| -> Vec<(String, String)> {
         derive(&config(&format!(
-            "schema: 2\nname: lobby\nservices:\n  - name: app\n    description: The app\n    \
+            "name: lobby\nservices:\n  - name: app\n    description: The app\n    \
              command: /usr/bin/app\n    isolated: true\nkiosk:\n{kiosk}"
         )))
         .into_iter()
@@ -729,7 +722,6 @@ fn an_account_not_granted_access_is_claimed_to_be_denied() {
 #[test]
 fn a_security_key_is_claimed_accepted_and_only_when_touched() {
     let source = indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -776,7 +768,6 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
 #[test]
 fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
     let source = indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -824,7 +815,6 @@ fn a_consumer_network_is_claimed_to_serve_nothing() {
 #[test]
 fn generating_a_key_claims_none_of_it_reached_the_image() {
     let source = indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -868,7 +858,6 @@ fn every_image_is_asked_for_private_keys_and_not_only_the_ones_that_made_one() {
 #[test]
 fn a_dhcp_consumer_is_claimed_to_use_automatic_addressing() {
     let source = indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: wan
@@ -894,7 +883,6 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
     // which only a lease gives. A PPPoE session is the PPPoE claims' to ask
     // about.
     let source = indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -949,7 +937,6 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
     // that quietly ended up mirrored is a surprise about where the capacity
     // went, and the file should be able to catch that too.
     let on = derive(&config(indoc! {"
-        schema: 2
         name: gw
         storage:
           pools:
@@ -971,7 +958,6 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
     assert_eq!(claim.origin.line, None, "it was not written in the file");
 
     let off = derive(&config(indoc! {"
-        schema: 2
         name: gw
         storage:
           pools:
@@ -987,7 +973,7 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
         .find(|e| e.id == "storage:integrity/data")
         .expect("the integrity claim");
     assert!(matches!(claim.check, Check::CommandOutputContains { .. }));
-    assert_eq!(claim.origin.line, Some(7), "it was written on line 7");
+    assert_eq!(claim.origin.line, Some(6), "it was written on line 6");
 }
 
 #[test]
@@ -997,7 +983,7 @@ fn encryption_is_claimed_in_both_directions() {
     // device there is.
     for (encrypted, comparison) in [(true, "= crypt"), (false, "!= crypt")] {
         let source = format!(
-            "schema: 2\nname: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      encrypted: {encrypted}\n      subvolumes:\n        - name: srv\n          mount: /srv\n"
+            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      encrypted: {encrypted}\n      subvolumes:\n        - name: srv\n          mount: /srv\n"
         );
         let claim = derive(&config(&source))
             .into_iter()
@@ -1018,7 +1004,6 @@ fn encryption_is_claimed_in_both_directions() {
 #[test]
 fn a_subvolume_claims_both_its_filesystem_and_its_identity() {
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         storage:
           pools:
@@ -1049,7 +1034,6 @@ fn a_subvolume_claims_both_its_filesystem_and_its_identity() {
 #[test]
 fn the_declared_disk_count_is_claimed() {
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         storage:
           pools:
@@ -1076,7 +1060,6 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
     // Three networks make six ordered pairs. One rule permits one of them;
     // the other five are claims that traffic does not pass.
     let source = indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1122,7 +1105,6 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
 #[test]
 fn a_pair_with_no_rule_is_claimed_from_the_default() {
     let source = indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1158,7 +1140,7 @@ fn first_boot_is_claimed_to_run_once_or_every_time() {
     // like a network fault rather than a configuration one.
     // Persistent with a pool, and only then (Q-114).
     let installed = derive(&config(
-        "schema: 2\nname: gw\ntarget: installation\nstorage:\n  pools:\n    - name: data\n      \
+        "name: gw\ntarget: installation\nstorage:\n  pools:\n    - name: data\n      \
          disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
          mount: /srv\n",
     ));
@@ -1169,8 +1151,8 @@ fn first_boot_is_claimed_to_run_once_or_every_time() {
     assert!(matches!(claim.check, Check::CommandOutputContains { .. }));
 
     for stateless in [
-        "schema: 2\nname: gw\ntarget: network_boot\n",
-        "schema: 2\nname: gw\ntarget: installation\n",
+        "name: gw\ntarget: network_boot\n",
+        "name: gw\ntarget: installation\n",
     ] {
         let claims = derive(&config(stateless));
         let claim = claims
@@ -1186,7 +1168,7 @@ fn first_boot_is_claimed_to_run_once_or_every_time() {
 
 #[test]
 fn the_default_output_is_claimed_as_a_default() {
-    let expectations = derive(&config("schema: 2\nname: gw\n"));
+    let expectations = derive(&config("name: gw\n"));
     let claim = expectations
         .iter()
         .find(|e| e.id == "output:built/uki")
@@ -1204,14 +1186,12 @@ fn the_default_output_is_claimed_as_a_default() {
 
 #[test]
 fn a_declared_output_carries_its_line() {
-    let expectations = derive(&config(
-        "schema: 2\nname: gw\noutput:\n  - live_installer\n",
-    ));
+    let expectations = derive(&config("name: gw\noutput:\n  - live_installer\n"));
     let claim = expectations
         .iter()
         .find(|e| e.id == "output:built/live_installer")
         .expect("the live installer claim");
-    assert_eq!(claim.origin.line, Some(4));
+    assert_eq!(claim.origin.line, Some(3));
 }
 
 #[test]
@@ -1220,7 +1200,6 @@ fn declared_file_metadata_carries_its_own_line() {
     // rather than at the copy as a whole, so a wrong group sends the reader
     // to the group.
     let source = indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -1234,9 +1213,9 @@ fn declared_file_metadata_carries_its_own_line() {
     "};
     let expectations = derive(&config(source));
     for (id, field, line) in [
-        ("files:mode/etc/thing", "files.mode", 9),
-        ("files:owner/etc/thing", "files.owner", 10),
-        ("files:group/etc/thing", "files.group", 11),
+        ("files:mode/etc/thing", "files.mode", 8),
+        ("files:owner/etc/thing", "files.owner", 9),
+        ("files:group/etc/thing", "files.group", 10),
     ] {
         let claim = expectations
             .iter()
@@ -1250,7 +1229,6 @@ fn declared_file_metadata_carries_its_own_line() {
 #[test]
 fn the_public_network_is_claimed_to_carry_the_default_route() {
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1284,7 +1262,6 @@ fn the_public_network_is_claimed_to_carry_the_default_route() {
 #[test]
 fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: laptop
         drivers: [wifi]
         networks:
@@ -1328,7 +1305,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
 fn the_domain_is_claimed_to_be_the_machines_own_name() {
     // One claim, the whole name: the machine's own name under the domain,
     // which says the domain was adopted and says it of this machine.
-    let expectations = derive(&config("schema: 2\nname: gw\ndomain: office.example.com\n"));
+    let expectations = derive(&config("name: gw\ndomain: office.example.com\n"));
     let claim = expectations
         .iter()
         .find(|e| e.id == "system:fqdn")
@@ -1349,7 +1326,6 @@ fn the_domain_is_claimed_to_be_the_machines_own_name() {
 #[test]
 fn a_narrowed_route_claims_each_of_its_narrowings() {
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1435,7 +1411,7 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
 /// A gateway whose `private` to `external` has the entries `routes` lists.
 fn routed(routes: &str) -> String {
     format!(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
          vlan: 80\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\nfirewall:\n  groups:\n    - name: printers\n      network: private\n      \
          clients:\n        - ip: 192.168.10.50\n    - name: admins\n      network: private\n      \
@@ -1557,7 +1533,6 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
 fn a_group_without_a_rate_or_a_mac_claims_neither() {
     // A claim follows from a declaration, not from the shape of the type.
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1598,7 +1573,6 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
     // resolver on the private network's address to the guests, and the claim
     // says closed whatever the routes are.
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1648,7 +1622,6 @@ fn dhcp_is_only_claimed_where_it_serves() {
     // a state it can be in and a claim about it would be noise. Without a pool
     // there is nothing to serve, and the claim turns round.
     let without = derive(&config(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1676,7 +1649,6 @@ fn dhcp_is_only_claimed_where_it_serves() {
     ));
 
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1709,7 +1681,6 @@ fn a_client_may_carry_its_own_limit() {
     // The innermost of the three levels: a group limit caps the group
     // together, this catches one outlier inside it.
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1754,7 +1725,7 @@ fn a_client_may_carry_its_own_limit() {
 fn every_image_claims_the_standing_hardening() {
     // None of it is configurable, which is exactly why it needs claiming: an
     // unchecked promise is a sentence in a document.
-    let expectations = derive(&config("schema: 2\nname: gw\n"));
+    let expectations = derive(&config("name: gw\n"));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for facet in [
         "hardening:syncookies",
@@ -1787,7 +1758,7 @@ fn every_image_claims_the_standing_hardening() {
 
 #[test]
 fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
-    let expectations = derive(&config("schema: 2\nname: gw\n"));
+    let expectations = derive(&config("name: gw\n"));
     let find = |id: &str| {
         expectations
             .iter()
@@ -1830,7 +1801,6 @@ fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
 fn forwarding_is_claimed_on_only_where_a_network_is_run() {
     // A consumer-only machine that forwards is a router nobody asked for.
     let laptop = derive(&config(indoc! {"
-        schema: 2
         name: laptop
         networks:
           - name: office
@@ -1850,7 +1820,6 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
     );
 
     let router = derive(&config(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1876,7 +1845,6 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
     // `hostname -f` resolves, so this is the one that fails when /etc/hosts is
     // wrong -- which is the failure nobody notices until something else breaks.
     let source = indoc! {"
-        schema: 2
         name: gw
         domain: office.example.com
         system:
@@ -1902,7 +1870,7 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
 
 #[test]
 fn without_a_domain_there_is_no_fully_qualified_name_to_claim() {
-    let ids: BTreeSet<String> = derive(&config("schema: 2\nname: gw\n"))
+    let ids: BTreeSet<String> = derive(&config("name: gw\n"))
         .into_iter()
         .map(|e| e.id)
         .collect();
@@ -1912,7 +1880,6 @@ fn without_a_domain_there_is_no_fully_qualified_name_to_claim() {
 #[test]
 fn the_fully_qualified_name_uses_the_build_name_when_no_hostname_is_declared() {
     let source = indoc! {"
-        schema: 2
         name: gw
         domain: office.example.com
     "};
@@ -1936,7 +1903,6 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
     // files would mean reading the tree, and the expectation set would then
     // depend on the machine that derived it.
     let source = indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./site
@@ -1976,9 +1942,9 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
         .expect("the directory claim");
     assert_eq!(
         (directory.origin.field.as_str(), directory.origin.line),
-        ("files.recursive", Some(6))
+        ("files.recursive", Some(5))
     );
-    assert_eq!(tree.origin.line, Some(7));
+    assert_eq!(tree.origin.line, Some(6));
 }
 
 // --- services ----------------------------------------------------------
@@ -1988,7 +1954,6 @@ fn a_service_claims_that_it_is_running_and_not_only_that_a_file_exists() {
     // Level 1 is never proof on its own (§7): a unit file proves the builder
     // can write files.
     let source = indoc! {"
-        schema: 2
         name: gw
         services:
           - name: metrics
@@ -2020,7 +1985,6 @@ fn the_command_that_was_written_is_the_command_systemd_runs() {
     // for word: two spaces in the configuration are one word boundary, and a
     // `%` is a `%` and not a specifier.
     let source = indoc! {"
-        schema: 2
         name: gw
         services:
           - name: metrics
@@ -2075,7 +2039,6 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
     // The negative half is where most of these come from, and it is the half
     // that catches an opening nobody asked for.
     let source = indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -2113,7 +2076,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
     // A failure points at the line that named the network...
     assert_eq!(
         (reachable.origin.field.as_str(), reachable.origin.line),
-        ("services.reachable_from", Some(18))
+        ("services.reachable_from", Some(17))
     );
 
     let closed = expectations
@@ -2131,7 +2094,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
     // ...and, for a network nobody named, at the port being kept from it.
     assert_eq!(
         (closed.origin.field.as_str(), closed.origin.line),
-        ("services.port", Some(17))
+        ("services.port", Some(16))
     );
 }
 
@@ -2143,7 +2106,6 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
     // and "53 does not answer from guests" for the private one -- and one of
     // the two would fail whatever the machine did.
     let source = indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -2182,7 +2144,6 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
 fn a_service_with_no_port_claims_nothing_about_reachability() {
     // There is nothing to reach, so a claim either way would be invented.
     let source = indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -2208,7 +2169,6 @@ fn a_service_with_no_port_claims_nothing_about_reachability() {
 #[test]
 fn keeping_state_is_claimed_and_not_keeping_it_is_not() {
     let with_state = indoc! {"
-        schema: 2
         name: gw
         services:
           - name: metrics
@@ -2237,7 +2197,6 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     // flag for a secret an agent owns, and anything else means the image is
     // carrying the password.
     let claims = derive(&config(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: wan
@@ -2288,7 +2247,7 @@ fn a_chosen_authentication_method_refuses_the_others() {
         ("ms_chap_v2", "yes:yes:no"),
     ] {
         let claims = derive(&config(&format!(
-            "schema: 2\nname: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
+            "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
              address: pppoe\n    pppoe:\n      username: ISP-user\n      \
              password: vault:isp\n      authentication: {chosen}\n"
         )));
@@ -2298,7 +2257,7 @@ fn a_chosen_authentication_method_refuses_the_others() {
             .expect("derived");
         assert_eq!(
             claim.origin.line,
-            Some(10),
+            Some(9),
             "a declared method points at the line it was written on"
         );
         assert!(
@@ -2314,7 +2273,6 @@ fn a_service_that_names_its_user_claims_to_run_as_it() {
     // §12b, asked of systemd rather than of the unit file: a `User=` that was
     // written and not applied is a service running as root.
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: backups
@@ -2347,7 +2305,6 @@ fn a_service_that_names_nobody_claims_nothing_about_a_user() {
     // claim about it -- and a claim about a name that changes per boot would be
     // a claim that fails for being right.
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         services:
           - name: once
@@ -2370,7 +2327,6 @@ fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardwar
     // GPU works would fail on every run for the right reason, which is the same
     // as not being read.
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         drivers: [amd_graphics, audio]
     "}));
@@ -2393,7 +2349,7 @@ fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardwar
         .find(|e| e.id == "drivers:amd_graphics/installed")
         .expect("the claim");
     assert_eq!(installed.origin.field, "drivers");
-    assert_eq!(installed.origin.line, Some(3));
+    assert_eq!(installed.origin.line, Some(2));
 }
 
 #[test]
@@ -2402,7 +2358,6 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
     // category would be useless without -- so a category that silently installed
     // nothing would be caught by the machine rather than by a reader.
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         drivers: [wifi, intel_graphics, nvidia_graphics, amd_graphics, audio]
     "}));
@@ -2439,14 +2394,14 @@ fn choosing_nvidia_no_longer_forbids_the_proprietary_driver() {
     // proprietary driver (Q-072): nouveau is the only NVIDIA driver this project
     // installs, and no claim fails an image because somebody else's package put
     // `nvidia-driver` there.
-    let with = derive(&config("schema: 2\nname: gw\ndrivers: [nvidia_graphics]\n"));
+    let with = derive(&config("name: gw\ndrivers: [nvidia_graphics]\n"));
     assert!(
         !with.iter().any(|e| e.id.contains("proprietary")),
         "no claim forbids the proprietary driver"
     );
 
     // Nothing is claimed about hardware nobody mentioned.
-    let without = derive(&config("schema: 2\nname: gw\n"));
+    let without = derive(&config("name: gw\n"));
     assert!(!without.iter().any(|e| e.id.starts_with("drivers:")));
 }
 
@@ -2456,7 +2411,6 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
     // the regulatory core, so a database that did not load or a card that
     // ignored the hint is a failure here.
     let claims = derive(&config(indoc! {"
-        schema: 2
         name: gw
         system:
           timezone: Europe/Berlin
@@ -2475,7 +2429,6 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
     // Where the country was written, the claim points at that line, because
     // that is where a wrong one is fixed (§6).
     let overridden = derive(&config(indoc! {"
-        schema: 2
         name: gw
         system:
           country: LI
@@ -2486,17 +2439,16 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
         .find(|e| e.id == "drivers:wifi/country")
         .expect("the country claim");
     assert_eq!(claim.origin.field, "system.country");
-    assert_eq!(claim.origin.line, Some(4));
+    assert_eq!(claim.origin.line, Some(3));
 
     // And none for a machine that has no wireless card to tell.
-    let wired = derive(&config("schema: 2\nname: gw\ndrivers: [audio]\n"));
+    let wired = derive(&config("name: gw\ndrivers: [audio]\n"));
     assert!(!wired.iter().any(|e| e.id == "drivers:wifi/country"));
 }
 
 #[test]
 fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
     let claims = derive(&config(indoc! {"
-        schema: 2
         name: runner
         target: vm
         storage:
@@ -2538,7 +2490,7 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
     assert_eq!(path, "/sys/block/vda/vda2/size");
     assert_eq!(content, &(8_u64 * 1024 * 1024 * 1024 / 512).to_string());
     assert_eq!(partition.origin.field, "vm.pools");
-    assert_eq!(partition.origin.line, Some(12));
+    assert_eq!(partition.origin.line, Some(11));
 
     // With a data partition it remembers its first boot (Q-071).
     assert!(matches!(
@@ -2550,11 +2502,11 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
     // (Q-068) -- the booted machine is what found this claim being made of it.
     assert!(!claims.iter().any(|e| e.id == "base:firmware"));
     assert!(claims.iter().any(|e| e.id == "base:microcode/intel"));
-    let real = derive(&config("schema: 2\nname: gw\n"));
+    let real = derive(&config("name: gw\n"));
     assert!(real.iter().any(|e| e.id == "base:firmware"));
 
     // A stateless one repeats it, and has no partitions to claim.
-    let stateless = derive(&config("schema: 2\nname: runner\ntarget: vm\n"));
+    let stateless = derive(&config("name: runner\ntarget: vm\n"));
     let first_boot = stateless
         .iter()
         .find(|e| e.id == "first_boot:runs_once")
@@ -2580,7 +2532,7 @@ fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
         ("C.UTF-8", "C.utf8"),
         ("sr_RS.UTF-8@latin", "sr_RS.utf8@latin"),
     ] {
-        let source = format!("schema: 2\nname: gw\nsystem:\n  locale: {written}\n");
+        let source = format!("name: gw\nsystem:\n  locale: {written}\n");
         let compiled = derive(&config(&source))
             .into_iter()
             .find(|e| e.id == "system:locale/compiled")
@@ -2612,7 +2564,7 @@ fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
             .expect("a state claim")
     };
     let made_up = state_of(&format!(
-        "schema: 2\nname: gw\nservices:\n  - name: metrics\n    description: x\n    \
+        "name: gw\nservices:\n  - name: metrics\n    description: x\n    \
              command: /usr/bin/thing\n    isolated: false\n    subvolume: metrics\n{KEPT}"
     ));
     assert!(
@@ -2620,7 +2572,7 @@ fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
         "{made_up:?}"
     );
     let named = state_of(&format!(
-        "schema: 2\nname: gw\nusers:\n  - name: metrics\n    service: true\nservices:\n  - name: metrics\n    \
+        "name: gw\nusers:\n  - name: metrics\n    service: true\nservices:\n  - name: metrics\n    \
              description: x\n    command: /usr/bin/thing\n    isolated: false\n    subvolume: metrics\n    user: metrics\n{KEPT}"
     ));
     assert!(
@@ -2634,7 +2586,6 @@ fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
     // With every client bound, the ruleset has no set that ignores hardware,
     // so that it is absent is the claim -- after the bound set is there.
     let source = indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -2717,7 +2668,6 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     // every profile, and "default" is in every default route: each would
     // pass on a machine where the claim is false. So each is pinned whole.
     let expectations = derive(&config(indoc! {"
-        schema: 2
         name: gw
         target: installation
         networks:
@@ -2768,7 +2718,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
 
     for (integrity, profile) in [(true, "Data, RAID1"), (false, "Data, single")] {
         let expectations = derive(&config(&format!(
-            "schema: 2\nname: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
+            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
              enforce_integrity: {integrity}\n      subvolumes:\n        - name: srv\n          \
              mount: /srv\n"
         )));
@@ -2834,7 +2784,6 @@ fn every_service_claims_the_baseline_and_a_runtime_only_its_one_exception() {
     // for one that names a runtime that compiles while it runs, the same with
     // MemoryDenyWriteExecute off -- nothing else moved (Q-092).
     let source = indoc! {"
-        schema: 2
         name: gw
         services:
           - name: tool
@@ -2898,7 +2847,7 @@ fn every_service_claims_the_baseline_and_a_runtime_only_its_one_exception() {
 fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
     let config = atomos_config::parse(
         "gw.yaml",
-        "schema: 2\nname: runner\ntarget: vm\nmounts:\n  - path: /srv/cache\n    uuid: \
+        "name: runner\ntarget: vm\nmounts:\n  - path: /srv/cache\n    uuid: \
          0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  - path: /var/lib/builds\n    label: scratch\n    \
          subvolume: data/builds\n",
     )
@@ -2970,7 +2919,7 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
 
     let asked = |program: &str| {
         let claim = derive(&config(&format!(
-            "schema: 2\nname: lobby\nusers:\n  - name: {account}\n    service: true\nkiosk:\n  \
+            "name: lobby\nusers:\n  - name: {account}\n    service: true\nkiosk:\n  \
              user: {account}\n  command: [\"{program}\"]\n"
         )))
         .into_iter()

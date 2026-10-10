@@ -151,7 +151,6 @@ Even a configuration that says nothing writes system files — the hostname from
 firewall's ruleset and the package sources:
 
 ```yaml
-schema: 2
 name: appliance
 ```
 
@@ -161,7 +160,6 @@ Every field of the `system` block, the domain and the description each become a
 file or a link written through this module:
 
 ```yaml
-schema: 2
 name: office_gateway
 description: Gateway for the Berlin office
 domain: office.example.com
@@ -180,7 +178,6 @@ because which of the two survived would depend on the order the builder ran
 them in:
 
 ```yaml refused files.to
-schema: 2
 name: appliance
 
 files:

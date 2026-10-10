@@ -229,7 +229,6 @@ firewall, the clock, the manual pages — and each of those goes through this
 module:
 
 ```yaml
-schema: 2
 name: appliance
 ```
 
@@ -239,7 +238,6 @@ Packages the operator named and the packages a hardware category needs, each in
 one install, each under the same standards:
 
 ```yaml
-schema: 2
 name: workstation
 
 system:
@@ -260,7 +258,6 @@ Which Debian is not a field — a configuration that still says `release:` is
 refused rather than read and ignored:
 
 ```yaml refused syntax
-schema: 2
 name: appliance
 release: bookworm
 ```

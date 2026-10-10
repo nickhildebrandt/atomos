@@ -798,7 +798,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     let cache = on_base(&workspace);
     let mut registry = atomos_modulekit::Registry::new();
     registry.add(Box::new(Writes)).expect("registers");
-    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
 
     // What the step is kept as: a file under /opt removed. Put back into an

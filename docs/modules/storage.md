@@ -126,7 +126,6 @@ refuses it within one configuration, and nothing can across two.
 ## Example
 
 ```yaml
-schema: 2
 name: gw
 storage:
   pools:

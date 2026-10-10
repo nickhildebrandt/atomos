@@ -101,7 +101,7 @@ impl Drop for Shipped {
 }
 
 fn copy(what: &str) -> String {
-    format!("schema: 2\nname: gw\nfiles:\n{what}")
+    format!("name: gw\nfiles:\n{what}")
 }
 
 // --- one file ----------------------------------------------------------
@@ -232,7 +232,7 @@ fn a_copy_can_belong_to_an_account_the_configuration_declared() {
     shipped.file("thing", b"x\n", 0o644);
 
     let image = shipped.build(
-        "schema: 2\nname: gw\nusers:\n  - name: ada\nfiles:\n  - from: thing\n    \
+        "name: gw\nusers:\n  - name: ada\nfiles:\n  - from: thing\n    \
          to: /srv/thing\n    owner: ada\n    group: ada\n",
     );
     assert_eq!(
@@ -249,7 +249,6 @@ fn a_copy_into_an_accounts_ssh_directory_leaves_it_the_accounts_and_closed() {
     let shipped = Shipped::new("into-ssh");
     shipped.file("ssh_config", b"Host *\n", 0o600);
     let source = "\
-schema: 2
 name: gw
 networks:
   - name: private
@@ -501,8 +500,8 @@ fn a_copy_onto_a_file_a_module_writes_stops_the_build() {
     // knows the common paths; this is the build catching all the others.
     let shipped = Shipped::new("onto-a-module");
     shipped.file("target", b"vm\n", 0o644);
-    let Err(error) = shipped
-        .try_build("schema: 2\nname: gw\nfiles:\n  - from: ./target\n    to: /etc/atomos/target\n")
+    let Err(error) =
+        shipped.try_build("name: gw\nfiles:\n  - from: ./target\n    to: /etc/atomos/target\n")
     else {
         panic!("two writers for one file is not a build");
     };

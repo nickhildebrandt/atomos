@@ -945,16 +945,12 @@ mod told {
     #[test]
     fn a_raw_disk_of_a_machine_that_is_not_virtual_is_said_to_be_only_its_esp() {
         let config = |source: &str| atomos_config::parse("gw.yaml", source).expect("parses");
-        let said =
-            about_the_outputs(&config("schema: 2\nname: gw\noutput: [uki, raw]\n")).expect("said");
+        let said = about_the_outputs(&config("name: gw\noutput: [uki, raw]\n")).expect("said");
         assert!(said.contains("ONLY THE EFI SYSTEM PARTITION"), "{said}");
         assert!(said.contains("NOT AN INSTALLED SYSTEM"), "{said}");
         // A virtual machine's raw disk is the whole machine, and the UKI alone
         // says nothing.
-        for quiet in [
-            "schema: 2\nname: vm\ntarget: vm\noutput: [qcow2, raw]\n",
-            "schema: 2\nname: gw\n",
-        ] {
+        for quiet in ["name: vm\ntarget: vm\noutput: [qcow2, raw]\n", "name: gw\n"] {
             assert_eq!(about_the_outputs(&config(quiet)), None, "{quiet}");
         }
     }

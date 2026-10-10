@@ -290,7 +290,6 @@ A service that computes and exits, with no network, no state and a user systemd
 makes up for it:
 
 ```yaml
-schema: 2
 name: worker
 
 services:
@@ -307,7 +306,6 @@ one network. The unit gets `User=metrics`, `StateDirectory=metrics` and the
 whole baseline; the firewall gets the port:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01
@@ -356,7 +354,6 @@ storage:
 An isolated service has no network to be reached on:
 
 ```yaml refused services.port
-schema: 2
 name: worker
 
 networks:
@@ -381,7 +378,6 @@ A service never runs as a person's account
 ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)):
 
 ```yaml refused services.user
-schema: 2
 name: worker
 
 users:

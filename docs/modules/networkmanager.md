@@ -163,7 +163,6 @@ NetworkManager and this project installs no other backend. A machine that only
 needs an address from somebody's DHCP server still declares that network:
 
 ```yaml
-schema: 2
 name: laptop
 networks:
   - name: office
@@ -185,7 +184,6 @@ A machine that only joins a network: NetworkManager is installed and takes
 `/etc/resolv.conf` from whatever the network hands out (`dns=default`).
 
 ```yaml
-schema: 2
 name: workstation
 networks:
   - name: office
@@ -198,7 +196,6 @@ network, the file says `dns=none` and `rc-manager=unmanaged`, and the machine
 asks its own resolver.
 
 ```yaml
-schema: 2
 name: gateway
 domain: office.example.com
 

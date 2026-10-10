@@ -78,7 +78,7 @@ impl Drop for Workspace {
 }
 
 fn config() -> Config {
-    parse("gw.yaml", "schema: 2\nname: gw\n").expect("the fixture parses")
+    parse("gw.yaml", "name: gw\n").expect("the fixture parses")
 }
 
 fn registry(need: Need) -> Registry {

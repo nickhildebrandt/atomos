@@ -108,7 +108,7 @@ fn text(image: &Rootfs, path: &str) -> String {
 /// the block, and therefore cannot log in. It carries no keys, because
 /// declaring keys for an account nothing lets in is itself a contradiction the
 /// check step refuses -- which is the same rule seen from the other side.
-const GRANTED: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
+const GRANTED: &str = "name: gw\nnetworks:\n  - name: private\n    \
                        role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
                        upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    \
                        ssh_keys:\n      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@x\n  \
@@ -117,7 +117,7 @@ const GRANTED: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
                        keys: declared\n";
 
 /// The same machine, without the block -- and so without the keys either.
-const WITHOUT: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    \
+const WITHOUT: &str = "name: gw\nnetworks:\n  - name: private\n    \
                        role: provider\n    vlan: 20\n    address: 192.168.10.1/24\ndns:\n  \
                        upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n";
 
@@ -348,7 +348,7 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
 // --- what is refused ---------------------------------------------------
 
 /// A machine whose one account gets a key pair from the build.
-const GENERATED: &str = "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+const GENERATED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
      vlan: 30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
      users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
      - name: nick\n      keys: generate\n";

@@ -8,7 +8,6 @@
 # live installer, and the check step refuses both rather than letting them
 # quietly do nothing.
 
-schema: 2
 name: lobby_kiosk
 description: Display in the entrance hall, booted over the network
 

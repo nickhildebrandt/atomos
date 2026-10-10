@@ -34,7 +34,6 @@ never excused by another one that happens to share its last name.
 
 | Field | Reason it cannot be asserted |
 | --- | --- |
-| `schema` | A directive to the parser. It selects how the rest of the file is read and leaves nothing behind in the artefact, so there is nothing in the finished system that could be observed to differ. The check that it is honoured is that a wrong value fails the parse, which is a validation test rather than an expectation. |
 | `users` | A container, not a setting. The list itself carries no value; every claim comes from the accounts in it, each of which is asserted to exist, to have the right shell and groups, to hold the declared keys, and — the one that matters — to have no usable password. |
 | `networks` | A container, not a setting. The list carries no value; every claim comes from the networks in it, each of which is asserted to be configured, to hold the declared address, and — for a consumer — to serve nothing. |
 | `files` | A container, not a setting. Every claim comes from the copies in it: each is asserted to exist, to hold what its source holds, and to carry the declared mode, owner and group. |

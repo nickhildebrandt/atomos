@@ -309,12 +309,12 @@ mod tests {
     #[test]
     fn a_file_in_another_encoding_is_refused_where_it_stops_being_text() {
         let path = std::env::temp_dir().join(format!("atomos-latin1-{}.yaml", std::process::id()));
-        std::fs::write(&path, b"schema: 2\nname: x\ndescription: caf\xe9\n").expect("written");
+        std::fs::write(&path, b"name: x\ndescription: caf\xe9\n").expect("written");
         let said = hand_written(&path).map_err(|error| format!("{error:#}"));
         let _ = std::fs::remove_file(&path);
         let said = said.expect_err("Latin-1 is not UTF-8");
         assert!(
-            said.starts_with(&format!("{}:3:17: not UTF-8", path.display())),
+            said.starts_with(&format!("{}:2:17: not UTF-8", path.display())),
             "{said}"
         );
     }

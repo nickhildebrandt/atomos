@@ -1,7 +1,7 @@
 # The configuration schema
 
-One file describes one system. `schema: 2` is the only version; there is no
-migration path from v1 and none is wanted.
+One file describes one system. It carries no version: the format is the one
+this atomos reads, and a field it does not know is refused like any other.
 
 ## The guiding principle
 
@@ -41,7 +41,6 @@ accident — which is how ports get left open.
 
 | Block | Shape | What it says |
 | --- | --- | --- |
-| `schema` | `2` | Version. Anything else is a clear error, including `1` |
 | `name` | string | Identifies the build, and is written into the image's identity — so renaming re-runs that step and every one after it |
 | `description` | string | For a human reader |
 | `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
@@ -67,8 +66,8 @@ accident — which is how ports get left open.
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
 | `output` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
 
-Every block is optional except `schema` and `name`. A file with only those two
-builds a minimal, hardened Debian system that boots to a console.
+Every block is optional except `name`. A file with only a name builds a
+minimal, hardened Debian system that boots to a console.
 
 ## Which Debian, and how much of it
 
@@ -339,7 +338,6 @@ in this documentation that starts with `schema:` is extracted and put through
 the check step, so an example that goes stale fails the build (§8).
 
 ```yaml
-schema: 2
 name: office_gateway
 description: Gateway and app host for the Berlin office
 

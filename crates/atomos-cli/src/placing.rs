@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn the_files_of_a_build_are_named_after_one_stem() {
-        let several = config("schema: 2\nname: gw\noutput: [uki, raw]\n");
+        let several = config("name: gw\noutput: [uki, raw]\n");
         let named = Named::new(Some(Path::new("out/gw.efi")), &several);
         assert_eq!(
             named.file(atomos_config::schema::Artefact::Uki),
@@ -229,7 +229,7 @@ mod tests {
             std::env::temp_dir().join(format!("atomos-placing-dir-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(directory.join("gw.img")).expect("made");
-        let several = config("schema: 2\nname: gw\noutput: [uki, raw]\n");
+        let several = config("name: gw\noutput: [uki, raw]\n");
         let said = Named::new(Some(&directory.join("gw")), &several)
             .can_go(&several)
             .map_err(|error| format!("{error:#}"));

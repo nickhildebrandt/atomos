@@ -160,7 +160,6 @@ acceptance boot uses the office gateway example, which names no category.
 ### Minimal
 
 ```yaml
-schema: 2
 name: render_node
 system:
   hostname: render01
@@ -174,7 +173,6 @@ A laptop: Intel graphics, sound and a wireless card, in Berlin — so the radio 
 told `DE`:
 
 ```yaml
-schema: 2
 name: laptop
 
 system:
@@ -190,14 +188,12 @@ while the machine stands in Liechtenstein — the case `system.country` exists
 for:
 
 ```yaml
-schema: 2
 name: workstation
 
 drivers: [nvidia_graphics, audio]
 ```
 
 ```yaml
-schema: 2
 name: lobby_kiosk
 
 system:
@@ -213,7 +209,6 @@ drivers: [intel_graphics, wifi]
 A category twice:
 
 ```yaml refused drivers
-schema: 2
 name: laptop
 
 drivers: [audio, wifi, audio]
@@ -222,7 +217,6 @@ drivers: [audio, wifi, audio]
 A country written as a language:
 
 ```yaml refused system.country
-schema: 2
 name: laptop
 
 system:

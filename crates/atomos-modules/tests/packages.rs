@@ -108,7 +108,7 @@ fn build(source: &str, sandbox: &Recording) -> Rootfs {
     image
 }
 
-const TWO: &str = "schema: 2\nname: gw\npackages:\n  - vim\n  - tcpdump\n";
+const TWO: &str = "name: gw\npackages:\n  - vim\n  - tcpdump\n";
 
 // --- what it asks for --------------------------------------------------
 
@@ -182,8 +182,8 @@ fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
             .key
     };
     assert_eq!(
-        key("schema: 2\nname: gw\npackages:\n  - vim\n  - tcpdump\n"),
-        key("schema: 2\nname: gw\npackages:\n  - tcpdump\n  - vim\n")
+        key("name: gw\npackages:\n  - vim\n  - tcpdump\n"),
+        key("name: gw\npackages:\n  - tcpdump\n  - vim\n")
     );
 }
 
@@ -395,7 +395,7 @@ fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
     // The firewall installs what it needs whatever the configuration says, so
     // "nothing" is about the block rather than about the build.
     let sandbox = Recording::default();
-    build("schema: 2\nname: gw\n", &sandbox);
+    build("name: gw\n", &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(
@@ -405,7 +405,7 @@ fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
         "{asked:?}"
     );
 
-    let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let config = parse("gw.yaml", "name: gw\n").expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(

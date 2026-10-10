@@ -226,7 +226,6 @@ apply to the second — so the check step refuses it. Give the client its `mac`,
 which reserves the address, or an address outside the range:
 
 ```yaml refused firewall.groups.clients.ip
-schema: 2
 name: gw
 networks:
   - name: private
@@ -250,7 +249,6 @@ no `dns` block is refused: its clients are told to ask this machine, and this
 machine would know only its own names.
 
 ```yaml refused networks.role
-schema: 2
 name: gw
 networks:
   - name: private
@@ -266,7 +264,6 @@ whose failure looks like the internet being down. The same address twice is
 refused for the same reason, and so are `127.x`, `0.x` and multicast addresses.
 
 ```yaml refused dns.upstream
-schema: 2
 name: gw
 networks:
   - name: private
@@ -283,7 +280,6 @@ The smallest machine that is served: one network it runs, names and no
 addresses, and the two resolvers it forwards to.
 
 ```yaml
-schema: 2
 name: names_only
 system:
   hostname: names
@@ -304,7 +300,6 @@ A gateway with two networks it runs, a subdomain on one, a printer that keeps
 its address and an uplink it only joins:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01

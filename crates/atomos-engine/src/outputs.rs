@@ -287,7 +287,6 @@ mod tests {
     }
 
     const TWO_POOLS: &str = "\
-schema: 2
 name: runner
 target: vm
 storage:
@@ -380,7 +379,7 @@ vm:
 
     #[test]
     fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp() {
-        let layout = layout(&config("schema: 2\nname: runner\ntarget: vm\n"), b"a uki");
+        let layout = layout(&config("name: runner\ntarget: vm\n"), b"a uki");
         assert!(layout.data.is_empty());
     }
 }

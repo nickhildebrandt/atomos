@@ -89,7 +89,6 @@ in `system.hostname`. Together they are two answers to one question, and the
 check step refuses the pair, naming both lines:
 
 ```yaml refused system.hostname
-schema: 2
 name: office_gateway
 domain: office.example.com
 system:
@@ -105,7 +104,6 @@ than changed on the way — `office-gateway` and `officegateway` are both
 plausible, and picking one would be a guess (§6a). Write `system.hostname`:
 
 ```yaml refused name
-schema: 2
 name: office_gateway
 ```
 
@@ -119,7 +117,6 @@ The minimum. The machine is called `gw`, and `/etc/hosts` maps `127.0.1.1` to
 `gw` alone:
 
 ```yaml
-schema: 2
 name: gw
 ```
 
@@ -127,7 +124,6 @@ A machine with a name of its own under the instance's domain. `hostname` says
 `gw01`, `hostname -f` says `gw01.office.example.com`:
 
 ```yaml
-schema: 2
 name: office_gateway
 domain: office.example.com
 system:

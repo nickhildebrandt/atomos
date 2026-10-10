@@ -224,7 +224,7 @@ fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String
 #[test]
 fn every_command_runs_to_its_end_without_a_person() {
     let at = Workspace::new("unattended");
-    std::fs::write(at.join("gw.atomos.yaml"), "schema: 2\nname: gw\n").expect("a configuration");
+    std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("a configuration");
     let mut image = vec![0u8; 1 << 20];
     image[510..512].copy_from_slice(&[0x55, 0xaa]);
     image[512..520].copy_from_slice(b"EFI PART");

@@ -208,7 +208,6 @@ no line in `authorized_keys` can turn off (Q-087). An `ssh-rsa` key still works,
 signed with SHA-2.
 
 ```yaml refused users.ssh_keys
-schema: 2
 name: gw
 networks:
   - name: office
@@ -239,7 +238,6 @@ would restrict no account by name. Name at least one account, or remove the
 block.
 
 ```yaml refused ssh.users
-schema: 2
 name: gw
 networks:
   - name: office
@@ -263,7 +261,6 @@ block does not name are refused — the file would look as if it granted access
 and would not.
 
 ```yaml refused users.ssh_keys
-schema: 2
 name: gw
 networks:
   - name: office
@@ -280,7 +277,6 @@ ways in, only one of which the file describes; `declared` with no keys would let
 the account in with nothing to get in with. Both are refused.
 
 ```yaml refused ssh.users.keys
-schema: 2
 name: gw
 networks:
   - name: office
@@ -301,7 +297,6 @@ ssh:
 refused until the global exposure decision exists.
 
 ```yaml refused ssh.reachable_from
-schema: 2
 name: exposed
 networks:
   - name: external
@@ -324,7 +319,6 @@ ssh:
 One account, its declared key, reachable from the one network the machine is on:
 
 ```yaml
-schema: 2
 name: workstation
 networks:
   - name: office
@@ -346,7 +340,6 @@ person who brings a key, a deployment account whose key the build makes, and an
 account that exists and is not let in:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01

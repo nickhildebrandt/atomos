@@ -138,4 +138,29 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
-No question is open.
+## Q-122 — The settings file's `settings: 1`: the same as the configuration's version?
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-10 |
+| **Area** | Q-054 (the settings format: parser, writer, version), the removal of `schema:` |
+| **Status** | open — the configuration's `schema:` is gone as ordered; this one is kept until answered |
+
+The configuration's `schema: 2` is removed: it came from the old Go build, and
+the new YAML needs no version. The **settings file** has a version line of its
+own, `settings: 1`, and it is not the same kind of thing. Q-054 decided it with
+the format — "parser, writer, version" — because the settings file is the one
+file that **outlives the atomos that wrote it**: the installer writes it onto a
+machine's disk, and every later update, built by a newer atomos, reads it back.
+A configuration lives beside the atomos that builds it; a settings file lives
+on a machine for years.
+
+a. **Keep `settings: 1`**, as Q-054 decided: a newer atomos that changes the
+   format can tell an old file from a new one and say what to do, instead of
+   refusing a field it no longer knows on a machine nobody is looking at.
+b. **Remove it too**, for the same reason as `schema:`: one format, the one this
+   atomos reads, and a format change handled when there is one.
+
+**My recommendation: a** — the version exists for the case where the reader is
+newer than the writer, which is the ordinary case for this file and never the
+case for a configuration.

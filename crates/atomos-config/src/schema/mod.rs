@@ -2,8 +2,8 @@
 
 //! The configuration schema.
 //!
-//! One file describes one system. `schema: 2` is the only version, and there is
-//! no migration path from v1 — v1 is not a compatibility target in any respect.
+//! One file describes one system. It carries no version: the format is the one
+//! this atomos reads, and a field it does not know is refused like any other.
 //!
 //! Every type here rejects unknown fields. A misspelled key is a mistake the
 //! reader wants to hear about immediately, not a setting silently ignored.
@@ -55,16 +55,10 @@ use serde::Deserialize;
 
 use crate::error::{ConfigError, Location};
 
-/// The only schema version this build understands.
-pub const SCHEMA_VERSION: u32 = 2;
-
 /// A complete system description.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// Schema version. Must be [`SCHEMA_VERSION`].
-    pub schema: Spanned<u32>,
-
     /// Identifies the build. Mixed into the cache chain, so renaming it forks a
     /// fresh chain rather than invalidating the old one.
     pub name: Spanned<String>,
@@ -231,24 +225,6 @@ impl Config {
     /// [`ConfigError::Contradiction`] found, naming every line involved and
     /// what to do about it.
     pub fn validate(&self, path: &str) -> Result<(), ConfigError> {
-        if self.schema.value != SCHEMA_VERSION {
-            return Err(crate::error::Invalid {
-                path: path.to_owned(),
-                location: at(&self.schema),
-                field: "schema".to_owned(),
-                problem: "unsupported schema version".to_owned(),
-                expected: SCHEMA_VERSION.to_string(),
-                found: self.schema.value.to_string(),
-                remedy: if self.schema.value < SCHEMA_VERSION {
-                    "this is a v1 file; schema 2 is a clean break and v1 files are not converted"
-                        .to_owned()
-                } else {
-                    "this file was written for a newer atomos; upgrade the tool".to_owned()
-                },
-            }
-            .at());
-        }
-
         // A secret written into the file is said before anything else is.
         networks::secrets(path, &self.networks)?;
         validate_name(path, &self.name)?;

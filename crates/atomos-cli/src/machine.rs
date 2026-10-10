@@ -171,7 +171,7 @@ mod tests {
         .expect("settings")
     }
 
-    const KIOSK: &str = "schema: 2\nname: lobby\nsystem:\n  hostname: kiosk01\nnetworks:\n  - \
+    const KIOSK: &str = "name: lobby\nsystem:\n  hostname: kiosk01\nnetworks:\n  - \
                          name: office\n    role: consumer\n    address: dhcp\n    public: true\n";
 
     #[test]
@@ -213,7 +213,7 @@ mod tests {
     fn every_network_is_declared_as_what_it_is() {
         let config = atomos_config::parse(
             "gw.yaml",
-            "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+            "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
              10\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
              address: pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
              public: true\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      \

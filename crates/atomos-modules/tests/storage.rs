@@ -71,7 +71,6 @@ fn text(image: &Rootfs, path: &str) -> String {
 /// Two subvolumes with mounts of their own, and one a service keeps its
 /// state on.
 const INSTALLED: &str = "\
-schema: 2
 name: gw
 services:
   - name: metrics
@@ -149,7 +148,7 @@ fn a_virtual_machine_s_pool_is_made_by_nobody_yet_and_mounted_by_nothing() {
     // ever fail is not one to write.
     let sandbox = Recording::default();
     let image = build(
-        "schema: 2\nname: runner\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      \
+        "name: runner\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      \
          disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: work\n          \
          mount: /srv/work\nvm:\n  pools:\n    data: 2GiB\n",
         &sandbox,
@@ -161,7 +160,7 @@ fn a_virtual_machine_s_pool_is_made_by_nobody_yet_and_mounted_by_nothing() {
 
 #[test]
 fn a_machine_without_pools_mounts_nothing() {
-    let image = build("schema: 2\nname: plain\n", &Recording::default());
+    let image = build("name: plain\n", &Recording::default());
     assert!(
         !image.entries().keys().any(|path| std::path::Path::new(path)
             .extension()
@@ -195,7 +194,7 @@ fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_ins
     // A runner VM with no pools: the one storage it has (Q-114).
     let sandbox = Recording::default();
     let image = build(
-        "schema: 2\nname: runner\ntarget: vm\nmounts:\n  - path: /srv/cache\n    uuid: \
+        "name: runner\ntarget: vm\nmounts:\n  - path: /srv/cache\n    uuid: \
          0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  - path: /var/lib/builds\n    label: scratch\n    \
          subvolume: data/builds\n",
         &sandbox,

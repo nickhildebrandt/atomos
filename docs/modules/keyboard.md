@@ -23,7 +23,6 @@ its own to switch. A list is refused rather than accepted and half delivered
 (Q-088).
 
 ```yaml refused system.keyboard
-schema: 2
 name: gw
 system:
   keyboard: de,us
@@ -103,7 +102,6 @@ default is `us`, with a header saying it came from `system.keyboard`.
 spelling, and so is an uppercase code — there is no field to put it in instead:
 
 ```yaml refused system.keyboard
-schema: 2
 name: gw
 system:
   keyboard: de-nodeadkeys
@@ -128,14 +126,12 @@ writes both — [the complete list](files.md#pitfalls) is on the `files` page.
 The minimum: a US layout.
 
 ```yaml
-schema: 2
 name: gw
 ```
 
 A machine somebody stands in front of in Germany:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01

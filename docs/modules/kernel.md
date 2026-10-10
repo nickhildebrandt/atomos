@@ -141,7 +141,6 @@ installed packages.
 There is nothing to write. Every image gets a kernel:
 
 ```yaml
-schema: 2
 name: appliance
 ```
 
@@ -151,7 +150,6 @@ A machine installed onto real hardware — the default, written out — gets the
 kernel, the stub, both vendors' microcode and the general firmware:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01
@@ -163,7 +161,6 @@ A virtual machine gets the kernel, the stub and the microcode, and no firmware
 blobs:
 
 ```yaml
-schema: 2
 name: runner
 description: A pipeline runner
 target: vm
@@ -175,7 +172,6 @@ There is no field for the kernel, and an unknown field is refused rather than
 ignored:
 
 ```yaml refused syntax
-schema: 2
 name: appliance
 kernel: linux-image-rt-amd64
 ```

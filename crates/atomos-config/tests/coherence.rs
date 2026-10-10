@@ -37,7 +37,6 @@ fn expect_invalid(source: &str) -> atomos_config::error::Invalid {
 #[test]
 fn two_networks_under_one_name_are_rejected_naming_both() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -51,9 +50,9 @@ fn two_networks_under_one_name_are_rejected_naming_both() {
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
-    assert_eq!(c.primary.location.line, 8);
+    assert_eq!(c.primary.location.line, 7);
     assert_eq!(
-        c.related[0].location.line, 4,
+        c.related[0].location.line, 3,
         "the first one must be named too"
     );
 }
@@ -62,7 +61,7 @@ fn two_networks_under_one_name_are_rejected_naming_both() {
 fn a_provider_that_asks_for_an_address_is_rejected() {
     for address in ["dhcp", "pppoe"] {
         let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: {address}\n"
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: {address}\n"
         ));
         assert_eq!(c.primary.field, "networks.role");
         assert_eq!(c.related[0].field, "networks.address");
@@ -76,9 +75,7 @@ fn a_provider_that_asks_for_an_address_is_rejected() {
 
 #[test]
 fn a_consumer_may_ask_for_an_address() {
-    accepts(
-        "schema: 2\nname: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n",
-    );
+    accepts("name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n");
 }
 
 #[test]
@@ -88,7 +85,7 @@ fn a_provider_cannot_sit_on_the_network_or_broadcast_address() {
         ("192.168.10.255/24", "broadcast address"),
     ] {
         let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    address: {address}\n"
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    address: {address}\n"
         ));
         assert!(
             c.primary.note.contains(expected),
@@ -102,7 +99,7 @@ fn a_provider_cannot_sit_on_the_network_or_broadcast_address() {
 fn a_network_of_any_size_is_checked_without_a_panic() {
     // A /0 is a mask of nothing, not a shift past the width of the number.
     let c = expect_contradiction(
-        "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
+        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
          address: 10.0.0.5/0\n  - name: wan\n    role: consumer\n    address: 10.9.0.5/0\n",
     );
     assert!(
@@ -121,7 +118,7 @@ fn an_upstream_resolver_cannot_be_this_machine() {
         ("192.168.10.255", "broadcast address"),
     ] {
         let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
              address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, {resolver}]\n"
         ));
         assert!(
@@ -138,7 +135,7 @@ fn an_upstream_resolver_cannot_be_this_machine() {
 fn a_provider_needs_room_to_hand_out_addresses() {
     for address in ["192.168.10.1/31", "192.168.10.1/32"] {
         let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: {address}\n"
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: {address}\n"
         ));
         assert!(
             c.primary.note.contains("no room"),
@@ -153,7 +150,6 @@ fn a_subnet_inside_another_network_is_an_overlap() {
     // The case a naive mask comparison misses: the second is contained in the
     // first, and they have different prefix lengths.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -168,14 +164,13 @@ fn a_subnet_inside_another_network_is_an_overlap() {
           upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert!(c.problem.contains("same addresses"), "{}", c.problem);
-    assert_eq!(c.primary.location.line, 11);
-    assert_eq!(c.related[0].location.line, 7);
+    assert_eq!(c.primary.location.line, 10);
+    assert_eq!(c.related[0].location.line, 6);
 }
 
 #[test]
 fn networks_that_do_not_overlap_are_accepted() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -202,7 +197,6 @@ fn networks_that_do_not_overlap_are_accepted() {
 #[test]
 fn ssh_cannot_answer_on_an_undeclared_network() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -230,7 +224,6 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
 #[test]
 fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -258,7 +251,6 @@ fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
 #[test]
 fn declared_keys_that_do_not_exist_are_a_contradiction() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -283,7 +275,6 @@ fn declared_keys_that_do_not_exist_are_a_contradiction() {
 #[test]
 fn generating_a_key_for_an_account_that_declares_one_is_a_contradiction() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -304,14 +295,13 @@ fn generating_a_key_for_an_account_that_declares_one_is_a_contradiction() {
     "});
     assert_eq!(c.primary.field, "ssh.users.keys");
     assert_eq!(c.related[0].field, "users.ssh_keys");
-    assert_eq!(c.related[0].location.line, 6, "the declared key's own line");
+    assert_eq!(c.related[0].location.line, 5, "the declared key's own line");
     assert!(c.remedy.contains("two ways in"), "{}", c.remedy);
 }
 
 #[test]
 fn keys_with_no_ssh_block_are_a_contradiction() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -330,7 +320,6 @@ fn keys_with_no_ssh_block_are_a_contradiction() {
 #[test]
 fn keys_for_an_account_the_ssh_block_omits_are_a_contradiction() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -361,7 +350,6 @@ fn keys_for_an_account_the_ssh_block_omits_are_a_contradiction() {
 fn an_ssh_block_reachable_from_nowhere_is_rejected() {
     // Level one, not level two: it is wrong on its own terms.
     let source = indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -378,7 +366,6 @@ fn an_ssh_block_reachable_from_nowhere_is_rejected() {
 #[test]
 fn a_coherent_file_is_accepted() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -408,7 +395,6 @@ fn a_coherent_file_is_accepted() {
 #[test]
 fn a_contradiction_renders_every_line_it_involves() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: lan
@@ -419,10 +405,10 @@ fn a_contradiction_renders_every_line_it_involves() {
           upstream: [9.9.9.9, 149.112.112.112]
     "});
     let rendered = c.to_string();
-    assert!(rendered.starts_with("gw.yaml:5:11:"), "{rendered}");
-    assert!(rendered.contains("line 5:"), "{rendered}");
+    assert!(rendered.starts_with("gw.yaml:4:11:"), "{rendered}");
+    assert!(rendered.contains("line 4:"), "{rendered}");
     assert!(
-        rendered.contains("line 7:"),
+        rendered.contains("line 6:"),
         "the second line must appear: {rendered}"
     );
 }
@@ -431,7 +417,6 @@ fn a_contradiction_renders_every_line_it_involves() {
 fn an_empty_file_says_so_rather_than_listing_nothing() {
     // The remedy has to be useful when there is nothing to list.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -451,7 +436,6 @@ fn an_empty_file_says_so_rather_than_listing_nothing() {
 #[test]
 fn granting_access_with_no_accounts_at_all_says_so() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -479,7 +463,6 @@ fn the_missing_account_is_reported_once_not_twice() {
     // either as a missing account or as missing keys. It is the first, because
     // the second would send the reader to fix the wrong thing.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -511,7 +494,7 @@ fn pool(body: &str) -> String {
         indented.push_str(line);
         indented.push('\n');
     }
-    format!("schema: 2\nname: gw\nstorage:\n  pools:\n{indented}")
+    format!("name: gw\nstorage:\n  pools:\n{indented}")
 }
 
 #[test]
@@ -701,7 +684,6 @@ fn a_realistic_two_pool_layout_is_accepted() {
 #[test]
 fn two_copies_to_one_destination_are_rejected() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./a
@@ -718,7 +700,6 @@ fn a_file_written_under_a_mount_point_is_rejected() {
     // The copy succeeds, the mount covers it, and the running system never
     // sees the file. Nothing fails; the file is simply not there.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./config
@@ -738,7 +719,6 @@ fn a_file_written_under_a_mount_point_is_rejected() {
 #[test]
 fn a_copy_that_fights_a_generated_file_is_rejected() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         system:
           hostname: gw01
@@ -747,7 +727,7 @@ fn a_copy_that_fights_a_generated_file_is_rejected() {
             to: /etc/hostname
     "});
     assert!(c.problem.contains("system.hostname"), "{}", c.problem);
-    assert_eq!(c.related[0].location.line, 4, "the hostname's own line");
+    assert_eq!(c.related[0].location.line, 3, "the hostname's own line");
     assert!(
         c.remedy.contains("order the builder runs them in"),
         "{}",
@@ -761,7 +741,6 @@ fn a_copy_fighting_a_defaulted_generated_file_is_still_rejected() {
     // so there is no line to point at -- and the report says so rather than
     // inventing one.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./locale
@@ -773,9 +752,7 @@ fn a_copy_fighting_a_defaulted_generated_file_is_still_rejected() {
 #[test]
 fn a_copy_into_a_filesystem_replaced_at_boot_is_rejected() {
     for to in ["/run/app.conf", "/tmp/seed", "/proc/x", "/sys/y", "/dev/z"] {
-        let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nfiles:\n  - from: ./f\n    to: {to}\n"
-        ));
+        let c = expect_contradiction(&format!("name: gw\nfiles:\n  - from: ./f\n    to: {to}\n"));
         assert!(
             c.problem.contains("replaced at boot"),
             "for {to}: {}",
@@ -787,7 +764,6 @@ fn a_copy_into_a_filesystem_replaced_at_boot_is_rejected() {
 #[test]
 fn an_ordinary_file_copy_is_accepted() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./motd
@@ -810,9 +786,7 @@ fn every_generated_path_is_recognised() {
         ("/etc/default/keyboard", "system.keyboard"),
         ("/etc/locale.conf", "system.locale"),
     ] {
-        let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nfiles:\n  - from: ./f\n    to: {to}\n"
-        ));
+        let c = expect_contradiction(&format!("name: gw\nfiles:\n  - from: ./f\n    to: {to}\n"));
         assert!(c.problem.contains(field), "for {to}: {}", c.problem);
     }
 }
@@ -822,7 +796,6 @@ fn a_file_outside_every_mount_point_is_accepted() {
     // The mount check has to let the ordinary case through: a file in /etc
     // alongside a pool mounted at /srv.
     accepts(indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./motd
@@ -841,7 +814,7 @@ fn a_file_outside_every_mount_point_is_accepted() {
 fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
     for mode in ["0644", "0755", "0600", "1777"] {
         accepts(&format!(
-            "schema: 2\nname: gw\nfiles:\n  - from: ./f\n    to: /etc/thing\n    mode: {mode:?}\n"
+            "name: gw\nfiles:\n  - from: ./f\n    to: /etc/thing\n    mode: {mode:?}\n"
         ));
     }
 }
@@ -850,7 +823,7 @@ fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
 
 #[test]
 fn an_artefact_asked_for_twice_is_refused() {
-    let c = expect_contradiction("schema: 2\nname: gw\noutput:\n  - uki\n  - uki\n");
+    let c = expect_contradiction("name: gw\noutput:\n  - uki\n  - uki\n");
     assert!(c.problem.contains("asked for twice"), "{}", c.problem);
     assert_eq!(c.related.len(), 1);
 }
@@ -858,7 +831,6 @@ fn an_artefact_asked_for_twice_is_refused() {
 #[test]
 fn a_network_booted_system_cannot_ship_an_installer() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         target: network_boot
         output:
@@ -875,7 +847,6 @@ fn a_network_booted_system_cannot_declare_pools() {
     // Disks are bound to pools by the installer. A machine that boots over
     // the network never runs that step, so the pools stay unassigned.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         target: network_boot
         storage:
@@ -893,7 +864,6 @@ fn a_network_booted_system_cannot_declare_pools() {
 #[test]
 fn an_installation_with_pools_and_a_live_medium_is_accepted() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         target: installation
         storage:
@@ -917,7 +887,7 @@ fn an_explicit_setuid_mode_is_permitted() {
     // input part of the check step, which can see the source file.
     for mode in ["4755", "rwsr-xr-x"] {
         accepts(&format!(
-            "schema: 2\nname: gw\nfiles:\n  - from: ./tool\n    to: /usr/local/bin/tool\n    mode: {mode:?}\n"
+            "name: gw\nfiles:\n  - from: ./tool\n    to: /usr/local/bin/tool\n    mode: {mode:?}\n"
         ));
     }
 }
@@ -925,7 +895,6 @@ fn an_explicit_setuid_mode_is_permitted() {
 #[test]
 fn a_file_owned_by_an_account_the_image_does_not_create_is_refused() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./app.conf
@@ -939,7 +908,6 @@ fn a_file_owned_by_an_account_the_image_does_not_create_is_refused() {
 #[test]
 fn a_file_owned_by_a_declared_account_or_by_root_is_accepted() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: appuser
@@ -963,7 +931,6 @@ fn a_file_may_belong_to_an_account_debian_makes() {
     // base-passwd's, on every image, and one a package creates when it is
     // installed (Q-090): whether that package is, the build finds out.
     accepts(indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./a
@@ -980,7 +947,6 @@ fn a_file_may_belong_to_an_account_debian_makes() {
 #[test]
 fn a_misspelt_account_is_refused_with_the_one_that_was_meant() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./a
@@ -993,7 +959,6 @@ fn a_misspelt_account_is_refused_with_the_one_that_was_meant() {
         c.remedy
     );
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./a
@@ -1007,7 +972,6 @@ fn a_misspelt_account_is_refused_with_the_one_that_was_meant() {
 #[test]
 fn a_person_joins_only_groups_the_image_has() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -1015,14 +979,13 @@ fn a_person_joins_only_groups_the_image_has() {
           - name: anna
     "});
     let invalid = expect_invalid(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
             groups: [sudo, audoi]
     "});
     assert_eq!(invalid.field, "users.groups");
-    assert_eq!(invalid.location.line, 5);
+    assert_eq!(invalid.location.line, 4);
     assert!(
         invalid.remedy.contains("`audio` is a group Debian has"),
         "{}",
@@ -1036,7 +999,7 @@ fn a_person_is_not_named_like_an_account_every_image_has() {
         ("backup", "user \"backup\" with id 34"),
         ("audio", "group \"audio\" with id 29"),
     ] {
-        let invalid = expect_invalid(&format!("schema: 2\nname: gw\nusers:\n  - name: {name}\n"));
+        let invalid = expect_invalid(&format!("name: gw\nusers:\n  - name: {name}\n"));
         assert_eq!(invalid.field, "users.name");
         assert!(invalid.remedy.contains(said), "{}", invalid.remedy);
     }
@@ -1045,7 +1008,7 @@ fn a_person_is_not_named_like_an_account_every_image_has() {
 // --- networks, the parts that are new ----------------------------------
 
 fn nets(body: &str) -> String {
-    format!("schema: 2\nname: gw\n{body}")
+    format!("name: gw\n{body}")
 }
 
 const LAN_AND_UPLINK: &str = indoc! {"
@@ -1149,7 +1112,6 @@ fn a_subdomain_needs_a_network_we_run_and_a_domain() {
 #[test]
 fn two_networks_cannot_answer_under_one_subdomain() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         domain: office.example.com
         networks:
@@ -1270,7 +1232,7 @@ fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
     // With other hardware named, that line is pointed at as the one to add to.
     let refused = expect_contradiction(&nets(&format!("drivers: [audio]\n{wlan}")));
     assert_eq!(refused.primary.field, "networks.wlan.ssid");
-    assert_eq!(refused.primary.location.line, 9);
+    assert_eq!(refused.primary.location.line, 8);
     assert!(
         refused.problem.contains("\"office\""),
         "{}",
@@ -1279,7 +1241,7 @@ fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
     assert!(refused.remedy.contains("`wifi`"), "{}", refused.remedy);
     assert_eq!(refused.related.len(), 1);
     assert_eq!(refused.related[0].field, "drivers");
-    assert_eq!(refused.related[0].location.line, 3);
+    assert_eq!(refused.related[0].location.line, 2);
 
     // With no `drivers` at all, there is no line to point at but the network.
     let refused = expect_contradiction(&nets(wlan));
@@ -1306,7 +1268,7 @@ fn fw(body: &str) -> String {
         indented.push_str(&line[common..]);
         indented.push('\n');
     }
-    format!("schema: 2\nname: gw\n{LAN_AND_UPLINK}firewall:\n{indented}")
+    format!("name: gw\n{LAN_AND_UPLINK}firewall:\n{indented}")
 }
 
 #[test]
@@ -1562,7 +1524,7 @@ fn a_client_outside_its_own_network_is_refused() {
 /// A served network with a pool, and a group of one client on it.
 fn pooled(client: &str) -> String {
     format!(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
          vlan: 170\n    address: 192.168.10.1/24\n    dhcp:\n      \
          range: 192.168.10.100-192.168.10.200\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  groups:\n    - name: printers\n      network: private\n      \
@@ -1635,7 +1597,6 @@ fn a_port_number_is_just_a_number() {
 #[test]
 fn a_machine_that_runs_no_network_cannot_route() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: laptop
         networks:
           - name: office
@@ -1660,7 +1621,6 @@ fn a_machine_that_runs_no_network_cannot_route() {
 #[test]
 fn a_full_router_configuration_is_accepted() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         domain: office.example.com
         networks:
@@ -1766,7 +1726,6 @@ fn a_route_naming_the_wrong_group_lists_the_groups_that_exist() {
 #[test]
 fn a_firewall_route_with_no_networks_at_all_says_so() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         firewall:
           routes:
@@ -1785,7 +1744,6 @@ fn a_firewall_route_with_no_networks_at_all_says_so() {
 #[test]
 fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1814,7 +1772,7 @@ fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
         "the line that makes it outward-facing must be named too"
     );
     assert_eq!(
-        c.related[0].location.line, 11,
+        c.related[0].location.line, 10,
         "`public: true` itself, not the network's name"
     );
 }
@@ -1822,7 +1780,6 @@ fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
 #[test]
 fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -1852,7 +1809,6 @@ fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
 #[test]
 fn a_hostname_carrying_its_own_domain_beside_a_domain_is_refused() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         domain: office.example.com
         system:
@@ -1870,7 +1826,6 @@ fn a_hostname_carrying_its_own_domain_beside_a_domain_is_refused() {
 #[test]
 fn a_bare_hostname_below_a_domain_is_the_normal_case() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         domain: office.example.com
         system:
@@ -1883,7 +1838,6 @@ fn a_hostname_with_dots_and_no_domain_is_its_own_fully_qualified_name() {
     // Nothing contradicts it: a machine that is not under an atomos-managed
     // domain may carry its full name here, and often does.
     accepts(indoc! {"
-        schema: 2
         name: gw
         system:
           hostname: gw.other.test
@@ -1894,7 +1848,6 @@ fn a_hostname_with_dots_and_no_domain_is_its_own_fully_qualified_name() {
 fn a_system_block_that_sets_no_hostname_says_nothing_about_the_domain() {
     // The hostname then defaults to the build name, which is one label.
     accepts(indoc! {"
-        schema: 2
         name: gw
         domain: office.example.com
         system:
@@ -1907,7 +1860,7 @@ fn a_system_block_that_sets_no_hostname_says_nothing_about_the_domain() {
 /// A configuration with one service, whose fields the test fills in.
 fn svc(body: &str) -> String {
     format!(
-        "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 40\n    \
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 40\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          services:\n  - name: metrics\n    description: A thing\n    \
@@ -1918,7 +1871,6 @@ fn svc(body: &str) -> String {
 #[test]
 fn two_services_under_one_name_are_refused_naming_both() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         services:
           - name: metrics
@@ -1930,8 +1882,8 @@ fn two_services_under_one_name_are_refused_naming_both() {
             command: /usr/bin/another
             isolated: true
     "});
-    assert_eq!(c.primary.location.line, 8);
-    assert_eq!(c.related[0].location.line, 4, "the first must be named too");
+    assert_eq!(c.primary.location.line, 7);
+    assert_eq!(c.related[0].location.line, 3, "the first must be named too");
     assert!(c.remedy.contains("overwrite"), "{}", c.remedy);
 }
 
@@ -2116,7 +2068,6 @@ fn an_isolated_service_that_names_a_network_is_refused_even_without_a_port() {
 #[test]
 fn a_service_reaching_for_a_network_in_a_file_with_none_says_so() {
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         services:
           - name: metrics
@@ -2139,7 +2090,6 @@ fn a_service_reaching_for_a_network_in_a_file_with_none_says_so() {
 fn a_machine_that_serves_a_network_has_to_say_where_it_asks() {
     // Its clients are told to ask it, and it would have nowhere to forward to.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -2160,7 +2110,6 @@ fn a_machine_that_serves_a_network_has_to_say_where_it_asks() {
 fn a_machine_that_serves_nothing_has_nothing_to_forward() {
     // §11b: a field that does nothing is a field somebody will believe in.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: laptop
         networks:
           - name: office
@@ -2178,7 +2127,6 @@ fn the_same_resolver_twice_is_not_two_resolvers() {
     // A list of length two and a single point of failure, which is the thing
     // two resolvers are for.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -2195,7 +2143,6 @@ fn the_same_resolver_twice_is_not_two_resolvers() {
 #[test]
 fn two_different_resolvers_on_a_machine_that_serves_are_accepted() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -2214,7 +2161,6 @@ fn dialling_pppoe_without_saying_who_is_logging_in_is_refused() {
     // A session that cannot log in, and nothing finds out until the machine is
     // on somebody's desk.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: wan
@@ -2234,7 +2180,6 @@ fn dialling_pppoe_without_saying_who_is_logging_in_is_refused() {
 fn saying_who_is_logging_in_without_dialling_is_refused_too() {
     // Two fields nothing reads are two fields somebody will later believe.
     let c = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: wan
@@ -2252,7 +2197,6 @@ fn saying_who_is_logging_in_without_dialling_is_refused_too() {
 #[test]
 fn a_pppoe_connection_with_its_credentials_is_accepted() {
     accepts(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: wan
@@ -2274,7 +2218,6 @@ fn a_service_user_with_a_shell_is_refused() {
     // outright. Refused rather than ignored, because a field that silently does
     // nothing is a field somebody trusts.
     let error = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: backups
@@ -2288,7 +2231,6 @@ fn a_service_user_with_a_shell_is_refused() {
 #[test]
 fn a_service_user_with_a_key_on_it_is_refused() {
     let error = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -2312,7 +2254,6 @@ fn a_service_user_with_a_key_on_it_is_refused() {
     // With no ssh block, it is still the service user that is wrong: telling
     // it to add one would lead into the refusal of granting it SSH.
     let error = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: backups
@@ -2329,7 +2270,6 @@ fn a_service_user_granted_ssh_access_is_refused() {
     // in anyway. It has no shell, so what is granted is access to nothing --
     // which is a sentence in a file that says something it does not do.
     let error = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         networks:
           - name: private
@@ -2355,9 +2295,7 @@ fn a_kiosk_runs_as_a_declared_service_account() {
     // A requirement, named and never made up; and a service account, because
     // the kiosk is shown to whoever walks past.
     let kiosk = |users: &str| {
-        format!(
-            "schema: 2\nname: lobby\n{users}kiosk:\n  user: kiosk\n  url: https://example.com/\n"
-        )
+        format!("name: lobby\n{users}kiosk:\n  user: kiosk\n  url: https://example.com/\n")
     };
     accepts(&kiosk("users:\n  - name: kiosk\n    service: true\n"));
 
@@ -2387,7 +2325,6 @@ fn a_kiosk_runs_as_a_declared_service_account() {
 #[test]
 fn a_service_that_runs_as_nobody_declared_is_refused() {
     let error = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         services:
           - name: nightly
@@ -2408,7 +2345,6 @@ fn a_service_naming_an_unknown_user_is_told_which_ones_exist() {
     // The same refusal with something to suggest: a file that names the wrong
     // account is nearly always a spelling mistake, and the list is the answer.
     let error = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: backups
@@ -2434,7 +2370,6 @@ fn a_service_that_runs_as_a_person_is_refused() {
     // §12b: a service never runs as a person's account. An account that is both
     // is an account whose files somebody can read by logging in.
     let error = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: ada
@@ -2453,7 +2388,6 @@ fn a_service_and_the_service_user_it_names_are_coherent() {
     // The shape this is all for, and it has to pass: the account is declared
     // where accounts are declared, and the service refers to it (§11c).
     accepts(indoc! {"
-        schema: 2
         name: gw
         users:
           - name: backups
@@ -2479,7 +2413,6 @@ fn a_service_and_the_service_user_it_names_are_coherent() {
 
 /// A virtual machine with one pool, sized at the level of the image (Q-070).
 const VM: &str = "\
-schema: 2
 name: runner
 target: vm
 storage:
@@ -2504,7 +2437,7 @@ fn a_virtual_machine_with_its_pools_sized_at_the_image_is_valid() {
         "built as its disk when the file does not say"
     );
     // And the stateless one, with no storage at all.
-    atomos_config::parse("vm.yaml", "schema: 2\nname: runner\ntarget: vm\n")
+    atomos_config::parse("vm.yaml", "name: runner\ntarget: vm\n")
         .expect("a VM needs no data partition");
 }
 
@@ -2521,8 +2454,8 @@ fn each_target_takes_every_format_that_fits_it_at_once() {
     // A real machine as its UKI and a boot stick, and one booted over the
     // network as a stick as well.
     for source in [
-        "schema: 2\nname: gw\noutput: [uki, raw]\n",
-        "schema: 2\nname: gw\ntarget: network_boot\noutput: [uki, raw]\n",
+        "name: gw\noutput: [uki, raw]\n",
+        "name: gw\ntarget: network_boot\noutput: [uki, raw]\n",
     ] {
         atomos_config::parse("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
     }
@@ -2544,7 +2477,7 @@ fn a_target_nobody_wrote_is_said_rather_than_pointed_at() {
     assert_eq!(c.related.len(), 1, "a written target is pointed at: {c}");
     assert!(!c.problem.contains("not written"), "{}", c.problem);
 
-    let c = expect_contradiction("schema: 2\nname: gw\noutput: [qcow2]\n");
+    let c = expect_contradiction("name: gw\noutput: [qcow2]\n");
     assert!(c.related.is_empty(), "{c}");
     assert!(c.problem.contains("not written"), "{}", c.problem);
 }
@@ -2572,16 +2505,10 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
             format!("{VM}output: [qcow2, live_installer]\n"),
             "asked for an installer",
         ),
+        ("name: gw\noutput: [qcow2]\n".to_owned(), "not virtual"),
+        ("name: gw\noutput: [uki, vmdk]\n".to_owned(), "not virtual"),
         (
-            "schema: 2\nname: gw\noutput: [qcow2]\n".to_owned(),
-            "not virtual",
-        ),
-        (
-            "schema: 2\nname: gw\noutput: [uki, vmdk]\n".to_owned(),
-            "not virtual",
-        ),
-        (
-            "schema: 2\nname: gw\ntarget: network_boot\noutput: [vhd]\n".to_owned(),
+            "name: gw\ntarget: network_boot\noutput: [vhd]\n".to_owned(),
             "not virtual",
         ),
     ] {
@@ -2659,7 +2586,7 @@ fn a_size_on_a_virtual_machine_with_no_pools_says_there_are_none() {
 
     let Err(ConfigError::Invalid(invalid)) = atomos_config::parse(
         "vm.yaml",
-        "schema: 2\nname: runner\ntarget: vm\nvm:\n  pools:\n    data: 8GiB\n",
+        "name: runner\ntarget: vm\nvm:\n  pools:\n    data: 8GiB\n",
     ) else {
         panic!("a size for a pool that is not there");
     };
@@ -2677,7 +2604,7 @@ fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
     // one another block of the configuration describes, which would be two
     // answers in one file.
     let c = expect_contradiction(
-        "schema: 2\nname: gw\nsystem:\n  hostname: gw01\nfiles:\n  - from: ./hosts\n    \
+        "name: gw\nsystem:\n  hostname: gw01\nfiles:\n  - from: ./hosts\n    \
          to: /etc/hosts\n    replaces_atomos: true\n",
     );
     assert!(c.remedy.contains("of its own accord"), "{}", c.remedy);
@@ -2685,23 +2612,23 @@ fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
     // Described by a block through its claim rather than a known path: the
     // target the image was built for, which every image's claims check.
     let c = expect_contradiction(
-        "schema: 2\nname: gw\nfiles:\n  - from: ./target\n    to: /etc/atomos/target\n    \
+        "name: gw\nfiles:\n  - from: ./target\n    to: /etc/atomos/target\n    \
          replaces_atomos: true\n",
     );
     assert!(c.problem.contains("/etc/atomos/target"), "{}", c.problem);
     assert!(c.remedy.contains("of its own accord"), "{}", c.remedy);
     // With the target written out, its line is pointed at as well.
     let c = expect_contradiction(
-        "schema: 2\nname: gw\ntarget: installation\nfiles:\n  - from: ./target\n    \
+        "name: gw\ntarget: installation\nfiles:\n  - from: ./target\n    \
          to: /etc/atomos/target\n    replaces_atomos: true\n",
     );
     assert_eq!(c.related.len(), 1, "{c:?}");
-    assert_eq!(c.related[0].location.line, 3);
+    assert_eq!(c.related[0].location.line, 2);
 
     // What no block describes: accepted, and said with the build's decisions.
     let config = atomos_config::parse(
         "gw.yaml",
-        "schema: 2\nname: gw\nfiles:\n  - from: ./sources.list\n    \
+        "name: gw\nfiles:\n  - from: ./sources.list\n    \
          to: /etc/apt/sources.list\n    replaces_atomos: true\n",
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -2715,7 +2642,7 @@ fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
         "/etc/apt/sources.list by ./sources.list"
     );
     assert!(
-        replaced[0].because.contains("line 6"),
+        replaced[0].because.contains("line 5"),
         "{}",
         replaced[0].because
     );
@@ -2725,7 +2652,7 @@ fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
         .find(|claim| claim.id == "files:replaced/etc/apt/sources.list")
         .expect("the replacement is claimed");
     assert_eq!(claim.origin.field, "files.replaces_atomos");
-    assert_eq!(claim.origin.line, Some(6));
+    assert_eq!(claim.origin.line, Some(5));
 }
 
 #[test]
@@ -2736,9 +2663,7 @@ fn a_copy_onto_what_every_image_generates_is_refused_before_the_build() {
         ("/usr/lib/os-release", "name"),
         ("/etc/vconsole.conf", "system.keyboard"),
     ] {
-        let c = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nfiles:\n  - from: ./x\n    to: {to}\n"
-        ));
+        let c = expect_contradiction(&format!("name: gw\nfiles:\n  - from: ./x\n    to: {to}\n"));
         assert!(c.problem.contains(to), "{}", c.problem);
         assert!(c.problem.contains(owner), "{to}: {}", c.problem);
     }
@@ -2750,7 +2675,7 @@ fn a_copy_onto_what_every_image_generates_is_refused_before_the_build() {
 fn a_mount_over_a_path_the_image_owns_is_refused() {
     for at in ["/usr", "/etc/ssl", "/"] {
         let refused = expect_contradiction(&format!(
-            "schema: 2\nname: gw\nmounts:\n  - path: {at}\n    label: scratch\n"
+            "name: gw\nmounts:\n  - path: {at}\n    label: scratch\n"
         ));
         assert!(
             refused.problem.contains("is mounted over"),
@@ -2758,13 +2683,13 @@ fn a_mount_over_a_path_the_image_owns_is_refused() {
             refused.problem
         );
     }
-    accepts("schema: 2\nname: gw\nmounts:\n  - path: /srv/cache\n    label: scratch\n");
+    accepts("name: gw\nmounts:\n  - path: /srv/cache\n    label: scratch\n");
 }
 
 #[test]
 fn one_path_is_one_mount_whatever_mounts_it() {
     let twice = expect_contradiction(
-        "schema: 2\nname: gw\nmounts:\n  - path: /srv\n    label: one\n  - path: /srv\n    \
+        "name: gw\nmounts:\n  - path: /srv\n    label: one\n  - path: /srv\n    \
          label: two\n",
     );
     assert!(
@@ -2775,7 +2700,6 @@ fn one_path_is_one_mount_whatever_mounts_it() {
         twice.problem
     );
     let with_a_pool = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         storage:
           pools:
@@ -2801,7 +2725,6 @@ fn one_path_is_one_mount_whatever_mounts_it() {
 #[test]
 fn a_file_copied_where_a_mount_covers_it_is_refused() {
     let refused = expect_contradiction(indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./motd
@@ -2826,7 +2749,7 @@ fn a_file_copied_where_a_mount_covers_it_is_refused() {
 fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
     let kiosk = |body: &str| {
         format!(
-            "schema: 2\nname: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
+            "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
              user: kiosk\n{body}"
         )
     };
@@ -2860,7 +2783,7 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
 
 #[test]
 fn a_kiosk_runs_as_its_account_or_as_root_said_so_and_never_both() {
-    let root = "schema: 2\nname: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n  \
+    let root = "name: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n  \
                 display: console\n";
     accepts(root);
     let both = expect_contradiction(&root.replace(
@@ -2873,15 +2796,14 @@ fn a_kiosk_runs_as_its_account_or_as_root_said_so_and_never_both() {
         both.problem
     );
     let a_page_as_root = expect_contradiction(
-        "schema: 2\nname: lobby\nkiosk:\n  needs_root: true\n  url: https://example.com/\n",
+        "name: lobby\nkiosk:\n  needs_root: true\n  url: https://example.com/\n",
     );
     assert!(
         a_page_as_root.problem.contains("a web page shown as root"),
         "{}",
         a_page_as_root.problem
     );
-    let nobody =
-        expect_contradiction("schema: 2\nname: lobby\nkiosk:\n  command: [/usr/bin/console-app]\n");
+    let nobody = expect_contradiction("name: lobby\nkiosk:\n  command: [/usr/bin/console-app]\n");
     assert!(
         nobody.problem.contains("as nobody in particular"),
         "{}",
@@ -2894,7 +2816,7 @@ fn a_kiosk_runs_as_its_account_or_as_root_said_so_and_never_both() {
 fn a_kiosk_waits_for_a_declared_service() {
     let waits = |services: &str| {
         format!(
-            "schema: 2\nname: lobby\nusers:\n  - name: kiosk\n    service: true\n{services}\
+            "name: lobby\nusers:\n  - name: kiosk\n    service: true\n{services}\
              kiosk:\n  user: kiosk\n  url: http://localhost:8080/\n  service: dashboard\n"
         )
     };

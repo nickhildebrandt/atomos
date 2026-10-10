@@ -70,7 +70,7 @@ fn text(image: &Rootfs, path: &str) -> String {
 /// A kiosk, with whatever else the machine is.
 fn kiosk(rest: &str) -> String {
     format!(
-        "schema: 2\nname: lobby\n{rest}users:\n  - name: kiosk\n    service: true\nkiosk:\n  \
+        "name: lobby\n{rest}users:\n  - name: kiosk\n    service: true\nkiosk:\n  \
          user: kiosk\n  url: https://intranet.example.com/lobby\n"
     )
 }
@@ -83,7 +83,7 @@ const PAM: &str = "/etc/pam.d/atomos-kiosk";
 #[test]
 fn a_machine_without_a_kiosk_shows_nothing() {
     let sandbox = Recording::default();
-    let image = build("schema: 2\nname: server\n", &sandbox);
+    let image = build("name: server\n", &sandbox);
     for path in [UNIT, WESTON, POLICY, PAM] {
         assert!(!image.exists(path), "{path}");
     }
@@ -272,7 +272,7 @@ fn a_page_goes_nowhere_but_its_own_origin_and_the_ones_allowed() {
 /// A kiosk that shows an application instead of a page.
 fn application(rest: &str) -> String {
     format!(
-        "schema: 2\nname: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
+        "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
          kiosk\n  command: [/usr/bin/foot, --fullscreen]\n{rest}"
     )
 }
@@ -332,7 +332,7 @@ fn an_application_on_the_console_draws_in_text_with_no_compositor() {
 fn a_kiosk_that_needs_root_runs_as_root_and_one_that_waits_waits() {
     let root = text(
         &build(
-            "schema: 2\nname: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/app]\n  \
+            "name: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/app]\n  \
              display: console\n",
             &Recording::default(),
         ),

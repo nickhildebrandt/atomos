@@ -299,15 +299,12 @@ mod tests {
     fn a_timezone_tzdata_does_not_have_is_noticed_and_not_refused() {
         // Q-105: a misspelling, said before the build finds it -- and only
         // said, because a zone newer than the copy is real.
-        let config = crate::parse(
-            "t.yaml",
-            "schema: 2\nname: gw\nsystem:\n  timezone: Europe/Berlinn\n",
-        )
-        .expect("a note, never a refusal");
+        let config = crate::parse("t.yaml", "name: gw\nsystem:\n  timezone: Europe/Berlinn\n")
+            .expect("a note, never a refusal");
         let noticed = gather(&config);
         assert_eq!(noticed.len(), 1, "{noticed:?}");
         assert_eq!(noticed[0].field, "system.timezone");
-        assert_eq!(noticed[0].line, Some(4));
+        assert_eq!(noticed[0].line, Some(3));
         assert!(
             noticed[0]
                 .noticed
@@ -320,7 +317,7 @@ mod tests {
         for zone in ["Europe/Berlin", "Etc/GMT+1", "Europe/Kiev", "UTC"] {
             let config = crate::parse(
                 "t.yaml",
-                &format!("schema: 2\nname: gw\nsystem:\n  timezone: {zone}\n"),
+                &format!("name: gw\nsystem:\n  timezone: {zone}\n"),
             )
             .expect("it parses");
             assert_eq!(gather(&config), Vec::new(), "{zone}");
@@ -329,7 +326,7 @@ mod tests {
 
     #[test]
     fn a_configuration_with_no_resolvers_has_nothing_to_notice() {
-        let config = crate::parse("t.yaml", "schema: 2\nname: gw\n").expect("it parses");
+        let config = crate::parse("t.yaml", "name: gw\n").expect("it parses");
         assert_eq!(gather(&config), Vec::new());
     }
 
@@ -339,7 +336,7 @@ mod tests {
         // answers there and nothing ever will.
         let config = crate::parse(
             "t.yaml",
-            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\ndns:\n  upstream: [192.0.2.1, 192.0.2.2]\n",
         )
         .expect("it parses");

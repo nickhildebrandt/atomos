@@ -73,7 +73,7 @@ impl Sandbox for Packaging {
 }
 
 fn build(sandbox: &Packaging) -> Rootfs {
-    build_from("schema: 2\nname: gw\n", sandbox)
+    build_from("name: gw\n", sandbox)
 }
 
 fn build_from(source: &str, sandbox: &Packaging) -> Rootfs {
@@ -130,10 +130,7 @@ fn an_initramfs_that_appeared_anyway_does_not_ship() {
 
 #[test]
 fn the_step_is_there_whatever_the_configuration_says() {
-    for source in [
-        "schema: 2\nname: gw\n",
-        "schema: 2\nname: gw\npackages:\n  - vim\n",
-    ] {
+    for source in ["name: gw\n", "name: gw\npackages:\n  - vim\n"] {
         let config = parse("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
@@ -165,7 +162,7 @@ fn a_virtual_machine_gets_the_microcode_and_no_firmware_blobs() {
     // Virtual hardware needs no firmware (Q-068); the microcode still ships,
     // because the image does not know what its host's processor will be.
     let sandbox = Packaging::new(false);
-    build_from("schema: 2\nname: runner\ntarget: vm\n", &sandbox);
+    build_from("name: runner\ntarget: vm\n", &sandbox);
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(asked.contains(&"intel-microcode".to_owned()), "{asked:?}");
     for package in ["firmware-linux-nonfree", "firmware-misc-nonfree"] {

@@ -102,7 +102,7 @@ impl Module for Reads {
     }
 }
 
-const TWO_USERS: &str = "schema: 2\nname: gw\nusers:\n  - name: nick\n  - name: ada\n";
+const TWO_USERS: &str = "name: gw\nusers:\n  - name: nick\n  - name: ada\n";
 
 fn config(source: &str) -> Config {
     parse("gw.yaml", source).expect("the fixture must parse")
@@ -133,8 +133,7 @@ fn a_configuration_becomes_one_step_per_thing_it_asks_for() {
 
 #[test]
 fn a_configuration_that_asks_for_nothing_plans_nothing() {
-    let plan =
-        plan::derive(&config("schema: 2\nname: gw\n"), &with_users(1), &nothing()).expect("a plan");
+    let plan = plan::derive(&config("name: gw\n"), &with_users(1), &nothing()).expect("a plan");
     assert!(plan.is_empty());
     assert_eq!(
         plan.result(),
@@ -160,7 +159,7 @@ fn the_order_modules_were_registered_in_does_not_reach_the_plan() {
                 .add(Box::new(Always { id, after: &[] }))
                 .expect("registers");
         }
-        plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()).expect("a plan")
+        plan::derive(&config("name: gw\n"), &registry, &nothing()).expect("a plan")
     };
     assert_eq!(
         build(["apt", "files", "systemd"]),
@@ -184,8 +183,7 @@ fn a_declared_order_decides_which_steps_come_first() {
         }))
         .expect("registers");
 
-    let plan =
-        plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()).expect("a plan");
+    let plan = plan::derive(&config("name: gw\n"), &registry, &nothing()).expect("a plan");
     let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
     assert_eq!(order, ["apt", "files"]);
 }
@@ -206,7 +204,7 @@ fn a_key_depends_on_everything_before_it() {
     // key, or the cache would serve a layer built on something else.
     let one = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
     let other = plan::derive(
-        &config("schema: 2\nname: gw\nusers:\n  - name: nick\n    shell: /bin/sh\n  - name: ada\n"),
+        &config("name: gw\nusers:\n  - name: nick\n    shell: /bin/sh\n  - name: ada\n"),
         &with_users(1),
         &nothing(),
     )
@@ -350,7 +348,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
 
     let mut registry = Registry::new();
     registry.add(Box::new(Twice)).expect("registers");
-    let Err(error) = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()) else {
+    let Err(error) = plan::derive(&config("name: gw\n"), &registry, &nothing()) else {
         panic!("the same work twice should be refused");
     };
     assert!(
@@ -392,7 +390,7 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
 
     let mut registry = Registry::new();
     registry.add(Box::new(Refuses)).expect("registers");
-    let Err(error) = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()) else {
+    let Err(error) = plan::derive(&config("name: gw\n"), &registry, &nothing()) else {
         panic!("a module that refuses should stop the plan");
     };
     assert!(
@@ -409,7 +407,7 @@ fn an_order_that_cannot_exist_stops_the_plan_rather_than_producing_one() {
             .add(Box::new(Always { id, after }))
             .expect("registers");
     }
-    let Err(error) = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()) else {
+    let Err(error) = plan::derive(&config("name: gw\n"), &registry, &nothing()) else {
         panic!("a cycle has no plan");
     };
     assert!(
@@ -503,7 +501,7 @@ fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
     ] {
         registry.add(Box::new(module)).expect("registers");
     }
-    let plan = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing())
+    let plan = plan::derive(&config("name: gw\n"), &registry, &nothing())
         .unwrap_or_else(|error| panic!("{error}"));
     let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
     assert_eq!(order, ["z-writer", "a-reader"]);
@@ -530,7 +528,7 @@ fn declarations_that_contradict_each_other_stop_the_plan_and_say_why() {
     ] {
         registry.add(Box::new(module)).expect("registers");
     }
-    let Err(error) = plan::derive(&config("schema: 2\nname: gw\n"), &registry, &nothing()) else {
+    let Err(error) = plan::derive(&config("name: gw\n"), &registry, &nothing()) else {
         panic!("two declarations that cannot both hold");
     };
     let said = error.to_string();

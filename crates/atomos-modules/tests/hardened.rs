@@ -15,7 +15,6 @@ use atomos_modules::systemd::{Capability, Daemon, harden};
 
 /// A machine that runs a network, and so a resolver.
 const GATEWAY: &str = "\
-schema: 2
 name: gw
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -77,7 +76,7 @@ fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
 
 #[test]
 fn a_machine_that_runs_no_resolver_hardens_none() {
-    let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("parses");
+    let config = parse("gw.yaml", "name: gw\n").expect("parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let mut image = base::image();

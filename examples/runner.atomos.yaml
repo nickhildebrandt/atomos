@@ -4,7 +4,6 @@
 # pool below. With the pool it remembers its first boot; without one it would be
 # stateless and do that work on every boot.
 
-schema: 2
 name: runner
 description: A pipeline runner
 

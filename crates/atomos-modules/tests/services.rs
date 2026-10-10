@@ -44,7 +44,7 @@ fn every_unit_the_modules_enable_is_refused_as_a_service_name() {
             continue;
         }
         let source = format!(
-            "schema: 2\nname: gw\nservices:\n  - name: {unit}\n    description: x\n    command: /bin/true\n    isolated: true\n"
+            "name: gw\nservices:\n  - name: {unit}\n    description: x\n    command: /bin/true\n    isolated: true\n"
         );
         match atomos_config::parse("gw.yaml", &source) {
             Err(atomos_config::ConfigError::Invalid(invalid))
@@ -66,7 +66,7 @@ fn a_service_named_like_a_unit_a_package_installed_is_refused() {
         .expect("a packaged unit");
     let config = atomos_config::parse(
         "gw.yaml",
-        "schema: 2\nname: gw\nservices:\n  - name: cron\n    description: x\n    command: /bin/true\n    isolated: true\n",
+        "name: gw\nservices:\n  - name: cron\n    description: x\n    command: /bin/true\n    isolated: true\n",
     )
     .expect("a name the check step cannot know a package brings");
     let registry = atomos_modules::registry().expect("it registers");
@@ -99,7 +99,7 @@ fn a_service_that_names_its_runtime_has_one_directive_lifted_and_says_why() {
         let config = atomos_config::parse(
             "gw.yaml",
             &format!(
-                "schema: 2\nname: gw\nservices:\n  - name: app\n    description: x\n    \
+                "name: gw\nservices:\n  - name: app\n    description: x\n    \
                  command: /usr/bin/java -jar /srv/app.jar\n    isolated: true\n{runtime}"
             ),
         )

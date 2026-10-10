@@ -43,7 +43,6 @@ fn text(image: &Rootfs, path: &str) -> String {
 }
 
 const GATEWAY: &str = "\
-schema: 2
 name: gw
 domain: office.example.com
 dns:
@@ -185,9 +184,8 @@ fn a_network_we_only_joined_is_not_served() {
 
 #[test]
 fn a_machine_that_runs_no_network_serves_nothing() {
-    let image = build(
-        "schema: 2\nname: laptop\nnetworks:\n  - name: office\n    role: consumer\n    address: dhcp\n",
-    );
+    let image =
+        build("name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    address: dhcp\n");
     assert!(!image.exists("/etc/dnsmasq.d"));
 }
 
@@ -198,7 +196,7 @@ fn every_served_network_is_a_step_of_its_own() {
     // Adding a second network does not redo the first.
     let config = parse(
         "gw.yaml",
-        "schema: 2\nname: gw\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nnetworks:\n  \
+        "name: gw\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nnetworks:\n  \
          - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: guest\n    \
          role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n",
     )
@@ -321,7 +319,7 @@ fn a_machine_that_serves_nothing_asks_nothing() {
     // The check step refuses resolvers on a machine that serves no network, so
     // this is the other side of that: nothing is written either.
     let image = build(
-        "schema: 2\nname: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
+        "name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
          address: dhcp\n",
     );
     assert!(!image.exists("/etc/dnsmasq.d/00-upstream.conf"));
@@ -336,7 +334,6 @@ fn a_client_whose_address_was_written_down_keeps_it() {
     // firewall group, and the reservation follows from it (§11c).
     let image = build(
         "\
-schema: 2
 name: gw
 networks:
   - name: private
@@ -437,7 +434,7 @@ fn a_machine_that_only_joins_networks_takes_what_it_is_offered() {
     // by NetworkManager under /run, where its confinement lets it write, and
     // the machine's resolver file is a link to it (Q-091).
     let image = build(
-        "schema: 2\nname: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
+        "name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
          address: dhcp\n",
     );
     assert!(

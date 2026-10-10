@@ -10,10 +10,10 @@ use atomos_config::schema::Target;
 use atomos_config::{ConfigError, parse};
 use indoc::indoc;
 
-/// Every test file needs these two lines, and repeating them obscures the case
-/// under test.
+/// Every test file needs a name, and repeating it obscures the case under
+/// test.
 fn with_preamble(body: &str) -> String {
-    format!("schema: 2\nname: testbuild\n{body}")
+    format!("name: testbuild\n{body}")
 }
 
 fn expect_invalid(body: &str) -> atomos_config::error::Invalid {
@@ -27,7 +27,7 @@ fn expect_invalid(body: &str) -> atomos_config::error::Invalid {
 
 #[test]
 fn minimal_file_is_valid() {
-    let config = parse("test.yaml", "schema: 2\nname: minimal\n").expect("should parse");
+    let config = parse("test.yaml", "name: minimal\n").expect("should parse");
     assert_eq!(config.name.value, "minimal");
     assert!(config.system.is_none());
 }
@@ -151,38 +151,11 @@ fn a_kiosk_allows_origins_and_runs_a_command_as_written() {
     }
 }
 
-// --- schema version ----------------------------------------------------
-
-#[test]
-fn schema_version_one_is_rejected_with_a_useful_message() {
-    let source = "schema: 1\nname: old\n";
-    let ConfigError::Invalid(invalid) = parse("test.yaml", source).expect_err("v1 is not accepted")
-    else {
-        panic!("expected a validation error");
-    };
-    assert_eq!(invalid.field, "schema");
-    assert_eq!(invalid.found, "1");
-    assert!(
-        invalid.remedy.contains("clean break"),
-        "a v1 file should be told plainly that there is no conversion: {}",
-        invalid.remedy
-    );
-}
-
-#[test]
-fn a_future_schema_version_says_to_upgrade() {
-    let source = "schema: 99\nname: future\n";
-    let ConfigError::Invalid(invalid) = parse("test.yaml", source).expect_err("rejected") else {
-        panic!("expected a validation error");
-    };
-    assert!(invalid.remedy.contains("upgrade"), "{}", invalid.remedy);
-}
-
 // --- missing and unknown fields ---------------------------------------
 
 #[test]
 fn a_missing_required_field_is_a_parse_error() {
-    let err = parse("test.yaml", "schema: 2\n").expect_err("name is required");
+    let err = parse("test.yaml", "packages: [vim]\n").expect_err("name is required");
     assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
 }
 
@@ -205,14 +178,18 @@ fn an_unknown_field_inside_a_block_is_rejected() {
     // The file, the line and the column, once; and none of the lines around
     // it, which is where a secret would be.
     let said = err.to_string();
-    assert!(said.starts_with("test.yaml:5:3: "), "{said}");
+    assert!(said.starts_with("test.yaml:4:3: "), "{said}");
     assert!(said.contains("unknown field `timezon`"), "{said}");
     assert!(!said.contains(" | "), "no quoted lines: {said}");
 }
 
 #[test]
 fn a_wrong_type_is_a_parse_error() {
-    let err = parse("test.yaml", "schema: two\nname: x\n").expect_err("schema must be a number");
+    let err = parse(
+        "test.yaml",
+        "name: x\nstorage:\n  pools:\n    - name: data\n      disks: two\n",
+    )
+    .expect_err("disks must be a number");
     assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
 }
 
@@ -231,7 +208,7 @@ fn build_names_that_cannot_work_are_rejected() {
         ("\u{c4}", "non-ascii"), // written escaped: the source stays ASCII (§1)
         ("a.b", "dot"),
     ] {
-        let source = format!("schema: 2\nname: {name:?}\nsystem:\n  hostname: gw\n");
+        let source = format!("name: {name:?}\nsystem:\n  hostname: gw\n");
         let Err(ConfigError::Invalid(invalid)) = parse("test.yaml", &source) else {
             panic!("{name:?} should be rejected ({why})");
         };
@@ -246,13 +223,13 @@ fn a_build_name_at_the_length_limit_is_accepted_and_one_over_is_not() {
     let at_limit = "a".repeat(64);
     parse(
         "t.yaml",
-        &format!("schema: 2\nname: {at_limit}\nsystem:\n  hostname: gw\n"),
+        &format!("name: {at_limit}\nsystem:\n  hostname: gw\n"),
     )
     .expect("64 is allowed");
     let over = "a".repeat(65);
     let Err(ConfigError::Invalid(invalid)) = parse(
         "t.yaml",
-        &format!("schema: 2\nname: {over}\nsystem:\n  hostname: gw\n"),
+        &format!("name: {over}\nsystem:\n  hostname: gw\n"),
     ) else {
         panic!("65 is not");
     };
@@ -303,7 +280,7 @@ fn a_name_that_would_be_an_invalid_hostname_needs_one_of_its_own() {
     // carry an underscore that a hostname may not. Refused rather than
     // changed: picking office-gateway or officegateway would be a guess (§6a).
     let ConfigError::Invalid(invalid) =
-        parse("t.yaml", "schema: 2\nname: office_gateway\n").expect_err("refused")
+        parse("t.yaml", "name: office_gateway\n").expect_err("refused")
     else {
         panic!("expected a validation error");
     };
@@ -315,7 +292,7 @@ fn a_name_that_would_be_an_invalid_hostname_needs_one_of_its_own() {
     );
     parse(
         "t.yaml",
-        "schema: 2\nname: office_gateway\nsystem:\n  hostname: gw01\n",
+        "name: office_gateway\nsystem:\n  hostname: gw01\n",
     )
     .expect("with a hostname of its own, the name may keep its underscore");
 }
@@ -448,7 +425,6 @@ fn a_validation_error_names_the_line_it_came_from() {
     // §6: the location is carried, not reconstructed. The bad value sits on
     // line 4, and that is what the reader must be pointed at.
     let source = indoc! {"
-        schema: 2
         name: test_build
         system:
           hostname: -nope
@@ -456,7 +432,7 @@ fn a_validation_error_names_the_line_it_came_from() {
     let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("rejected") else {
         panic!("expected a validation error");
     };
-    assert_eq!(invalid.location.line, 4, "wrong line in: {invalid}");
+    assert_eq!(invalid.location.line, 3, "wrong line in: {invalid}");
     assert_eq!(invalid.path, "gw.yaml");
 }
 
@@ -471,7 +447,7 @@ fn a_validation_error_says_what_to_do() {
 
 #[test]
 fn a_parse_error_names_the_file() {
-    let err = parse("somewhere/gw.yaml", "schema: 2\n").expect_err("rejected");
+    let err = parse("somewhere/gw.yaml", "").expect_err("rejected");
     assert!(err.to_string().contains("somewhere/gw.yaml"), "{err}");
 }
 
@@ -519,7 +495,6 @@ fn real_package_names_are_accepted() {
 #[test]
 fn a_bad_package_name_names_the_line_it_is_on() {
     let source = indoc! {"
-        schema: 2
         name: testbuild
         packages:
           - vim
@@ -529,7 +504,7 @@ fn a_bad_package_name_names_the_line_it_is_on() {
         panic!("expected a validation error");
     };
     assert_eq!(
-        invalid.location.line, 5,
+        invalid.location.line, 4,
         "the second entry is the bad one: {invalid}"
     );
 }
@@ -644,7 +619,6 @@ fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
 fn a_security_key_is_accepted() {
     // Ed25519 on a FIDO token: the private key never leaves it (Q-087).
     let source = indoc! {"
-        schema: 2
         name: gw
         users:
           - name: nick
@@ -677,7 +651,7 @@ fn an_ssh_block_that_lets_nobody_in_is_refused() {
     assert_eq!(invalid.field, "ssh.users");
     // An empty list has no entry to point at, so the error points at the list
     // (two lines below where the body starts: the preamble comes first).
-    assert_eq!((invalid.location.line, invalid.location.column), (10, 10));
+    assert_eq!((invalid.location.line, invalid.location.column), (9, 10));
     assert!(
         invalid.remedy.contains("restrict no account"),
         "{}",
@@ -692,7 +666,7 @@ fn an_ssh_block_reachable_from_nowhere_points_at_the_empty_list() {
          ssh:\n  reachable_from: []\n  users:\n    - name: nick\n      keys: generate\n",
     );
     assert_eq!(invalid.field, "ssh.reachable_from");
-    assert_eq!((invalid.location.line, invalid.location.column), (6, 19));
+    assert_eq!((invalid.location.line, invalid.location.column), (5, 19));
 }
 
 #[test]
@@ -819,25 +793,25 @@ fn a_long_bad_key_is_truncated_in_the_error() {
 fn a_parse_error_states_the_position_once() {
     // The library states the position in its own message and so do we, with the
     // file name it does not have. Printing both reads badly enough to be a bug.
-    let source = "schema: 2\nname: gw\nsystem:\n  keybord: de\n";
+    let source = "name: gw\nsystem:\n  keybord: de\n";
     let err = parse("gw.yaml", source).expect_err("rejected");
     let rendered = err.to_string();
     let first = rendered.lines().next().unwrap_or_default();
-    assert!(first.starts_with("gw.yaml:4:3:"), "{first}");
+    assert!(first.starts_with("gw.yaml:3:3:"), "{first}");
     assert!(
-        !first.contains("line 4 column 3"),
+        !first.contains("line 3 column 3"),
         "the position is restated: {first}"
     );
 
     // And the same for the variables block, which is read on its own first.
-    let source = "schema: 2\nname: gw\nvariables:\n  a:\n    value: [one, two\n";
+    let source = "name: gw\nvariables:\n  a:\n    value: [one, two\n";
     let err = atomos_config::schema::variables::block_of("gw.yaml", source)
         .expect_err("an unclosed list");
     let rendered = err.to_string();
     let first = rendered.lines().next().unwrap_or_default();
-    assert!(first.starts_with("gw.yaml:5:12:"), "{first}");
+    assert!(first.starts_with("gw.yaml:4:12:"), "{first}");
     assert!(
-        !first.contains("line 5"),
+        !first.contains("line 4"),
         "the position is restated: {first}"
     );
 }
@@ -848,12 +822,12 @@ fn a_key_written_twice_is_said_without_the_library_s_advice_to_itself() {
     // reading the error has no options to set: a key is written once.
     use atomos_config::schema::variables::block_of;
 
-    let twice = parse("gw.yaml", "schema: 2\nname: gw\nname: gx\n")
+    let twice = parse("gw.yaml", "name: gw\nname: gx\n")
         .expect_err("a key twice")
         .to_string();
     let in_the_block = block_of(
         "gw.yaml",
-        "schema: 2\nname: gw\nvariables:\n  a:\n    value: one\n  a:\n    value: two\n",
+        "name: gw\nvariables:\n  a:\n    value: one\n  a:\n    value: two\n",
     )
     .expect_err("a variable twice")
     .to_string();
@@ -869,36 +843,27 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
     // "use Option<String>" and "use from_multiple" are advice to the program
     // that called the parser, which the person reading has no way to take.
     for (source, said) in [
+        ("- - name: gw\n", "expected `key: value` lines here"),
         (
-            "- schema: 2\n- name: gw\n",
+            "name: gw\nsystem: [de]\n",
             "expected `key: value` lines here",
         ),
+        ("name: gw\npackages: vim\n", "expected a list here"),
+        ("name: [gw\n", "expected a single value here"),
         (
-            "schema: 2\nname: gw\nsystem: [de]\n",
-            "expected `key: value` lines here",
-        ),
-        (
-            "schema: 2\nname: gw\npackages: vim\n",
-            "expected a list here",
-        ),
-        ("schema: 2\nname: [gw\n", "expected a single value here"),
-        (
-            "schema: two\nname: gw\n",
+            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: two\n",
             "a whole number from 0 to 4294967295",
         ),
         (
-            "schema: 2\nname: gw\nnetworks:\n  - name: lan\n    vlan: 70000\n",
+            "name: gw\nnetworks:\n  - name: lan\n    vlan: 70000\n",
             "a whole number from 0 to 65535",
         ),
         (
-            "schema: 2\nname: gw\nservices:\n  - name: m\n    isolated: maybe\n",
+            "name: gw\nservices:\n  - name: m\n    isolated: maybe\n",
             "expected true or false here",
         ),
-        (
-            "schema: 2\nname:\n",
-            "expected a value here, and found none",
-        ),
-        ("schema: 2\nname: gw\n---\n", "multiple found"),
+        ("name:\n", "expected a value here, and found none"),
+        ("name: gw\n---\n", "multiple found"),
     ] {
         let message = parse("gw.yaml", source).expect_err("refused").to_string();
         assert!(message.contains(said), "for {source:?}: {message}");
@@ -974,7 +939,7 @@ fn a_tree_never_replaces_what_atomos_writes() {
          dot_files: false\n    replaces_atomos: true\n",
     );
     assert_eq!(invalid.field, "files.replaces_atomos");
-    assert_eq!(invalid.location.line, 8);
+    assert_eq!(invalid.location.line, 7);
 }
 
 // --- networks ----------------------------------------------------------
@@ -1281,7 +1246,7 @@ fn a_single_label_is_not_a_domain() {
 #[test]
 fn a_local_or_public_fqdn_is_accepted() {
     for good in ["gw.local", "office.example.com", "a.b.c.d.example"] {
-        parse("t.yaml", &format!("schema: 2\nname: gw\ndomain: {good}\n"))
+        parse("t.yaml", &format!("name: gw\ndomain: {good}\n"))
             .unwrap_or_else(|e| panic!("{good} should parse: {e}"));
     }
 }
@@ -1370,7 +1335,6 @@ fn a_passphrase_written_out_is_said_before_any_other_mistake() {
     // Behind another error it would stay in the file -- and in whatever the
     // file is committed to -- while the other one is fixed.
     let source = indoc! {"
-        schema: 2
         name: Kiosk
         networks:
           - name: office
@@ -1409,7 +1373,7 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
         panic!("expected a validation error, which quotes no source line");
     };
     assert_eq!(invalid.field, "networks.wlan.passphrase");
-    assert_eq!(invalid.location.line, 9);
+    assert_eq!(invalid.location.line, 8);
     let rendered = invalid.to_string();
     assert!(
         !rendered.contains("hunter2"),
@@ -1630,7 +1594,6 @@ fn a_recursive_copy_must_answer_the_dot_file_question() {
     // No default, because both answers are wrong often enough: leaving them
     // out drops an .htaccess silently, taking them along ships a .git.
     let source = indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./site
@@ -1651,7 +1614,6 @@ fn answering_the_dot_file_question_without_recursing_is_refused() {
     // One file is one file; there is nothing for the answer to decide, and a
     // field that does nothing reads as though it does.
     let source = indoc! {"
-        schema: 2
         name: gw
         files:
           - from: ./motd
@@ -1664,7 +1626,7 @@ fn answering_the_dot_file_question_without_recursing_is_refused() {
     };
     assert_eq!(invalid.field, "files.dot_files");
     assert_eq!(
-        invalid.location.line, 6,
+        invalid.location.line, 5,
         "it points at the field, not the block"
     );
 }
@@ -1673,7 +1635,7 @@ fn answering_the_dot_file_question_without_recursing_is_refused() {
 fn both_answers_are_accepted_and_carried() {
     for answer in [true, false] {
         let source = format!(
-            "schema: 2\nname: gw\nfiles:\n  - from: ./site\n    to: /srv/site\n    \
+            "name: gw\nfiles:\n  - from: ./site\n    to: /srv/site\n    \
              recursive: true\n    dot_files: {answer}\n"
         );
         let config = parse("gw.yaml", &source).expect("a complete answer");
@@ -1691,7 +1653,6 @@ fn both_answers_are_accepted_and_carried() {
 #[test]
 fn a_service_is_four_things_and_no_more() {
     let source = indoc! {"
-        schema: 2
         name: gw
         services:
           - name: metrics
@@ -1727,7 +1688,6 @@ fn whether_a_service_is_isolated_has_no_default() {
     // service nobody decided about, and the two answers have very different
     // consequences.
     let source = indoc! {"
-        schema: 2
         name: gw
         services:
           - name: metrics
@@ -1751,7 +1711,7 @@ fn a_command_has_to_be_something_systemd_can_run() {
         ("/bin/sh -c a && b", "shell punctuation"),
     ] {
         let source = format!(
-            "schema: 2\nname: gw\nservices:\n  - name: thing\n    description: A thing\n    \
+            "name: gw\nservices:\n  - name: thing\n    description: A thing\n    \
              command: \"{command}\"\n    isolated: true\n"
         );
         let ConfigError::Invalid(invalid) =
@@ -1770,7 +1730,6 @@ fn a_command_has_to_be_something_systemd_can_run() {
 #[test]
 fn a_command_that_needs_a_shell_is_told_where_the_shell_went() {
     let source = indoc! {"
-        schema: 2
         name: gw
         services:
           - name: thing
@@ -1801,7 +1760,7 @@ fn a_command_is_split_on_spaces_and_nothing_else_so_quoting_is_refused() {
         (r#""/usr/bin/thing\nsecond""#, "control character"),
     ] {
         let source = format!(
-            "schema: 2\nname: gw\nservices:\n  - name: thing\n    description: A thing\n    \
+            "name: gw\nservices:\n  - name: thing\n    description: A thing\n    \
              command: {command}\n    isolated: true\n"
         );
         let ConfigError::Invalid(invalid) = parse("gw.yaml", &source).expect_err("refused") else {
@@ -1857,7 +1816,7 @@ fn a_service_description_is_one_line_of_a_unit() {
 fn a_service_name_becomes_a_unit_file_so_it_has_to_be_one() {
     for name in ["Metrics", "my service", "-leading", "a".repeat(65).as_str()] {
         let source = format!(
-            "schema: 2\nname: gw\nservices:\n  - name: \"{name}\"\n    description: A thing\n    \
+            "name: gw\nservices:\n  - name: \"{name}\"\n    description: A thing\n    \
              command: /usr/bin/thing\n    isolated: true\n"
         );
         assert!(
@@ -1870,7 +1829,6 @@ fn a_service_name_becomes_a_unit_file_so_it_has_to_be_one() {
 #[test]
 fn a_port_of_zero_is_not_a_port_anybody_can_be_told_to_reach() {
     let source = indoc! {"
-        schema: 2
         name: gw
         services:
           - name: thing
@@ -2054,8 +2012,8 @@ fn there_is_no_release_to_choose() {
     // refused by name rather than read and ignored: a configuration that still
     // says `release: bookworm` would otherwise build trixie while its author
     // believes otherwise.
-    let error = parse("gw.yaml", "schema: 2\nname: gw\nrelease: bookworm\n")
-        .expect_err("the field does not exist");
+    let error =
+        parse("gw.yaml", "name: gw\nrelease: bookworm\n").expect_err("the field does not exist");
     assert!(error.to_string().contains("release"), "{error}");
 }
 
@@ -2068,7 +2026,7 @@ fn every_hardware_category_is_accepted_and_settled_into_one_order() {
 
     let config = parse(
         "gw.yaml",
-        "schema: 2\nname: gw\ndrivers: [wifi, audio, nvidia_graphics, intel_graphics, amd_graphics]\n",
+        "name: gw\ndrivers: [wifi, audio, nvidia_graphics, intel_graphics, amd_graphics]\n",
     )
     .expect("all five are categories");
 
@@ -2105,8 +2063,8 @@ fn something_that_is_not_a_hardware_category_is_not_silently_ignored() {
     // somebody will make. It has to be a refusal: a list with an unknown word in
     // it that installed the rest would be a machine missing exactly the driver
     // its operator was thinking about.
-    let error = parse("gw.yaml", "schema: 2\nname: gw\ndrivers: [radeon]\n")
-        .expect_err("a chipset is not a category");
+    let error =
+        parse("gw.yaml", "name: gw\ndrivers: [radeon]\n").expect_err("a chipset is not a category");
     let said = error.to_string();
     assert!(
         said.contains("drivers") || said.contains("radeon"),
@@ -2123,7 +2081,6 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
     // The point of reading the block on its own: the rest of the file is still
     // full of tags and is not YAML anybody can parse.
     let source = indoc! {"
-        schema: 2
         name: gw
 
         variables:
@@ -2173,7 +2130,7 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
 
     // And a file with no block at all is not an error; it has no variables.
     assert!(
-        block_of("gw.yaml", "schema: 2\nname: gw\n")
+        block_of("gw.yaml", "name: gw\n")
             .expect("no block is fine")
             .is_empty()
     );
@@ -2186,7 +2143,6 @@ fn a_mistake_in_the_block_is_reported_against_the_line_in_the_file() {
     // The block is parsed out of the middle of a file, so its own line numbers
     // are useless unless they are the file's. They are.
     let source = indoc! {"
-        schema: 2
         name: gw
         description: something
 
@@ -2196,7 +2152,7 @@ fn a_mistake_in_the_block_is_reported_against_the_line_in_the_file() {
     "};
     let error = block_of("gw.yaml", source).expect_err("git is not an absolute path");
     let said = error.to_string();
-    assert!(said.contains("gw.yaml:7"), "{said}");
+    assert!(said.contains("gw.yaml:6"), "{said}");
     assert!(said.contains("PATH"), "and why: {said}");
 }
 
@@ -2263,7 +2219,7 @@ fn a_comment_that_mentions_a_tag_is_not_a_variable() {
 
     let variables = block_of(
         "gw.yaml",
-        "schema: 2\nvariables:\n  # {{ a }} is the release\n  a:\n    value: one\n\
+        "variables:\n  # {{ a }} is the release\n  a:\n    value: one\n\
          # use {{ a }} below\nname: gw\n",
     )
     .expect("comments are not variables");
@@ -2285,7 +2241,7 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
         ("9223372036854775808", "in quotes it is text"),
         ("-1e19", "in quotes it is text"),
     ] {
-        let source = format!("schema: 2\nname: gw\nvariables:\n  v:\n    value: {value}\n");
+        let source = format!("name: gw\nvariables:\n  v:\n    value: {value}\n");
         let error = block_of("gw.yaml", &source).expect_err("no value a variable can hold");
         let message = error.to_string();
         assert!(message.contains(said), "for {value}: {message}");
@@ -2309,7 +2265,7 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
         ("9223372036854775807", Datum::Number(i64::MAX)),
         ("-9223372036854775808", Datum::Number(i64::MIN)),
     ] {
-        let source = format!("schema: 2\nname: gw\nvariables:\n  v:\n    value: {value}\n");
+        let source = format!("name: gw\nvariables:\n  v:\n    value: {value}\n");
         let variables = block_of("gw.yaml", &source).expect("a number a variable holds");
         assert_eq!(variables["v"].value.from(), Some(From::Literal(held)));
     }
@@ -2337,11 +2293,11 @@ fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
     use atomos_config::schema::variables::block_of;
 
     for (block, line) in [
-        ("variables:\n  a: {}\n", 4),
-        ("variables:\n  a:\n    parse: yaml\n", 5),
-        ("variables:\n  a:\n    command: []\n", 5),
+        ("variables:\n  a: {}\n", 3),
+        ("variables:\n  a:\n    parse: yaml\n", 4),
+        ("variables:\n  a:\n    command: []\n", 4),
     ] {
-        let source = format!("schema: 2\nname: gw\n{block}");
+        let source = format!("name: gw\n{block}");
         let ConfigError::Invalid(through_the_block) =
             block_of("gw.yaml", &source).expect_err("refused")
         else {
@@ -2360,7 +2316,7 @@ fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
     // And a working directory for something that does not run is its own line.
     let error = expect_invalid("variables:\n  a:\n    value: one\n    working_directory: src\n");
     assert_eq!(error.field, "variables.a.working_directory");
-    assert_eq!(error.location.line, 6, "{error}");
+    assert_eq!(error.location.line, 5, "{error}");
 }
 
 #[test]
@@ -2369,7 +2325,7 @@ fn yaml_the_block_itself_cannot_hold_is_reported_as_the_block() {
 
     let error = block_of(
         "gw.yaml",
-        "schema: 2\nname: gw\nvariables:\n  a:\n    value: [one, two\n",
+        "name: gw\nvariables:\n  a:\n    value: [one, two\n",
     )
     .expect_err("an unclosed list");
     let said = error.to_string();
@@ -2453,7 +2409,7 @@ fn only_output_is_parsed_and_only_as_yaml() {
     assert!(
         parse(
             "gw.yaml",
-            "schema: 2\nname: gw\nvariables:\n  a:\n    file: x.json\n    parse: json\n"
+            "name: gw\nvariables:\n  a:\n    file: x.json\n    parse: json\n"
         )
         .is_err(),
         "json is read as yaml, and has no key of its own"
@@ -2485,16 +2441,16 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
     let network = "networks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
                    address: 192.168.10.1/24\n";
     for (body, field, line) in [
-        ("packages: [vim, curl, vim]\n".to_owned(), "packages", 3),
+        ("packages: [vim, curl, vim]\n".to_owned(), "packages", 2),
         (
             "users:\n  - name: nick\n    groups: [sudo, adm, sudo]\n".to_owned(),
             "users.groups",
-            5,
+            4,
         ),
         (
             format!("users:\n  - name: nick\n    ssh_keys:\n      - {key}\n      - {key}\n"),
             "users.ssh_keys",
-            7,
+            6,
         ),
         (
             format!(
@@ -2502,7 +2458,7 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
                  - name: nick\n      keys: generate\n"
             ),
             "ssh.reachable_from",
-            9,
+            8,
         ),
         (
             format!(
@@ -2510,7 +2466,7 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
                  isolated: false\n    port: 9100\n    reachable_from: [private, private]\n"
             ),
             "services.reachable_from",
-            14,
+            13,
         ),
     ] {
         let invalid = expect_invalid(&body);

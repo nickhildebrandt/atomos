@@ -84,7 +84,7 @@ fn a_configuration_that_names_no_hardware_gets_none_of_this() {
     // nobody asked for anything. A server that carries a Mesa stack because
     // somewhere a default said graphics is the failure this block exists to
     // avoid.
-    let (image, asked) = build("schema: 2\nname: gw\n");
+    let (image, asked) = build("name: gw\n");
     assert!(!image.exists(MODULES_LOAD));
     for name in [
         "mesa-vulkan-drivers",
@@ -101,7 +101,7 @@ fn a_configuration_that_names_no_hardware_gets_none_of_this() {
 
 #[test]
 fn a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share() {
-    let (_, asked) = build("schema: 2\nname: gw\ndrivers: [amd_graphics]\n");
+    let (_, asked) = build("name: gw\ndrivers: [amd_graphics]\n");
 
     for name in [
         // The vendor's half.
@@ -132,7 +132,7 @@ fn no_graphics_category_brings_a_display_server() {
     // category names one or a driver that is nothing without one. The oracle
     // below checks the same thing against Debian's own dependency graph.
     let (image, asked) =
-        build("schema: 2\nname: gw\ndrivers: [amd_graphics, intel_graphics, nvidia_graphics]\n");
+        build("name: gw\ndrivers: [amd_graphics, intel_graphics, nvidia_graphics]\n");
     for name in THE_X_SERVER {
         assert!(
             !asked.iter().any(|word| word == name),
@@ -163,7 +163,7 @@ fn audio_names_what_recommends_would_have_brought() {
     // The trap: recommends are never installed (§15.5), and ALSA's routing
     // configuration is a recommends of the sound library. Without it a modern
     // laptop has a sound card and no way to reach its speakers.
-    let (_, asked) = build("schema: 2\nname: gw\ndrivers: [audio]\n");
+    let (_, asked) = build("name: gw\ndrivers: [audio]\n");
     for name in [
         "pipewire",
         "wireplumber",
@@ -180,7 +180,7 @@ fn wifi_names_the_two_pieces_the_backend_only_recommends() {
     // Same trap, and this one is what makes a wireless network work at all:
     // network-manager *recommends* wpasupplicant and wireless-regdb, so both
     // are absent on a machine that installs only what it depends on.
-    let (_, asked) = build("schema: 2\nname: gw\ndrivers: [wifi]\n");
+    let (_, asked) = build("name: gw\ndrivers: [wifi]\n");
     for name in [
         "wpasupplicant",
         "wireless-regdb",
@@ -205,12 +205,12 @@ fn the_same_categories_in_a_different_order_are_the_same_step() {
             .key
     };
     assert_eq!(
-        key("schema: 2\nname: gw\ndrivers: [audio, amd_graphics]\n"),
-        key("schema: 2\nname: gw\ndrivers: [amd_graphics, audio]\n")
+        key("name: gw\ndrivers: [audio, amd_graphics]\n"),
+        key("name: gw\ndrivers: [amd_graphics, audio]\n")
     );
     assert_ne!(
-        key("schema: 2\nname: gw\ndrivers: [audio]\n"),
-        key("schema: 2\nname: gw\ndrivers: [audio, wifi]\n")
+        key("name: gw\ndrivers: [audio]\n"),
+        key("name: gw\ndrivers: [audio, wifi]\n")
     );
 }
 
@@ -404,8 +404,7 @@ const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
 fn a_wireless_card_is_told_the_country_the_configuration_implies() {
     // Derived from the timezone (Q-067): the machine is in Germany, and the
     // card is told so when the regulatory core loads.
-    let (image, _) =
-        build("schema: 2\nname: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [wifi]\n");
+    let (image, _) = build("name: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [wifi]\n");
     let written =
         String::from_utf8(image.read(REGULATORY).expect("the file").to_vec()).expect("text");
     assert!(
@@ -416,8 +415,7 @@ fn a_wireless_card_is_told_the_country_the_configuration_implies() {
 
 #[test]
 fn nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card() {
-    let (image, _) =
-        build("schema: 2\nname: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [audio]\n");
+    let (image, _) = build("name: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [audio]\n");
     assert!(!image.exists(REGULATORY));
 }
 
@@ -435,11 +433,8 @@ fn the_country_reaches_the_key_only_where_it_decides_something() {
             .expect("the step")
             .key
     };
-    let wifi =
-        |zone: &str| format!("schema: 2\nname: gw\nsystem:\n  timezone: {zone}\ndrivers: [wifi]\n");
-    let audio = |zone: &str| {
-        format!("schema: 2\nname: gw\nsystem:\n  timezone: {zone}\ndrivers: [audio]\n")
-    };
+    let wifi = |zone: &str| format!("name: gw\nsystem:\n  timezone: {zone}\ndrivers: [wifi]\n");
+    let audio = |zone: &str| format!("name: gw\nsystem:\n  timezone: {zone}\ndrivers: [audio]\n");
 
     assert_ne!(key(&wifi("America/Sao_Paulo")), key(&wifi("Europe/Berlin")));
     assert_eq!(

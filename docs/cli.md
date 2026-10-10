@@ -142,11 +142,11 @@ fail.
 $ atomos validate examples/office-gateway.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from name:10                                        │
-│ identity:pretty_name            level One    from description:11                                 │
-│ system:hostname/file            level One    from system.hostname:17                             │
-│ system:hostname/live            level Three  from system.hostname:17                             │
-│ system:fqdn                     level Three  from domain:14                                      │
+│ identity:image_id               level One    from name:9                                         │
+│ identity:pretty_name            level One    from description:10                                 │
+│ system:hostname/file            level One    from system.hostname:16                             │
+│ system:hostname/live            level Three  from system.hostname:16                             │
+│ system:fqdn                     level Three  from domain:13                                      │
 ...
 ```
 

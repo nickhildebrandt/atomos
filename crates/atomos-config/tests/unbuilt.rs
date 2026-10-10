@@ -18,7 +18,7 @@ fn about(source: &str) -> Vec<&'static str> {
 
 #[test]
 fn a_configuration_that_declares_none_of_it_hears_nothing() {
-    assert_eq!(about("schema: 2\nname: gw\n"), Vec::<&str>::new());
+    assert_eq!(about("name: gw\n"), Vec::<&str>::new());
 }
 
 #[test]
@@ -30,7 +30,7 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
     .expect("the example");
     assert_eq!(about(&source), ["storage", "networks", "vault: references"]);
 
-    let installer = "schema: 2\nname: gw\noutput: [uki, live_installer]\n";
+    let installer = "name: gw\noutput: [uki, live_installer]\n";
     assert_eq!(about(installer), ["output: live_installer"]);
 }
 
@@ -40,7 +40,7 @@ fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
                 enforce_integrity: false\n      subvolumes:\n        - name: work\n          \
                 mount: /srv/work\n";
     let said = |rest: &str| {
-        derive(&parse("gw.yaml", &format!("schema: 2\nname: gw\n{pool}{rest}")).expect("parses"))
+        derive(&parse("gw.yaml", &format!("name: gw\n{pool}{rest}")).expect("parses"))
             .into_iter()
             .find(|part| part.about == "storage")
             .expect("named")
@@ -57,7 +57,7 @@ fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
 
 #[test]
 fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
-    let source = "schema: 2\nname: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
+    let source = "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
                   encrypted: true\n      subvolumes:\n        - name: work\n          \
                   mount: /srv/work\n";
     let config = parse("gw.yaml", source).expect("it parses");
@@ -65,5 +65,5 @@ fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
         .into_iter()
         .find(|claim| claim.id == "storage:encrypted/data")
         .expect("claimed");
-    assert_eq!(claim.origin.line, Some(7));
+    assert_eq!(claim.origin.line, Some(6));
 }

@@ -68,7 +68,7 @@ fn build(source: &str, cache: &Cache) -> (Rootfs, run::Report) {
     (image, report)
 }
 
-const GATEWAY: &str = "schema: 2\nname: gw\nsystem:\n  hostname: gw01\n  timezone: Europe/Berlin\n\
+const GATEWAY: &str = "name: gw\nsystem:\n  hostname: gw01\n  timezone: Europe/Berlin\n\
                        \nusers:\n  - name: ada\n";
 
 #[test]
@@ -103,7 +103,7 @@ fn a_change_costs_the_step_it_changed_and_everything_after_it() {
     let workspace = Workspace::new("changed");
     build(GATEWAY, &workspace.cache());
 
-    let changed = "schema: 2\nname: gw\nsystem:\n  hostname: other\n  timezone: Europe/Berlin\n\
+    let changed = "name: gw\nsystem:\n  hostname: other\n  timezone: Europe/Berlin\n\
                    \nusers:\n  - name: ada\n";
     let (_, report) = build(changed, &workspace.cache());
 

@@ -62,7 +62,7 @@ fn target(rootfs: &Rootfs, path: &str) -> String {
 
 #[test]
 fn the_timezone_is_the_link_the_c_library_follows() {
-    let rootfs = build("schema: 2\nname: gw\nsystem:\n  timezone: Europe/Berlin\n");
+    let rootfs = build("name: gw\nsystem:\n  timezone: Europe/Berlin\n");
     assert_eq!(
         target(&rootfs, "/etc/localtime"),
         "/usr/share/zoneinfo/Europe/Berlin"
@@ -74,7 +74,7 @@ fn the_timezone_defaults_to_utc_and_replaces_what_the_image_had() {
     // The base image ships /etc/localtime pointing at Etc/UTC. A module that
     // could not replace a link would leave the image's answer in place and
     // report success.
-    let rootfs = build("schema: 2\nname: gw\n");
+    let rootfs = build("name: gw\n");
     assert_eq!(target(&rootfs, "/etc/localtime"), "/usr/share/zoneinfo/UTC");
 }
 
@@ -83,7 +83,7 @@ fn there_is_no_second_place_holding_the_timezone() {
     // /etc/timezone is Debian's, holds the same fact in another notation, and
     // is deliberately not written (§11c): two places are one to change and one
     // to forget.
-    let rootfs = build("schema: 2\nname: gw\nsystem:\n  timezone: Europe/Berlin\n");
+    let rootfs = build("name: gw\nsystem:\n  timezone: Europe/Berlin\n");
     assert!(!rootfs.exists("/etc/timezone"));
 }
 
@@ -93,7 +93,7 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
     // nothing about it looks wrong afterwards.
     let config = parse(
         "gw.yaml",
-        "schema: 2\nname: gw\nsystem:\n  timezone: Europe/Atlantis\n",
+        "name: gw\nsystem:\n  timezone: Europe/Atlantis\n",
     )
     .expect("the schema accepts the shape; the image is what has no such zone");
     let registry = atomos_modules::registry().expect("it registers");
@@ -119,11 +119,8 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
 fn a_region_is_not_a_zone() {
     // `Europe` is a directory under /usr/share/zoneinfo, so it is there --
     // and a link to it is a machine on UTC.
-    let config = parse(
-        "gw.yaml",
-        "schema: 2\nname: gw\nsystem:\n  timezone: Europe\n",
-    )
-    .expect("the schema accepts the shape; the image is what has no such zone");
+    let config = parse("gw.yaml", "name: gw\nsystem:\n  timezone: Europe\n")
+        .expect("the schema accepts the shape; the image is what has no such zone");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -148,7 +145,7 @@ fn a_region_is_not_a_zone() {
 fn the_keyboard_is_written_for_the_console_and_for_everything_else() {
     // One fact, two spellings, one file -- and the second name for it is the
     // link Debian's own tmpfiles rule writes, so nothing has to win.
-    let rootfs = build("schema: 2\nname: gw\nsystem:\n  keyboard: de\n");
+    let rootfs = build("name: gw\nsystem:\n  keyboard: de\n");
 
     let keyboard = text(&rootfs, "/etc/default/keyboard");
     assert!(
@@ -170,7 +167,7 @@ fn the_name_systemd_reads_it_under_is_the_link_debian_writes() {
     // install. Found by looking at a built image.
     use atomos_modulekit::rootfs::Content;
 
-    let rootfs = build("schema: 2\nname: gw\nsystem:\n  keyboard: de\n");
+    let rootfs = build("name: gw\nsystem:\n  keyboard: de\n");
     assert_eq!(
         rootfs
             .entry("/etc/vconsole.conf")
@@ -183,7 +180,7 @@ fn the_name_systemd_reads_it_under_is_the_link_debian_writes() {
 
 #[test]
 fn the_keyboard_defaults_to_us_and_says_where_it_came_from() {
-    let rootfs = build("schema: 2\nname: gw\n");
+    let rootfs = build("name: gw\n");
     let keyboard = text(&rootfs, "/etc/default/keyboard");
     assert!(keyboard.contains("KEYMAP=us"), "{keyboard}");
     assert!(keyboard.starts_with("# Written by atomos:"), "{keyboard}");
@@ -197,7 +194,7 @@ fn the_locale_is_one_file_under_two_names() {
     // systemd reads /etc/locale.conf and PAM reads /etc/default/locale. A
     // machine with both as files has a locale for its services and another for
     // its people; a link is one place with two names.
-    let rootfs = build("schema: 2\nname: gw\nsystem:\n  locale: de_DE.UTF-8\n");
+    let rootfs = build("name: gw\nsystem:\n  locale: de_DE.UTF-8\n");
 
     assert!(text(&rootfs, "/etc/locale.conf").contains("LANG=de_DE.UTF-8"));
     assert_eq!(target(&rootfs, "/etc/default/locale"), "../locale.conf");
@@ -207,7 +204,7 @@ fn the_locale_is_one_file_under_two_names() {
 fn a_locale_that_has_to_be_compiled_is_declared_as_one() {
     // locale.gen is not where the setting is -- it is the declaration that
     // this locale should be built, and what the `locales` package compiles.
-    let rootfs = build("schema: 2\nname: gw\nsystem:\n  locale: de_DE.UTF-8\n");
+    let rootfs = build("name: gw\nsystem:\n  locale: de_DE.UTF-8\n");
     assert!(
         text(&rootfs, "/etc/locale.gen").contains("de_DE.UTF-8 UTF-8"),
         "the file wants the locale and its charset separately"
@@ -251,11 +248,9 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
         let asked = recording.0.lock().expect("nothing else holds it").clone();
         asked.contains(&"locales".to_owned())
     };
-    assert!(installed(
-        "schema: 2\nname: gw\nsystem:\n  locale: de_DE.UTF-8\n"
-    ));
+    assert!(installed("name: gw\nsystem:\n  locale: de_DE.UTF-8\n"));
     assert!(
-        !installed("schema: 2\nname: gw\n"),
+        !installed("name: gw\n"),
         "C.UTF-8 is built into the C library and needs nothing"
     );
 }
@@ -264,7 +259,7 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
 fn the_locale_that_is_built_into_the_c_library_is_not_asked_for() {
     // C.UTF-8 has nothing to generate, and asking for it in locale.gen is
     // asking for a locale that is not in the list of ones that can be built.
-    let rootfs = build("schema: 2\nname: gw\n");
+    let rootfs = build("name: gw\n");
     assert!(text(&rootfs, "/etc/locale.conf").contains("LANG=C.UTF-8"));
     assert!(!rootfs.exists("/etc/locale.gen"));
 }
@@ -309,8 +304,7 @@ fn a_machine_can_resolve_its_own_name() {
     // `hostname` reads a file and `hostname -f` resolves, so a machine with
     // only /etc/hostname is one whose own fully qualified name does not exist
     // as far as anything on it can tell. Found by asking a booted machine.
-    let image =
-        build("schema: 2\nname: gw\ndomain: office.example.com\nsystem:\n  hostname: gw01\n");
+    let image = build("name: gw\ndomain: office.example.com\nsystem:\n  hostname: gw01\n");
     let hosts = text(&image, "/etc/hosts");
 
     assert!(hosts.contains("127.0.0.1\tlocalhost\n"), "{hosts}");
@@ -322,7 +316,7 @@ fn a_machine_can_resolve_its_own_name() {
 
 #[test]
 fn a_machine_with_no_domain_answers_to_its_name_alone() {
-    let hosts = text(&build("schema: 2\nname: gw\n"), "/etc/hosts");
+    let hosts = text(&build("name: gw\n"), "/etc/hosts");
     assert!(
         hosts.contains("127.0.1.1\tgw\n"),
         "the name alone, and no domain invented for it:\n{hosts}"
@@ -335,7 +329,7 @@ fn nothing_here_says_where_this_machine_is_on_a_network() {
     // configuration; one written here would be a second place that says it.
     let hosts = text(
         &build(
-            "schema: 2\nname: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
+            "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         ),
         "/etc/hosts",

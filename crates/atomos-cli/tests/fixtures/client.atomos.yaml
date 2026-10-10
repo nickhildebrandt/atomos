@@ -3,7 +3,6 @@
 # what the router's dnsmasq serves. Its way out is `lan`; `guests` arrives
 # tagged on the same bond and gives it an address and no route.
 
-schema: 2
 name: client
 target: vm
 

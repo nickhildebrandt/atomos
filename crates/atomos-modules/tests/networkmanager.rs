@@ -40,7 +40,7 @@ impl Sandbox for Installing {
     }
 }
 
-const MACHINE: &str = "schema: 2\nname: gw\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+const MACHINE: &str = "name: gw\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
      networks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
      address: 192.168.10.1/24\n";
 
@@ -151,7 +151,7 @@ fn the_machine_does_not_ask_somebody_else_whether_it_is_online() {
 #[test]
 fn a_machine_with_no_networks_at_all_does_not_get_a_backend() {
     // There is nothing for it to own, and an image carries what it needs.
-    let image = build("schema: 2\nname: gw\n", &Installing::default());
+    let image = build("name: gw\n", &Installing::default());
     assert!(!image.exists("/etc/NetworkManager/conf.d/90-atomos.conf"));
     assert!(!image.exists("/etc/systemd/system/multi-user.target.wants/NetworkManager.service"));
 }

@@ -54,7 +54,7 @@ Two things are decided here and not offered:
   and [`dnsmasq`](dnsmasq.md): the file goes through the first, the service is
   enabled through the second, and `chrony` is installed through the third.
 - **Nothing to declare.** Every configuration gets this step, including one with
-  nothing in it but `schema` and `name`.
+  nothing in it but a `name`.
 
 ## Declared ports
 
@@ -179,7 +179,6 @@ The smallest configuration there is. It still keeps time; it answers nobody
 about it.
 
 ```yaml
-schema: 2
 name: kiosk
 ```
 
@@ -188,7 +187,6 @@ A gateway with two networks it runs and one it joins. chrony allows
 `private` and `guest` and not on `external`.
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01

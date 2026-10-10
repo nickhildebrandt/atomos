@@ -45,7 +45,6 @@ fn line(image: &Rootfs, path: &str, name: &str) -> Vec<String> {
 }
 
 const A_SERVICE_AND_ITS_USER: &str = "\
-schema: 2
 name: gw
 networks:
   - name: private
@@ -137,7 +136,7 @@ fn a_service_that_names_nobody_gets_a_user_systemd_invents() {
     // /etc/passwd, nothing to clean up, and nothing for a later service to
     // inherit.
     let image = build(
-        "schema: 2\nname: gw\nservices:\n  - name: once\n    description: Does a thing\n    \
+        "name: gw\nservices:\n  - name: once\n    description: Does a thing\n    \
          command: /usr/local/bin/thing\n    isolated: true\n",
     );
     let unit = String::from_utf8(
@@ -167,9 +166,8 @@ fn the_step_says_which_kind_it_is_making() {
         (step.step.summary.clone(), step.key)
     };
 
-    let (person, person_key) = key("schema: 2\nname: gw\nusers:\n  - name: backups\n");
-    let (service, service_key) =
-        key("schema: 2\nname: gw\nusers:\n  - name: backups\n    service: true\n");
+    let (person, person_key) = key("name: gw\nusers:\n  - name: backups\n");
+    let (service, service_key) = key("name: gw\nusers:\n  - name: backups\n    service: true\n");
 
     assert_eq!(person, "Create user account: backups");
     assert_eq!(service, "Create service account: backups");
@@ -211,7 +209,6 @@ fn a_persons_keys_are_a_step_of_their_own_and_no_keys_are_no_step() {
     let config = parse(
         "gw.yaml",
         "\
-schema: 2
 name: gw
 networks:
   - name: private

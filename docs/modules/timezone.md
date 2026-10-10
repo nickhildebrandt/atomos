@@ -71,7 +71,6 @@ missing zone.
 **A path is not a zone name.**
 
 ```yaml refused system.timezone
-schema: 2
 name: gw
 system:
   timezone: /usr/share/zoneinfo/Europe/Berlin
@@ -91,14 +90,12 @@ it may use.
 The minimum. The machine keeps UTC:
 
 ```yaml
-schema: 2
 name: gw
 ```
 
 A machine in an office in Berlin:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01

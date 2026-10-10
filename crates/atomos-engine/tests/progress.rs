@@ -70,7 +70,7 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
     for id in ["first", "second"] {
         registry.add(Box::new(Writes(id))).expect("registers");
     }
-    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let directory = std::env::temp_dir().join(format!("atomos-progress-{}", std::process::id()));
     let cache = Cache::at(directory.clone())
@@ -137,7 +137,7 @@ fn a_build_that_cannot_install_stops_at_its_first_stage() {
     // stage that asks whether the sandbox can be made began, and did not end.
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
-    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
     let recorded = Recorded::default();
     let refused = atomos_engine::build::assemble(
         &config,
@@ -156,11 +156,8 @@ fn a_build_that_cannot_install_stops_at_its_first_stage() {
 fn every_stage_is_known_before_the_first_begins() {
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
-    let config = atomos_config::parse(
-        "gw.yaml",
-        "schema: 2\nname: gw\noutput: [uki, raw, live_installer]\n",
-    )
-    .expect("it parses");
+    let config = atomos_config::parse("gw.yaml", "name: gw\noutput: [uki, raw, live_installer]\n")
+        .expect("it parses");
     let prepared = atomos_engine::build::prepare(
         &config,
         &registry,

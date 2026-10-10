@@ -62,14 +62,14 @@ fn text(image: &Rootfs, path: &str) -> String {
 
 #[test]
 fn an_image_says_which_build_it_is() {
-    let written = text(&build("schema: 2\nname: gw\n"), OS_RELEASE);
+    let written = text(&build("name: gw\n"), OS_RELEASE);
     assert!(written.contains("IMAGE_ID=gw\n"), "{written}");
 }
 
 #[test]
 fn a_description_becomes_the_name_a_person_sees() {
     let written = text(
-        &build("schema: 2\nname: gw\ndescription: The one in the cupboard\n"),
+        &build("name: gw\ndescription: The one in the cupboard\n"),
         OS_RELEASE,
     );
     assert!(
@@ -87,7 +87,7 @@ fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
     // os-release is read by shells as well as by systemd: an unescaped quote
     // would end the value early, and a `$` would be expanded.
     let written = text(
-        &build("schema: 2\nname: gw\ndescription: 'Ben''s \"lab\", $5 a `month` \\o/'\n"),
+        &build("name: gw\ndescription: 'Ben''s \"lab\", $5 a `month` \\o/'\n"),
         OS_RELEASE,
     );
     assert!(
@@ -99,7 +99,7 @@ fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
 #[test]
 fn what_the_distribution_said_about_itself_is_kept() {
     // Still true, and still the answer to "whose packages am I holding".
-    let written = text(&build("schema: 2\nname: gw\n"), OS_RELEASE);
+    let written = text(&build("name: gw\n"), OS_RELEASE);
     for line in [
         "ID=debian",
         "VERSION_ID=\"13\"",
@@ -119,7 +119,7 @@ fn every_claim_about_identity_is_a_line_something_writes() {
 
     // With a quote in it, so that the claim has to spell it the way the
     // module writes it.
-    let source = "schema: 2\nname: gw\ndescription: The \"one\" in the cupboard\n";
+    let source = "name: gw\ndescription: The \"one\" in the cupboard\n";
     let config = parse("gw.yaml", source).expect("it parses");
     let written = text(&build(source), OS_RELEASE);
 
@@ -175,7 +175,7 @@ fn the_image_carries_no_machine_identity_of_its_own() {
         )
         .expect("the one the base image ships");
 
-    let config = parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let config = parse("gw.yaml", "name: gw\n").expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     run::run(
@@ -313,16 +313,10 @@ fn the_image_says_how_it_reaches_its_machine() {
     // an installation has somewhere to record that first-boot work happened, and
     // a network-booted machine has nowhere, so it happens again every time.
     for (source, expected) in [
-        ("schema: 2\nname: gw\n", "installation\n"),
-        (
-            "schema: 2\nname: gw\ntarget: installation\n",
-            "installation\n",
-        ),
-        (
-            "schema: 2\nname: gw\ntarget: network_boot\n",
-            "network_boot\n",
-        ),
-        ("schema: 2\nname: gw\ntarget: vm\n", "vm\n"),
+        ("name: gw\n", "installation\n"),
+        ("name: gw\ntarget: installation\n", "installation\n"),
+        ("name: gw\ntarget: network_boot\n", "network_boot\n"),
+        ("name: gw\ntarget: vm\n", "vm\n"),
     ] {
         let image = build(source);
         assert_eq!(
@@ -355,7 +349,7 @@ fn changing_how_it_reaches_its_machine_is_a_different_step() {
             .key
     };
     assert_ne!(
-        key("schema: 2\nname: gw\ntarget: installation\n"),
-        key("schema: 2\nname: gw\ntarget: network_boot\n")
+        key("name: gw\ntarget: installation\n"),
+        key("name: gw\ntarget: network_boot\n")
     );
 }

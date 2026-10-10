@@ -107,7 +107,6 @@ first boot the wrong thing.
 unquoted, so uppercase, hyphens, spaces and punctuation are refused:
 
 ```yaml refused name
-schema: 2
 name: Office-Gateway
 ```
 
@@ -122,7 +121,6 @@ differently — `\`, `"`, `$` and the backtick — are escaped, as the file's
 specification asks, so the name a person sees is the one that was written.
 
 ```yaml refused description
-schema: 2
 name: gw
 description: "Gateway\nsecond floor"
 ```
@@ -136,7 +134,6 @@ worse than one naming Debian — and the image identifies itself only through
 else is refused when the file is read:
 
 ```yaml refused syntax
-schema: 2
 name: gw
 target: live
 ```
@@ -147,14 +144,12 @@ The minimum. `IMAGE_ID=gw`, Debian's `PRETTY_NAME`, and `installation` in
 `/etc/atomos/target`:
 
 ```yaml
-schema: 2
 name: gw
 ```
 
 An image fetched by the firmware on every boot, with a name a person can read:
 
 ```yaml
-schema: 2
 name: lobby_kiosk
 system:
   hostname: kiosk01
@@ -166,7 +161,6 @@ A virtual machine built as its own disk. With no storage pool it has nowhere to
 remember its first boot, and says so when it is built:
 
 ```yaml
-schema: 2
 name: runner
 description: A pipeline runner
 target: vm

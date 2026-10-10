@@ -3,7 +3,6 @@
 # card, which is its way out, and runs `private` and `guests` on a bond of the
 # other two, two wires to the client next to it -- `guests` tagged (Q-116).
 
-schema: 2
 name: router
 target: vm
 

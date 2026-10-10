@@ -18,7 +18,7 @@ fn workspace(name: &str) -> Workspace {
     let at = Workspace::new(&format!("vault-{name}"));
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "schema: 2\nname: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
+        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: ISP-user\n      \
          password: vault:pppoe_isp\n",
     )
@@ -163,7 +163,7 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("no entry called \"pppoe_isp\""), "{said}");
-    assert!(said.contains(":9:17:"), "and where it is written: {said}");
+    assert!(said.contains(":8:17:"), "and where it is written: {said}");
 
     // And with it: nothing to say beyond the count.
     run(

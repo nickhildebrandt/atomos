@@ -117,7 +117,7 @@ fn built(does: Does, silent: bool) -> Result<run::Report, run::Error> {
     registry
         .add(Box::new(Declares { does, silent }))
         .expect("registers");
-    let config = atomos_config::parse("gw.yaml", "schema: 2\nname: gw\n").expect("it parses");
+    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     // What the step is given: /etc, and the file it reads in it.
     let mut image = Rootfs::new();

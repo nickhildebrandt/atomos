@@ -175,7 +175,6 @@ account, `nick`.
 A person with a key, and the `ssh` block that lets the key in:
 
 ```yaml
-schema: 2
 name: workstation
 
 users:
@@ -201,7 +200,6 @@ Two people, one with a shell of their own and supplementary groups, one with no
 shell at all, and a service user a service runs as:
 
 ```yaml
-schema: 2
 name: office_gateway
 system:
   hostname: gw01
@@ -256,7 +254,6 @@ A service user has no shell
 ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)):
 
 ```yaml refused users.service
-schema: 2
 name: gw
 
 users:

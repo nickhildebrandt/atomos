@@ -453,7 +453,6 @@ variables:
 fn the_rendered_configuration_is_the_one_that_is_parsed() {
     let directory = beside("rendered");
     let source = "\
-schema: 2
 name: gw
 variables:
   who:
@@ -524,7 +523,6 @@ fn a_changed_variable_changes_the_key_of_every_step_it_feeds() {
     let of = |value: &str| {
         let source = format!(
             "\
-schema: 2
 name: gw
 variables:
   who:
@@ -560,7 +558,6 @@ fn a_loop_writes_the_configuration_a_list_describes() {
     // block of YAML. What the rest of the tool sees is the text it produced.
     let directory = beside("loop");
     let source = "\
-schema: 2
 name: gw
 variables:
   admins:
@@ -590,13 +587,13 @@ fn a_name_nothing_declared_is_a_refusal_naming_the_file_and_the_line() {
     // would name nothing (§6).
     let error = variables::rendered(
         "gw.yaml",
-        "schema: 2\nname: gw\ndescription: \"{{ nobody }}\"\n",
+        "name: gw\ndescription: \"{{ nobody }}\"\n",
         &Resolved::default(),
     )
     .expect_err("an undefined variable");
     assert_eq!(
         error.to_string(),
-        "gw.yaml:3:18: `nobody` is not set, and no name is"
+        "gw.yaml:2:18: `nobody` is not set, and no name is"
     );
 }
 
@@ -605,7 +602,7 @@ fn a_configuration_with_no_template_syntax_is_returned_untouched() {
     // The common case, and it must not depend on a template engine agreeing
     // with YAML about braces: nothing is rendered when there is nothing to
     // render.
-    let source = "schema: 2\nname: gw\ndescription: a { b } c\n";
+    let source = "name: gw\ndescription: a { b } c\n";
     let same = variables::rendered("gw.yaml", source, &Resolved::default()).expect("no change");
     assert_eq!(same, source);
 }
