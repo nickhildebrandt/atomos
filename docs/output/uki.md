@@ -101,8 +101,14 @@ larger image could not exist in the only place it would ever be read from. See
 [decision 0002](../decisions/0002-efi-size-limit.md).
 
 The size is checked twice — once from the declared payload lengths, before
-anything is laid out, and once from the finished image, because alignment
+anything is laid out, and once section by section as it is, because alignment
 padding is not visible in the first sum.
+
+A second limit comes with the format: loaded, the image's size is a 32-bit
+number, and each section starts on a page of its own in memory but only on a
+sector in the file — so the image in memory runs a few dozen kilobytes ahead of
+the file, and one just under 4 GiB on disk is past 4 GiB loaded. That is refused
+as well, by its own message, rather than added up until it wraps.
 
 ## What is refused, and what the message says
 

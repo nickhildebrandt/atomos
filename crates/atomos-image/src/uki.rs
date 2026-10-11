@@ -116,6 +116,21 @@ pub enum Error {
         /// The size the finished image would have had.
         size: u64,
     },
+
+    /// Loaded, the result would span more memory than a PE image can say.
+    ///
+    /// Reached before [`Error::TooLarge`] by an image just under its limit:
+    /// each section starts on a page of its own in memory and only on a sector
+    /// in the file, so the image in memory runs ahead of the file.
+    #[error(
+        "uki: loaded, the image would span {size} bytes of memory, and a PE image's size \
+         is a 32-bit number. Each section starts on a page of its own in memory, so the \
+         image in memory is larger than the file: the payloads have to be smaller"
+    )]
+    TooLargeLoaded {
+        /// The memory the loaded image would have spanned.
+        size: u64,
+    },
 }
 
 /// Append `payloads` to `stub`, and the start of one more section — `last` —
@@ -188,39 +203,39 @@ fn open_within(
 
     // Where the new sections go: after everything the stub already occupies,
     // in memory and in the file. Both are read from the section table rather
-    // than assumed, because a stub is at liberty to leave gaps.
-    let mut next_address = align_up(pe.end_of_image(), pe.section_alignment);
-    let mut next_offset = align_up(pe.end_of_data(), pe.file_alignment);
+    // than assumed, because a stub is at liberty to leave gaps. In range: a
+    // stub's sections end by 2 GiB, and a u32 alignment past that adds at most
+    // itself.
+    let start = |end: u32, alignment: u32| {
+        u32::try_from(align_up(u64::from(end), alignment)).unwrap_or(u32::MAX)
+    };
+    let mut next = Place {
+        address: start(pe.end_of_image(), pe.section_alignment),
+        offset: start(pe.end_of_data(), pe.file_alignment),
+    };
 
     let mut image = stub.to_vec();
     let mut headers = Vec::with_capacity(payloads.len() + 1);
 
     for payload in payloads {
-        // In range because the gate above refused anything whose parts add up
-        // past the limit, and the limit never exceeds what a u32 can hold.
-        let size = u32::try_from(payload.data.len()).unwrap_or(u32::MAX);
-        let on_disk = align_up(size, pe.file_alignment);
-
+        let (header, after) = lay_out(
+            &pe,
+            next,
+            payload.section.name(),
+            payload.data.len() as u64,
+            limit,
+        )?;
         // The file is padded out to the section's start before its bytes are
         // written, so the gap an alignment leaves is zeroes rather than
         // whatever happened to be in the buffer. Reproducibility depends on
         // padding being defined (§13).
-        image.resize(next_offset as usize, 0);
+        image.resize(next.offset as usize, 0);
         image.extend_from_slice(payload.data);
-        image.resize((next_offset + on_disk) as usize, 0);
-
-        headers.push(SectionHeader {
-            name: payload.section.name(),
-            virtual_size: size,
-            virtual_address: next_address,
-            size_of_raw_data: on_disk,
-            pointer_to_raw_data: next_offset,
-        });
-
-        next_address = align_up(next_address + size, pe.section_alignment);
-        next_offset += on_disk;
+        image.resize(after.offset as usize, 0);
+        headers.push(header);
+        next = after;
     }
-    image.resize(next_offset as usize, 0);
+    image.resize(next.offset as usize, 0);
 
     Ok((
         image,
@@ -229,9 +244,55 @@ fn open_within(
             headers,
             added,
             last: last.name(),
-            address: next_address,
-            offset: next_offset,
+            next,
             limit,
+        },
+    ))
+}
+
+/// Where a section starts, in memory and in the file.
+#[derive(Debug, Clone, Copy)]
+struct Place {
+    address: u32,
+    offset: u32,
+}
+
+/// A section of `size` bytes at `at`, and where the one after it would start.
+///
+/// Worked out in 64 bits and narrowed only once it is known to fit: the file
+/// is held to `limit`, and the image loaded to what a PE's 32-bit sizes can
+/// say -- which it passes first, the memory side running a page per section
+/// ahead of the file's sector.
+fn lay_out(
+    pe: &Pe,
+    at: Place,
+    name: &'static str,
+    size: u64,
+    limit: u64,
+) -> Result<(SectionHeader, Place), Error> {
+    let on_disk = align_up(size, pe.file_alignment);
+    let end = u64::from(at.offset) + on_disk;
+    if end > limit {
+        return Err(Error::TooLarge { size: end });
+    }
+    let loaded = align_up(u64::from(at.address) + size, pe.section_alignment);
+    let Ok(address) = u32::try_from(loaded) else {
+        return Err(Error::TooLargeLoaded { size: loaded });
+    };
+    // In range: neither is past `end`, which is within a limit that a u32
+    // holds.
+    let narrow = |value: u64| u32::try_from(value).unwrap_or(u32::MAX);
+    Ok((
+        SectionHeader {
+            name,
+            virtual_size: narrow(size),
+            virtual_address: at.address,
+            size_of_raw_data: narrow(on_disk),
+            pointer_to_raw_data: at.offset,
+        },
+        Place {
+            address,
+            offset: narrow(end),
         },
     ))
 }
@@ -244,9 +305,8 @@ pub struct Open {
     headers: Vec<SectionHeader>,
     added: u16,
     last: &'static str,
-    /// Where the last section starts, in memory and in the file.
-    address: u32,
-    offset: u32,
+    /// Where the last section starts.
+    next: Place,
     limit: u64,
 }
 
@@ -256,30 +316,17 @@ impl Open {
     ///
     /// # Errors
     ///
-    /// [`Error::TooLarge`] for an image past the limit once it is aligned.
+    /// [`Error::TooLarge`] for an image past the limit once it is aligned, and
+    /// [`Error::TooLargeLoaded`] for one that, loaded, would span more memory
+    /// than a PE can say.
     pub fn close(mut self, mut image: Vec<u8>) -> Result<Vec<u8>, Error> {
-        let data = (image.len() - self.offset as usize) as u64;
-        let alignment = u64::from(self.pe.file_alignment);
-        let size = u64::from(self.offset) + data.div_ceil(alignment) * alignment;
-        if size > self.limit {
-            return Err(Error::TooLarge { size });
-        }
-        // In range because of the check above: the limit never exceeds what a
-        // u32 can hold.
-        let data = u32::try_from(data).unwrap_or(u32::MAX);
-        let on_disk = align_up(data, self.pe.file_alignment);
-        image.resize((self.offset + on_disk) as usize, 0);
-        self.headers.push(SectionHeader {
-            name: self.last,
-            virtual_size: data,
-            virtual_address: self.address,
-            size_of_raw_data: on_disk,
-            pointer_to_raw_data: self.offset,
-        });
-
-        let size_of_image = align_up(self.address + data, self.pe.section_alignment);
+        let data = (image.len() - self.next.offset as usize) as u64;
+        let (header, end) = lay_out(&self.pe, self.next, self.last, data, self.limit)?;
+        image.resize(end.offset as usize, 0);
+        self.headers.push(header);
+        // The aligned end of the last section in memory is the image's size.
         self.pe
-            .write_headers(&mut image, &self.headers, self.added, size_of_image);
+            .write_headers(&mut image, &self.headers, self.added, end.address);
         write_checksum(&mut image, &self.pe);
         Ok(image)
     }
@@ -570,8 +617,10 @@ fn pe_checksum(bytes: &[u8]) -> u32 {
         .wrapping_add(u32::try_from(bytes.len()).unwrap_or(u32::MAX))
 }
 
-fn align_up(value: u32, alignment: u32) -> u32 {
-    value.div_ceil(alignment) * alignment
+/// In 64 bits, where a value under 2^32 and an alignment under that cannot
+/// wrap.
+fn align_up(value: u64, alignment: u32) -> u64 {
+    value.div_ceil(u64::from(alignment)) * u64::from(alignment)
 }
 
 fn put32(buffer: &mut [u8], offset: usize, value: u32) {
@@ -590,7 +639,7 @@ mod tests {
     //! Everything else about this module is tested as a black box, in
     //! `tests/uki.rs`, because that is how it is used.
 
-    use super::{Error, Payload, Section, open_within, pe_checksum};
+    use super::{Error, Payload, Pe, Place, Section, lay_out, open_within, pe_checksum};
 
     /// What a build makes of these, with `limit` in place of the real one.
     fn built(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<Vec<u8>, Error> {
@@ -611,6 +660,34 @@ mod tests {
         bytes[188..192].copy_from_slice(&512u32.to_le_bytes()); // FileAlignment
         bytes[212..216].copy_from_slice(&512u32.to_le_bytes()); // SizeOfHeaders
         bytes
+    }
+
+    #[test]
+    fn an_image_past_4_gib_loaded_is_refused_rather_than_wrapped() {
+        // Under its file limit and past what a PE's sizes say in memory: the
+        // memory side runs a page per section ahead of the file's sector, so
+        // an image just under 4 GiB on disk is over it loaded. Laid out by
+        // the numbers, without four gigabytes to show it.
+        let pe = Pe::parse(&minimal_stub()).expect("a stub");
+        let at = Place {
+            address: 0xFFFF_0000,
+            offset: 0x1000,
+        };
+        let error = lay_out(&pe, at, ".linux", 0x1_0000, super::MAX_IMAGE_SIZE)
+            .expect_err("it ends at 4 GiB in memory");
+        let Error::TooLargeLoaded { size } = error else {
+            panic!("expected TooLargeLoaded, got {error:?}");
+        };
+        assert_eq!(size, 1 << 32);
+        assert!(error.to_string().contains("32-bit"), "{error}");
+
+        // A page less fits, and the next section would start at the last
+        // page there is.
+        let (header, after) =
+            lay_out(&pe, at, ".linux", 0xF000, super::MAX_IMAGE_SIZE).expect("it fits");
+        assert_eq!(header.virtual_address, 0xFFFF_0000);
+        assert_eq!(header.size_of_raw_data, 0xF000);
+        assert_eq!((after.address, after.offset), (0xFFFF_F000, 0x1_0000));
     }
 
     #[test]
