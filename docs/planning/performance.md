@@ -35,6 +35,8 @@ a gain (§13).
 | jemalloc instead of glibc's allocator (Q-098) | The peak of a cold build from 2.4 GB to 1.15 GB, the wall clock unchanged within the noise; mimalloc measured beside it, equal in time, 1.38 GB | [measurement 0025](../measurements/0025-the-allocator-three-ways.md) |
 | The name and the timezone after every step that installs a package | A build after the timezone was edited from 65.1 s to 1.3 s, after the name from 72.7 s to 6.8 s; two cold builds bit-identical | [measurement 0024](../measurements/0024-the-name-and-the-zone-late.md) |
 | Every format a build writes on a thread of its own, once the UKI exists (Q-110) | The `runner` example as qcow2, vmdk, vhd and raw: 5.8 s one after another, 2.7 s at once; what is left is hashing the raw and vhd files' holes, 6.5 GB | [decision 0027](../decisions/0027-every-disk-from-one-layout.md) |
+| The package indexes refreshed once per build, the later steps holding them to the state the build verified (Q-117 a) | About 0.4 s of every package step after the first, about 4 s of a cold gateway build; the same packages | [measurement 0029](../measurements/0029-one-index-check-per-build.md) |
+| The sandbox's tree kept from one package step to the next, only an overlay's upper layer read back, and nothing in it synced (Q-117 c) | The gateway's eleven package steps from 58.5 s to 24.8 s, the build with its packages at hand from about 78 s to about 41 s; fifteen images byte-identical | [measurement 0030](../measurements/0030-the-tree-kept-from-run-to-run.md) |
 
 ## Candidates, not yet measured
 

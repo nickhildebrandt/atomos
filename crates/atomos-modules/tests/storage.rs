@@ -29,15 +29,15 @@ struct Recording {
 impl Sandbox for Recording {
     fn run(
         &self,
-        image: &Rootfs,
+        _: &mut Rootfs,
         commands: &[Vec<String>],
         _: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
+    ) -> Result<(), Refusal> {
         let mut asked = self.asked.lock().expect("nothing else holds it");
         for command in commands {
             asked.extend(command.iter().cloned());
         }
-        Ok(Rootfs::seeded(image.entries().clone()).expect("a tree the image can hold"))
+        Ok(())
     }
 }
 

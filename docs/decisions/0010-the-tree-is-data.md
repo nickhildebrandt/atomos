@@ -1,8 +1,10 @@
 # 0010 — The tree being built is data, not a directory
 
-**Date:** 2026-09-24
+**Date:** 2026-09-24, amended 2026-10-11 for Q-117
 **Status:** taken while the document was silent; open for the owner to confirm
-or overturn ([Q-032](../QUESTIONS.md))
+or overturn ([Q-032](../QUESTIONS.md)). The boundary's mechanism amended by the
+owner's decision Q-117 c: the tree is written out once a build and kept, and
+each run reads back only what it changed (below)
 **Paragraphs:** §3, §13, §15.4; master prompt sections 4.1 and 17
 
 ## Context
@@ -64,6 +66,20 @@ sandbox materialises the tree it is given, runs, and reads the result back as
 entries — the same shape as reading a layer. Making it explicit is worth more
 than the copy it costs, because it is the one place in the build where
 something outside our code touches the image.
+
+**Amended for Q-117 (way c).** The copy, out and back at every package step,
+grew with the image rather than with the step, and became most of what a small
+step cost besides apt. So the sandbox now writes the tree out **once a build
+and keeps it**: each run lays it under the programs as the lower layer of an
+overlay with a fresh upper layer, reads back only that upper layer — what the
+programs changed, as the kernel recorded it — and folds it into the kept tree
+for the next run; what modules changed in memory between two runs is written
+beside the tree and moved in. The tree stays data: the image in memory is
+what the build is, the copy on disk is brought up to date *from* it, and a
+copy that cannot be shown to be the image — another image's, or one a failed
+run left — is written out whole again rather than trusted
+([the sandbox](../build/sandbox.md#what-it-does),
+[measurement 0030](../measurements/0030-the-tree-kept-from-run-to-run.md)).
 
 **What it costs in memory.** The image is in memory, whole, which is already
 Q-029's settled position and already

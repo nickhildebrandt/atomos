@@ -36,10 +36,10 @@ struct Recording {
 impl Sandbox for Recording {
     fn run(
         &self,
-        image: &Rootfs,
+        image: &mut Rootfs,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
+    ) -> Result<(), Refusal> {
         // Appended rather than replaced: a build asks more than once, because
         // the firewall installs what it needs whatever the configuration
         // says.
@@ -52,7 +52,7 @@ impl Sandbox for Recording {
             .expect("nothing else holds it")
             .clone_from(environment);
 
-        // What a real one hands back: the whole tree as the program left it.
+        // What a real one leaves: the tree as the program left it.
         let mut produced =
             Rootfs::seeded(image.entries().clone()).expect("a tree the image can hold");
         for (path, contents) in &self.installs {
@@ -72,7 +72,10 @@ impl Sandbox for Recording {
                 .restore(leftover, Entry::file("noise", 0o644))
                 .expect("written");
         }
-        Ok(produced)
+        image
+            .undergo(&[], produced.into_entries().into_iter().collect())
+            .expect("a tree the image can hold");
+        Ok(())
     }
 }
 
@@ -595,10 +598,10 @@ struct Indexed {
 impl Sandbox for Indexed {
     fn run(
         &self,
-        image: &Rootfs,
+        image: &mut Rootfs,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
+    ) -> Result<(), Refusal> {
         self.recording.run(image, commands, environment)
     }
     fn indexes_current(&self) -> bool {

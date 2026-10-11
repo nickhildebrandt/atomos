@@ -26,13 +26,16 @@ struct Overwriting {
 impl Sandbox for Overwriting {
     fn run(
         &self,
-        image: &Rootfs,
+        image: &mut Rootfs,
         _: &[Vec<String>],
         _: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
+    ) -> Result<(), Refusal> {
         let mut entries = image.entries().clone();
         entries.insert(self.path.to_owned(), self.with.clone());
-        Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
+        image
+            .undergo(&[], entries.into_iter().collect())
+            .expect("a tree the image can hold");
+        Ok(())
     }
 }
 

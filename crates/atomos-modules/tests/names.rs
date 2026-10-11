@@ -25,10 +25,10 @@ struct Unreached;
 impl Sandbox for Unreached {
     fn run(
         &self,
-        _: &Rootfs,
+        _: &mut Rootfs,
         _: &[Vec<String>],
         _: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
+    ) -> Result<(), Refusal> {
         Err(Refusal("a step ran, and none should have".to_owned()))
     }
 }

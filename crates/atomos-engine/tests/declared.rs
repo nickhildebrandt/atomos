@@ -104,11 +104,11 @@ struct Empty;
 impl Sandbox for Empty {
     fn run(
         &self,
-        _: &Rootfs,
+        _: &mut Rootfs,
         _: &[Vec<String>],
         _: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
-        Ok(Rootfs::new())
+    ) -> Result<(), Refusal> {
+        Ok(())
     }
 }
 

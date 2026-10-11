@@ -31,10 +31,10 @@ struct Installing {
 impl Sandbox for Installing {
     fn run(
         &self,
-        image: &Rootfs,
+        image: &mut Rootfs,
         commands: &[Vec<String>],
         _: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
+    ) -> Result<(), Refusal> {
         let mut asked = self.asked.lock().expect("nothing else holds it");
         let installing = commands.iter().flatten().any(|word| word == "man-db");
         for command in commands {
@@ -75,7 +75,10 @@ impl Sandbox for Installing {
                 },
             );
         }
-        Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
+        image
+            .undergo(&[], entries.into_iter().collect())
+            .expect("a tree the image can hold");
+        Ok(())
     }
 }
 

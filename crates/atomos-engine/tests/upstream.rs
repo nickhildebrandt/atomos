@@ -773,11 +773,11 @@ struct Keeping(std::path::PathBuf);
 impl atomos_modulekit::Sandbox for Keeping {
     fn run(
         &self,
-        image: &Rootfs,
+        _: &mut Rootfs,
         _: &[Vec<String>],
         _: &std::collections::BTreeMap<String, String>,
-    ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
-        Ok(Rootfs::seeded(image.entries().clone()).expect("the same tree"))
+    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        Ok(())
     }
     fn kept_indexes(&self) -> Option<std::path::PathBuf> {
         Some(self.0.clone())

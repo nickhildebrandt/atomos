@@ -168,6 +168,37 @@ pub struct Rootfs {
     /// because reading takes `&self`, and a tree is read from several threads
     /// at once when it is packed.
     looked_at: std::sync::Mutex<Looked>,
+
+    /// Which tree this is, for a [`Mark`].
+    tree: Tree,
+
+    /// How many changes this tree has had, and at which of them each path
+    /// last changed: what something that keeps a copy of it -- the sandbox,
+    /// on disk from one run to the next (Q-117) -- asks, to write again only
+    /// what is not what it wrote.
+    revision: u64,
+    revised: BTreeMap<String, u64>,
+}
+
+/// One tree among all the trees this process holds.
+#[derive(Debug)]
+struct Tree(u64);
+
+impl Default for Tree {
+    fn default() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
+/// A tree as it was at one moment: which tree, and how far it had come.
+///
+/// What [`Rootfs::since`] answers from. A mark of another tree answers
+/// nothing, so a copy kept of one tree is never taken for a copy of another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mark {
+    tree: u64,
+    revision: u64,
 }
 
 /// What was read through a tree.
@@ -294,6 +325,32 @@ impl Rootfs {
             by_modules: BTreeSet::new(),
             new_directories: BTreeSet::new(),
             looked_at: std::sync::Mutex::default(),
+            tree: Tree::default(),
+            revision: 0,
+            revised: BTreeMap::new(),
+        })
+    }
+
+    /// Where this tree is now.
+    #[must_use]
+    pub fn mark(&self) -> Mark {
+        Mark {
+            tree: self.tree.0,
+            revision: self.revision,
+        }
+    }
+
+    /// Every path changed since a [`Mark`] of this tree -- written, made or
+    /// taken away -- or `None` for a mark of another tree, of which nothing
+    /// can be said.
+    #[must_use]
+    pub fn since(&self, mark: Mark) -> Option<BTreeSet<String>> {
+        (mark.tree == self.tree.0).then(|| {
+            self.revised
+                .iter()
+                .filter(|(_, revision)| **revision > mark.revision)
+                .map(|(path, _)| path.clone())
+                .collect()
         })
     }
 
@@ -350,8 +407,16 @@ impl Rootfs {
 
     /// A change a module made: the step's, and the module's own.
     fn wrote(&mut self, key: &str) {
-        self.changed.insert(key.to_owned());
+        self.changed(key);
         self.by_modules.insert(key.to_owned());
+    }
+
+    /// A path whose entry is not what it was: a change of the step's, and
+    /// one a [`Mark`] taken before it does not include.
+    fn changed(&mut self, key: &str) {
+        self.changed.insert(key.to_owned());
+        self.revision += 1;
+        self.revised.insert(key.to_owned(), self.revision);
     }
 
     /// Everything in the image, in path order, for the packer -- and for a
@@ -459,38 +524,155 @@ impl Rootfs {
         Ok(())
     }
 
-    /// Become another image, recording what that changed.
+    /// What programs did to this tree somewhere else -- in the
+    /// [sandbox](crate::sandbox), read back off the filesystem they ran on --
+    /// put in as that filesystem has it.
     ///
-    /// For a step whose work happened somewhere else — in the
-    /// [sandbox](crate::sandbox), where a program the module does not control
-    /// rewrote the tree. What comes back is the whole tree, because after a
-    /// package installs *the tree is the new truth*; what changed is worked
-    /// out here rather than guessed at, so that the step's cached layer holds
-    /// what the step did and not a copy of a root filesystem.
-    pub fn becomes(&mut self, other: Self) {
-        // Changes, and not a module's: what somebody else's software produced
-        // is not something a module decided to write, and a step that hands
-        // the tree to the sandbox changes hundreds of paths that are the
-        // packages' rather than ours (§12).
-        for (path, entry) in &other.entries {
-            match self.entries.get(path) {
-                Some(was) if was == entry => {}
-                was => {
-                    if was.is_none() && entry.content == Content::Directory {
+    /// `gone` names what is not there any more, each path with everything
+    /// under it; `kept` is what is at each path the programs left something
+    /// at, a directory before what is in it. Where that is what was there
+    /// already, nothing changes; where it is not, it is a change of the
+    /// step's, and nobody's module's: what somebody else's software produced
+    /// is not something a module decided to write (§12).
+    ///
+    /// **A file's other names are as that filesystem keeps them.** The
+    /// sandbox's is an overlay, which copies a file up to change it: the name
+    /// the programs changed or took away stops being one of the file's, and
+    /// the names left keep what it held -- the first of them, in path order,
+    /// now the file, the others its names.
+    ///
+    /// # Errors
+    ///
+    /// [`PathError`] for a record that does not describe a tree -- a path no
+    /// image can hold, one below something that is not a directory, a hard
+    /// link to something that is not a file -- found before anything is
+    /// changed.
+    pub fn undergo(
+        &mut self,
+        gone: &[String],
+        kept: Vec<(String, Entry)>,
+    ) -> Result<(), PathError> {
+        let kept: BTreeMap<String, Entry> = kept.into_iter().collect();
+        // What ends up at each path this touches: nothing, or an entry.
+        let mut after: BTreeMap<String, Option<Entry>> = BTreeMap::new();
+        let hidden = |at: &str, after: &mut BTreeMap<String, Option<Entry>>| {
+            let under = format!("{at}/");
+            for (path, _) in self
+                .entries
+                .range(under.clone()..)
+                .take_while(|(path, _)| path.starts_with(&under))
+            {
+                after.insert(path.clone(), None);
+            }
+        };
+        for path in gone {
+            if self.entries.contains_key(path) {
+                after.insert(path.clone(), None);
+            }
+            hidden(path, &mut after);
+        }
+        // Whatever is not a directory has nothing under it.
+        for (path, entry) in &kept {
+            if !matches!(entry.content, Content::Directory) {
+                hidden(path, &mut after);
+            }
+        }
+        for (path, entry) in &kept {
+            after.insert(path.clone(), Some(entry.clone()));
+        }
+        self.names_left(&mut after);
+
+        // Held to what a tree is, before any of it is put in.
+        let at = |path: &str| -> Option<&Entry> {
+            match after.get(path) {
+                Some(entry) => entry.as_ref(),
+                None => self.entries.get(path),
+            }
+        };
+        for (key, entry) in after
+            .iter()
+            .filter_map(|(key, entry)| Some((key, entry.as_ref()?)))
+        {
+            let path = format!("/{key}");
+            if key_of(&path)? != *key {
+                return Err(PathError::Unusable {
+                    path,
+                    why: "a name that is not written the way the image writes names",
+                });
+            }
+            let mut ancestors = key.match_indices('/').map(|(at, _)| &key[..at]);
+            if let Some(blocked) = ancestors.find(|ancestor| {
+                !at(ancestor).is_some_and(|above| matches!(above.content, Content::Directory))
+            }) {
+                return Err(PathError::ThroughFile {
+                    path,
+                    part: blocked.to_owned(),
+                    what: "not a directory",
+                });
+            }
+            if let Content::HardLink(target) = &entry.content
+                && !at(target).is_some_and(|file| matches!(file.content, Content::File(_)))
+            {
+                return Err(PathError::Unlinked {
+                    path,
+                    target: target.clone(),
+                });
+            }
+        }
+
+        for (path, entry) in after {
+            if self.entries.get(&path) == entry.as_ref() {
+                continue;
+            }
+            match entry {
+                None => {
+                    self.entries.remove(&path);
+                }
+                Some(entry) => {
+                    if !self.entries.contains_key(&path) && entry.content == Content::Directory {
                         self.new_directories.insert(path.clone());
                     }
-                    self.changed.insert(path.clone());
+                    self.entries.insert(path.clone(), entry);
                 }
             }
+            self.changed(&path);
         }
-        for path in self.entries.keys() {
-            if !other.entries.contains_key(path) {
-                self.changed.insert(path.clone());
-            }
-        }
-        self.entries = other.entries;
+        Ok(())
     }
 
+    /// Of every file a name of which [`Self::undergo`] takes or replaces, the
+    /// names that are left: the first of them the file now, with what it
+    /// held, the rest its names.
+    fn names_left(&self, after: &mut BTreeMap<String, Option<Entry>>) {
+        let mut names: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (path, entry) in &self.entries {
+            if let Content::HardLink(target) = &entry.content {
+                names.entry(target.as_str()).or_default().push(path);
+            }
+        }
+        let mut moved = Vec::new();
+        for (file, others) in names {
+            let Some(left) = after.get(file) else {
+                continue;
+            };
+            if left.as_ref() == self.entries.get(file) {
+                continue;
+            }
+            let mut staying = others.into_iter().filter(|name| !after.contains_key(*name));
+            let (Some(first), Some(held)) = (staying.next(), self.entries.get(file)) else {
+                continue;
+            };
+            // The file itself -- contents, owner, mode, attributes -- under its
+            // first name that is left; the others name it there.
+            moved.push((first.to_owned(), Some(held.clone())));
+            moved.extend(staying.map(|name| {
+                let mut entry = self.entries[name].clone();
+                entry.content = Content::HardLink(first.to_owned());
+                (name.to_owned(), Some(entry))
+            }));
+        }
+        after.extend(moved);
+    }
     /// Put an entry back exactly as a step left it.
     ///
     /// For restoring a step's result — what the cache stored — rather than for
@@ -509,7 +691,7 @@ impl Rootfs {
     pub fn restore(&mut self, path: &str, entry: Entry) -> Result<(), PathError> {
         let key = key_of(path)?;
         self.parents(&key);
-        self.changed.insert(key.clone());
+        self.changed(&key);
         self.entries.insert(key, entry);
         Ok(())
     }
@@ -703,7 +885,7 @@ impl Rootfs {
             if !self.entries.contains_key(&prefix) {
                 self.entries
                     .insert(prefix.clone(), Entry::directory(IMPLIED_DIRECTORY_MODE));
-                self.changed.insert(prefix.clone());
+                self.changed(&prefix);
                 self.new_directories.insert(prefix.clone());
             }
         }

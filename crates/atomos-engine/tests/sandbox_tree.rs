@@ -13,7 +13,9 @@ use std::fs;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::PathBuf;
 
-use atomos_engine::sandbox::{Manifest, collect, materialise, take_ownership};
+use atomos_engine::sandbox::{
+    Manifest, Staged, fold, materialise, read_upper, stage, sync, take_ownership,
+};
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
 
@@ -40,6 +42,12 @@ impl Drop for Workspace {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+/// A directory read back as an overlay's upper layer with nothing below it:
+/// every entry in it is what it holds.
+fn read_back(root: &std::path::Path) -> std::io::Result<Rootfs> {
+    read_upper(root, &root.with_extension("nothing-below")).map(|changes| changes.kept)
 }
 
 /// Whoever is running this, which is the only owner a test can ask for
@@ -224,7 +232,7 @@ fn a_directory_the_image_keeps_read_only_still_gets_what_is_in_it() {
     let manifest = materialise(&tree, &workspace.root()).expect("written out");
     take_ownership(&workspace.root(), &manifest).expect("applied");
 
-    let read = collect(&workspace.root(), &[]);
+    let read = read_back(&workspace.root());
     // Writable again, so the workspace can be taken away.
     let _ = fs::set_permissions(
         workspace.root().join("opt/sealed"),
@@ -256,7 +264,7 @@ fn what_is_on_disk_comes_back_as_the_image_it_was() {
     let manifest = materialise(&image(), &workspace.root()).expect("written out");
     take_ownership(&workspace.root(), &manifest).expect("applied");
 
-    let read = collect(&workspace.root(), &[]).expect("read back");
+    let read = read_back(&workspace.root()).expect("read back");
 
     assert_eq!(read.read("/etc/hostname").expect("read"), b"gw01\n");
     assert_eq!(read.entry("/etc/hostname").expect("there").mode, 0o644);
@@ -296,7 +304,7 @@ fn two_names_in_two_directories_are_decided_by_path_order_too() {
     fs::write(root.join("z/file"), b"ELF").expect("written");
     fs::hard_link(root.join("z/file"), root.join("a/link")).expect("a second name");
 
-    let read = collect(&root, &[]).expect("read back");
+    let read = read_back(&root).expect("read back");
     assert_eq!(
         read.entry("/a/link").expect("there").content,
         Content::File(b"ELF".to_vec())
@@ -317,7 +325,7 @@ fn what_an_image_cannot_carry_is_refused_by_name_rather_than_read() {
     let _listening =
         std::os::unix::net::UnixListener::bind(root.join("run/a.sock")).expect("a socket");
 
-    let error = collect(&root, &[]).expect_err("refused");
+    let error = read_back(&root).expect_err("refused");
     assert!(error.to_string().contains("/run/a.sock"), "{error}");
 }
 
@@ -335,7 +343,7 @@ fn a_name_that_is_not_text_is_refused_rather_than_made_into_another_one() {
         "x",
     )
     .expect("a file");
-    let error = collect(&root, &[]).expect_err("refused");
+    let error = read_back(&root).expect_err("refused");
     assert!(error.to_string().contains("/srv holds a name"), "{error}");
 
     let linked = Workspace::new("link-bytes");
@@ -343,27 +351,8 @@ fn a_name_that_is_not_text_is_refused_rather_than_made_into_another_one() {
     fs::create_dir_all(&root).expect("a directory");
     std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(b"caf\xe9"), root.join("to"))
         .expect("a link");
-    let error = collect(&root, &[]).expect_err("refused");
+    let error = read_back(&root).expect_err("refused");
     assert!(error.to_string().contains("/to holds a link to"), "{error}");
-}
-
-#[test]
-fn what_was_mounted_into_the_tree_is_not_part_of_it() {
-    let workspace = Workspace::new("skip");
-    materialise(&image(), &workspace.root()).expect("written out");
-    fs::create_dir_all(workspace.root().join("proc/self")).expect("a mount point");
-    fs::write(workspace.root().join("proc/self/status"), b"x").expect("something in it");
-
-    let read = collect(&workspace.root(), &["proc"]).expect("read back");
-    assert!(
-        read.exists("/proc"),
-        "the mount point stays: a root filesystem needs somewhere to mount it"
-    );
-    assert!(
-        !read.exists("/proc/self/status"),
-        "and what was in it belonged to the machine the build ran on"
-    );
-    assert!(read.exists("/etc/hostname"), "and the rest is still there");
 }
 
 // --- the manifest ------------------------------------------------------
@@ -412,11 +401,325 @@ fn a_path_that_cannot_be_written_out_is_named() {
         fs::set_permissions(unreadable.join("shut"), fs::Permissions::from_mode(0o000))
             .expect("closed");
     }
-    let error = collect(&unreadable, &[]).expect_err("shut cannot be listed");
+    let error = read_back(&unreadable).expect_err("shut cannot be listed");
     {
         use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(unreadable.join("shut"), fs::Permissions::from_mode(0o755))
             .expect("open again");
     }
     assert!(error.to_string().starts_with("/shut"), "{error}");
+}
+
+// --- the tree kept from one run to the next (Q-117) ---------------------
+
+/// What a tree means, whichever of a file's names it calls the file: per
+/// path, what is there -- a file's contents, owner, mode and attributes, read
+/// through a hard link -- and which names are one file.
+fn meaning(tree: &Rootfs) -> BTreeMap<String, String> {
+    let entries = tree.entries();
+    let mut names: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (path, entry) in entries {
+        if let Content::HardLink(file) = &entry.content {
+            names.entry(file.as_str()).or_default().push(path);
+        }
+    }
+    entries
+        .iter()
+        .map(|(path, entry)| {
+            let (at, file) = match &entry.content {
+                Content::HardLink(file) => (file.as_str(), &entries[file]),
+                _ => (path.as_str(), entry),
+            };
+            let described = match &file.content {
+                Content::File(contents) => {
+                    let mut one: Vec<&str> = names.get(at).cloned().unwrap_or_default();
+                    one.push(at);
+                    one.sort_unstable();
+                    format!(
+                        "file {:?} {:o} {:?} {:?}, named {one:?}",
+                        String::from_utf8_lossy(contents),
+                        file.mode,
+                        file.owner,
+                        file.xattrs
+                    )
+                }
+                Content::Directory => {
+                    format!(
+                        "directory {:o} {:?} {:?}",
+                        file.mode, file.owner, file.xattrs
+                    )
+                }
+                Content::Symlink(to) => format!("link to {to} {:?}", file.owner),
+                Content::HardLink(to) => format!("a link to a link to {to}"),
+            };
+            (path.clone(), described)
+        })
+        .collect()
+}
+
+/// The image, and more: a package's directory and a configuration directory
+/// for the programs to replace.
+fn more() -> Rootfs {
+    let mut tree = image();
+    for directory in [
+        "/var",
+        "/var/lib",
+        "/var/lib/pkg",
+        "/var/lib/pkg/b",
+        "/etc/conf.d",
+    ] {
+        tree.directory(directory, 0o755, us()).expect("made");
+    }
+    for (path, contents) in [
+        ("/var/lib/pkg/a", "a"),
+        ("/var/lib/pkg/b/c", "c"),
+        ("/etc/conf.d/x", "x"),
+    ] {
+        tree.put(path, Entry::file(contents, 0o644).owned_by(us()))
+            .expect("written");
+    }
+    tree
+}
+
+/// A file in a directory of its own making, as a program in the sandbox
+/// leaves one.
+fn left(path: &std::path::Path, contents: &str) {
+    fs::create_dir_all(path.parent().expect("a parent")).expect("a directory");
+    fs::write(path, contents).expect("written");
+}
+
+#[test]
+fn what_modules_changed_between_two_runs_brings_the_tree_on_disk_up_to_date() {
+    let workspace = Workspace::new("sync");
+    let base = workspace.root();
+    let mut tree = more();
+    let manifest = materialise(&tree, &base).expect("written out");
+    take_ownership(&base, &manifest).expect("applied");
+    let mark = tree.mark();
+
+    // What modules do between two runs: a file rewritten with another mode,
+    // one taken away, a directory's mode, new directories and a file in
+    // them, the file with two names rewritten -- which both names then show
+    // -- a third name for it, a link pointed elsewhere, a directory taken away
+    // and a file where it was.
+    tree.put("/etc/hostname", Entry::file("gw02\n", 0o600).owned_by(us()))
+        .expect("written");
+    tree.remove("/etc/shadow").expect("removed");
+    tree.directory("/srv", 0o750, us()).expect("made");
+    tree.directory("/srv/new", 0o755, us()).expect("made");
+    tree.put("/srv/new/file", Entry::file("new", 0o644).owned_by(us()))
+        .expect("written");
+    tree.put(
+        "/usr/bin/thing",
+        Entry::file("ELF2", 0o755)
+            .with_xattr("user.atomos", [4])
+            .owned_by(us()),
+    )
+    .expect("written");
+    tree.put(
+        "/usr/bin/third",
+        Entry {
+            content: Content::HardLink("usr/bin/thing".to_owned()),
+            mode: 0o755,
+            owner: us(),
+            xattrs: BTreeMap::new(),
+        },
+    )
+    .expect("linked");
+    // Restored rather than linked: a link is root's, which this cannot give.
+    tree.restore(
+        "/bin",
+        Entry {
+            content: Content::Symlink("usr/sbin".to_owned()),
+            mode: 0o777,
+            owner: us(),
+            xattrs: BTreeMap::new(),
+        },
+    )
+    .expect("linked");
+    tree.remove("/var/lib/pkg/b").expect("removed");
+    tree.put(
+        "/var/lib/pkg/b",
+        Entry::file("a file now", 0o644).owned_by(us()),
+    )
+    .expect("written");
+    tree.put("/etc", Entry::directory(0o750).owned_by(us()))
+        .expect("a mode");
+
+    let changed = tree.since(mark).expect("the same tree");
+    let staged = workspace.0.join("staged");
+    let (manifest, record) = stage(&tree, &changed, &staged).expect("staged");
+    let record = Staged::decode(&record.encode()).expect("written down and read again");
+    sync(&base, &staged, &manifest, &record).expect("brought up to date");
+
+    assert!(!staged.exists(), "nothing staged is left beside the tree");
+    let on_disk = read_back(&base).expect("read back");
+    assert_eq!(
+        on_disk.read("/usr/bin/other").expect("a second name"),
+        b"ELF2",
+        "a file's other name shows what it was rewritten to"
+    );
+    assert_eq!(meaning(&on_disk), meaning(&tree));
+}
+
+#[test]
+fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_saw_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let workspace = Workspace::new("fold");
+    let base = workspace.root();
+    let tree = more();
+    let manifest = materialise(&tree, &base).expect("written out");
+    take_ownership(&base, &manifest).expect("applied");
+
+    // An upper layer, as overlayfs leaves one: what was written, copied up
+    // with the directories above it; a whiteout for what was taken away; an
+    // opaque directory for one taken away and made again; and its marks.
+    let upper = workspace.0.join("upper");
+    left(&upper.join("etc/hostname"), "gw02\n");
+    rustix::fs::lsetxattr(
+        upper.join("etc/hostname"),
+        "user.overlay.origin",
+        b"a mark",
+        rustix::fs::XattrFlags::empty(),
+    )
+    .expect("a mark");
+    rustix::fs::mknodat(
+        rustix::fs::CWD,
+        upper.join("etc/shadow"),
+        rustix::fs::FileType::CharacterDevice,
+        rustix::fs::Mode::empty(),
+        0,
+    )
+    .expect("a whiteout");
+    left(&upper.join("etc/conf.d"), "a file where a directory was");
+    // The file with two names, changed through one of them: copied up alone.
+    left(&upper.join("usr/bin/thing"), "ELF2");
+    fs::set_permissions(upper.join("usr"), fs::Permissions::from_mode(0o750)).expect("a mode");
+    rustix::fs::lsetxattr(
+        upper.join("usr"),
+        "user.overlay.impure",
+        b"y",
+        rustix::fs::XattrFlags::empty(),
+    )
+    .expect("a mark");
+    // A directory made again: everything below the old one hidden.
+    fs::create_dir_all(upper.join("var/lib/pkg/b")).expect("a directory");
+    rustix::fs::lsetxattr(
+        upper.join("var/lib/pkg"),
+        "user.overlay.opaque",
+        b"y",
+        rustix::fs::XattrFlags::empty(),
+    )
+    .expect("opaque");
+    left(&upper.join("var/lib/pkg/new"), "new");
+    // Two names the programs gave one new file.
+    left(&upper.join("srv/a"), "linked");
+    fs::hard_link(upper.join("srv/a"), upper.join("srv/b")).expect("a second name");
+    std::os::unix::fs::symlink("usr/sbin", upper.join("bin")).expect("a link");
+    // Whatever made the directories in this test made them with the
+    // builder's umask; the image's are 0755 unless said otherwise.
+    for directory in [
+        "etc",
+        "usr/bin",
+        "var",
+        "var/lib",
+        "var/lib/pkg",
+        "var/lib/pkg/b",
+        "srv",
+    ] {
+        fs::set_permissions(upper.join(directory), fs::Permissions::from_mode(0o755))
+            .expect("a mode");
+    }
+
+    let changes = read_upper(&upper, &base).expect("read back");
+    assert_eq!(
+        changes.gone,
+        ["etc/shadow", "var/lib/pkg/a", "var/lib/pkg/b/c"],
+        "a whiteout, and what the opaque directory hides -- below one both have too"
+    );
+    assert!(
+        changes.kept.entries().values().all(|entry| entry
+            .xattrs
+            .keys()
+            .all(|name| !name.starts_with("user.overlay."))),
+        "overlayfs's marks are not the image's"
+    );
+
+    let mut expected = Rootfs::seeded(tree.entries().clone()).expect("the same tree");
+    expected
+        .undergo(
+            &changes.gone,
+            changes.kept.entries().clone().into_iter().collect(),
+        )
+        .expect("a tree");
+    fold(&base, &upper, &changes).expect("folded in");
+
+    let on_disk = read_back(&base).expect("read back");
+    assert_eq!(meaning(&on_disk), meaning(&expected));
+    assert_eq!(
+        on_disk.read("/usr/bin/other").expect("the other name"),
+        b"ELF",
+        "the name nobody changed kept what the file held"
+    );
+    assert!(!on_disk.exists("/etc/conf.d/x"));
+    assert!(
+        rustix::fs::lgetxattr(
+            base.join("etc/hostname"),
+            "user.overlay.origin",
+            &mut [0u8; 16]
+        )
+        .is_err(),
+        "and the marks stayed with the overlay"
+    );
+}
+
+#[test]
+fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let workspace = Workspace::new("opaque");
+    let (upper, lower) = (workspace.0.join("upper"), workspace.0.join("lower"));
+    let opaque = |path: &std::path::Path| {
+        fs::create_dir_all(path).expect("a directory");
+        rustix::fs::lsetxattr(
+            path,
+            "user.overlay.opaque",
+            b"y",
+            rustix::fs::XattrFlags::empty(),
+        )
+        .expect("opaque");
+    };
+    // Below: a directory whose contents are files and directories, a file
+    // where the programs made a directory, nothing where they made another.
+    left(&lower.join("d/file-then-dir"), "a file");
+    left(&lower.join("d/dir-then-file/inner"), "inner");
+    left(&lower.join("d/dir-then-dir/inner"), "inner");
+    left(&lower.join("d/gone/inner"), "inner");
+    left(&lower.join("was-a-file"), "a file");
+    // Above: the directory made again, holding a directory where a file was,
+    // a file where a directory was, and a directory where a directory was.
+    opaque(&upper.join("d"));
+    fs::create_dir(upper.join("d/file-then-dir")).expect("a directory");
+    fs::write(upper.join("d/dir-then-file"), "a file").expect("a file");
+    fs::create_dir(upper.join("d/dir-then-dir")).expect("a directory");
+    opaque(&upper.join("was-a-file"));
+    opaque(&upper.join("never-was"));
+
+    let changes = read_upper(&upper, &lower).expect("read back");
+    assert_eq!(
+        changes.gone,
+        ["d/dir-then-dir/inner", "d/gone"],
+        "only what the upper layer has nothing of, all the way down"
+    );
+
+    // What cannot be read is said, by the path it was at: the lower layer's
+    // directory, and the upper layer's, each in turn.
+    fs::set_permissions(lower.join("d"), fs::Permissions::from_mode(0o000)).expect("shut");
+    let error = read_upper(&upper, &lower).expect_err("refused");
+    fs::set_permissions(lower.join("d"), fs::Permissions::from_mode(0o755)).expect("open");
+    assert!(error.to_string().starts_with("/d:"), "{error}");
+
+    fs::set_permissions(upper.join("d"), fs::Permissions::from_mode(0o600)).expect("shut");
+    let error = read_upper(&upper, &lower).expect_err("refused");
+    fs::set_permissions(upper.join("d"), fs::Permissions::from_mode(0o755)).expect("open");
+    assert!(error.to_string().starts_with("/d"), "{error}");
 }

@@ -10,7 +10,7 @@
 //! what the packer would be handed — including the ownership a build running
 //! unprivileged could not put on a real file.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, PathError};
@@ -235,44 +235,286 @@ fn a_sibling_whose_name_goes_on_does_not_stop_the_removal_half_way() {
     assert!(rootfs.exists("/usr/share/doc.d/x"));
 }
 
-#[test]
-fn an_image_that_becomes_another_one_knows_what_that_changed() {
-    // For a step whose work happened somewhere else -- in the sandbox, where a
-    // program nobody here controls rewrote the tree. What comes back is the
-    // whole tree, and what changed is worked out rather than guessed, so that
-    // the step's cached layer holds what the step did.
+/// A tree of a few entries, its changes forgotten: what a step is given.
+fn given(entries: &[(&str, Entry)]) -> Rootfs {
     let mut image = Rootfs::seeded(
-        [
-            ("etc".to_owned(), Entry::directory(0o755)),
-            ("etc/hostname".to_owned(), Entry::file("gw\n", 0o644)),
-            ("etc/motd".to_owned(), Entry::file("old\n", 0o644)),
-        ]
-        .into(),
+        entries
+            .iter()
+            .map(|(path, entry)| ((*path).to_owned(), entry.clone()))
+            .collect(),
     )
     .expect("a tree the image can hold");
     image.take_changes();
+    image
+}
 
-    image.becomes(
-        Rootfs::seeded(
-            [
-                ("etc".to_owned(), Entry::directory(0o755)),
-                // Changed.
-                ("etc/hostname".to_owned(), Entry::file("gw01\n", 0o644)),
-                // Added. And etc/motd is gone.
-                ("usr/bin/vim".to_owned(), Entry::file("ELF", 0o755)),
-            ]
-            .into(),
+/// A record of what programs left, as the sandbox reads one back.
+fn left(entries: &[(&str, Entry)]) -> Vec<(String, Entry)> {
+    entries
+        .iter()
+        .map(|(path, entry)| ((*path).to_owned(), entry.clone()))
+        .collect()
+}
+
+#[test]
+fn what_programs_did_elsewhere_is_put_in_as_what_it_changed() {
+    // For a step whose work happened somewhere else -- in the sandbox, where
+    // a program nobody here controls changed the tree. What comes back is
+    // what the filesystem it ran on recorded, and what changed is what is
+    // different: a file it copied up and left as it was is no change.
+    let mut image = given(&[
+        ("etc", Entry::directory(0o755)),
+        ("etc/hostname", Entry::file("gw\n", 0o644)),
+        ("etc/motd", Entry::file("old\n", 0o644)),
+        ("etc/issue", Entry::file("same\n", 0o644)),
+    ]);
+
+    image
+        .undergo(
+            &["etc/motd".to_owned()],
+            left(&[
+                ("etc", Entry::directory(0o755)),
+                ("etc/hostname", Entry::file("gw01\n", 0o644)),
+                ("etc/issue", Entry::file("same\n", 0o644)),
+                ("usr", Entry::directory(0o755)),
+                ("usr/bin", Entry::directory(0o755)),
+                ("usr/bin/vim", Entry::file("ELF", 0o755)),
+            ]),
         )
-        .expect("a tree the image can hold"),
-    );
+        .expect("a tree");
 
+    assert!(image.by_modules().is_empty(), "nobody's module's");
     assert_eq!(
         image.take_changes().into_iter().collect::<Vec<_>>(),
-        ["etc/hostname", "etc/motd", "usr/bin/vim"],
+        ["etc/hostname", "etc/motd", "usr", "usr/bin", "usr/bin/vim"],
         "what was written, what was added and what is gone -- and not what stayed"
     );
     assert_eq!(image.read("/etc/hostname").expect("read"), b"gw01\n");
     assert!(!image.exists("/etc/motd"));
+}
+
+#[test]
+fn something_that_is_not_a_directory_has_nothing_under_it() {
+    // A file where a directory was: an overlay shows the file, and nothing of
+    // what the directory held.
+    let mut image = given(&[
+        ("srv", Entry::directory(0o755)),
+        ("srv/data", Entry::directory(0o755)),
+        ("srv/data/deep", Entry::directory(0o755)),
+        ("srv/data/deep/file", Entry::file("x", 0o644)),
+        ("srv/data-kept", Entry::file("stays", 0o644)),
+    ]);
+    image
+        .undergo(&[], left(&[("srv/data", Entry::file("now a file", 0o644))]))
+        .expect("a tree");
+    assert_eq!(image.read("/srv/data").expect("a file"), b"now a file");
+    assert!(!image.exists("/srv/data/deep/file"));
+    assert!(
+        image.exists("/srv/data-kept"),
+        "a neighbour is not under it"
+    );
+
+    // And a directory taken away takes what it held.
+    image.take_changes();
+    image
+        .undergo(&["srv".to_owned()], Vec::new())
+        .expect("a tree");
+    assert!(image.is_empty());
+    assert_eq!(image.take_changes().len(), 3);
+}
+
+/// A file with three names, `bin/a` the file and the others its names.
+fn names() -> Rootfs {
+    let a_name = || Entry {
+        content: Content::HardLink("bin/a".to_owned()),
+        ..Entry::file("", 0o755)
+    };
+    given(&[
+        ("bin", Entry::directory(0o755)),
+        ("bin/a", Entry::file("old", 0o755)),
+        ("bin/b", a_name()),
+        ("bin/c", a_name()),
+    ])
+}
+
+/// What is at a path, read without following a hard link.
+fn content(image: &Rootfs, path: &str) -> Content {
+    image.entries()[path].content.clone()
+}
+
+#[test]
+fn the_names_a_file_has_left_keep_what_it_held() {
+    // An overlay copies a file up to change it: the name changed is a file of
+    // its own from then on, and the others keep the old contents together.
+
+    let mut image = names();
+    image
+        .undergo(&[], left(&[("bin/a", Entry::file("new", 0o755))]))
+        .expect("a tree");
+    assert_eq!(content(&image, "bin/a"), Content::File(b"new".to_vec()));
+    assert_eq!(content(&image, "bin/b"), Content::File(b"old".to_vec()));
+    assert_eq!(
+        content(&image, "bin/c"),
+        Content::HardLink("bin/b".to_owned())
+    );
+    assert_eq!(
+        image.take_changes().into_iter().collect::<Vec<_>>(),
+        ["bin/a", "bin/b", "bin/c"]
+    );
+
+    // The file's first name taken away: the same.
+    let mut image = names();
+    image
+        .undergo(&["bin/a".to_owned()], Vec::new())
+        .expect("a tree");
+    assert_eq!(content(&image, "bin/b"), Content::File(b"old".to_vec()));
+    assert_eq!(
+        content(&image, "bin/c"),
+        Content::HardLink("bin/b".to_owned())
+    );
+
+    // Another name changed: the file and its other name are as they were.
+    let mut image = names();
+    image
+        .undergo(&[], left(&[("bin/c", Entry::file("own", 0o755))]))
+        .expect("a tree");
+    assert_eq!(content(&image, "bin/a"), Content::File(b"old".to_vec()));
+    assert_eq!(
+        content(&image, "bin/b"),
+        Content::HardLink("bin/a".to_owned())
+    );
+    assert_eq!(content(&image, "bin/c"), Content::File(b"own".to_vec()));
+
+    // And names the programs gave a file are what they left, whatever the
+    // file had before: both copied up, linked again up there.
+    let mut image = names();
+    image
+        .undergo(
+            &[],
+            left(&[
+                ("bin/a", Entry::file("new", 0o755)),
+                (
+                    "bin/b",
+                    Entry {
+                        content: Content::HardLink("bin/a".to_owned()),
+                        ..Entry::file("", 0o755)
+                    },
+                ),
+            ]),
+        )
+        .expect("a tree");
+    assert_eq!(
+        content(&image, "bin/b"),
+        Content::HardLink("bin/a".to_owned())
+    );
+    assert_eq!(content(&image, "bin/c"), Content::File(b"old".to_vec()));
+}
+
+#[test]
+fn a_file_the_programs_did_not_change_keeps_its_names() {
+    // Copied up and left as it was, and a path beside it: its names are all
+    // still its own.
+    let mut image = names();
+    image
+        .undergo(
+            &[],
+            left(&[
+                ("bin/a", Entry::file("old", 0o755)),
+                ("bin/d", Entry::file("beside", 0o755)),
+            ]),
+        )
+        .expect("a tree");
+    assert_eq!(
+        content(&image, "bin/b"),
+        Content::HardLink("bin/a".to_owned())
+    );
+    assert_eq!(
+        image.take_changes().into_iter().collect::<Vec<_>>(),
+        ["bin/d"]
+    );
+
+    // Every name taken: nothing is left to keep it.
+    let mut image = names();
+    image
+        .undergo(
+            &["bin/a".to_owned(), "bin/b".to_owned(), "bin/c".to_owned()],
+            Vec::new(),
+        )
+        .expect("a tree");
+    assert_eq!(image.len(), 1);
+}
+
+#[test]
+fn a_record_that_is_no_tree_changes_nothing() {
+    let mut image = given(&[
+        ("etc", Entry::directory(0o755)),
+        ("etc/motd", Entry::file("old\n", 0o644)),
+    ]);
+    for (gone, kept) in [
+        (
+            Vec::new(),
+            left(&[("etc/motd/inside", Entry::file("x", 0o644))]),
+        ),
+        (
+            vec!["etc".to_owned()],
+            left(&[("etc/new", Entry::file("x", 0o644))]),
+        ),
+        (
+            Vec::new(),
+            left(&[(
+                "etc/link",
+                Entry {
+                    content: Content::HardLink("etc/missing".to_owned()),
+                    ..Entry::file("", 0o644)
+                },
+            )]),
+        ),
+        (
+            Vec::new(),
+            left(&[("etc/../escape", Entry::file("x", 0o644))]),
+        ),
+        (
+            Vec::new(),
+            left(&[("/etc/written-as-a-path", Entry::file("x", 0o644))]),
+        ),
+    ] {
+        assert!(image.undergo(&gone, kept).is_err());
+        assert!(image.changes().is_empty(), "nothing was changed");
+        assert_eq!(image.read("/etc/motd").expect("still there"), b"old\n");
+    }
+}
+
+#[test]
+fn a_mark_says_what_changed_since_it_and_only_of_its_own_tree() {
+    let mut image = given(&[("etc", Entry::directory(0o755))]);
+    let mark = image.mark();
+    assert_eq!(image.since(mark), Some(BTreeSet::new()));
+
+    image.write("/etc/a", b"a", 0o644).expect("written");
+    image.write("/srv/b", b"b", 0o644).expect("written");
+    // Taking the step's changes is the engine's business, not the mark's.
+    image.take_changes();
+    image.remove("/etc/a").expect("removed");
+    assert_eq!(
+        image
+            .since(mark)
+            .expect("its own tree")
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["etc/a", "srv", "srv/b"],
+        "written, made on the way, and taken away again"
+    );
+    let later = image.mark();
+    image.write("/srv/b", b"c", 0o644).expect("written");
+    assert_eq!(
+        image
+            .since(later)
+            .expect("its own tree")
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["srv/b"]
+    );
+    assert_eq!(Rootfs::new().since(mark), None, "another tree's mark");
 }
 
 #[test]
@@ -309,7 +551,9 @@ fn a_directory_made_where_there_was_none_is_told_apart_from_one_that_was_changed
         .into(),
     )
     .expect("a tree the image can hold");
-    image.becomes(back);
+    image
+        .undergo(&[], back.into_entries().into_iter().collect())
+        .expect("a tree");
     assert_eq!(image.new_directories().iter().collect::<Vec<_>>(), ["srv"]);
 }
 

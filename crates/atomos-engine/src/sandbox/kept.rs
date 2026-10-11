@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tree the sandbox keeps on disk from one run to the next (Q-117).
+//!
+//! Written out whole once a build -- [`super::materialise`] -- and from then
+//! on brought up to date rather than written again. What modules changed in
+//! memory since the last run is staged beside it and moved in; what the
+//! programs changed is read off the overlay's upper layer and folded in, the
+//! way the overlay showed it to them. Both happen inside the sandbox, where the
+//! tree's owners exist, and both are moves rather than copies: a file goes
+//! from where it was written to where it belongs by being renamed.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io;
+use std::path::Path;
+
+use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Content;
+
+use super::tree::{
+    Changes, Leaf, Manifest, at, belong, belongs, carried, kept, on_every_core, write_leaves,
+};
+
+/// What the tree on disk needs besides the files staged for it: the paths to
+/// take away, and the names to give files once they are in place.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Staged {
+    /// What is not in the image any more, each path with what is under it.
+    pub gone: Vec<String>,
+    /// Hard links, by name and the file they name: made last, when every
+    /// file is where it belongs.
+    pub links: Vec<(String, String)>,
+}
+
+impl Staged {
+    /// As bytes, for the file the two halves of the sandbox share.
+    /// Length-prefixed throughout, like the manifest beside it.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&(self.gone.len() as u64).to_le_bytes());
+        for path in &self.gone {
+            field(&mut out, path.as_bytes());
+        }
+        out.extend_from_slice(&(self.links.len() as u64).to_le_bytes());
+        for (name, file) in &self.links {
+            field(&mut out, name.as_bytes());
+            field(&mut out, file.as_bytes());
+        }
+        out
+    }
+
+    /// Back from those bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`io::Error`] for bytes that are not this: the two halves of one build
+    /// disagreeing about their own format.
+    pub fn decode(bytes: &[u8]) -> io::Result<Self> {
+        let mut reading = Reading { bytes, at: 0 };
+        let mut staged = Self::default();
+        for _ in 0..reading.count()? {
+            staged.gone.push(reading.text()?);
+        }
+        for _ in 0..reading.count()? {
+            staged.links.push((reading.text()?, reading.text()?));
+        }
+        if reading.at != bytes.len() {
+            return Err(unreadable());
+        }
+        Ok(staged)
+    }
+}
+
+/// One length-prefixed field.
+fn field(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+    out.extend_from_slice(bytes);
+}
+
+/// Bytes read from the front.
+struct Reading<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Reading<'_> {
+    fn take(&mut self, count: usize) -> io::Result<&[u8]> {
+        let end = self.at.checked_add(count).ok_or_else(unreadable)?;
+        let slice = self.bytes.get(self.at..end).ok_or_else(unreadable)?;
+        self.at = end;
+        Ok(slice)
+    }
+
+    fn count(&mut self) -> io::Result<usize> {
+        let raw = self.take(8)?;
+        let value = u64::from_le_bytes(raw.try_into().map_err(|_| unreadable())?);
+        usize::try_from(value).map_err(|_| unreadable())
+    }
+
+    fn text(&mut self) -> io::Result<String> {
+        let count = self.count()?;
+        String::from_utf8(self.take(count)?.to_vec()).map_err(|_| unreadable())
+    }
+}
+
+fn unreadable() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        "a record of what was staged that is not one",
+    )
+}
+
+/// Write what changed in memory since the tree on disk was last brought up to
+/// date beside it, as whoever is running: each changed directory, file and
+/// link into `staged`, and what cannot be staged -- what is gone, and the
+/// names a file has besides its own -- written down.
+///
+/// Answers the manifest of what only the inside can put on the staged paths,
+/// as [`super::materialise`] does for a whole tree.
+///
+/// # Errors
+///
+/// [`io::Error`], from the first path that could not be written, naming it.
+pub fn stage(
+    image: &Rootfs,
+    changed: &BTreeSet<String>,
+    staged: &Path,
+) -> io::Result<(Manifest, Staged)> {
+    fs::create_dir_all(staged)?;
+    let entries = image.entries();
+    let mut manifest = Manifest::default();
+    let mut record = Staged::default();
+    let mut leaves = Vec::new();
+    for path in changed {
+        let Some(entry) = entries.get(path) else {
+            record.gone.push(path.clone());
+            continue;
+        };
+        match &entry.content {
+            Content::HardLink(file) => {
+                record.links.push((path.clone(), file.clone()));
+                continue;
+            }
+            Content::Directory => fs::create_dir_all(staged.join(path)).map_err(at(path))?,
+            Content::File(contents) => leaves.push((path, Leaf::File(contents))),
+            Content::Symlink(to) => leaves.push((path, Leaf::Symlink(to))),
+        }
+        manifest.entries.push(belongs(path, entry));
+    }
+
+    // A file that changed is a new file on disk, and its other names would
+    // still be names of what it was: they are given again, to it.
+    let a_file_changed = changed
+        .iter()
+        .any(|path| matches!(entries.get(path), Some(entry) if matches!(entry.content, Content::File(_))));
+    if a_file_changed {
+        for (path, entry) in entries {
+            if let Content::HardLink(file) = &entry.content
+                && changed.contains(file)
+                && !changed.contains(path)
+                && matches!(entries.get(file), Some(named) if matches!(named.content, Content::File(_)))
+            {
+                record.links.push((path.clone(), file.clone()));
+            }
+        }
+        record.links.sort();
+    }
+
+    // The directories a staged file goes in, whether they changed or not: on
+    // disk it has to be somewhere until it is moved.
+    for (path, _) in &leaves {
+        if let Some(parent) = Path::new(path.as_str()).parent() {
+            fs::create_dir_all(staged.join(parent)).map_err(at(path))?;
+        }
+    }
+    write_leaves(staged, &leaves)?;
+    Ok((manifest, record))
+}
+
+/// Bring the tree on disk up to date with what was staged beside it: what is
+/// gone taken away, each staged directory made or given its owner, each staged
+/// file and link given its owner and moved in, and the hard links made last.
+///
+/// Called inside the sandbox.
+///
+/// # Errors
+///
+/// [`io::Error`], naming the path -- every one was staged moments earlier, so
+/// a failure is the tree on disk not being what the image was.
+pub fn sync(base: &Path, staged: &Path, manifest: &Manifest, record: &Staged) -> io::Result<()> {
+    for path in &record.gone {
+        remove(&base.join(path)).map_err(at(path))?;
+    }
+    for belonging in &manifest.entries {
+        let path = &belonging.path;
+        let from = staged.join(path);
+        let to = base.join(path);
+        if from.symlink_metadata().map_err(at(path))?.is_dir() {
+            directory(&to).map_err(at(path))?;
+            belong(base, belonging)?;
+            only(&to, &belonging.xattrs).map_err(at(path))?;
+        } else {
+            belong(staged, belonging)?;
+            replace(&from, &to).map_err(at(path))?;
+        }
+    }
+    for (name, file) in &record.links {
+        let to = base.join(name);
+        remove(&to).map_err(at(name))?;
+        fs::hard_link(base.join(file), &to).map_err(at(name))?;
+    }
+    fs::remove_dir_all(staged)
+}
+
+/// Fold what the programs changed into the tree on disk, as the overlay showed
+/// it to them: what they took away goes, each directory they left is made or
+/// given what they gave it, and everything else is moved in from the upper
+/// layer -- a file with two names there by both, so it is one file here too.
+///
+/// Called inside the sandbox, once the overlay is gone.
+///
+/// # Errors
+///
+/// [`io::Error`], naming the path.
+pub fn fold(base: &Path, upper: &Path, changes: &Changes) -> io::Result<()> {
+    for path in &changes.gone {
+        remove(&base.join(path)).map_err(at(path))?;
+    }
+    let kept_paths: Vec<(&String, bool)> = changes
+        .kept
+        .entries()
+        .iter()
+        .map(|(path, entry)| (path, entry.content == Content::Directory))
+        .collect();
+    for (path, is_directory) in kept_paths {
+        let to = base.join(path);
+        if is_directory {
+            let entry = &changes.kept.entries()[path];
+            directory(&to).map_err(at(path))?;
+            belong(base, &belongs(path, entry))?;
+            only(&to, &kept(&entry.xattrs)).map_err(at(path))?;
+        } else {
+            replace(&upper.join(path), &to).map_err(at(path))?;
+        }
+    }
+    // What overlayfs marked a file with on its way up stays behind with the
+    // overlay: on the next run's lower layer it would be read as its marks.
+    // Once a file, by the name that is the file: its other names are the same
+    // file, and two threads taking one mark off it would race for it.
+    let moved: Vec<&String> = changes
+        .kept
+        .entries()
+        .iter()
+        .filter(|(_, entry)| matches!(entry.content, Content::File(_)))
+        .map(|(path, _)| path)
+        .collect();
+    on_every_core(&moved, |path| unmarked(&base.join(path)).map_err(at(path)))
+        .into_iter()
+        .collect()
+}
+
+/// Take away whatever is at a path, a directory with what is in it; nothing
+/// there is nothing to do.
+fn remove(path: &Path) -> io::Result<()> {
+    match path.symlink_metadata() {
+        Ok(found) if found.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// A directory at a path: the one there, or a new one where there was none or
+/// something else.
+fn directory(path: &Path) -> io::Result<()> {
+    match path.symlink_metadata() {
+        Ok(found) if found.is_dir() => Ok(()),
+        Ok(_) => fs::remove_file(path).and_then(|()| fs::create_dir(path)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::create_dir(path),
+        Err(error) => Err(error),
+    }
+}
+
+/// Move something to where it belongs, over a file there and in place of a
+/// directory there.
+fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    if to.symlink_metadata().is_ok_and(|found| found.is_dir()) {
+        fs::remove_dir_all(to)?;
+    }
+    fs::rename(from, to)
+}
+
+/// Of the attributes an image carries, a directory keeps those it should have
+/// and loses the others -- which setting them alone would leave.
+fn only(path: &Path, wanted: &BTreeMap<String, Vec<u8>>) -> io::Result<()> {
+    for name in names(path)? {
+        if carried(&name) && !wanted.contains_key(&name) {
+            rustix::fs::lremovexattr(path, name.as_str())?;
+        }
+    }
+    Ok(())
+}
+
+/// Take overlayfs's marks off a file.
+fn unmarked(path: &Path) -> io::Result<()> {
+    for name in names(path)? {
+        if name.starts_with("user.overlay.") || name.starts_with("trusted.overlay.") {
+            rustix::fs::lremovexattr(path, name.as_str())?;
+        }
+    }
+    Ok(())
+}
+
+/// The names of the extended attributes on a path, not following a link.
+fn names(path: &Path) -> io::Result<Vec<String>> {
+    let wanted = rustix::fs::llistxattr(path, &mut [0u8; 0])?;
+    if wanted == 0 {
+        return Ok(Vec::new());
+    }
+    let mut buffer = vec![0u8; wanted];
+    let length = rustix::fs::llistxattr(path, &mut buffer)?;
+    Ok(buffer[..length]
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .collect())
+}

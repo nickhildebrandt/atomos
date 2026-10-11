@@ -130,11 +130,11 @@ pub(crate) struct Nothing;
 impl Sandbox for Nothing {
     fn run(
         &self,
-        image: &Rootfs,
+        _: &mut Rootfs,
         _: &[Vec<String>],
         _: &std::collections::BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
-        Ok(Rootfs::seeded(image.entries().clone()).expect("a tree the image can hold"))
+    ) -> Result<(), Refusal> {
+        Ok(())
     }
 }
 

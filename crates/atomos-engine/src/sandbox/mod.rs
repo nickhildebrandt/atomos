@@ -14,11 +14,17 @@
 //!
 //! The tree a build writes into is data
 //! ([decision 0010](../../../../docs/decisions/0010-the-tree-is-data.md)), and
-//! `dpkg` needs a filesystem. So the boundary is explicit: **materialise the
-//! tree, run, read the result back as entries.** It is the one place where
-//! something outside our code touches the image, and it costs a copy out and a
-//! copy back — which is what makes it visible rather than something that
-//! happens to be true.
+//! `dpkg` needs a filesystem. So the boundary is explicit, and it is the one
+//! place where something outside our code touches the image.
+//!
+//! **The tree is written out once a build, and kept** (Q-117). Each run lays it
+//! under the programs as the lower layer of an overlay with a fresh upper
+//! layer, so that what they change lands up there and nowhere else; only that
+//! comes back, read off the upper layer as what changed, and is folded into the
+//! tree on disk for the next run. What modules change between two runs is
+//! written beside the tree and moved in before the next one. Each run costs
+//! what changed, not what the image is -- and the kept tree is the image as of
+//! the last run, which [`Rootfs::mark`] lets this tell.
 //!
 //! ## Two processes, because one cannot map itself
 //!
@@ -33,18 +39,22 @@
 //! ```text
 //!   the build                          the sandbox
 //!   ---------                          -----------
-//!   write the tree out
+//!   write the tree out, or what
+//!   changed since the last run
 //!   start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc)
 //!   wait                    ◀───────   "I am in a namespace of my own"
 //!   newuidmap, newgidmap
 //!   "you are root now" ────────────▶   start the first process of the
 //!                                      PID namespace, which:
-//!                                        takes ownership of the tree
-//!                                        mounts /proc, /sys, /dev
-//!                                        makes the tree the root
-//!                                        runs the programs
-//!                                        reads the tree back
-//!   read the result         ◀───────   writes it where the build can read it
+//!                                        takes ownership of what was written
+//!                                        lays the overlay, mounts /sys, /dev
+//!                                        starts the programs' own process,
+//!                                        first of a PID namespace of its own,
+//!                                        which mounts /proc, makes the
+//!                                        overlay the root and runs them
+//!                                        reads the upper layer back
+//!   take in what changed    ◀───────   writes it where the build can read it
+//!                                        folds it into the tree
 //! ```
 //!
 //! One byte on the sandbox's standard input — go on, or do not — is the only
@@ -53,21 +63,37 @@
 //! output is the program's, and a channel that shares a pipe with a program
 //! that prints is a channel that deadlocks when it prints enough.
 
+mod kept;
 pub(crate) mod tree;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read as _, Write as _};
 use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Mark;
 
+pub use kept::{Staged, fold, stage, sync};
 use tree::empty;
-pub use tree::{Belongs, Manifest, collect, materialise, take_ownership};
+pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
 
 /// What the two halves call the files they share.
+///
+/// Everything owned by somebody who exists only inside a namespace is under
+/// [`ROOT`], so that one directory is what is cleared, from inside one: the
+/// tree kept from run to run, the upper layer and overlayfs's own directory,
+/// where they are seen as one, and what is staged for the tree.
 const ROOT: &str = "root";
+const BASE: &str = "base";
+const UPPER: &str = "upper";
+const OVERLAY: &str = "overlay";
+const MERGED: &str = "merged";
+const STAGED: &str = "staged";
+/// Present when the tree is brought up to date rather than written whole:
+/// what was staged for it, and what goes.
+const SYNC: &str = "sync";
 const MANIFEST: &str = "manifest";
 const RESULT: &str = "result";
 const STATUS: &str = "status";
@@ -104,16 +130,18 @@ const CACHED: &[(&str, &str)] = &[
 /// the cache would be.
 const UNKEPT: &str = "unkept";
 
-/// What is mounted into the tree, and therefore what is not part of it.
+/// What is mounted into the tree besides `/proc`, and therefore not part of
+/// it.
 ///
 /// `dpkg` and the scripts it runs expect a system: `/proc` for what is
 /// running, `/dev/null` and `/dev/urandom` for the ordinary things, `/sys` for
-/// the packages that look at the machine. `/proc` is the sandbox's own, and
-/// shows only its processes; `/dev` is a handful of devices on a filesystem
-/// of its own rather than the build machine's whole `/dev`; `/sys` is the
-/// machine's, read-only. They are read back out of the result, because they
-/// are not what the image contains.
-const MOUNTS: &[&str] = &["proc", "sys", "dev"];
+/// the packages that look at the machine. `/proc` is the programs' own, and
+/// shows only their processes -- mounted by their own process, so it is in
+/// [`runner`]; `/dev` is a handful of devices on a filesystem of its own
+/// rather than the build machine's whole `/dev`; `/sys` is the machine's,
+/// read-only. None of it is in the upper layer, because a mount is not a
+/// change to the tree it is mounted on.
+const MOUNTS: &[&str] = &["sys", "dev"];
 
 /// The devices a `/dev` of the sandbox's own carries: the build machine's,
 /// one by one, and nothing that reaches its disks, its terminals or its
@@ -179,6 +207,13 @@ pub enum Error {
         status: String,
     },
 
+    /// The programs' own process ended badly, and said why itself.
+    #[error("the programs' process ended {status}")]
+    Programs {
+        /// How it ended.
+        status: String,
+    },
+
     /// A command with an argument the way in cannot carry: the separator
     /// itself, which the inside would take for the end of the command.
     #[error("{program}: an argument is `{separator}`, which the sandbox reads as the end of a command", separator = SEPARATOR)]
@@ -205,6 +240,9 @@ pub struct Sandbox {
     /// Held for as long as this sandbox exists: what tells another build that
     /// the directory is in use rather than left behind.
     held: std::fs::File,
+    /// Which image the tree on disk is, and as of when -- or nothing, and it
+    /// is written whole at the next run.
+    kept: std::sync::Mutex<Option<Mark>>,
 }
 
 /// The argument the shipped binary answers to.
@@ -275,6 +313,7 @@ impl Sandbox {
             sentinel: sentinel.into(),
             packages: None,
             held,
+            kept: std::sync::Mutex::new(None),
         };
         let cleared = sandbox.clear_what_is_left(&beside);
         // Released before a sandbox that failed is dropped: dropping one takes
@@ -468,11 +507,11 @@ impl Sandbox {
         }
     }
 
-    /// Run a program against the image, and answer with the image it left.
+    /// Run programs against the image, and make the image what they left.
     ///
-    /// The whole tree comes back, not what changed: after a package installs,
-    /// the tree is the new truth, and a diff would be a second opinion about
-    /// it.
+    /// What comes back is what they changed -- the overlay's upper layer, the
+    /// kernel's account of their work -- and the image
+    /// [undergoes](Rootfs::undergo) it. A run that fails changes nothing.
     ///
     /// # Errors
     ///
@@ -480,10 +519,10 @@ impl Sandbox {
     /// the program inside, or the tree on the way in or out.
     pub fn run(
         &self,
-        image: &Rootfs,
+        image: &mut Rootfs,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Error> {
+    ) -> Result<(), Error> {
         if let Some(command) = commands
             .iter()
             .find(|command| command.iter().any(|argument| argument == SEPARATOR))
@@ -497,9 +536,29 @@ impl Sandbox {
             source,
         };
 
+        // Until this run is through, the tree on disk is not known to be the
+        // image: a run that fails part of the way has it written whole again.
+        let mut kept = self
+            .kept
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let since = kept.take().and_then(|mark| image.since(mark));
         let root = self.work.join(ROOT);
-        self.clear(&root)?;
-        let manifest = materialise(image, &root).map_err(at)?;
+        let manifest = if let Some(changed) = &since {
+            let staged = root.join(STAGED);
+            let _ = std::fs::remove_dir_all(&staged);
+            let (manifest, record) = stage(image, changed, &staged).map_err(at)?;
+            std::fs::write(self.work.join(SYNC), record.encode()).map_err(at)?;
+            tracing::trace!(
+                "the tree on disk is brought up to date: {} paths",
+                changed.len()
+            );
+            manifest
+        } else {
+            self.clear(&root)?;
+            let _ = std::fs::remove_file(self.work.join(SYNC));
+            materialise(image, &root.join(BASE)).map_err(at)?
+        };
         std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
         let _ = std::fs::remove_file(self.work.join(PACKAGES));
         if let Some(packages) = &self.packages {
@@ -521,10 +580,10 @@ impl Sandbox {
                 std::fs::create_dir_all(unkept.join(part)).map_err(at)?;
             }
         }
-        // The whole tree comes back written down, which for a root filesystem
-        // is a few hundred megabytes: through a named pipe, read and applied
-        // while the inside writes it, rather than written to the disk and
-        // read back once the programs end ([measurement 0021]).
+        // What changed comes back written down -- after a large package, a
+        // few hundred megabytes: through a named pipe, read while the inside
+        // writes it, rather than written to the disk and read back once the
+        // programs end ([measurement 0021]).
         //
         // [measurement 0021]: ../../../../docs/measurements/0021-the-tree-through-a-pipe.md
         let path = self.work.join(RESULT);
@@ -570,20 +629,25 @@ impl Sandbox {
         // inside: gone now rather than when the sandbox is.
         let _ = std::fs::remove_dir_all(self.work.join(UNKEPT));
         entered?;
-        let mut image = read.map_err(|error| Error::Io {
+        let unreadable = |why: String| Error::Io {
             path: path.display().to_string(),
-            source: std::io::Error::new(std::io::ErrorKind::InvalidData, error.to_string()),
-        })?;
-        image.take_changes();
-        Ok(image)
+            source: std::io::Error::new(std::io::ErrorKind::InvalidData, why),
+        };
+        let (gone, left) = read.map_err(|error| unreadable(error.to_string()))?;
+        image
+            .undergo(&gone, left)
+            .map_err(|error| unreadable(error.to_string()))?;
+        *kept = Some(image.mark());
+        Ok(())
     }
 }
 
-/// The tree the inside hands back, as it arrives: its length, then the layer.
+/// What the inside hands back, as it arrives: its length, then the layer of
+/// what the programs changed.
 fn read_back(
     pipe: &std::fs::File,
     ended: &std::sync::atomic::AtomicBool,
-) -> Result<Rootfs, crate::layer::Error> {
+) -> Result<crate::layer::Record, crate::layer::Error> {
     let mut from = std::io::BufReader::with_capacity(
         1 << 20,
         Waiting {
@@ -598,9 +662,7 @@ fn read_back(
             what: "the length of what came back",
         }
     })?;
-    let mut image = Rootfs::new();
-    crate::layer::apply_from(&mut image, from, u64::from_le_bytes(length))?;
-    Ok(image)
+    crate::layer::read_from(from, u64::from_le_bytes(length))
 }
 
 /// The read end of the pipe the tree comes back through.
@@ -653,6 +715,10 @@ impl Drop for Sandbox {
             .write(true)
             .open(beside.join(LOCK));
         let _ = door.as_ref().map(std::fs::File::lock);
+        // The tree kept from run to run belongs to ids that exist only in a
+        // namespace: taken away from inside one, or it would be left for the
+        // next build to clear.
+        let _ = self.clear(&self.work.join(ROOT));
         let _ = std::fs::remove_dir_all(&self.work);
         let _ = self.held.unlock();
     }
@@ -893,35 +959,43 @@ fn range(path: &str, own: u32, name: Option<&str>) -> Result<Range, Error> {
 /// The inside of the sandbox: everything between `unshare` and the result.
 ///
 /// Called by the helper — this binary under another name — once it sees the
-/// sentinel, and twice: once to make the namespaces and wait for its ids, and
+/// sentinel, four times: once to make the namespaces and wait for its ids;
 /// once more, started by that first call, as the first process of the PID
-/// namespace it made, which runs the programs. The second is told apart by an
-/// empty command in front of the others: one the build never sends, because
-/// [`Sandbox::run`] refuses an argument that is the separator.
+/// namespace it made, which keeps the tree; once more, started by that, to
+/// make the programs a PID namespace of their own; and once more, as the
+/// first process of that, which runs them. The last three are told apart by
+/// one, two and three empty commands in front of the others: commands the
+/// build never sends, because [`Sandbox::run`] refuses an argument that is
+/// the separator.
 ///
 /// # Errors
 ///
 /// [`Error`], which the helper turns into an exit status and a message.
 pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
-    let (first, arguments) = match arguments.split_first() {
-        Some((marker, rest)) if marker == SEPARATOR => (true, rest),
-        _ => (false, arguments),
-    };
-    let commands: Vec<Vec<String>> = arguments
-        .split(|argument| argument == SEPARATOR)
-        .filter(|command| !command.is_empty())
-        .map(<[String]>::to_vec)
-        .collect();
-    if first {
-        first_process(work, &commands)
-    } else {
-        namespaces(work, arguments, &commands)
+    let marks = arguments
+        .iter()
+        .take(3)
+        .take_while(|argument| *argument == SEPARATOR)
+        .count();
+    let arguments = &arguments[marks..];
+    match marks {
+        3 => {
+            let commands: Vec<Vec<String>> = arguments
+                .split(|argument| argument == SEPARATOR)
+                .filter(|command| !command.is_empty())
+                .map(<[String]>::to_vec)
+                .collect();
+            runner(work, &commands)
+        }
+        2 => launch(work, arguments, 3),
+        1 => first_process(work, arguments),
+        _ => namespaces(work, arguments),
     }
 }
 
 /// Make the namespaces, wait for the ids, and start the first process of the
 /// PID namespace — which is the one that runs anything.
-fn namespaces(work: &Path, arguments: &[String], commands: &[Vec<String>]) -> Result<(), Error> {
+fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
     let at = |source| Error::Io {
         path: work.display().to_string(),
         source,
@@ -966,16 +1040,6 @@ fn namespaces(work: &Path, arguments: &[String], commands: &[Vec<String>]) -> Re
         });
     }
 
-    // With nothing to run, this is a sandbox that exists to take away what a
-    // previous one left: files owned by ids that only exist in here, which
-    // nothing outside can remove. It is the whole of the job.
-    if commands.is_empty() {
-        return match std::fs::remove_dir_all(work.join(ROOT)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(at(error)),
-            _ => Ok(()),
-        };
-    }
-
     // A PID namespace is for the children of the process that made it, not
     // for that process itself: so the programs run under a process of their
     // own, which is the first in it -- and when it ends, so does everything
@@ -1006,14 +1070,31 @@ fn namespaces(work: &Path, arguments: &[String], commands: &[Vec<String>]) -> Re
     }
 }
 
-/// The first process of the sandbox's PID namespace: the system the
-/// programs expect mounted, the tree made the root, the programs, and the
-/// tree read back.
-fn first_process(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
+/// The first process of the sandbox's PID namespace, which keeps the tree:
+/// brings it up to date, lays it under the programs, starts them, and reads
+/// back what they changed.
+///
+/// It never becomes the tree's root itself. The programs do, in a process of
+/// their own; this one stays where the tree is a directory, so that it can
+/// read the upper layer and fold it in once they are gone.
+fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
     let at = |source| Error::Io {
         path: work.display().to_string(),
         source,
     };
+
+    // With nothing to run, this is a sandbox that exists to take away what a
+    // previous one left: files owned by ids that only exist in here, which
+    // nothing outside can remove. It is the whole of the job -- on every core,
+    // because a tree is tens of thousands of names, and here rather than in
+    // the process above, which made a PID namespace and can start no thread.
+    if arguments.is_empty() {
+        let root = work.join(ROOT);
+        return match empty(&root).and_then(|()| std::fs::remove_dir(&root)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(at(error)),
+            _ => Ok(()),
+        };
+    }
 
     // Debian's own umask, not the builder's: what a maintainer script makes
     // -- debconf's working directory, a directory a package's script creates
@@ -1024,20 +1105,26 @@ fn first_process(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o022));
 
     let root = work.join(ROOT);
+    let base = root.join(BASE);
     let manifest =
         Manifest::decode(&std::fs::read(work.join(MANIFEST)).map_err(at)?).map_err(at)?;
-    take_ownership(&root, &manifest).map_err(at)?;
+    match std::fs::read(work.join(SYNC)) {
+        Ok(record) => sync(
+            &base,
+            &root.join(STAGED),
+            &manifest,
+            &Staged::decode(&record).map_err(at)?,
+        )
+        .map_err(at)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            take_ownership(&base, &manifest).map_err(at)?;
+        }
+        Err(error) => return Err(at(error)),
+    }
 
-    // Opened before the tree becomes the root, because afterwards there is no
-    // way back out to where the build is looking for them.
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
-    let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
-    // Likewise: afterwards the cache's own directory is out of reach.
     let queue = the_package_queue(work)?;
-
-    let mounted = mount_the_system(work, &root)?;
-    become_the_root(&root)?;
-    name_the_machine()?;
+    let (merged, mounted) = mount_the_system(work, &root)?;
 
     // Builds share the package cache, and what two apts from two builds do when
     // they meet at apt's own locks in it is not left to them. So one build's
@@ -1047,7 +1134,7 @@ fn first_process(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     if let Some(queue) = &queue {
         wait_for_the_package_cache(queue).map_err(at)?;
     }
-    let ran = run_in_order(commands, &mut status_file);
+    let ran = run_the_programs(work, arguments);
 
     // Whether the programs succeeded or not: what apt downloaded belongs to its
     // own `_apt` account, which on the host is an id the person building cannot
@@ -1055,59 +1142,159 @@ fn first_process(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     // there -- the cache stays theirs, and apt takes back what it needs on the
     // next run. Then it is taken away, so no image has any of it.
     //
-    // An unmount that fails is not ignored, unlike the others: the tree is read
-    // back and then emptied, and emptying it through a bind that is still there
-    // would empty the cache every build shares.
+    // An unmount that fails is not ignored, unlike the others: what the
+    // programs changed is read back and folded into the tree, and through a
+    // bind that is still there it would be the cache every build shares.
     for place in &mounted.cached {
-        give_back(&Path::new("/").join(place));
-        rustix::mount::unmount(
-            format!("/{place}").as_str(),
-            rustix::mount::UnmountFlags::DETACH,
-        )
-        .map_err(|error| Error::Unavailable {
-            why: format!(
-                "the package cache could not be taken out of the tree at /{place}: {error}. \
-                 Nothing was read back, so nothing of it is in the image"
-            ),
+        let target = merged.join(place);
+        give_back(&target);
+        rustix::mount::unmount(&target, rustix::mount::UnmountFlags::DETACH).map_err(|error| {
+            Error::Unavailable {
+                why: format!(
+                    "the package cache could not be taken out of the tree at /{place}: {error}. \
+                     Nothing was read back, so nothing of it is in the image"
+                ),
+            }
         })?;
     }
-    take_away_what_was_made(&mounted.made)?;
+    take_away_what_was_made(&merged, &mounted.made)?;
     drop(queue);
-    take_the_system_away(&mounted.resolves)?;
+    take_the_system_away(&merged, &mounted.resolves)?;
+    rustix::mount::unmount(&merged, rustix::mount::UnmountFlags::DETACH).map_err(|error| {
+        Error::Unavailable {
+            why: format!("the overlay could not be taken down: {error}"),
+        }
+    })?;
 
-    // A program that failed leaves nothing to read back -- and the tree goes
-    // all the same, from in here where it can: left behind, its files belong
-    // to ids that exist only in a namespace, and nobody outside can remove
-    // them. A failed package step once left one in every test's cache.
+    // Programs that failed leave nothing to read back: what they changed goes,
+    // and the tree is as it was.
+    let upper = root.join(UPPER);
     if let Err(failed) = ran {
-        let _ = empty(Path::new("/"));
+        let _ = discard(&root);
         return Err(failed);
     }
+    let changes = read_upper(&upper, &base).map_err(at)?;
 
-    let produced = collect(Path::new("/"), MOUNTS).map_err(at)?;
-
-    let everything: std::collections::BTreeSet<String> =
-        produced.entries().keys().cloned().collect();
     // No module wrote any of it: it is what the packages left. Written as it
-    // is encoded, so the tree is not held a second time, written down; its
-    // length first, because what reads it is a pipe, which has no length.
-    let length = crate::layer::encoded_len(&produced, &everything) as u64;
+    // is encoded, so it is not held a second time, written down; its length
+    // first, because what reads it is a pipe, which has no length.
+    let mut paths: BTreeSet<String> = changes.kept.entries().keys().cloned().collect();
+    paths.extend(changes.gone.iter().cloned());
+    let length = crate::layer::encoded_len(&changes.kept, &paths) as u64;
     (&result).write_all(&length.to_le_bytes()).map_err(at)?;
-    crate::layer::write(
-        &result,
-        &produced,
-        &everything,
-        &std::collections::BTreeSet::new(),
-    )
-    .map_err(at)?;
+    crate::layer::write(&result, &changes.kept, &paths, &BTreeSet::new()).map_err(at)?;
+    drop(result);
 
-    // And then the tree goes, from in here where it can: what it holds belongs
-    // to ids that exist only inside this namespace, and a build that left it
-    // behind would leave something only another sandbox could remove -- as
-    // well as a root filesystem per build on somebody's disk.
-    //
-    // Its contents rather than itself: this process is standing in it.
-    empty(Path::new("/")).map_err(at)
+    // And the tree becomes what the programs saw, for the next run.
+    fold(&base, &upper, &changes).map_err(at)?;
+    discard(&root).map_err(at)
+}
+
+/// Take away a run's upper layer and overlayfs's own directory, leaving the
+/// tree.
+fn discard(root: &Path) -> std::io::Result<()> {
+    for layer in [UPPER, OVERLAY] {
+        match std::fs::remove_dir_all(root.join(layer)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Start the programs' own process and wait for it.
+///
+/// The first of a PID namespace of its own: when it ends, the kernel ends
+/// everything a maintainer script left running in it, and waits for that
+/// before it is gone -- so nothing writes to the upper layer while it is read
+/// back. Made by a process in between, because a process that has made one
+/// for its children can no longer start threads, and this one reads the upper
+/// layer back on every core.
+fn run_the_programs(work: &Path, arguments: &[String]) -> Result<(), Error> {
+    launch(work, arguments, 2)
+}
+
+/// Start this binary again as the part of the sandbox `marks` names, with the
+/// programs' arguments, and wait for it: the process in between, which makes
+/// the programs' PID namespace first, or the programs' own process.
+fn launch(work: &Path, arguments: &[String], marks: usize) -> Result<(), Error> {
+    let unavailable = |error: std::io::Error| Error::Unavailable {
+        why: format!("the sandbox could not start the programs' process: {error}"),
+    };
+    if marks == 3 {
+        #[allow(deprecated)] // only FILES is unsound, and this unshares none of it
+        rustix::thread::unshare(rustix::thread::UnshareFlags::NEWPID)
+            .map_err(|error| unavailable(error.into()))?;
+    }
+    let helper = std::env::current_exe().map_err(unavailable)?;
+    let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
+        unavailable(std::io::Error::other(
+            "this process was not started as the sandbox",
+        ))
+    })?;
+    let status = Command::new(helper)
+        .arg(sentinel)
+        .arg(work)
+        .args(std::iter::repeat_n(SEPARATOR, marks))
+        .args(arguments)
+        .stdin(Stdio::null())
+        .status()
+        .map_err(unavailable)?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(Error::Programs {
+            status: status.to_string(),
+        })
+    }
+}
+
+/// The programs' own process: `/proc` for its namespace, the overlay as the
+/// root, the machine named, and the programs in order.
+fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
+    let at = |source| Error::Io {
+        path: work.display().to_string(),
+        source,
+    };
+    // Opened before the overlay becomes the root, because afterwards there is
+    // no way back out to where the build is looking for it.
+    let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
+
+    // A mount table of its own, so that what it mounts and the root it
+    // changes are its own, and the first process's stay as they were.
+    #[allow(deprecated)] // only FILES is unsound, and this unshares none of it
+    rustix::thread::unshare(rustix::thread::UnshareFlags::NEWNS).map_err(|error| {
+        Error::Unavailable {
+            why: format!("the programs' process could not have mounts of its own: {error}"),
+        }
+    })?;
+    let merged = work.join(ROOT).join(MERGED);
+    // Its own processes, and none of the machine's -- nor the first process,
+    // which stands outside the tree.
+    let proc = place(&merged, "proc")?;
+    rustix::mount::mount(
+        "proc",
+        &proc,
+        "proc",
+        rustix::mount::MountFlags::NOSUID
+            | rustix::mount::MountFlags::NODEV
+            | rustix::mount::MountFlags::NOEXEC,
+        None,
+    )
+    .map_err(|error| Error::Unavailable {
+        why: format!("/proc could not be mounted in the tree: {error}"),
+    })?;
+    become_the_root(&merged)?;
+    name_the_machine()?;
+    // Standing in the sandbox's own `/dev` rather than in the tree: whatever
+    // this process writes where it stands as it ends -- an instrumented
+    // build's record of what ran -- is not the image's. The programs start in
+    // the root, as they always did.
+    std::env::set_current_dir("/dev").map_err(|source| Error::Io {
+        path: "/dev".to_owned(),
+        source,
+    })?;
+    run_in_order(commands, &mut status_file)
 }
 
 /// Make the tree the root, with the build machine's root gone rather than
@@ -1151,32 +1338,29 @@ fn name_the_machine() -> Result<(), Error> {
 }
 
 /// Take what [`mount_the_system`] and [`give_it_a_way_to_resolve`] put in the
-/// tree back out, before the tree is read, so that what comes back is the
-/// image and not the machine it was built on.
+/// tree back out, before the overlay is taken down, so that what comes back
+/// is the image and not the machine it was built on.
 ///
-/// Not ignored when one fails, like the package cache: the tree is emptied at
-/// the end, and emptying it through a bind still in place would delete the
-/// build machine's own `/dev` and `/sys`, and read back its resolver as the
-/// image's.
-fn take_the_system_away(resolves: &Resolving) -> Result<(), Error> {
+/// Not ignored when one fails, like the package cache: the overlay is taken
+/// down with everything mounted in it, and a link put back through a bind
+/// still in place would be put back on the build machine.
+fn take_the_system_away(merged: &Path, resolves: &Resolving) -> Result<(), Error> {
     let binds = MOUNTS
         .iter()
         .copied()
         .chain((*resolves != Resolving::Not).then_some(RESOLVER));
     for place in binds {
-        rustix::mount::unmount(
-            format!("/{place}").as_str(),
-            rustix::mount::UnmountFlags::DETACH,
-        )
-        .map_err(|error| Error::Unavailable {
-            why: format!(
-                "/{place} could not be taken out of the tree: {error}. Nothing was read back, \
-                 and the tree is left as it is rather than emptied through it"
-            ),
-        })?;
+        rustix::mount::unmount(merged.join(place), rustix::mount::UnmountFlags::DETACH).map_err(
+            |error| Error::Unavailable {
+                why: format!(
+                    "/{place} could not be taken out of the tree: {error}. Nothing was read \
+                     back"
+                ),
+            },
+        )?;
     }
     if let Resolving::InsteadOf(link) = resolves {
-        let path = Path::new("/").join(RESOLVER);
+        let path = merged.join(RESOLVER);
         std::fs::remove_file(&path)
             .and_then(|()| std::os::unix::fs::symlink(link, &path))
             .map_err(|source| Error::Io {
@@ -1207,6 +1391,7 @@ fn run_in_order(commands: &[Vec<String>], status_file: &mut std::fs::File) -> Re
             })?;
         let status = Command::new(&command[0])
             .args(&command[1..])
+            .current_dir("/")
             // Nothing in here has anything to read: a maintainer script that
             // asks a question gets an answer immediately rather than waiting
             // for one that is never coming.
@@ -1277,9 +1462,9 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<String>, Vec<
 ///
 /// One that a program put something in -- a directory made for the mount whose
 /// parent apt then wrote beside -- is the programs' work, and stays.
-fn take_away_what_was_made(made: &[String]) -> Result<(), Error> {
+fn take_away_what_was_made(merged: &Path, made: &[String]) -> Result<(), Error> {
     for place in made.iter().rev() {
-        let path = Path::new("/").join(place);
+        let path = merged.join(place);
         match std::fs::remove_dir(&path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => {}
@@ -1359,15 +1544,17 @@ enum Resolving {
     InsteadOf(PathBuf),
 }
 
-/// What the programs need that is not part of the image, mounted into the
-/// tree before it becomes the root.
+/// The overlay the programs run on, and what they need that is not part of
+/// the image, mounted into it before it becomes their root: answers where it
+/// is.
 ///
-/// The tree first becomes a mount of its own, so that everything mounted into
-/// it goes with it when it does. Every place something is mounted on is found
-/// through [`place`], a part at a time: the tree is the image's, and a link in
-/// it -- `var/cache/apt` pointing at a directory of the build machine's, say
-/// -- would put a mount, or a new directory, wherever it pointed.
-fn mount_the_system(work: &Path, root: &Path) -> Result<Mounted, Error> {
+/// The tree kept on disk is the lower layer, read-only; a fresh, empty upper
+/// layer takes everything the programs change (Q-117). Every place something
+/// is mounted on is found through [`place`], a part at a time: the tree is the
+/// image's, and a link in it -- `var/cache/apt` pointing at a directory of the
+/// build machine's, say -- would put a mount, or a new directory, wherever it
+/// pointed.
+fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Error> {
     let failed = |what: String| {
         move |error: rustix::io::Errno| Error::Unavailable {
             why: format!("{what}: {error}"),
@@ -1382,22 +1569,8 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<Mounted, Error> {
     .map_err(failed(
         "the sandbox's mounts could not be made its own".to_owned(),
     ))?;
-    rustix::mount::mount_bind(root, root).map_err(failed(
-        "the tree could not be made a mount of its own".to_owned(),
-    ))?;
-
-    // The sandbox's own processes, and none of the machine's.
-    let proc = place(root, "proc")?;
-    rustix::mount::mount(
-        "proc",
-        &proc,
-        "proc",
-        rustix::mount::MountFlags::NOSUID
-            | rustix::mount::MountFlags::NODEV
-            | rustix::mount::MountFlags::NOEXEC,
-        None,
-    )
-    .map_err(failed("/proc could not be mounted in the tree".to_owned()))?;
+    let root = lay_the_overlay(root)?;
+    let root = root.as_path();
 
     // Recursive, because /sys has filesystems mounted inside it and half of
     // one is worse than none; read-only, because a package has nothing to
@@ -1425,11 +1598,70 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<Mounted, Error> {
 
     let resolves = give_it_a_way_to_resolve(root)?;
     let (cached, made) = bind_the_package_cache(work, root)?;
-    Ok(Mounted {
-        cached,
-        made,
-        resolves,
-    })
+    Ok((
+        root.to_path_buf(),
+        Mounted {
+            cached,
+            made,
+            resolves,
+        },
+    ))
+}
+
+/// Lay the tree kept on disk under a fresh upper layer, and answer where the
+/// two are seen as one.
+///
+/// Mounted with the layers named relative to where they are, so that no path
+/// of the build machine's -- a home directory with a comma or a colon in it --
+/// is read as overlayfs's own punctuation. And `volatile`: taken down, an
+/// overlay otherwise syncs the whole filesystem its upper layer is on -- up to
+/// half a second after a kernel's modules were unpacked, measured -- for a
+/// layer read back through the page cache moments later and folded into a tree
+/// that is a build's scratch copy, cleared after a crash like everything here
+/// ([measurement 0030]).
+///
+/// What the upper layer is read back as is whiteouts, opaque directories and
+/// what was copied up, and nothing else: so no index, which would keep a file's
+/// other names pointing at its copy, no redirects, which would record a
+/// directory renamed rather than copied, and no metadata-only copies -- said in
+/// so many words rather than left to how the kernel was configured.
+///
+/// [measurement 0030]: ../../../../docs/measurements/0030-the-tree-kept-from-run-to-run.md
+fn lay_the_overlay(root: &Path) -> Result<PathBuf, Error> {
+    let io = |path: PathBuf| {
+        move |source| Error::Io {
+            path: path.display().to_string(),
+            source,
+        }
+    };
+    for layer in [UPPER, OVERLAY, MERGED] {
+        let path = root.join(layer);
+        match std::fs::remove_dir_all(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(io(path)(error));
+            }
+            _ => {}
+        }
+        std::fs::create_dir(&path).map_err(io(path))?;
+    }
+    std::env::set_current_dir(root).map_err(io(root.to_path_buf()))?;
+    rustix::mount::mount(
+        "overlay",
+        MERGED,
+        "overlay",
+        rustix::mount::MountFlags::empty(),
+        c"lowerdir=base,upperdir=upper,workdir=overlay,userxattr,volatile,index=off,\
+           redirect_dir=nofollow,metacopy=off",
+    )
+    .map_err(|error| Error::Unavailable {
+        why: format!(
+            "the tree could not be laid under the programs as an overlay: {error}. A user \
+             namespace mounts one from Linux 5.11 on, on a filesystem that keeps extended \
+             attributes in the `user.` namespace -- which {} has to be on",
+            root.display()
+        ),
+    })?;
+    Ok(root.join(MERGED))
 }
 
 /// Put the builder's resolver over the image's, if the builder has one, and
@@ -1689,22 +1921,30 @@ impl Heard {
         )
     }
 
-    /// What the sandbox said of why it failed, as part of an error.
+    /// What the sandbox said of why it failed, as part of an error: once
+    /// each, though each of its processes passes on the one below's.
     fn own(&self) -> String {
-        if self.own.is_empty() {
+        let mut said: Vec<&str> = self
+            .own
+            .iter()
+            .map(String::as_str)
+            .filter(|line| !line.is_empty())
+            .collect();
+        said.dedup();
+        if said.is_empty() {
             return String::new();
         }
-        format!("; it said: {}", self.own.join("; "))
+        format!("; it said: {}", said.join("; "))
     }
 }
 
 impl atomos_modulekit::Sandbox for Sandbox {
     fn run(
         &self,
-        image: &Rootfs,
+        image: &mut Rootfs,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
+    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
         let started = std::time::Instant::now();
         for command in commands {
             tracing::debug!("in the sandbox: {}", command.join(" "));
@@ -1718,7 +1958,7 @@ impl atomos_modulekit::Sandbox for Sandbox {
         tracing::debug!(
             "the sandbox {} in {:.1?}",
             if ran.is_ok() {
-                "handed the tree back"
+                "handed back what changed"
             } else {
                 "refused"
             },

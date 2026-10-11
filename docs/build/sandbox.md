@@ -23,29 +23,62 @@ of the image, is 0755 rather than whatever the builder's umask made it: under
 ## What it does
 
 The tree a build writes into is [data](../decisions/0010-the-tree-is-data.md),
-and `dpkg` needs a filesystem. So the boundary is explicit and costs what it
-costs:
+and `dpkg` needs a filesystem. So the boundary is explicit — and since Q-117 it
+costs what the programs change, not what the image is:
 
-1. **Materialise.** The image is written out as files. The build runs
-   unprivileged, so every file belongs to whoever is building; who each path
-   *should* belong to goes into a manifest beside it.
-2. **Run.** Inside a namespace where the build is `root`, the manifest is
-   applied — ownership and extended attributes, the two things a build cannot
-   put on a file any other way, each on the path itself rather than through a
-   link, since this happens before the root is changed and a link could name
-   the build machine's own file; the attributes are only those that come back
-   out (below) — and the program runs against a tree that looks
-   like a root filesystem because it is one. The machine has the name the
-   image's own `/etc/hostname` gives it, or `localhost`: a maintainer script
-   that asks for the machine's name writes what it hears into the image, and it
-   must not hear the build machine's.
-3. **Read back.** The whole tree comes back as entries. The whole tree, not
-   what changed: after a package installs, the tree is the new truth, and a
-   diff would be a second opinion about it. It is read in path order, so that
-   of two names for one file the first is the file. Of the extended attributes
-   only the ones an image carries come back — a file's capabilities and the
-   `user.` namespace; an `SELinux` label or an ACL the build machine gave a file
-   it saw made is the build machine's, not the image's.
+1. **Written out once, and kept.** At a build's first package step the image is
+   written out as files. The build runs unprivileged, so every file belongs to
+   whoever is building; who each path *should* belong to goes into a manifest
+   beside it. The tree stays on disk until the build ends. At every later step
+   only what modules changed in memory since the last run is written — beside
+   the tree, with a manifest of its own and a list of what is gone and which
+   files have second names — and moved into it. Which paths that is, the image
+   says itself: it keeps a [mark](../../crates/atomos-modulekit/src/rootfs.rs)
+   of where it was when the tree on disk was last the image, and answers what
+   changed since. A mark of another image answers nothing, and the tree is
+   written whole again; so does a run that failed, whose tree is not known to
+   be anything.
+2. **Run, on an overlay.** Inside a namespace where the build is `root`, the
+   manifest is applied — ownership and extended attributes, the two things a
+   build cannot put on a file any other way, each on the path itself rather
+   than through a link; the attributes are only those that come back out
+   (below). Then the tree is laid under the programs as the lower layer of an
+   **overlay**, read-only, with a fresh, empty upper layer: everything they
+   change lands up there and nowhere else, and they see a root filesystem
+   because it is one. The machine has the name the image's own `/etc/hostname`
+   gives it, or `localhost`: a maintainer script that asks for the machine's
+   name writes what it hears into the image, and it must not hear the build
+   machine's.
+3. **Read back what changed.** The upper layer comes back as entries: what the
+   programs wrote, the directories above it the overlay copied up on the way,
+   a *whiteout* where they took something away, and an *opaque* directory
+   where they took a directory away and made it again — which hides everything
+   the tree had below it, all the way down. It is the kernel's record of their
+   work, not a comparison of ours, and the image undergoes it: where a path is
+   what it was, nothing changes. A file with two names that a program changed
+   through one of them is two files afterwards, as the overlay showed it — it
+   copies a file up to change it — and the names nobody changed keep what it
+   held. Of the extended attributes only the ones an image carries come back —
+   a file's capabilities and the `user.` namespace, without overlayfs's own
+   marks in it; an `SELinux` label or an ACL the build machine gave a file it
+   saw made is the build machine's, not the image's.
+4. **Fold it in.** What came back is folded into the tree on disk, the way the
+   overlay showed it to the programs — what they took away goes, everything
+   else is moved in from the upper layer by renaming it — so that the next run
+   starts from the image again. When the build ends, the tree goes, from inside
+   a namespace: its files belong to ids that exist only in one.
+
+The overlay is mounted **`volatile`**: nothing in it is ever synced, neither
+when it is taken down nor when a program asks — dpkg's syncs of its database
+included. A sync of a layer that is read back through the page cache moments
+later, into a tree that is a build's scratch copy, buys nothing, and on the
+machine it was measured on it was most of what a package step cost
+([measurement 0030](../measurements/0030-the-tree-kept-from-run-to-run.md)).
+
+The overlay is mounted in the user namespace, which Linux allows from 5.11 on,
+on a filesystem that keeps extended attributes in the `user.` namespace — the
+one the build cache is on. A machine where it cannot be mounted says so at the
+first package step, naming both.
 
 ## Two processes, because one cannot map itself
 
@@ -60,25 +93,34 @@ Those two map somebody *else's* process, so there have to be two:
 ```
   the build                          the sandbox
   ---------                          -----------
-  write the tree out
+  write the tree out, or what
+  changed since the last run
   start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc)
   wait                    ◀───────   "I am in a namespace of my own"
   newuidmap, newgidmap
   "you are root now" ────────────▶   start the first process of the
                                      PID namespace, which:
-                                       takes ownership of the tree
-                                       mounts /proc, /sys, /dev
-                                       makes the tree the root
-                                       runs the programs
-                                       reads the tree back
-  read the result         ◀───────   writes it into a named pipe, which the
+                                       takes ownership of what was written
+                                       lays the overlay, mounts /sys, /dev
+                                       starts the programs' own process,
+                                       first of a PID namespace of its own,
+                                       which mounts /proc, makes the
+                                       overlay the root and runs them
+                                       reads the upper layer back
+  take in what changed    ◀───────   writes it into a named pipe, which the
   while it is written                build reads as it arrives
+                                       folds it into the tree
 ```
 
 One byte each way is the whole protocol; everything else is a file in a
-directory both sides know — the result a named pipe among them, so that the tree
-coming back is applied while it is written rather than written to the disk and
-read again ([measurement 0021](../measurements/0021-the-tree-through-a-pipe.md)). The inside is **this binary under another name**,
+directory both sides know — the result a named pipe among them, so that what
+comes back is read while it is written rather than written to the disk and
+read again ([measurement 0021](../measurements/0021-the-tree-through-a-pipe.md)).
+The first process never makes the overlay its root: it stays where the tree
+is a directory, so that it can read the upper layer and fold it in once the
+programs are gone. Their PID namespace is made by a process in between,
+because a process that has made one for its children can start no thread, and
+the first process reads and folds on every core. The inside is **this binary under another name**,
 because only our own code may run between `unshare` and the programs. The commands
 reach it on its command line, one argument each, with `;;` between one command
 and the next — so a command with an argument that *is* `;;` is refused, naming
@@ -97,9 +139,11 @@ would be theirs to lose.
 
 - **Processes of its own.** The programs run in a PID namespace of their own,
   under a `/proc` mounted for it: none of the machine's processes is in it to
-  be read — the build's own included, whose `/proc/<pid>/root` would otherwise
-  be the machine's whole filesystem. When the first process ends, so does
-  everything a script left running.
+  be read — the build's own included, and the sandbox's first process too,
+  whose `/proc/<pid>/root` would be the machine's whole filesystem. When the
+  programs' own process ends, the kernel ends everything a script left running
+  and waits for it, so nothing writes to the upper layer while it is read
+  back.
 - **A root it cannot leave.** The tree becomes the root with `pivot_root`, and
   the machine's root is detached rather than merely out of sight. A `chroot`,
   which this used to be, is one a process that is root in its namespace climbs
@@ -125,17 +169,20 @@ mounted read-only, and that a link where `/proc` goes is refused.
 
 ## What is not the image
 
-`/proc`, `/sys` and `/dev` are unmounted before the tree is read, so the machine
-the build ran on is not part of what was built. A test asserts exactly that,
-because it is the kind of thing that would go unnoticed for a long time.
+`/proc`, `/sys` and `/dev` are mounts, and a mount is no change to the tree it
+is mounted on: nothing of them is in the upper layer, so the machine the build
+ran on is not part of what was built. `/sys` and `/dev` are unmounted before
+the overlay is taken down, `/proc` goes with the programs' own process. A test
+asserts exactly that, because it is the kind of thing that would go unnoticed
+for a long time.
 
 **And `/etc/resolv.conf`**, for the same reason in both directions. The program
 inside has to resolve the mirror, and it should do that through the resolver the
 build machine uses: that may be the only one that can see an internal mirror,
 and where a machine asks is the operator's contract rather than ours (Q-035).
 The builder's file is bound over the image's for as long as the sandbox lasts
-and unmounted before the tree is read, so what the image carries is not what the
-build used.
+and unmounted before the upper layer is read, so what the image carries is not
+what the build used.
 
 Never through a link. A machine that only joins networks has its
 `/etc/resolv.conf` point into `/run`, where NetworkManager writes it on the
@@ -173,11 +220,11 @@ today — has to still be what it was.
 
 ## It takes its tree away again
 
-When the program is done and the tree has been read, the sandbox **removes it**
-— from inside, where it is `root` and can. Everything in it belongs to ids that
-exist only in that namespace, so a build that left it behind would leave
-something only another sandbox could remove, as well as a root filesystem per
-build on somebody's disk.
+The tree is kept from one run to the next, and when the build ends the sandbox
+**removes it** — from inside a namespace, where it is `root` and can, on every
+core. Everything in it belongs to ids that exist only in such a namespace, so a
+build that left it behind would leave something only another sandbox could
+remove, as well as a root filesystem per build on somebody's disk.
 
 A build that was killed halfway leaves exactly that, and the answer is the same
 thing again: the next build tries to take the old tree away, and if it cannot,
@@ -209,8 +256,8 @@ packages — are what builds are meant to share.
 A directory beside the step cache — `<cache>/packages` — holds the packages and
 the indexes apt fetched, and every build on the machine shares it (§13). It is
 bound over `/var/cache/apt/archives` and `/var/lib/apt/lists` for as long as apt
-runs, and taken away before the tree is read back, so nothing of it is in any
-image.
+runs, and taken away before the upper layer is read back, so nothing of it is in
+any image.
 
 It cannot be stale, and that is apt's doing rather than ours: `apt-get update`
 runs every build and asks the mirror what changed since the indexes it already
@@ -233,19 +280,19 @@ Three details that were decided rather than found:
   A build that waits says so, as a warning — the one line a person sees
   without asking for more — rather than standing silent for as long as the
   other build's package step takes.
-- **A failed unmount stops the sandbox.** The tree is emptied at the end, and
-  emptying it through a bind that is still there would empty the cache every
-  build shares — or, for `/dev` and `/sys`, delete the build machine's own
-  files, and for the resolver read the build machine's back as the image's. So
-  no unmount is best effort: one that fails stops the step before anything is
-  read back, and leaves the tree as it is.
-- **A program that fails leaves no tree behind.** Its files belong to ids that
-  exist only inside the sandbox's user namespace, and nobody outside it can
-  remove them — a failed package step once left such a tree in every test's
-  cache, there until somebody entered a namespace to delete it. So once the
-  system is unmounted, the tree is emptied from inside, and the program's
-  failure is what the step reports. A test runs a program that fails and finds
-  nothing left.
+- **A failed unmount stops the sandbox.** The overlay is taken down with
+  everything still mounted in it, and a resolver link put back through a bind
+  still there would be put back on the build machine. So no unmount is best
+  effort: one that fails stops the step before anything is read back, and
+  leaves the tree as it is.
+- **A program that fails changes nothing.** What it changed is in the upper
+  layer, which is taken away; the image is as it was, and the next run, if
+  there is one, writes the tree out whole rather than trusting what is on
+  disk. A test runs a program that fails and finds the image unchanged and the
+  next run starting from it. The tree goes when the build does, from inside a
+  namespace: its files belong to ids that exist only inside one, and a failed
+  package step once left such a tree in every test's cache, there until
+  somebody entered a namespace to delete it.
 
 - **Bound without a cache too.** A build without one binds an empty directory
   of its own in the same places, so apt's download directories are never the
@@ -273,4 +320,5 @@ than assumed away.
 
 - [What a module is](modules.md) — what runs outside the sandbox, which is everything else
 - [decision 0010](../decisions/0010-the-tree-is-data.md) — why the tree has to be materialised at all
+- [measurement 0030](../measurements/0030-the-tree-kept-from-run-to-run.md) — what keeping it from run to run saves
 - [decision 0011](../decisions/0011-rustix-for-the-sandbox.md) — how the four syscalls are made without `unsafe`

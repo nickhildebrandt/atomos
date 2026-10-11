@@ -221,13 +221,13 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
     impl atomos_modulekit::Sandbox for Recording {
         fn run(
             &self,
-            image: &Rootfs,
+            _: &mut Rootfs,
             commands: &[Vec<String>],
             _: &std::collections::BTreeMap<String, String>,
-        ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
+        ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
             let mut asked = self.0.lock().expect("nothing else holds it");
             asked.extend(commands.iter().flatten().cloned());
-            Ok(Rootfs::seeded(image.entries().clone()).expect("a tree the image can hold"))
+            Ok(())
         }
     }
     let installed = |source: &str| {

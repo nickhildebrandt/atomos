@@ -8,9 +8,9 @@
 //! manifest is applied, because there the builder *is* root; what runs sees a
 //! root filesystem with the ownership the image describes.
 //!
-//! Coming back the other way, the sandbox reads the whole tree and writes it
-//! as a layer. The whole tree, not what changed: after a package installs, the
-//! tree is the new truth, and a diff would be a second opinion about it.
+//! Coming back the other way, the sandbox reads what the programs changed:
+//! the upper layer of the overlay they ran on, which is the kernel's own record
+//! of their work rather than a comparison of ours (Q-117).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -151,7 +151,10 @@ fn truncated() -> io::Error {
 /// decided by order is decided the same.
 ///
 /// [measurement 0020]: ../../../../docs/measurements/0020-the-tree-on-every-core.md
-fn on_every_core<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub(super) fn on_every_core<T: Sync, R: Send>(
+    items: &[T],
+    work: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
     let cores = std::thread::available_parallelism()
         .map_or(1, std::num::NonZero::get)
         .min(items.len().max(1));
@@ -216,26 +219,48 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
             Content::File(contents) => leaves.push((path, Leaf::File(contents))),
             Content::Symlink(to) => leaves.push((path, Leaf::Symlink(to))),
         }
-        manifest.entries.push(Belongs {
-            path: path.clone(),
-            owner: entry.owner,
-            // Not for a link: its mode means nothing, and `chmod` on one
-            // follows it.
-            mode: match entry.content {
-                Content::Symlink(_) => None,
-                _ => Some(entry.mode),
-            },
-            // What comes back out carries: none on a link, and of the rest
-            // only what [`carried`] names -- so a step that runs the sandbox
-            // changes no attribute by running it.
-            xattrs: match entry.content {
-                Content::Symlink(_) => BTreeMap::new(),
-                _ => kept(&entry.xattrs),
-            },
-        });
+        manifest.entries.push(belongs(path, entry));
     }
+    write_leaves(root, &leaves)?;
 
-    on_every_core(&leaves, |(path, leaf)| {
+    for (path, to) in links {
+        let target = root.join(path);
+        let _ = fs::remove_file(&target);
+        fs::hard_link(root.join(to), &target).map_err(at(path))?;
+    }
+    Ok(manifest)
+}
+
+/// What only the inside of the sandbox can put on a path of the image.
+pub(super) fn belongs(path: &str, entry: &Entry) -> Belongs {
+    Belongs {
+        path: path.to_owned(),
+        owner: entry.owner,
+        // Not for a link: its mode means nothing, and `chmod` on one
+        // follows it.
+        mode: match entry.content {
+            Content::Symlink(_) => None,
+            _ => Some(entry.mode),
+        },
+        // What comes back out carries: none on a link, and of the rest
+        // only what [`carried`] names -- so a step that runs the sandbox
+        // changes no attribute by running it.
+        xattrs: match entry.content {
+            Content::Symlink(_) => BTreeMap::new(),
+            _ => kept(&entry.xattrs),
+        },
+    }
+}
+
+/// What [`materialise`] writes once every directory is there.
+pub(super) enum Leaf<'a> {
+    File(&'a [u8]),
+    Symlink(&'a str),
+}
+
+/// Files and links, on every core, into directories that are there.
+pub(super) fn write_leaves(root: &Path, leaves: &[(&String, Leaf<'_>)]) -> io::Result<()> {
+    on_every_core(leaves, |(path, leaf)| {
         let target = root.join(path);
         match leaf {
             Leaf::File(contents) => fs::write(&target, contents),
@@ -249,20 +274,7 @@ pub fn materialise(image: &Rootfs, root: &Path) -> io::Result<Manifest> {
         .map_err(at(path))
     })
     .into_iter()
-    .collect::<io::Result<()>>()?;
-
-    for (path, to) in links {
-        let target = root.join(path);
-        let _ = fs::remove_file(&target);
-        fs::hard_link(root.join(to), &target).map_err(at(path))?;
-    }
-    Ok(manifest)
-}
-
-/// What [`materialise`] writes once every directory is there.
-enum Leaf<'a> {
-    File(&'a [u8]),
-    Symlink(&'a str),
+    .collect()
 }
 
 /// Apply what only the inside of the sandbox can: ownership and attributes.
@@ -281,7 +293,7 @@ pub fn take_ownership(root: &Path, manifest: &Manifest) -> io::Result<()> {
 }
 
 /// One path given to whom the manifest says.
-fn belong(root: &Path, belongs: &Belongs) -> io::Result<()> {
+pub(super) fn belong(root: &Path, belongs: &Belongs) -> io::Result<()> {
     let target = root.join(&belongs.path);
     // Never follows a link: the link's own ownership is what a root
     // filesystem records, and following one would give away the ownership
@@ -314,41 +326,68 @@ fn belong(root: &Path, belongs: &Belongs) -> io::Result<()> {
     Ok(())
 }
 
-/// Read a whole tree back as an image.
+/// What the programs changed, read off the upper layer of the overlay they
+/// ran on.
+#[derive(Debug)]
+pub struct Changes {
+    /// The paths that are not there any more, each with everything under it:
+    /// a whiteout where the programs took something away, and what an opaque
+    /// directory hides of the one it replaced.
+    pub gone: Vec<String>,
+    /// What is at each path the programs left something at -- a file they
+    /// wrote, a directory they made or changed, and the directories above
+    /// them, which an overlay copies up on the way.
+    pub kept: Rootfs,
+}
+
+/// What overlayfs marks a directory with that replaced the lower one rather
+/// than being laid over it, in a user namespace.
+const OPAQUE: &str = "user.overlay.opaque";
+
+/// Read the upper layer of an overlay back as what changed, against the lower
+/// layer it was laid over.
 ///
 /// Called inside the sandbox, where the ownership on disk is the ownership the
-/// image means. `skip` names the paths that are mounts rather than contents —
-/// `/proc` and its kind. **The directory stays and its contents do not**: a
-/// root filesystem needs somewhere to mount them, and what was in it belonged
-/// to the machine the build ran on.
+/// image means.
 ///
 /// # Errors
 ///
-/// [`io::Error`] from the first path that could not be read, naming it.
-pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
+/// [`io::Error`] from the first path that could not be read, naming it -- or
+/// that is something an image cannot carry.
+pub fn read_upper(upper: &Path, lower: &Path) -> io::Result<Changes> {
     // Every path first, and then read in path order -- the order the image
     // keeps them in -- so that of two names for one inode the file is the one
     // that sorts first, and the hard link never names something that comes
     // after it (§13).
     let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
-    let mut pending = vec![(String::new(), root.to_path_buf())];
+    let mut gone = Vec::new();
+    let mut pending = vec![(String::new(), upper.to_path_buf())];
     while let Some((prefix, directory)) = pending.pop() {
-        let at = at(&prefix);
-        for child in fs::read_dir(&directory).map_err(&at)? {
-            let child = child.map_err(&at)?;
+        let here = at(&prefix);
+        for child in fs::read_dir(&directory).map_err(&here)? {
+            let child = child.map_err(&here)?;
             let name = text(child.file_name(), &prefix, "a name")?;
             let relative = if prefix.is_empty() {
                 name
             } else {
                 format!("{prefix}/{name}")
             };
-            // A mount point is kept and not descended into.
-            if child.file_type().map_err(&at)?.is_dir() && !skip.contains(&relative.as_str()) {
-                pending.push((relative.clone(), child.path()));
+            let path = child.path();
+            let metadata = path.symlink_metadata().map_err(at(&relative))?;
+            if whiteout(&metadata) {
+                gone.push(relative);
+                continue;
             }
-            found.insert(relative, child.path());
+            if metadata.is_dir() {
+                if opaque(&path).map_err(at(&relative))? {
+                    hidden(&path, &lower.join(&relative), &relative, &mut gone)?;
+                }
+                pending.push((relative.clone(), path.clone()));
+            }
+            found.insert(relative, path);
         }
     }
+    gone.sort_unstable();
 
     // Read on every core; what order decides -- which of two names for one
     // inode is the file -- decided in order afterwards.
@@ -363,7 +402,9 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
         let entry = match inode {
             // A file with more than one name is a hard link, and which name
             // is the file is decided by which one comes first in path order
-            // (§13). Its contents are read for that one only.
+            // (§13). Its contents are read for that one only. Both names are
+            // up here: an overlay links a name to a file below it by copying
+            // the file up first.
             Some(key) => {
                 if let Some(first) = inodes.get(&key) {
                     Entry {
@@ -382,10 +423,67 @@ pub fn collect(root: &Path, skip: &[&str]) -> io::Result<Rootfs> {
         };
         entries.insert(relative, entry);
     }
-    // What came back is the sandbox's own filesystem, walked without
-    // following a link, so nothing in it is below one; held to the rule
-    // anyway, because it is what the next step writes out again.
-    Rootfs::seeded(entries).map_err(io::Error::other)
+    // Held to the rule anyway, because it is what the next step is given.
+    Ok(Changes {
+        gone,
+        kept: Rootfs::seeded(entries).map_err(io::Error::other)?,
+    })
+}
+
+/// Whether something is overlayfs saying a name was taken away: a character
+/// device numbered 0, 0, which a program cannot make (the image carries no
+/// devices, and the sandbox refuses one left behind).
+fn whiteout(metadata: &fs::Metadata) -> bool {
+    use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
+    metadata.file_type().is_char_device() && metadata.rdev() == 0
+}
+
+/// Whether a directory in the upper layer replaced the one below rather than
+/// being laid over it.
+fn opaque(path: &Path) -> io::Result<bool> {
+    let mut value = [0u8; 1];
+    match rustix::fs::lgetxattr(path, OPAQUE, &mut value) {
+        Ok(length) => Ok(length == 1 && value[0] == b'y'),
+        Err(rustix::io::Errno::NODATA) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// What an opaque directory hides of the lower one: every name below it that
+/// the upper layer does not have, and below a directory both have, the same
+/// again -- the lower one's contents are hidden all the way down.
+fn hidden(upper: &Path, lower: &Path, relative: &str, gone: &mut Vec<String>) -> io::Result<()> {
+    let children = match fs::read_dir(lower) {
+        Ok(children) => children,
+        // Nothing below to hide: a directory the lower layer did not have, or
+        // had as something else.
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(());
+        }
+        Err(error) => return Err(at(relative)(error)),
+    };
+    for child in children {
+        let child = child.map_err(at(relative))?;
+        let name = text(child.file_name(), relative, "a name")?;
+        let below = format!("{relative}/{name}");
+        match upper.join(&name).symlink_metadata() {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => gone.push(below),
+            Err(error) => return Err(at(&below)(error)),
+            Ok(above) if above.is_dir() && !whiteout(&above) => {
+                if child.file_type().map_err(at(&below))?.is_dir() {
+                    hidden(&upper.join(&name), &child.path(), &below, gone)?;
+                }
+            }
+            // A file, a link or a whiteout up here hides all of it already.
+            Ok(_) => {}
+        }
+    }
+    Ok(())
 }
 
 /// Take everything out of a directory, leaving the directory.
@@ -431,7 +529,7 @@ pub(crate) fn empty(directory: &Path) -> io::Result<()> {
 
 /// An error, said about the image path it happened at: a tree is a hundred
 /// thousand paths, and "No such file or directory" alone does not say which.
-fn at(path: &str) -> impl Fn(io::Error) -> io::Error + '_ {
+pub(super) fn at(path: &str) -> impl Fn(io::Error) -> io::Error + '_ {
     move |error| io::Error::new(error.kind(), format!("/{path}: {error}"))
 }
 
@@ -519,8 +617,14 @@ fn read_entry(path: &Path, relative: &str) -> io::Result<(Entry, Option<(u64, u6
 /// image's — an `SELinux` label the host's policy gave every file it saw made,
 /// an IMA hash, a default ACL inherited from the cache directory — and taken
 /// along it would make the image depend on where it was built (§13).
-fn carried(name: &str) -> bool {
-    name == "security.capability" || name.starts_with("user.")
+///
+/// Except overlayfs's own, in the `user.` namespace because the sandbox's
+/// overlay is mounted in a user namespace: what it marks its layers with is
+/// how it reads them, and carried into the tree it would be read as marks on
+/// the next run's lower layer.
+pub(super) fn carried(name: &str) -> bool {
+    name == "security.capability"
+        || (name.starts_with("user.") && !name.starts_with("user.overlay."))
 }
 
 /// Of these attributes, the ones an image carries.
@@ -580,6 +684,8 @@ mod tests {
             "system.posix_acl_access",
             "system.posix_acl_default",
             "trusted.overlay.opaque",
+            "user.overlay.opaque",
+            "user.overlay.impure",
         ] {
             assert!(!carried(host), "{host}");
         }

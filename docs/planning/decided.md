@@ -90,40 +90,6 @@ All four points as recommended:
 
 The entries below were answered 2026-10-10, in the round after.
 
-## Q-117 — Two cuts at the package step, and no third
-
-**Built:** a, one index check per build — [measurement 0029](../measurements/0029-one-index-check-per-build.md),
-§13. **Left:** c, the overlay at the sandbox's boundary.
-
-The measurement stands, and with it the verdict on building our own: **no apt
-or dpkg clone, no fork, no fetching of the `.deb`s ourselves.** dpkg can do
-nothing by itself, unpacking in parallel would be a few seconds at most and not
-worth a fork carried across releases, and fetching ourselves gains nothing,
-because the link is the limit. The `srcpkgcache` fix already built
-(38.4 s → 30.7 s) stays.
-
-Of the three cuts: **a and c, not b.**
-
-**a — one index check per build.** Only the first package step of a build
-checks the archive's state, running `apt-get update`; the later steps trust the
-same **signed** state established in this build — recognised through the
-existing Q-079 mechanism, the digest over the `Packages` lists named in
-Debian's signed `InRelease` files. Not trust out of the blue: the signed state
-established once instead of eleven times.
-
-**c — an overlay at the sandbox's boundary.** The existing tree is laid under
-read-only, each step gets a fresh upper layer, and only that layer — exactly
-what the step changed — is read back. It scales with the change instead of the
-image, and the gain grows with large images. The tree stays data (decision
-0010's principle); only the mechanism beneath it changes.
-
-**Not b**, adjacent package steps as one apt run: it gives up the cheap single
-edit Q-106 bought — a changed module's packages would reinstall all of them —
-and that edit is the one a person waits for most often while developing.
-
-Both are wanted changes, and the rules they touch may be adapted in
-CONTRIBUTING: §13's line for a, decision 0010 for c.
-
 ## Q-120 — zbus for the secret agent, and a hypervisor credential for a VM
 
 **Part 1 — D-Bus through `zbus` (way 1a).** The secret agent speaks D-Bus

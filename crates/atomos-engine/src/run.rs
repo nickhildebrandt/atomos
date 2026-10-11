@@ -227,10 +227,10 @@ struct Indexes<'a> {
 impl Sandbox for Watched<'_> {
     fn run(
         &self,
-        image: &Rootfs,
+        image: &mut Rootfs,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
+    ) -> Result<(), Refusal> {
         self.used.store(true, Ordering::Relaxed);
         self.sandbox.run(image, commands, environment)
     }

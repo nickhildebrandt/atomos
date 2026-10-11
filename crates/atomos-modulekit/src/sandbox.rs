@@ -5,7 +5,7 @@
 //! What a sandbox *is* belongs to the engine — namespaces, mounts, the two
 //! setuid helpers — and a module has no business knowing any of it. What a
 //! module needs is the sentence in §15.5: *give it the image, run this, and
-//! tell me what the image became.*
+//! make the image what the programs made of it.*
 //!
 //! So this is the interface and the engine has the implementation, for the same
 //! reason this crate knows no concrete module (§5): a module written against a
@@ -29,16 +29,17 @@ pub struct Refusal(pub String);
 
 /// A place to run a program against the image.
 pub trait Sandbox: Sync {
-    /// Run some programs in order, and answer with the image they left behind.
+    /// Run some programs in order, and make the image what they left behind.
     ///
     /// A list rather than one, because the work is usually a sequence — update
     /// the index, then install — and carrying the tree in and out once for
     /// each of them would cost more than the work does. The first one that
-    /// fails is the answer; the rest do not run.
+    /// fails is the answer; the rest do not run, and the image is as it was.
     ///
-    /// The whole image comes back, not what changed: what the programs did to
-    /// the tree is the tree afterwards, and anything else would be the sandbox
-    /// having an opinion about somebody else's work.
+    /// What comes back is what the programs changed, as the filesystem they
+    /// ran on recorded it (Q-117) — the kernel's account of their work, not
+    /// the sandbox's opinion of it — and the image
+    /// [undergoes](Rootfs::undergo) it.
     ///
     /// # Errors
     ///
@@ -46,10 +47,10 @@ pub trait Sandbox: Sync {
     /// program refused, or the tree could not be carried across.
     fn run(
         &self,
-        image: &Rootfs,
+        image: &mut Rootfs,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal>;
+    ) -> Result<(), Refusal>;
 
     /// Whether this sandbox could run anything at all, asked before a build
     /// that needs one starts.
@@ -98,10 +99,10 @@ pub struct Refusing;
 impl Sandbox for Refusing {
     fn run(
         &self,
-        _: &Rootfs,
+        _: &mut Rootfs,
         commands: &[Vec<String>],
         _: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
+    ) -> Result<(), Refusal> {
         Err(Refusal(format!(
             "this build has no sandbox, so {} cannot be run. A build that installs packages \
              needs one; one that does not, does not",

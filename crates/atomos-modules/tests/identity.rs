@@ -209,16 +209,19 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
     impl atomos_modulekit::sandbox::Sandbox for Generating {
         fn run(
             &self,
-            image: &Rootfs,
+            image: &mut Rootfs,
             _: &[Vec<String>],
             _: &BTreeMap<String, String>,
-        ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
+        ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
             let mut entries = image.entries().clone();
             entries.insert(
                 "etc/machine-id".to_owned(),
                 atomos_modulekit::rootfs::Entry::file("0123456789abcdef0123456789abcdef", 0o444),
             );
-            Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
+            image
+                .undergo(&[], entries.into_iter().collect())
+                .expect("a tree the image can hold");
+            Ok(())
         }
     }
 
@@ -251,16 +254,19 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
     impl atomos_modulekit::sandbox::Sandbox for Generating {
         fn run(
             &self,
-            image: &Rootfs,
+            image: &mut Rootfs,
             _: &[Vec<String>],
             _: &BTreeMap<String, String>,
-        ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
+        ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
             let mut entries = image.entries().clone();
             entries.insert(
                 "etc/machine-id".to_owned(),
                 atomos_modulekit::rootfs::Entry::file("fedcba9876543210fedcba9876543210", 0o444),
             );
-            Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
+            image
+                .undergo(&[], entries.into_iter().collect())
+                .expect("a tree the image can hold");
+            Ok(())
         }
     }
 

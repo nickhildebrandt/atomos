@@ -154,7 +154,7 @@ in its own layout.
 ## Tests
 
 Without a network, `crates/atomos-modules/tests/packages.rs` hands the module a
-sandbox that writes down what it was asked and hands the tree back. Level one,
+sandbox that writes down what it was asked and leaves a few files a package would. Level one,
 and what it checks is what the module decides:
 
 | Test | What it proves |

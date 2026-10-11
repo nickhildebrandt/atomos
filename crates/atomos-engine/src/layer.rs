@@ -143,8 +143,8 @@ pub fn encode_into(
 }
 
 /// [`encode`], onto a writer as it goes rather than into memory first: what
-/// the sandbox hands back is the whole tree, and holding it written down
-/// beside the tree itself would be holding it twice.
+/// the sandbox hands back after a large package is hundreds of megabytes, and
+/// holding it written down beside itself would be holding it twice.
 ///
 /// # Errors
 ///
@@ -270,9 +270,8 @@ pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<BTreeSet<String>, Error
     apply_from(image, bytes, bytes.len() as u64)
 }
 
-/// [`apply`], reading the layer's `length` bytes from `from` as it goes:
-/// what the sandbox hands back is the whole tree written down, and reading it
-/// into memory before reading it would hold it twice.
+/// [`apply`], reading the layer's `length` bytes from `from` as it goes
+/// rather than from bytes already in memory.
 ///
 /// # Errors
 ///
@@ -305,6 +304,23 @@ pub fn apply_from(
             .map_err(|why| midway(&path, &why))?;
     }
     Ok(by_module)
+}
+
+/// What a layer says, read without being put anywhere: the paths taken away,
+/// and the entries left with their paths.
+pub(crate) type Record = (Vec<String>, Vec<(String, Entry)>);
+
+/// What a layer says was taken away and what it left, read from `from` as it
+/// arrives, without putting it anywhere: for what the sandbox hands back, which
+/// the image [undergoes](atomos_modulekit::Rootfs::undergo) rather than has
+/// restored.
+///
+/// # Errors
+///
+/// As [`apply_from`], but for [`Error::Midway`]: nothing has been changed.
+pub(crate) fn read_from(from: impl Read, length: u64) -> Result<Record, Error> {
+    let Said { gone, kept, .. } = read(Reader { from, left: length })?;
+    Ok((gone, kept))
 }
 
 /// Everything a layer says, in the order it says it.

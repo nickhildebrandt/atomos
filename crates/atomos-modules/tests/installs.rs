@@ -27,10 +27,10 @@ struct Recording(Mutex<Vec<Vec<String>>>);
 impl Sandbox for Recording {
     fn run(
         &self,
-        image: &Rootfs,
+        _: &mut Rootfs,
         commands: &[Vec<String>],
         _: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
+    ) -> Result<(), Refusal> {
         for command in commands {
             if command.get(1).map(String::as_str) == Some("install") {
                 self.0.lock().expect("nothing else holds it").push(
@@ -42,7 +42,7 @@ impl Sandbox for Recording {
                 );
             }
         }
-        Ok(Rootfs::seeded(image.entries().clone()).expect("a tree the image can hold"))
+        Ok(())
     }
 }
 

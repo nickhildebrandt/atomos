@@ -393,8 +393,11 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     // Refreshed once per build rather than at every step that installs: the
     // indexes a step of this build refreshed are the archive's state found out
     // already, as long as they still say the state this build verified.
+    // The image is what apt left, and what changed is what the filesystem it
+    // ran on recorded -- so that the step's cached layer holds what this
+    // step did and not a copy of a root filesystem.
     let refresh = !build.sandbox.indexes_current();
-    let produced = build
+    build
         .sandbox
         .run(build.image, &commands(&packages, refresh), &environment())
         .map_err(|refusal| {
@@ -403,12 +406,6 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     if refresh {
         build.sandbox.indexes_refreshed();
     }
-
-    // What the sandbox hands back is the tree as apt left it, so the image
-    // becomes that -- and what changed is worked out rather than guessed, so
-    // that the step's cached layer holds what this step did and not a copy of
-    // a root filesystem.
-    build.image.becomes(produced);
 
     // A maintainer script that ran `systemd-machine-id-setup` made an
     // identity for the sandbox, which is not a machine. See

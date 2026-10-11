@@ -16,7 +16,7 @@ use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Entry, Owner};
+use atomos_modulekit::rootfs::{Content, Entry, Owner};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -94,6 +94,18 @@ const TESTS: &[(&str, Test)] = &[
     (
         "a mount point that is a link in the image is refused",
         a_link_where_a_mount_goes,
+    ),
+    (
+        "the tree kept from run to run is the image at every run",
+        kept_is_the_image,
+    ),
+    (
+        "what comes back is what changed and nothing else",
+        only_what_changed,
+    ),
+    (
+        "a run that fails changes nothing, and the next starts from the image",
+        a_failed_run_changes_nothing,
     ),
 ];
 
@@ -227,7 +239,7 @@ fn run(work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
     let environment: BTreeMap<String, String> =
         [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
 
-    sandbox.run(&image(), &commands, &environment)
+    sandbox.ran(image(), &commands, &environment)
 }
 
 // --- the tests ---------------------------------------------------------
@@ -441,8 +453,8 @@ fn in_order(work: &Path) {
         [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
 
     let produced = sandbox
-        .run(
-            &image(),
+        .ran(
+            image(),
             &[step("echo one > /first"), step("cat /first > /second")],
             &environment,
         )
@@ -456,7 +468,7 @@ fn in_order(work: &Path) {
     // And the first failure is the answer: the rest do not run.
     // The second fails differently, so that had it run, the answer would
     // have been about it.
-    let Err(error) = sandbox.run(&image(), &[step("exit 4"), step("exit 5")], &environment) else {
+    let Err(error) = sandbox.ran(image(), &[step("exit 4"), step("exit 5")], &environment) else {
         panic!("a program that fails should stop the sequence");
     };
     let said = error.to_string();
@@ -476,7 +488,7 @@ fn unsayable(work: &Path) {
     ]);
     let environment: BTreeMap<String, String> = BTreeMap::new();
 
-    let Err(error) = sandbox_in(work).run(&image(), &commands, &environment) else {
+    let Err(error) = sandbox_in(work).ran(image(), &commands, &environment) else {
         panic!("an argument that is the separator should be refused");
     };
     assert!(
@@ -564,7 +576,7 @@ fn resolves_past_a_link(work: &Path) {
     tree.link("/etc/resolv.conf", "../run/NetworkManager/resolv.conf")
         .expect("linked");
     let produced = sandbox_in(work)
-        .run(&tree, &shell("cat /etc/resolv.conf > /seen"), &path_only())
+        .ran(tree, &shell("cat /etc/resolv.conf > /seen"), &path_only())
         .expect("it ran");
     assert_eq!(
         produced
@@ -589,7 +601,7 @@ fn a_link_where_a_mount_goes(work: &Path) {
     let mut tree = image();
     tree.link("/proc", "/etc").expect("linked");
     let sandbox = sandbox_in(work);
-    let Err(error) = sandbox.run(&tree, &shell("true"), &BTreeMap::new()) else {
+    let Err(error) = sandbox.ran(tree, &shell("true"), &BTreeMap::new()) else {
         panic!("a link where /proc is mounted should be refused");
     };
     // The inside says why on its standard error; the build that it stopped
@@ -598,6 +610,27 @@ fn a_link_where_a_mount_goes(work: &Path) {
         error.to_string().contains("stopped before it ran"),
         "{error}"
     );
+}
+
+/// What a test wants of a run: the tree afterwards.
+trait Ran {
+    fn ran(
+        &self,
+        tree: Rootfs,
+        commands: &[Vec<String>],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, sandbox::Error>;
+}
+
+impl Ran for Sandbox {
+    fn ran(
+        &self,
+        mut tree: Rootfs,
+        commands: &[Vec<String>],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Rootfs, sandbox::Error> {
+        self.run(&mut tree, commands, environment).map(|()| tree)
+    }
 }
 
 /// A sandbox of its own in `work`, beside any others there.
@@ -632,7 +665,7 @@ fn side_by_side(work: &Path) {
         let sandbox = sandbox_in(work);
         // Long enough that the two overlap, whichever starts first.
         let script = format!("echo {mine} > /{mine} && sleep 1 && test ! -e /{theirs}");
-        sandbox.run(&image(), &shell(&script), &path_only())
+        sandbox.ran(image(), &shell(&script), &path_only())
     };
     let (one, other) = std::thread::scope(|scope| {
         let one = scope.spawn(|| run("one", "other"));
@@ -719,7 +752,7 @@ fn one_at_a_time(work: &Path) {
     let run = || {
         sandbox_in(&beside)
             .with_packages(&packages)
-            .run(&image(), &shell(script), &path_only())
+            .ran(image(), &shell(script), &path_only())
     };
     let (one, other) = std::thread::scope(|scope| {
         let one = scope.spawn(run);
@@ -743,7 +776,7 @@ fn waits_and_says_so(work: &Path) {
     let run = |script: &str| {
         sandbox_in(&beside)
             .with_packages(&packages)
-            .run(&image(), &shell(script), &path_only())
+            .ran(image(), &shell(script), &path_only())
             .unwrap_or_else(|error| panic!("{error}"))
     };
     let started = packages.join("archives/started");
@@ -816,10 +849,10 @@ fn downloads_nowhere(work: &Path) {
                   && echo index > /var/lib/apt/lists/an_index";
     let cached = sandbox_in(&work.join("cached"))
         .with_packages(&packages)
-        .run(&image(), &shell(script), &path_only())
+        .ran(image(), &shell(script), &path_only())
         .unwrap_or_else(|error| panic!("{error}"));
     let fresh = sandbox_in(&work.join("fresh"))
-        .run(&image(), &shell(script), &path_only())
+        .ran(image(), &shell(script), &path_only())
         .unwrap_or_else(|error| panic!("{error}"));
 
     for tree in [&cached, &fresh] {
@@ -858,8 +891,8 @@ fn set_mode(path: &Path, mode: u32) {
 /// A program the image does not have: the step says it could not be started,
 /// not that the sandbox stopped before it tried.
 fn not_there(work: &Path) {
-    let Err(error) = sandbox_in(work).run(
-        &image(),
+    let Err(error) = sandbox_in(work).ran(
+        image(),
         &[vec!["/usr/bin/not-in-this-image".to_owned()]],
         &path_only(),
     ) else {
@@ -882,4 +915,190 @@ fn ready(work: &Path) {
         .ready()
         .expect_err("no sandbox is not ready");
     assert!(refusal.0.contains("installs packages"), "{refusal}");
+}
+
+/// Everything a program sees of the tree but `/proc`, `/sys` and `/dev`, in
+/// path order -- each path's kind, mode and owner, a file's names and
+/// contents, a link's target -- written to `/seen`, which it leaves out.
+const LISTING: &str = "set -e
+    cd /
+    find . -xdev | grep -v -E '^\\./(proc|sys|dev|seen)(/|$)|^\\.$' | sort | while read -r p; do
+      stat -c '%n %F %a %u %g' \"$p\"
+      if [ -L \"$p\" ]; then readlink \"$p\"
+      elif [ -f \"$p\" ]; then stat -c '%h' \"$p\"; md5sum < \"$p\"; fi
+    done > /seen";
+
+/// The tree kept from one run to the next is the image at every run (Q-117):
+/// after programs changed it in every way a filesystem can be changed, and a
+/// module changed it between two runs, what the next run's programs see is
+/// what a sandbox that writes the image out whole shows them.
+fn kept_is_the_image(work: &Path) {
+    let sandbox = sandbox_in(&work.join("kept"));
+    let mut tree = image();
+    let a_name_of = |file: &str| Entry {
+        content: Content::HardLink(file.to_owned()),
+        ..Entry::file("", 0o644)
+    };
+    tree.put("/usr/lib/one", Entry::file("old\n", 0o644))
+        .expect("written");
+    tree.put("/usr/lib/two", a_name_of("usr/lib/one"))
+        .expect("linked");
+    for (path, contents) in [
+        ("/srv/old/deep/file", "deep"),
+        ("/srv/moved/x", "x"),
+        ("/srv/replaced/inner", "inner"),
+    ] {
+        tree.write(path, contents.as_bytes(), 0o644)
+            .expect("written");
+    }
+
+    sandbox
+        .run(
+            &mut tree,
+            &shell(
+                "set -e
+                 echo new >> /usr/lib/one
+                 rm /etc/hostname
+                 rm -rf /srv/old && mkdir /srv/old && echo fresh > /srv/old/only
+                 mv /srv/moved /srv/elsewhere
+                 rm -rf /srv/replaced && echo now a file > /srv/replaced
+                 chmod 0600 /etc/owned-by-somebody
+                 chown 42:42 /usr/bin/labelled
+                 mkdir -p /var/lib/made && ln /usr/bin/elevates /var/lib/made/again
+                 ln -s ../../../usr/bin/busybox /var/lib/made/link",
+            ),
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    // As the overlay showed the programs.
+    assert_eq!(tree.read("/usr/lib/one").expect("a file"), b"old\nnew\n");
+    assert_eq!(
+        tree.read("/usr/lib/two").expect("a file of its own now"),
+        b"old\n",
+        "the name nobody wrote through keeps what the file held"
+    );
+    assert!(!tree.exists("/etc/hostname"));
+    assert!(
+        !tree.exists("/srv/old/deep"),
+        "the directory made again is new"
+    );
+    assert_eq!(tree.read("/srv/old/only").expect("a file"), b"fresh\n");
+    assert!(tree.exists("/srv/elsewhere/x") && !tree.exists("/srv/moved"));
+    assert_eq!(tree.read("/srv/replaced").expect("a file"), b"now a file\n");
+    assert!(!tree.exists("/srv/replaced/inner"));
+    let somebody = tree.entry("/etc/owned-by-somebody").expect("there");
+    assert_eq!(
+        (somebody.mode, somebody.owner),
+        (0o600, Owner::user(42, 42))
+    );
+    let labelled = tree.entry("/usr/bin/labelled").expect("there");
+    assert_eq!(labelled.owner, Owner::user(42, 42));
+    assert_eq!(labelled.xattrs["user.atomos"], [1, 2, 3]);
+    assert_eq!(tree.entry("/usr/bin/elevates").expect("there").mode, 0o4755);
+    assert_eq!(
+        tree.entry("/var/lib/made/again").expect("there").content,
+        Content::HardLink("usr/bin/elevates".to_owned())
+    );
+
+    // Between the two runs, as modules do.
+    tree.write("/etc/motd", b"from a module\n", 0o644)
+        .expect("written");
+    tree.remove("/srv/elsewhere").expect("removed");
+    tree.put(
+        "/etc/owned-by-somebody",
+        Entry::file("rewritten\n", 0o640).owned_by(Owner::user(42, 42)),
+    )
+    .expect("written");
+    tree.put("/usr/lib/three", a_name_of("usr/lib/one"))
+        .expect("linked");
+
+    sandbox
+        .run(&mut tree, &shell(LISTING), &path_only())
+        .unwrap_or_else(|error| panic!("{error}"));
+    let kept = tree.read("/seen").expect("a listing").to_vec();
+
+    let mut whole = Rootfs::seeded(tree.entries().clone()).expect("the same image");
+    sandbox_in(&work.join("whole"))
+        .run(&mut whole, &shell(LISTING), &path_only())
+        .unwrap_or_else(|error| panic!("{error}"));
+    let seen = String::from_utf8_lossy(&kept);
+    assert_eq!(
+        seen,
+        String::from_utf8_lossy(whole.read("/seen").expect("a listing")),
+        "what the kept tree showed, against the image written out whole"
+    );
+    assert!(seen.contains("./etc/motd regular file"), "{seen}");
+    assert!(!seen.contains("./srv/elsewhere"), "{seen}");
+
+    // And the kept tree goes with the sandbox, owners that only exist in a
+    // namespace and all.
+    drop(sandbox);
+    assert_eq!(directories(&work.join("kept")), Vec::<PathBuf>::new());
+}
+
+/// What comes back is what the programs changed, not the tree: a file they
+/// appended to is the step's one change, though the overlay copied the
+/// directory above it up too, and a run that changes nothing changes nothing.
+fn only_what_changed(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let mut tree = image();
+    tree.take_changes();
+    // The first run makes somewhere to mount /proc, /sys and /dev in an image
+    // that has none, as a root filesystem needs; then it has.
+    sandbox
+        .run(&mut tree, &shell("true"), &path_only())
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        tree.take_changes().into_iter().collect::<Vec<_>>(),
+        ["dev", "proc", "sys"]
+    );
+    sandbox
+        .run(
+            &mut tree,
+            &shell("echo more >> /etc/hostname && cat /usr/bin/busybox > /dev/null"),
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        tree.take_changes().into_iter().collect::<Vec<_>>(),
+        ["etc/hostname"]
+    );
+    sandbox
+        .run(
+            &mut tree,
+            &shell("cat /etc/hostname > /dev/null"),
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(tree.take_changes().is_empty());
+}
+
+/// A run that fails leaves the image as it was, and the run after it starts
+/// from the image -- not from what the failed one left on disk.
+fn a_failed_run_changes_nothing(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let mut tree = image();
+    sandbox
+        .run(&mut tree, &shell("echo one > /first"), &path_only())
+        .unwrap_or_else(|error| panic!("{error}"));
+    tree.take_changes();
+
+    let failed = sandbox.run(
+        &mut tree,
+        &shell("echo two > /second && rm /first && exit 3"),
+        &path_only(),
+    );
+    assert!(failed.is_err());
+    assert!(tree.changes().is_empty(), "{:?}", tree.changes());
+    assert!(tree.exists("/first"));
+
+    sandbox
+        .run(
+            &mut tree,
+            &shell("test -e /first && test ! -e /second && echo three > /third"),
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(tree.exists("/third"));
 }

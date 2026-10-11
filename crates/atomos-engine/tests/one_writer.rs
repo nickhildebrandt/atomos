@@ -9,6 +9,7 @@
 
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
+use atomos_modulekit::rootfs::Entry;
 use atomos_modulekit::{Build, Module, Place, Registry, Rootfs, Sources, Step};
 
 /// What a test module does with its one path.
@@ -287,16 +288,23 @@ impl Module for InstallsAndWrites {
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
         let tree = |source| atomos_modulekit::Error::tree("installs", "writing", source);
-        let mut produced = Rootfs::new();
-        produced
-            .write("/etc/from-a-package", b"the package's", 0o644)
-            .map_err(tree)?;
-        build.image.becomes(produced);
+        build.image.undergo(&[], from_a_package()).map_err(tree)?;
         build
             .image
             .write("/etc/ours", b"the module's", 0o644)
             .map_err(tree)
     }
+}
+
+/// What the sandbox leaves in this step: a package's file.
+fn from_a_package() -> Vec<(String, Entry)> {
+    vec![
+        ("etc".to_owned(), Entry::directory(0o755)),
+        (
+            "etc/from-a-package".to_owned(),
+            Entry::file("the package's", 0o644),
+        ),
+    ]
 }
 
 fn after_the_installing_one(path: &'static str) -> Registry {
@@ -356,11 +364,7 @@ fn and_a_step_from_the_cache_says_the_same() {
 
     // What the first step did, as it would have been kept.
     let mut first = Rootfs::new();
-    let mut produced = Rootfs::new();
-    produced
-        .write("/etc/from-a-package", b"the package's", 0o644)
-        .expect("written");
-    first.becomes(produced);
+    first.undergo(&[], from_a_package()).expect("a tree");
     first
         .write("/etc/ours", b"the module's", 0o644)
         .expect("written");

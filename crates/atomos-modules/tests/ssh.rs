@@ -33,10 +33,10 @@ struct Packaging {
 impl Sandbox for Packaging {
     fn run(
         &self,
-        image: &Rootfs,
+        image: &mut Rootfs,
         commands: &[Vec<String>],
         _: &BTreeMap<String, String>,
-    ) -> Result<Rootfs, Refusal> {
+    ) -> Result<(), Refusal> {
         let mut asked = self.asked.lock().expect("nothing else holds it");
         let installing_ssh = commands
             .iter()
@@ -70,7 +70,10 @@ impl Sandbox for Packaging {
                 Entry::file("Include /etc/ssh/sshd_config.d/*.conf\n", 0o644),
             );
         }
-        Ok(Rootfs::seeded(entries).expect("a tree the image can hold"))
+        image
+            .undergo(&[], entries.into_iter().collect())
+            .expect("a tree the image can hold");
+        Ok(())
     }
 }
 
