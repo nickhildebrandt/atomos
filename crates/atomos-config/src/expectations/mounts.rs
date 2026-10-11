@@ -8,7 +8,7 @@
 //! off it -- and the subvolume where one is named, and that it is mounted the
 //! way every mount of atomos's is, with no device nodes and no set-user-ID.
 
-use super::{Check, Expectation, Level, Origin, quoted};
+use super::{Check, Expectation, Level, Origin, answers, quoted};
 use crate::schema::{Config, mounts::Found};
 
 /// Four claims at most per mount.
@@ -92,15 +92,19 @@ fn findmnt(path: &str, column: &str) -> Vec<String> {
 }
 
 /// The claim that `findmnt` answers exactly this for a column -- the whole
-/// line, so that a UUID cannot pass on a longer one.
+/// line, so that a label `scratch` cannot pass on `myscratch`, nor a
+/// subvolume `builds` on `/data/builds`.
 fn answered(id: String, origin: Origin, path: &str, column: &str, value: &str) -> Expectation {
     Expectation {
         id,
         level: Level::Three,
         origin,
-        check: Check::CommandOutputContains {
-            argv: findmnt(path, column),
-            needle: format!("{value}\n"),
-        },
+        check: answers(
+            &format!(
+                "findmnt --noheadings --output {column} --mountpoint {}",
+                quoted(path)
+            ),
+            value,
+        ),
     }
 }

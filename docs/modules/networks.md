@@ -147,10 +147,10 @@ level is the one the code assigns:
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |
 | `networks:aggregated/<network>` | L4 | A bond in LACP: its active aggregator holds every socket and names a partner — which a bond whose switch never answered does not have, each socket then being an aggregator of its own. The switch's answer as much as the machine's |
-| `networks:public/<network>` | L3 | `ip route get 192.0.2.1` — the route the kernel takes, not a list of routes — leaves by ` dev <network> `, the name whole so that `wan` cannot pass on `wan_lte` |
+| `networks:public/<network>` | L3 | `ip route get` — the route the kernel takes, not a list of routes — to the first of RFC 5737's documentation addresses no declared network holds, leaves by ` dev <network> `, the name whole so that `wan` cannot pass on `wan_lte` |
 | `networks:wlan/<network>` | L2 | The SSID `nmcli` shows is the declared one, compared whole, with the backslashes and colons `nmcli -g` escapes escaped alike |
 | `networks:wlan_secret_not_in_image/<network>` | L1 | No keyfile under `/etc/NetworkManager/system-connections` has a `psk=` line: the passphrase did not become a literal on the way into the image. Every keyfile, not one by a name the installer may write differently |
-| `networks:pppoe_user/<network>` | L2 | `nmcli` shows the account name |
+| `networks:pppoe_user/<network>` | L2 | The account name `nmcli` shows is the declared one, compared whole, a colon escaped as `nmcli -g` escapes it |
 | `networks:pppoe_secret_not_in_image/<network>` | L2 | `pppoe.password-flags` is `1`: an agent holds the secret, the profile does not |
 | `networks:pppoe_authentication/<network>` | L2 | The refused methods are the ones not chosen — `no:no:no` when nothing was chosen |
 | `networks:pppoe_session/<network>` | L3 | The device of the network's name is a `ppp` link with a global IPv4 address: the session is up |

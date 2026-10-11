@@ -91,8 +91,9 @@ refuses one whose `Where=` is not the path its name says.
 
 **Derived claims** for `mounts`, asked of the kernel's mount table with
 `findmnt`: `mounts:mounted/<path>` (L3), `mounts:filesystem/<path>` — the UUID
-or label the kernel's probe reads off what is mounted there, the whole line —
-`mounts:subvolume/<path>` where one is named, and `mounts:confined/<path>`,
+or label the kernel's probe reads off what is mounted there, the whole answer,
+so that `scratch` cannot pass on `myscratch` — `mounts:subvolume/<path>` where
+one is named, held the same way, and `mounts:confined/<path>`,
 `nodev` and `nosuid` among its options.
 
 **Whether the first boot is remembered** is the pools' (Q-114), and claimed

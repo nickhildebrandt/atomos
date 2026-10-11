@@ -890,6 +890,52 @@ fn a_dhcp_consumer_is_claimed_to_use_automatic_addressing() {
 }
 
 #[test]
+fn a_fixed_address_is_claimed_whole_with_its_method() {
+    // `nmcli -g ipv4.method,ipv4.addresses` prints each on a line of its own;
+    // the address with its line break, so that /2 is not found in /24.
+    let claim = check_of(
+        &derive(&config(
+            "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: 10.0.0.1/2\n",
+        )),
+        "networks:address/wan",
+    );
+    let Check::CommandOutputContains { argv, needle } = &claim else {
+        panic!("expected a command check: {claim:?}");
+    };
+    assert!(
+        argv.contains(&"ipv4.method,ipv4.addresses".to_owned()),
+        "{argv:?}"
+    );
+    assert!("manual\n10.0.0.1/2\n".contains(needle.as_str()));
+    assert!(!"manual\n10.0.0.1/24\n".contains(needle.as_str()));
+    assert!(!"auto\n10.0.0.1/2\n".contains(needle.as_str()));
+}
+
+#[test]
+fn the_way_out_is_asked_of_an_address_no_network_here_holds() {
+    // A route asked for an address on one of the machine's own networks is
+    // answered on that network, or by the machine itself -- never by the
+    // default route the claim is about.
+    let asked = |source: &str| {
+        let Check::CommandOutputContains { argv, .. } =
+            check_of(&derive(&config(source)), "networks:public/wan")
+        else {
+            panic!("expected a command check");
+        };
+        argv.last().expect("an address").clone()
+    };
+    let wan = "  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n";
+    assert_eq!(asked(&format!("name: gw\nnetworks:\n{wan}")), "192.0.2.1");
+    assert_eq!(
+        asked(&format!(
+            "name: gw\nnetworks:\n{wan}  - name: lab\n    role: provider\n    vlan: 9\n    \
+             address: 192.0.2.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        )),
+        "198.51.100.1"
+    );
+}
+
+#[test]
 fn a_network_is_claimed_up_with_its_address_or_a_lease() {
     // What the profile came to on the running machine: a carrier, and the
     // declared address, with the space after it so that a shorter prefix
@@ -1292,24 +1338,16 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
             role: consumer
             address: dhcp
             wlan:
-              ssid: OfficeNet
+              ssid: 'Cafe:Gu\\est'
               passphrase: vault:office_wifi
     "}));
-    let ssid = expectations
-        .iter()
-        .find(|e| e.id == "networks:wlan/office")
-        .expect("the ssid claim");
-    // Compared whole, so "Office" is not found in "OfficeNet".
-    assert_eq!(
-        ssid.check,
-        Check::CommandSucceeds {
-            argv: argv(&[
-                "sh",
-                "-c",
-                "test \"$(nmcli -g 802-11-wireless.ssid connection show 'office')\" = 'OfficeNet'",
-            ]),
-        }
-    );
+    let ssid = check_of(&expectations, "networks:wlan/office");
+    // Whole, and as `nmcli -g` prints it, a colon and a backslash escaped:
+    // the network passes on itself, and not on one whose name holds it.
+    assert!(decides(&ssid, "nmcli", "Cafe\\:Gu\\\\est"));
+    assert!(!decides(&ssid, "nmcli", "Cafe\\:Gu\\\\est-5G"));
+    assert!(!decides(&ssid, "nmcli", "My Cafe\\:Gu\\\\est"));
+    assert!(!decides(&ssid, "nmcli", "Cafe:Gu\\est"));
 
     // The one that matters: a reference in the configuration must not have
     // become a literal on the way into the image.
@@ -2248,10 +2286,23 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
 
     let user = by_id("networks:pppoe_user/wan");
     assert_eq!(user.origin.field, "networks.pppoe.username");
-    assert!(matches!(
-        &user.check,
-        Check::CommandOutputContains { needle, .. } if needle == "ISP-user-12345"
-    ));
+    // The whole account name: not one that holds it.
+    assert!(decides(&user.check, "nmcli", "ISP-user-12345"));
+    assert!(!decides(&user.check, "nmcli", "ISP-user-123456"));
+    // As `nmcli -g` prints a colon, which an account name may hold.
+    let coloned = derive(&config(indoc! {"
+        name: gw
+        networks:
+          - name: wan
+            role: consumer
+            address: pppoe
+            pppoe:
+              username: 'user:1@isp'
+              password: vault:pppoe_isp
+    "}));
+    let coloned = check_of(&coloned, "networks:pppoe_user/wan");
+    assert!(decides(&coloned, "nmcli", "user\\:1@isp"));
+    assert!(!decides(&coloned, "nmcli", "user\\:1@isp.example"));
 
     assert!(matches!(
         &by_id("networks:pppoe_secret_not_in_image/wan").check,
@@ -2692,6 +2743,36 @@ fn argv(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
+/// What a claim decides on a machine where `tool` prints `answer`: its script
+/// run by `sh`, with `tool` on the `PATH` a stand-in that prints just that.
+/// The claim's behaviour, rather than its text.
+fn decides(check: &Check, tool: &str, answer: &str) -> bool {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static RUN: AtomicUsize = AtomicUsize::new(0);
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("a yes or no: {check:?}");
+    };
+    let directory = std::env::temp_dir().join(format!(
+        "atomos-claim-{}-{}",
+        std::process::id(),
+        RUN.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&directory).expect("a directory");
+    let stand_in = directory.join(tool);
+    std::fs::write(&stand_in, "#!/bin/sh\nprintf '%s\\n' \"$ANSWER\"\n").expect("written");
+    let mut permissions = std::fs::metadata(&stand_in).expect("there").permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+    std::fs::set_permissions(&stand_in, permissions).expect("executable");
+    let status = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .env("PATH", format!("{}:/usr/bin:/bin", directory.display()))
+        .env("ANSWER", answer)
+        .status()
+        .expect("sh runs");
+    let _ = std::fs::remove_dir_all(&directory);
+    status.success()
+}
+
 #[test]
 fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     // The needle is the claim. "active" is inside "inactive", "Data, " is in
@@ -2897,17 +2978,17 @@ fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
         (
             "mounts:filesystem/srv/cache",
             "mounts.uuid",
-            "0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\\n",
+            "0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b",
         ),
         (
             "mounts:filesystem/var/lib/builds",
             "mounts.label",
-            "scratch\\n",
+            "scratch",
         ),
         (
             "mounts:subvolume/var/lib/builds",
             "mounts.subvolume",
-            "/data/builds\\n",
+            "/data/builds",
         ),
         ("mounts:confined/srv/cache", "mounts.path", "nosuid"),
     ] {
@@ -2925,6 +3006,14 @@ fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
             .any(|claim| claim.id == "mounts:subvolume/srv/cache"),
         "a filesystem's top is no subvolume"
     );
+    // Each the whole of what `findmnt` answers, at both ends.
+    let label = &claim("mounts:filesystem/var/lib/builds").check;
+    assert!(decides(label, "findmnt", "scratch"));
+    assert!(!decides(label, "findmnt", "myscratch"));
+    assert!(!decides(label, "findmnt", "scratch2"));
+    let subvolume = &claim("mounts:subvolume/var/lib/builds").check;
+    assert!(decides(subvolume, "findmnt", "/data/builds"));
+    assert!(!decides(subvolume, "findmnt", "/old/data/builds"));
 }
 
 #[test]

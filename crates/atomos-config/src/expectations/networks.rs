@@ -11,8 +11,8 @@
 //! nowhere in the image. The configuration cannot hold a secret, and this is
 //! the check that the vault reference stayed a reference all the way through.
 
-use super::{Check, Expectation, Level, Origin, quoted};
-use crate::schema::networks::{pppoe_port, pppoe_vlan};
+use super::{Check, Expectation, Level, Origin, answers, as_nmcli_prints, quoted};
+use crate::schema::networks::{mask, parse_cidr, pppoe_port, pppoe_vlan};
 use crate::schema::{Authentication, Config, Network, Role};
 
 /// Everything the network block claims.
@@ -47,7 +47,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(role_claims(config, network));
         out.extend(vlan(config, network));
         out.extend(bonded(config, network));
-        out.extend(public(network));
+        out.extend(public(config, network));
         out.extend(wlan(network));
         out.extend(pppoe(config, network));
     }
@@ -287,10 +287,12 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
             id: format!("networks:pppoe_user/{name}"),
             level: Level::Two,
             origin: Origin::declared("networks.pppoe.username", pppoe.username.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: nmcli(&["-g", "pppoe.username", "connection", "show", name]),
-                needle: pppoe.username.value.clone(),
-            },
+            // Whole, and as `nmcli -g` prints it: `user:1@isp` passes on
+            // itself, and `ISP-user` not on `ISP-user-12345`.
+            check: answers(
+                &format!("nmcli -g pppoe.username connection show {}", quoted(name)),
+                &as_nmcli_prints(&pppoe.username.value),
+            ),
         },
         // The negative that matters, and the one the vault exists for: the
         // password is asked for when it is needed rather than kept in the
@@ -524,25 +526,44 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
 
 /// The public address arrives on exactly one connection, and the claim is
 /// that the default route leaves through it.
-fn public(network: &Network) -> Vec<Expectation> {
+fn public(config: &Config, network: &Network) -> Vec<Expectation> {
     let Some(public) = network.marked_public() else {
         return Vec::new();
     };
+    let away = nobodys(config);
     vec![Expectation {
         id: format!("networks:public/{}", network.name.value),
         level: Level::Three,
         origin: Origin::declared("networks.public", public.defined.line()),
         // The route the kernel takes, not the routes it has: a second default
-        // of a worse metric is not the way out. To an address that is nobody's
-        // (TEST-NET-1), so that asking sends nothing -- and the device whole,
-        // so that `wan` cannot pass on `wan_lte`.
+        // of a worse metric is not the way out. To an address that is nobody's,
+        // so that asking sends nothing -- and the device whole, so that `wan`
+        // cannot pass on `wan_lte`.
         check: Check::CommandOutputContains {
-            argv: ["ip", "route", "get", "192.0.2.1"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: vec!["ip".to_owned(), "route".to_owned(), "get".to_owned(), away],
             needle: format!(" dev {} ", network.name.value),
         },
     }]
+}
+
+/// An address only the default route leads to: the first of the three the
+/// documentation ranges keep for nobody (RFC 5737) that no declared network
+/// holds -- one that does is answered on that network, or by the machine
+/// itself.
+fn nobodys(config: &Config) -> String {
+    const NOBODYS: [[u8; 4]; 3] = [[192, 0, 2, 1], [198, 51, 100, 1], [203, 0, 113, 1]];
+    let held = |address: [u8; 4]| {
+        config.networks.iter().any(|network| {
+            parse_cidr(&network.address.value).is_some_and(|(octets, prefix)| {
+                (u32::from_be_bytes(octets) ^ u32::from_be_bytes(address)) & mask(prefix) == 0
+            })
+        })
+    };
+    let [a, b, c, d] = NOBODYS
+        .into_iter()
+        .find(|address| !held(*address))
+        .unwrap_or(NOBODYS[0]);
+    format!("{a}.{b}.{c}.{d}")
 }
 
 fn wlan(network: &Network) -> Vec<Expectation> {
@@ -557,17 +578,13 @@ fn wlan(network: &Network) -> Vec<Expectation> {
             // The whole answer, as `nmcli` prints a value: with `:` and `\`
             // escaped -- so that `home` cannot pass on `home-guest`, and
             // `Cafe:Guest` passes on itself.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "test \"$(nmcli -g 802-11-wireless.ssid connection show {})\" = {}",
-                        quoted(&network.name.value),
-                        quoted(&wlan.ssid.value.replace('\\', "\\\\").replace(':', "\\:"))
-                    ),
-                ],
-            },
+            check: answers(
+                &format!(
+                    "nmcli -g 802-11-wireless.ssid connection show {}",
+                    quoted(&network.name.value)
+                ),
+                &as_nmcli_prints(&wlan.ssid.value),
+            ),
         },
         // The negative that matters: the passphrase is a reference in the
         // configuration, and the plaintext must not have become a literal

@@ -400,6 +400,26 @@ fn quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
 
+/// That a command, run by `sh`, answers `value` and nothing else: the whole of
+/// what it prints but its last line break, so that a value cannot pass on a
+/// longer one holding it, at either end. `command` is quoted where it needs
+/// to be already.
+fn answers(command: &str, value: &str) -> Check {
+    Check::CommandSucceeds {
+        argv: vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!("test \"$({command})\" = {}", quoted(value)),
+        ],
+    }
+}
+
+/// A value as `nmcli -g` prints one: a backslash and a colon escaped, so that
+/// a list of values can be told apart from one value holding a colon.
+fn as_nmcli_prints(value: &str) -> String {
+    value.replace('\\', "\\\\").replace(':', "\\:")
+}
+
 /// That dpkg installed a package, and was asked to.
 ///
 /// The status in brackets, so that the needle is the whole of it:
