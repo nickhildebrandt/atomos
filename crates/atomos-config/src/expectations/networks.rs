@@ -179,15 +179,19 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
             path: format!("/sys/class/net/{name}/address"),
             needle: format!("{}\n", port.value),
         }
-    } else if let Some(slot) = port.value.strip_prefix("pci-") {
-        // The device the socket is, as sysfs links it: its PCI address last.
+    } else if port.value.starts_with("pci-") {
+        // The slot as udev names it, which is how the configuration names it
+        // (Q-119). Not sysfs's link to the device: a virtio card's device is
+        // the virtio bus under the slot, and udev walks up to the slot.
         Check::CommandOutputContains {
             argv: vec![
-                "readlink".to_owned(),
-                "-f".to_owned(),
-                format!("/sys/class/net/{name}/device"),
+                "udevadm".to_owned(),
+                "info".to_owned(),
+                "--query=property".to_owned(),
+                "--property=ID_PATH".to_owned(),
+                format!("/sys/class/net/{name}"),
             ],
-            needle: format!("/{slot}\n"),
+            needle: format!("ID_PATH={}\n", port.value),
         }
     } else {
         return Vec::new();

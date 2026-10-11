@@ -171,7 +171,7 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
 #[test]
 fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
     // Untagged, the device of the network's name is the socket -- by its
-    // address or by the slot sysfs links it to; tagged, the kernel has a VLAN
+    // address or by the slot, as udev names it; tagged, the kernel has a VLAN
     // device of that name with that id (Q-119).
     let source = "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
                   port: pci-0000:03:00.0\n    tagged: false\n  - name: guests\n    role: \
@@ -190,11 +190,13 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
         claim("networks:on_port/lan").check,
         atomos_config::expectations::Check::CommandOutputContains {
             argv: vec![
-                "readlink".to_owned(),
-                "-f".to_owned(),
-                "/sys/class/net/lan/device".to_owned()
+                "udevadm".to_owned(),
+                "info".to_owned(),
+                "--query=property".to_owned(),
+                "--property=ID_PATH".to_owned(),
+                "/sys/class/net/lan".to_owned()
             ],
-            needle: "/0000:03:00.0\n".to_owned(),
+            needle: "ID_PATH=pci-0000:03:00.0\n".to_owned(),
         }
     );
     assert_eq!(claim("networks:on_port/lan").origin.field, "networks.port");
