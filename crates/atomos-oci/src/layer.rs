@@ -43,7 +43,8 @@ const OPAQUE: &str = ".wh..wh..opq";
 /// folded, and an index may name one layer fifty times.
 const UNPACKED: u64 = 2 << 30;
 
-/// What an image may still unpack to, as its layers are read.
+/// What an image may still unpack to, and still be fetched as, as its layers
+/// are read.
 ///
 /// One for the whole image, handed to each [`read`] in turn, and asked about
 /// each layer's size *before* it is fetched: the size is the registry's own
@@ -52,37 +53,49 @@ const UNPACKED: u64 = 2 << 30;
 pub struct Allowance {
     /// What is left, in bytes of tar.
     left: u64,
+    /// What is left to fetch, in bytes as the registry sends them. Not implied
+    /// by the other: a gzip header's comment and an empty member are bytes
+    /// that unpack to nothing, and a layer made of them would take nothing
+    /// from it however large it was.
+    fetching: u64,
 }
 
 impl Allowance {
     /// All of it, for an image none of whose layers has been read.
     #[must_use]
     pub fn whole() -> Self {
-        Self { left: UNPACKED }
+        Self {
+            left: UNPACKED,
+            fetching: stored(UNPACKED),
+        }
     }
 
     /// Whether a layer the registry says is this large, compressed, can still
-    /// be read.
+    /// be read -- and, if it can, the download counted.
     ///
-    /// A layer is never much larger compressed than unpacked: gzip stores what
-    /// it cannot shrink with five bytes for every block of up to 64 KiB, and a
-    /// header. So one that says it is larger than what is left plus that is
-    /// one that cannot fit, and fetching it would be holding whatever a
-    /// registry decided to send.
+    /// It cannot when it is larger than what is left to unpack, stored, or
+    /// than what is left to fetch: every layer together is held to what one
+    /// image may be, compressed as well as unpacked, and fetching past that
+    /// would be holding whatever a registry decided to send.
     ///
     /// # Errors
     ///
     /// [`Error::Declared`], naming the size.
-    pub fn admit(&self, declared: u64) -> Result<(), Error> {
-        let stored = self
-            .left
-            .saturating_add(self.left / 4096)
-            .saturating_add(4096);
-        if declared > stored {
+    pub fn admit(&mut self, declared: u64) -> Result<(), Error> {
+        if declared > stored(self.left) || declared > self.fetching {
             return Err(Error::Declared { size: declared });
         }
+        self.fetching -= declared;
         Ok(())
     }
+}
+
+/// The most `unpacked` bytes of tar can be, compressed: gzip stores what it
+/// cannot shrink with five bytes for every block of up to 64 KiB, and a header.
+fn stored(unpacked: u64) -> u64 {
+    unpacked
+        .saturating_add(unpacked / 4096)
+        .saturating_add(4096)
 }
 
 /// What a layer does to one path.
@@ -150,9 +163,9 @@ pub enum Error {
 
     /// A layer the registry says is larger than the image may still unpack to.
     #[error(
-        "the image names a layer of {} MiB, compressed, which is more than an image may \
-         unpack to with it ({} MiB, all its layers together). It was not fetched: something \
-         other than the image meant is being offered",
+        "the image names a layer of {} MiB, compressed, which with the layers before it is \
+         more than an image may be ({} MiB, all its layers together, fetched or unpacked). It \
+         was not fetched: something other than the image meant is being offered",
         size >> 20,
         UNPACKED >> 20
     )]
@@ -657,7 +670,10 @@ mod tests {
     #[test]
     fn the_ceiling_is_on_the_image_and_not_on_each_layer() {
         // One layer named twice is two layers held: each fits, both do not.
-        let mut allowance = Allowance { left: 3000 };
+        let mut allowance = Allowance {
+            left: 3000,
+            fetching: 3000,
+        };
         read(&zeros(), &mut allowance).expect("the first fits");
         assert_eq!(allowance.left, 1000);
         assert!(matches!(
@@ -670,15 +686,32 @@ mod tests {
     fn a_layer_larger_than_what_is_left_is_not_fetched() {
         // Its size is the registry's claim, and it bounds the download: a
         // terabyte would be a terabyte held.
-        let allowance = Allowance::whole();
-        allowance.admit(80 << 20).expect("Debian's whole image");
+        Allowance::whole()
+            .admit(80 << 20)
+            .expect("Debian's whole image");
         // Incompressible data comes out a little larger than it went in, and
         // a layer at the ceiling is still let through to be read.
-        allowance.admit(2 << 30).expect("the ceiling itself");
-        let Err(error) = allowance.admit(1 << 40) else {
+        Allowance::whole()
+            .admit(2 << 30)
+            .expect("the ceiling itself");
+        let Err(error) = Allowance::whole().admit(1 << 40) else {
             panic!("a terabyte");
         };
         assert!(matches!(error, Error::Declared { size } if size == 1 << 40));
         assert!(error.to_string().contains("1048576 MiB"), "{error}");
+    }
+
+    #[test]
+    fn what_is_fetched_is_bounded_even_where_it_unpacks_to_nothing() {
+        // A layer of gzip comments and empty members unpacks to nothing and
+        // takes nothing from what is left to unpack; fetched, it still is
+        // what it is. So the image's layers together are held to the ceiling
+        // fetched as well, and a second such layer is not fetched at all.
+        let mut allowance = Allowance::whole();
+        allowance.admit(2 << 30).expect("one is let through");
+        let Err(error) = allowance.admit(1 << 20) else {
+            panic!("a second one, after two gigabytes fetched");
+        };
+        assert!(matches!(error, Error::Declared { size } if size == 1 << 20));
     }
 }

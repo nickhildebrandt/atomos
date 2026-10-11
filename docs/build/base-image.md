@@ -131,10 +131,14 @@ the digest in its headers is asked for the index by tag, as before.
 
 A layer is a gzip-compressed tar, and applying several in order is what makes a
 root filesystem. atomos reads one and hands back what it contains; it writes
-nothing. A layer that unpacks to more than two gigabytes is refused — Debian's
-slim image unpacks to about eighty megabytes, and a few kilobytes of gzip can
-unpack to more than a machine has. Nothing is asked for compressed on the wire
-either: what a size limit counts is then what arrives, not what it unpacks to.
+nothing. Layers that unpack to more than two gigabytes together are refused —
+Debian's slim image unpacks to about eighty megabytes, and a few kilobytes of
+gzip can unpack to more than a machine has — and so are layers that together
+are more than that to fetch, by the sizes the manifest gives, before they are
+fetched: gzip's header comments and empty members are bytes that unpack to
+nothing, and would otherwise be a download nothing bounded. Nothing is asked for
+compressed on the wire either: what a size limit counts is then what arrives,
+not what it unpacks to.
 
 That separation is the point rather than tidiness. Running unprivileged, no
 process here can give a file to `root` — but the [squashfs writer](../output/squashfs.md)
