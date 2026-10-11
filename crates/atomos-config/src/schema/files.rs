@@ -346,7 +346,22 @@ const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
             instead: None,
         },
     ),
+    ("/etc/passwd", ACCOUNTS),
+    ("/etc/group", ACCOUNTS),
+    ("/etc/shadow", ACCOUNTS),
+    ("/etc/gshadow", ACCOUNTS),
 ];
+
+/// The account database, which atomos puts together from the base image, the
+/// packages and `users`: a copy of one of its files could give an account a
+/// password, root a way in, or a stranger root's id -- everything `users`
+/// holds back (§12).
+const ACCOUNTS: HardeningPlace = HardeningPlace {
+    place: "the account database",
+    read_by: "every login and every program that asks who somebody is reads it, so a copy \
+              decides who can log in and as whom",
+    instead: Some("users"),
+};
 
 /// systemd's own daemons read a `*.conf.d` directory beside their configuration
 /// the same way: every file, in name order.

@@ -906,6 +906,8 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         ),
         ("/etc/systemd/system-generators/door", Some("`services`")),
         ("/usr/local/lib/modprobe.d/allow.conf", Some("`drivers`")),
+        ("/etc/shadow", Some("`users`")),
+        ("/etc/passwd", Some("`users`")),
         ("/etc/systemd/journald.conf.d/keep.conf", None),
         ("/usr/lib/systemd/logind.conf.d/x.conf", None),
     ] {

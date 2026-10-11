@@ -329,7 +329,10 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
         write_line(rootfs, path, mode, &line, &existing)?;
     }
 
-    join_groups(rootfs, account, &read(rootfs, GROUP))?;
+    // Both halves of a group say who is in it: `grpck` holds them to one
+    // answer, as `usermod -aG` keeps them.
+    join_groups(rootfs, account, GROUP, 0o644)?;
+    join_groups(rootfs, account, GSHADOW, 0o640)?;
 
     let ids = Ids { uid, gid };
     if !matches!(account.home, Home::None) {
@@ -403,11 +406,13 @@ pub fn authorize(rootfs: &mut Rootfs, name: &str, keys: &[String]) -> Result<(),
         .map_err(|source| Error::tree(ID, format!("writing {keys}"), source))
 }
 
-/// Add the account to the groups it joins, in place.
-fn join_groups(rootfs: &mut Rootfs, account: &Account, group: &str) -> Result<(), Error> {
+/// Add the account to the groups it joins, in place, in one of the two files
+/// that list a group's members -- the last of their four fields in both.
+fn join_groups(rootfs: &mut Rootfs, account: &Account, path: &str, mode: u32) -> Result<(), Error> {
     if account.groups.is_empty() {
         return Ok(());
     }
+    let group = read(rootfs, path);
 
     let joining: BTreeSet<&str> = account.groups.iter().map(String::as_str).collect();
     let mut out = String::with_capacity(group.len() + account.groups.len() * 16);
@@ -433,7 +438,7 @@ fn join_groups(rootfs: &mut Rootfs, account: &Account, group: &str) -> Result<()
         out.push('\n');
     }
 
-    replace(rootfs, GROUP, 0o644, &out)
+    replace(rootfs, path, mode, &out)
 }
 
 /// Append one line to one of the four files, leaving what is there alone.

@@ -180,6 +180,8 @@ fn keys_are_the_only_way_in() {
         "PasswordAuthentication no",
         "KbdInteractiveAuthentication no",
         "PermitEmptyPasswords no",
+        // One file of keys, the one `users` writes: not `authorized_keys2`.
+        "AuthorizedKeysFile .ssh/authorized_keys\n",
         "PermitRootLogin no",
     ] {
         assert!(written.contains(line), "{line} is missing:\n{written}");

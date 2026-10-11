@@ -41,7 +41,7 @@ What is decided here and cannot be set:
 
 | Setting | Values |
 | --- | --- |
-| Keys, and only keys | `PubkeyAuthentication yes`, `AuthenticationMethods publickey`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitEmptyPasswords no` |
+| Keys, and only keys — from one file, the one `users` writes | `PubkeyAuthentication yes`, `AuthenticationMethods publickey`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitEmptyPasswords no`, `AuthorizedKeysFile .ssh/authorized_keys` — not also `authorized_keys2`, which OpenSSH reads by default and a copy could fill with keys nobody declared |
 | Not as root, ever | `PermitRootLogin no` — and there is no key on root's account either; both are said rather than one relied on |
 | Nothing carried but the session | `AllowTcpForwarding no`, `AllowAgentForwarding no`, `AllowStreamLocalForwarding no`, `GatewayPorts no`, `PermitTunnel no`, `X11Forwarding no` |
 | The client's environment stays the client's | `PermitUserEnvironment no` |

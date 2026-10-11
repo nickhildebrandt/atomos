@@ -104,6 +104,10 @@ const DECIDED: &[(&str, &str)] = &[
     ("PasswordAuthentication", "no"),
     ("KbdInteractiveAuthentication", "no"),
     ("PermitEmptyPasswords", "no"),
+    // The one file the keys are in, which `users` writes: OpenSSH's own
+    // default reads a second, `authorized_keys2`, which nothing here writes
+    // and a copy could -- keys nobody declared, past every check on them.
+    ("AuthorizedKeysFile", ".ssh/authorized_keys"),
     // Not as root, ever. There is no key on root's account to log in with
     // either, and both are said rather than one relied on.
     ("PermitRootLogin", "no"),

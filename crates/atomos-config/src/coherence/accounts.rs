@@ -26,7 +26,70 @@ use crate::schema::Config;
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     a_person_is_not_an_account_debian_has(path, config)?;
     people_join_groups_the_image_has(path, config)?;
+    accounts_join_no_circle_of_groups(path, config)?;
     files_belong_to_accounts_the_image_has(path, config)
+}
+
+/// An account that joins another declared account's group is made after it,
+/// whose group that is -- so a circle of accounts each joining the next one's
+/// group is one none of which can be made first.
+fn accounts_join_no_circle_of_groups(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let joins = |name: &str| -> Vec<&str> {
+        config
+            .users
+            .iter()
+            .find(|user| user.name.value == name)
+            .map(|user| {
+                user.groups
+                    .iter()
+                    .map(|group| group.value.as_str())
+                    .filter(|group| {
+                        *group != name && config.users.iter().any(|user| user.name.value == *group)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    for user in &config.users {
+        // Every account the groups lead to from this one, a step at a time.
+        let start = user.name.value.as_str();
+        let mut seen: Vec<&str> = Vec::new();
+        let mut pending = joins(start);
+        while let Some(next) = pending.pop() {
+            if next == start {
+                let group = user
+                    .groups
+                    .iter()
+                    .find(|group| {
+                        group.value != start && joins(start).contains(&group.value.as_str())
+                    })
+                    .unwrap_or(&user.name);
+                return Err(Contradiction {
+                    path: path.to_owned(),
+                    problem: format!(
+                        "{start:?} joins a group that, through the groups each account joins, \
+                         leads back to its own"
+                    ),
+                    primary: Anchor {
+                        location: location(group),
+                        field: "users.groups".to_owned(),
+                        note: format!("{start} joins {}'s group", group.value),
+                    },
+                    related: Vec::new(),
+                    remedy: "an account is made after the accounts whose groups it joins, and a \
+                             circle has no first: let one of them not join the other's group, \
+                             or put both in a group of its own"
+                        .to_owned(),
+                }
+                .at());
+            }
+            if !seen.contains(&next) {
+                seen.push(next);
+                pending.extend(joins(next));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether the image has this user or group: one the configuration declares

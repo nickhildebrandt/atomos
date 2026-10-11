@@ -58,6 +58,32 @@ const GROUP_SEPARATOR: char = ',';
 #[derive(Debug)]
 pub struct Users;
 
+/// The accounts in an order they can be made in: one that joins the group of
+/// another declared account after that account, whose group it is -- and
+/// otherwise as declared.
+///
+/// By how deep each is in the chain of groups: one joining nobody's is first,
+/// one joining its group second, and so on. Worked out as many times as there
+/// are accounts, which is as long as a chain can be; a circle, refused before
+/// the build, stops growing there.
+fn in_order(users: &[atomos_config::schema::User]) -> Vec<&atomos_config::schema::User> {
+    let position = |name: &str| users.iter().position(|user| user.name.value == name);
+    let mut depth = vec![0usize; users.len()];
+    for _ in 0..users.len() {
+        for (at, user) in users.iter().enumerate() {
+            for group in &user.groups {
+                if let Some(theirs) = position(&group.value).filter(|theirs| *theirs != at) {
+                    depth[at] = depth[at].max(depth[theirs] + 1).min(users.len());
+                }
+            }
+        }
+    }
+    let mut order: Vec<usize> = (0..users.len()).collect();
+    // Stable: among accounts as deep as each other, as declared.
+    order.sort_by_key(|at| depth[*at]);
+    order.into_iter().map(|at| &users[at]).collect()
+}
+
 impl Module for Users {
     fn id(&self) -> &'static str {
         ID
@@ -82,9 +108,8 @@ impl Module for Users {
         // key is what an operator changes most about an account, and on its
         // own it is a step the plan can put last, where changing it runs
         // nothing else again (Q-106).
-        let mut steps: Vec<Step> = config
-            .users
-            .iter()
+        let mut steps: Vec<Step> = in_order(&config.users)
+            .into_iter()
             .map(|user| {
                 let step = Step::new(
                     ID,
@@ -227,10 +252,9 @@ fn home_of(name: &str) -> String {
 /// both: `keys: generate` beside a declared key is a contradiction the check
 /// step refuses, so there is nothing to merge here.
 ///
-/// An account no `ssh` block mentions keeps its declared keys. They let nobody
-/// in — `sshd` is told which accounts may log in and this is not one of them —
-/// and removing them here would be this module deciding something the `ssh`
-/// block decides.
+/// An account with keys is one an `ssh` block grants: keys nothing serves are
+/// refused before the build (`keys_are_served_by_something`), so declared
+/// keys here are keys that let their account in.
 fn keys_for(
     config: &Config,
     user: &atomos_config::schema::User,

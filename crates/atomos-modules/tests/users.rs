@@ -246,3 +246,15 @@ ssh:
         ]
     );
 }
+
+#[test]
+fn an_account_joins_the_group_of_one_declared_after_it() {
+    // The account whose group it is is made first, wherever it is declared.
+    let image = build(&A_SERVICE_AND_ITS_USER.replacen(
+        "  - name: ada\n",
+        "  - name: ada\n    groups: [backups]\n",
+        1,
+    ));
+    let group = line(&image, "/etc/group", "backups");
+    assert_eq!(group[3], "ada", "{group:?}");
+}

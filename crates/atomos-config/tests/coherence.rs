@@ -2899,3 +2899,14 @@ fn a_reserved_address_is_one_machine_s_in_every_group_it_is_in() {
         c.problem
     );
 }
+
+#[test]
+fn accounts_that_join_each_other_s_groups_are_refused() {
+    // Each is made after the one whose group it joins, and a circle has no
+    // first.
+    let source = "name: gw\nusers:\n  - name: app\n    service: true\n    groups: [web]\n  \
+                  - name: web\n    service: true\n    groups: [app]\n";
+    let c = expect_contradiction(source);
+    assert!(c.problem.contains("leads back to its own"), "{}", c.problem);
+    accepts(&source.replace("    groups: [app]\n", ""));
+}

@@ -312,6 +312,14 @@ fn joining_a_group_adds_the_account_to_the_group_that_is_there() {
 
     assert_eq!(line(&rootfs, "/etc/group", "sudo")[3], "ada");
     assert_eq!(line(&rootfs, "/etc/group", "adm")[3], "ada");
+    // And the other half of the group says the same, as `grpck` asks -- in a
+    // file that keeps the base image's mode and owner.
+    assert_eq!(line(&rootfs, "/etc/gshadow", "adm")[3], "ada");
+    let gshadow = rootfs.entry("/etc/gshadow").expect("there");
+    assert_eq!(
+        (gshadow.mode, gshadow.owner),
+        (0o640, atomos_modulekit::rootfs::Owner::user(0, 42))
+    );
     assert_eq!(
         line(&rootfs, "/etc/group", "sudo")[2],
         "27",
