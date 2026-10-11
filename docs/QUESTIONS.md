@@ -139,4 +139,51 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
-No question is open.
+## Q-123 — How a configuration says how its vault opens, and what a VM's credential holds
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-11 |
+| **Area** | Q-014 (unlocking chosen per image), Q-115 (the vault at boot), Q-120 (a VM's hypervisor credential), the schema |
+| **Status** | open — found while starting Q-115 and Q-120; PPPoE (Q-112, Q-121) is built meanwhile, the vault's runtime half waits for this |
+
+Q-014 decided that **whoever builds the image picks** how its vault opens —
+password or TPM, neither slipped in as a default — and Q-120 added a third for
+`target: vm` alone: a credential from the hypervisor. The installer's plan says
+the choice is "made when the image was built, bound to the machine" in the
+settings file, which already records it as `vault.unlock: passphrase | tpm`.
+But **the configuration has no place to make it**, and a machine without a
+settings file — a VM whose wiring is in the YAML (Q-119), a network-booted
+image — has nowhere at all. Two things are open.
+
+**1. Where the choice is made.**
+
+a. **A `vault:` block in the configuration**, `vault: { unlock: passphrase }`,
+   `tpm` or `hypervisor`. **Required as soon as the configuration references a
+   `vault:` entry**, and a build error naming the three otherwise — no default.
+   `hypervisor` only with `target: vm`, `tpm` only with `target: installation`
+   (the installer seals it, and nothing seals one for a network-booted machine
+   or a VM); each refused elsewhere, naming the target. The summary says which,
+   and for `hypervisor` says so by name, as Q-120 asks. The settings file's
+   `vault.unlock` goes: the image says it, and two places would be two answers.
+b. **Only in the settings file**, as today, with `hypervisor` as a third value:
+   a machine's choice, not an image's — against Q-014's "per image", and a VM
+   whose wiring is in the YAML would need a settings file for this alone.
+c. **Derived, no field** — `hypervisor` on a VM, `passphrase` everywhere else.
+   Exactly the default Q-014 rules out.
+
+**2. What the hypervisor's credential holds.**
+
+a. **The vault's passphrase**, as the credential `atomos.vault` — what a person
+   would type, which the operator has already; QEMU passes it as
+   `-smbios type=11,value=io.systemd.credential:atomos.vault=…`, libvirt and
+   Proxmox through their SMBIOS settings. The cost is the key derivation at
+   every boot — 1.1 s and **1 GiB of memory** (decision 0001), which a VM with
+   less than about 1.5 GiB does not have; the summary says so.
+b. **The vault's master key**, derived once by a new `atomos vault key` command:
+   no derivation at boot and no memory floor, but a second secret that opens
+   the vault as well as the passphrase does, and a command that prints it.
+
+**My recommendation: 1a and 2a** — one field that cannot be forgotten once a
+secret is referenced, refused where it cannot work, and one secret for the
+operator to keep rather than two.
