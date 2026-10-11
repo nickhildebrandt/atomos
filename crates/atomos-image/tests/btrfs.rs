@@ -82,6 +82,12 @@ fn cases() -> Vec<Case> {
             label: "huge",
             names: vec!["srv".to_owned()],
         },
+        // Two names of one hash, which btrfs keeps as one directory item.
+        Case {
+            bytes: 512 << 20,
+            label: "collide",
+            names: vec!["jofsdkozio".to_owned(), "yipaolackd".to_owned()],
+        },
     ]
 }
 

@@ -964,17 +964,26 @@ fn fs_tree(filesystem: &Filesystem<'_>) -> Leaf {
         ),
         (key(FIRST_FREE, INODE_REF, FIRST_FREE), inode_ref(0, "..")),
     ];
+    // Names whose hashes are one hash are one item, its entries in the order
+    // they were made: what btrfs requires of a directory, a key being one
+    // item's, and how mkfs.btrfs appends a second name to the first.
+    let mut by_hash: std::collections::BTreeMap<u32, Vec<u8>> = std::collections::BTreeMap::new();
     for (i, subvolume) in filesystem.subvolumes.iter().enumerate() {
         let location = key(FIRST_FREE + i as u64, ROOT_ITEM, 0);
-        items.push((
-            key(FIRST_FREE, DIR_ITEM, u64::from(name_hash(subvolume.name))),
-            dir_item(location, 6, subvolume.name),
-        ));
+        by_hash
+            .entry(name_hash(subvolume.name))
+            .or_default()
+            .extend(dir_item(location, 6, subvolume.name));
         items.push((
             key(FIRST_FREE, DIR_INDEX, 2 + i as u64),
             dir_item(location, 6, subvolume.name),
         ));
     }
+    items.extend(
+        by_hash
+            .into_iter()
+            .map(|(hash, entries)| (key(FIRST_FREE, DIR_ITEM, u64::from(hash)), entries)),
+    );
     Leaf {
         at: Layout::meta(0),
         owner: FS_TREE,
@@ -1310,6 +1319,8 @@ mod tests {
         assert_eq!(name_hash("default"), 2_378_154_706);
         assert_eq!(name_hash("builds"), 400_878_332);
         assert_eq!(name_hash("srv"), 1_230_135_107);
+        // Two names of one hash, which the top level keeps as one item.
+        assert_eq!(name_hash("jofsdkozio"), name_hash("yipaolackd"));
     }
 
     #[test]
