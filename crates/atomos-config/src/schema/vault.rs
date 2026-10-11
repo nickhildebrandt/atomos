@@ -47,6 +47,13 @@ impl Unlock {
         }
     }
 
+    /// Whether an image opens its vault this way at boot yet. A TPM opens
+    /// what the installer sealed to it, and the installer is not built.
+    #[must_use]
+    pub fn opens_at_boot(self) -> bool {
+        !matches!(self, Self::Tpm)
+    }
+
     /// What it means for the machine, as a summary says it: who or what opens
     /// it, and what it costs.
     #[must_use]

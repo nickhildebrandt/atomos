@@ -70,6 +70,8 @@ pub(crate) struct At {
     /// The plan's first step; the rest follow it.
     pub(crate) steps: usize,
     pub(crate) kernel: usize,
+    /// Putting the vault and its agent in, for a vault that opens at boot.
+    pub(crate) vault: Option<usize>,
     /// Fitting a test image out, for a test.
     pub(crate) fitting: Option<usize>,
     pub(crate) audit: usize,
@@ -81,9 +83,9 @@ pub(crate) struct At {
 }
 
 impl Stages {
-    /// The stages of a build of this plan, fitted out for a test or not,
-    /// written in these formats.
-    pub(crate) fn of(plan: &Plan, test: bool, artefacts: &[Artefact]) -> Self {
+    /// The stages of a build of this plan, carrying a vault or not, fitted
+    /// out for a test or not, written in these formats.
+    pub(crate) fn of(plan: &Plan, vaulted: bool, test: bool, artefacts: &[Artefact]) -> Self {
         let mut names = Vec::new();
         let mut next = |name: String| {
             names.push(name);
@@ -107,6 +109,8 @@ impl Stages {
             names.len() - 1
         };
         let kernel = next("Extract kernel for boot image".to_owned());
+        let vault =
+            vaulted.then(|| next("Install the vault and the agent that opens it".to_owned()));
         let fitting = test.then(|| next("Install test daemon and expectations".to_owned()));
         let audit = next("Audit root filesystem for shipping".to_owned());
         let inventory = next("Record installed packages".to_owned());
@@ -129,6 +133,7 @@ impl Stages {
                 rescue,
                 steps,
                 kernel,
+                vault,
                 fitting,
                 audit,
                 inventory,

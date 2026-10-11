@@ -1,6 +1,6 @@
 [package]
 name = "atomos-agent"
-description = "The runtime Unix socket: networks, WireGuard profiles, access"
+description = "The open vault on a running machine, and the runtime Unix socket"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,13 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
+# The passphrase, from whoever gives it, held as the vault holds its keys:
+# never printed by accident, wiped when it goes (decision 0012).
+secrecy = "0.10.3"
+thiserror = "2.0.21"
+# The buffers a passphrase passes through on its way in, wiped as well.
+zeroize = "1.9.0"
 
 [lints]
 workspace = true

@@ -1,0 +1,84 @@
+# 0031 — The vault, opened at boot
+
+**Date:** 2026-10-11 · **Status:** accepted · **Questions:** Q-115, Q-120,
+Q-123 · **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), piece 1
+
+## Context
+
+The owner decided how a machine opens its vault (Q-115): an early unit of
+atomos's asks, `atomos-agent` holds the open vault, a seal that does not open
+stops the machine and says why. A virtual machine may open it from a
+credential its hypervisor passes, holding the passphrase (Q-120, Q-123). The
+vault's file and cryptography were built ([0012](0012-the-vault-format.md),
+[0019](0019-the-vault-sealed-whole.md)); nothing on a machine was.
+
+## Decision
+
+**The image carries the vault file as it is**, at `/usr/lib/atomos/vault`,
+root's alone, whenever the configuration's vault opens at boot. Every entry:
+the build cannot open the vault — nobody types a passphrase at a build — so it
+cannot carry less, and a stolen image holds what a stolen vault holds, the
+names and entries sealed under a key it does not have. A build without the
+vault beside its configuration is refused before anything is fetched: the
+machine would stop at its first boot.
+
+**`atomos-agent` is shipped as `atomos-init` and `atomos-testd` are**, a static
+binary found beside `atomos` or named by `--agent`, put in at
+`/usr/lib/atomos/atomos-agent` by a stage of its own after the kernel is
+taken out and before the tree is audited. It opens the vault the one way its
+unit names and tells systemd it is ready only then:
+
+- `passphrase`: it asks systemd's password agents itself — a question file in
+  `/run/systemd/ask-password` and a datagram socket for the answer — because
+  §3 forbids our code to call `systemd-ask-password`. The answer comes to a
+  socket in the agent's runtime directory, which only root may enter, so
+  nothing else can hand it a passphrase to try. The console's agent asks where
+  the kernel's console is; an image whose console is not the serial line runs
+  systemd's own agent on `ttyS0` as well (Q-115 names both). A wrong
+  passphrase is asked again: the derivation is the delay.
+- `hypervisor`: systemd imports the credential `atomos.vault` from SMBIOS
+  type 11 and hands it to the agent alone (`ImportCredential=`). One line
+  break at its end is not part of the passphrase, which nobody types with one.
+- `tpm`: not yet. The installer seals the key, and is not built; until then
+  the image does not carry the agent, and the summary says the vault is not
+  opened at boot.
+
+**The unit is written by hand, as `atomos-testd`'s is**: the agent runs as
+root (Q-120), and the unit module offers no root service, on purpose (§12). It
+is confined by what it is written with — no capability, `AF_UNIX` alone, the
+file system read-only but for the one directory a question goes in, no new
+privileges, a system call filter, no core dump — ordered before NetworkManager,
+`Type=notify`, and **`FailureAction=halt`**: a vault that does not open stops
+the machine with the reason on its console, and so does an agent that dies
+holding it. No retry by another way, and no restart that could ask a person
+again behind a machine that already came up without its secrets.
+
+**Its claims**: the agent says the vault is open (L3), its unit opens it the
+configured way and no other (L2), and a failure halts (L2). `vault.unlock` is
+no longer a field the image cannot assert.
+
+## Alternatives
+
+- **Unseal a subset at build time** — carry only the entries the image uses.
+  Needs the passphrase at every build, on the build machine, which is exactly
+  the place a vault keeps it from.
+- **Run `systemd-ask-password` from the unit** (`ExecStartPre=`) and hand the
+  passphrase over a file or a pipe. A secret on a file system, or a second
+  process holding it; and the agent speaking the protocol is a page of code.
+- **Restart the agent on failure.** A crash after the vault opened would bring
+  back a prompt nobody is at, or a credential that has not changed; halting
+  says what happened.
+- **The unit module's `Service`, extended by a root user.** Its reason for not
+  having one stands; one unit written by hand and tested line by line is the
+  narrower door.
+
+## What checks it
+
+The agent's own tests play a password agent against the protocol and a
+credential directory against the reader. The engine's tests hold the unit to
+its lines for each way and the stage to its place. On a booted machine, the
+QEMU test `a_virtual_machine_opens_its_vault_from_its_hypervisor` builds a VM
+with a vault, hands it its passphrase as a credential, and requires every
+claim to hold; then the same disk with a wrong credential halts with the
+reason on its console and answers nothing. The passphrase's way is proven on a
+booted machine once the harness can type on the serial line.

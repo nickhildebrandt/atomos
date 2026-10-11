@@ -467,7 +467,9 @@ check_dependency_direction() {
         "atomos-init:"
         "atomos-testd:"
         "atomos-vault:"
-        "atomos-agent:"
+        # The agent holds the open vault (Q-115): the vault's own reader, and
+        # nothing from the build side.
+        "atomos-agent: atomos-vault"
         "atomos-dyndns:"
         # A file format, read by the installer, by the build for a machine whose
         # wiring is known in advance, and by the target at every boot. It
@@ -2449,8 +2451,9 @@ stage_effect() {
     # directory, which made the acceptance tests pass most of the time. And
     # atomos-testd with it, which the test images carry: one built by hand
     # some time before is a daemon that answers the claims as it did then.
-    if ! cargo_step "atomos-init and atomos-testd, the way they ship" cargo \
-         cargo build --quiet -p atomos-init -p atomos-testd --release \
+    # And atomos-agent, which an image whose vault opens at boot carries.
+    if ! cargo_step "atomos-init, atomos-testd and atomos-agent, the way they ship" cargo \
+         cargo build --quiet -p atomos-init -p atomos-testd -p atomos-agent --release \
          --target x86_64-unknown-linux-musl; then
         return
     fi

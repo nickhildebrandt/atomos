@@ -265,7 +265,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-init` | PID 1 inside the image |
 | `atomos-testd` | Assertion daemon inside the guest |
 | `atomos-vault` | Secrets, keys, TPM |
-| `atomos-agent` | The runtime Unix socket: networks, WireGuard profiles, access |
+| `atomos-agent` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-installer` | The program that assigns hardware and writes those bindings, with its terminal interface |

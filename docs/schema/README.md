@@ -987,6 +987,18 @@ A `vault` block with no secret referenced is refused like any field that does
 nothing. The machine's settings file no longer says how the vault opens: the
 image does, and two places would be two answers.
 
+**What the machine does with it.** The image carries the vault file beside the
+configuration as it is — every entry sealed, only the names in the clear — and
+the build refuses to go on without one. At boot, before NetworkManager, the
+agent `atomos-agent` opens it the one way the configuration says and holds it
+open: with `passphrase` it asks through systemd's password agents, on the
+console and on the serial line; with `hypervisor` it reads the credential. A
+wrong passphrase is asked again; a credential that does not open the vault, or
+a vault that is not one, **halts the machine** with the reason on its console —
+there is no other way to fall back to ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)).
+`tpm` waits for the installer, which seals the key: until then the vault is not
+opened at boot, and the summary says so.
+
 ### Joining a wireless network
 
 A `consumer` network may be a wireless one. Two fields, and no more: the

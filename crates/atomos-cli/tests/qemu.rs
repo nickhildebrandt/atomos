@@ -124,6 +124,9 @@ fn built(at: &Path, configuration: &str, test: bool, settings: Option<&Path>) ->
             .arg("--testd")
             .arg(shipped("atomos-testd"));
     }
+    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nvault:")) {
+        build.arg("--agent").arg(shipped("atomos-agent"));
+    }
     if let Some(settings) = settings {
         build.arg("--settings").arg(settings);
     }
@@ -1335,4 +1338,155 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         sbom
     };
     assert_eq!(sbom(&first), sbom(&second));
+}
+
+/// A virtual machine that opens its vault from its hypervisor.
+const VAULTED_CONFIGURATION: &str = "tests/fixtures/vaulted.atomos.yaml";
+
+/// What it says about itself and cannot keep yet.
+const VAULTED_NOT_BUILT_YET: &[(&str, &str)] = &[
+    (
+        "networks:pppoe_",
+        "no PPPoE server answers here, and nothing hands NetworkManager the password yet",
+    ),
+    (
+        "networks:public/",
+        "the way out is the PPPoE session, which no server answers here",
+    ),
+    (
+        "dns:",
+        "the resolvers come with the PPPoE session, which no server answers here",
+    ),
+    (
+        "first_boot:runs_once",
+        "whether the first boot is remembered is derived and printed, and nothing runs the \
+         first boot yet",
+    ),
+];
+
+/// Its one card, in the slot its configuration names.
+const VAULTED_CARD: Card<'static> = Card {
+    mac: "52:54:00:00:03:01",
+    netdev: "user,ipv6=off",
+    slot: Some(0x10),
+};
+
+/// The vault's passphrase in this test.
+const PASSPHRASE: &str = "a passphrase for an acceptance test";
+
+/// `atomos <arguments>`, with these lines on standard input.
+fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> String {
+    use std::io::Write as _;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(arguments)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("atomos runs");
+    let mut input = child.stdin.take().expect("a pipe");
+    for line in typed {
+        writeln!(input, "{line}").expect("it is still listening");
+    }
+    drop(input);
+    let out = child.wait_with_output().expect("it finishes");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "atomos {arguments:?} failed:\n{said}");
+    said
+}
+
+#[test]
+fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
+    // Q-115, Q-120, Q-123 on a booted machine: the image carries the vault,
+    // the hypervisor hands the machine its passphrase as the credential
+    // `atomos.vault`, and the agent opens the vault and holds it before
+    // NetworkManager starts. With a credential that does not open it, the
+    // machine stops and says why -- never a way around it.
+    let at = workspace("built-vaulted");
+    let configuration = at.join("vaulted.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        std::fs::read_to_string(VAULTED_CONFIGURATION).expect("the fixture"),
+    )
+    .expect("a writable configuration");
+    let named = configuration.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), named],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &["vault".as_ref(), "set".as_ref(), named, "isp".as_ref()],
+        &[PASSPHRASE, "the ISP's password"],
+    );
+    let disk = build_from(&at, &configuration.display().to_string());
+    assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
+    let file = at.join("vaulted.qcow2");
+    std::fs::write(&file, &disk).expect("a writable disk file");
+
+    let mut machine = Machine::boot_disk_credited(
+        &Firmware::find(),
+        &file,
+        &at,
+        2048,
+        &[VAULTED_CARD],
+        &[("atomos.vault", PASSPHRASE)],
+    );
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Duration::from_secs(240),
+    ));
+    it_handed_over(&said);
+    for claim in [
+        "vault:held_open/hypervisor",
+        "vault:opened_by/hypervisor",
+        "vault:not_opened_halts/hypervisor",
+    ] {
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&said)
+        );
+    }
+    let failures: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("Failed to start") && !line.contains("atomos-testd"))
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "something failed to start: {failures:?}"
+    );
+    every_claim_it_makes_about_itself(&said, VAULTED_NOT_BUILT_YET, 20);
+    machine
+        .power_off(Duration::from_secs(120))
+        .unwrap_or_else(|why| panic!("{why}"));
+
+    // The same disk, and a credential that is not the passphrase.
+    let wrong = at.join("wrong");
+    std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
+    let machine = Machine::boot_disk_credited(
+        &Firmware::find(),
+        &file,
+        &wrong,
+        2048,
+        &[VAULTED_CARD],
+        &[("atomos.vault", "not the passphrase")],
+    );
+    let said = plain(&machine.until(
+        &[
+            "atomos-agent: the vault does not open",
+            "reboot: System halted",
+        ],
+        Duration::from_secs(240),
+    ));
+    assert!(
+        !said.contains("TESTD summary"),
+        "a machine whose vault did not open went on to answer its claims:\n{}",
+        tail(&said)
+    );
 }

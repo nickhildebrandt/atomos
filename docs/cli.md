@@ -99,8 +99,8 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ networks           a network without `port:` does not come up: which socket it is on is the      │
 │                    machine's settings', written by the installer, which is not built --          │
 │                    `--settings` builds the image for one machine whose wiring is known           │
-│ vault: references  no secret reaches the image yet; the vault's runtime half is what delivers    │
-│                    them                                                                          │
+│ vault: references  the vault is not opened at boot: a TPM opens what the installer seals to it,  │
+│                    and the installer is not built                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
 ```
@@ -237,8 +237,10 @@ passphrase to do it. A reference the vault does not hold is an **error**, with
 the line it is written on. A vault that is not there at all is a **note**: a
 configuration is often read on a machine that is not the one holding its
 secrets, and refusing there would make `validate` useless. What needs the
-secret is the machine, once the vault's runtime half delivers it; until then
-no secret reaches an image, and both commands say so under "not built yet".
+secret is the machine: `build` refuses a configuration whose vault opens at
+boot without the vault beside it, because the image carries it
+([decision 0031](decisions/0031-the-vault-opened-at-boot.md)). A vault the TPM
+opens waits for the installer, and both commands say so under "not built yet".
 
 ## `atomos settings check <file>`
 
@@ -354,8 +356,8 @@ Build examples/office-gateway.atomos.yaml · 41 steps
 │ networks           a network without `port:` does not come up: which socket it is on is the      │
 │                    machine's settings', written by the installer, which is not built --          │
 │                    `--settings` builds the image for one machine whose wiring is known           │
-│ vault: references  no secret reaches the image yet; the vault's runtime half is what delivers    │
-│                    them                                                                          │
+│ vault: references  the vault is not opened at boot: a TPM opens what the installer seals to it,  │
+│                    and the installer is not built                                                │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     271.8 MiB (285012992 bytes)  gw.efi                                                      │
 │ record                               gw.manifest.json                                            │

@@ -42,6 +42,11 @@ which.
 
 ### 1. The image carries the vault, and the agent opens it
 
+**Built** ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)), and
+proven on a booted machine for the hypervisor's way. The passphrase's way is
+proven against a password agent in the agent's own tests; on a booted machine
+it waits for the harness to type on the serial line.
+
 - A step that puts the vault file into the image when the configuration
   references an entry, its content in the step's cache key (the vault beside
   the configuration is a file the build reads, §13).

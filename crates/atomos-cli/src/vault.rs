@@ -5,8 +5,9 @@
 //!
 //! The configuration never holds a secret — it holds `vault:<entry>` — so this
 //! is where the secrets themselves are typed, once, into a file the machine
-//! takes them from: through the vault's runtime half, which is not built yet. The file and the cryptography are
-//! [`atomos_vault`]; what is here is the part with a person in front of it.
+//! takes them from: the image carries it, and the machine opens it at boot.
+//! The file and the cryptography are [`atomos_vault`]; what is here is the
+//! part with a person in front of it.
 //!
 //! ## What it will not do
 //!
@@ -70,6 +71,29 @@ impl Asking {
 #[must_use]
 pub(crate) fn beside(configuration: &Path) -> PathBuf {
     crate::beside(configuration, "vault")
+}
+
+/// The vault an image carries, read from beside its configuration: for one
+/// whose vault opens at boot by `way` (Q-115).
+///
+/// # Errors
+///
+/// If there is none -- an image whose machine opens a vault it does not
+/// carry is a machine that stops at boot -- or it is not a vault.
+pub(crate) fn carried(configuration: &Path, way: &str) -> Result<String> {
+    let path = beside(configuration);
+    let written = std::fs::read_to_string(&path).with_context(|| {
+        format!(
+            "the configuration's vault opens by its {way} at boot, so the image carries it, and \
+             there is no vault to carry at {}: put the entries it refers to in with `atomos \
+             vault set {} <entry>`",
+            path.display(),
+            configuration.display()
+        )
+    })?;
+    Vault::names(&written)
+        .with_context(|| format!("{} is not a vault an image can carry", path.display()))?;
+    Ok(written)
 }
 
 /// Make a vault that does not exist yet, beside a configuration.

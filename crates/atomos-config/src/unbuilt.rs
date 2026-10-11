@@ -82,10 +82,19 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
         });
     }
     if !config.references().is_empty() {
+        let opens = config
+            .vault
+            .as_ref()
+            .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
         out.push(Unbuilt {
             about: "vault: references",
-            instead: "no secret reaches the image yet; the vault's runtime half is what \
-                      delivers them",
+            instead: if opens {
+                "the machine opens its vault at boot, and nothing hands NetworkManager the \
+                 secrets in it yet"
+            } else {
+                "the vault is not opened at boot: a TPM opens what the installer seals to it, \
+                 and the installer is not built"
+            },
         });
     }
     out

@@ -319,3 +319,50 @@ fn a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one() {
     );
     assert!(ok, "the same passphrase without it opens it: {said}");
 }
+
+/// The smallest file the build takes for one of the programs it ships: a
+/// static x86-64 executable's header, with nothing after it.
+fn a_static_program() -> Vec<u8> {
+    let mut header = vec![0u8; 64];
+    header[..8].copy_from_slice(b"\x7fELF\x02\x01\x01\x00");
+    header[0x10] = 2; // an executable
+    header[0x12] = 62; // for x86-64
+    header[0x36] = 56; // program headers of the usual size, and none of them
+    header
+}
+
+#[test]
+fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
+    // The machine opens the vault the image carries (Q-115): built without
+    // one, it would stop at its first boot, asking for a passphrase nothing
+    // opens. Refused before anything is fetched, saying how to make one.
+    let at = workspace("carried");
+    std::fs::write(
+        at.join("vaulted.atomos.yaml"),
+        include_str!("fixtures/vaulted.atomos.yaml"),
+    )
+    .expect("a configuration");
+    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "build",
+            "vaulted.atomos.yaml",
+            "--init",
+            "program",
+            "--agent",
+            "program",
+            "--cache",
+            "cache",
+        ],
+        &[],
+    );
+    assert!(!ok, "{said}");
+    assert!(said.contains("there is no vault to carry at"), "{said}");
+    assert!(
+        said.contains("atomos vault set vaulted.atomos.yaml"),
+        "{said}"
+    );
+    assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
+}

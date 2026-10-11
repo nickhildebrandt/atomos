@@ -131,6 +131,30 @@ const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1
 /// says goes to the serial line.
 const VM_CONSOLE: &str = " console=tty0 console=ttyS0";
 
+/// The vault an image carries, and the program that opens it at boot and
+/// holds it (Q-115): both from outside the configuration -- the vault is the
+/// file beside it, the agent a program this project ships.
+#[derive(Clone, Copy)]
+pub struct Vaulted<'a> {
+    /// The agent: a static binary, as `atomos-init` is.
+    pub agent: &'a [u8],
+    /// The vault as it was written: every entry sealed, and only the names in
+    /// the clear (decision 0012).
+    pub vault: &'a str,
+}
+
+impl std::fmt::Debug for Vaulted<'_> {
+    /// By size: the agent's bytes say nothing to a person, and the vault's
+    /// names are its own business.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Vaulted")
+            .field("agent", &format_args!("{} bytes", self.agent.len()))
+            .field("vault", &format_args!("{} bytes", self.vault.len()))
+            .finish()
+    }
+}
+
 /// Which of the two images this is (Q-021).
 ///
 /// **One build, one cache, two fittings.** The test image is the shipped image

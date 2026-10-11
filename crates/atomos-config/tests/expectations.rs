@@ -3149,3 +3149,74 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
     );
     assert!(!elsewhere, "and not another program");
 }
+
+/// A machine with one secret in its vault, opened `unlock` on `target`.
+fn vaulted(target: &str, unlock: &str) -> atomos_config::Config {
+    config(&format!(
+        "name: gw\ntarget: {target}\nnetworks:\n  - name: wan\n    role: consumer\n    \
+         address: pppoe\n    pppoe:\n      username: u\n      password: vault:isp\n\
+         vault:\n  unlock: {unlock}\n"
+    ))
+}
+
+#[test]
+fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
+    for unlock in ["hypervisor", "passphrase"] {
+        let derived = derive(&vaulted("vm", unlock));
+        let vault: Vec<_> = derived
+            .iter()
+            .filter(|expectation| expectation.id.starts_with("vault:"))
+            .collect();
+        let ids: Vec<&str> = vault
+            .iter()
+            .map(|expectation| expectation.id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                format!("vault:held_open/{unlock}"),
+                format!("vault:opened_by/{unlock}"),
+                format!("vault:not_opened_halts/{unlock}"),
+            ],
+            "{unlock}"
+        );
+        for expectation in &vault {
+            assert_eq!(
+                expectation.origin.field, "vault.unlock",
+                "{}",
+                expectation.id
+            );
+        }
+        // Held open is what the running agent says, not what a file says.
+        assert_eq!(vault[0].level, Level::Three);
+        let Check::CommandOutputContains { needle, .. } = &vault[1].check else {
+            panic!("{:?}", vault[1].check);
+        };
+        assert_eq!(
+            needle,
+            &format!("argv[]=/usr/lib/atomos/atomos-agent {unlock} ;")
+        );
+    }
+}
+
+#[test]
+fn a_vault_nothing_opens_at_boot_yet_makes_no_claim_it_could_not_keep() {
+    // A TPM opens what the installer seals, and the installer is not built.
+    let derived = derive(&vaulted("installation", "tpm"));
+    assert!(
+        derived
+            .iter()
+            .all(|expectation| !expectation.id.starts_with("vault:")),
+        "{:?}",
+        derived
+            .iter()
+            .map(|expectation| &expectation.id)
+            .collect::<Vec<_>>()
+    );
+    let derived = derive(&config("name: gw\n"));
+    assert!(
+        derived
+            .iter()
+            .all(|expectation| !expectation.id.starts_with("vault:"))
+    );
+}

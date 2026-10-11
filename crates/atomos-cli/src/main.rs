@@ -148,6 +148,12 @@ enum Command {
         /// what somebody who named one asked for.
         #[arg(long, requires = "for_a_test")]
         testd: Option<PathBuf>,
+
+        /// The program that opens this machine's vault at boot and holds it,
+        /// for a configuration whose vault opens by its passphrase or by the
+        /// hypervisor. Defaults to `atomos-agent` beside this program.
+        #[arg(long)]
+        agent: Option<PathBuf>,
     },
 
     /// Keep the secrets a configuration refers to.
@@ -296,11 +302,13 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             fresh,
             for_a_test,
             testd,
+            agent,
         } => build::build(
             config,
             &Where {
                 output: named.as_ref(),
                 init: init.as_ref(),
+                agent: agent.as_ref(),
                 cache: cache.as_ref(),
                 keys: keys.as_ref(),
                 settings: settings.as_ref(),
@@ -453,6 +461,8 @@ struct Where<'a> {
     output: Option<&'a PathBuf>,
     /// The init that becomes PID 1.
     init: Option<&'a PathBuf>,
+    /// The agent that opens the vault at boot.
+    agent: Option<&'a PathBuf>,
     /// The cache.
     cache: Option<&'a PathBuf>,
     /// The cryptographic material kept between builds.
@@ -522,6 +532,9 @@ const INIT: &str = "atomos-init";
 
 /// And the one that answers a test image's claims.
 const TESTD: &str = "atomos-testd";
+
+/// And the one that opens a machine's vault at boot and holds it.
+const AGENT: &str = "atomos-agent";
 
 /// The target `atomos-init` ships for: static, and against musl (§5).
 const MUSL: &str = "x86_64-unknown-linux-musl";

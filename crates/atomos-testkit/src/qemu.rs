@@ -153,6 +153,30 @@ impl Machine {
         )
     }
 
+    /// Start a machine from a disk image with network cards in it, as
+    /// [`Self::boot_disk_wired`] does, and credentials its hypervisor hands
+    /// it: what systemd imports at boot from SMBIOS type 11 (Q-120), each a
+    /// name and its value -- `atomos.vault`, and the vault's passphrase.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::boot`].
+    #[must_use]
+    pub fn boot_disk_credited(
+        firmware: &Firmware,
+        disk: &Path,
+        workspace: &Path,
+        megabytes: u32,
+        cards: &[Card<'_>],
+        credentials: &[(&str, &str)],
+    ) -> Self {
+        let mut medium = wired(disk, cards);
+        for (name, value) in credentials {
+            medium.extend(credential(name, value));
+        }
+        Self::start(firmware, workspace, megabytes, &medium)
+    }
+
     /// Start a machine from a disk image with more disks beside it, each a raw
     /// file the hypervisor attaches after the first: filesystems somebody else
     /// made, which the machine finds by what they are.
@@ -198,27 +222,7 @@ impl Machine {
         megabytes: u32,
         cards: &[Card<'_>],
     ) -> Self {
-        let mut medium = vec![
-            "-drive".to_owned(),
-            format!("file={},format=qcow2,if=virtio", disk.display()),
-        ];
-        for (index, card) in cards.iter().enumerate() {
-            medium.extend([
-                "-netdev".to_owned(),
-                format!("{},id=card{index}", card.netdev),
-                "-device".to_owned(),
-                // With a speed and a duplex, as a real card has: a bond in
-                // LACP aggregates no link that cannot say either.
-                format!(
-                    "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full{}",
-                    card.mac,
-                    card.slot
-                        .map(|slot| format!(",addr={slot:#04x}"))
-                        .unwrap_or_default()
-                ),
-            ]);
-        }
-        Self::start(firmware, workspace, megabytes, &medium)
+        Self::start(firmware, workspace, megabytes, &wired(disk, cards))
     }
 
     /// Start a machine with no disk at all, which the firmware boots over the
@@ -593,6 +597,60 @@ mod tests {
         assert_eq!(
             plain("[    0.000000] Linux version 6.12\n"),
             "[    0.000000] Linux version 6.12\n"
+        );
+    }
+}
+
+/// A qcow2 disk, and network cards beside it.
+fn wired(disk: &Path, cards: &[Card<'_>]) -> Vec<String> {
+    let mut medium = vec![
+        "-drive".to_owned(),
+        format!("file={},format=qcow2,if=virtio", disk.display()),
+    ];
+    for (index, card) in cards.iter().enumerate() {
+        medium.extend([
+            "-netdev".to_owned(),
+            format!("{},id=card{index}", card.netdev),
+            "-device".to_owned(),
+            // With a speed and a duplex, as a real card has: a bond in LACP
+            // aggregates no link that cannot say either.
+            format!(
+                "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full{}",
+                card.mac,
+                card.slot
+                    .map(|slot| format!(",addr={slot:#04x}"))
+                    .unwrap_or_default()
+            ),
+        ]);
+    }
+    medium
+}
+
+/// The hypervisor's way of handing a machine a credential: an SMBIOS type 11
+/// string systemd reads at boot. A comma ends an option for QEMU, so one in
+/// the value is written twice.
+fn credential(name: &str, value: &str) -> [String; 2] {
+    [
+        "-smbios".to_owned(),
+        format!(
+            "type=11,value=io.systemd.credential:{name}={}",
+            value.replace(',', ",,")
+        ),
+    ]
+}
+
+#[cfg(test)]
+mod credentials {
+    use super::credential;
+
+    #[test]
+    fn a_credential_is_an_smbios_string_with_its_commas_doubled() {
+        assert_eq!(
+            credential("atomos.vault", "one, two"),
+            [
+                "-smbios".to_owned(),
+                "type=11,value=io.systemd.credential:atomos.vault=one,, two".to_owned()
+            ]
         );
     }
 }

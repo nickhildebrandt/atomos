@@ -204,3 +204,50 @@ fn nobody_watching_hears_it_all_and_does_nothing() {
     silent.began(0);
     silent.ended(0, Ended::Ran);
 }
+
+#[test]
+fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
+    // The image carries the vault and its agent when the machine opens it at
+    // boot (Q-115); a TPM opens what the installer seals, and is not built.
+    let stage = "Install the vault and the agent that opens it".to_owned();
+    for (unlock, target, carried) in [
+        ("hypervisor", "vm", true),
+        ("passphrase", "vm", true),
+        ("tpm", "installation", false),
+    ] {
+        let config = atomos_config::parse(
+            "gw.yaml",
+            &format!(
+                "name: gw\ntarget: {target}\nnetworks:\n  - name: wan\n    role: consumer\n    \
+                 address: pppoe\n    pppoe:\n      username: u\n      password: vault:isp\n\
+                 vault:\n  unlock: {unlock}\n"
+            ),
+        )
+        .expect("it parses");
+        let prepared = atomos_engine::build::prepare(
+            &config,
+            &Registry::new(),
+            &Sources::new("/nonexistent"),
+            &atomos_engine::material::Given::new(),
+        )
+        .expect("a plan");
+        let names = prepared
+            .stages(&config, atomos_engine::deliver::Fitting::Shipped)
+            .names()
+            .to_vec();
+        assert_eq!(names.contains(&stage), carried, "{unlock}: {names:?}");
+        if carried {
+            // After the kernel is out and before the tree is audited: the
+            // audit is of what ships, the vault included.
+            let at = |name: &str| names.iter().position(|named| named == name);
+            assert!(
+                at("Extract kernel for boot image") < at(&stage),
+                "{names:?}"
+            );
+            assert!(
+                at(&stage) < at("Audit root filesystem for shipping"),
+                "{names:?}"
+            );
+        }
+    }
+}

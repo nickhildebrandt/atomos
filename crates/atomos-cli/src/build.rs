@@ -27,6 +27,8 @@ struct Ready {
     read: Read,
     init: Vec<u8>,
     testd: Option<Vec<u8>>,
+    /// The agent and the vault it opens, for a vault that opens at boot.
+    vaulted: Option<Carried>,
     named: placing::Named,
     registry: atomos_modulekit::Registry,
     store: Cache,
@@ -36,6 +38,30 @@ struct Ready {
     given: atomos_engine::material::Given,
     sources: atomos_modulekit::Sources,
     prepared: atomos_engine::build::Prepared,
+}
+
+/// The vault an image carries, and the agent that opens it at boot (Q-115).
+struct Carried {
+    agent: Vec<u8>,
+    vault: String,
+}
+
+impl Carried {
+    /// As the engine takes it.
+    fn delivered(&self) -> atomos_engine::deliver::Vaulted<'_> {
+        atomos_engine::deliver::Vaulted {
+            agent: &self.agent,
+            vault: &self.vault,
+        }
+    }
+}
+
+/// Which of the two images a build produces: one that ships, or one fitted
+/// out with `testd` for a test (Q-021).
+fn fitting(testd: Option<&[u8]>) -> atomos_engine::deliver::Fitting<'_> {
+    testd.map_or(atomos_engine::deliver::Fitting::Shipped, |testd| {
+        atomos_engine::deliver::Fitting::Test { testd }
+    })
 }
 
 /// The configuration bound to the machine it is built for (Q-052, Q-119):
@@ -86,16 +112,24 @@ fn ready(
         route.step(step, || bound(&display, &mut read, asked.settings))?;
     }
     let config = &read.config;
-    let (init, testd, named) = route.step("Check output paths and boot programs", || {
-        let init = crate::init_binary(asked.init)?;
-        let testd = match wanted {
-            Wanted::ATest(named) => Some(crate::shipped_program(named, crate::TESTD)?),
-            Wanted::WhatShips => None,
-        };
-        let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
-        named.can_go(config)?;
-        Ok::<_, anyhow::Error>((init, testd, named))
-    })?;
+    let (init, testd, vaulted, named) =
+        route.step("Check output paths and boot programs", || {
+            let init = crate::init_binary(asked.init)?;
+            let testd = match wanted {
+                Wanted::ATest(named) => Some(crate::shipped_program(named, crate::TESTD)?),
+                Wanted::WhatShips => None,
+            };
+            let vaulted = match config.vault.as_ref().map(|vault| vault.value.unlock.value) {
+                Some(way) if way.opens_at_boot() => Some(Carried {
+                    agent: crate::shipped_program(asked.agent, crate::AGENT)?,
+                    vault: crate::vault::carried(path, way.as_str())?,
+                }),
+                _ => None,
+            };
+            let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
+            named.can_go(config)?;
+            Ok::<_, anyhow::Error>((init, testd, vaulted, named))
+        })?;
     let registry = atomos_modules::registry().context("building the module registry")?;
 
     // A build that is told to be fresh still keeps what it produces: the point
@@ -154,6 +188,7 @@ fn ready(
         read,
         init,
         testd,
+        vaulted,
         named,
         registry,
         store,
@@ -180,6 +215,7 @@ pub(crate) fn build(
         read,
         init,
         testd,
+        vaulted,
         named,
         registry,
         store,
@@ -192,10 +228,7 @@ pub(crate) fn build(
     } = ready(path, asked, fresh, wanted, &route)?;
     let config = &read.config;
 
-    let fitting = match &testd {
-        Some(testd) => atomos_engine::deliver::Fitting::Test { testd },
-        None => atomos_engine::deliver::Fitting::Shipped,
-    };
+    let fitting = fitting(testd.as_deref());
     let stages = prepared.stages(config, fitting);
     let placed: Vec<usize> = stages
         .names()
@@ -223,6 +256,7 @@ pub(crate) fn build(
         atomos_engine::build::Delivery {
             init: &init,
             fitting,
+            vault: vaulted.as_ref().map(Carried::delivered),
             given: &given,
             variables: &read.variables.how,
             progress: &leg,

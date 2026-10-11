@@ -163,6 +163,20 @@ pub enum Error {
     #[error("fitting the image out for a test: {0}")]
     Fitting(Box<rootfs::PathError>),
 
+    /// The vault and its agent could not be put into the image.
+    #[error("putting the vault and its agent into the image: {0}")]
+    Vault(Box<rootfs::PathError>),
+
+    /// The configuration's vault opens at boot and the build was handed no
+    /// vault to carry, or the build was handed one for a configuration whose
+    /// vault does not.
+    #[error(
+        "the configuration's vault {}, and the build was handed {}",
+        if *.0 { "opens at boot" } else { "is not opened at boot" },
+        if *.0 { "no vault or agent for it" } else { "a vault and an agent for it" }
+    )]
+    Vaulting(bool),
+
     /// The finished image could not be written where it goes.
     #[error("writing the image out")]
     Writing(#[source] std::io::Error),
@@ -170,16 +184,20 @@ pub enum Error {
 
 /// What a build needs that no configuration can say.
 ///
-/// Three things, and they are together because they are the same kind of thing:
-/// what goes *around* the system the configuration describes. None of them can
-/// be a field — one is a program this project ships, one is a property of the
-/// run rather than of the system, and one is on the operator's disk.
+/// They are together because they are the same kind of thing: what goes
+/// *around* the system the configuration describes. None of them can be a
+/// field — the programs this project ships, a property of the run rather than
+/// of the system, and what is on the operator's disk: the material, and the
+/// vault.
 #[derive(Clone, Copy)]
 pub struct Delivery<'a> {
     /// The program that becomes PID 1 inside the image.
     pub init: &'a [u8],
     /// Which of the two images this run produces (Q-021).
     pub fitting: deliver::Fitting<'a>,
+    /// The vault and its agent, for a configuration whose vault opens at boot
+    /// (Q-115).
+    pub vault: Option<deliver::Vaulted<'a>>,
     /// The private halves the operator already has, from an earlier build of
     /// this same machine. Used again rather than replaced, so that an update
     /// does not rotate the identity every client trusts (§13). Empty for a
@@ -207,6 +225,7 @@ impl std::fmt::Debug for Delivery<'_> {
                     deliver::Fitting::Test { .. } => "test",
                 },
             )
+            .field("vault", &self.vault)
             .field("given", &self.given.keys().collect::<Vec<_>>())
             .field("variables", &self.variables)
             .finish_non_exhaustive()
@@ -238,6 +257,10 @@ impl Prepared {
     pub fn stages(&self, config: &Config, fitting: deliver::Fitting<'_>) -> Stages {
         Stages::of(
             &self.plan,
+            config
+                .vault
+                .as_ref()
+                .is_some_and(|vault| vault.value.unlock.value.opens_at_boot()),
             matches!(fitting, deliver::Fitting::Test { .. }),
             &config.artefacts(),
         )
@@ -303,11 +326,7 @@ pub fn build(
         deliver::take_the_kernel(&mut assembled.rootfs).map_err(Error::from)
     })?;
 
-    if let (deliver::Fitting::Test { testd }, Some(fitting)) = (delivery.fitting, at.fitting) {
-        progress::stage(watching, fitting, || {
-            fit_for_a_test(config, &mut assembled.rootfs, testd)
-        })?;
-    }
+    fit_out(config, &mut assembled.rootfs, &delivery, &at)?;
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the fitting is on, and nothing has been packed yet.
@@ -678,6 +697,142 @@ fn fit_for_a_test(config: &Config, rootfs: &mut Rootfs, testd: &[u8]) -> Result<
     Ok(())
 }
 
+/// What goes into the image once its steps have run and its kernel is out:
+/// the vault and its agent, for a vault that opens at boot, and a test's
+/// daemon and claims.
+fn fit_out(
+    config: &Config,
+    rootfs: &mut Rootfs,
+    delivery: &Delivery<'_>,
+    at: &progress::At,
+) -> Result<(), Error> {
+    match (delivery.vault, at.vault) {
+        (Some(vaulted), Some(stage)) => {
+            progress::stage(delivery.progress, stage, || {
+                fit_the_vault(config, rootfs, vaulted)
+            })?;
+        }
+        (None, None) => {}
+        (_, stage) => return Err(Error::Vaulting(stage.is_some())),
+    }
+    if let (deliver::Fitting::Test { testd }, Some(fitting)) = (delivery.fitting, at.fitting) {
+        progress::stage(delivery.progress, fitting, || {
+            fit_for_a_test(config, rootfs, testd)
+        })?;
+    }
+    Ok(())
+}
+
+/// Puts the vault into the image, with the agent that opens it at boot and
+/// the unit that runs it (Q-115).
+///
+/// The unit is written here rather than through the unit module: the agent
+/// runs as root -- it holds the vault's keys, and answers NetworkManager,
+/// which is root (Q-120) -- and the unit module offers no root service, on
+/// purpose (§12). It is confined by what it is written with instead: no
+/// capability, no network but a Unix socket, the file system read-only but
+/// for the one directory a question for the passphrase goes in, and no core
+/// dump, which would be the keys on a disk.
+fn fit_the_vault(
+    config: &Config,
+    rootfs: &mut Rootfs,
+    vaulted: deliver::Vaulted<'_>,
+) -> Result<(), Error> {
+    let tree = |error: rootfs::PathError| Error::Vault(Box::new(error));
+    let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) else {
+        return Err(Error::Vaulting(false));
+    };
+    rootfs.write(AGENT, vaulted.agent, 0o755).map_err(tree)?;
+    // Root's alone: the entries are sealed, and the names are nobody else's
+    // business either.
+    rootfs
+        .write(VAULT, vaulted.vault.as_bytes(), 0o600)
+        .map_err(tree)?;
+    rootfs
+        .write(AGENT_UNIT, agent_unit(way).as_bytes(), 0o644)
+        .map_err(tree)?;
+    rootfs
+        .link(
+            "/etc/systemd/system/multi-user.target.wants/atomos-agent.service",
+            AGENT_UNIT,
+        )
+        .map_err(tree)?;
+    if way == atomos_config::schema::vault::Unlock::Passphrase {
+        rootfs
+            .write(SERIAL_ASKING, SERIAL_ASKING_UNIT.as_bytes(), 0o644)
+            .map_err(tree)?;
+        rootfs
+            .link(
+                "/etc/systemd/system/atomos-agent.service.wants/atomos-ask-password-serial.service",
+                SERIAL_ASKING,
+            )
+            .map_err(tree)?;
+    }
+    Ok(())
+}
+
+/// The agent's unit, opening the vault `way`.
+fn agent_unit(way: atomos_config::schema::vault::Unlock) -> String {
+    use atomos_config::schema::vault::Unlock;
+    let (credential, questions) = match way {
+        // The passphrase the hypervisor passed, which systemd imports from
+        // it at boot (SMBIOS type 11) and hands the agent alone.
+        Unlock::Hypervisor => ("ImportCredential=atomos.vault\n", ""),
+        // A question for the password agents, in the one directory the agent
+        // may write to.
+        _ => ("", "ReadWritePaths=/run/systemd/ask-password\n"),
+    };
+    format!(
+        "[Unit]\n\
+         Description=Open this machine's vault and hold it\n\
+         # Before anything that needs a secret: NetworkManager asks it for two.\n\
+         Before=NetworkManager.service network-pre.target\n\
+         \n\
+         [Service]\n\
+         Type=notify\n\
+         NotifyAccess=main\n\
+         ExecStart={AGENT} {way}\n\
+         {credential}\
+         # A person at the console may be a while.\n\
+         TimeoutStartSec=infinity\n\
+         # A vault that does not open is never worked around: the machine stops,\n\
+         # with the reason on its console.\n\
+         FailureAction=halt\n\
+         StandardError=journal+console\n\
+         RuntimeDirectory=atomos-agent\n\
+         RuntimeDirectoryMode=0700\n\
+         UMask=0077\n\
+         LimitCORE=0\n\
+         ProtectSystem=strict\n\
+         {questions}\
+         ProtectHome=yes\n\
+         PrivateTmp=yes\n\
+         PrivateDevices=yes\n\
+         PrivateNetwork=yes\n\
+         ProtectKernelTunables=yes\n\
+         ProtectKernelModules=yes\n\
+         ProtectKernelLogs=yes\n\
+         ProtectControlGroups=yes\n\
+         ProtectClock=yes\n\
+         ProtectHostname=yes\n\
+         RestrictAddressFamilies=AF_UNIX\n\
+         RestrictNamespaces=yes\n\
+         RestrictRealtime=yes\n\
+         RestrictSUIDSGID=yes\n\
+         LockPersonality=yes\n\
+         MemoryDenyWriteExecute=yes\n\
+         NoNewPrivileges=yes\n\
+         CapabilityBoundingSet=\n\
+         SystemCallArchitectures=native\n\
+         SystemCallFilter=@system-service\n\
+         SystemCallFilter=~@privileged @resources\n\
+         \n\
+         [Install]\n\
+         WantedBy=multi-user.target\n",
+        way = way.as_str(),
+    )
+}
+
 /// What has to be said when a step that installs packages came from the cache
 /// and nothing checked whether the archive has moved since.
 ///
@@ -705,6 +860,30 @@ const FETCHED_AT_MOST: u64 = 64 << 20;
 
 /// Where the assertion daemon goes in a test image.
 const DAEMON: &str = "/usr/lib/atomos/atomos-testd";
+
+/// Where the image carries the agent that opens the vault and holds it.
+const AGENT: &str = "/usr/lib/atomos/atomos-agent";
+
+/// And the vault, as it was written.
+const VAULT: &str = "/usr/lib/atomos/vault";
+
+/// The agent's unit.
+const AGENT_UNIT: &str = "/etc/systemd/system/atomos-agent.service";
+
+/// Where the unit goes that asks for the passphrase on the serial line too.
+const SERIAL_ASKING: &str = "/etc/systemd/system/atomos-ask-password-serial.service";
+
+/// The serial line's password agent, systemd's own, beside the console's
+/// (Q-115). Where the kernel's console is the serial line -- a virtual
+/// machine's, a test's -- the console's agent already asks there, and two on
+/// one line would ask twice.
+const SERIAL_ASKING_UNIT: &str = "[Unit]\n\
+     Description=Ask for passwords on the serial line as well as the console\n\
+     ConditionKernelCommandLine=!console=ttyS0\n\
+     ConditionPathExists=/dev/ttyS0\n\
+     \n\
+     [Service]\n\
+     ExecStart=/usr/bin/systemd-tty-ask-password-agent --watch --console=/dev/ttyS0\n";
 
 /// And the claims it answers.
 const CLAIMS: &str = "/usr/lib/atomos/expectations";
@@ -892,6 +1071,58 @@ fn catalogue(
         Ok((catalogue, None))
     } else {
         Err(Error::Unknown(unknown))
+    }
+}
+
+#[cfg(test)]
+mod vault {
+    //! The unit that opens the vault, as each way writes it.
+
+    use super::agent_unit;
+    use atomos_config::schema::vault::Unlock;
+
+    #[test]
+    fn the_agent_opens_the_vault_the_one_way_its_unit_names() {
+        for way in [Unlock::Hypervisor, Unlock::Passphrase] {
+            let unit = agent_unit(way);
+            let line = |line: &str| unit.lines().any(|written| written == line);
+            assert!(
+                line(&format!(
+                    "ExecStart=/usr/lib/atomos/atomos-agent {}",
+                    way.as_str()
+                )),
+                "{unit}"
+            );
+            // Ready when the vault is open, and a vault that does not open
+            // stops the machine: no fallback, no retry by another way.
+            assert!(line("Type=notify") && line("FailureAction=halt"), "{unit}");
+            assert!(
+                line("Before=NetworkManager.service network-pre.target"),
+                "{unit}"
+            );
+            // Root, and nothing a root process could otherwise do.
+            assert!(
+                line("CapabilityBoundingSet=") && line("NoNewPrivileges=yes"),
+                "{unit}"
+            );
+            assert!(
+                line("RestrictAddressFamilies=AF_UNIX") && line("LimitCORE=0"),
+                "{unit}"
+            );
+            assert!(line("ProtectSystem=strict"), "{unit}");
+            // The hypervisor's credential for the one way, the password
+            // agents' directory for the other, and neither for both.
+            assert_eq!(
+                line("ImportCredential=atomos.vault"),
+                way == Unlock::Hypervisor,
+                "{unit}"
+            );
+            assert_eq!(
+                line("ReadWritePaths=/run/systemd/ask-password"),
+                way == Unlock::Passphrase,
+                "{unit}"
+            );
+        }
     }
 }
 

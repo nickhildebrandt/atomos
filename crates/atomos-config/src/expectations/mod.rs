@@ -32,6 +32,7 @@ mod storage;
 mod system;
 mod time;
 mod users;
+mod vault;
 pub mod wire;
 
 pub use hardening::{AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE};
@@ -461,6 +462,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(services::derive(config));
     out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));
+    out.extend(vault::derive(config));
     out.extend(storage::derive(config));
     out.push(storage::first_boot(config));
     out.extend(mounts::derive(config));

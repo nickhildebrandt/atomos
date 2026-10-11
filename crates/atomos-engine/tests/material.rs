@@ -280,6 +280,7 @@ fn what_a_build_is_handed_prints_without_the_keys_in_it() {
     let delivery = atomos_engine::build::Delivery {
         init: &[0u8; 4096],
         fitting: atomos_engine::deliver::Fitting::Shipped,
+        vault: None,
         given: &given,
         variables: &[],
         progress: &atomos_engine::progress::Silent,
