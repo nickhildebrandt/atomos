@@ -187,3 +187,39 @@ b. **The vault's master key**, derived once by a new `atomos vault key` command:
 **My recommendation: 1a and 2a** — one field that cannot be forgotten once a
 secret is referenced, refused where it cannot work, and one secret for the
 operator to keep rather than two.
+
+---
+
+## Q-124 — Which way a rate counts: a route's traffic one way, both ways, or each way
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-11 |
+| **Area** | The firewall's rates (Q-036, Q-089, Q-095), the schema's `rate` on a route, a group and a client |
+| **Status** | open — found by the review of the older code; the rework of the limits waits for it |
+
+A route permits one direction — `from: guest, to: wan` — and its `rate` counts
+only that direction today: the packets that go out. Replies come back through
+`ct state established` uncounted, so `rate: 1mbyte/second` on the guests' way
+out holds their **uploads** to a megabyte a second and lets their downloads
+run at the line's speed. The schema says a byte rate is "what somebody means by
+slow this guest network down", which it does not do.
+
+a. **Each way, at the rate**: the way out and the replies each held to it — a
+   1 MB/s guest line is 1 MB/s down and 1 MB/s up, as a line is sold.
+b. **Both ways together**: one bucket for everything the route carries, either
+   way — 1 MB/s down and up, together.
+c. **As it is**: the route's own direction only, and the schema's sentence
+   changed to say so.
+
+Whichever it is, the same review found that a **group's and a client's rate**
+count everything the client sends from its network, not only what the routes
+narrowed to the group carry — against Q-089, which makes a group's rate the
+rate of those routes — and that a group narrowed in two routes gets two
+buckets rather than one. Both are fixed in the same rework: a group's and a
+client's rate become named limits like a route's, counted by the rules of the
+routes narrowed to the group and by nothing else.
+
+**My recommendation: a** — what a person means by a line's speed, and the
+reading under which "slow this guest network down" is true.
+
