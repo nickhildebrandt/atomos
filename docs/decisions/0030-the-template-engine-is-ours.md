@@ -62,9 +62,10 @@ holding errors compared, an integer rounded at a remainder past half of
 was 0, `5 // -3` was −1, `1` and `1.0` were equal and hashed apart), work and
 memory without bound (`[1] * 10**18` never ended, doubling text filled the
 memory in some thirty steps, `[1]|batch(49000000, 0)` reserved 1.2 GB within the
-fuel), a deadlock (a namespace printed while it held itself), and stack
-overflows (a long chain of unary operators, values nested without end). Each
-is a test now.
+fuel), a deadlock (a namespace printed while it held itself), stack
+overflows (a long chain of unary operators, values nested without end), and a
+depth check that took one object for another where memory was reused — a
+value 102 deep passed as 3. Each is a test now.
 
 ## What holds it to Jinja2
 
@@ -114,8 +115,10 @@ generator's own invariants and trait methods nothing in atomos calls.
 **The fuzz target `render_template`** gives any text to the engine as a
 template, against a context holding a value of every kind, and requires it to
 render or refuse — never panic, never hang past the fuel — and to render the
-same twice. It found the deadlock, both stack overflows and the rounding
-overflow; each input is a seed in its corpus.
+same twice. It found the deadlock, both stack overflows, the rounding
+overflow and the depth check's mistaken objects — the last as a template that
+rendered differently twice in one process; each is a test, and the first four
+seeds in its corpus.
 
 ## Alternatives
 

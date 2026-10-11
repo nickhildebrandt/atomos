@@ -593,6 +593,26 @@ impl Object for Stream {
     }
 }
 
+/// An object nested `n` deep, whose one item is made afresh each time it is
+/// gone through: an object of `n - 1`, or none at nought.
+#[derive(Debug)]
+struct Fresh(usize);
+
+impl Object for Fresh {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Iterable
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        let below = self.0.checked_sub(1);
+        Enumerator::Iter(Box::new(
+            below
+                .map(|below| Value::from_object(Fresh(below)))
+                .into_iter(),
+        ))
+    }
+}
+
 /// An object that has nothing.
 #[derive(Debug)]
 struct Nothing;
@@ -1069,6 +1089,26 @@ fn batches_and_slices_make_no_list_past_the_bound() {
             "{template}: {error}"
         );
     }
+}
+
+#[test]
+fn what_going_through_an_object_makes_is_never_taken_for_what_was_walked() {
+    // The depth of a value is walked object by object, each known by where it
+    // is. An object gone through makes its items afresh, and once the walk had
+    // let one go, the next one made could be where it had been -- and was
+    // taken for it: a hundred deep counted as one, and the work paid for
+    // depending on where the allocator put things (found by fuzzing).
+    let vars = context(&[
+        ("shallow", Value::from_object(Fresh(1))),
+        ("deep", Value::from_object(Fresh(100))),
+        ("middling", Value::from_object(Fresh(50))),
+    ]);
+    let error = refused("{{ [shallow, deep]|length }}", vars.clone());
+    assert!(
+        error.to_string().contains("nested more than 100 deep"),
+        "{error}"
+    );
+    assert_eq!(rendered("{{ [shallow, middling]|length }}", vars), "2");
 }
 
 #[test]

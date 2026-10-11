@@ -443,9 +443,16 @@ pub(crate) fn assert_shallow(value: &Value, holder: Option<&DynObject>) -> Resul
     {
         return Ok(1);
     }
-    let mut heights = std::collections::HashMap::new();
+    let mut heights = Walked::new();
     height(value, holder, &mut heights, 0).map(|_| heights.len())
 }
+
+/// The objects a walk has met, by where they are: each with its height once
+/// it is known, and held until the walk ends. Held, because an object gone
+/// through makes its items afresh, and one let go before the walk ended
+/// leaves its place to the next one made -- which would be taken for it,
+/// its height and all.
+type Walked = std::collections::HashMap<usize, (Option<usize>, DynObject)>;
 
 /// Whether an object is one level only: a range, or a list or a table the
 /// engine made with nothing in it that holds anything.
@@ -469,7 +476,7 @@ fn is_flat(object: &DynObject) -> bool {
 fn height(
     value: &Value,
     holder: Option<&DynObject>,
-    heights: &mut std::collections::HashMap<usize, Option<usize>>,
+    heights: &mut Walked,
     depth: usize,
 ) -> Result<usize, Error> {
     let Some(object) = value.as_object() else {
@@ -488,15 +495,15 @@ fn height(
         )
     };
     match heights.get(&object.identity()) {
-        Some(Some(height)) => return Ok(*height),
+        Some((Some(height), _)) => return Ok(*height),
         // Met again while still being walked: it holds itself.
-        Some(None) => return Err(too_deep()),
+        Some((None, _)) => return Err(too_deep()),
         None => {}
     }
     if depth >= MAX_DEPTH {
         return Err(too_deep());
     }
-    heights.insert(object.identity(), None);
+    heights.insert(object.identity(), (None, object.clone()));
     let mut deepest = 0;
     // A list and a table the engine made are read where they lie, a range
     // holds nothing to walk, and anything else is gone through, its items
@@ -539,7 +546,9 @@ fn height(
     if depth + height > MAX_DEPTH {
         return Err(too_deep());
     }
-    heights.insert(object.identity(), Some(height));
+    if let Some((known, _)) = heights.get_mut(&object.identity()) {
+        *known = Some(height);
+    }
     Ok(height)
 }
 
