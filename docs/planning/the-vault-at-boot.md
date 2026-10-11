@@ -1,0 +1,96 @@
+# The vault at boot, in the order it can be built
+
+11 October 2026 · decomposition, not a decision
+
+The owner has decided how a machine opens its vault (Q-115), how the secret
+agent speaks to NetworkManager and how a virtual machine opens unattended
+(Q-120), and what the configuration says about it (Q-123, whose configuration
+half is built). The vault's file and cryptography are built too
+([decision 0012](../decisions/0012-the-vault-format.md), [0019](../decisions/0019-the-vault-sealed-whole.md)).
+Nothing that runs on the machine is: `atomos-agent` is a stub, no image carries
+a vault, and the two network secrets a configuration routes through the vault
+reach nothing (`networks:*_secret_not_in_image` hold, and nothing answers
+NetworkManager when it asks).
+
+This page cuts the rest into pieces that can each be built, tested on a booted
+machine and committed on their own. It decides nothing that is the owner's to
+decide; what it settles follows from the rules and the answers above, and says
+which.
+
+## What follows from the rules, not from a choice
+
+- **The image carries the vault file as it is**, every entry, at
+  `/usr/lib/atomos/vault`. The build cannot open it — nobody types a passphrase
+  at a build, and the check step reads only the names (0012) — so it cannot
+  carry a subset. What a stolen image holds is what a stolen vault file holds:
+  the names, and entries sealed under a key the image does not have.
+- **The agent asks systemd's password agents itself.** §3 forbids our code to
+  call a program, `systemd-ask-password` included; systemd's
+  [password agent protocol](https://systemd.io/PASSWORD_AGENTS/) is a file in
+  `/run/systemd/ask-password` and a datagram socket, which the agent speaks
+  directly. Debian's console agent answers on the console; the image adds the
+  same agent on the serial line, which Q-115 names.
+- **The agent runs as root, early, and alone with the keys** (Q-115, Q-120):
+  ordered before NetworkManager, `Type=notify` so that what waits for it waits
+  for an open vault, and confined as every unit is (§12).
+- **A vault that does not open stops the machine and says why** (Q-115, §6a):
+  a wrong passphrase is asked again — the derivation is the delay — and a
+  credential that does not open it, from a TPM or a hypervisor, halts the
+  machine with the reason on its console. Never a fallback to asking.
+
+## The pieces
+
+### 1. The image carries the vault, and the agent opens it
+
+- A step that puts the vault file into the image when the configuration
+  references an entry, its content in the step's cache key (the vault beside
+  the configuration is a file the build reads, §13).
+- The unit `atomos-agent.service`, and with `passphrase` the serial line's
+  password agent.
+- The agent: the passphrase from the password agents, or — with `hypervisor` —
+  the credential `atomos.vault` systemd imports from the hypervisor (SMBIOS
+  type 11, Q-123); then `Vault::open`, then ready. `tpm` waits for the
+  installer (piece 3).
+- **Proven on a booted machine**: the QEMU harness gains a hypervisor
+  credential, and a VM built with `vault: { unlock: hypervisor }` opens its
+  vault — and refuses to come up with a wrong one. The passphrase way is proven
+  by the harness answering the prompt on the serial line.
+- The `vault.unlock` field gets its claims, and leaves
+  [`unassertable-schema-fields.md`](../unassertable-schema-fields.md).
+
+### 2. NetworkManager asks, and the agent answers
+
+- `zbus` and its executor enter as the narrow exception Q-120 names: in the
+  secret agent alone, for the D-Bus traffic with NetworkManager alone. §14's
+  rule, its enforcement in `ci/run-all.sh` and a decision for the dependency
+  change with it.
+- The build writes which profile's which secret is which vault entry; the
+  agent answers NetworkManager's `GetSecrets` for those and nothing else, and
+  only to NetworkManager.
+- **Proven on a booted machine** by the PPPoE network the harness already
+  describes coming up with its password from the vault: the PPPoE boot proof,
+  and `networks:pppoe_` leaves the list of claims expected not to hold.
+
+### 3. A TPM seals it, with the installer
+
+`LoadCredentialEncrypted=` hands the agent the opening key the installer sealed
+(Q-115). Built with the installer, which is what writes the credential, and
+proven with a software TPM in the harness.
+
+### 4. A service reaches its own entry, through the socket
+
+The table of entries and the units allowed them, the socket, and the kernel's
+word for who is on the other end (Q-115). Built with its first customer —
+`atomos-dyndns`'s credential — because a socket with no client is a protocol
+nobody has held to anything.
+
+### 5. The runtime vault, and the host keys in it
+
+Writes to the vault on the machine (Q-016), and the SSH host keys made there
+([the first boot](the-first-boot.md)). Waits for the storage block, which is
+what gives a machine a place to keep them.
+
+## What is blocked on what
+
+Pieces 1 and 2 need nothing that is not built. Piece 3 needs the installer;
+piece 4 needs `atomos-dyndns`; piece 5 needs the storage block.

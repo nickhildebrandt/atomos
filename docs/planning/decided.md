@@ -46,7 +46,8 @@ The entries below were answered 2026-10-10.
 
 ## Q-115 — The vault at boot
 
-All four points as recommended:
+All four points as recommended. In what order they can be built:
+[the vault at boot](the-vault-at-boot.md).
 
 1. **The installer** seals the vault's opening key as a **systemd credential**
    — `systemd-creds encrypt --with-key=tpm2`, bound to the PCRs that measure the
