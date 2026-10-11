@@ -38,6 +38,10 @@ const DIFFERENCES: &[(&str, &str)] = &[
         "table-order",
         "a table is in the order of its keys, not the order it was written in",
     ),
+    (
+        "unordered-key",
+        "a namespace, a loop or a function is no table's key: a table orders its keys, and these have no order",
+    ),
     ("tuple-is-list", "a tuple is a list, and prints as one"),
     (
         "collection-quotes",

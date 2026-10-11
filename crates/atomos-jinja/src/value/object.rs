@@ -13,6 +13,7 @@ use std::sync::Arc;
 use crate::error::{Error, ErrorKind};
 use crate::value::{Value, ValueRepr};
 use crate::vm::State;
+use crate::vm::fuel::{self, Metered, Payer};
 
 /// A value a caller makes for a template: a table, a list, something to go
 /// through, or a plain object that only prints -- whichever
@@ -166,25 +167,50 @@ pub trait Object: fmt::Debug + Send + Sync {
 
 macro_rules! impl_object_helpers {
     ($vis:vis $self_ty: ty) => {
-        /// Iterates over this object.
-        ///
-        /// If this returns `None` then the default object iteration as defined by
-        /// the object's `enumeration` is used.
+        /// The object's items, as its enumerator gives them, or `None` where
+        /// it has none to give. Every item an object yields is paid for here,
+        /// whoever asked for it: a filter gathering them, a comparison, a
+        /// hash.
         $vis fn try_iter(self: $self_ty) -> Option<Box<dyn Iterator<Item = Value> + Send + Sync>>
         where
             Self: 'static,
         {
+            self.items(Payer::Iteration)
+        }
+
+        /// The object's items, paid for by `payer`.
+        $vis fn items(
+            self: $self_ty,
+            payer: Payer,
+        ) -> Option<Box<dyn Iterator<Item = Value> + Send + Sync>>
+        where
+            Self: 'static,
+        {
+            fn paid<I>(iter: I, payer: Payer) -> Box<dyn Iterator<Item = Value> + Send + Sync>
+            where
+                I: Iterator<Item = Value> + Send + Sync + 'static,
+            {
+                match payer {
+                    Payer::Iteration => Box::new(Metered(iter)),
+                    Payer::Loop => Box::new(iter),
+                }
+            }
             match self.enumerate() {
                 Enumerator::NonEnumerable => None,
                 Enumerator::Empty => Some(Box::new(None::<Value>.into_iter())),
                 Enumerator::Seq(l) => {
                     let self_clone = self.clone();
-                    Some(Box::new((0..l).map(move |idx| {
+                    let iter = (0..l).map(move |idx| {
                         self_clone.get_value(&Value::from(idx)).unwrap_or_default()
-                    })))
+                    });
+                    Some(paid(iter, payer))
                 }
-                Enumerator::Iter(iter) => Some(iter),
-                Enumerator::Values(v) => Some(Box::new(v.into_iter())),
+                // Boxed already, and not boxed again where nothing is paid.
+                Enumerator::Iter(iter) => Some(match payer {
+                    Payer::Iteration => Box::new(Metered(iter)),
+                    Payer::Loop => iter,
+                }),
+                Enumerator::Values(v) => Some(paid(v.into_iter(), payer)),
             }
         }
 
@@ -587,6 +613,10 @@ where
     }
 
     fn enumerate(self: &Arc<Self>) -> Enumerator {
+        // Its keys copied out, a fuel each, however few are then asked for.
+        if !fuel::steps(self.len()) {
+            return Enumerator::Empty;
+        }
         Enumerator::Values(self.keys().cloned().collect())
     }
 

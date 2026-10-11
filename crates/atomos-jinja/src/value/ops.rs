@@ -6,9 +6,10 @@
 
 use crate::error::{Error, ErrorKind};
 use crate::numeric;
-use crate::utils::{MAX_ITEMS, MAX_TEXT, too_long, too_many};
+use crate::utils::{MAX_ITEMS, MAX_TEXT, collect_bounded, too_long, too_many};
 use crate::value::merge_object::MergeSeq;
 use crate::value::{DynObject, ObjectRepr, Value, ValueKind, ValueRepr};
+use crate::vm::fuel;
 
 /// Iterator wrapper that provides exact size hints for iterators with known length.
 pub(crate) struct LenIterWrap<I: Send + Sync>(pub(crate) usize, pub(crate) I);
@@ -174,6 +175,8 @@ pub(crate) fn slice(value: Value, start: Value, end: Value, step: Value) -> Resu
 
     match value.0 {
         ValueRepr::String(..) | ValueRepr::SmallStr(_) if let Some(s) = value.as_str() => {
+            // Read through however little it keeps.
+            fuel::read(s.len());
             if let Ok(step) = usize::try_from(step) {
                 let (start, len) = forward(start, end, || s.chars().count());
                 Ok(Value::from(
@@ -211,7 +214,11 @@ pub(crate) fn slice(value: Value, start: Value, end: Value, step: Value) -> Resu
                 Ok(Value::make_iterable(
                     move || -> Box<dyn Iterator<Item = Value> + Send + Sync> {
                         if let Some(iter) = obj.try_iter() {
-                            let vec: Vec<Value> = iter.collect();
+                            // Gathered first, as a list is bounded.
+                            let vec = match collect_bounded(iter) {
+                                Ok(vec) => vec,
+                                Err(err) => return Box::new(Some(Value::from(err)).into_iter()),
+                            };
                             Box::new(
                                 backward(start, end, step.unsigned_abs(), vec.len())
                                     .map(move |i| vec[i].clone()),
@@ -600,7 +607,6 @@ pub(crate) fn pos(val: &Value) -> Result<Value, Error> {
     }
 }
 
-/// Attempts a string concatenation.
 /// Implements a containment operation on values.
 pub(crate) fn contains(container: &Value, value: &Value) -> Result<Value, Error> {
     // Special case where if the container is undefined, it cannot hold
@@ -611,7 +617,10 @@ pub(crate) fn contains(container: &Value, value: &Value) -> Result<Value, Error>
     let rv = if let Some(s) = container.as_str() {
         // Text holds text, and nothing else is in it: Python refuses to look.
         match value.as_str() {
-            Some(needle) => s.contains(needle),
+            Some(needle) => {
+                fuel::read(s.len());
+                s.contains(needle)
+            }
             None => {
                 return Err(Error::new(
                     ErrorKind::InvalidOperation,

@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::value::ops::LenIterWrap;
 use crate::value::{Enumerator, Object, ObjectRepr, Value, ValueKind};
+use crate::vm::fuel;
 
 /// Dictionary merging behavior - create custom object with lookup capability
 #[derive(Debug)]
@@ -36,8 +37,12 @@ impl MergeDict {
 
 impl Object for MergeDict {
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
-        // Look up key in reverse order (last matching dict wins)
+        // The last table that has it wins. Each looked through is paid for:
+        // a chain of a hundred thousand is looked through at every lookup.
         for value in self.values.iter().rev() {
+            if !fuel::step() {
+                return None;
+            }
             if let Ok(v) = value.get_item(key)
                 && !v.is_undefined()
             {
@@ -48,10 +53,12 @@ impl Object for MergeDict {
     }
 
     fn enumerate(self: &Arc<Self>) -> Enumerator {
-        // Collect all keys from all dictionaries (only include maps)
+        // Every table's keys, once each: a fuel for each table looked
+        // through, keys or none, as for each key.
         let keys: BTreeSet<Value> = self
             .values
             .iter()
+            .take_while(|_| fuel::step())
             .filter(|x| x.kind() == ValueKind::Map)
             .filter_map(|v| v.try_iter().ok())
             .flatten()
@@ -139,6 +146,9 @@ impl Object for MergeSeq {
         if let Some(idx) = key.as_usize() {
             let mut current_idx = 0;
             for value in &self.values {
+                if !fuel::step() {
+                    return None;
+                }
                 let len = value.len().unwrap_or(0);
                 if idx < current_idx + len {
                     return value.get_item(&Value::from(idx - current_idx)).ok();
@@ -154,8 +164,10 @@ impl Object for MergeSeq {
         // billion times is a few characters to write.
         let this = Arc::clone(self);
         let total_len = this.total_len;
-        let iter =
-            (0..this.values.len()).flat_map(move |index| match this.values[index].try_iter() {
+        // A fuel for each part started on, empty or not, as for each item.
+        let iter = (0..this.values.len())
+            .take_while(|_| fuel::step())
+            .flat_map(move |index| match this.values[index].try_iter() {
                 Ok(iter) => Box::new(iter) as Box<dyn Iterator<Item = Value> + Send + Sync>,
                 Err(err) => Box::new(Some(Value::from(err)).into_iter())
                     as Box<dyn Iterator<Item = Value> + Send + Sync>,

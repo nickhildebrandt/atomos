@@ -18,6 +18,7 @@ use crate::error::{Error, ErrorKind};
 use crate::utils::SealedMarker;
 use crate::value::{ArgType, Enumerator, FunctionArgs, FunctionResult, Object, ObjectRepr, Value};
 use crate::vm::State;
+use crate::vm::fuel;
 
 type FuncFunc = dyn Fn(&State, &[Value]) -> Result<Value, Error> + Sync + Send + 'static;
 
@@ -221,6 +222,11 @@ impl Object for BoxedFunction {
     }
 
     fn call(self: &Arc<Self>, state: &State, args: &[Value]) -> Result<Value, Error> {
+        // Text handed to a filter, a test or a function is paid for as it is
+        // handed over, by its length: what is done with it -- counted, split,
+        // looked through -- is the call's own work, which no instruction
+        // count sees.
+        fuel::read(crate::value::text_handed(args));
         self.invoke(state, args)
     }
 }
@@ -434,7 +440,7 @@ mod builtins {
                     ),
                 )
             })?;
-            ok!(crate::value::assert_hashable(&key));
+            ok!(crate::value::assert_key(&key));
             pairs.push((key, value));
         }
         Ok(pairs)

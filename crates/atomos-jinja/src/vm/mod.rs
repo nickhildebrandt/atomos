@@ -14,7 +14,8 @@ use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
 use crate::output::Output;
 use crate::utils::{
-    AutoEscape, MAX_TEXT, assert_defined, is_true, too_long, undefined_lookup, untrusted_size_hint,
+    AutoEscape, MAX_ITEMS, MAX_TEXT, assert_defined, is_true, too_long, undefined_lookup,
+    untrusted_size_hint,
 };
 use crate::value::namespace_object::Namespace;
 use crate::value::{Kwargs, ObjectRepr, Value, ValueMap, ops, python_order};
@@ -25,7 +26,7 @@ pub(crate) use crate::vm::context::Context;
 pub use crate::vm::state::State;
 
 mod context;
-mod fuel;
+pub(crate) mod fuel;
 mod loop_object;
 mod state;
 
@@ -61,7 +62,7 @@ fn pay_for(state: &State, made: &Value) -> Result<(), Error> {
         Some(text) => state.spend_text(text.len()),
         None if made.as_object().is_some() => {
             let walked = ok!(crate::value::assert_shallow(made, None));
-            state.spend(walked + made.len().unwrap_or(0))
+            fuel::consume_items(walked + made.len().unwrap_or(0))
         }
         None => Ok(()),
     }
@@ -228,7 +229,7 @@ impl<'env> Vm<'env> {
             }
 
             // Every instruction is metered.
-            ctx_ok!(state.fuel_tracker.track(instr));
+            ctx_ok!(fuel::track(instr));
 
             match instr {
                 Instruction::Swap => {
@@ -275,7 +276,7 @@ impl<'env> Vm<'env> {
                     a = stack.pop();
                     if let Some(ns) = b.downcast_object_ref::<Namespace>() {
                         let walked = ctx_ok!(crate::value::assert_shallow(&a, b.as_object()));
-                        ctx_ok!(state.spend(walked));
+                        ctx_ok!(fuel::consume_items(walked));
                         ns.set_value(name, a);
                     } else {
                         bail!(Error::new(
@@ -300,7 +301,9 @@ impl<'env> Vm<'env> {
                     if a.is_undefined() {
                         bail!(Error::from(ErrorKind::UndefinedError));
                     }
-                    stack.push(ctx_ok!(ops::slice(a, b, end, step)));
+                    let made = ctx_ok!(ops::slice(a, b, end, step));
+                    ctx_ok!(pay_for(state, &made));
+                    stack.push(made);
                 }
                 Instruction::LoadConst(value) => {
                     stack.push(value.clone());
@@ -311,7 +314,7 @@ impl<'env> Vm<'env> {
                     for _ in 0..*pair_count {
                         let key = stack.pop();
                         let value = stack.pop();
-                        ctx_ok!(crate::value::assert_hashable(&key));
+                        ctx_ok!(crate::value::assert_key(&key));
                         map.insert(key, value);
                     }
                     let made = Value::from_object(map);
@@ -356,6 +359,17 @@ impl<'env> Vm<'env> {
                     let mut len = 0;
                     for list in lists.into_iter().rev() {
                         for item in ctx_ok!(list.try_iter()) {
+                            // As many as a list holds: `*text` is a
+                            // character each, and text is long.
+                            if len == MAX_ITEMS {
+                                bail!(Error::new(
+                                    ErrorKind::InvalidOperation,
+                                    format!(
+                                        "a call with more than {MAX_ITEMS} arguments, \
+                                         which no template comes near"
+                                    ),
+                                ));
+                            }
                             stack.push(item);
                             len += 1;
                         }
@@ -638,6 +652,13 @@ impl<'env> Vm<'env> {
             pc += 1;
         }
 
+        // The last instruction's work may have spent the last of the fuel
+        // inside a value and stopped short there.
+        if fuel::ran_out() {
+            let mut err = Error::from(ErrorKind::OutOfFuel);
+            process_err(&mut err, pc.saturating_sub(1), state);
+            return Err(err);
+        }
         Ok(stack.try_pop())
     }
 
@@ -679,25 +700,27 @@ impl<'env> Vm<'env> {
         pc: u32,
         current_recursion_jump: Option<(u32, bool)>,
     ) -> Result<(), Error> {
-        let iter = ok!(crate::utils::try_iter(iterable).map_err(|mut err| {
-            if let Some((jump_instr, _)) = current_recursion_jump {
-                // When a recursion error happens, we need to process the error at both the
-                // recursion call site and the loop definition.  This is because the error
-                // happens at the recursion call site, but the loop definition is where the
-                // recursion is defined.  This helps provide a more helpful error message.
-                // For better reporting we basically turn this around.  jump_pc - 1 is the
-                // location of FastRecurse or CallFunction.
-                process_err(&mut err, pc, state);
-                let mut call_err = Error::new(
-                    ErrorKind::InvalidOperation,
-                    "cannot recurse because of non-iterable value",
-                );
-                process_err(&mut call_err, jump_instr - 1, state);
-                call_err.with_source(err)
-            } else {
-                err
-            }
-        }));
+        let iter = ok!(assert_defined(iterable)
+            .and_then(|()| iterable.turns())
+            .map_err(|mut err| {
+                if let Some((jump_instr, _)) = current_recursion_jump {
+                    // When a recursion error happens, we need to process the error at both the
+                    // recursion call site and the loop definition.  This is because the error
+                    // happens at the recursion call site, but the loop definition is where the
+                    // recursion is defined.  This helps provide a more helpful error message.
+                    // For better reporting we basically turn this around.  jump_pc - 1 is the
+                    // location of FastRecurse or CallFunction.
+                    process_err(&mut err, pc, state);
+                    let mut call_err = Error::new(
+                        ErrorKind::InvalidOperation,
+                        "cannot recurse because of non-iterable value",
+                    );
+                    process_err(&mut call_err, jump_instr - 1, state);
+                    call_err.with_source(err)
+                } else {
+                    err
+                }
+            }));
         // A loop knows how long it is, as Jinja2's does: what does not say is
         // gone through first, into a list.
         // Most say it as they start; text says it when counted.
@@ -710,7 +733,7 @@ impl<'env> Vm<'env> {
         } else {
             let items = ok!(crate::utils::collect_bounded(iter));
             let len = items.len();
-            (ok!(Value::from(items).try_iter()), len)
+            (ok!(Value::from(items).turns()), len)
         };
         let depth = state
             .ctx
@@ -767,6 +790,11 @@ impl<'env> Vm<'env> {
 #[inline(never)]
 #[cold]
 fn process_err(err: &mut Error, pc: u32, state: &State) {
+    // Work inside a value that ran out of fuel stopped short, and what it
+    // answered then may be what failed here: the fuel is the reason.
+    if fuel::ran_out() && err.kind() != ErrorKind::OutOfFuel {
+        *err = Error::from(ErrorKind::OutOfFuel);
+    }
     // only attach line information if the error does not have line info yet.
     if err.line().is_none() {
         if let Some(span) = state.instructions.get_span(pc) {

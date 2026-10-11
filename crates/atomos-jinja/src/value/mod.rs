@@ -29,9 +29,10 @@ use crate::error::{Error, ErrorKind};
 use crate::functions;
 use crate::numeric;
 use crate::vm::State;
+use crate::vm::fuel::{self, Metered, Payer};
 
 pub(crate) use crate::value::argtypes::{
-    ArgType, FunctionArgs, FunctionResult, Given, Kwargs, Rest, StringInput, from_args,
+    ArgType, FunctionArgs, FunctionResult, Given, Kwargs, Rest, StringInput, from_args, text_handed,
 };
 pub use crate::value::object::{DynObject, Enumerator, Object, ObjectRepr};
 
@@ -86,14 +87,16 @@ impl fmt::Display for ValueKind {
     }
 }
 
-/// Type type of string
+/// Whether text is marked safe: `|safe` marks it, and escaping leaves it as
+/// it is.
 #[derive(Copy, Clone, Debug)]
 pub(crate) enum StringType {
     Normal,
     Safe,
 }
 
-/// Type type of undefined
+/// An undefined name, or the silent undefined: what a call puts in a place
+/// nobody filled, which an optional parameter takes as not given.
 #[derive(Copy, Clone, Debug)]
 pub(crate) enum UndefinedType {
     Default,
@@ -196,7 +199,9 @@ impl Hash for Value {
             ValueRepr::None | ValueRepr::Undefined(_) => 0u8.hash(state),
             // The bytes and an end, held inline or not alike.
             ValueRepr::String(..) | ValueRepr::SmallStr(_) => {
-                state.write(self.text_bytes().unwrap_or_default());
+                let bytes = self.text_bytes().unwrap_or_default();
+                fuel::read(bytes.len());
+                state.write(bytes);
                 state.write_u8(0xff);
             }
             ValueRepr::Invalid(ref e) => (e.kind(), e.detail()).hash(state),
@@ -252,7 +257,13 @@ impl PartialEq for Value {
             _ if let (Some(a), Some(b)) = (number(self), number(other)) => {
                 cmp_numbers(a, b) == Ordering::Equal
             }
-            _ if let (Some(a), Some(b)) = (self.text_bytes(), other.text_bytes()) => a == b,
+            // Text of one length is read through to tell, and paid for.
+            _ if let (Some(a), Some(b)) = (self.text_bytes(), other.text_bytes()) => {
+                a.len() == b.len() && {
+                    fuel::read(a.len());
+                    a == b
+                }
+            }
             _ => match (self.as_object(), other.as_object()) {
                 (Some(a), Some(b)) => objects_equal(a, b),
                 _ => false,
@@ -262,8 +273,8 @@ impl PartialEq for Value {
 }
 
 /// Two objects equal as Python's would: a table by its pairs, whatever
-/// their order; lists and streams item by item; and a plain object by what
-/// it prints, which Ord orders it by too.
+/// their order; lists and streams item by item, each paid for; and a
+/// namespace, a loop or a function only itself.
 fn objects_equal(a: &DynObject, b: &DynObject) -> bool {
     if a.is_same_object(b) {
         return true;
@@ -285,7 +296,6 @@ fn objects_equal(a: &DynObject, b: &DynObject) -> bool {
                 _ => false,
             }
         }
-        (ObjectRepr::Plain, ObjectRepr::Plain) => a.to_string() == b.to_string(),
         _ => false,
     }
 }
@@ -367,6 +377,7 @@ pub(crate) fn python_cmp(op: &str, left: &Value, right: &Value) -> Result<Option
         left.as_str().filter(|_| left.kind() == ValueKind::String),
         right.as_str().filter(|_| right.kind() == ValueKind::String),
     ) {
+        fuel::read(a.len().min(b.len()));
         return Ok(Some(a.cmp(b)));
     }
     if left.kind() == ValueKind::Seq
@@ -405,6 +416,21 @@ pub(crate) fn assert_hashable(value: &Value) -> Result<(), Error> {
         return Err(Error::new(
             ErrorKind::InvalidOperation,
             "unhashable type: 'dict'",
+        ));
+    }
+    Ok(())
+}
+
+/// Refuses what a table cannot have as a key: what Python could not hash,
+/// and -- unlike Python -- a namespace, a loop or a function. A table keeps
+/// its keys in their order, and those are in none: two of them, each equal
+/// only to itself, would lie in the order they happened to be made at.
+pub(crate) fn assert_key(value: &Value) -> Result<(), Error> {
+    ok!(assert_hashable(value));
+    if value.kind() == ValueKind::Plain {
+        return Err(Error::new(
+            ErrorKind::InvalidOperation,
+            "a namespace, a loop or a function cannot be a table's key: it is in no order",
         ));
     }
     Ok(())
@@ -507,9 +533,11 @@ fn height(
     let mut deepest = 0;
     // A list and a table the engine made are read where they lie, a range
     // holds nothing to walk, and anything else is gone through, its items
-    // made as it goes.
+    // made as it goes. Each object is walked once, but what holds one is read
+    // through, a step an item paid for, as often as it is met.
     if let Some(items) = object.downcast_ref::<Vec<Value>>() {
         for child in items.iter().filter(|child| child.as_object().is_some()) {
+            ok!(stepped());
             deepest = deepest.max(ok!(height(child, holder, heights, depth + 1)));
         }
     } else if let Some(table) = object.downcast_ref::<ValueMap>() {
@@ -518,28 +546,32 @@ fn height(
             .flat_map(|(key, value)| [key, value])
             .filter(|child| child.as_object().is_some())
         {
+            ok!(stepped());
             deepest = deepest.max(ok!(height(child, holder, heights, depth + 1)));
         }
     } else if object.downcast_ref::<functions::Range>().is_none() {
-        let children: Vec<Value> =
+        // Gone through as they come, not gathered first: what makes its
+        // items as it goes may make more of them than memory holds.
+        let children: Box<dyn Iterator<Item = Value>> =
             if let Some(namespace) = object.downcast_ref::<namespace_object::Namespace>() {
-                namespace.values()
+                Box::new(namespace.values().into_iter())
             } else {
                 match object.repr() {
-                    ObjectRepr::Map => object
-                        .try_iter_pairs()
-                        .into_iter()
-                        .flatten()
-                        .flat_map(|(key, value)| [key, value])
-                        .collect(),
+                    ObjectRepr::Map => Box::new(
+                        object
+                            .try_iter_pairs()
+                            .into_iter()
+                            .flatten()
+                            .flat_map(|(key, value)| [key, value]),
+                    ),
                     ObjectRepr::Seq | ObjectRepr::Iterable => {
-                        object.try_iter().into_iter().flatten().collect()
+                        Box::new(object.try_iter().into_iter().flatten())
                     }
-                    ObjectRepr::Plain => Vec::new(),
+                    ObjectRepr::Plain => Box::new(std::iter::empty()),
                 }
             };
-        for child in &children {
-            deepest = deepest.max(ok!(height(child, holder, heights, depth + 1)));
+        for child in children {
+            deepest = deepest.max(ok!(height(&child, holder, heights, depth + 1)));
         }
     }
     let height = deepest + 1;
@@ -550,6 +582,15 @@ fn height(
         *known = Some(height);
     }
     Ok(height)
+}
+
+/// A step of the depth walk, paid for: running out ends it.
+fn stepped() -> Result<(), Error> {
+    if fuel::step() {
+        Ok(())
+    } else {
+        Err(Error::from(ErrorKind::OutOfFuel))
+    }
 }
 
 /// As [`assert_sortable`], but equal items pass whatever their kind: Jinja2's
@@ -616,7 +657,10 @@ impl Ord for Value {
             }
             _ if let (Some(a), Some(b)) = (number(self), number(other)) => cmp_numbers(a, b),
             // Bytes, which order UTF-8 as its characters.
-            _ if let (Some(a), Some(b)) = (self.text_bytes(), other.text_bytes()) => a.cmp(b),
+            _ if let (Some(a), Some(b)) = (self.text_bytes(), other.text_bytes()) => {
+                fuel::read(a.len().min(b.len()));
+                a.cmp(b)
+            }
             _ => match (self.as_object(), other.as_object()) {
                 (Some(a), Some(b)) => objects_cmp(a, b),
                 // None against none, undefined against undefined: the kinds
@@ -628,8 +672,7 @@ impl Ord for Value {
 }
 
 /// Two objects of a kind in a total order: a table by its pairs, lists and
-/// streams item by item, and a plain object by what it prints -- a poor
-/// order, but a total one.
+/// streams item by item.
 fn objects_cmp(a: &DynObject, b: &DynObject) -> Ordering {
     if a.is_same_object(b) {
         return Ordering::Equal;
@@ -643,7 +686,11 @@ fn objects_cmp(a: &DynObject, b: &DynObject) -> Ordering {
             let items = |o: &DynObject| o.try_iter().into_iter().flatten();
             items(a).cmp(items(b))
         }
-        _ => a.to_string().cmp(&b.to_string()),
+        // A namespace, a loop, a function: equal only to itself, and in no
+        // order Python has. Which of two lies first is never seen -- sorting
+        // refuses them, and a table them as keys ([`assert_key`]) -- so where
+        // each is held decides it.
+        _ => a.identity().cmp(&b.identity()),
     }
 }
 
@@ -941,8 +988,7 @@ impl Value {
     /// Values without a length will return `None`.
     pub(crate) fn len(&self) -> Option<usize> {
         match self.0 {
-            ValueRepr::String(ref s, _) => Some(s.chars().count()),
-            ValueRepr::SmallStr(ref s) => Some(s.as_str().chars().count()),
+            ValueRepr::String(..) | ValueRepr::SmallStr(_) => self.as_str().map(characters),
             ValueRepr::Object(ref dy) => dy.enumerator_len(),
             _ => None,
         }
@@ -1007,17 +1053,28 @@ impl Value {
     /// For a value that cannot be gone through, as Python has it: none, a
     /// number, a truth, an object that is not a collection.
     pub fn try_iter(&self) -> Result<ValueIter, Error> {
+        self.items(Payer::Iteration)
+    }
+
+    /// What a `{% for %}` loop goes through: as [`try_iter`](Self::try_iter),
+    /// but its items are paid for by the loop's turns.
+    pub(crate) fn turns(&self) -> Result<ValueIter, Error> {
+        self.items(Payer::Loop)
+    }
+
+    fn items(&self, payer: Payer) -> Result<ValueIter, Error> {
         match self.0 {
             ValueRepr::Undefined(_) => Some(ValueIterImpl::Empty),
             ValueRepr::String(ref s, _) => {
-                Some(ValueIterImpl::Chars(0, s.chars().count(), Arc::clone(s)))
+                Some(ValueIterImpl::Chars(0, characters(s), Arc::clone(s), payer))
             }
             ValueRepr::SmallStr(ref s) => Some(ValueIterImpl::Chars(
                 0,
-                s.as_str().chars().count(),
+                characters(s.as_str()),
                 Arc::from(s.as_str()),
+                payer,
             )),
-            ValueRepr::Object(ref obj) => obj.try_iter().map(ValueIterImpl::Dyn),
+            ValueRepr::Object(ref obj) => obj.items(payer).map(ValueIterImpl::Dyn),
             _ => None,
         }
         .map(|imp| ValueIter { imp })
@@ -1052,8 +1109,9 @@ impl Value {
                         })
                     }))
                 }
+                // Gone through to its end first, as a list would be.
                 Enumerator::Iter(iter) => {
-                    let mut v = iter.collect::<Vec<_>>();
+                    let mut v = ok!(crate::utils::collect_bounded(Metered(iter)));
                     v.reverse();
                     Some(Value::iterable_of(v))
                 }
@@ -1115,13 +1173,11 @@ impl Value {
                     dy.get_value(idx.as_ref().unwrap_or(key))
                 }
             },
-            ValueRepr::String(ref s, _) => {
-                let idx = some!(index(key, || Some(s.chars().count())));
-                s.chars().nth(idx).map(Value::from)
-            }
-            ValueRepr::SmallStr(ref s) => {
-                let idx = some!(index(key, || Some(s.as_str().chars().count())));
-                s.as_str().chars().nth(idx).map(Value::from)
+            ValueRepr::String(..) | ValueRepr::SmallStr(_) => {
+                let text = some!(self.as_str());
+                fuel::read(text.len());
+                let idx = some!(index(key, || Some(text.chars().count())));
+                text.chars().nth(idx).map(Value::from)
             }
             _ => None,
         }
@@ -1184,6 +1240,8 @@ impl Value {
     }
 
     pub(crate) fn get_path(&self, path: &str) -> Result<Value, Error> {
+        // Read for every item a filter looks it up on, and paid for each time.
+        fuel::read(path.len());
         let mut rv = self.clone();
         for part in path.split('.') {
             if let Ok(num) = part.parse::<usize>() {
@@ -1204,6 +1262,12 @@ impl Value {
     }
 }
 
+/// How many characters text has: counted, and the count paid for.
+fn characters(text: &str) -> usize {
+    fuel::read(text.len());
+    text.chars().count()
+}
+
 /// What [`Value::try_iter`] goes through the value with.
 pub struct ValueIter {
     imp: ValueIterImpl,
@@ -1215,12 +1279,11 @@ impl Iterator for ValueIter {
     fn next(&mut self) -> Option<Self::Item> {
         match self.imp {
             ValueIterImpl::Empty => None,
-            ValueIterImpl::Chars(ref mut offset, ref mut len, ref s) => {
-                (s as &str)[*offset..].chars().next().map(|c| {
-                    *offset += c.len_utf8();
-                    *len -= 1;
-                    Value::from(c)
-                })
+            ValueIterImpl::Chars(ref mut offset, ref mut len, ref s, payer) => {
+                let c = (s as &str)[*offset..].chars().next()?;
+                *offset += c.len_utf8();
+                *len -= 1;
+                (payer == Payer::Loop || fuel::step()).then(|| Value::from(c))
             }
             ValueIterImpl::Dyn(ref mut iter) => iter.next(),
         }
@@ -1229,7 +1292,7 @@ impl Iterator for ValueIter {
     fn size_hint(&self) -> (usize, Option<usize>) {
         match self.imp {
             ValueIterImpl::Empty => (0, Some(0)),
-            ValueIterImpl::Chars(_, len, _) => (0, Some(len)),
+            ValueIterImpl::Chars(_, len, ..) => (0, Some(len)),
             ValueIterImpl::Dyn(ref iter) => iter.size_hint(),
         }
     }
@@ -1243,7 +1306,7 @@ impl fmt::Debug for ValueIter {
 
 enum ValueIterImpl {
     Empty,
-    Chars(usize, usize, Arc<str>),
+    Chars(usize, usize, Arc<str>, Payer),
     Dyn(Box<dyn Iterator<Item = Value> + Send + Sync>),
 }
 

@@ -14,6 +14,7 @@ use crate::error::{Error, ErrorKind};
 use crate::numeric;
 use crate::value::{Packed, SmallStr, StringType, Value, ValueKind, ValueMap, ValueRepr};
 use crate::vm::State;
+use crate::vm::fuel;
 
 use super::{Enumerator, Object};
 
@@ -720,12 +721,28 @@ impl Object for KwargsValues {
     }
 
     fn enumerate(self: &Arc<Self>) -> Enumerator {
+        // Its names copied out, a fuel each.
+        if !fuel::steps(self.0.len()) {
+            return Enumerator::Empty;
+        }
         Enumerator::Values(self.0.keys().cloned().collect())
     }
 
     fn enumerator_len(self: &Arc<Self>) -> Option<usize> {
         Some(self.0.len())
     }
+}
+
+/// How much text a call is handed: its arguments' bytes, a keyword
+/// argument's among them.
+pub(crate) fn text_handed(args: &[Value]) -> usize {
+    let text = |value: &Value| value.text_bytes().map_or(0, <[u8]>::len);
+    args.iter()
+        .map(|arg| match arg.downcast_object_ref::<KwargsValues>() {
+            Some(named) => named.values().map(text).fold(0, usize::saturating_add),
+            None => text(arg),
+        })
+        .fold(0, usize::saturating_add)
 }
 
 impl<'a> ArgType<'a> for Kwargs {

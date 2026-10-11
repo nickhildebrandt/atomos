@@ -115,3 +115,7 @@
 {"t": "{{ {x: 1} }}", "err": "undefined value (in case:1)"}
 {"t": "{{ {('a' if false): 1} }}", "out": "{Undefined: 1}"}
 {"t": "{{ {none: 1}|length }}", "out": "1"}
+{"t": "{% set n = namespace() %}{{ {n: 1}|length }}", "err": "invalid operation: a namespace, a loop or a function cannot be a table's key: it is in no order (in case:1)", "j2": "1", "why": "unordered-key"}
+{"t": "{{ dict([[range, 1]])|length }}", "err": "invalid operation: a namespace, a loop or a function cannot be a table's key: it is in no order (in case:1)", "j2": "1", "why": "unordered-key"}
+{"t": "{% for x in [1] %}{{ {loop: 1}|length }}{% endfor %}", "err": "invalid operation: a namespace, a loop or a function cannot be a table's key: it is in no order (in case:1)", "j2": "1", "why": "unordered-key"}
+{"t": "{{ {range: 1}[range] }}", "err": "invalid operation: a namespace, a loop or a function cannot be a table's key: it is in no order (in case:1)", "j2": "1", "why": "unordered-key"}

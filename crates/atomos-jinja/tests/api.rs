@@ -117,6 +117,200 @@ fn text_written_is_paid_for_in_fuel() {
     assert_eq!(error.kind(), ErrorKind::OutOfFuel);
 }
 
+/// Each of these is a handful of instructions that did millions of steps
+/// inside its values -- all of which rendered within a million fuel before
+/// that work was paid for, some for hours at a build's fuel.
+fn runs_out(rows: &[(&str, String)]) {
+    for (what, template) in rows {
+        let mut environment = Environment::new();
+        environment.set_fuel(1_000_000);
+        let error = render_with(&environment, template, Value::from(()))
+            .expect_err(&format!("{what}: rendered within the fuel"));
+        assert_eq!(error.kind(), ErrorKind::OutOfFuel, "{what}: {error}");
+    }
+}
+
+/// A thousand turns of a loop.
+const TURNS: &str = "{% for i in range(1000) %}";
+
+#[test]
+fn the_items_one_instruction_goes_through_are_paid_for() {
+    let turns = TURNS;
+    let doubled = "{% set ns = namespace(a=[1], b=[1]) %}{% for i in range(40) %}\
+                   {% set ns.a = [ns.a, ns.a] %}{% set ns.b = [ns.b, ns.b] %}{% endfor %}";
+    runs_out(&[
+        (
+            "the items a filter goes through",
+            format!("{{% set l = range(100000)|list %}}{turns}{{{{ l|sum }}}}{{% endfor %}}"),
+        ),
+        (
+            "the tuples a zip makes, each as wide as its arguments are many",
+            "{{ (range(3000)|zip(*[range(3000)]*2999))|list|length }}".to_owned(),
+        ),
+        (
+            "lists that share their items, compared as often as they share them",
+            format!("{doubled}{{{{ ns.a == ns.b }}}}"),
+        ),
+        (
+            "lists that share their items, ordered",
+            format!("{doubled}{{{{ ns.a < ns.b }}}}"),
+        ),
+        (
+            "a zip asked whether it is empty, which starts on each of its values",
+            format!(
+                "{{% set z = [1]|zip(*[[1]]*99999) %}}{turns}{{% if z %}}{{% endif %}}{{% endfor %}}"
+            ),
+        ),
+        (
+            "a chain of empty tables asked whether it is empty",
+            format!(
+                "{{% set c = {{}}|chain(*[{{}}]*99999) %}}{turns}{{{{ c|length }}}}{{% endfor %}}"
+            ),
+        ),
+        (
+            "a chain of empty lists gone through",
+            format!(
+                "{{% set c = []|chain(*[[]]*99999) %}}{turns}{{% for x in c %}}{{% endfor %}}{{% endfor %}}"
+            ),
+        ),
+        (
+            "a chain of empty texts gone through",
+            format!(
+                "{{% set c = ''|chain(*['']*99999) %}}{turns}{{% for x in c %}}{{% endfor %}}{{% endfor %}}"
+            ),
+        ),
+        (
+            "a table's keys copied out to give the first of them",
+            format!(
+                "{{% set t = dict(range(10000)|zip(range(10000))) %}}{turns}{{{{ t|first }}}}{{% endfor %}}"
+            ),
+        ),
+        (
+            "a chain of tables looked through for a key",
+            format!(
+                "{{% set c = {{'x': 1}}|chain(*[{{'y': 2}}]*9999) %}}{turns}{{{{ c.x }}}}{{% endfor %}}"
+            ),
+        ),
+        (
+            "a list made of one that holds ten thousand lists, walked for its depth",
+            format!("{{% set l = [[[1]]*10000]*10 %}}{turns}{{% set y = [l] %}}{{% endfor %}}"),
+        ),
+    ]);
+}
+
+#[test]
+fn the_text_one_instruction_reads_is_paid_for() {
+    let turns = TURNS;
+    let text = "{% set a = 'x' * 100000 %}{% set b = 'x' * 100000 %}";
+    runs_out(&[
+        (
+            "text compared",
+            format!("{text}{turns}{{% if a == b %}}{{% endif %}}{{% endfor %}}"),
+        ),
+        (
+            "text counted",
+            format!("{text}{turns}{{{{ a|length }}}}{{% endfor %}}"),
+        ),
+        (
+            "text searched",
+            format!("{text}{turns}{{{{ 'y' in a }}}}{{% endfor %}}"),
+        ),
+        (
+            "text handed to a test",
+            format!("{text}{turns}{{{{ a is lower }}}}{{% endfor %}}"),
+        ),
+        (
+            "text gone through by a filter",
+            format!("{text}{turns}{{{{ a|min }}}}{{% endfor %}}"),
+        ),
+        (
+            "text lowered to sort it",
+            format!("{text}{{{{ ([a] * 1000)|sort|length }}}}"),
+        ),
+        (
+            "text lowered to find what repeats",
+            format!("{text}{{{{ ([a] * 1000)|unique|list|length }}}}"),
+        ),
+        (
+            "text sliced",
+            format!("{text}{turns}{{{{ a[1:] is string }}}}{{% endfor %}}"),
+        ),
+        (
+            "text sliced by a step that keeps little of it",
+            format!("{text}{turns}{{{{ a[::100000] }}}}{{% endfor %}}"),
+        ),
+        (
+            "an attribute's path, read for each item it is looked up on",
+            "{% set p = 'x' * 100000 %}{{ ([{}] * 1000)|map(attribute=p)|list|length }}".to_owned(),
+        ),
+    ]);
+}
+
+#[test]
+fn a_render_that_runs_out_inside_a_value_says_so_and_nothing_else() {
+    // Work that runs out inside a value stops short and answers wrongly --
+    // too few items, two lists equal that are not. Whatever fuel the render
+    // has, it renders as it should or it runs out: what was answered wrongly
+    // never reaches the output, nor any other error.
+    for template in [
+        "{% set (a, b) = range(2)|zip(range(2))|list %}{{ a }}{{ b }}",
+        "{{ [[1, 2], [3, 4]] == [[1, 2], [3, 4]] }}{{ [[1, 2], [3]] < [[1, 2], [3, 4]] }}",
+        "{{ ({'a': [1, 2]}|chain({'b': 3})).a }}{{ [3, 1, 2]|sort|join }}{{ 'cab'|list|unique|list }}",
+        "{{ ('x' * 200) == ('x' * 200) }}{{ 'x' in 'y' * 300 }}{{ ('ab' * 100)|length }}",
+        "{% for x in [1, 2]|zip('ab')|reverse %}{{ x|join }}{% endfor %}",
+    ] {
+        let answer = rendered(template, Value::from(()));
+        let mut fuel = 1;
+        loop {
+            let mut environment = Environment::new();
+            environment.set_fuel(fuel);
+            match render_with(&environment, template, Value::from(())) {
+                Ok(text) => {
+                    assert_eq!(text, answer, "{template} at {fuel} fuel");
+                    break;
+                }
+                Err(error) => assert_eq!(
+                    error.kind(),
+                    ErrorKind::OutOfFuel,
+                    "{template} at {fuel} fuel: {error}"
+                ),
+            }
+            fuel += 1;
+        }
+    }
+}
+
+#[test]
+fn a_render_inside_a_render_spends_its_own_fuel() {
+    // A formatter that renders a template of its own with the fuel it is
+    // given: the inner render has that fuel and runs out of it, and the
+    // outer one's is as it was.
+    let mut environment = Environment::new();
+    environment.set_fuel(1_000_000);
+    environment.set_formatter(
+        |out: &mut Output<'_>, state: &State<'_, '_>, value: &Value| {
+            let before = state.fuel_levels();
+            let mut inner = Environment::new();
+            inner.set_fuel(state.text_of(value)?.parse().unwrap_or(0));
+            let said = render_with(
+                &inner,
+                "{% for i in range(100) %}{% endfor %}done",
+                Value::from(()),
+            )
+            .unwrap_or_else(|error| format!("{:?}", error.kind()));
+            assert_eq!(state.fuel_levels(), before, "the outer fuel moved");
+            out.write_str(&said)?;
+            Ok(())
+        },
+    );
+    assert_eq!(
+        render_with(&environment, "{{ 1000 }} {{ 10 }}", Value::from(()))
+            .ok()
+            .as_deref(),
+        Some("done OutOfFuel")
+    );
+}
+
 #[test]
 fn a_source_past_sixteen_mebibytes_is_refused() {
     let source = "x".repeat((16 << 20) + 1);
@@ -1206,4 +1400,30 @@ fn a_chain_of_table_merges_stays_flat() {
     let template = "{% set ns = namespace(d={'k0': 0}) %}{% for i in range(500) %}\
          {% set ns.d = ns.d|chain({'k' ~ i: i}) %}{% endfor %}{{ ns.d|length }}|{{ ns.d.k499 }}";
     assert_eq!(rendered(template, Value::from(())), "500|499");
+}
+
+#[test]
+fn what_is_reversed_is_gathered_within_the_bound_on_a_list() {
+    // What gives its items one after another is gathered before it is
+    // reversed -- by the filter, or by a slice that steps backwards -- into a
+    // list held to the bound as any list made is: it was gathered whole,
+    // however long.
+    assert_eq!(
+        rendered("{{ ([1]|chain(range(5)))|reverse|list }}", Value::from(())),
+        "[4, 3, 2, 1, 0, 1]"
+    );
+    assert_eq!(
+        rendered("{{ ([1]|chain(range(5)))[::-2]|list }}", Value::from(())),
+        "[4, 2, 0]"
+    );
+    for template in [
+        "{{ (range(100000)|chain([1]))|reverse|first }}",
+        "{{ (range(100000)|chain([1]))[::-1]|first }}",
+    ] {
+        let error = refused(template, Value::from(()));
+        assert!(
+            error.to_string().contains("100000 items"),
+            "{template}: {error}"
+        );
+    }
 }

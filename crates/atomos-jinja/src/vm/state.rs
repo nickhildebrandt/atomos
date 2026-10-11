@@ -16,7 +16,7 @@ use crate::utils::AutoEscape;
 use crate::value::{ArgType, Value};
 use crate::vm::context::Context;
 
-use crate::vm::fuel::FuelTracker;
+use crate::vm::fuel::{self, FuelTracker};
 
 /// A render as it goes: what a formatter or a filter is handed to ask the
 /// engine where it is -- the names in scope, the escaping, the fuel.
@@ -79,14 +79,6 @@ impl<'template, 'env> State<'template, 'env> {
         self.env().format(value, self, &mut out).map(|()| rv)
     }
 
-    /// Spends fuel on `amount` items built at once by a filter or a function
-    /// -- so that a template asking for a billion of them runs out of fuel
-    /// rather than of memory.
-    pub(crate) fn spend(&self, amount: usize) -> Result<(), Error> {
-        self.fuel_tracker
-            .consume(u64::try_from(amount).unwrap_or(u64::MAX))
-    }
-
     /// Spends fuel on `bytes` of text written or made.
     pub(crate) fn spend_text(&self, bytes: usize) -> Result<(), Error> {
         self.fuel_tracker.consume_text(bytes)
@@ -112,7 +104,7 @@ impl<'template, 'env> State<'template, 'env> {
     /// ([`Environment::set_fuel`]).
     #[must_use]
     pub fn fuel_levels(&self) -> (u64, u64) {
-        (self.fuel_tracker.consumed(), self.fuel_tracker.remaining())
+        (self.fuel_tracker.consumed(), fuel::remaining())
     }
 }
 

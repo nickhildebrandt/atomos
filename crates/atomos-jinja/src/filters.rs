@@ -62,6 +62,7 @@ mod builtins {
         Enumerator, Given, Kwargs, Object, ObjectRepr, Rest, StringInput, ValueKind, ValueRepr,
         assert_sortable, assert_sortable_as_lists,
     };
+    use crate::vm::fuel;
     use std::borrow::Cow;
     use std::cmp::Ordering;
     use std::sync::Arc;
@@ -210,17 +211,23 @@ mod builtins {
         })
     }
 
-    /// Two sort keys in order: text, unless `case_sensitive`, as Jinja2's
-    /// `ignore_case` lowers it -- whole text only, not text inside a list.
-    fn cmp_helper(a: &Value, b: &Value, case_sensitive: bool, reverse: bool) -> Ordering {
-        let ordering = if case_sensitive {
-            a.cmp(b)
-        } else if let (Some(a), Some(b)) = (a.as_str(), b.as_str()) {
-            a.to_lowercase().cmp(&b.to_lowercase())
-        } else {
-            a.cmp(b)
-        };
+    /// What an item sorts by, as Jinja2's `ignore_case` makes it: text
+    /// lowered unless `case_sensitive` -- whole text only, not text inside a
+    /// list -- and anything else as it is. Lowered once for each item, as
+    /// Python's key is, and paid for: not again at every comparison.
+    fn lowered(key: Value, case_sensitive: bool) -> Value {
+        match key.as_str() {
+            Some(text) if !case_sensitive => {
+                fuel::read(text.len());
+                Value::from(text.to_lowercase())
+            }
+            _ => key,
+        }
+    }
 
+    /// Two sort keys in order, backwards with `reverse`.
+    fn ordered(a: &Value, b: &Value, reverse: bool) -> Ordering {
+        let ordering = a.cmp(b);
         if reverse {
             ordering.reverse()
         } else {
@@ -262,24 +269,25 @@ mod builtins {
         let case_sensitive = case_sensitive.unwrap_or(false);
         let reverse = reverse.unwrap_or(false);
         // A table is an object, which gives its pairs.
-        let mut rv: Vec<_> = v
+        let rv: Vec<_> = v
             .as_object()
             .and_then(crate::value::DynObject::try_iter_pairs)
             .into_iter()
             .flatten()
             .collect();
-        let key = |pair: &(Value, Value)| {
-            if by_value {
-                pair.1.clone()
-            } else {
-                pair.0.clone()
-            }
-        };
-        ok!(assert_sortable(
-            rv.iter().map(key).collect::<Vec<_>>().iter()
-        ));
-        rv.sort_by(|a, b| cmp_helper(&key(a), &key(b), case_sensitive, reverse));
-        Ok(rv.into_iter().map(|(k, v)| Value::from([k, v])).collect())
+        let mut keyed: Vec<(Value, (Value, Value))> = rv
+            .into_iter()
+            .map(|pair| {
+                let key = if by_value { &pair.1 } else { &pair.0 };
+                (lowered(key.clone(), case_sensitive), pair)
+            })
+            .collect();
+        ok!(assert_sortable(keyed.iter().map(|(key, _)| key)));
+        keyed.sort_by(|(a, _), (b, _)| ordered(a, b, reverse));
+        Ok(keyed
+            .into_iter()
+            .map(|(_, (k, v))| Value::from([k, v]))
+            .collect())
     }
 
     /// Returns an iterable of pairs (items) from a mapping.
@@ -901,17 +909,17 @@ mod builtins {
                     .with_source(err)
             })
             .and_then(crate::utils::collect_bounded));
+        let case_sensitive = case_sensitive.unwrap_or(false);
         let keyed: Vec<(Value, Value)> = iter
             .into_iter()
-            .map(|item| (sort_key(&item, attribute), item))
+            .map(|item| (lowered(sort_key(&item, attribute), case_sensitive), item))
             .collect();
         ok!(assert_sortable(keyed.iter().map(|(key, _)| key)));
-        let case_sensitive = case_sensitive.unwrap_or(false);
         let mut best: Option<(Value, Value)> = None;
         for (key, item) in keyed {
             let better = best
                 .as_ref()
-                .is_none_or(|(best, _)| cmp_helper(&key, best, case_sensitive, false) == toward);
+                .is_none_or(|(best, _)| key.cmp(best) == toward);
             if better {
                 best = Some((key, item));
             }
@@ -964,9 +972,13 @@ mod builtins {
                     .with_source(err)
             })
             .and_then(crate::utils::collect_bounded));
+        let case_sensitive = case_sensitive.unwrap_or(false);
         let mut keyed: Vec<(Value, Value)> = iter
             .into_iter()
-            .map(|item| (sort_key(&item, attribute.as_deref()), item))
+            .map(|item| {
+                let key = sort_key(&item, attribute.as_deref());
+                (lowered(key, case_sensitive), item)
+            })
             .collect();
         // An item without the attribute is refused, as StrictUndefined is
         // where Jinja2 compares it.
@@ -974,9 +986,8 @@ mod builtins {
             ok!(crate::utils::assert_defined(key));
         }
         ok!(assert_sortable_as_lists(keyed.iter().map(|(key, _)| key)));
-        let case_sensitive = case_sensitive.unwrap_or(false);
         let reverse = reverse.unwrap_or(false);
-        keyed.sort_by(|(a, _), (b, _)| cmp_helper(a, b, case_sensitive, reverse));
+        keyed.sort_by(|(a, _), (b, _)| ordered(a, b, reverse));
         Ok(Value::from(
             keyed.into_iter().map(|(_, item)| item).collect::<Vec<_>>(),
         ))
@@ -1040,10 +1051,9 @@ mod builtins {
     /// </div>
     /// ```
     ///
-    /// If you pass it a second argument it’s used to fill missing values on the
+    /// If you pass it a second argument it is used to fill missing values on the
     /// last iteration.
     pub(crate) fn slice(
-        state: &State,
         value: &Value,
         count: usize,
         fill_with: Option<&Value>,
@@ -1056,7 +1066,7 @@ mod builtins {
         if count > MAX_ITEMS {
             return Err(too_many());
         }
-        ok!(state.spend(count));
+        ok!(fuel::consume_items(count));
         let items = ok!(gone_through(value));
         let len = items.len();
         let items_per_slice = len / count;
@@ -1105,7 +1115,6 @@ mod builtins {
     /// </table>
     /// ```
     pub(crate) fn batch(
-        state: &State,
         value: &Value,
         count: usize,
         fill_with: Option<Value>,
@@ -1125,7 +1134,7 @@ mod builtins {
         if fillers != 0 && count > MAX_ITEMS {
             return Err(too_many());
         }
-        ok!(state.spend(fillers));
+        ok!(fuel::consume_items(fillers));
         let mut rv = Vec::with_capacity(items.len().div_ceil(count));
         let mut items = items.into_iter();
         while items.len() != 0 {
@@ -1147,7 +1156,6 @@ mod builtins {
     /// {{ global_config|indent(2) }}
     /// ```
     pub(crate) fn indent(
-        state: &State,
         value: &Value,
         width: Option<Value>,
         first: Option<bool>,
@@ -1179,7 +1187,7 @@ mod builtins {
         if text.len().saturating_add(added) > MAX_TEXT {
             return Err(too_long());
         }
-        ok!(state.spend(added));
+        ok!(fuel::consume_items(added));
         let indention = match width {
             _ if places == 0 => String::new(),
             Indention::Spaces(width) => " ".repeat(width),
@@ -1520,31 +1528,31 @@ mod builtins {
     ) -> Result<Value, Error> {
         let default = default.0.unwrap_or(Value::UNDEFINED);
         let case_sensitive = case_sensitive.unwrap_or(false);
-        let mut keyed: Vec<(Value, Value)> = ok!(gone_through(value))
+        // Each item by what it sorts by, and the value its group is shown by.
+        let mut keyed: Vec<(Value, Value, Value)> = ok!(gone_through(value))
             .into_iter()
-            .map(|item| (item.get_path_or_default(&attribute, &default), item))
+            .map(|item| {
+                let grouper = item.get_path_or_default(&attribute, &default);
+                (lowered(grouper.clone(), case_sensitive), grouper, item)
+            })
             .collect();
-        ok!(assert_sortable(keyed.iter().map(|(key, _)| key)));
-        keyed.sort_by(|(a, _), (b, _)| cmp_helper(a, b, case_sensitive, false));
+        ok!(assert_sortable(keyed.iter().map(|(key, ..)| key)));
+        keyed.sort_by(|(a, ..), (b, ..)| a.cmp(b));
 
         let mut rv = Vec::new();
-        let mut current: Option<(Value, Vec<Value>)> = None;
-        for (key, item) in keyed {
+        let mut current: Option<(Value, Value, Vec<Value>)> = None;
+        for (key, grouper, item) in keyed {
             match current {
-                Some((ref grouper, ref mut list))
-                    if cmp_helper(grouper, &key, case_sensitive, false) == Ordering::Equal =>
-                {
-                    list.push(item);
-                }
+                Some((ref first, _, ref mut list)) if *first == key => list.push(item),
                 _ => {
-                    if let Some((grouper, list)) = current.take() {
+                    if let Some((_, grouper, list)) = current.take() {
                         rv.push(Value::from_object(GroupTuple { grouper, list }));
                     }
-                    current = Some((key, vec![item]));
+                    current = Some((key, grouper, vec![item]));
                 }
             }
         }
-        if let Some((grouper, list)) = current {
+        if let Some((_, grouper, list)) = current {
             rv.push(Value::from_object(GroupTuple { grouper, list }));
         }
         Ok(Value::from_object(rv))
@@ -1575,11 +1583,7 @@ mod builtins {
                 None => item.clone(),
             };
             ok!(crate::value::assert_hashable(&key));
-            let key = match key.as_str() {
-                Some(text) if !case_sensitive => Value::from(text.to_lowercase()),
-                _ => key,
-            };
-            if seen.insert(key) {
+            if seen.insert(lowered(key, case_sensitive)) {
                 rv.push(item);
             }
         }
@@ -1625,11 +1629,14 @@ mod builtins {
             let values: Arc<[Value]> = all_values.into();
             Value::make_iterable(move || {
                 let values = Arc::clone(&values);
-                (0..values.len()).flat_map(move |index| match values[index].try_iter() {
-                    Ok(iter) => Box::new(iter) as Box<dyn Iterator<Item = Value> + Send + Sync>,
-                    Err(err) => Box::new(Some(Value::from(err)).into_iter())
-                        as Box<dyn Iterator<Item = Value> + Send + Sync>,
-                })
+                // A fuel for each value started on, empty or not.
+                (0..values.len())
+                    .take_while(|_| fuel::step())
+                    .flat_map(move |index| match values[index].try_iter() {
+                        Ok(iter) => Box::new(iter) as Box<dyn Iterator<Item = Value> + Send + Sync>,
+                        Err(err) => Box::new(Some(Value::from(err)).into_iter())
+                            as Box<dyn Iterator<Item = Value> + Send + Sync>,
+                    })
             })
         }
     }
@@ -1648,7 +1655,7 @@ mod builtins {
     /// {{ [1, 2]|zip(['a', 'b', 'c'], ['x', 'y', 'z']) }}
     /// -> [(1, 'a', 'x'), (2, 'b', 'y')]
     /// ```
-    pub(crate) fn zip(_state: &State, value: Value, others: Rest<Value>) -> Result<Value, Error> {
+    pub(crate) fn zip(value: Value, others: Rest<Value>) -> Result<Value, Error> {
         let all_values = Some(value).into_iter().chain(others.0).collect::<Vec<_>>();
 
         // Validate all values are iterable and calculate minimum length
@@ -1680,6 +1687,11 @@ mod builtins {
         Ok(Value::make_iterable(
             move || -> Box<dyn Iterator<Item = Value> + Send + Sync> {
                 let values = &all_values;
+                // Each time it is gone through -- or asked whether it is
+                // empty -- every one of its values is started on: a fuel each.
+                if !fuel::steps(values.len()) {
+                    return Box::new(std::iter::empty());
+                }
                 let iter = std::iter::from_fn({
                     let mut iters = values
                         .iter()

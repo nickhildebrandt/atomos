@@ -56,3 +56,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0029](0029-one-index-check-per-build.md) | What does refreshing apt's lists once per build, rather than at every package step, save? |
 | [0030](0030-the-tree-kept-from-run-to-run.md) | What does keeping the tree from one package step to the next, and reading back only the overlay's upper layer, save? |
 | [0031](0031-the-template-engine.md) | What does atomos's own template engine cost against MiniJinja, which it came from? |
+| [0032](0032-paying-for-work-inside-values.md) | What does paying fuel for the work inside values cost a template, and what did that work cost unpaid? |

@@ -880,3 +880,26 @@
 {"t": "{{ ('inf'|float)|round }}|{{ ('nan'|float)|round(2) }}|{{ ('-inf'|float)|round(-1) }}", "out": "inf|nan|-inf"}
 {"t": "{{ 5|round(-40) }}|{{ 5.0|round(-400) }}", "out": "0|0.0"}
 {"t": "{{ 1.5|round(-1) }}|{{ 15.5|round(-1) }}|{{ 25.0|round(-1) }}|{{ 35.0|round(-1) }}", "out": "0.0|20.0|20.0|40.0"}
+{"t": "{{ namespace(a=1) == namespace(a=1) }}", "out": "False"}
+{"t": "{% set n = namespace(a=1) %}{{ n == n }}", "out": "True"}
+{"t": "{{ [namespace(a=1)] == [namespace(a=1)] }}", "out": "False"}
+{"t": "{{ namespace() != namespace() }}", "out": "True"}
+{"t": "{{ range == range }}", "out": "True"}
+{"t": "{{ range == dict }}", "out": "False"}
+{"t": "{% for x in [1] %}{{ loop == loop }}{% endfor %}", "out": "True"}
+{"t": "{% for x in [1] %}{% set l = loop %}{% for y in [2] %}{{ loop == l }}{% endfor %}{% endfor %}", "out": "False"}
+{"t": "{{ [namespace(), namespace()]|unique|list|length }}", "out": "2"}
+{"t": "{% set n = namespace() %}{{ [n, n]|unique|list|length }}", "out": "1"}
+{"t": "{{ namespace() in [namespace()] }}", "out": "False"}
+{"t": "{% set n = namespace() %}{{ n in [1, n] }}", "out": "True"}
+{"t": "{{ [namespace(), namespace()]|sort }}", "err": "invalid operation: tried to use < operator on unsupported types plain object and plain object (in case:1)"}
+{"t": "{% set n = namespace() %}{{ [n, n]|sort|length }}", "out": "2"}
+{"t": "{{ [range, range]|sort|length }}", "out": "2"}
+{"t": "{{ [range, dict]|sort }}", "err": "invalid operation: tried to use < operator on unsupported types plain object and plain object (in case:1)"}
+{"t": "{{ (('%s' * 99999)|format(*'x' * 99999))|length }}", "out": "99999"}
+{"t": "{{ (('%s' * 100000)|format(*'x' * 100000))|length }}", "err": "invalid operation: a call with more than 100000 arguments, which no template comes near (in case:1)", "j2": "100000", "why": "bounded"}
+{"t": "{{ [{'a': 'nan'|float}, {'a': 'nan'|float}]|groupby('a')|list|length }}", "out": "2"}
+{"t": "{{ [{'a': 'B'}, {'a': 'b'}, {'a': 'A'}]|groupby('a')|map(attribute='grouper')|list }}", "out": "[\"A\", \"B\"]", "j2": "['A', 'B']", "why": "collection-quotes"}
+{"t": "{{ [{'a': 'B'}, {'a': 'b'}, {'a': 'A'}]|groupby('a', case_sensitive=true)|map(attribute='grouper')|list }}", "out": "[\"A\", \"B\", \"b\"]", "j2": "['A', 'B', 'b']", "why": "collection-quotes"}
+{"t": "{{ ['b', 'B', 'a']|min }}{{ ['b', 'B', 'a']|max }}", "out": "ab"}
+{"t": "{{ ['b', 'B', 'a']|unique|list }}", "out": "[\"b\", \"a\"]", "j2": "['b', 'a']", "why": "collection-quotes"}
