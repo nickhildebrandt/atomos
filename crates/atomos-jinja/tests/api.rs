@@ -1143,6 +1143,44 @@ fn a_value_nested_past_a_hundred_is_refused() {
 }
 
 #[test]
+fn a_target_in_brackets_past_the_parser_s_bound_is_a_syntax_error() {
+    // What a loop or a `set` assigns to may be bracketed, and each bracket
+    // was a frame of the parser's: tens of thousands of them ran it out of
+    // stack (found by fuzzing). Bounded as an expression's brackets are.
+    let environment = Environment::new();
+    for depth in [151, 30_000] {
+        for template in [
+            format!(
+                "{{% for {}x{} in [1] %}}{{% endfor %}}",
+                "(".repeat(depth),
+                ")".repeat(depth)
+            ),
+            format!(
+                "{{% set {}x{} = 1 %}}",
+                "(".repeat(depth),
+                ")".repeat(depth)
+            ),
+        ] {
+            let error = environment
+                .template_from_named_str("deep", &template)
+                .expect_err("too deep");
+            assert_eq!(error.kind(), ErrorKind::SyntaxError, "{depth}: {error}");
+        }
+    }
+    assert_eq!(
+        rendered(
+            &format!(
+                "{{% for {}x{} in [7] %}}{{{{ x }}}}{{% endfor %}}",
+                "(".repeat(100),
+                ")".repeat(100)
+            ),
+            context(&[])
+        ),
+        "7"
+    );
+}
+
+#[test]
 fn a_chain_past_a_thousand_links_is_a_syntax_error() {
     // Each link of a chain nests the expression one deeper, which what
     // compiles and drops it walks a frame a level. A thousand compile.

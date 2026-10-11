@@ -63,7 +63,8 @@ was 0, `5 // -3` was −1, `1` and `1.0` were equal and hashed apart), work and
 memory without bound (`[1] * 10**18` never ended, doubling text filled the
 memory in some thirty steps, `[1]|batch(49000000, 0)` reserved 1.2 GB within the
 fuel), a deadlock (a namespace printed while it held itself), stack
-overflows (a long chain of unary operators, values nested without end), and a
+overflows (a long chain of unary operators, values nested without end, a
+loop's target in thousands of brackets), and a
 depth check that took one object for another where memory was reused — a
 value 102 deep passed as 3. Each is a test now.
 

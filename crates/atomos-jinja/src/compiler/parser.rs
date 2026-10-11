@@ -927,7 +927,10 @@ impl<'a> Parser<'a> {
                 break;
             }
             items.push(if skip_token!(self, Token::ParenOpen) {
-                let rv = ok!(self.parse_assignment(dotted));
+                // Bounded as an expression's brackets are: a target in tens of
+                // thousands of them ran the parser out of stack (found by
+                // fuzzing).
+                let rv = ok!(with_recursion_guard!(self, self.parse_assignment(dotted)));
                 expect_token!(self, Token::ParenClose, "`)`");
                 rv
             } else {
