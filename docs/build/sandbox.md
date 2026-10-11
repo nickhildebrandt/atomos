@@ -154,8 +154,20 @@ would be theirs to lose.
   names: Debian's `console-setup` writes a script for every `/dev/tty[1-6]` it
   finds, and finding the build machine's made an image depend on the machine
   it was built on.
-- **The machine's `/sys`, read-only**, for the packages that look at the
+- **The machine's `/sys`, read-only all the way down** — every filesystem
+  mounted inside it too, the cgroups the build runs in among them, which a
+  script could otherwise freeze or kill — for the packages that look at the
   machine.
+- **No terminal.** The programs' process is a session of its own, so
+  `/dev/tty` is nobody's: the terminal the build was started from is not one
+  a script can write escape sequences to or read a person's keys from.
+- **Nothing the sandbox does after them follows a link they left.** The first
+  process does not stand in the tree, so a link there would be the build
+  machine's path: every path into the kept tree is checked a directory at a
+  time without following one — nothing runs while it is, so the answer holds —
+  a directory the programs replaced a link with hides nothing below the link,
+  the package cache is handed back where it is rather than where it was bound,
+  and what is removed or put back in the tree is resolved inside it.
 - **Every place something is mounted is checked a part at a time.** The tree is
   the image's, and a link in it — `var/cache/apt` pointing at a directory of
   the build machine's, say — would put a mount wherever it pointed; a mount
@@ -164,8 +176,12 @@ would be theirs to lose.
   is a link leads somewhere in the image.
 
 Tests run a shell inside and assert each of these: how many processes it sees
-and that none of their roots leads out, what `/dev` holds, that `/sys` is
-mounted read-only, and that a link where `/proc` goes is refused.
+and that none of their roots leads out, what `/dev` holds, that everything
+under `/sys` is mounted read-only and no terminal is reachable, that a link
+where `/proc` goes is refused, and that a link to a directory outside the
+tree — replaced by a directory, by a program or by a module between two runs,
+or left where the package cache was bound — leaves a setuid file there as it
+was.
 
 ## What is not the image
 

@@ -452,21 +452,21 @@ fn opaque(path: &Path) -> io::Result<bool> {
 /// What an opaque directory hides of the lower one: every name below it that
 /// the upper layer does not have, and below a directory both have, the same
 /// again -- the lower one's contents are hidden all the way down.
+///
+/// Never through a link: the lower layer is read by a process that does not
+/// stand in the tree, where a link to `/run` is the build machine's `/run`.
+/// A link below an opaque directory hides nothing -- the overlay did not merge
+/// through it either.
 fn hidden(upper: &Path, lower: &Path, relative: &str, gone: &mut Vec<String>) -> io::Result<()> {
-    let children = match fs::read_dir(lower) {
-        Ok(children) => children,
-        // Nothing below to hide: a directory the lower layer did not have, or
-        // had as something else.
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-            ) =>
-        {
-            return Ok(());
-        }
+    // Nothing below to hide: a directory the lower layer did not have, or had
+    // as something else.
+    match lower.symlink_metadata() {
+        Ok(found) if found.is_dir() => {}
+        Ok(_) => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(at(relative)(error)),
-    };
+    }
+    let children = fs::read_dir(lower).map_err(at(relative))?;
     for child in children {
         let child = child.map_err(at(relative))?;
         let name = text(child.file_name(), relative, "a name")?;

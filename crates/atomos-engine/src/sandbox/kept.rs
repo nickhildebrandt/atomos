@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Content;
@@ -191,12 +191,12 @@ pub fn stage(
 /// a failure is the tree on disk not being what the image was.
 pub fn sync(base: &Path, staged: &Path, manifest: &Manifest, record: &Staged) -> io::Result<()> {
     for path in &record.gone {
-        remove(&base.join(path)).map_err(at(path))?;
+        remove(base, path).map_err(at(path))?;
     }
     for belonging in &manifest.entries {
         let path = &belonging.path;
         let from = staged.join(path);
-        let to = base.join(path);
+        let to = within(base, path).map_err(at(path))?;
         if from.symlink_metadata().map_err(at(path))?.is_dir() {
             directory(&to).map_err(at(path))?;
             belong(base, belonging)?;
@@ -207,9 +207,9 @@ pub fn sync(base: &Path, staged: &Path, manifest: &Manifest, record: &Staged) ->
         }
     }
     for (name, file) in &record.links {
-        let to = base.join(name);
-        remove(&to).map_err(at(name))?;
-        fs::hard_link(base.join(file), &to).map_err(at(name))?;
+        remove(base, name).map_err(at(name))?;
+        let to = within(base, name).map_err(at(name))?;
+        fs::hard_link(within(base, file).map_err(at(file))?, &to).map_err(at(name))?;
     }
     fs::remove_dir_all(staged)
 }
@@ -226,7 +226,7 @@ pub fn sync(base: &Path, staged: &Path, manifest: &Manifest, record: &Staged) ->
 /// [`io::Error`], naming the path.
 pub fn fold(base: &Path, upper: &Path, changes: &Changes) -> io::Result<()> {
     for path in &changes.gone {
-        remove(&base.join(path)).map_err(at(path))?;
+        remove(base, path).map_err(at(path))?;
     }
     let kept_paths: Vec<(&String, bool)> = changes
         .kept
@@ -235,7 +235,7 @@ pub fn fold(base: &Path, upper: &Path, changes: &Changes) -> io::Result<()> {
         .map(|(path, entry)| (path, entry.content == Content::Directory))
         .collect();
     for (path, is_directory) in kept_paths {
-        let to = base.join(path);
+        let to = within(base, path).map_err(at(path))?;
         if is_directory {
             let entry = &changes.kept.entries()[path];
             directory(&to).map_err(at(path))?;
@@ -256,14 +256,61 @@ pub fn fold(base: &Path, upper: &Path, changes: &Changes) -> io::Result<()> {
         .filter(|(_, entry)| matches!(entry.content, Content::File(_)))
         .map(|(path, _)| path)
         .collect();
-    on_every_core(&moved, |path| unmarked(&base.join(path)).map_err(at(path)))
-        .into_iter()
-        .collect()
+    on_every_core(&moved, |path| {
+        within(base, path)
+            .and_then(|path| unmarked(&path))
+            .map_err(at(path))
+    })
+    .into_iter()
+    .collect()
 }
 
-/// Take away whatever is at a path, a directory with what is in it; nothing
-/// there is nothing to do.
-fn remove(path: &Path) -> io::Result<()> {
+/// Whether every directory on the way to `relative` below `root` is one -- a
+/// directory, not a link to one -- asked without following any.
+///
+/// What every path into the kept tree is held to, because the process that
+/// changes it does not stand in it: there, a link to `/run` is the build
+/// machine's `/run`, and a removal through it removes the build machine's
+/// files. Nothing else runs while the tree is changed -- before the programs
+/// start, or once their PID namespace has ended -- so the answer stays true
+/// while it is used.
+fn on_directories(root: &Path, relative: &str) -> io::Result<bool> {
+    let mut at = root.to_path_buf();
+    let mut parts: Vec<&str> = relative.split('/').collect();
+    parts.pop();
+    for part in parts {
+        at.push(part);
+        match at.symlink_metadata() {
+            Ok(found) if found.is_dir() => {}
+            Ok(_) => return Ok(false),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(true)
+}
+
+/// A path into the kept tree, every directory on the way a directory: where
+/// one is not, the tree on disk is not the image, and nothing is done there.
+fn within(root: &Path, relative: &str) -> io::Result<PathBuf> {
+    if on_directories(root, relative)? {
+        Ok(root.join(relative))
+    } else {
+        Err(io::Error::other(
+            "something that is not a directory is on the way to it in the tree on disk, which \
+             the image does not have",
+        ))
+    }
+}
+
+/// Take away whatever is at a path in the kept tree, a directory with what is
+/// in it; nothing there -- nor below a link, where the tree has nothing --
+/// is nothing to do.
+fn remove(root: &Path, relative: &str) -> io::Result<()> {
+    if !on_directories(root, relative)? {
+        return Ok(());
+    }
+    let path = root.join(relative);
     match path.symlink_metadata() {
         Ok(found) if found.is_dir() => fs::remove_dir_all(path),
         Ok(_) => fs::remove_file(path),

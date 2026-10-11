@@ -297,7 +297,13 @@ impl Sandbox {
         helper: impl Into<PathBuf>,
         sentinel: impl Into<String>,
     ) -> Result<Self, Error> {
-        let beside = beside.into();
+        // Absolute, because the inside changes where it stands -- to name the
+        // overlay's layers without the path's punctuation -- and a relative
+        // path, `--cache ./cache`, would mean somewhere else from then on.
+        let beside = std::path::absolute(beside.into()).map_err(|source| Error::Io {
+            path: "the sandbox's directory".to_owned(),
+            source,
+        })?;
         // Claiming and clearing happen under one lock, so that no build ever
         // sees another's directory between being made and being locked, and
         // takes it for left behind.
@@ -1145,16 +1151,21 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // An unmount that fails is not ignored, unlike the others: what the
     // programs changed is read back and folded into the tree, and through a
     // bind that is still there it would be the cache every build shares.
-    for place in &mounted.cached {
-        let target = merged.join(place);
-        give_back(&target);
-        rustix::mount::unmount(&target, rustix::mount::UnmountFlags::DETACH).map_err(|error| {
-            Error::Unavailable {
-                why: format!(
-                    "the package cache could not be taken out of the tree at /{place}: {error}. \
+    //
+    // Handed back where it is, not where it was bound: a program in the tree
+    // can take the bind away and leave a link to anywhere in its place, and
+    // this process does not stand in the tree, where the link would lead out.
+    for (place, source) in &mounted.cached {
+        give_back(source);
+        rustix::mount::unmount(
+            merged.join(place),
+            rustix::mount::UnmountFlags::DETACH | rustix::mount::UnmountFlags::NOFOLLOW,
+        )
+        .map_err(|error| Error::Unavailable {
+            why: format!(
+                "the package cache could not be taken out of the tree at /{place}: {error}. \
                      Nothing was read back, so nothing of it is in the image"
-                ),
-            }
+            ),
         })?;
     }
     take_away_what_was_made(&merged, &mounted.made)?;
@@ -1260,6 +1271,13 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     // no way back out to where the build is looking for it.
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
 
+    // A session of its own, with no terminal: the one the build was started
+    // from would otherwise be every program's `/dev/tty`, to write to and read
+    // a person's keys from.
+    rustix::process::setsid().map_err(|error| Error::Unavailable {
+        why: format!("the programs' process could not leave the build's terminal: {error}"),
+    })?;
+
     // A mount table of its own, so that what it mounts and the root it
     // changes are its own, and the first process's stay as they were.
     #[allow(deprecated)] // only FILES is unsound, and this unshares none of it
@@ -1350,22 +1368,24 @@ fn take_the_system_away(merged: &Path, resolves: &Resolving) -> Result<(), Error
         .copied()
         .chain((*resolves != Resolving::Not).then_some(RESOLVER));
     for place in binds {
-        rustix::mount::unmount(merged.join(place), rustix::mount::UnmountFlags::DETACH).map_err(
-            |error| Error::Unavailable {
-                why: format!(
-                    "/{place} could not be taken out of the tree: {error}. Nothing was read \
+        rustix::mount::unmount(
+            merged.join(place),
+            rustix::mount::UnmountFlags::DETACH | rustix::mount::UnmountFlags::NOFOLLOW,
+        )
+        .map_err(|error| Error::Unavailable {
+            why: format!(
+                "/{place} could not be taken out of the tree: {error}. Nothing was read \
                      back"
-                ),
-            },
-        )?;
+            ),
+        })?;
     }
     if let Resolving::InsteadOf(link) = resolves {
-        let path = merged.join(RESOLVER);
-        std::fs::remove_file(&path)
-            .and_then(|()| std::os::unix::fs::symlink(link, &path))
+        let (etc, name) = parent_in_the_tree(merged, RESOLVER)?;
+        rustix::fs::unlinkat(&etc, name, rustix::fs::AtFlags::empty())
+            .and_then(|()| rustix::fs::symlinkat(link, &etc, name))
             .map_err(|source| Error::Io {
-                path: path.display().to_string(),
-                source,
+                path: merged.join(RESOLVER).display().to_string(),
+                source: source.into(),
             })?;
     }
     Ok(())
@@ -1434,7 +1454,7 @@ const RAN: &str = "ran";
 ///
 /// Answers where it is in the tree, so that it can be handed back and taken
 /// away again, and the mount points that had to be made for it, which go too.
-fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<String>, Vec<String>), Error> {
+fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<Bound>, Vec<String>), Error> {
     let packages = std::fs::read(work.join(PACKAGES)).map_or_else(
         |_| work.join(UNKEPT),
         |written| PathBuf::from(String::from_utf8_lossy(&written).into_owned()),
@@ -1451,10 +1471,13 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<String>, Vec<
                 ),
             }
         })?;
-        bound.push((*inside).to_owned());
+        bound.push(((*inside).to_owned(), packages.join(part)));
     }
     Ok((bound, made))
 }
+
+/// Where the package cache is bound in the tree, and what is bound there.
+type Bound = (String, PathBuf);
 
 /// Take away the mount points the sandbox made, once nothing is mounted on
 /// them: deepest first, in the order they were made, so that whether a cache
@@ -1464,19 +1487,50 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<String>, Vec<
 /// parent apt then wrote beside -- is the programs' work, and stays.
 fn take_away_what_was_made(merged: &Path, made: &[String]) -> Result<(), Error> {
     for place in made.iter().rev() {
-        let path = merged.join(place);
-        match std::fs::remove_dir(&path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => {}
-            Err(source) => {
+        let (parent, name) = parent_in_the_tree(merged, place)?;
+        match rustix::fs::unlinkat(&parent, name, rustix::fs::AtFlags::REMOVEDIR) {
+            Ok(()) | Err(rustix::io::Errno::NOTEMPTY) => {}
+            Err(error) => {
                 return Err(Error::Io {
-                    path: path.display().to_string(),
-                    source,
+                    path: merged.join(place).display().to_string(),
+                    source: error.into(),
                 });
             }
         }
     }
     Ok(())
+}
+
+/// The directory a path in the tree is in, opened with every link on the way
+/// resolved inside the tree, and the path's last part.
+///
+/// This process does not stand in the tree: a path through it resolved the
+/// ordinary way would follow a link a program left there to wherever it
+/// pointed on the build machine.
+fn parent_in_the_tree<'a>(
+    merged: &Path,
+    place: &'a str,
+) -> Result<(std::os::fd::OwnedFd, &'a str), Error> {
+    let (parent, name) = place.rsplit_once('/').unwrap_or(("", place));
+    let io = |source: rustix::io::Errno| Error::Io {
+        path: merged.join(place).display().to_string(),
+        source: source.into(),
+    };
+    let root = rustix::fs::open(
+        merged,
+        rustix::fs::OFlags::PATH | rustix::fs::OFlags::DIRECTORY | rustix::fs::OFlags::CLOEXEC,
+        rustix::fs::Mode::empty(),
+    )
+    .map_err(io)?;
+    let opened = rustix::fs::openat2(
+        &root,
+        if parent.is_empty() { "." } else { parent },
+        rustix::fs::OFlags::PATH | rustix::fs::OFlags::DIRECTORY | rustix::fs::OFlags::CLOEXEC,
+        rustix::fs::Mode::empty(),
+        rustix::fs::ResolveFlags::IN_ROOT | rustix::fs::ResolveFlags::NO_MAGICLINKS,
+    )
+    .map_err(io)?;
+    Ok((opened, name))
 }
 
 /// The lock that puts one build's programs at a time in front of the package
@@ -1523,8 +1577,8 @@ fn give_back(directory: &Path) {
 
 /// What [`mount_the_system`] put in the tree that has to come out again.
 struct Mounted {
-    /// Where the package cache is bound, in the tree.
-    cached: Vec<String>,
+    /// Where the package cache is bound, in the tree, and what is bound there.
+    cached: Vec<Bound>,
     /// The mount points made for it, in the order they were made.
     made: Vec<String>,
     /// How the build machine's resolver was put in the tree.
@@ -1574,24 +1628,12 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Erro
 
     // Recursive, because /sys has filesystems mounted inside it and half of
     // one is worse than none; read-only, because a package has nothing to
-    // tell the build machine's kernel.
+    // tell the build machine's kernel -- all the way down, the cgroups the
+    // build runs in among them, which a script could otherwise freeze.
     let sys = place(root, "sys")?;
     rustix::mount::mount_bind_recursive("/sys", &sys)
         .map_err(failed("/sys could not be bound into the tree".to_owned()))?;
-    // With the flags the machine's /sys carries: in a user namespace they are
-    // locked, and a remount that leaves one out is refused.
-    rustix::mount::mount_remount(
-        &sys,
-        rustix::mount::MountFlags::BIND
-            | rustix::mount::MountFlags::RDONLY
-            | rustix::mount::MountFlags::NOSUID
-            | rustix::mount::MountFlags::NODEV
-            | rustix::mount::MountFlags::NOEXEC,
-        "",
-    )
-    .map_err(failed(
-        "/sys could not be made read-only in the tree".to_owned(),
-    ))?;
+    read_only_all_the_way_down(&sys)?;
 
     let dev = place(root, "dev")?;
     a_dev_of_its_own(&dev)?;
@@ -1606,6 +1648,74 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Erro
             resolves,
         },
     ))
+}
+
+/// Make every mount at or below a place read-only: a recursive bind is
+/// recursive, and a remount of its top is not.
+///
+/// Each with the flags it carries, as the mount table says them: in a user
+/// namespace they are locked, and a remount that leaves one out is refused.
+fn read_only_all_the_way_down(place: &Path) -> Result<(), Error> {
+    let unavailable = |why: String| Error::Unavailable { why };
+    let place = std::fs::canonicalize(place).map_err(|error| {
+        unavailable(format!(
+            "/sys in the tree could not be found again: {error}"
+        ))
+    })?;
+    let place = place.to_string_lossy().into_owned();
+    let table = std::fs::read_to_string("/proc/self/mountinfo")
+        .map_err(|error| unavailable(format!("the mount table could not be read: {error}")))?;
+    for line in table.lines() {
+        let fields: Vec<&str> = line.split(' ').collect();
+        let (Some(point), Some(options)) = (fields.get(4), fields.get(5)) else {
+            continue;
+        };
+        let point = unescaped(point);
+        if point != place && !point.starts_with(&format!("{place}/")) {
+            continue;
+        }
+        let mut flags = rustix::mount::MountFlags::BIND | rustix::mount::MountFlags::RDONLY;
+        for option in options.split(',') {
+            flags |= match option {
+                "nosuid" => rustix::mount::MountFlags::NOSUID,
+                "nodev" => rustix::mount::MountFlags::NODEV,
+                "noexec" => rustix::mount::MountFlags::NOEXEC,
+                "noatime" => rustix::mount::MountFlags::NOATIME,
+                "nodiratime" => rustix::mount::MountFlags::NODIRATIME,
+                "relatime" => rustix::mount::MountFlags::RELATIME,
+                "strictatime" => rustix::mount::MountFlags::STRICTATIME,
+                _ => rustix::mount::MountFlags::empty(),
+            };
+        }
+        rustix::mount::mount_remount(point.as_str(), flags, "").map_err(|error| {
+            unavailable(format!(
+                "{point} could not be made read-only in the tree: {error}"
+            ))
+        })?;
+    }
+    Ok(())
+}
+
+/// A path as the mount table writes it: a space, a tab, a newline and a
+/// backslash as three octal digits after a backslash.
+fn unescaped(written: &str) -> String {
+    let mut out = String::with_capacity(written.len());
+    let mut rest = written;
+    while let Some(at) = rest.find('\\') {
+        out.push_str(&rest[..at]);
+        let code = rest
+            .get(at + 1..at + 4)
+            .and_then(|octal| u8::from_str_radix(octal, 8).ok());
+        if let Some(byte) = code {
+            out.push(char::from(byte));
+            rest = &rest[at + 4..];
+        } else {
+            out.push('\\');
+            rest = &rest[at + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Lay the tree kept on disk under a fresh upper layer, and answer where the

@@ -107,6 +107,18 @@ const TESTS: &[(&str, Test)] = &[
         "a run that fails changes nothing, and the next starts from the image",
         a_failed_run_changes_nothing,
     ),
+    (
+        "a link in the tree never leads what the sandbox does out of it",
+        no_link_leads_out,
+    ),
+    (
+        "a link left where the package cache was leads nothing out",
+        the_cache_is_handed_back_where_it_is,
+    ),
+    (
+        "everything under /sys is read-only, and no terminal is the programs'",
+        nothing_to_write_to_outside,
+    ),
 ];
 
 fn main() -> ExitCode {
@@ -1101,4 +1113,105 @@ fn a_failed_run_changes_nothing(work: &Path) {
         )
         .unwrap_or_else(|error| panic!("{error}"));
     assert!(tree.exists("/third"));
+}
+
+/// A directory beside the sandbox's, with a file in it that has to be there
+/// afterwards, as it was: what a link out of the tree would reach.
+fn outside(work: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let outside = work.join("outside");
+    std::fs::create_dir_all(&outside).expect("a directory outside");
+    let precious = outside.join("precious");
+    std::fs::write(&precious, b"stays").expect("a file outside");
+    std::fs::set_permissions(&precious, std::fs::Permissions::from_mode(0o4755))
+        .expect("setuid, which a chown would take away");
+    outside
+}
+
+fn untouched(outside: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let precious = outside.join("precious");
+    assert_eq!(
+        std::fs::read(&precious).expect("still there"),
+        b"stays",
+        "the file outside is gone"
+    );
+    assert_eq!(
+        std::fs::metadata(&precious)
+            .expect("still there")
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o4755,
+        "the file outside was given away"
+    );
+}
+
+/// The process that reads back and folds in does not stand in the tree, so an
+/// absolute link there would be the build machine's path. A program replacing
+/// such a link with a directory, and a module doing the same between two runs,
+/// reach nothing outside the tree.
+fn no_link_leads_out(work: &Path) {
+    let outside = outside(work);
+    let sandbox = sandbox_in(&work.join("sandboxes"));
+    let mut tree = image();
+    tree.link("/var-run", outside.to_str().expect("text"))
+        .expect("linked");
+    tree.link("/elsewhere", outside.to_str().expect("text"))
+        .expect("linked");
+    sandbox
+        .run(
+            &mut tree,
+            &shell("rm /var-run && mkdir /var-run && touch /var-run/new"),
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+    untouched(&outside);
+    assert!(tree.exists("/var-run/new"));
+
+    // Between two runs, as a module would: the link a directory, a file in it
+    // written and taken away again.
+    tree.remove("/elsewhere").expect("removed");
+    tree.directory("/elsewhere", 0o755, Owner::ROOT)
+        .expect("made");
+    tree.write("/elsewhere/precious", b"brief", 0o644)
+        .expect("written");
+    tree.remove("/elsewhere/precious").expect("removed");
+    sandbox
+        .run(&mut tree, &shell("test -d /elsewhere"), &path_only())
+        .unwrap_or_else(|error| panic!("{error}"));
+    untouched(&outside);
+}
+
+/// A program can take the package cache's bind away and leave a link in its
+/// place; the cache is handed back where it is, and the link leads nowhere.
+fn the_cache_is_handed_back_where_it_is(work: &Path) {
+    let outside = outside(work);
+    let packages = work.join("packages");
+    let script = format!(
+        "umount /var/cache/apt/archives; rm -rf /var/cache/apt/archives && \
+         ln -s {} /var/cache/apt/archives",
+        outside.display()
+    );
+    let ran = sandbox_in(&work.join("sandboxes"))
+        .with_packages(&packages)
+        .ran(image(), &shell(&script), &path_only());
+    untouched(&outside);
+    // Refused or not, the link reached nothing: what it says is the sandbox's.
+    drop(ran);
+}
+
+/// `/sys` is read-only all the way down -- the cgroups the build runs in
+/// among them -- and the programs have no terminal to reach a person through.
+fn nothing_to_write_to_outside(work: &Path) {
+    let produced = run(
+        work,
+        "set -e
+         grep ' /sys' /proc/self/mounts | grep -v ' ro[, ]' > /writable || true
+         if (echo x > /dev/tty) 2>/dev/null; then echo reached > /terminal; fi",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let writable = String::from_utf8_lossy(produced.read("/writable").expect("written"));
+    assert_eq!(writable, "", "writable under /sys");
+    assert!(!produced.exists("/terminal"), "a terminal was reached");
 }

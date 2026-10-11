@@ -722,4 +722,37 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
     let error = read_upper(&upper, &lower).expect_err("refused");
     fs::set_permissions(upper.join("d"), fs::Permissions::from_mode(0o755)).expect("open");
     assert!(error.to_string().starts_with("/d"), "{error}");
+
+    // And a lower layer that cannot even be looked at, rather than taken for
+    // one that has nothing.
+    fs::set_permissions(&lower, fs::Permissions::from_mode(0o600)).expect("shut");
+    let error = read_upper(&upper, &lower).expect_err("refused");
+    fs::set_permissions(&lower, fs::Permissions::from_mode(0o755)).expect("open");
+    assert_eq!(
+        error.kind(),
+        std::io::ErrorKind::PermissionDenied,
+        "{error}"
+    );
+}
+
+#[test]
+fn a_link_below_an_opaque_directory_hides_nothing_it_points_at() {
+    // The lower layer is read by a process that does not stand in the tree:
+    // a link there to a directory outside is not followed, and hides nothing.
+    let workspace = Workspace::new("opaque-link");
+    let (upper, lower) = (workspace.0.join("upper"), workspace.0.join("lower"));
+    let outside = workspace.0.join("outside");
+    left(&outside.join("precious"), "stays");
+    fs::create_dir_all(&lower).expect("a directory");
+    std::os::unix::fs::symlink(&outside, lower.join("run")).expect("a link out");
+    fs::create_dir_all(upper.join("run")).expect("a directory");
+    rustix::fs::lsetxattr(
+        upper.join("run"),
+        "user.overlay.opaque",
+        b"y",
+        rustix::fs::XattrFlags::empty(),
+    )
+    .expect("opaque");
+    let changes = read_upper(&upper, &lower).expect("read back");
+    assert!(changes.gone.is_empty(), "{:?}", changes.gone);
 }
