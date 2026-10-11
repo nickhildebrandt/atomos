@@ -136,7 +136,7 @@ level is the one the code assigns:
 | --- | --- | --- |
 | `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive" |
 | `networks:configured/<network>` | L2 | `nmcli` knows a connection by exactly that name |
-| `networks:address/<network>` | L2 | `nmcli` shows the address, or `auto` for `dhcp`, or `pppoe` — what the profile holds, not yet what the interface answers on |
+| `networks:address/<network>` | L2 | `nmcli` shows the method `manual` and the address, each a whole line so that `10.0.0.1/2` cannot pass on `10.0.0.1/24` — or `auto` for `dhcp`, or the type `pppoe`: what the profile holds, not yet what the interface answers on |
 | `networks:up/<network>` | L3 | `ip -o link show dev <network>` says `LOWER_UP`, a carrier, and `ip -4 -o address show dev <network>` shows `inet <address> ` as the kernel writes it — or for `dhcp` an address of global scope, which only a server's answer gives it: not a link-local one, and not by the `dynamic` flag, which an infinite lease lacks. What the profile came to. Not for `pppoe`, whose session has claims of its own |
 | `networks:on_port/<network>` | L3 | A network whose socket the configuration names, untagged: `/sys/class/net/<network>/address` is that hardware address, or `readlink -f /sys/class/net/<network>/device` ends in that PCI slot — the device of the network's name is the socket the file says (Q-119) |
 | `networks:tagged/<network>` | L3 | The same, tagged: `/proc/net/vlan/config` lists a VLAN device of the network's name with its id — the kernel's own table, the name padded as it pads it so that 2 cannot pass on 20 |
@@ -147,8 +147,8 @@ level is the one the code assigns:
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |
 | `networks:aggregated/<network>` | L4 | A bond in LACP: its active aggregator holds every socket and names a partner — which a bond whose switch never answered does not have, each socket then being an aggregator of its own. The switch's answer as much as the machine's |
-| `networks:public/<network>` | L3 | `ip route show default` leaves through it |
-| `networks:wlan/<network>` | L2 | `nmcli` shows the SSID |
+| `networks:public/<network>` | L3 | `ip route get 192.0.2.1` — the route the kernel takes, not a list of routes — leaves by ` dev <network> `, the name whole so that `wan` cannot pass on `wan_lte` |
+| `networks:wlan/<network>` | L2 | The SSID `nmcli` shows is the declared one, compared whole, with the backslashes and colons `nmcli -g` escapes escaped alike |
 | `networks:wlan_secret_not_in_image/<network>` | L1 | No keyfile under `/etc/NetworkManager/system-connections` has a `psk=` line: the passphrase did not become a literal on the way into the image. Every keyfile, not one by a name the installer may write differently |
 | `networks:pppoe_user/<network>` | L2 | `nmcli` shows the account name |
 | `networks:pppoe_secret_not_in_image/<network>` | L2 | `pppoe.password-flags` is `1`: an agent holds the secret, the profile does not |

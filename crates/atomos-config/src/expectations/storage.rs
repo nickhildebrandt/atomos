@@ -12,7 +12,7 @@
 //! devices are LUKS; not declaring it produces the claim that they are not, so
 //! that "we thought this pool was encrypted" is a question a test can answer.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Check, Expectation, Level, Origin, quoted};
 use crate::schema::{Config, Mounted, Pool};
 
 /// Four claims per pool, plus two per subvolume -- each where it is mounted,
@@ -92,7 +92,8 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
             origin: Origin::declared("storage.pools.disks", pool.disks.defined.line()),
             check: Check::CommandOutputContains {
                 argv: btrfs_show(name),
-                needle: format!("Total devices {}", pool.disks.value),
+                // With what follows it, so that 1 cannot pass on 10.
+                needle: format!("Total devices {} FS", pool.disks.value),
             },
         },
     ];
@@ -190,9 +191,18 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
                 "storage.pools.subvolumes.name",
                 subvolume.name.defined.line(),
             ),
-            check: Check::CommandOutputContains {
-                argv: findmnt(mount, "OPTIONS"),
-                needle: format!("subvol=/{}", subvolume.name.value),
+            // One option of the list, whole: `subvol=/www` is a part of
+            // `subvol=/www_old`.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "findmnt -n -o OPTIONS {} | tr , '\\n' | grep -qx {}",
+                        quoted(mount),
+                        quoted(&format!("subvol=/{}", subvolume.name.value))
+                    ),
+                ],
             },
         },
     ]

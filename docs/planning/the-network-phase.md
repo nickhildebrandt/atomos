@@ -39,7 +39,7 @@ preference; three things already written down require it:
 - The ruleset says `iifname "private"`, and an nftables rule cannot say
   "whatever device NetworkManager gave this connection".
 - The derived expectations ask the running machine `nmcli connection show
-  private` and `ip route show default`, and a claim that cannot name the thing
+  private` and `ip route get`, and a claim that cannot name the thing
   it is about is not a claim.
 
 There are exactly two ways such a device comes to exist, and the port rule

@@ -175,6 +175,19 @@ fn every_declared_package_is_claimed_installed() {
             "no claim for {package}"
         );
     }
+    // dpkg's record of the package, by its whole name: `vim` is not found
+    // in the record of `vim-common`.
+    let listed = expectations
+        .iter()
+        .find(|e| e.id == "packages:listed/vim")
+        .expect("the listed claim");
+    assert_eq!(
+        listed.check,
+        Check::FileContains {
+            path: "/var/lib/dpkg/status".to_owned(),
+            needle: "Package: vim\n".to_owned(),
+        }
+    );
 }
 
 #[test]
@@ -872,7 +885,8 @@ fn a_dhcp_consumer_is_claimed_to_use_automatic_addressing() {
     let Check::CommandOutputContains { needle, .. } = &claim.check else {
         panic!("expected a command check");
     };
-    assert_eq!(needle, "auto");
+    // The method's whole line, as a static address's claim takes its own.
+    assert_eq!(needle, "auto\n");
 }
 
 #[test]
@@ -1022,12 +1036,17 @@ fn a_subvolume_claims_both_its_filesystem_and_its_identity() {
         .iter()
         .find(|e| e.id == "storage:subvol/var/lib/postgresql")
         .expect("the subvolume claim");
-    let Check::CommandOutputContains { needle, .. } = &subvol.check else {
-        panic!("expected a command check");
-    };
+    // One mount option matched whole: "subvol=/postgres" is inside
+    // "subvol=/postgres_old", and mounting the wrong subvolume is silent.
     assert_eq!(
-        needle, "subvol=/postgres",
-        "mounting the wrong subvolume is silent"
+        subvol.check,
+        Check::CommandSucceeds {
+            argv: argv(&[
+                "sh",
+                "-c",
+                "findmnt -n -o OPTIONS '/var/lib/postgresql' | tr , '\\n' | grep -qx 'subvol=/postgres'",
+            ]),
+        }
     );
 }
 
@@ -1050,7 +1069,8 @@ fn the_declared_disk_count_is_claimed() {
     let Check::CommandOutputContains { needle, .. } = &claim.check else {
         panic!("expected a command check");
     };
-    assert_eq!(needle, "Total devices 4");
+    // Followed by the next word, so one disk is not found in "Total devices 10".
+    assert_eq!(needle, "Total devices 4 FS");
 }
 
 // --- firewall ----------------------------------------------------------
@@ -1276,10 +1296,17 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
         .iter()
         .find(|e| e.id == "networks:wlan/office")
         .expect("the ssid claim");
-    let Check::CommandOutputContains { needle, .. } = &ssid.check else {
-        panic!("expected a command check");
-    };
-    assert_eq!(needle, "OfficeNet");
+    // Compared whole, so "Office" is not found in "OfficeNet".
+    assert_eq!(
+        ssid.check,
+        Check::CommandSucceeds {
+            argv: argv(&[
+                "sh",
+                "-c",
+                "test \"$(nmcli -g 802-11-wireless.ssid connection show 'office')\" = 'OfficeNet'",
+            ]),
+        }
+    );
 
     // The one that matters: a reference in the configuration must not have
     // become a literal on the way into the image.
@@ -2699,11 +2726,14 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
         check_of(&expectations, "networks:backend"),
         running("NetworkManager.service")
     );
+    // The route the kernel would take, not a list of routes: a default route
+    // through "external_lte" names "external" as well, and a second default
+    // route of higher metric is listed but never taken.
     assert_eq!(
         check_of(&expectations, "networks:public/external"),
         Check::CommandOutputContains {
-            argv: argv(&["ip", "route", "show", "default"]),
-            needle: "external".to_owned(),
+            argv: argv(&["ip", "route", "get", "192.0.2.1"]),
+            needle: " dev external ".to_owned(),
         }
     );
     // Without a pool nothing outlives a boot (Q-114): the condition that would

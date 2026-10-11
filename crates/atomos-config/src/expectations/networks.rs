@@ -11,7 +11,7 @@
 //! nowhere in the image. The configuration cannot hold a secret, and this is
 //! the check that the vault reference stayed a reference all the way through.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Check, Expectation, Level, Origin, quoted};
 use crate::schema::networks::{pppoe_port, pppoe_vlan};
 use crate::schema::{Authentication, Config, Network, Role};
 
@@ -92,10 +92,13 @@ fn connection(network: &Network) -> Vec<Expectation> {
                         "show",
                         name,
                     ]),
+                    // Each value on a line of its own, the method first: the
+                    // whole of both, so that 10.0.0.1/2 cannot pass on
+                    // 10.0.0.1/24.
                     needle: if address == "dhcp" {
-                        "auto".to_owned()
+                        "auto\n".to_owned()
                     } else {
-                        address.to_owned()
+                        format!("manual\n{address}\n")
                     },
                 },
             },
@@ -529,14 +532,15 @@ fn public(network: &Network) -> Vec<Expectation> {
         id: format!("networks:public/{}", network.name.value),
         level: Level::Three,
         origin: Origin::declared("networks.public", public.defined.line()),
+        // The route the kernel takes, not the routes it has: a second default
+        // of a worse metric is not the way out. To an address that is nobody's
+        // (TEST-NET-1), so that asking sends nothing -- and the device whole,
+        // so that `wan` cannot pass on `wan_lte`.
         check: Check::CommandOutputContains {
-            argv: vec![
-                "ip".to_owned(),
-                "route".to_owned(),
-                "show".to_owned(),
-                "default".to_owned(),
-            ],
-            needle: network.name.value.clone(),
+            argv: ["ip", "route", "get", "192.0.2.1"]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: format!(" dev {} ", network.name.value),
         },
     }]
 }
@@ -550,15 +554,19 @@ fn wlan(network: &Network) -> Vec<Expectation> {
             id: format!("networks:wlan/{}", network.name.value),
             level: Level::Two,
             origin: Origin::declared("networks.wlan.ssid", wlan.ssid.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: nmcli(&[
-                    "-g",
-                    "802-11-wireless.ssid",
-                    "connection",
-                    "show",
-                    &network.name.value,
-                ]),
-                needle: wlan.ssid.value.clone(),
+            // The whole answer, as `nmcli` prints a value: with `:` and `\`
+            // escaped -- so that `home` cannot pass on `home-guest`, and
+            // `Cafe:Guest` passes on itself.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "test \"$(nmcli -g 802-11-wireless.ssid connection show {})\" = {}",
+                        quoted(&network.name.value),
+                        quoted(&wlan.ssid.value.replace('\\', "\\\\").replace(':', "\\:"))
+                    ),
+                ],
             },
         },
         // The negative that matters: the passphrase is a reference in the

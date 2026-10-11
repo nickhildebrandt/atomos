@@ -15,7 +15,7 @@
 //! cannot look at its own screen from inside.
 
 use super::services::BASELINE_AS_SYSTEMD_SHOWS;
-use super::{Check, Expectation, Level, Origin};
+use super::{Check, Expectation, Level, Origin, quoted};
 use crate::schema::Config;
 use crate::schema::kiosk::{Display, Kiosk, UNIT};
 
@@ -197,12 +197,6 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
             argv: vec!["sh".to_owned(), "-c".to_owned(), script],
         },
     }
-}
-
-/// A word as `sh` reads it back: in single quotes, and each single quote in it
-/// closed, escaped and opened again -- an address may hold one.
-fn quoted(word: &str) -> String {
-    format!("'{}'", word.replace('\'', "'\\''"))
 }
 
 /// The baseline as systemd reads the kiosk's unit -- with a browser's three

@@ -8,7 +8,7 @@
 //! off it -- and the subvolume where one is named, and that it is mounted the
 //! way every mount of atomos's is, with no device nodes and no set-user-ID.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Check, Expectation, Level, Origin, quoted};
 use crate::schema::{Config, mounts::Found};
 
 /// Four claims at most per mount.
@@ -103,10 +103,4 @@ fn answered(id: String, origin: Origin, path: &str, column: &str, value: &str) -
             needle: format!("{value}\n"),
         },
     }
-}
-
-/// A word as `sh` reads it back: in single quotes, each single quote in it
-/// closed, escaped and opened again.
-fn quoted(word: &str) -> String {
-    format!("'{}'", word.replace('\'', "'\\''"))
 }

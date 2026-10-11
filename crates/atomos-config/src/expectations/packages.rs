@@ -33,7 +33,8 @@ pub(super) fn derive(packages: &[Spanned<String>]) -> Vec<Expectation> {
             origin,
             check: Check::FileContains {
                 path: "/var/lib/dpkg/status".to_owned(),
-                needle: format!("Package: {name}"),
+                // The line whole, so that `vim` cannot pass on `vim-common`.
+                needle: format!("Package: {name}\n"),
             },
         });
     }

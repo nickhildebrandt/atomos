@@ -393,6 +393,13 @@ pub struct Expectation {
     pub check: Check,
 }
 
+/// A word as `sh` reads it back: in single quotes, each single quote in it
+/// closed, escaped and opened again -- an address, a path or a network's name
+/// may hold one.
+fn quoted(word: &str) -> String {
+    format!("'{}'", word.replace('\'', "'\\''"))
+}
+
 /// That dpkg installed a package, and was asked to.
 ///
 /// The status in brackets, so that the needle is the whole of it:
