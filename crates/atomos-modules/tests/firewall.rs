@@ -313,6 +313,46 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     );
 }
 
+/// The router, its route narrowed to eight groups whose names are long: a
+/// named limit whose name, joined, would be longer than nftables takes.
+fn many_groups() -> String {
+    let mut groups = String::new();
+    let mut names = Vec::new();
+    for i in 0..8 {
+        let name = format!("a_group_with_a_long_name_{i:03}");
+        let _ = std::fmt::Write::write_fmt(
+            &mut groups,
+            format_args!(
+                "    - name: {name}\n      network: private\n      clients:\n        - ip: \
+                 192.168.10.{}\n",
+                60 + i
+            ),
+        );
+        names.push(name);
+    }
+    ROUTER
+        .replace("  routes:\n", &format!("{groups}  routes:\n"))
+        .replace(
+            "only: [printers]",
+            &format!("only: [printers, {}]", names.join(", ")),
+        )
+}
+
+#[test]
+fn a_limit_s_name_fits_what_nftables_takes() {
+    // Longer than 255 characters, nftables refuses the whole ruleset, and the
+    // machine boots with none.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(&many_groups(), &sandbox));
+    let name = baseline
+        .split("limit name \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("a named limit");
+    assert!(name.len() <= 255, "{} characters: {name}", name.len());
+    assert!(name.starts_with("route.private.external.for."), "{name}");
+}
+
 /// The router, its way out a PPPoE session.
 fn dialling_router() -> String {
     ROUTER.replace(
@@ -756,11 +796,11 @@ fn every_service_this_machine_offers_has_a_ceiling() {
     ));
 
     for rule in [
-        "iifname \"private\" udp dport 53 add @served.dns.private { ip saddr limit rate over 200/second } drop",
+        "iifname \"private\" udp dport 53 add @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop",
         // Over TCP by new conversation, as every TCP ceiling: a question is
         // a handshake and several packets.
-        "iifname \"private\" tcp dport 53 ct state new add @served.dns_tcp.private { ip saddr limit rate over 200/second } drop",
-        "iifname \"private\" udp dport 123 add @served.ntp.private { ip saddr limit rate over 60/minute } drop",
+        "iifname \"private\" tcp dport 53 ct state new add @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } drop",
+        "iifname \"private\" udp dport 123 add @served.ntp.private { ip saddr limit rate over 60/minute burst 8 packets } drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -916,6 +956,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         ("a machine that serves a network", serving),
         ("a router, with groups, limits and translation", ROUTER),
         ("a router whose way out is a PPPoE session", &dialling_router()),
+        ("a route narrowed to eight long-named groups", &many_groups()),
         (
             "a router whose limits are in bytes",
             &ROUTER

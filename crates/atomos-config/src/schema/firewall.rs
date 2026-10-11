@@ -282,6 +282,12 @@ pub fn group_set(group: &str) -> String {
 /// The named limit a route entry's rate is, shared by every rule the entry
 /// becomes (Q-095): its pair, and the groups it is narrowed to, which tell it
 /// from the pair's other entries.
+///
+/// At most the 255 characters nftables takes for a name: one longer makes it
+/// refuse the whole ruleset, and a machine whose ruleset is refused boots with
+/// none at all. A name that would be longer keeps its beginning, for whoever
+/// reads the ruleset, and ends in a digest of the whole, which keeps two such
+/// names apart.
 #[must_use]
 pub fn route_limit(route: &Route) -> String {
     let mut name = format!("route.{}.{}", route.from.value, route.to.value);
@@ -295,8 +301,20 @@ pub fn route_limit(route: &Route) -> String {
         name.push_str(".for.");
         name.push_str(&groups.join("."));
     }
-    name
+    if name.len() <= NFT_NAME {
+        return name;
+    }
+    // FNV-1a: stable across builds and machines, and only ever asked to tell
+    // apart names that already share their first two hundred characters.
+    let digest = name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    let kept = NFT_NAME - 1 - 16;
+    format!("{}.{digest:016x}", &name[..kept])
 }
+
+/// The longest name nftables takes for a set or a named limit.
+const NFT_NAME: usize = 255;
 
 /// A rate as a named limit holds it, the way `nft list limit` prints one: the
 /// form [`nft_limit`] gives, less the keyword and the burst, which nftables

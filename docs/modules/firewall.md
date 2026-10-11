@@ -96,18 +96,22 @@ What is opened, and from where. Nothing else is:
 
 | Opening | Protocol and port | From | Ceiling per client | Counted |
 | --- | --- | --- | --- | --- |
-| The resolver | `udp/53`, `tcp/53` | each `provider` network | 200 a second, by address | every packet |
+| The resolver | `udp/53`, `tcp/53` | each `provider` network | 200 a second, a burst of 100, by address | every packet |
 | DHCP | `udp/67` | each `provider` network with a `dhcp` block | 60 a minute, **by hardware address** | every packet |
-| The clock | `udp/123` | each `provider` network | 60 a minute, by address | every packet |
+| The clock | `udp/123` | each `provider` network | 60 a minute, a burst of 8, by address | every packet |
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
-| A declared service | `tcp/<port>` | each network in its `reachable_from` | 300 a second, by address | new connections |
+| A declared service | `tcp/<port>` | each network in its `reachable_from` | 300 a second, a burst of 50, by address | new connections |
 
 Why each number is what it is, as the module records it:
 
 - **The resolver**: a machine at work makes a handful of queries a second, and a
-  browser opening a page with fifty hosts on it a burst of perhaps fifty. Two
-  hundred is several times the worst honest burst and still two orders of
-  magnitude below what a reflection attack needs.
+  browser opening a page with fifty hosts on it a burst of perhaps a hundred —
+  an address of each family for every host. Two hundred is several times that
+  and still two orders of magnitude below what a reflection attack needs. The
+  burst is said because nftables' own is five packets, which drops most of a
+  page's questions and leaves the browser asking again five seconds later; a
+  declared service's fifty and the clock's eight are the same reasoning — a
+  browser's parallel connections, chrony's `iburst` at start.
 - **DHCP** is counted by hardware address because a client asks before it has an
   address: a discover comes from `0.0.0.0`, and counting by address would put
   every client into one bucket. Sixty a minute is a machine rebooting in a loop

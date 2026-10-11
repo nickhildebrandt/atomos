@@ -527,10 +527,13 @@ const SSH_PORT: u16 = 22;
 /// How many queries one client may make of the resolver.
 ///
 /// A machine at work makes a handful a second; a browser opening a page with
-/// fifty hosts on it makes a burst of perhaps fifty. Two hundred a second is
-/// several times the worst honest burst and still two orders of magnitude below
-/// what a reflection attack needs to be useful.
-const DNS_RATE: &str = "200/second";
+/// fifty hosts on it makes a burst of perhaps a hundred -- an address of each
+/// family for every host, at once. Two hundred a second is several times that,
+/// and still two orders of magnitude below what a reflection attack needs to
+/// be useful; and the burst is said, because nftables' own is five packets,
+/// which drops a page's questions and leaves the browser waiting five seconds
+/// to ask again.
+const DNS_RATE: &str = "200/second burst 100 packets";
 
 /// How often one piece of hardware may ask for an address.
 ///
@@ -542,8 +545,9 @@ const DHCP_RATE: &str = "60/minute";
 /// How often one client may ask what time it is.
 ///
 /// A client polls every sixty-four seconds at its most eager. Sixty a minute is
-/// sixty times that.
-const NTP_RATE: &str = "60/minute";
+/// sixty times that -- and a client starting up asks several times at once
+/// (chrony's `iburst`), which the burst lets through.
+const NTP_RATE: &str = "60/minute burst 8 packets";
 
 /// How often one client may start an SSH connection.
 ///
@@ -561,7 +565,8 @@ const SSH_RATE: &str = "30/minute";
 /// a second from one address is not a client, it is a test. It counts
 /// connections rather than packets precisely because the traffic *inside* a
 /// connection is the operator's business and not something to cap by guess.
-const SERVICE_RATE: &str = "300/second";
+/// A browser opens several at once, which the burst lets through.
+const SERVICE_RATE: &str = "300/second burst 50 packets";
 
 /// A count and what it counts, as a person says it: `1 opening`, `6 openings`.
 fn counted(count: usize, what: &str) -> String {

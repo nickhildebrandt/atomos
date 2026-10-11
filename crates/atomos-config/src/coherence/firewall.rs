@@ -384,9 +384,6 @@ fn routes_name_declared_groups(path: &str, config: &Config) -> Result<(), Config
     Ok(())
 }
 
-/// A group names clients on one network. Using it to narrow a route that
-/// starts somewhere else narrows nothing: none of those clients is ever the
-/// source.
 /// A group's rates, and its clients', limit the routes narrowed to the group.
 ///
 /// So a rate on a group no route lists in `only` limits nothing, and is the
@@ -438,6 +435,9 @@ fn a_rate_has_a_route_to_limit(path: &str, config: &Config) -> Result<(), Config
     Ok(())
 }
 
+/// A group names clients on one network. Using it to narrow a route that
+/// starts somewhere else narrows nothing: none of those clients is ever the
+/// source.
 fn groups_are_used_from_their_own_network(path: &str, config: &Config) -> Result<(), ConfigError> {
     // routes_name_declared_groups ran first, so every name resolves.
     let used = config.firewall.routes.iter().flat_map(|route| {
