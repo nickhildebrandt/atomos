@@ -437,13 +437,18 @@ impl Machine {
         })
     }
 
-    /// Read the serial line until something is true of it, or the patience
-    /// runs out.
+    /// Read the serial line until something is true of its whole lines, or
+    /// the patience runs out -- and then all of it, the line it is in the
+    /// middle of included, which is where a machine that hangs stopped.
     fn waiting(&self, patience: Duration, enough: impl Fn(&str) -> bool) -> String {
         let deadline = Instant::now() + patience;
         loop {
             let said = self.said();
-            if enough(&said) || Instant::now() > deadline {
+            let whole = whole_lines(&said);
+            if enough(whole) {
+                return whole.to_owned();
+            }
+            if Instant::now() > deadline {
                 return said;
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -467,6 +472,14 @@ impl Drop for Machine {
 /// the whole log into nothing -- a wait that times out holding an empty log.
 fn heard(serial: &Path) -> String {
     String::from_utf8_lossy(&std::fs::read(serial).unwrap_or_default()).into_owned()
+}
+
+/// What was said up to the end of its last whole line. A line reaches the
+/// serial log in more than one write, and a marker found in the first is a
+/// line read before its end: the summary of 72 claims answered was once read
+/// as `TESTD summary 72`, and as no claim answered at all.
+fn whole_lines(said: &str) -> &str {
+    &said[..said.rfind('\n').map_or(0, |end| end + 1)]
 }
 
 /// What a machine said, without the terminal's own half of it.
@@ -578,7 +591,22 @@ impl Drop for Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{heard, plain};
+    use super::{heard, plain, whole_lines};
+
+    #[test]
+    fn a_line_still_being_written_is_not_read() {
+        assert_eq!(
+            whole_lines("TESTD ok a\nTESTD summary 72"),
+            "TESTD ok a\n",
+            "the summary is read once its line has ended"
+        );
+        assert_eq!(
+            whole_lines("TESTD summary 72 answered, 1 failed\n"),
+            "TESTD summary 72 answered, 1 failed\n"
+        );
+        assert_eq!(whole_lines("nothing ended yet"), "");
+        assert_eq!(whole_lines(""), "");
+    }
 
     #[test]
     fn a_command_ends_at_the_string_terminator_as_well_as_at_a_bell() {
