@@ -81,8 +81,8 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::{
-    Client, Group, Protocol as SchemaProtocol, Role, Route, bound_set, group_set, nft_limit,
-    nft_named_limit, nft_saddr, parse_port, route_limit,
+    Client, Group, Protocol as SchemaProtocol, Rated, Role, Route, Way, bound_set, client_limit,
+    group_limit, group_set, nft_named_limit, parse_port, route_limit,
 };
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
@@ -778,86 +778,349 @@ fn split(group: &Group) -> (Vec<&Client>, Vec<&Client>) {
 /// which is a limit on new conversations wearing the name of a limit on
 /// traffic. Above it, every forwarded packet is counted.
 ///
-/// The three levels — client, group, route — are three rules, in that order,
-/// each counting on its own. Nothing is summed, so the strictest bites first
-/// and none of them widens anything: a limit can only ever drop (§11b).
+/// **Each way on its own** (Q-124): `egress` counts what the source network
+/// sends, by the rules' own match, and `ingress` what comes back to it — the
+/// replies of the conversations it began, told by conntrack's record of how
+/// each began. Without the second, a rate on the way out held the upload and
+/// let the download run at the line's speed.
+///
+/// The three levels — client, group, route — are separate named limits, each
+/// counting on its own. Nothing is summed, so the strictest bites first and
+/// none of them widens anything: a limit can only ever drop (§11b). A group's
+/// and a client's are counted by the routes narrowed to the group and nothing
+/// else, one bucket each way however many routes those are; on each pair, what
+/// those routes carry together, so that no packet is counted twice.
 ///
 /// A rate counts **packets**, which is what nftables counts and what
 /// `<count>/<window>` says without a unit
 /// ([Q-036](../../../docs/QUESTIONS.md)).
 fn limits(config: &Config) -> String {
-    let mut out = String::new();
+    let mut out: Vec<String> = Vec::new();
 
-    for route in &config.firewall.routes {
-        let from = &route.from.value;
-        for group in groups_of(config, route) {
-            for client in &group.clients {
-                let Some(limit) = client.rate.as_ref().and_then(|rate| nft_limit(&rate.value))
-                else {
-                    continue;
-                };
-                let _ = writeln!(
-                    out,
-                    "\t\tiifname \"{from}\" ip saddr {} {limit} drop\t# one client in {}",
-                    client.ip.value, group.name.value
-                );
-            }
-            let Some(limit) = group.rate.as_ref().and_then(|rate| nft_limit(&rate.value)) else {
-                continue;
-            };
-            let _ = writeln!(
-                out,
-                "\t\tiifname \"{from}\" {} {limit} drop\t# {} together",
-                nft_saddr(group.clients.iter().map(|client| client.ip.value.as_str())),
-                group.name.value
+    for group in &config.firewall.groups {
+        let pairs = narrowed_to(config, group);
+        let name = &group.name.value;
+        for client in &group.clients {
+            let Some(rate) = &client.rate else { continue };
+            let ip = &client.ip.value;
+            let (sent, replied) = (
+                vec![format!(" ip saddr {ip}")],
+                vec![format!(" ct original ip saddr {ip}")],
             );
+            for (way, (from, to, carriage)) in held(&rate.value, &pairs) {
+                out.extend(through(
+                    way,
+                    (from, to),
+                    (&sent, &replied),
+                    carriage,
+                    (
+                        &client_limit(name, ip, way),
+                        &format!("one client in {name}"),
+                    ),
+                ));
+            }
         }
+        let Some(rate) = &group.rate else { continue };
+        let (sent, replied) = (sent_by(group), replied_to(group));
+        for (way, (from, to, carriage)) in held(&rate.value, &pairs) {
+            out.extend(through(
+                way,
+                (from, to),
+                (&sent, &replied),
+                carriage,
+                (&group_limit(name, way), &format!("{name} together")),
+            ));
+        }
+    }
 
-        // What the entry permits, counted together: each of its rules -- a
-        // TCP and a UDP one, a loose and a bound set -- goes through the one
-        // named limit, so one ceiling stays one (Q-095). Not the pair's
-        // traffic as a whole: a rate on the web for everyone does not slow
-        // the administrators' SSH beside it.
-        if route.rate.is_some() {
-            let name = route_limit(route);
-            for source in sources(config, route) {
-                for carried in carried(route) {
-                    let _ = writeln!(
-                        out,
-                        "\t\tiifname \"{from}\" oifname \"{}\"{source} {carried} limit name \
-                         \"{name}\" drop\t# what this entry permits",
-                        route.to.value
-                    );
+    // What the entry permits, counted together: each of its rules -- a TCP
+    // and a UDP one, a loose and a bound set -- goes through the one named
+    // limit, so one ceiling stays one (Q-095). Not the pair's traffic as a
+    // whole: a rate on the web for everyone does not slow the administrators'
+    // SSH beside it.
+    for route in &config.firewall.routes {
+        let Some(rate) = &route.rate else { continue };
+        let (sent, replied) = if route.only.is_empty() {
+            (vec![String::new()], vec![String::new()])
+        } else {
+            let groups = groups_of(config, route);
+            (
+                groups.iter().flat_map(|group| sent_by(group)).collect(),
+                groups.iter().flat_map(|group| replied_to(group)).collect(),
+            )
+        };
+        let carriage = Carriage::of(route);
+        for way in Way::BOTH {
+            if rate.value.way(way).is_none() {
+                continue;
+            }
+            out.extend(through(
+                way,
+                (&route.from.value, &route.to.value),
+                (&sent, &replied),
+                &carriage,
+                (&route_limit(route, way), "what this entry permits"),
+            ));
+        }
+    }
+
+    // Two routes may narrow one group to the same pair with the same ports;
+    // their rules are then one rule, and a packet goes through it once.
+    let mut seen = std::collections::BTreeSet::new();
+    out.retain(|line| seen.insert(line.clone()));
+    if out.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n\t\t# How much crosses, before what crosses: above the state check, so\n\
+         \t\t# that a limit counts every packet rather than the first of each\n\
+         \t\t# conversation. Each way on its own -- what a network sends, and the\n\
+         \t\t# replies it gets -- and each limit on its own; the strictest bites\n\
+         \t\t# first.\n{}",
+        out.concat()
+    )
+}
+
+/// The ways a rate holds, each with every pair the rate is counted on.
+fn held<'a>(
+    rate: &Rated,
+    pairs: &'a [(String, String, Carriage)],
+) -> Vec<(Way, (&'a str, &'a str, &'a Carriage))> {
+    Way::BOTH
+        .into_iter()
+        .filter(|way| rate.way(*way).is_some())
+        .flat_map(|way| {
+            pairs
+                .iter()
+                .map(move |(from, to, carriage)| (way, (from.as_str(), to.as_str(), carriage)))
+        })
+        .collect()
+}
+
+/// The rules that count one way of one pair through a named limit: one per
+/// source clause and per protocol carried.
+///
+/// The way out is matched as the route's own rules match it; the way back by
+/// what conntrack recorded of how the conversation began -- who began it, and
+/// to which port -- because a reply carries neither as its own.
+fn through(
+    way: Way,
+    (from, to): (&str, &str),
+    (sent, replied): (&[String], &[String]),
+    carriage: &Carriage,
+    (name, what): (&str, &str),
+) -> Vec<String> {
+    let mut out = Vec::new();
+    match way {
+        Way::Egress => {
+            for source in sent {
+                for carried in carriage.sent() {
+                    out.push(format!(
+                        "\t\tiifname \"{from}\" oifname \"{to}\"{source} {carried} limit name \
+                         \"{name}\" drop\t# {what}, egress\n"
+                    ));
+                }
+            }
+        }
+        Way::Ingress => {
+            for source in replied {
+                for carried in carriage.replied() {
+                    out.push(format!(
+                        "\t\tiifname \"{to}\" oifname \"{from}\" ct direction reply{source} \
+                         {carried} limit name \"{name}\" drop\t# {what}, ingress\n"
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// What a group's clients send from, as the route's rules match it: a clause
+/// per set.
+fn sent_by(group: &Group) -> Vec<String> {
+    let (loose, bound) = split(group);
+    let name = &group.name.value;
+    let mut out = Vec::new();
+    if !loose.is_empty() {
+        out.push(format!(" ip saddr @{}", group_set(name)));
+    }
+    if !bound.is_empty() {
+        out.push(format!(" ether saddr . ip saddr @{}", bound_set(name)));
+    }
+    out
+}
+
+/// The replies to a group's clients, by who began the conversation. A reply
+/// comes from the other network's side, so a client's hardware address is not
+/// in it: the bound clients are their addresses, which the way out has held to
+/// their hardware already.
+fn replied_to(group: &Group) -> Vec<String> {
+    let (loose, bound) = split(group);
+    let mut out = Vec::new();
+    if !loose.is_empty() {
+        out.push(format!(
+            " ct original ip saddr @{}",
+            group_set(&group.name.value)
+        ));
+    }
+    if !bound.is_empty() {
+        out.push(format!(" ct original ip saddr {}", addresses(&bound)));
+    }
+    out
+}
+
+/// Clients' addresses as `nft list ruleset` prints a match on them: one bare,
+/// several as a set in ascending order -- by number, which is how nftables
+/// orders them, and not as text, which puts .100 before .51.
+fn addresses(clients: &[&Client]) -> String {
+    let mut sorted: Vec<&str> = clients
+        .iter()
+        .map(|client| client.ip.value.as_str())
+        .collect();
+    sorted.sort_by_key(|address| atomos_config::schema::networks::parse_octets(address));
+    match sorted.as_slice() {
+        [one] => (*one).to_owned(),
+        several => format!("{{ {} }}", several.join(", ")),
+    }
+}
+
+/// The pairs the routes narrowed to a group cross, each with what those
+/// routes carry on it together.
+fn narrowed_to(config: &Config, group: &Group) -> Vec<(String, String, Carriage)> {
+    let mut pairs: Vec<(String, String, Carriage)> = Vec::new();
+    for route in &config.firewall.routes {
+        if !route.only.iter().any(|only| only.value == group.name.value) {
+            continue;
+        }
+        let carriage = Carriage::of(route);
+        let (from, to) = (&route.from.value, &route.to.value);
+        match pairs
+            .iter_mut()
+            .find(|(one, other, _)| one == from && other == to)
+        {
+            Some((_, _, together)) => together.join(&carriage),
+            None => pairs.push((from.clone(), to.clone(), carriage)),
+        }
+    }
+    pairs
+}
+
+/// What a route carries: every TCP and UDP port, or the ports it names by
+/// protocol, in the order it names them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Carriage {
+    every: bool,
+    tcp: Vec<u16>,
+    udp: Vec<u16>,
+}
+
+impl Carriage {
+    fn of(route: &Route) -> Self {
+        let mut carriage = Self {
+            every: route.ports.is_empty(),
+            tcp: Vec::new(),
+            udp: Vec::new(),
+        };
+        // Level one accepted every port, so each one parses.
+        for port in route
+            .ports
+            .iter()
+            .filter_map(|port| parse_port(&port.value))
+        {
+            let ports = match port.protocol {
+                SchemaProtocol::Tcp => &mut carriage.tcp,
+                SchemaProtocol::Udp => &mut carriage.udp,
+            };
+            if !ports.contains(&port.number) {
+                ports.push(port.number);
+            }
+        }
+        carriage
+    }
+
+    /// Both, as the one that carries everything either carries.
+    fn join(&mut self, other: &Self) {
+        self.every |= other.every;
+        for (mine, theirs) in [(&mut self.tcp, &other.tcp), (&mut self.udp, &other.udp)] {
+            for port in theirs {
+                if !mine.contains(port) {
+                    mine.push(*port);
                 }
             }
         }
     }
 
-    if out.is_empty() {
-        return out;
+    /// The protocols and ports in the way out, by the packet's own ports.
+    fn sent(&self) -> Vec<String> {
+        self.clauses(|protocol, ports| format!("{protocol} dport {{ {ports} }}"))
     }
-    format!(
-        "\n\t\t# How much crosses, before what crosses: above the state check, so\n\
-         \t\t# that a limit counts every packet rather than the first of each\n\
-         \t\t# conversation. Each counts on its own; the strictest bites first.\n{out}"
-    )
+
+    /// The same in the way back, by the port the conversation began to.
+    fn replied(&self) -> Vec<String> {
+        self.clauses(|protocol, ports| {
+            format!("meta l4proto {protocol} ct original proto-dst {{ {ports} }}")
+        })
+    }
+
+    fn clauses(&self, written: impl Fn(&str, &str) -> String) -> Vec<String> {
+        if self.every {
+            // No ports named means any TCP or UDP port -- and nothing else,
+            // which is what "everything else is forbidden in principle" looks
+            // like when it is written down rather than assumed.
+            return vec!["meta l4proto { tcp, udp }".to_owned()];
+        }
+        [("tcp", &self.tcp), ("udp", &self.udp)]
+            .into_iter()
+            .filter(|(_, ports)| !ports.is_empty())
+            .map(|(protocol, ports)| {
+                let ports: Vec<String> = ports.iter().map(u16::to_string).collect();
+                written(protocol, &ports.join(", "))
+            })
+            .collect()
+    }
 }
 
-/// The named limits the route entries' rates are, declared once in the table
-/// and used by every rule of their entry.
+/// The named limits the rates are, each way, declared once in the table and
+/// used by every rule that counts through them.
 fn named_limits(config: &Config) -> String {
-    let mut out = String::new();
-    for route in &config.firewall.routes {
-        let Some(rate) = route
-            .rate
-            .as_ref()
-            .and_then(|rate| nft_named_limit(&rate.value))
-        else {
-            continue;
-        };
-        let _ = writeln!(out, "\tlimit {} {{\n\t\t{rate}\n\t}}\n", route_limit(route));
+    let mut declared: Vec<(String, String)> = Vec::new();
+    let mut declare = |name: String, rate: Option<&str>| {
+        if let Some(limit) = rate.and_then(nft_named_limit) {
+            declared.push((name, limit));
+        }
+    };
+    for group in &config.firewall.groups {
+        let name = &group.name.value;
+        for client in &group.clients {
+            if let Some(rate) = &client.rate {
+                for way in Way::BOTH {
+                    declare(
+                        client_limit(name, &client.ip.value, way),
+                        rate.value.way(way),
+                    );
+                }
+            }
+        }
+        if let Some(rate) = &group.rate {
+            for way in Way::BOTH {
+                declare(group_limit(name, way), rate.value.way(way));
+            }
+        }
     }
-    out
+    for route in &config.firewall.routes {
+        if let Some(rate) = &route.rate {
+            for way in Way::BOTH {
+                declare(route_limit(route, way), rate.value.way(way));
+            }
+        }
+    }
+    declared
+        .into_iter()
+        .fold(String::new(), |mut out, (name, limit)| {
+            let _ = writeln!(out, "\tlimit {name} {{\n\t\t{limit}\n\t}}\n");
+            out
+        })
 }
 
 /// What may cross between networks, as the forward chain says it.
@@ -896,7 +1159,7 @@ fn forwarding(config: &Config) -> String {
         let _ = writeln!(out, "\n\t\t# {from} to {to}, and only what this says.");
 
         for source in sources(config, route) {
-            for carried in carried(route) {
+            for carried in Carriage::of(route).sent() {
                 let _ = writeln!(
                     out,
                     "\t\tiifname \"{from}\" oifname \"{to}\"{source} {carried} accept"
@@ -918,59 +1181,10 @@ fn sources(config: &Config, route: &Route) -> Vec<String> {
         // The whole source network, which is what naming no group means.
         return vec![String::new()];
     }
-
-    let mut out = Vec::new();
-    for group in groups_of(config, route) {
-        let (loose, bound) = split(group);
-        let name = &group.name.value;
-        if !loose.is_empty() {
-            out.push(format!(" ip saddr @{}", group_set(name)));
-        }
-        if !bound.is_empty() {
-            out.push(format!(" ether saddr . ip saddr @{}", bound_set(name)));
-        }
-    }
-    out
-}
-
-/// What a route carries: the ports it named, by protocol, or everything TCP
-/// and UDP when it named none.
-fn carried(route: &Route) -> Vec<String> {
-    // Level one accepted every port, so each one parses.
-    let mut tcp = Vec::new();
-    let mut udp = Vec::new();
-    for parsed in route
-        .ports
-        .iter()
-        .filter_map(|port| parse_port(&port.value))
-    {
-        match parsed.protocol {
-            SchemaProtocol::Tcp => tcp.push(parsed.number),
-            SchemaProtocol::Udp => udp.push(parsed.number),
-        }
-    }
-
-    let mut out = Vec::new();
-    for (protocol, ports) in [("tcp", tcp), ("udp", udp)] {
-        if ports.is_empty() {
-            continue;
-        }
-        out.push(format!(
-            "{protocol} dport {{ {} }}",
-            ports
-                .iter()
-                .map(u16::to_string)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
-    }
-    if out.is_empty() {
-        // No ports named means any TCP or UDP port -- and nothing else, which
-        // is what "everything else is forbidden in principle" looks like when
-        // it is written down rather than assumed.
-        out.push("meta l4proto { tcp, udp }".to_owned());
-    }
-    out
+    groups_of(config, route)
+        .into_iter()
+        .flat_map(sent_by)
+        .collect()
 }
 
 /// The groups a route names, in the order it named them.

@@ -33,12 +33,24 @@
 //! A group limit caps a group's traffic taken together; a client limit catches
 //! one outlier inside that group.
 //!
+//! ## Each way on its own
+//!
+//! A rate holds each direction separately (Q-124): what the source network
+//! sends -- `egress` -- and what comes back to it -- `ingress`. One rate holds
+//! both alike, the way a line is sold; `{ ingress: …, egress: … }` holds them
+//! apart, and a way left out is not held at all. A group's and a client's
+//! rate count what the routes narrowed to the group carry and nothing else,
+//! one bucket each way however many routes those are.
+//!
 //! ## What a route may carry
 //!
 //! TCP and UDP. Everything else is forbidden in principle, including ICMP from
 //! outside — there is no field for it.
 
+use std::fmt;
+
 use serde::Deserialize;
+use serde::de::{self, Deserializer, MapAccess, Visitor};
 use serde_saphyr::Spanned;
 
 use super::at;
@@ -71,9 +83,9 @@ pub struct Group {
     /// The clients.
     pub clients: Vec<Client>,
 
-    /// A limit on the group's traffic taken together.
+    /// A limit on the group's traffic taken together, each way.
     #[serde(default)]
-    pub rate: Option<Spanned<String>>,
+    pub rate: Option<Spanned<Rated>>,
 }
 
 /// One client.
@@ -96,7 +108,7 @@ pub struct Client {
     /// The innermost of the three levels. A group limit caps the group's
     /// traffic together; this catches a single outlier inside it.
     #[serde(default)]
-    pub rate: Option<Spanned<String>>,
+    pub rate: Option<Spanned<Rated>>,
 }
 
 /// One permission.
@@ -119,9 +131,128 @@ pub struct Route {
     #[serde(default)]
     pub ports: Vec<Spanned<String>>,
 
-    /// A limit on this route as a whole.
+    /// A limit on this route as a whole, each way.
     #[serde(default)]
-    pub rate: Option<Spanned<String>>,
+    pub rate: Option<Spanned<Rated>>,
+}
+
+/// How much may pass, each way (Q-124).
+///
+/// One rate holds both ways alike -- `rate: 1mbyte/second`, the way a line is
+/// sold. A map holds them apart -- `rate: { ingress: 10mbyte/second, egress:
+/// 1mbyte/second }` -- `ingress` what comes back to the source network and
+/// `egress` what it sends, and a way left out is not held at all.
+#[derive(Debug, Clone)]
+pub enum Rated {
+    /// The same rate each way.
+    Alike(String),
+    /// Each way its own rate, or none.
+    Apart {
+        /// What comes back to the source network.
+        ingress: Option<Spanned<String>>,
+        /// What the source network sends.
+        egress: Option<Spanned<String>>,
+    },
+}
+
+/// A way traffic crosses, as a rate holds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Way {
+    /// What comes back to the source network: the replies.
+    Ingress,
+    /// What the source network sends: the route's own direction.
+    Egress,
+}
+
+impl Way {
+    /// Both, in the order the ruleset writes them.
+    pub const BOTH: [Self; 2] = [Self::Egress, Self::Ingress];
+
+    /// The word for it, as the configuration and the ruleset write it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ingress => "ingress",
+            Self::Egress => "egress",
+        }
+    }
+}
+
+impl Rated {
+    /// The rate held one way, as written; `None` for a way not held.
+    #[must_use]
+    pub fn way(&self, way: Way) -> Option<&str> {
+        match (self, way) {
+            (Self::Alike(rate), _) => Some(rate),
+            (Self::Apart { ingress, .. }, Way::Ingress) => {
+                ingress.as_ref().map(|rate| rate.value.as_str())
+            }
+            (Self::Apart { egress, .. }, Way::Egress) => {
+                egress.as_ref().map(|rate| rate.value.as_str())
+            }
+        }
+    }
+}
+
+impl fmt::Display for Rated {
+    /// As the configuration writes it, for a message that quotes it.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Alike(rate) => formatter.write_str(rate),
+            Self::Apart { .. } => {
+                let ways: Vec<String> = Way::BOTH
+                    .into_iter()
+                    .rev()
+                    .filter_map(|way| Some(format!("{}: {}", way.as_str(), self.way(way)?)))
+                    .collect();
+                write!(formatter, "{{ {} }}", ways.join(", "))
+            }
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Rated {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        /// A rate, or a map of the two ways: two shapes of one field, told
+        /// apart by the shape rather than by a guess at the text.
+        struct Shape;
+
+        impl<'de> Visitor<'de> for Shape {
+            type Value = Rated;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(
+                    "a rate such as 1mbyte/second, or the two ways apart: { ingress: …, egress: … }",
+                )
+            }
+
+            fn visit_str<E: de::Error>(self, rate: &str) -> Result<Rated, E> {
+                Ok(Rated::Alike(rate.to_owned()))
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Rated, M::Error> {
+                let (mut ingress, mut egress) = (None, None);
+                while let Some(key) = map.next_key::<String>()? {
+                    let slot = match key.as_str() {
+                        "ingress" => &mut ingress,
+                        "egress" => &mut egress,
+                        other => {
+                            return Err(de::Error::unknown_field(other, &["ingress", "egress"]));
+                        }
+                    };
+                    // A key given twice the reader refuses before it gets
+                    // here.
+                    *slot = Some(map.next_value::<Spanned<String>>()?);
+                }
+                Ok(Rated::Apart { ingress, egress })
+            }
+        }
+
+        deserializer.deserialize_any(Shape)
+    }
 }
 
 /// A port specification: a protocol and a port number.
@@ -279,17 +410,11 @@ pub fn group_set(group: &str) -> String {
     format!("group.{group}")
 }
 
-/// The named limit a route entry's rate is, shared by every rule the entry
-/// becomes (Q-095): its pair, and the groups it is narrowed to, which tell it
-/// from the pair's other entries.
-///
-/// At most the 255 characters nftables takes for a name: one longer makes it
-/// refuse the whole ruleset, and a machine whose ruleset is refused boots with
-/// none at all. A name that would be longer keeps its beginning, for whoever
-/// reads the ruleset, and ends in a digest of the whole, which keeps two such
-/// names apart.
+/// The named limit a route entry's rate is one way, shared by every rule the
+/// entry becomes (Q-095, Q-124): its pair, the groups it is narrowed to, which
+/// tell it from the pair's other entries, and the way.
 #[must_use]
-pub fn route_limit(route: &Route) -> String {
+pub fn route_limit(route: &Route, way: Way) -> String {
     let mut name = format!("route.{}.{}", route.from.value, route.to.value);
     if !route.only.is_empty() {
         let mut groups: Vec<&str> = route
@@ -301,6 +426,30 @@ pub fn route_limit(route: &Route) -> String {
         name.push_str(".for.");
         name.push_str(&groups.join("."));
     }
+    name.push('.');
+    name.push_str(way.as_str());
+    fitted(name)
+}
+
+/// The named limit a group's rate is one way: one bucket for the group,
+/// whichever of the routes narrowed to it the traffic takes (Q-124).
+#[must_use]
+pub fn group_limit(group: &str, way: Way) -> String {
+    format!("group.{group}.{}", way.as_str())
+}
+
+/// The named limit a client's rate is one way, inside its group.
+#[must_use]
+pub fn client_limit(group: &str, ip: &str, way: Way) -> String {
+    format!("client.{group}.{ip}.{}", way.as_str())
+}
+
+/// A name nftables takes: at most 255 characters. One longer makes it refuse
+/// the whole ruleset, and a machine whose ruleset is refused boots with none
+/// at all. A name that would be longer keeps its beginning, for whoever reads
+/// the ruleset, and ends in a digest of the whole, which keeps two such names
+/// apart.
+fn fitted(name: String) -> String {
     if name.len() <= NFT_NAME {
         return name;
     }
@@ -316,37 +465,24 @@ pub fn route_limit(route: &Route) -> String {
 /// The longest name nftables takes for a set or a named limit.
 const NFT_NAME: usize = 255;
 
-/// A rate as a named limit holds it, the way `nft list limit` prints one: the
-/// form [`nft_limit`] gives, less the keyword and the burst, which nftables
-/// keeps for a named packet limit without listing it.
-#[must_use]
-pub fn nft_named_limit(written: &str) -> Option<String> {
-    let inline = nft_limit(written)?;
-    let rate = inline.strip_prefix("limit ").unwrap_or(&inline);
-    Some(
-        rate.strip_suffix(" burst 5 packets")
-            .unwrap_or(rate)
-            .to_owned(),
-    )
-}
-
 /// The set a group's clients bound to their hardware are kept in.
 #[must_use]
 pub fn bound_set(group: &str) -> String {
     format!("group.{group}.bound")
 }
 
-/// A limit as `nft list ruleset` prints it once nftables has loaded it.
+/// A rate as a named limit holds it, the way `nft list limit` prints one once
+/// nftables has loaded it.
 ///
-/// nftables keeps what it understood rather than what it was told: a packet
-/// rate gets the burst it defaults to, five packets, and a byte rate is put in
-/// the largest unit that divides it — `1024kbyte` comes back as `1 mbytes`. The
-/// ruleset is written in this form, so that the file and the running ruleset
-/// say the same, and a claim about a limit looks for this form, so that what
-/// it is matched against on the machine can contain it. Level one accepted
-/// every rate; `None` only for one it did not.
+/// nftables keeps what it understood rather than what it was told: a byte rate
+/// is put in the largest unit that divides it — `1024kbyte` comes back as
+/// `1 mbytes` — and a packet limit keeps the burst it defaults to, five
+/// packets, without listing it. The ruleset is written in this form, so that
+/// the file and the running ruleset say the same, and a claim about a limit
+/// looks for this form, so that what it is matched against on the machine can
+/// contain it. Level one accepted every rate; `None` only for one it did not.
 #[must_use]
-pub fn nft_limit(written: &str) -> Option<String> {
+pub fn nft_named_limit(written: &str) -> Option<String> {
     const KILO: u64 = 1024;
     let rate = parse_rate(written)?;
     let window = match rate.window {
@@ -356,12 +492,7 @@ pub fn nft_limit(written: &str) -> Option<String> {
     };
     let bytes = u64::from(rate.count)
         * match rate.counted {
-            Counted::Packets => {
-                return Some(format!(
-                    "limit rate over {}/{window} burst 5 packets",
-                    rate.count
-                ));
-            }
+            Counted::Packets => return Some(format!("rate over {}/{window}", rate.count)),
             Counted::Bytes => 1,
             Counted::Kilobytes => KILO,
             Counted::Megabytes => KILO * KILO,
@@ -373,23 +504,7 @@ pub fn nft_limit(written: &str) -> Option<String> {
     } else {
         (bytes, "bytes")
     };
-    Some(format!("limit rate over {count} {unit}/{window}"))
-}
-
-/// Source addresses as `nft list ruleset` prints a match on them: one bare,
-/// several as a set in ascending order. Every address is one level one
-/// accepted; one that does not parse sorts first rather than being dropped.
-#[must_use]
-pub fn nft_saddr<'a>(addresses: impl IntoIterator<Item = &'a str>) -> String {
-    let mut sorted: Vec<&str> = addresses.into_iter().collect();
-    sorted.sort_by_key(|address| {
-        crate::schema::networks::parse_octets(address).map(u32::from_be_bytes)
-    });
-    sorted.dedup();
-    match sorted.as_slice() {
-        [one] => format!("ip saddr {one}"),
-        several => format!("ip saddr {{ {} }}", several.join(", ")),
-    }
+    Some(format!("rate over {count} {unit}/{window}"))
 }
 
 /// Six colon-separated hex octets, lowercase.
@@ -428,11 +543,11 @@ pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), ConfigErro
             }
         }
         if let Some(rate) = &group.rate {
-            validate_rate(path, rate, "firewall.groups.rate")?;
+            validate_rated(path, rate, "firewall.groups.rate")?;
         }
         for client in &group.clients {
             if let Some(rate) = &client.rate {
-                validate_rate(path, rate, "firewall.groups.clients.rate")?;
+                validate_rated(path, rate, "firewall.groups.clients.rate")?;
             }
         }
     }
@@ -441,7 +556,7 @@ pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), ConfigErro
             validate_port(path, port)?;
         }
         if let Some(rate) = &route.rate {
-            validate_rate(path, rate, "firewall.routes.rate")?;
+            validate_rated(path, rate, "firewall.routes.rate")?;
         }
     }
     Ok(())
@@ -523,20 +638,55 @@ fn validate_port(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> 
     .at())
 }
 
-fn validate_rate(path: &str, rate: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
-    if parse_rate(&rate.value).is_some() {
+/// One rate for both ways, or each of the ways given apart -- and at least
+/// one of them: a map that holds neither way limits nothing, and a limit
+/// written down that does nothing is one somebody believes in.
+fn validate_rated(path: &str, rated: &Spanned<Rated>, field: &str) -> Result<(), ConfigError> {
+    match &rated.value {
+        Rated::Alike(rate) => validate_rate(path, rate, at(rated), field),
+        Rated::Apart {
+            ingress: None,
+            egress: None,
+        } => Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(rated),
+            field: field.to_owned(),
+            problem: "a rate that holds neither way".to_owned(),
+            expected: "ingress, egress or both, each a rate such as 10mbyte/second".to_owned(),
+            found: "{}".to_owned(),
+            remedy: "leave the rate out to hold nothing, or give the way it is to hold".to_owned(),
+        }
+        .at()),
+        Rated::Apart { ingress, egress } => {
+            for (way, rate) in [("ingress", ingress), ("egress", egress)] {
+                if let Some(rate) = rate {
+                    validate_rate(path, &rate.value, at(rate), &format!("{field}.{way}"))?;
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+fn validate_rate(
+    path: &str,
+    rate: &str,
+    location: crate::error::Location,
+    field: &str,
+) -> Result<(), ConfigError> {
+    if parse_rate(rate).is_some() {
         return Ok(());
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
-        location: at(rate),
+        location,
         field: field.to_owned(),
         problem: "not a rate".to_owned(),
         expected: "a count and a window: 100/minute for packets, 10mbyte/second for bytes. \
                    The byte units are byte, kbyte and mbyte, and a byte rate is per second or \
                    per minute -- the target counts no further than that"
             .to_owned(),
-        found: format!("{:?}", rate.value),
+        found: format!("{rate:?}"),
         remedy: "where several rates apply they count independently and the strictest bites \
                  first; they are not added together"
             .to_owned(),

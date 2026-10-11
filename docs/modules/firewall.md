@@ -48,14 +48,14 @@ not, and cannot permit more.
 | `groups[].clients` | list | — | yes, not empty | The clients |
 | `clients[].ip` | IPv4 address | — | yes | Another host's on the network, when the network has a static address: inside its range, and not this machine's address, the network's own or its broadcast address. Outside its DHCP pool, unless the client has a `mac` |
 | `clients[].mac` | six lowercase hex octets, `aa:bb:cc:dd:ee:ff` | none | no | The client must also come from this hardware — and on a network with a pool, the address is reserved for it |
-| `clients[].rate` | rate | none | no | A limit on this client alone |
-| `groups[].rate` | rate | none | no | A limit on the group's traffic taken together |
+| `clients[].rate` | rate | none | no | A limit on this client alone, each way, on the routes narrowed to its group |
+| `groups[].rate` | rate | none | no | A limit on the group's traffic taken together, each way: one bucket however many routes are narrowed to it |
 | `firewall.routes` | list | empty | no | What may cross between networks. Everything else is denied |
 | `routes[].from` | network name | — | yes | Where the traffic starts |
 | `routes[].to` | network name | — | yes | Where it may go — a different network |
 | `routes[].only` | list of group names | the whole source network | no | Narrows the route to these groups' clients |
 | `routes[].ports` | list of `tcp/<n>` or `udp/<n>` | any TCP or UDP port | no | Narrows the route to these ports |
-| `routes[].rate` | rate | none | no | A limit on what this entry permits — its groups and its ports — counted together across all of its rules |
+| `routes[].rate` | rate | none | no | A limit on what this entry permits — its groups and its ports — counted together across all of its rules, each way |
 
 A **rate** is `<count>/<window>` in packets — `100/minute` — or, with a byte
 unit, in bytes: `10mbyte/second`. The units are `byte`, `kbyte` and `mbyte`, as
@@ -65,6 +65,21 @@ windows are `second`, `minute` and `hour`, and a byte rate is per second or per
 minute only, because nftables counts no further. The three levels — route,
 group, client — each count on their own, and the strictest bites first. Nothing
 is summed, and a limit never widens anything.
+
+**A rate holds each way on its own** (Q-124): `egress`, what the source network
+sends, and `ingress`, what comes back to it. Written once —
+`rate: 1mbyte/second` — it is the same limit each way, the way a line is sold.
+Written as the two ways — `rate: { ingress: 10mbyte/second, egress:
+1mbyte/second }` — each is its own, and a way left out is not held at all; the
+example below holds its guests' way out apart from their way back.
+
+Until this, a rate counted the route's own direction only, and the replies came
+back by the state check uncounted: `rate: 1mbyte/second` on the guests' way out
+held their uploads and let their downloads run at the line's speed. The way back
+is told by what conntrack recorded when the conversation began — who began it,
+and to which port — because a reply carries neither as its own; a map that holds
+neither way is refused, since a limit that limits nothing is one somebody
+believes in.
 
 Fields elsewhere in the configuration reach the ruleset too:
 
@@ -161,7 +176,12 @@ And what the rest of the ruleset holds to:
   both halves; one set for both kinds would let a bound client in from any
   hardware.
 - **The operator's limits sit above the state check too**, so they count every
-  forwarded packet rather than the first of each conversation.
+  forwarded packet rather than the first of each conversation — the way out by
+  the route's own match, the way back as `ct direction reply`, by
+  `ct original ip saddr` and `ct original proto-dst`.
+- **Every rate is a named limit each way**: `route.<from>.<to>[.for.<groups>].<way>`,
+  `group.<name>.<way>` and `client.<group>.<ip>.<way>`, declared once in the
+  table and counted through by every rule that applies it.
 - **Routing to a public network translates, and nothing else does.** A route to
   a network marked `public: true` gets a `masquerade` rule that names the
   interface, never an address. Between two networks this machine runs itself,
@@ -225,9 +245,10 @@ configuration:
 | `firewall:only/<pair>/<group>` | L2 | The pair's rule matches on the group's set |
 | `firewall:narrowed/<pair>/<port>` | L2 | Of the rules that accept the port across the pair, every one matches the sets of the entries that grant it, and one does — asked of what `nft -j list ruleset` answers, rule by rule, not of how its text is laid out (Q-095). One claim per port a narrowed entry names; tried against the same port opened to everyone, where it says no |
 | `firewall:narrowed/<pair>/any` | L2 | For a narrowed entry with no ports: every port the open entry does not carry and no other entry names goes through its groups' sets only |
-| `firewall:rate/<pair>`, `firewall:rate/<pair>/<groups>` | L2 | The entry's named limit, as `nft list limit` prints it: an entry's ceiling counts what it permits and nothing else on the pair (Q-095) |
-| `firewall:rate_counts/<pair>`, `firewall:rate_counts/<pair>/<groups>` | L2 | The entry's rules drop through that limit |
-| `firewall:group_rate/<name>`, `firewall:member_rate/<name>/<ip>` | L2 | The whole limit rule, as nftables lists it — the client's or the group's addresses, and the ceiling. Only where a route narrows to the group |
+| `firewall:rate/<pair>[/<groups>]/<way>` | L2 | The entry's named limit that way, as `nft list limit` prints it: an entry's ceiling counts what it permits and nothing else on the pair (Q-095), each way on its own (Q-124). Only the ways the rate holds |
+| `firewall:rate_counts/<pair>[/<groups>]/<way>` | L2 | The entry's rules drop through that limit |
+| `firewall:group_rate/<name>/<way>`, `firewall:member_rate/<name>/<ip>/<way>` | L2 | The group's or the client's named limit that way, as `nft list limit` prints it — one for the group, however many routes are narrowed to it |
+| `firewall:group_rate_counts/<name>/<way>`, `firewall:member_rate_counts/<name>/<ip>/<way>` | L2 | Rules drop through it. Only where a route narrows to the group |
 
 The L4 claims are approached from the networks, not asked of the machine, so the
 daemon in the image reports them as **elsewhere**
@@ -254,9 +275,10 @@ divides it, a set's addresses in ascending order.
   start conversations; `external` starting one towards `private` is a second
   route.
 - **A group's rates need a route narrowed to it.** The group and client rates
-  are written into the forward chain for each route that lists the group in
-  `only`, so a rate on a group no route uses would limit nothing, and is refused
-  (Q-089). The group itself stays allowed — a client with a `mac` gets its
+  count what the routes that list the group in `only` carry, and nothing else —
+  on each pair, the ports those routes carry together, so that no packet is
+  counted twice and a port none of them names is not the group's to count. A
+  rate on a group no route uses would limit nothing, and is refused (Q-089). The group itself stays allowed — a client with a `mac` gets its
   address reservation from it — only the rate needs a route to apply to.
 - **A group is usable only from its own network.** A route from another network
   narrowed to it would permit nothing, and is refused — so is a group with no
@@ -272,10 +294,11 @@ divides it, a set's addresses in ascending order.
   entry with no ports carries every port, so nothing can be narrowed beside it
   (Q-095). Several entries narrowed to different groups are fine.
 - **A route's rate counts its entry.** Each entry with a rate is a named limit
-  of its own, `route.<from>.<to>` or `route.<from>.<to>.for.<groups>`, and every
-  rule the entry becomes — TCP and UDP, a group's loose and bound sets — drops
-  through it, so one ceiling stays one and a rate on the web for everyone does
-  not slow the administrators' SSH beside it (Q-095).
+  of its own each way, `route.<from>.<to>.<way>` or
+  `route.<from>.<to>.for.<groups>.<way>`, and every rule the entry becomes —
+  TCP and UDP, a group's loose and bound sets — drops through it, so one ceiling
+  stays one and a rate on the web for everyone does not slow the administrators'
+  SSH beside it (Q-095).
 - **A machine that runs no network cannot route.** A route on a machine whose
   networks are all `consumer` is refused.
 - **A service's port is opened for TCP only.** The `services` block has no
@@ -313,8 +336,8 @@ A router with two networks of its own and an uplink. Each provider network is
 served its resolver, DHCP and clock; `private` reaches SSH and a metrics
 exporter; the printers group — one client bound to its hardware, limited on its
 own and together — may reach the guest network's print port; guests may browse,
-slowed to ten megabytes a second; and everything leaving through `external`
-leaves as this machine:
+slowed to ten megabytes a second down and two up; and everything leaving
+through `external` leaves as this machine:
 
 ```yaml
 name: office_router
@@ -374,7 +397,9 @@ firewall:
     - from: guests
       to: external
       ports: [tcp/80, tcp/443, udp/443]
-      rate: 10mbyte/second
+      rate:
+        ingress: 10mbyte/second
+        egress: 2mbyte/second
     - from: private
       to: guests
       only: [printers]

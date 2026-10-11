@@ -24,9 +24,11 @@
 use super::{Check, Expectation, Level, Origin};
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde_saphyr::Spanned;
+
 use crate::schema::{
-    Config, Group, Port, Role, Route, bound_set, firewall::parse_port, group_set, nft_limit,
-    nft_named_limit, nft_saddr, route_limit,
+    Config, Group, Port, Rated, Role, Route, Way, bound_set, client_limit, firewall::parse_port,
+    group_limit, group_set, nft_named_limit, route_limit,
 };
 
 /// The services atomos runs on a network it provides.
@@ -157,11 +159,7 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
             },
         });
     }
-    if let Some((rate, limit)) = route
-        .rate
-        .as_ref()
-        .and_then(|rate| Some((rate, nft_named_limit(&rate.value)?)))
-    {
+    if let Some(rate) = &route.rate {
         // An entry's own: a pair may have one for each set of groups, and the
         // check step refuses two for the same set.
         let entry = if route.only.is_empty() {
@@ -171,12 +169,54 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
             groups.sort_unstable();
             format!("{pair}/{}", groups.join(","))
         };
-        let name = route_limit(route);
-        let origin = Origin::declared("firewall.routes.rate", rate.defined.line());
-        // The ceiling, as nftables holds it: one named limit for the entry,
-        // which counts what it permits and nothing else on the pair (Q-095).
+        out.extend(limited(
+            ("firewall:rate", &entry),
+            "firewall.routes.rate",
+            rate,
+            |way| route_limit(route, way),
+        ));
+    }
+
+    out
+}
+
+/// What a rate claims, each way it holds (Q-124): the ceiling, as nftables
+/// holds it in the named limit -- one for the entry, the group or the client,
+/// however many rules count through it -- and that rules do count through it.
+/// `kind/subject/way` is the first claim's id, and `kind_counts/subject/way`
+/// the second's.
+fn limited(
+    (kind, subject): (&str, &str),
+    field: &str,
+    rate: &Spanned<Rated>,
+    name: impl Fn(Way) -> String,
+) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    for way in Way::BOTH {
+        let Some(limit) = rate.value.way(way).and_then(nft_named_limit) else {
+            continue;
+        };
+        let line = match (&rate.value, way) {
+            (
+                Rated::Apart {
+                    ingress: Some(held),
+                    ..
+                },
+                Way::Ingress,
+            )
+            | (
+                Rated::Apart {
+                    egress: Some(held), ..
+                },
+                Way::Egress,
+            ) => held.defined.line(),
+            _ => rate.defined.line(),
+        };
+        let origin = Origin::declared(field, line);
+        let name = name(way);
+        let way = way.as_str();
         out.push(Expectation {
-            id: format!("firewall:rate/{entry}"),
+            id: format!("{kind}/{subject}/{way}"),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -186,20 +226,18 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
                 needle: limit,
             },
         });
-        // And what crosses under the entry goes through it.
         out.push(Expectation {
-            id: format!("firewall:rate_counts/{entry}"),
+            id: format!("{kind}_counts/{subject}/{way}"),
             level: Level::Two,
             origin,
             check: Check::CommandOutputContains {
                 argv: nft_ruleset(),
-                // The name is the entry's alone, so a rule that drops through
-                // it is one of the entry's rules.
+                // The name is its own alone, so a rule that drops through it
+                // is one of its rules.
                 needle: format!("limit name \"{name}\" drop"),
             },
         });
     }
-
     out
 }
 
@@ -398,42 +436,23 @@ fn groups(config: &Config) -> Vec<Expectation> {
                 }
             }
 
-            if let Some((rate, limit)) = client
-                .rate
-                .as_ref()
-                .filter(|_| routed)
-                .and_then(|rate| Some((rate, nft_limit(&rate.value)?)))
-            {
-                out.push(Expectation {
-                    id: format!("firewall:member_rate/{name}/{ip}"),
-                    level: Level::Two,
-                    origin: Origin::declared("firewall.groups.clients.rate", rate.defined.line()),
-                    check: Check::CommandOutputContains {
-                        argv: nft_ruleset(),
-                        needle: format!("iifname \"{network}\" ip saddr {ip} {limit} drop"),
-                    },
-                });
+            if let Some(rate) = client.rate.as_ref().filter(|_| routed) {
+                out.extend(limited(
+                    ("firewall:member_rate", &format!("{name}/{ip}")),
+                    "firewall.groups.clients.rate",
+                    rate,
+                    |way| client_limit(name, ip, way),
+                ));
             }
         }
 
-        if let Some((rate, limit)) = group
-            .rate
-            .as_ref()
-            .filter(|_| routed)
-            .and_then(|rate| Some((rate, nft_limit(&rate.value)?)))
-        {
-            out.push(Expectation {
-                id: format!("firewall:group_rate/{name}"),
-                level: Level::Two,
-                origin: Origin::declared("firewall.groups.rate", rate.defined.line()),
-                check: Check::CommandOutputContains {
-                    argv: nft_ruleset(),
-                    needle: format!(
-                        "iifname \"{network}\" {} {limit} drop",
-                        nft_saddr(group.clients.iter().map(|client| client.ip.value.as_str()))
-                    ),
-                },
-            });
+        if let Some(rate) = group.rate.as_ref().filter(|_| routed) {
+            out.extend(limited(
+                ("firewall:group_rate", name),
+                "firewall.groups.rate",
+                rate,
+                |way| group_limit(name, way),
+            ));
         }
     }
     out

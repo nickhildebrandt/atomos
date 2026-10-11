@@ -249,19 +249,23 @@ fn a_build_name_at_the_length_limit_is_accepted_and_one_over_is_not() {
 fn a_rate_is_spelled_the_way_nftables_lists_it() {
     // Confirmed against nftables by the module's oracle; written down here so
     // that every spelling is held on every machine.
-    use atomos_config::schema::nft_limit;
+    use atomos_config::schema::nft_named_limit;
     for (written, listed) in [
-        ("100/minute", "limit rate over 100/minute burst 5 packets"),
-        ("7/hour", "limit rate over 7/hour burst 5 packets"),
-        ("1500byte/second", "limit rate over 1500 bytes/second"),
-        ("4096byte/second", "limit rate over 4 kbytes/second"),
-        ("2048kbyte/minute", "limit rate over 2 mbytes/minute"),
-        ("500kbyte/minute", "limit rate over 500 kbytes/minute"),
-        ("10mbyte/second", "limit rate over 10 mbytes/second"),
+        ("100/minute", "rate over 100/minute"),
+        ("7/hour", "rate over 7/hour"),
+        ("1500byte/second", "rate over 1500 bytes/second"),
+        ("4096byte/second", "rate over 4 kbytes/second"),
+        ("2048kbyte/minute", "rate over 2 mbytes/minute"),
+        ("500kbyte/minute", "rate over 500 kbytes/minute"),
+        ("10mbyte/second", "rate over 10 mbytes/second"),
     ] {
-        assert_eq!(nft_limit(written).as_deref(), Some(listed), "{written}");
+        assert_eq!(
+            nft_named_limit(written).as_deref(),
+            Some(listed),
+            "{written}"
+        );
     }
-    assert_eq!(nft_limit("fast"), None);
+    assert_eq!(nft_named_limit("fast"), None);
 }
 
 // --- description -------------------------------------------------------
@@ -1604,6 +1608,92 @@ fn rates_have_a_count_and_a_window() {
         ));
         let err = parse("t.yaml", &source).expect_err("rejected");
         assert!(err.to_string().contains("rate"), "for {bad:?}: {err}");
+    }
+}
+
+/// A route from lan to wan carrying `rate` as written, YAML and all.
+fn rated_body(rate: &str) -> String {
+    format!(
+        "networks:\n  - name: lan\n    role: provider\n    vlan: 50\n    \
+         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         firewall:\n  routes:\n    - from: lan\n      to: wan\n      rate: {rate}\n"
+    )
+}
+
+/// The same, as a whole file.
+fn rated(rate: &str) -> String {
+    with_preamble(&rated_body(rate))
+}
+
+#[test]
+fn a_rate_is_one_for_both_ways_or_the_two_apart() {
+    use atomos_config::schema::{Rated, Way};
+    let read = |rate: &str| {
+        let config = parse("t.yaml", &rated(rate)).expect("accepted");
+        let rate = config.firewall.routes[0].rate.as_ref().expect("a rate");
+        (
+            rate.value.way(Way::Ingress).map(str::to_owned),
+            rate.value.way(Way::Egress).map(str::to_owned),
+            rate.value.to_string(),
+        )
+    };
+    let both = Some("1mbyte/second".to_owned());
+    assert_eq!(
+        read("1mbyte/second"),
+        (both.clone(), both, "1mbyte/second".to_owned())
+    );
+    assert_eq!(
+        read("{ ingress: 10mbyte/second, egress: 1mbyte/second }"),
+        (
+            Some("10mbyte/second".to_owned()),
+            Some("1mbyte/second".to_owned()),
+            "{ ingress: 10mbyte/second, egress: 1mbyte/second }".to_owned()
+        )
+    );
+    // A way left out is not held.
+    assert_eq!(
+        read("\n        egress: 100/minute"),
+        (
+            None,
+            Some("100/minute".to_owned()),
+            "{ egress: 100/minute }".to_owned()
+        )
+    );
+    let config = parse("t.yaml", &rated("{ ingress: 5/second }")).expect("accepted");
+    assert!(matches!(
+        config.firewall.routes[0]
+            .rate
+            .as_ref()
+            .map(|rate| &rate.value),
+        Some(Rated::Apart { egress: None, .. })
+    ));
+}
+
+#[test]
+fn a_rate_apart_is_refused_holding_nothing_or_something_else() {
+    // Neither way: a limit written down that limits nothing.
+    let invalid = expect_invalid(&rated_body("{}"));
+    assert_eq!(invalid.field, "firewall.routes.rate");
+    assert!(
+        invalid.problem.contains("neither way"),
+        "{}",
+        invalid.problem
+    );
+    // A way that is not a rate, named by its own field.
+    let invalid = expect_invalid(&rated_body("{ ingress: 10mbyte/hour }"));
+    assert_eq!(invalid.field, "firewall.routes.rate.ingress");
+    // A word that is neither way, and a way twice: the shape, refused.
+    for bad in [
+        "{ inbound: 10/second }",
+        "{ egress: 1/second, egress: 2/second }",
+        "10",
+    ] {
+        let err = parse("t.yaml", &rated(bad)).expect_err("refused");
+        assert!(
+            matches!(err, ConfigError::Parse { .. }) || err.to_string().contains("rate"),
+            "for {bad}: {err}"
+        );
     }
 }
 

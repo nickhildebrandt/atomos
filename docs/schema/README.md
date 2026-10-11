@@ -1089,6 +1089,18 @@ somebody means by "slow this guest network down". The byte units are `byte`,
 counts no further than that, and the check step says so rather than quietly
 turning your number into a different one.
 
+**A rate holds each way on its own** (Q-124): what the source network sends,
+`egress`, and what comes back to it, `ingress`. Written once it holds both
+alike, the way a line is sold; written as the two ways, each its own, and a way
+left out is not held:
+
+```yaml
+      rate: { ingress: 10mbyte/second, egress: 1mbyte/second }
+```
+
+A group's and a client's rate count what the routes narrowed to the group carry
+and nothing else — one bucket each way, however many routes those are.
+
 **Everything is already limited, and you never switch it on.** The resolver,
 the address service, the clock, SSH and every service you declare have a
 ceiling whether or not this block exists, because a service without one is a

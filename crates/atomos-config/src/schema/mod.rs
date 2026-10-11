@@ -32,8 +32,8 @@ pub use dns::{Dns, RESILIENT};
 pub use drivers::Driver;
 pub use files::{FileCopy, parse_mode};
 pub use firewall::{
-    Client, Firewall, Group, Port, Protocol, Route, bound_set, group_set, nft_limit,
-    nft_named_limit, nft_saddr, parse_port, route_limit,
+    Client, Firewall, Group, Port, Protocol, Rated, Route, Way, bound_set, client_limit,
+    group_limit, group_set, nft_named_limit, parse_port, route_limit,
 };
 pub use kiosk::Kiosk;
 pub use mounts::Mount;

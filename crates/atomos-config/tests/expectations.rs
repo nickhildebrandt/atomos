@@ -1427,14 +1427,17 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
     for expected in [
         "firewall:port/private->external/tcp/443",
         "firewall:only/private->external/printers",
-        "firewall:rate/private->external/printers",
-        "firewall:rate_counts/private->external/printers",
+        "firewall:rate/private->external/printers/egress",
+        "firewall:rate/private->external/printers/ingress",
+        "firewall:rate_counts/private->external/printers/egress",
+        "firewall:rate_counts/private->external/printers/ingress",
         "firewall:narrowed/private->external/tcp/443",
         "firewall:group/printers",
         "firewall:reserved/printers/192.168.10.50",
         "firewall:member/printers/192.168.10.50",
         "firewall:member_mac/printers/192.168.10.50",
-        "firewall:group_rate/printers",
+        "firewall:group_rate/printers/egress",
+        "firewall:group_rate_counts/printers/ingress",
     ] {
         assert!(ids.contains(&expected), "missing {expected}");
     }
@@ -1448,19 +1451,28 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
         | Check::FileContains { needle, .. } => needle.clone(),
         other => panic!("{id} is {other:?}"),
     };
-    // The entry's ceiling is a named limit of its own (Q-095), as nftables
-    // lists one, and the entry's rules go through it.
+    // The entry's ceiling is a named limit of its own each way (Q-095,
+    // Q-124), as nftables lists one, and the entry's rules go through it.
+    for way in ["egress", "ingress"] {
+        assert_eq!(
+            needle(&format!("firewall:rate/private->external/printers/{way}")),
+            "rate over 1000/second"
+        );
+        assert_eq!(
+            needle(&format!(
+                "firewall:rate_counts/private->external/printers/{way}"
+            )),
+            format!("limit name \"route.private.external.for.printers.{way}\" drop")
+        );
+    }
+    // The group's is the group's, one bucket each way however many routes.
     assert_eq!(
-        needle("firewall:rate/private->external/printers"),
-        "rate over 1000/second"
+        needle("firewall:group_rate_counts/printers/egress"),
+        "limit name \"group.printers.egress\" drop"
     );
     assert_eq!(
-        needle("firewall:rate_counts/private->external/printers"),
-        "limit name \"route.private.external.for.printers\" drop"
-    );
-    assert_eq!(
-        needle("firewall:group_rate/printers"),
-        "iifname \"private\" ip saddr 192.168.10.50 limit rate over 100/minute burst 5 packets drop"
+        needle("firewall:group_rate/printers/ingress"),
+        "rate over 100/minute"
     );
     assert_eq!(
         needle("firewall:only/private->external/printers"),
@@ -1573,8 +1585,8 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
     let unique: BTreeSet<&str> = ids.iter().copied().collect();
     assert_eq!(unique.len(), ids.len(), "duplicate expectation id: {ids:?}");
     for (id, times) in [
-        ("firewall:rate/private->external/printers", 1),
-        ("firewall:rate/private->external/admins,printers", 1),
+        ("firewall:rate/private->external/printers/egress", 1),
+        ("firewall:rate/private->external/admins,printers/ingress", 1),
         ("firewall:narrowed/private->external/tcp/443", 1),
         ("firewall:narrowed/private->external/tcp/22", 1),
         ("firewall:port/private->external/tcp/443", 1),
@@ -1593,7 +1605,7 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
     assert!(
         expectations
             .iter()
-            .any(|e| e.id == "firewall:rate/private->external")
+            .any(|e| e.id == "firewall:rate/private->external/egress")
     );
 }
 
@@ -1779,12 +1791,54 @@ fn a_client_may_carry_its_own_limit() {
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for expected in [
-        "firewall:rate/private->external/printers",
-        "firewall:group_rate/printers",
-        "firewall:member_rate/printers/192.168.10.50",
+        "firewall:rate/private->external/printers/egress",
+        "firewall:group_rate/printers/ingress",
+        "firewall:member_rate/printers/192.168.10.50/egress",
+        "firewall:member_rate_counts/printers/192.168.10.50/ingress",
     ] {
         assert!(ids.contains(&expected), "missing {expected}");
     }
+}
+
+#[test]
+fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
+    // Q-124: a way left out is not held, so it is not claimed either; each
+    // way that is, from the line it was written on.
+    let expectations = derive(&config(&routed(
+        "    - from: private\n      to: external\n      rate:\n        \
+         ingress: 10mbyte/second\n",
+    )));
+    let ingress = expectations
+        .iter()
+        .find(|e| e.id == "firewall:rate/private->external/ingress")
+        .expect("the way held is claimed");
+    assert!(
+        !expectations
+            .iter()
+            .any(|e| e.id == "firewall:rate/private->external/egress"),
+        "and the way left out is not"
+    );
+    assert_eq!(ingress.origin.field, "firewall.routes.rate");
+    assert_eq!(ingress.origin.line, Some(24), "the line `ingress:` is on");
+    let Check::CommandOutputContains { argv, needle } = &ingress.check else {
+        panic!("{:?}", ingress.check);
+    };
+    assert_eq!(
+        argv.last().map(String::as_str),
+        Some("route.private.external.ingress")
+    );
+    assert_eq!(needle, "rate over 10 mbytes/second");
+
+    // And the way out from its own line, where both are given apart.
+    let expectations = derive(&config(&routed(
+        "    - from: private\n      to: external\n      rate:\n        \
+         ingress: 10mbyte/second\n        egress: 1mbyte/second\n",
+    )));
+    let egress = expectations
+        .iter()
+        .find(|e| e.id == "firewall:rate/private->external/egress")
+        .expect("the way out is claimed");
+    assert_eq!(egress.origin.line, Some(25), "the line `egress:` is on");
 }
 
 // --- hardening ---------------------------------------------------------

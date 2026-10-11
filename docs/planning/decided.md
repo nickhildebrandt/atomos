@@ -126,30 +126,6 @@ passphrases. The gibibyte is held for that one second and then free again. The
 summary names the memory, so that a very small VM (under about 1.5 GiB) does not
 fail on it unawares.
 
-## Q-124 — A rate holds each direction
-
-**Way a, with a split form on top.** A route's `rate` **counts and holds each
-direction on its own**. Until now it counted only the route's own direction and
-the replies came back through `ct state established` uncounted — a rate on the
-way out held the upload and let the download run at the line's speed, against
-what the schema promises.
-
-Two forms, both wanted:
-
-- **The plain form** `rate: 1mbyte/second` — the **same** limit each way (the
-  usual case, the way a line is sold).
-- **The split form**, e.g. `rate: { ingress: 10mbyte/second, egress:
-  1mbyte/second }` — in and out held **differently**; a direction left out is not
-  held at all.
-
-In the same change, two faults the review found, whichever form: a **group's**
-and a **client's** rate count everything the client sends from its network
-rather than only what the routes narrowed to the group carry (against Q-089),
-and a group narrowed in **two routes** gets two buckets rather than one. Both are
-mended: a group's and a client's rate become named limits like a route's,
-counted by the rules of the routes narrowed to the group and by nothing else —
-one group, one bucket.
-
 ## The template engine becomes atomos's own
 
 **Answered 2026-10-11, without a question number.** The patched MiniJinja copy

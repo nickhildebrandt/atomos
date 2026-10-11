@@ -344,13 +344,21 @@ fn a_limit_s_name_fits_what_nftables_takes() {
     // machine boots with none.
     let sandbox = Recording::default();
     let baseline = rules(&build(&many_groups(), &sandbox));
-    let name = baseline
+    let names: Vec<&str> = baseline
         .split("limit name \"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("a named limit");
-    assert!(name.len() <= 255, "{} characters: {name}", name.len());
-    assert!(name.starts_with("route.private.external.for."), "{name}");
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    assert!(!names.is_empty(), "{baseline}");
+    for name in &names {
+        assert!(name.len() <= 255, "{} characters: {name}", name.len());
+    }
+    assert!(
+        names
+            .iter()
+            .any(|name| name.starts_with("route.private.external.for.")),
+        "{names:?}"
+    );
 }
 
 /// The router, its way out a PPPoE session.
@@ -387,8 +395,13 @@ fn a_route_permits_one_direction_between_two_named_networks() {
         baseline.contains("iifname \"private\" oifname \"external\""),
         "{baseline}"
     );
+    // The way back is counted where a rate asks for it, and never let through
+    // on its own: a reply comes back by the state check, and nothing else.
     assert!(
-        !baseline.contains("iifname \"external\" oifname \"private\""),
+        baseline
+            .lines()
+            .filter(|line| line.contains("iifname \"external\" oifname \"private\""))
+            .all(|line| line.contains("ct direction reply") && line.contains(" drop")),
         "and not the way back, which nobody asked for:\n{baseline}"
     );
     assert!(
@@ -490,7 +503,7 @@ fn a_route_that_names_ports_carries_those_and_nothing_else() {
     assert!(baseline.contains("tcp dport { 443 } accept"), "{baseline}");
     assert!(baseline.contains("udp dport { 123 } accept"), "{baseline}");
     assert!(
-        !baseline.contains("meta l4proto"),
+        !baseline.contains("meta l4proto { tcp, udp }"),
         "a route that named ports does not also permit everything:\n{baseline}"
     );
 }
@@ -524,19 +537,182 @@ fn the_three_levels_of_limit_are_three_rules_that_each_count_on_their_own() {
     let baseline = rules(&build(ROUTER, &sandbox));
 
     for rule in [
-        "iifname \"private\" ip saddr 192.168.10.51 limit rate over 10/second burst 5 packets drop",
-        "iifname \"private\" ip saddr { 192.168.10.50, 192.168.10.51 } \
-         limit rate over 100/minute burst 5 packets drop",
+        // One client: what it sends on the routes narrowed to its group, and
+        // the replies to what it began there -- each way its own bucket.
+        "limit client.printers.192.168.10.51.egress {\n\t\trate over 10/second\n\t}",
+        "iifname \"private\" oifname \"external\" ip saddr 192.168.10.51 udp dport { 123 } \
+         limit name \"client.printers.192.168.10.51.egress\" drop",
+        "iifname \"external\" oifname \"private\" ct direction reply ct original ip saddr \
+         192.168.10.51 meta l4proto tcp ct original proto-dst { 443 } \
+         limit name \"client.printers.192.168.10.51.ingress\" drop",
+        // The group together, through its sets one way and by who began the
+        // conversation the other.
+        "limit group.printers.ingress {\n\t\trate over 100/minute\n\t}",
+        "iifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
+         limit name \"group.printers.egress\" drop",
+        "iifname \"external\" oifname \"private\" ct direction reply ct original ip saddr \
+         @group.printers meta l4proto udp ct original proto-dst { 123 } \
+         limit name \"group.printers.ingress\" drop",
         // The route's own, as a limit the entry's rules share (Q-095): the
         // group's loose and bound sets, TCP and UDP, through one ceiling.
-        "limit route.private.external.for.printers {\n\t\trate over 1000/second\n\t}",
-        "iifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
-         limit name \"route.private.external.for.printers\" drop",
+        "limit route.private.external.for.printers.egress {\n\t\trate over 1000/second\n\t}",
         "iifname \"private\" oifname \"external\" ether saddr . ip saddr @group.printers.bound \
-         udp dport { 123 } limit name \"route.private.external.for.printers\" drop",
+         udp dport { 123 } limit name \"route.private.external.for.printers.egress\" drop",
+        "iifname \"external\" oifname \"private\" ct direction reply ct original ip saddr \
+         192.168.10.51 meta l4proto udp ct original proto-dst { 123 } \
+         limit name \"route.private.external.for.printers.ingress\" drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
+}
+
+#[test]
+fn the_split_form_holds_each_way_apart_and_a_way_left_out_not_at_all() {
+    // Q-124: ten megabytes a second down and one up, and a route held only on
+    // the way back has nothing counted on the way out.
+    let sandbox = Recording::default();
+    let apart = rules(&build(
+        &ROUTER.replace(
+            "rate: 1000/second",
+            "rate: { ingress: 10mbyte/second, egress: 1mbyte/second }",
+        ),
+        &sandbox,
+    ));
+    for limit in [
+        "limit route.private.external.for.printers.ingress {\n\t\trate over 10 mbytes/second\n\t}",
+        "limit route.private.external.for.printers.egress {\n\t\trate over 1 mbytes/second\n\t}",
+    ] {
+        assert!(apart.contains(limit), "{limit} is missing:\n{apart}");
+    }
+    let back_only = rules(&build(
+        &ROUTER.replace("rate: 1000/second", "rate: { ingress: 10mbyte/second }"),
+        &sandbox,
+    ));
+    assert!(back_only.contains("route.private.external.for.printers.ingress"));
+    assert!(
+        !back_only.contains("route.private.external.for.printers.egress"),
+        "{back_only}"
+    );
+}
+
+#[test]
+fn an_open_route_counts_its_whole_network_each_way() {
+    // No group: what the network sends to the other, and every reply to a
+    // conversation it began there.
+    let sandbox = Recording::default();
+    let open = rules(&build(
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
+         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
+         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         firewall:\n  routes:\n    - from: private\n      to: external\n      \
+         rate: 1mbyte/second\n",
+        &sandbox,
+    ));
+    for rule in [
+        "iifname \"private\" oifname \"external\" meta l4proto { tcp, udp } \
+         limit name \"route.private.external.egress\" drop",
+        "iifname \"external\" oifname \"private\" ct direction reply meta l4proto { tcp, udp } \
+         limit name \"route.private.external.ingress\" drop",
+    ] {
+        assert!(open.contains(rule), "{rule} is missing:\n{open}");
+    }
+}
+
+#[test]
+fn the_replies_to_clients_bound_to_hardware_are_told_by_their_addresses() {
+    // A reply comes from the other side, so it carries none of the client's
+    // hardware: the bound clients are matched by address, in the order
+    // nftables lists them -- by number, so .9 before .10.
+    let sandbox = Recording::default();
+    let bound = rules(&build(
+        &ROUTER.replace(
+            "        - ip: 192.168.10.50\n",
+            "        - ip: 192.168.10.10\n          mac: \"aa:bb:cc:dd:ee:01\"\n        \
+             - ip: 192.168.10.9\n          mac: \"aa:bb:cc:dd:ee:02\"\n",
+        ),
+        &sandbox,
+    ));
+    assert!(
+        bound.contains(
+            "ct direction reply ct original ip saddr { 192.168.10.9, 192.168.10.10, \
+             192.168.10.51 } meta l4proto tcp ct original proto-dst { 443 } \
+             limit name \"group.printers.ingress\" drop"
+        ),
+        "{bound}"
+    );
+}
+
+#[test]
+fn a_group_narrowed_in_two_routes_is_one_bucket_each_way() {
+    // Q-124: the group's rate is the group's, whichever route its traffic
+    // takes -- declared once, and every rule of both routes counts through
+    // it. Without it, each route was a bucket of its own.
+    let sandbox = Recording::default();
+    let two = rules(&build(
+        &with_admins(&ROUTER.replace(
+            "      rate: 1000/second\n",
+            "      rate: 1000/second\n    - from: private\n      to: external\n      \
+             only: [printers, admins]\n      ports: [tcp/22]\n",
+        )),
+        &sandbox,
+    ));
+    assert_eq!(
+        two.matches("limit group.printers.egress {").count(),
+        1,
+        "{two}"
+    );
+    assert_eq!(
+        two.matches("limit group.printers.ingress {").count(),
+        1,
+        "{two}"
+    );
+    // On the pair, what both routes carry together: no packet goes through
+    // the group's bucket twice.
+    assert!(
+        two.contains(
+            "iifname \"private\" oifname \"external\" ip saddr @group.printers \
+             tcp dport { 443, 22 } limit name \"group.printers.egress\" drop"
+        ),
+        "{two}"
+    );
+    // And it counts what those routes carry, not everything the clients
+    // send: a port none of them names is not the group's to count.
+    assert!(
+        !two.lines()
+            .any(|line| line.contains("\"group.printers.egress\"")
+                && line.contains("meta l4proto { tcp, udp }")),
+        "{two}"
+    );
+}
+
+#[test]
+fn a_route_that_carries_everything_makes_the_group_count_everything_once() {
+    // Two routes narrowed to the group on one pair, one of them open on every
+    // port: together they carry every TCP and UDP port, which is one rule per
+    // set rather than one per route.
+    let sandbox = Recording::default();
+    let open = rules(&build(
+        &with_admins(&ROUTER.replace(
+            "      rate: 1000/second\n",
+            "      rate: 1000/second\n    - from: private\n      to: external\n      \
+             only: [printers, admins]\n",
+        )),
+        &sandbox,
+    ));
+    let counted: Vec<&str> = open
+        .lines()
+        .filter(|line| line.contains("limit name \"group.printers.egress\""))
+        .collect();
+    assert_eq!(
+        counted.len(),
+        2,
+        "a loose set and a bound one: {counted:#?}"
+    );
+    assert!(
+        counted
+            .iter()
+            .all(|line| line.contains("meta l4proto { tcp, udp }"))
+    );
 }
 
 #[test]
@@ -551,7 +727,7 @@ fn a_limit_counts_every_packet_rather_than_the_first_of_each_conversation() {
         .split_once("chain forward")
         .expect("there is one")
         .1;
-    let limit = forward.find("limit rate").expect("the limits are in it");
+    let limit = forward.find("limit name").expect("the limits are in it");
     let state = forward
         .find("ct state established,related accept")
         .expect("the state check is in it");
@@ -576,6 +752,7 @@ fn a_route_nobody_limited_carries_no_limit_of_its_own() {
         .expect("there is one")
         .1;
     assert!(!forward.contains("limit rate"), "{forward}");
+    assert!(!forward.contains("limit name"), "{forward}");
 }
 
 // --- what leaves -------------------------------------------------------
@@ -918,8 +1095,8 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
     ));
 
     for rule in [
-        "limit rate over 10 mbytes/second drop",
-        "limit rate over 500 kbytes/minute drop",
+        "\t\trate over 10 mbytes/second\n",
+        "\t\trate over 500 kbytes/minute\n",
         "\t\trate over 4 kbytes/second\n",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
@@ -966,6 +1143,15 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         (
             "a group nobody bound to hardware",
             &ROUTER.replace("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
+        ),
+        (
+            "rates held each way apart, one way left out",
+            &ROUTER
+                .replace(
+                    "rate: 1000/second",
+                    "rate: { ingress: 10mbyte/second, egress: 1mbyte/second }",
+                )
+                .replace("rate: 100/minute", "rate: { egress: 100/minute }"),
         ),
         (
             // Names that, joined with `_`, were the names of other sets: the
@@ -1281,6 +1467,13 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
             .replace("rate: 100/minute", "rate: 10mbyte/second")
             .replace("rate: 10/second", "rate: 2048kbyte/minute")
             .replace("rate: 1000/second", "rate: 5mbyte/minute"),
+        // Each way apart, and one way left out (Q-124).
+        ROUTER
+            .replace(
+                "rate: 1000/second",
+                "rate: { ingress: 10mbyte/second, egress: 1mbyte/second }",
+            )
+            .replace("rate: 10/second", "rate: { ingress: 20/second }"),
         // Every client bound to its hardware, so the group is one set.
         ROUTER.replace(
             "        - ip: 192.168.10.50\n",
