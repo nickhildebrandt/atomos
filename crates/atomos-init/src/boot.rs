@@ -94,6 +94,17 @@ pub fn parse(cmdline: &str) -> Result<Options, String> {
     Ok(options)
 }
 
+/// The command line as text, whatever bytes a boot loader put in it.
+///
+/// Not refused for a byte that is not UTF-8: in somebody else's parameter it
+/// would make the whole line unreadable, and with it the boot -- and
+/// `atomos.rescue` beside it. Ours are ASCII, and a value of ours with such a
+/// byte in it is refused by [`parse`], as any other wrong value is.
+#[must_use]
+pub fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
 /// The command line as the kernel reads it, parameter by parameter: a name,
 /// and the value after its first `=` when there is one.
 ///
@@ -369,6 +380,19 @@ mod tests {
                 "the message must show what a good value looks like: {error}"
             );
         }
+    }
+
+    #[test]
+    fn a_byte_that_is_not_utf_8_is_somebody_else_s_problem() {
+        // A boot loader's Latin-1 in its own parameter leaves ours readable.
+        let cmdline = super::text(b"quiet label=caf\xe9 atomos.upper_size=2G atomos.rescue");
+        let options = parse(&cmdline).expect("ours are all there");
+        assert!(options.rescue);
+        assert_eq!(options.upper_size, UpperSize::Bytes(2 << 30));
+        // In ours it is a wrong value, said as one.
+        let cmdline = super::text(b"atomos.upper_size=2\xe9G atomos.rescue");
+        assert!(parse(&cmdline).is_err());
+        assert!(super::asks_for_rescue(&cmdline));
     }
 
     #[test]

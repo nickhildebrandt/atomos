@@ -617,7 +617,7 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     let said = boot_expecting_failure(
         &host,
         &at,
-        &[SHELL_PROMPT, "no shell in the initramfs", "Kernel panic"],
+        &[SHELL_PROMPT, "no shell to start", "Kernel panic"],
     );
     assert!(
         said.contains("A rescue shell was asked for"),

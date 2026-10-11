@@ -23,7 +23,7 @@ finds this, and runs it. What it does is short and in one order:
    image file the loop device holds open — goes, as util-linux's `switch_root`
    does, because it would otherwise hold twenty megabytes and more under the
    running system for nothing. Not when `atomos.rescue` was asked for: the shell
-   lives there.
+   lives there, for a failure to enter the new root.
 8. Move the merged root onto `/` and enter it, as `switch_root` does — into it,
    `mount --move` onto `/`, `chroot .`, `chdir /` — and become `/sbin/init`. A
    `chroot` alone would leave every process on the machine chrooted, and the
@@ -42,7 +42,9 @@ Both are read the way the kernel reads its own parameters, not by splitting at
 every space: a value may be in double quotes (`atomos.upper_size="4G"`), and a
 quoted value of somebody else's that happens to mention `atomos.rescue` is that
 parameter's value and not a request for a shell. `/proc/cmdline` is the text
-as it was given, quotes and all, so the splitting is ours to get right.
+as it was given, quotes and all, so the splitting is ours to get right. It is
+bytes, too, and not always UTF-8: a boot loader's Latin-1 in a parameter of its
+own leaves ours readable, and in one of ours it is a wrong value like any other.
 
 A share is handed to tmpfs **as a share**. Resolving it here would cap the
 overlay against the number we read rather than the memory the kernel has, and
@@ -80,8 +82,11 @@ shell. One without a shell ends after "on purpose".
 The rescue shell exists and is reachable only by putting `atomos.rescue` on the
 kernel command line — a decision someone made, rather than a door that was
 already open. When it was asked for, the message says so instead, and a shell
-from the *initramfs* is started: by then the image may be the thing that failed
-to mount, so a shell from inside it would not be there. It is started as `sh`,
+is started from the root init is in at the time: the *initramfs*'s while the
+image may be the thing that failed to mount, so a shell from inside it would
+not be there — and the image's own `/bin/sh` once its root has been entered,
+when what failed is only its init, and the initramfs lies under the new root
+out of reach. It is started as `sh`,
 with the console as its input and output: busybox is whatever its first argument
 names, and under its own name it prints its help and ends; and PID 1 is not
 handed the console when the initramfs has no `/dev/console` to open. A shell
@@ -100,8 +105,8 @@ not have one — the archive unreachable, and nothing kept from an earlier answe
 `atomos.rescue` on its command line: a test boot that fails before the root is
 up is one somebody looks into.
 
-If `atomos.rescue` was asked for and there is no shell in the initramfs either,
-that is said as well. A rescue shell that was requested and quietly did not
+If `atomos.rescue` was asked for and there is no shell to start, that is said
+as well. A rescue shell that was requested and quietly did not
 appear is worse than one that was never offered.
 
 `atomos.rescue` is read on its own: a wrong value in another parameter is one

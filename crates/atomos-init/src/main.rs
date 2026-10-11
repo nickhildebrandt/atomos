@@ -12,8 +12,10 @@
 //! convenience — anyone holding the machine gets root without holding a
 //! credential. The rescue shell is reachable only by putting `atomos.rescue` on
 //! the kernel command line, which is a decision someone made rather than a door
-//! that was already open (master prompt section 17) — and only from an
-//! initramfs that carries a shell, which a shipped one does not yet (Q-094).
+//! that was already open (master prompt section 17). Until the new root is
+//! entered it is the initramfs's busybox (Q-094), because the image may be what
+//! failed; after, the initramfs lies under the new root out of reach, and it is
+//! the image's own.
 //!
 //! Carries `deny` rather than `forbid` because it holds the one syscall module
 //! the project allows `unsafe` in — `forbid` cannot be lifted from inside the
@@ -72,15 +74,22 @@ fn main() {
 /// all: the point of the rescue shell is the boots that go wrong, and refusing
 /// to look for it because something else failed would be exactly backwards.
 fn wants_rescue() -> bool {
-    std::fs::read_to_string("/proc/cmdline").is_ok_and(|cmdline| boot::asks_for_rescue(&cmdline))
+    command_line().is_ok_and(|cmdline| boot::asks_for_rescue(&cmdline))
+}
+
+/// The kernel command line, as [`boot::text`] reads it.
+fn command_line() -> std::io::Result<String> {
+    std::fs::read("/proc/cmdline").map(|bytes| boot::text(&bytes))
 }
 
 /// Start a shell instead of stopping, when the command line asked for one.
 ///
-/// From the initramfs, not from the image: by the time this runs the image may
-/// be the thing that failed to mount. If there is no shell there either, that
-/// is said rather than silently becoming a halt — a rescue shell that was
-/// asked for and did not appear is worse than one that was never offered.
+/// From the root this process is in: the initramfs while the image may still
+/// be the thing that failed to mount, and the image once its root has been
+/// entered -- the initramfs then lies under it, out of reach, and what failed
+/// is only the image's init. If there is no shell, that is said rather than
+/// silently becoming a halt — a rescue shell that was asked for and did not
+/// appear is worse than one that was never offered.
 fn start_rescue_shell() {
     // On the console, which PID 1 may not have been given: a shell with
     // nothing to read ends at once, and PID 1 ending is a kernel panic that
@@ -107,8 +116,8 @@ fn start_rescue_shell() {
         ));
     }
     announce(
-        "atomos-init: atomos.rescue was on the command line and there is no shell in the \
-         initramfs to start. The machine will stop.\n",
+        "atomos-init: atomos.rescue was on the command line and there is no shell to \
+         start. The machine will stop.\n",
     );
 }
 
@@ -166,16 +175,17 @@ fn announce(message: &str) {
 
 /// The whole of the boot.
 fn run() -> Result<(), Failure> {
-    let cmdline = std::fs::read_to_string("/proc/cmdline")
-        .map_err(|error| Failure::new("reading the kernel command line", error))?;
+    let cmdline =
+        command_line().map_err(|error| Failure::new("reading the kernel command line", error))?;
     let options = boot::parse(&cmdline)
         .map_err(|problem| Failure::new("reading its own parameters", problem))?;
 
     load_drivers()?;
     mount_root(options.upper_size)?;
     carry_over_pseudo_filesystems()?;
-    // Kept whole when the rescue shell was asked for: it lives here, for the
-    // boots that go wrong after this point.
+    // Kept whole when the rescue shell was asked for: it lives here, for a
+    // failure to enter the new root. Once that is entered, this lies under it
+    // and a later failure finds the image's own shell.
     if !options.rescue {
         free_the_initramfs();
     }
