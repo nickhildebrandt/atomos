@@ -1490,3 +1490,82 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         tail(&said)
     );
 }
+
+/// Waits until `text` has been said `times` times, or `patience` is over,
+/// and answers what was said by then.
+fn said_times(machine: &Machine, text: &str, times: usize, patience: Duration) -> String {
+    let until = std::time::Instant::now() + patience;
+    loop {
+        let said = plain(&machine.said());
+        if said.matches(text).count() >= times || std::time::Instant::now() > until {
+            return said;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+#[test]
+fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
+    // Q-115's other way: nobody hands the machine its passphrase, so it asks
+    // on its console -- here the serial line -- through systemd's password
+    // agents, and asks again when what was typed does not open the vault.
+    let at = workspace("built-asking");
+    let configuration = at.join("asking.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        std::fs::read_to_string(VAULTED_CONFIGURATION)
+            .expect("the fixture")
+            .replace("unlock: hypervisor", "unlock: passphrase"),
+    )
+    .expect("a writable configuration");
+    let named = configuration.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), named],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &["vault".as_ref(), "set".as_ref(), named, "isp".as_ref()],
+        &[PASSPHRASE, "the ISP's password"],
+    );
+    let disk = build_from(&at, &configuration.display().to_string());
+    let file = at.join("asking.qcow2");
+    std::fs::write(&file, &disk).expect("a writable disk file");
+
+    let machine =
+        Machine::boot_disk_credited(&Firmware::find(), &file, &at, 2048, &[VAULTED_CARD], &[]);
+    let question = "the passphrase of this machine's vault";
+    // Typed once the console's password agent reads: it lets go of what was
+    // typed before it began, as a person would see by waiting for it.
+    let asking = "Starting password query on /dev/ttyS0";
+    let said = said_times(&machine, asking, 1, Duration::from_secs(180));
+    assert!(said.contains(question), "it did not ask:\n{}", tail(&said));
+    std::thread::sleep(Duration::from_secs(1));
+    machine.type_line("not the passphrase");
+    let said = said_times(&machine, asking, 2, Duration::from_secs(60));
+    assert!(
+        said.contains("that passphrase does not open the vault; asked again")
+            && said.matches(question).count() >= 2,
+        "a wrong passphrase was not asked again:\n{}",
+        tail(&said)
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    machine.type_line(PASSPHRASE);
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Duration::from_secs(240),
+    ));
+    for claim in [
+        "vault:held_open/passphrase",
+        "vault:opened_by/passphrase",
+        "vault:not_opened_halts/passphrase",
+    ] {
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&said)
+        );
+    }
+    every_claim_it_makes_about_itself(&said, VAULTED_NOT_BUILT_YET, 20);
+}

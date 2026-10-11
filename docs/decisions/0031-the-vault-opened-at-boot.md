@@ -80,5 +80,9 @@ its lines for each way and the stage to its place. On a booted machine, the
 QEMU test `a_virtual_machine_opens_its_vault_from_its_hypervisor` builds a VM
 with a vault, hands it its passphrase as a credential, and requires every
 claim to hold; then the same disk with a wrong credential halts with the
-reason on its console and answers nothing. The passphrase's way is proven on a
-booted machine once the harness can type on the serial line.
+reason on its console and answers nothing. And
+`a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one` builds the
+same VM opening by its passphrase: the harness, which types on the serial line,
+answers the console's password agent first with a wrong passphrase, which is
+asked again, then with the right one. That proof found what the agent's own
+tests had not: systemd's agents end every passphrase with a NUL.

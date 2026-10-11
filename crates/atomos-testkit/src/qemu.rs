@@ -92,6 +92,9 @@ pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 pub struct Machine {
     guest: Child,
     serial: PathBuf,
+    /// Its serial line, connected for its life: what a test types goes down
+    /// it.
+    line: std::os::unix::net::UnixStream,
     /// Its QMP socket, which what is on its screen is asked through.
     qmp: PathBuf,
     /// Where a picture of its screen is written.
@@ -271,17 +274,26 @@ impl Machine {
         std::fs::copy(&firmware.variables, &variables)
             .expect("the firmware variables are readable");
         let serial = workspace.join("serial.log");
+        let typed = workspace.join("serial.sock");
         let qmp = workspace.join("qmp.sock");
         let _ = std::fs::remove_file(&qmp);
+        let _ = std::fs::remove_file(&typed);
 
-        // To a file rather than to a pipe: what a machine says is read while
-        // it is still running, and a pipe would have to be drained by
-        // somebody.
+        // What a machine says goes to a file rather than to a pipe: it is read
+        // while the machine still runs, and a pipe would have to be drained by
+        // somebody. The line itself is a socket a test can type on; with
+        // nobody connected, QEMU takes what the machine says as written, and
+        // the file has it all either way.
         let guest = Command::new("qemu-system-x86_64")
             .args(MACHINE)
             .args(["-m", &megabytes.to_string()])
-            .arg("-serial")
-            .arg(format!("file:{}", serial.display()))
+            .arg("-chardev")
+            .arg(format!(
+                "socket,id=serial,path={},server=on,wait=off,logfile={}",
+                typed.display(),
+                serial.display()
+            ))
+            .args(["-serial", "chardev:serial"])
             .arg("-drive")
             .arg(format!(
                 "if=pflash,format=raw,unit=0,readonly=on,file={}",
@@ -298,9 +310,22 @@ impl Machine {
             .spawn()
             .expect("qemu-system-x86_64 runs; the effect stage checks that it is installed");
 
+        // Connected once, for the machine's life, and read for it: a client
+        // that came and went to type a line left the line refusing what the
+        // machine said after it, file and all. Read and let go, so that the
+        // machine never waits for room on it; the file is what is read.
+        let line = connected(&typed);
+        let mut reading = line
+            .try_clone()
+            .expect("the serial line can be read and written at once");
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut reading, &mut std::io::sink());
+        });
+
         Self {
             guest,
             serial,
+            line,
             qmp,
             picture: workspace.join("screen.ppm"),
         }
@@ -342,6 +367,19 @@ impl Machine {
                 "the machine did not stop within {patience:?} of its power button"
             )),
         }
+    }
+
+    /// Types `line` on the machine's serial line and ends it, as a person at
+    /// its console would.
+    ///
+    /// # Panics
+    ///
+    /// If the serial line cannot be reached: the machine is not running.
+    pub fn type_line(&self, line: &str) {
+        use std::io::Write as _;
+        (&self.line)
+            .write_all(format!("{line}\r").as_bytes())
+            .expect("the line is typed");
     }
 
     /// Everything the machine has said so far.
@@ -598,6 +636,24 @@ mod tests {
             plain("[    0.000000] Linux version 6.12\n"),
             "[    0.000000] Linux version 6.12\n"
         );
+    }
+}
+
+/// The serial line's socket, once QEMU listens on it: a moment after it
+/// starts.
+fn connected(socket: &Path) -> std::os::unix::net::UnixStream {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        match std::os::unix::net::UnixStream::connect(socket) {
+            Ok(line) => return line,
+            Err(error) if std::time::Instant::now() > until => {
+                panic!(
+                    "QEMU did not open the serial line {}: {error}",
+                    socket.display()
+                )
+            }
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
     }
 }
 

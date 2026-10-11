@@ -7,7 +7,8 @@
 //! our code to call. The protocol is two things
 //! (<https://systemd.io/PASSWORD_AGENTS/>): a file in the directory the agents
 //! watch, saying what is asked and where to answer, and a datagram socket the
-//! answer comes to -- `+` and the passphrase, or `-` for none.
+//! answer comes to -- `+` and the passphrases, each ended by a NUL, or `-` for
+//! none.
 
 use std::fs;
 use std::io;
@@ -81,9 +82,15 @@ pub(crate) fn ask(questions: &Path, private: &Path, message: &str) -> io::Result
     loop {
         let read = socket.recv(&mut answer)?;
         match answer.get(..read) {
-            Some([b'+', passphrase @ ..]) if read <= LONGEST => {
-                // Not text is not a passphrase anybody typed: asked again.
-                if let Ok(passphrase) = std::str::from_utf8(passphrase) {
+            Some([b'+', passphrases @ ..]) if read <= LONGEST => {
+                // One or more, each ended by a NUL, as systemd's agents send
+                // them: the first is the one typed. Not text is not a
+                // passphrase anybody typed, and is asked again.
+                let first = passphrases
+                    .split(|&byte| byte == 0)
+                    .next()
+                    .unwrap_or_default();
+                if let Ok(passphrase) = std::str::from_utf8(first) {
                     return Ok(Answer::Given(SecretBox::from(Box::from(passphrase))));
                 }
             }
@@ -155,7 +162,8 @@ mod tests {
     fn a_passphrase_given_is_the_answer() {
         let questions = Scratch::new("given-questions");
         let private = Scratch::new("given-private");
-        let playing = agent(questions.0.clone(), vec![b"+correct horse".to_vec()]);
+        // As systemd's agents send it: the passphrase ended by a NUL.
+        let playing = agent(questions.0.clone(), vec![b"+correct horse\0".to_vec()]);
         let Answer::Given(passphrase) =
             ask(&questions.0, &private.0, "Passphrase for the vault").expect("asked")
         else {
@@ -188,6 +196,18 @@ mod tests {
             panic!("withdrawn");
         };
         assert_eq!(passphrase.expose_secret(), "");
+        playing.join().expect("the agent");
+    }
+
+    #[test]
+    fn of_several_passphrases_the_first_is_the_one_typed() {
+        let questions = Scratch::new("several-questions");
+        let private = Scratch::new("several-private");
+        let playing = agent(questions.0.clone(), vec![b"+typed\0cached\0".to_vec()]);
+        let Answer::Given(passphrase) = ask(&questions.0, &private.0, "x").expect("asked") else {
+            panic!("withdrawn");
+        };
+        assert_eq!(passphrase.expose_secret(), "typed");
         playing.join().expect("the agent");
     }
 
