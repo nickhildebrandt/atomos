@@ -223,3 +223,37 @@ routes narrowed to the group and by nothing else.
 **My recommendation: a** — what a person means by a line's speed, and the
 reading under which "slow this guest network down" is true.
 
+
+## Q-125 — Whether an account keeps its number when the accounts around it change
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-11 |
+| **Area** | `atomos-modules::account`, the `users` block, persistent filesystems (pools and `mounts`) |
+| **Status** | open — found by the review of the older code; the ids are assigned as they always were until it is answered |
+
+Every build gives each declared account the lowest free id in its range, in the
+order the file declares them, and the account database is made afresh each
+time. The image never notices, because nothing in it keeps a file across
+builds — but a pool or a mounted filesystem does, and it holds owners as
+numbers. `users: [alice, bob]` gives bob 1001; take alice out and bob is 1000,
+the files bob kept on the pool belong to nobody, and the next account added is
+given 1001 and owns them. A service's own state directory is put right by
+systemd at its start; nothing else is.
+
+a. **From the name**: an account's id is derived from its name — a digest,
+   into its range — and on the rare collision the next free one, in the order
+   of the names. The same name keeps its number whatever else is added,
+   removed or reordered; nothing is written down, and two builds of one file
+   still agree (§13). A collision is said at build time, since only there can
+   an addition move an existing account.
+b. **In the file**: an optional `uid` beside each user and group, as NixOS and
+   Ansible have it — exact, and the drift stays for every file that does not
+   write them.
+c. **As it is**: the numbers follow the order of the file, documented — remove
+   from the end, or move the data with the account.
+
+**My recommendation: a** — no numbers anybody has to choose, and the edits
+people make (adding a colleague, removing one who left) no longer hand one
+person's files to another. `b` can be added beside it later if a machine has
+to match ids it does not own.
