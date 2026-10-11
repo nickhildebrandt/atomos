@@ -144,6 +144,13 @@ fn a_kiosk_allows_origins_and_runs_a_command_as_written() {
             "kiosk.command",
             "control character",
         ),
+        // The unit's description names the program, and a backslash at the
+        // end of that line would join the next one to it.
+        (
+            "  command: ['/opt/kiosk\\']\n",
+            "kiosk.command",
+            "ends in a backslash",
+        ),
     ] {
         let invalid = expect_invalid(&kiosk(rest));
         assert_eq!(invalid.field, field, "{rest}");

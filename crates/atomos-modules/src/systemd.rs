@@ -59,8 +59,9 @@ pub struct Service {
     ///
     /// Written as it is, with `%` escaped. A line break or a backslash at the
     /// end would make it more than one line, and nothing here can write
-    /// that: the check step refuses such a description (`services.description`),
-    /// and every other caller writes its own literal.
+    /// that: the check step refuses such a description (`services.description`)
+    /// and such a kiosk program (`kiosk.command`), which the kiosk's names, and
+    /// every other caller writes its own literal.
     pub description: String,
     /// The program and its arguments, as the program is to receive them.
     ///

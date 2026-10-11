@@ -175,6 +175,10 @@ pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), ConfigError> {
             .any(|word| word.chars().any(char::is_control))
         {
             Some("a word with a line break or another control character in it")
+        } else if first.is_some_and(|program| program.ends_with('\\')) {
+            // The program names the kiosk's unit in its description, where a
+            // backslash at the end of the line joins the next line to it.
+            Some("a program whose path ends in a backslash")
         } else {
             None
         };

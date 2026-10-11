@@ -164,8 +164,8 @@ const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 ///   growing for as long as the machine is up.
 ///
 /// The cron scripts beside them are the same two jobs again, for a machine with
-/// `cron` installed. They are files the packages ship, so they stay (§12a) and
-/// are neutralised instead: see `APT_SETTINGS`.
+/// `cron` installed and no systemd. They are files the packages ship, so they
+/// stay (§12a): see `APT_SETTINGS`.
 ///
 /// `fstrim.timer` is deliberately **left alone**: there is nothing to trim in a
 /// squashfs, and there will be something to trim on the data partition.
@@ -245,12 +245,14 @@ path-exclude /usr/share/omf/*/*-*.emf
 
 /// What `apt` does, and does not, while it fetches.
 ///
-/// It is also what **neutralises** the cron half of the daily package update.
-/// `/etc/cron.daily/apt-compat` and `/etc/cron.daily/dpkg` are files the `apt`
-/// and `dpkg` packages ship, and §12a says nothing a package ships is deleted.
-/// They are inert on a machine with no `cron` — and the day somebody installs one
-/// they would run a daily update, so they are turned off instead: both read
-/// `APT::Periodic`, and every one of those keys is zero here.
+/// And what turns off the cron half of the daily package update, past the
+/// point where it already stops. `/etc/cron.daily/apt-compat` and
+/// `/etc/cron.daily/dpkg` are files the `apt` and `dpkg` packages ship, and
+/// §12a says nothing a package ships is deleted. Both end at once on a machine
+/// systemd runs, which every machine this builds is — so they are inert even
+/// the day somebody installs `cron`. Past that check `apt-compat` would read
+/// `APT::Periodic`, and every one of those keys is zero here; `dpkg`'s reads
+/// nothing, and would back up a database that is in a read-only image.
 ///
 /// Neutralised rather than deleted, which is the pattern everywhere: a file that
 /// was removed leaves an image that no longer matches the packages it says it
@@ -281,10 +283,10 @@ Dir::Cache::srcpkgcache \"/var/lib/apt/lists/srcpkgcache.bin\";
 // A suggested package is not a reason to keep something installed.
 Apt::AutoRemove::SuggestsImportant \"false\";
 
-// Nothing periodic. The two cron scripts the apt and dpkg packages ship are
-// still there -- nothing a package ships is deleted (§12a) -- and they read
-// these keys, so this is what turns them off. Zero is what both of them treat
-// as \"never\". An image updates by being replaced, so a daily fetch could
+// Nothing periodic. The cron script the apt package ships is still there --
+// nothing a package ships is deleted (§12a) -- and ends at once where systemd
+// runs; past that it reads these keys, and zero is what it treats as
+// \"never\". An image updates by being replaced, so a daily fetch could
 // achieve nothing even if there were somewhere to put the result.
 APT::Periodic::Enable \"0\";
 APT::Periodic::Update-Package-Lists \"0\";
