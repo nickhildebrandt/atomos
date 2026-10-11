@@ -71,6 +71,14 @@ impl Named {
         // The endings would make `dist/.efi`, `..efi`: files nobody sees,
         // under a name nobody chose.
         let text = self.stem.to_string_lossy();
+        // `-o .efi` is an ending and nothing before it.
+        if text.is_empty() {
+            anyhow::bail!(
+                "the output is an ending and no name: `--output {}` names the files after the \
+                 configuration, in this directory",
+                config.name.value
+            );
+        }
         let last = text.rsplit('/').next().unwrap_or_default();
         if matches!(last, "" | "." | "..") {
             anyhow::bail!(
@@ -260,6 +268,8 @@ mod tests {
             (".", "--output ./gw"),
             ("..", "--output ../gw"),
             ("out/.", "--output out/./gw"),
+            ("/", "--output /gw"),
+            (".efi", "--output gw"),
         ] {
             let said = Named::new(Some(Path::new(output)), &one)
                 .can_go(&one)

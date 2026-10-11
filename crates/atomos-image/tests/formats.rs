@@ -235,8 +235,11 @@ fn large_vmdk() -> Vec<u8> {
 #[test]
 fn a_large_vmdk_has_grain_tables_only_where_something_is() {
     // Two tables of the thirty-two thousand a terabyte has, and nought in the
-    // directory for every one between: what the file holds, and what writing
-    // it holds in memory, is the grains with something in them.
+    // directory for every one between: the file holds the grains with
+    // something in them. What writing it holds in memory is not asserted --
+    // the old writer made this same file from a table for every grain, and a
+    // test cannot weigh an allocation; the writer's comment is where that is
+    // said.
     let file = large_vmdk();
     let u32_at = |at: usize| u32::from_le_bytes(file[at..at + 4].try_into().expect("four"));
     let footer = file.len() - 1024;

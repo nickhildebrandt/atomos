@@ -37,7 +37,8 @@ const LOWER: &str = "/mnt/lower";
 /// Where the writable layer lives.
 const UPPER: &str = "/mnt/upper";
 
-/// Where a rescue shell is looked for in the initramfs.
+/// Where a rescue shell is looked for: in the initramfs until the new root is
+/// entered, and in the image after.
 const SHELLS: [&str; 2] = ["/bin/sh", "/bin/busybox"];
 
 /// Where the two are seen as one.
@@ -140,9 +141,10 @@ impl Failure {
 
 /// Say what happened, and what happens next.
 ///
-/// The rescue shell is offered only where there is one: a shipped initramfs
-/// carries none (Q-094), and telling somebody to ask for one there sends them
-/// to reboot for nothing.
+/// The rescue shell is offered only where there is one: every initramfs a
+/// build makes carries busybox (Q-094), but one made without it -- the archive
+/// unreachable -- does not, and telling somebody to ask for a shell there sends
+/// them to reboot for nothing.
 fn report(problem: &Failure, rescue: bool) {
     let ending = if rescue {
         "A rescue shell was asked for on the kernel command line and follows."
