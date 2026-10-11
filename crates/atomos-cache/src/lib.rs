@@ -254,8 +254,13 @@ impl Store {
         }
     }
 
-    /// Throw away what has gone longest unused, until what is left fits, and
-    /// remember how much that is.
+    /// Throw away what has gone longest unused, until what is left fits with
+    /// room to spare, and remember how much that is.
+    ///
+    /// The room is a tenth of the ceiling: trimmed to just under it, the next
+    /// block written -- a hundred and twenty-eight kibibytes -- is over it
+    /// again, and every block of a build packed into a full cache walked the
+    /// whole of it.
     ///
     /// Quiet, and deliberately so: a cache that could not tidy itself is a
     /// cache that is too large, which is worth nobody's build failing over.
@@ -291,10 +296,11 @@ impl Store {
         }
 
         if total > self.ceiling {
+            let room = self.ceiling - self.ceiling / 10;
             // Oldest first, and only as many as it takes.
             kept.sort_by_key(|(used, _, _)| *used);
             for (_, size, path) in kept {
-                if total <= self.ceiling {
+                if total <= room {
                     break;
                 }
                 if std::fs::remove_file(&path).is_ok() {

@@ -573,15 +573,11 @@ fn ran_within(
 
     let deadline = patience.map(|patience| Instant::now() + patience);
     let status = loop {
-        // Before the exit status: a command that printed too much and ended is
-        // refused for the first, not let through for the second.
+        // A command still printing past the bound is stopped here; whether
+        // what it printed is too much is asked once it is all read, below.
         if too_much.load(std::sync::atomic::Ordering::Relaxed) {
             stop_the_group();
-            let _ = child.wait();
-            return Err(Error::TooMuch {
-                name: name.to_owned(),
-                from: argv.join(" "),
-            });
+            break child.wait().map_err(unstartable)?;
         }
         if let Some(status) = child.try_wait().map_err(unstartable)? {
             break status;
@@ -601,6 +597,16 @@ fn ran_within(
     let Some((stdout, stderr)) = heard else {
         return Err(slow());
     };
+    // Asked once everything is read, whether the command was stopped or
+    // ended: one that printed a little past the bound ends before its reader
+    // has said so, and what is read of it is cut off -- not an answer, and
+    // refused for that before its exit status is looked at.
+    if too_much.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(Error::TooMuch {
+            name: name.to_owned(),
+            from: argv.join(" "),
+        });
+    }
     let finished = std::process::Output {
         status,
         stdout,

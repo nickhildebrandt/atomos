@@ -307,6 +307,12 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
         ("file: ./large", "gw.yaml:3:11: "),
         ("command: [/usr/bin/yes]", "gw.yaml:3:15: "),
         ("command: [/usr/bin/sh, -c, 'yes >&2']", "gw.yaml:3:15: "),
+        // A little past the bound, and then done: it ends before anything
+        // could stop it, and what was read of it is cut off, not a value.
+        (
+            "command: [/usr/bin/head, -c, '16777300', /dev/zero]",
+            "gw.yaml:3:15: ",
+        ),
     ] {
         let error = variables::resolve(
             "gw.yaml",

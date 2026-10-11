@@ -583,8 +583,9 @@ impl Compressor for Remembering<'_> {
             return Ok(block.to_vec());
         }
         let compressed = self.inner.compress(data)?;
-        // Not synced and not tidied one by one: every block is checked against
-        // its hash when it is read, and the store is tidied once at the end.
+        // Not synced: every block is checked against its hash when it is read.
+        // And not tidied one by one either: the store walks itself only when
+        // it may be full, and then makes room for a tenth of its ceiling.
         if store.put(&name, &sealed(&name, &compressed)).is_err() {
             self.unkept
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);

@@ -383,6 +383,27 @@ fn a_store_that_is_full_throws_away_what_has_gone_longest_unused() {
 }
 
 #[test]
+fn a_store_that_was_full_makes_room_rather_than_fitting_just_under() {
+    // Trimmed to just under its ceiling, the next entry put it over again,
+    // and every entry written into a full cache walked all of it: it is
+    // trimmed to a tenth below instead.
+    let workspace = Workspace::new("room");
+    let store = Store::with_ceiling(&workspace.0, 10_000).expect("a small cache");
+    let keys: Vec<String> = (1..=11u32).map(|i| format!("{i:064x}")).collect();
+    for key in &keys {
+        store.put(key, &vec![b'x'; 1_000]).expect("written");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let held: Vec<bool> = keys.iter().map(|key| holds(&store, key)).collect();
+    assert_eq!(
+        held.iter().filter(|kept| !**kept).count(),
+        2,
+        "the two that went longest unused, and room for one more: {held:?}"
+    );
+    assert!(!held[0] && !held[1], "{held:?}");
+}
+
+#[test]
 fn reading_an_entry_is_using_it() {
     // "Used" means read as well as written, or a cache would throw away the
     // thing every build wants and keep the one nothing has asked for since.

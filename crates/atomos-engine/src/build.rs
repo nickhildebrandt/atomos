@@ -323,7 +323,11 @@ pub fn build(
         let packages = manifest::installed(&assembled.rootfs, &assembled.catalogue);
         Ok::<_, Error>((ingredients, release, packages))
     })?;
-    let told = about_the_tree(&packages, &release, assembled.upstream.state().is_some());
+    // Whether the indexes were read, not whether the archive answered: an
+    // archive that answered and indexes that could not be fetched are already
+    // a warning of their own, and every package would otherwise be said to
+    // be missing from indexes nobody has.
+    let told = about_the_tree(&packages, &release, !assembled.catalogue.is_empty());
     assembled.warnings.extend(told);
     let entries = assembled.rootfs.len();
 
@@ -519,7 +523,7 @@ fn about_the_outputs(config: &Config) -> Option<String> {
 /// What a person has to be told about the finished tree (§6a): packages the
 /// record names without a checksum, when the archive's indexes were read, and
 /// an image of another release than the accounts the check step knew.
-fn about_the_tree(packages: &[manifest::Package], release: &str, asked: bool) -> Vec<String> {
+fn about_the_tree(packages: &[manifest::Package], release: &str, read: bool) -> Vec<String> {
     let mut told = Vec::new();
     // A package the indexes do not name -- a base image's, superseded since
     // -- is recorded without a checksum.
@@ -528,7 +532,7 @@ fn about_the_tree(packages: &[manifest::Package], release: &str, asked: bool) ->
         .filter(|package| package.sha256.is_none())
         .map(|package| package.name.as_str())
         .collect();
-    if !unnamed.is_empty() && asked {
+    if !unnamed.is_empty() && read {
         told.push(format!(
             "{} installed package(s) are not in the archive's current indexes and are recorded \
              without a checksum: {}",
