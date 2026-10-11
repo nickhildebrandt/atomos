@@ -192,6 +192,13 @@ fn the_items_one_instruction_goes_through_are_paid_for() {
             ),
         ),
         (
+            "a namespace of ten thousand values, walked for its depth in a list made of it",
+            format!(
+                "{{% set ns = namespace(dict(range(10000)|map('string')|zip(range(10000)))) %}}\
+                 {turns}{{% set y = [ns] %}}{{% endfor %}}"
+            ),
+        ),
+        (
             "a list made of one that holds ten thousand lists, walked for its depth",
             format!("{{% set l = [[[1]]*10000]*10 %}}{turns}{{% set y = [l] %}}{{% endfor %}}"),
         ),

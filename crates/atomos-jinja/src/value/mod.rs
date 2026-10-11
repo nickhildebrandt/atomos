@@ -571,6 +571,8 @@ fn height(
                 }
             };
         for child in children {
+            // A namespace's values come copied out, unpaid: each is paid here.
+            ok!(stepped());
             deepest = deepest.max(ok!(height(&child, holder, heights, depth + 1)));
         }
     }
