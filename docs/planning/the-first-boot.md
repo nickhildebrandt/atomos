@@ -106,10 +106,13 @@ undone for the other two:
 
 ## What is blocked on what
 
-Steps 2 and 3 are the storage block. Steps 4 to 6 are the runtime vault, whose
-file format and cryptography are built ([decision
-0012](../decisions/0012-the-vault-format.md)) and whose unlocking, socket and
-per-service access are not. Step 7 is built and waiting.
+Steps 2 and 3 are the storage block, which a virtual machine has (its pools
+are made by the build). Steps 4 to 6 are the vault: its file format and
+cryptography are built ([decision 0012](../decisions/0012-the-vault-format.md)),
+and so is unlocking it at boot ([0031](../decisions/0031-the-vault-opened-at-boot.md));
+where the runtime half lives, what wraps its key and how the host keys reach
+it wait for [Q-128](../QUESTIONS.md#q-128--the-runtime-vault-where-it-lives-what-wraps-its-key-and-the-host-keys-in-it).
+Step 7 is built and waiting.
 
 Until then the image behaves as it does today: no host keys ship, Debian's unit
 makes a set on each boot, and every reboot is a new SSH identity. That is

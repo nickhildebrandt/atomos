@@ -93,10 +93,13 @@ nobody has held to anything.
 ### 5. The runtime vault, and the host keys in it
 
 Writes to the vault on the machine (Q-016), and the SSH host keys made there
-([the first boot](the-first-boot.md)). Waits for the storage block, which is
-what gives a machine a place to keep them.
+([the first boot](the-first-boot.md)). A virtual machine has its pool already;
+where the runtime half lives on it, what wraps its key and how the host keys
+reach it are [Q-128](../QUESTIONS.md#q-128--the-runtime-vault-where-it-lives-what-wraps-its-key-and-the-host-keys-in-it).
+An installed machine's pool waits for the storage block.
 
 ## What is blocked on what
 
 Pieces 1 and 2 are built. Piece 3 needs the installer; piece 4 needs
-`atomos-dyndns`; piece 5 needs the storage block.
+`atomos-dyndns`; piece 5 needs Q-128's answer for a virtual machine, and the
+storage block for an installed one.

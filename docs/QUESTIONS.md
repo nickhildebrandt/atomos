@@ -155,7 +155,7 @@ Jinja2 prints a list or a table as Python writes it: `['a', 1, None, True]`,
 quote, and a character Python does not print as `\x1b`. The engine prints them
 as MiniJinja did: `["a", 1, None, True]`, text always in double quotes, and
 such a character in Rust's form, `\u{1b}`. The recorded cases name the
-difference `collection-quotes` (35 of them).
+difference `collection-quotes` (38 of them).
 
 Where it matters is `| raw`, which prints a value as the engine writes it and
 means it as YAML (decision 0021). For text that is the text. For a list it is
@@ -218,3 +218,74 @@ c. **None**, until a configuration needs one.
 **My recommendation: a** — the language is then all of Jinja2's that is the
 same twice and has a use outside a web page; each is small, and the oracle
 holds each to Jinja2 as it holds the rest.
+
+## Q-128 — The runtime vault: where it lives, what wraps its key, and the host keys in it
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-11 |
+| **Area** | `atomos-agent`, `atomos-vault`, the `storage` module, [the first boot](planning/the-first-boot.md), [the vault at boot](planning/the-vault-at-boot.md) piece 5 |
+| **Status** | open — the one piece of the vault that waits for nothing but an answer: a virtual machine has its pool already (Q-114, Q-118), and a vault is opened at boot ([0031](decisions/0031-the-vault-opened-at-boot.md)) |
+
+The master prompt (section 20) fixes the shape: one vault to every reader;
+writes land in a runtime half outside the image, on "its own partition or
+subvolume"; it has its own master key, which the build-time vault wraps; "an
+upgrade rewrites only that wrapper"; a name in both halves is an error; a
+machine without a runtime half fails loudly when written to (Q-016).
+[Decision 0012](decisions/0012-the-vault-format.md) built the file and the two
+keys and left the rest open: where the runtime half lives, how its master key
+is wrapped, how a first boot makes it. Its first customer is the SSH host keys
+([the first boot](planning/the-first-boot.md)): made on the machine, kept in
+the runtime vault, never in the image and never in plaintext on a disk.
+
+**1. Where it lives.**
+
+a. **A subvolume of its own** on the configuration's first pool, made where the
+   pool is made — by the build for a virtual machine, by the installer later —
+   mounted for the agent alone, root's and nobody else's, holding one file. A
+   machine without a pool has no runtime half: it is stateless, and says so
+   already (Q-114).
+b. **A file at the top of the first pool's filesystem**, beside its subvolumes:
+   no new subvolume, but the top level has to be reachable on the machine,
+   which nothing mounts today.
+c. **A partition of its own**: a change to every disk's layout for one small
+   file.
+
+**2. What wraps its master key, and what an upgrade does.** The runtime master
+key is random, made on the first boot.
+
+a. **A key derived from the build-time vault's master key** wraps it (HKDF,
+   with a label of its own), the wrapper in the runtime vault's file. Any image
+   built from the same vault file opens it as it is — entries added, the
+   passphrase changed — and nothing is rewritten. A vault made anew (`vault
+   init`, a new master key) cannot open it: the agent says so and the machine
+   stops, as for any vault that does not open (0031). Moving a runtime half to
+   a new vault is then the updater's, which is not built.
+b. **The build-time vault's opening key** wraps it — the passphrase's: a
+   changed passphrase would orphan the runtime half, and the TPM way has no
+   passphrase at all.
+c. **Bound to the image itself**, rewritten at every upgrade: today's upgrade —
+   build, replace the disk image — would need the updater every time.
+
+**3. How the host keys are made and kept.**
+
+a. **Debian makes them, the vault keeps them.** On the first boot
+   `sshd-keygen` makes them, as now, into the RAM overlay; a unit of atomos's
+   hands them to the agent, which keeps them in the runtime half; on every boot
+   after, the agent writes them back to `/etc/ssh` (root's, `0600`) before
+   `sshd` starts. No key code of atomos's, and the keys are plaintext only in
+   memory.
+b. **The agent makes them**, with an ed25519 crate: Debian's unit out of the
+   way, but a new dependency for generating keys in the process that holds the
+   vault, and OpenSSH's key format written by atomos.
+
+The machine id goes on the pool, not in the vault, as the first boot already
+says — it is no secret, and systemd wants it before anything of atomos's runs —
+and would be built with this. A name in both halves stays an error: the agent
+refuses to write a name the build-time vault holds, and refuses to start where
+a new image's vault holds a name the runtime half has.
+
+**My recommendation: 1a, 2a, 3a** — the runtime half where the machine's other
+lasting state is and nowhere else; a wrapper that a rebuild from the same vault
+leaves alone, which is every upgrade there is today; and the keys made by the
+program that has always made them, kept by the one that keeps secrets.
