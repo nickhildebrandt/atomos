@@ -32,8 +32,15 @@ const NONCE: usize = 24;
 /// [decision 0012](../../../docs/decisions/0012-the-vault-format.md).
 pub(crate) fn random<const N: usize>() -> Result<[u8; N], Error> {
     let mut bytes = [0u8; N];
+    fill(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// [`random`] into a place that is already there -- a key's box, which a
+/// key made on the stack and moved in would leave a copy of behind.
+pub(crate) fn fill(bytes: &mut [u8]) -> Result<(), Error> {
     let mut filled = 0;
-    while filled < N {
+    while filled < bytes.len() {
         // Short reads are the documented behaviour, not an error: the call
         // returns what it could and is asked again for the rest.
         let got =
@@ -48,7 +55,7 @@ pub(crate) fn random<const N: usize>() -> Result<[u8; N], Error> {
         }
         filled += got;
     }
-    Ok(bytes)
+    Ok(())
 }
 
 /// The key a passphrase opens a vault with.
@@ -151,7 +158,7 @@ pub(crate) fn unseal(
 
 #[cfg(test)]
 mod tests {
-    use super::{KEY, seal, unseal};
+    use super::{KEY, fill, seal, unseal};
     use secrecy::SecretBox;
 
     fn key(byte: u8) -> SecretBox<[u8; KEY]> {
@@ -164,6 +171,17 @@ mod tests {
         let sealed = seal(&key(1), b"a secret", b"its name").expect("sealed");
         let plain = unseal(&key(1), &sealed, b"its name").expect("opened");
         assert_eq!(plain.expose_secret().as_slice(), b"a secret");
+    }
+
+    #[test]
+    fn a_key_made_in_its_place_is_random_to_its_last_byte() {
+        // A vault's master key is made in its box by this: a fill that
+        // stopped short would leave zeros every entry is then sealed with.
+        let (mut one, mut two) = ([0u8; KEY], [0u8; KEY]);
+        fill(&mut one).expect("filled");
+        fill(&mut two).expect("filled");
+        assert_ne!(one, two);
+        assert!(one[KEY - 8..].iter().any(|byte| *byte != 0), "{one:?}");
     }
 
     #[test]

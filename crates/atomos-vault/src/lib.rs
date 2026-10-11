@@ -171,7 +171,12 @@ impl Vault {
         // it out too late.
         let opener = seal::derive(passphrase, &header)?;
 
-        let master = SecretBox::new(Box::new(seal::random::<{ seal::KEY }>()?));
+        // Made in its box, as a derived key is.
+        let mut made = Ok(());
+        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+            made = seal::fill(key);
+        });
+        made?;
         Ok(Self {
             header,
             opener,
