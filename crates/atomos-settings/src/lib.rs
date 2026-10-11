@@ -71,7 +71,7 @@ mod profiles;
 mod text;
 
 pub use check::{Error, Named};
-pub use profiles::{Address, Declared, File, Unbound, profiles};
+pub use profiles::{Address, Authentication, Declared, File, Unbound, port_of, profiles, vlan_of};
 
 /// A settings file refused, and where in it.
 #[derive(Debug, thiserror::Error)]
@@ -331,6 +331,20 @@ impl Settings {
     /// [`Error`], the first one found, naming the thing.
     pub fn check(&self) -> Result<(), Error> {
         check::everything(self)
+    }
+
+    /// [`Self::check`], and the one rule that needs the image as well: the
+    /// port rule. Every port carries exactly one untagged network, whose
+    /// name it answers to -- or only `PPPoE` sessions, each tagged, and is
+    /// named after the first (Q-121): which networks those are, only the image
+    /// says.
+    ///
+    /// # Errors
+    ///
+    /// The first [`Error`] found.
+    pub fn check_with(&self, declared: &[Declared]) -> Result<(), Error> {
+        check::everything(self)?;
+        check::ports(self, declared)
     }
 
     /// Whether a port names a socket -- by its hardware address or its PCI

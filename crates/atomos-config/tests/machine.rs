@@ -208,6 +208,107 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
 }
 
 #[test]
+fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
+    // Q-112, Q-121: the device of the network's name is the session's; the
+    // socket and the VLAN device under it have names of their own, are up,
+    // and carry no address.
+    use atomos_config::expectations::Check;
+    let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
+                  pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
+                  public: true\n    vlan: 7\n    port: a4:bb:6d:00:1f:09\n    tagged: true\n";
+    let config = atomos_config::parse("gw.yaml", source).expect("parses");
+    let claims = atomos_config::expectations::derive(&config);
+    let claim = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    assert_eq!(
+        claim("networks:tagged/external").check,
+        Check::FileContains {
+            path: "/proc/net/vlan/config".to_owned(),
+            needle: "external_vlan  | 7  | ".to_owned(),
+        }
+    );
+    assert!(matches!(
+        &claim("networks:vlan/external").check,
+        Check::CommandOutputContains { argv, .. } if argv.ends_with(&["external_vlan".to_owned()])
+    ));
+    let shell = |id: &str| match &claim(id).check {
+        Check::CommandSucceeds { argv } => argv[2].clone(),
+        other => panic!("{id}: {other:?}"),
+    };
+    let over = shell("networks:pppoe_runs_over/external");
+    assert!(
+        over.contains("dev 'external_vlan' | grep -q LOWER_UP"),
+        "{over}"
+    );
+    assert!(
+        over.contains("! ip -o address show dev 'external_vlan'"),
+        "{over}"
+    );
+    let session = shell("networks:pppoe_session/external");
+    assert!(
+        session.contains("dev 'external' | grep -q 'link/ppp'"),
+        "{session}"
+    );
+    assert!(
+        session.contains("scope global | grep -q ' inet '"),
+        "{session}"
+    );
+
+    // Untagged, it runs over the socket, which is claimed by its address.
+    let untagged = source.replace("tagged: true", "tagged: false");
+    let config = atomos_config::parse("gw.yaml", &untagged).expect("parses");
+    let claims = atomos_config::expectations::derive(&config);
+    let on_port = claims
+        .iter()
+        .find(|claim| claim.id == "networks:on_port/external")
+        .expect("the socket");
+    assert_eq!(
+        on_port.check,
+        Check::FileContains {
+            path: "/sys/class/net/external_port/address".to_owned(),
+            needle: "a4:bb:6d:00:1f:09\n".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
+    // The same claim where the settings file says the socket, rather than the
+    // configuration: tagged there, the session runs over its VLAN device; not
+    // bound at all, nothing says what it runs over yet.
+    use atomos_config::expectations::Check;
+    let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
+                  pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
+                  public: true\n    vlan: 7\n";
+    let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
+    let over = |config: &atomos_config::Config| {
+        atomos_config::expectations::derive(config)
+            .into_iter()
+            .find(|claim| claim.id == "networks:pppoe_runs_over/external")
+            .map(|claim| match claim.check {
+                Check::CommandSucceeds { argv } => argv[2].clone(),
+                other => panic!("{other:?}"),
+            })
+    };
+    assert_eq!(over(&config), None, "unbound, nothing runs the session");
+    config
+        .bind(Machine {
+            hostname: "gw01".to_owned(),
+            profiles: Vec::new(),
+            bound: vec!["external".to_owned()],
+            tagged: vec!["external".to_owned()],
+            bonds: Vec::new(),
+        })
+        .expect("bound");
+    let over = over(&config).expect("bound tagged");
+    assert!(over.contains("dev 'external_vlan'"), "{over}");
+}
+
+#[test]
 fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
     let source = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
                   dhcp\n    public: true\n    port: trunk\n    tagged: false\nbonds:\n  - name: \

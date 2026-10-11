@@ -153,6 +153,8 @@ level is the one the code assigns:
 | `networks:pppoe_user/<network>` | L2 | `nmcli` shows the account name |
 | `networks:pppoe_secret_not_in_image/<network>` | L2 | `pppoe.password-flags` is `1`: an agent holds the secret, the profile does not |
 | `networks:pppoe_authentication/<network>` | L2 | The refused methods are the ones not chosen — `no:no:no` when nothing was chosen |
+| `networks:pppoe_session/<network>` | L3 | The device of the network's name is a `ppp` link with a global IPv4 address: the session is up |
+| `networks:pppoe_runs_over/<network>` | L3 | Where the binding is known: the socket (`<network>_port`) or the VLAN device (`<network>_vlan`) the session runs over is up, and has no address at all |
 
 The claims from the `dns` block and from the machine's own resolution are on
 the [`dnsmasq`](dnsmasq.md#tests) page; the port claims for what a `provider`
@@ -195,9 +197,22 @@ tested where they are made, in `atomos-settings`, and read back by
 An image built without `--settings` carries no profile: nothing gives a device
 the network's name, the `consumer` networks get no address, and dnsmasq fails to
 start with `unknown interface <name>` — the installer, which would bind them, is
-not built. Built with `--settings`, every network but a PPPoE one comes up; a
-PPPoE network is refused there until [Q-112](../QUESTIONS.md) says which of its
-two devices has its name.
+not built. Built with `--settings`, every network comes up; a PPPoE session
+waits for its password, which the vault's runtime half delivers and which is
+not built ([Q-123](../QUESTIONS.md)).
+
+**A PPPoE session's device has the network's name; what it runs over does not**
+(Q-112, Q-121). The `ppp` device with the public address is `external` — the
+device every rule names — and its socket is `external_port`; tagged, the VLAN
+device between them is `external_vlan`. Both are up and carry no address of
+either family, so nothing on the provider's line can be spoken to but the
+session. The names keep their suffix and cut the network's name to fit the
+kernel's fifteen characters (`a_very_lon_port`), and one that is another
+network's is refused. A socket that carries only PPPoE sessions, each tagged —
+the modem's port with VLAN 7 — is the port rule's one exception, and is named
+after the first of them. NetworkManager gets `pppd`, `/dev/ppp` and the PPPoE
+socket family only on a machine that dials, and a connection forwarded out over
+the session has its segment size clamped to what the line carries.
 
 **A network this machine runs needs a VLAN id, even when its port is untagged.**
 The id is what a second machine on the network has to agree on; untagged is a

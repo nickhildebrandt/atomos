@@ -44,25 +44,6 @@ discovered halfway.
 
 The entries below were answered 2026-10-10.
 
-## Q-112 — A PPPoE network's session has its name
-
-**The session device has the network's name**: the `ppp` device that carries
-the traffic and the public address is `external`. The **port** gets a derived
-name — `external_port`, cut to the kernel's fifteen characters — refused where
-it collides with another network's. The rule stays one rule: the device that
-carries the addresses has the network's name; the port is touched by nothing
-but the session, so its name only has to be stable.
-
-NetworkManager's confinement (Q-091) gains `/dev/ppp` and the `AF_PPPOX` socket
-family for the `pppd` it starts — granted with the profile and proved by its
-boot, not before.
-
-**Condition:** atomos makes sure **by itself** that every firewall rule and
-every other rule applies to the **right** interface, and where the physical
-port needs securing of its own, it secures it. The configuration is as safe as
-it can be and the right decision is always made automatically, so that a
-misconfiguration by the user is practically impossible.
-
 ## Q-115 — The vault at boot
 
 All four points as recommended:
@@ -112,19 +93,3 @@ TPM seal; Q-115 stands untouched. Why: a runner VM is exactly the machine
 nobody types at and no installer seals, the hypervisor is the one thing a VM
 trusts anyway — and it is the only way the acceptance test can open a vault
 without a person.
-
-## Q-121 — A socket only PPPoE uses
-
-**Way a.** A socket that carries **only PPPoE networks, each tagged**, is
-allowed and named after the network: the socket `external_port`, the VLAN
-device on it `external_vlan`, the session `external` — each cut to fifteen
-characters and refused on a collision, as Q-112 decided. Only the session
-carries an address; the firewall's rules name `external`; the port and the VLAN
-device accept nothing (default deny). For every other socket the port rule
-(§11c, Q-046: exactly one untagged network per socket) stays as it is.
-
-The background: the commonest German uplink is PPPoE tagged with VLAN 7 on the
-modem's port, which carries nothing else — and it could not be bound until now.
-And to place it: this is **not an internal network** opened for use, but **the
-interface to the provider** — rules of its own hold there, deliberately narrow
-and exactly defined, and there setting the VLAN is allowed.

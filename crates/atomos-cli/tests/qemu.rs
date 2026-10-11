@@ -567,8 +567,8 @@ fn every_claim_it_makes_about_itself(said: &str, not_built: &[(&str, &str)], at_
 
 /// Nothing the machine starts fails to: dnsmasq included, which serves a
 /// network whose socket nothing names here -- the gateway is built without
-/// settings, because its uplink is PPPoE (Q-112) -- and binds the interface
-/// when it appears rather than refusing to start (Q-091).
+/// settings, as an installation is, whose wiring is the installer's -- and
+/// binds the interface when it appears rather than refusing to start (Q-091).
 fn nothing_failed_to_start(said: &str, not_mounted: &[(&str, &str)]) {
     let failures: Vec<&str> = said
         .lines()

@@ -195,9 +195,23 @@ on a network somebody else runs cannot become the machine's way out.
 
 Refused, before anything is built: a declared network the settings leave out, a
 bound one the image does not declare, a tagged network with no VLAN id, a
-wireless one bound tagged or to a bond — and a PPPoE network, whose two devices are not named
-yet ([Q-112](QUESTIONS.md)). `nmcli --offline` reads every profile back, in the
-`mechanism` stage, with every key and value kept (§7).
+wireless one bound tagged or to a bond, and a PPPoE network on a wireless card.
+`nmcli --offline` reads every profile back, in the `mechanism` stage, with
+every key and value kept (§7).
+
+**A PPPoE network** (Q-112, Q-121) is a session over a port: the session's
+device has the network's name, its socket `<network>_port` and, tagged, the
+VLAN device between them `<network>_vlan` — each a profile with no address of
+its own. The session's profile names its account, leaves the password to an
+agent (`password-flags=1`), and refuses every way of proving it but the one the
+configuration chose, if it chose one.
+
+**The port rule needs the image as well** (Q-121). That a socket carries no
+network untagged is allowed when every network on it is a PPPoE session, each
+tagged — and which networks are sessions only the image says. So a settings
+file alone reads, and the rule is held where both are known: by
+`atomos build --settings` and the configuration's own bindings, and by the
+installer, which has the image in front of it.
 
 ## Related
 

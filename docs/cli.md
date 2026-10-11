@@ -84,7 +84,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  134                                                                                │
+│ Expectations  135                                                                                │
 │ Build steps   21                                                                                 │
 │ Secrets       1 named; no vault at examples/office-gateway.atomos.vault                          │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤

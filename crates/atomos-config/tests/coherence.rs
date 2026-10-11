@@ -2850,3 +2850,21 @@ fn a_kiosk_waits_for_a_declared_service() {
          /usr/bin/dashboard\n    isolated: true\n",
     ));
 }
+
+#[test]
+fn a_device_a_session_runs_over_is_named_apart_from_every_network() {
+    // Q-112: the port and the VLAN device of a PPPoE session have names of
+    // their own, and a name is one device's.
+    let source = "name: gw\nnetworks:\n  - name: lab\n    role: consumer\n    address: \
+                  pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
+                  public: true\n    vlan: 7\n  - name: lab_vlan\n    role: consumer\n    \
+                  address: dhcp\n";
+    let error = atomos_config::parse("gw.yaml", source).expect_err("one name, two devices");
+    let said = error.to_string();
+    assert!(
+        said.contains("the PPPoE session \"lab\" runs over \"lab_vlan\""),
+        "{said}"
+    );
+    atomos_config::parse("gw.yaml", &source.replace("lab_vlan", "lab_guests"))
+        .expect("named apart");
+}

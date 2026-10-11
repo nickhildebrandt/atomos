@@ -91,6 +91,13 @@ pub struct Network {
 }
 
 impl Network {
+    /// Whether this network is a `PPPoE` session, whose own device is the
+    /// session's and runs over a port of a derived name (Q-112).
+    #[must_use]
+    pub fn dials(&self) -> bool {
+        self.address.value == "pppoe"
+    }
+
     /// Where `public: true` was written, when it was.
     #[must_use]
     pub fn marked_public(&self) -> Option<&Spanned<bool>> {
@@ -134,6 +141,33 @@ pub enum Authentication {
     /// Microsoft's second version of the same idea, which is what most
     /// providers that ask for anything ask for.
     MsChapV2,
+}
+
+/// The name of the port a `PPPoE` network's session runs over (Q-112): the
+/// network's name and `_port`, the name shortened rather than the suffix so
+/// that the whole fits the kernel's fifteen characters.
+///
+/// The settings crate writes the same rule for the profiles it makes, and a
+/// test where both are read keeps them one rule.
+#[must_use]
+pub fn pppoe_port(network: &str) -> String {
+    derived(network, "_port")
+}
+
+/// The name of the VLAN device a tagged `PPPoE` network's session runs over
+/// (Q-121).
+#[must_use]
+pub fn pppoe_vlan(network: &str) -> String {
+    derived(network, "_vlan")
+}
+
+fn derived(network: &str, suffix: &str) -> String {
+    let room = 15 - suffix.len();
+    let cut = network
+        .char_indices()
+        .nth(room)
+        .map_or(network, |(at, _)| &network[..at]);
+    format!("{cut}{suffix}")
 }
 
 /// What this machine is on a network.

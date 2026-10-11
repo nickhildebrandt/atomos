@@ -10,12 +10,13 @@ use super::{Anchor, Contradiction, location};
 use crate::error::{ConfigError, Location};
 use crate::schema::{
     Config, Network, Role, drivers::Driver, networks::mask, networks::parse_cidr,
-    networks::parse_range,
+    networks::parse_range, networks::pppoe_port, networks::pppoe_vlan,
 };
 
 /// Every network check, in the order a reader would ask the questions.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     named_once(path, config)?;
+    sessions_run_over_devices_named_apart(path, config)?;
     vlan_ids_are_unique(path, config)?;
     at_most_one_public(path, config)?;
     the_public_network_is_one_we_join(path, config)?;
@@ -66,6 +67,54 @@ fn named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// an address of `pppoe` with no block is a session that cannot log in, and a
 /// block on a network that is not `PPPoE` is two fields that nothing will ever
 /// read.
+/// The devices a `PPPoE` session runs over have names of their own -- the
+/// network's, shortened, with `_port` or `_vlan` -- and a name is one device's
+/// (Q-112): one that is another network's, or another session's device, is
+/// refused rather than given to two.
+fn sessions_run_over_devices_named_apart(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut taken: BTreeMap<String, (&Network, &str)> = config
+        .networks
+        .iter()
+        .map(|network| {
+            (
+                network.name.value.clone(),
+                (network, "is the network's name"),
+            )
+        })
+        .collect();
+    for network in config.networks.iter().filter(|network| network.dials()) {
+        let mut devices = vec![(pppoe_port(&network.name.value), "is its port")];
+        if network.vlan.is_some() {
+            devices.push((pppoe_vlan(&network.name.value), "is its VLAN device"));
+        }
+        for (device, what) in devices {
+            if let Some((other, theirs)) = taken.get(&device) {
+                return Err(two_of_a_kind(
+                    path,
+                    format!(
+                        "the PPPoE session {:?} runs over {device:?}, which {:?} already has",
+                        network.name.value, other.name.value
+                    ),
+                    (
+                        location(&network.name),
+                        "networks.name",
+                        format!("{device} {what}"),
+                    ),
+                    (
+                        location(&other.name),
+                        "networks.name",
+                        format!("{device} {theirs}"),
+                    ),
+                    "a device has one name and a name one device: call one of the two networks \
+                     something else",
+                ));
+            }
+            taken.insert(device, (network, what));
+        }
+    }
+    Ok(())
+}
+
 fn pppoe_says_who_is_logging_in(path: &str, config: &Config) -> Result<(), ConfigError> {
     for network in &config.networks {
         let dials = network.address.value == "pppoe";

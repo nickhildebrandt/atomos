@@ -253,6 +253,17 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         panic!("a backend step with no resolution in it should be refused");
     };
     assert!(error.to_string().contains("resolution"), "{error}");
+
+    // Nor whether it dials, which decides what NetworkManager may open (Q-112).
+    let Err(error) = atomos_modules::networks::Networks.run(
+        &Step::new("networks", "let NetworkManager own the interfaces")
+            .with("backend", "networkmanager")
+            .with("resolution", "whoever answers"),
+        &mut build,
+    ) else {
+        panic!("a backend step that does not say whether it dials should be refused");
+    };
+    assert!(error.to_string().contains("dialling"), "{error}");
 }
 
 #[test]

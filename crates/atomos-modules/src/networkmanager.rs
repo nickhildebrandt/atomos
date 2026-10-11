@@ -65,8 +65,13 @@ use crate::systemfile::{self, SystemFile};
 /// The name the configuration and the build log use.
 pub const ID: &str = "networkmanager";
 
-/// What owns the interfaces, and all [`own_the_interfaces`] installs.
+/// What owns the interfaces, and all [`own_the_interfaces`] installs on a
+/// machine that dials no `PPPoE` session.
 pub(crate) const PACKAGES: &[&str] = &["network-manager"];
+
+/// What a `PPPoE` session needs besides: `pppd`, which `NetworkManager` starts
+/// for it (Q-112).
+pub(crate) const DIALLING: &[&str] = &["ppp"];
 
 /// Its unit.
 const UNIT: &str = "NetworkManager.service";
@@ -107,15 +112,41 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     writes: &["/etc/NetworkManager", "/var/lib/NetworkManager"],
     runtime: Some("NetworkManager"),
     // Granted for what is built and booted, and nothing ahead of it: a PPPoE
-    // session will need /dev/ppp and AF_PPPOX for the pppd it starts (Q-112),
-    // and a VPN /dev/net/tun (Q-017) -- each added with the profile that needs
-    // it, and the boot that proves it.
+    // session's are `DIALS`', granted with its profile, and a VPN will need
+    // /dev/net/tun (Q-017) -- added with the profile that needs it.
     devices: &["/dev/rfkill rw"],
     system_calls: &[],
     lifted: &[(
         "UMask",
         "the resolver file it writes is one every program on the machine reads",
     )],
+};
+
+/// The same, on a machine that dials a `PPPoE` session: the `pppd` it starts
+/// for the session opens `/dev/ppp` and a socket of the `PPPoE` family, and
+/// is granted both with the session's profile and on no other machine
+/// (Q-112).
+pub(crate) const DIALS: systemd::Daemon<'static> = systemd::Daemon {
+    because: &[
+        "NetworkManager brings up every network this machine is on.",
+        "It configures interfaces, addresses and routes (CAP_NET_ADMIN), asks DHCP over a",
+        "raw socket (CAP_NET_RAW, AF_PACKET), binds a client port below 1024, starts its",
+        "helpers as other users and stops them (CAP_SETUID, CAP_SETGID, CAP_KILL), reads",
+        "what root reads (CAP_DAC_OVERRIDE) and writes the audit log. It opens /dev/rfkill",
+        "for the radios, and writes its profiles, its state and its resolver file.",
+        "For the PPPoE session it starts pppd, which opens /dev/ppp and a PPPoE socket",
+        "(AF_PPPOX).",
+    ],
+    families: &[
+        "AF_UNIX",
+        "AF_INET",
+        "AF_INET6",
+        "AF_NETLINK",
+        "AF_PACKET",
+        "AF_PPPOX",
+    ],
+    devices: &["/dev/rfkill rw", "/dev/ppp rw"],
+    ..HARDENED
 };
 
 /// Where the settings that are about the machine go.
@@ -135,21 +166,32 @@ pub enum Resolution {
 /// Install the backend and settle how it behaves.
 ///
 /// The interface other modules call (§5a): a module that wants a network
-/// brought up asks for this rather than installing a package of its own.
+/// brought up asks for this rather than installing a package of its own --
+/// saying whether a network dials `PPPoE`, which is what `pppd` and its two
+/// grants come with.
 ///
 /// # Errors
 ///
 /// [`Error::Tree`] naming the file, or whatever the package step said.
-pub fn own_the_interfaces(build: &mut Build<'_>, resolution: Resolution) -> Result<(), Error> {
+pub fn own_the_interfaces(
+    build: &mut Build<'_>,
+    resolution: Resolution,
+    dials: bool,
+) -> Result<(), Error> {
+    let extra: &[&str] = if dials { DIALLING } else { &[] };
     apt::install(
         build,
         &Request {
-            packages: PACKAGES.iter().map(|name| (*name).to_owned()).collect(),
+            packages: PACKAGES
+                .iter()
+                .chain(extra)
+                .map(|name| (*name).to_owned())
+                .collect(),
         },
     )?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
     systemd::enable(build.image, ONLINE, "network-online.target")?;
-    systemd::harden(build.image, &HARDENED)?;
+    systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;
 
     systemfile::install(
         build.image,

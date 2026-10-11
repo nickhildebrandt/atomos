@@ -87,9 +87,10 @@ changing root, which the kernel and nothing else does for it here: configuring
 interfaces, addresses and routes, DHCP over a raw socket, a client port below
 1024, starting its helpers as other users and stopping them, reading what root
 reads, and the audit log. It opens `/dev/rfkill` for the radios and no other
-device — a PPPoE session's `/dev/ppp` and `AF_PPPOX` (Q-112) and a VPN's
-`/dev/net/tun` (Q-017) are granted with the profiles that need them, not ahead
-of them — and writes its profiles, its state and
+device but what a profile needs, granted with it and not ahead of it: on a
+machine that dials a PPPoE session, `pppd` is installed and NetworkManager may
+open `/dev/ppp` and sockets of the `AF_PPPOX` family for it (Q-112), and a
+VPN's `/dev/net/tun` (Q-017) will come the same way — and writes its profiles, its state and
 `/run/NetworkManager` — a directory systemd makes for it and keeps when it
 stops, as the one it made itself would be kept, so that a restart finds the
 devices it left there. One baseline directive is lifted by name: `UMask`,

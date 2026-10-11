@@ -93,6 +93,52 @@ fn a_machine_with_a_network_gets_the_backend_and_starts_it() {
 }
 
 #[test]
+fn a_machine_that_dials_gets_pppd_and_what_it_opens_and_no_other_does() {
+    // Q-112: pppd, /dev/ppp and the PPPoE socket family come with a session's
+    // profile, and a machine without one has none of the three.
+    let hardening = |image: &Rootfs| {
+        String::from_utf8_lossy(
+            image
+                .read("/etc/systemd/system/NetworkManager.service.d/90-atomos-hardening.conf")
+                .expect("NetworkManager is confined"),
+        )
+        .into_owned()
+    };
+    let dialling = format!(
+        "{MACHINE}  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+         username: isp\n      password: vault:isp\n    public: true\n"
+    );
+    let sandbox = Installing::default();
+    let image = build(&dialling, &sandbox);
+    assert!(
+        sandbox
+            .asked
+            .lock()
+            .expect("nothing else holds it")
+            .iter()
+            .any(|word| word == "ppp"),
+        "pppd is installed with NetworkManager"
+    );
+    let confined = hardening(&image);
+    assert!(confined.contains("DeviceAllow=/dev/ppp rw\n"), "{confined}");
+    assert!(confined.contains(" AF_PPPOX"), "{confined}");
+
+    let sandbox = Installing::default();
+    let image = build(MACHINE, &sandbox);
+    assert!(
+        !sandbox
+            .asked
+            .lock()
+            .expect("nothing else holds it")
+            .iter()
+            .any(|word| word == "ppp")
+    );
+    let confined = hardening(&image);
+    assert!(!confined.contains("/dev/ppp"), "{confined}");
+    assert!(!confined.contains("AF_PPPOX"), "{confined}");
+}
+
+#[test]
 fn a_machine_with_a_resolver_gets_something_to_ask_it_with() {
     // The derived claims ask with `dig` -- whether a resolver answers is a
     // question only a query can settle -- and a machine where nobody can ask by

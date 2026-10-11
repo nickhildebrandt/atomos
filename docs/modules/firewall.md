@@ -163,6 +163,13 @@ And what the rest of the ruleset holds to:
   interface, never an address. Between two networks this machine runs itself,
   nothing is translated: hiding one side behind the other would only cost the
   operator the ability to see which machine asked.
+- **A connection forwarded out over a PPPoE session has its segment size
+  clamped** to what the line carries (Q-112): the session takes eight bytes of
+  every frame for itself, and a first segment sized for Ethernet would stall
+  behind any path that drops the message saying it is too large. One rule per
+  session a route leads to, on the session's device — which has the network's
+  name, so every rule here names it and none names the socket or the VLAN
+  device it runs over, which the default drop leaves with nothing.
 - **The ruleset is a template rendered with a strict context**
   ([decision 0014](../decisions/0014-minijinja-for-templates.md)): a slot nothing
   filled stops the build with its name rather than leaving a word where a rule
@@ -181,15 +188,15 @@ one, and organised by what can go wrong quietly:
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; a service opens its port on the network it named and nothing on the others; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window |
-| Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing |
+| Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
 | Refusals | A step missing one of its six template slots is refused by name; a directory where the ruleset goes is refused naming the file |
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-oracle: six rulesets — a machine that serves nothing, one that serves a
+oracle: seven rulesets — a machine that serves nothing, one that serves a
 network, a router with groups, limits and translation, the same with byte
-rates, a group with no bound client, and groups named like the ruleset's own
-sets — each put through `nft --check` in a
+rates and with its way out a PPPoE session, a group with no bound client, and
+groups named like the ruleset's own sets — each put through `nft --check` in a
 user and network namespace of its own. The `mechanism` stage runs it, together
 with the claims oracle below.
 

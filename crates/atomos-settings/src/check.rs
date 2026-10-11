@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::Settings;
+use crate::{Address, Declared, Settings};
 
 /// Why a settings file is not settings.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -55,7 +55,8 @@ pub enum Error {
     #[error(
         "the socket {port} carries {tagged} tagged network(s) and none untagged. Every port \
          carries exactly one untagged network -- that is what gives the socket a name for the \
-         tagged ones to sit on (§11c)"
+         tagged ones to sit on (§11c) -- unless it carries only PPPoE sessions, each tagged, \
+         and is named after the first (Q-121)"
     )]
     NoNativeNetwork {
         /// The port.
@@ -346,8 +347,10 @@ fn bonds(settings: &Settings) -> Result<(), Error> {
 /// rule -- for a bond as for a socket.
 fn networks(settings: &Settings) -> Result<(), Error> {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
-    // Per port: the untagged network if there is one, and how many tagged.
-    let mut ports: BTreeMap<&str, (Option<&str>, usize)> = BTreeMap::new();
+    // Per port: the untagged network if there is one. Whether a port with
+    // none is one only PPPoE sessions use is the image's to say, and `ports`
+    // asks.
+    let mut ports: BTreeMap<&str, Option<&str>> = BTreeMap::new();
 
     for wiring in &settings.networks {
         // Fifteen: the name becomes an interface's, and the kernel holds those
@@ -389,28 +392,20 @@ fn networks(settings: &Settings) -> Result<(), Error> {
             });
         }
 
-        let entry = ports.entry(wiring.port.as_str()).or_insert((None, 0));
+        let native = ports.entry(wiring.port.as_str()).or_insert(None);
         if wiring.tagged {
-            entry.1 += 1;
-        } else if let Some(first) = entry.0 {
+            continue;
+        }
+        if let Some(first) = native {
             return Err(Error::TwoNativeNetworks {
                 port: wiring.port.clone(),
-                first: first.to_owned(),
+                first: (*first).to_owned(),
                 second: wiring.name.clone(),
             });
-        } else {
-            entry.0 = Some(wiring.name.as_str());
         }
+        *native = Some(wiring.name.as_str());
     }
 
-    for (port, (native, tagged)) in &ports {
-        if native.is_none() {
-            return Err(Error::NoNativeNetwork {
-                port: (*port).to_owned(),
-                tagged: *tagged,
-            });
-        }
-    }
     if let Some(idle) = settings
         .bonds
         .iter()
@@ -424,6 +419,31 @@ fn networks(settings: &Settings) -> Result<(), Error> {
 }
 
 /// The disks: one pool per name, one pool per disk, and no empty pools.
+/// The port rule, with the image's declarations: a port that carries no
+/// network untagged carries only `PPPoE` sessions (Q-121).
+pub(crate) fn ports(settings: &Settings, declared: &[Declared]) -> Result<(), Error> {
+    let mut tagged: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for wiring in &settings.networks {
+        if wiring.tagged {
+            tagged.entry(&wiring.port).or_default().push(&wiring.name);
+        }
+    }
+    let session = |name: &&str| {
+        declared.iter().any(|network| {
+            network.name == *name && matches!(network.address, Address::Pppoe { .. })
+        })
+    };
+    for (port, networks) in &tagged {
+        if settings.port_is_called(port).is_none() && !networks.iter().all(session) {
+            return Err(Error::NoNativeNetwork {
+                port: (*port).to_owned(),
+                tagged: networks.len(),
+            });
+        }
+    }
+    Ok(())
+}
+
 fn storage(settings: &Settings) -> Result<(), Error> {
     let mut pools: BTreeSet<&str> = BTreeSet::new();
     let mut disks: BTreeMap<&str, &str> = BTreeMap::new();

@@ -3,7 +3,9 @@
 //! The profiles a machine's networks become (Q-052, Q-060): what the image
 //! declares, bound by what the settings say, and nothing else.
 
-use atomos_settings::{Address, Declared, Settings, Unbound, profiles};
+use atomos_settings::{
+    Address, Authentication, Declared, Settings, Unbound, port_of, profiles, vlan_of,
+};
 
 /// A gateway's three networks: one it runs on a socket of its own, a guest
 /// network tagged on the same socket, and a wireless one it joins and routes
@@ -64,6 +66,46 @@ fn slotted(hostname: &str) -> Settings {
          [pci-0000:03:00.0, pci-0000:03:00.1]\nnetworks:\n  - name: private\n    port: \
          trunk\n    tagged: false\n  - name: guests\n    port: trunk\n    tagged: true\n  \
          - name: office\n    port: pci-0000:04:00.0\n    tagged: false\nvault:\n  unlock: tpm\n"
+    ))
+    .expect("settings")
+}
+
+/// A gateway whose uplink is a PPPoE session: on a socket of its own, or --
+/// the commonest German uplink -- tagged with VLAN 7 on the modem's socket,
+/// which carries nothing else (Q-121).
+fn uplink(authentication: Option<Authentication>) -> Vec<Declared> {
+    let mut networks = declared();
+    networks[2] = Declared {
+        name: "external".to_owned(),
+        address: Address::Pppoe {
+            username: "isp-user@provider".to_owned(),
+            authentication,
+        },
+        vlan: Some(7),
+        public: true,
+        wlan: None,
+    };
+    networks
+}
+
+/// The PPPoE uplink's settings: on the socket untagged, tagged there, or on a
+/// bond.
+fn dialled(how: &str) -> Settings {
+    let (bonds, port, tagged) = match how {
+        "untagged" => ("", "a4:bb:6d:00:1f:09", false),
+        "tagged" => ("", "a4:bb:6d:00:1f:09", true),
+        _ => (
+            "bonds:\n  - name: modem\n    mode: active-backup\n    ports: \
+             [a4:bb:6d:00:1f:08, a4:bb:6d:00:1f:09]\n",
+            "modem",
+            true,
+        ),
+    };
+    Settings::read(&format!(
+        "hostname: gw01\n{bonds}networks:\n  - name: private\n    port: \
+         a4:bb:6d:00:1f:02\n    tagged: false\n  - name: guests\n    port: \
+         a4:bb:6d:00:1f:02\n    tagged: true\n  - name: external\n    port: {port}\n    \
+         tagged: {tagged}\nvault:\n  unlock: tpm\n"
     ))
     .expect("settings")
 }
@@ -220,10 +262,152 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
     let mut pppoe = declared();
     pppoe[2].address = Address::Pppoe {
         username: "isp-user".to_owned(),
+        authentication: None,
     };
-    pppoe[2].wlan = None;
-    let refused = profiles(&pppoe, &settings("gw01")).expect_err("Q-112");
-    assert!(refused.to_string().contains("Q-112"), "{refused}");
+    assert_eq!(
+        profiles(&pppoe, &settings("gw01")),
+        Err(Unbound::WirelessPppoe("office".to_owned()))
+    );
+}
+
+#[test]
+fn a_pppoe_session_has_the_network_s_name_and_what_it_runs_over_a_name_of_its_own() {
+    // Q-112: the session's device is the network's -- the one with the
+    // public address, which every rule names -- and its socket is its port,
+    // up and with no address of its own.
+    const KEYFILES: &str = "etc/NetworkManager/system-connections";
+    let files = profiles(&uplink(None), &dialled("untagged")).expect("bound");
+    assert!(
+        file(&files, "etc/systemd/network/10-atomos-external_port.link")
+            .contents
+            .contains("MACAddress=a4:bb:6d:00:1f:09\n\n[Link]\nName=external_port\n")
+    );
+    let port = &file(&files, &format!("{KEYFILES}/external_port.nmconnection")).contents;
+    for line in [
+        "type=ethernet\n",
+        "interface-name=external_port\n",
+        "[ipv4]\nmethod=disabled\n",
+        "[ipv6]\nmethod=disabled\n",
+    ] {
+        assert!(port.contains(line), "{line:?} in {port}");
+    }
+    let session = &file(&files, &format!("{KEYFILES}/external.nmconnection")).contents;
+    for line in [
+        "type=pppoe\n",
+        "interface-name=external\n",
+        "[pppoe]\nparent=external_port\nusername=isp-user@provider\npassword-flags=1\n",
+        "[ipv4]\nmethod=auto\n",
+        "[ipv6]\nmethod=disabled\n",
+    ] {
+        assert!(session.contains(line), "{line:?} in {session}");
+    }
+    assert!(!session.contains("never-default"), "the way out: {session}");
+    assert!(!session.contains("[ppp]"), "negotiated: {session}");
+    assert!(!session.contains("password="), "no secret: {session}");
+}
+
+#[test]
+fn a_socket_only_pppoe_uses_is_named_after_it_with_the_vlan_device_between() {
+    // Q-121: VLAN 7 on the modem's socket, which carries nothing else.
+    const KEYFILES: &str = "etc/NetworkManager/system-connections";
+    let settings = dialled("tagged");
+    settings
+        .check_with(&uplink(None))
+        .expect("a socket only PPPoE uses");
+    let files = profiles(&uplink(None), &settings).expect("bound");
+    assert!(
+        file(&files, "etc/systemd/network/10-atomos-external_port.link")
+            .contents
+            .contains("Name=external_port\n")
+    );
+    let vlan = &file(&files, &format!("{KEYFILES}/external_vlan.nmconnection")).contents;
+    for line in [
+        "type=vlan\n",
+        "interface-name=external_vlan\n",
+        "[vlan]\nid=7\nparent=external_port\n",
+        "[ipv4]\nmethod=disabled\n",
+    ] {
+        assert!(vlan.contains(line), "{line:?} in {vlan}");
+    }
+    assert!(
+        file(&files, &format!("{KEYFILES}/external_port.nmconnection"))
+            .contents
+            .contains("[ipv4]\nmethod=disabled\n")
+    );
+    assert!(
+        file(&files, &format!("{KEYFILES}/external.nmconnection"))
+            .contents
+            .contains("[pppoe]\nparent=external_vlan\n")
+    );
+
+    // The port rule stays as it was for every other socket: a network that
+    // is no session cannot be the only one there, tagged.
+    let mut not_a_session = uplink(None);
+    not_a_session[2].address = Address::Dhcp;
+    let refused = settings
+        .check_with(&not_a_session)
+        .expect_err("the port rule");
+    assert!(refused.to_string().contains("none untagged"), "{refused}");
+    settings.check().expect("which the file alone cannot tell");
+}
+
+#[test]
+fn a_pppoe_session_over_a_bond_runs_over_the_bond() {
+    const KEYFILES: &str = "etc/NetworkManager/system-connections";
+    let settings = dialled("bonded");
+    settings.check_with(&uplink(None)).expect("usable");
+    let files = profiles(&uplink(None), &settings).expect("bound");
+    let bond = &file(&files, &format!("{KEYFILES}/external_port.nmconnection")).contents;
+    assert!(
+        bond.contains("type=bond\n") && bond.contains("mode=active-backup\n"),
+        "{bond}"
+    );
+    assert!(
+        file(
+            &files,
+            &format!("{KEYFILES}/external_port-port-a4bb6d001f08.nmconnection")
+        )
+        .contents
+        .contains("controller=external_port\n")
+    );
+    assert!(
+        file(&files, &format!("{KEYFILES}/external_vlan.nmconnection"))
+            .contents
+            .contains("parent=external_port\n")
+    );
+}
+
+#[test]
+fn a_chosen_way_of_proving_it_refuses_every_other() {
+    let files = profiles(
+        &uplink(Some(Authentication::MsChapV2)),
+        &dialled("untagged"),
+    )
+    .expect("bound");
+    let session = &file(
+        &files,
+        "etc/NetworkManager/system-connections/external.nmconnection",
+    )
+    .contents;
+    assert!(
+        session.ends_with(
+            "[ppp]\nrefuse-eap=true\nrefuse-pap=true\nrefuse-chap=true\nrefuse-mschap=true\n\n\
+             [ipv4]\nmethod=auto\n\n[ipv6]\nmethod=disabled\n"
+        ),
+        "{session}"
+    );
+    assert_eq!(
+        Authentication::ALL.map(Authentication::word),
+        ["pap", "chap", "ms_chap_v2"]
+    );
+}
+
+#[test]
+fn a_derived_name_keeps_its_suffix_and_the_kernel_s_fifteen_characters() {
+    assert_eq!(port_of("external"), "external_port");
+    assert_eq!(vlan_of("external"), "external_vlan");
+    assert_eq!(port_of("a_very_long_net"), "a_very_lon_port");
+    assert_eq!(port_of("a_very_long_net").len(), 15);
 }
 
 #[test]
@@ -374,6 +558,12 @@ fn nmcli_reads_every_profile_as_written() {
     let mut files = profiles(&declared(), &settings("gw01")).expect("bound");
     files.extend(profiles(&declared(), &bonded("gw01")).expect("bound"));
     files.extend(profiles(&declared(), &slotted("gw01")).expect("bound"));
+    for how in ["untagged", "tagged", "bonded"] {
+        files.extend(profiles(&uplink(None), &dialled(how)).expect("bound"));
+    }
+    files.extend(
+        profiles(&uplink(Some(Authentication::Chap)), &dialled("untagged")).expect("bound"),
+    );
     for profile in files
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))

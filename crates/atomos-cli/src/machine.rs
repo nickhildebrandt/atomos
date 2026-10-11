@@ -89,7 +89,9 @@ pub(crate) fn settings_for(
     }
     settings.bonds.extend(bonds);
     settings.networks.extend(networks);
-    settings.check().map_err(|error| {
+    // With the image's declarations: a socket with no network untagged is one
+    // only PPPoE sessions use, which only the image says (Q-121).
+    settings.check_with(&declared(config)).map_err(|error| {
         refused(
             path,
             config,
@@ -135,6 +137,22 @@ fn mode(written: atomos_config::schema::bonds::Mode) -> Mode {
         .into_iter()
         .find(|mode| mode.word() == written.word())
         .unwrap_or(Mode::Lacp)
+}
+
+/// The settings' word for a configuration's way of proving who a PPPoE
+/// session is: the same words, which
+/// `the_ways_a_configuration_proves_a_session_are_the_settings_ways` keeps one
+/// list.
+fn authentication(
+    written: atomos_config::schema::networks::Authentication,
+) -> atomos_settings::Authentication {
+    use atomos_config::schema::networks::Authentication as Written;
+    use atomos_settings::Authentication;
+    match written {
+        Written::Pap => Authentication::Pap,
+        Written::Chap => Authentication::Chap,
+        Written::MsChapV2 => Authentication::MsChapV2,
+    }
 }
 
 /// The network, bond or socket a refusal is about, by the name it gives.
@@ -333,6 +351,11 @@ fn declared(config: &Config) -> Vec<Declared> {
                         .as_ref()
                         .map(|pppoe| pppoe.username.value.clone())
                         .unwrap_or_default(),
+                    authentication: network
+                        .pppoe
+                        .as_ref()
+                        .and_then(|pppoe| pppoe.authentication.as_ref())
+                        .map(|method| authentication(method.value)),
                 },
                 address => Address::Manual(address.to_owned()),
             },
@@ -395,7 +418,10 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
         let how = if wiring.tagged {
             match settings.port_is_called(&wiring.port) {
                 Some(native) => format!("tagged, on top of {native}"),
-                None => "tagged".to_owned(),
+                // The port rule's one exception, which the image decides.
+                None => "tagged, on a socket with no network of its own: only PPPoE sessions \
+                         may be (Q-121), which the image says"
+                    .to_owned(),
             }
         } else if settings.bond(&wiring.port).is_some() {
             "untagged, and the bond's device has this name".to_owned()
@@ -455,6 +481,69 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("{}: {error}", mode.word()));
             assert_eq!(super::mode(config.bonds[0].mode_or_default()), mode);
+        }
+    }
+
+    /// A gateway whose uplink is a PPPoE session tagged with VLAN 7 on the
+    /// modem's socket, bound here, and what `rest` adds to the session.
+    fn dialling(address: &str, rest: &str) -> atomos_config::Config {
+        let pppoe = if address == "pppoe" {
+            "    pppoe:\n      username: isp\n      password: vault:isp\n"
+        } else {
+            ""
+        };
+        atomos_config::parse(
+            "gw.yaml",
+            &format!(
+                "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
+                 {address}\n{pppoe}{rest}    public: true\n    vlan: 7\n    port: \
+                 a4:bb:6d:00:1f:09\n    tagged: true\n"
+            ),
+        )
+        .expect("parses")
+    }
+
+    #[test]
+    fn the_ways_a_configuration_proves_a_session_are_the_settings_ways() {
+        for way in atomos_settings::Authentication::ALL {
+            let config = dialling("pppoe", &format!("      authentication: {}\n", way.word()));
+            assert_eq!(
+                declared(&config)[0].address,
+                Address::Pppoe {
+                    username: "isp".to_owned(),
+                    authentication: Some(way),
+                },
+                "{}",
+                way.word()
+            );
+        }
+    }
+
+    #[test]
+    fn a_socket_only_a_session_uses_is_bound_and_any_other_network_alone_tagged_is_not() {
+        // Q-121, held where the configuration binds it as well as in a file.
+        let settings = settings_for("gw.yaml", &dialling("pppoe", ""), None)
+            .expect("a socket only PPPoE uses")
+            .expect("settings of its own");
+        assert_eq!(settings.port_is_called("a4:bb:6d:00:1f:09"), None);
+        let refused =
+            settings_for("gw.yaml", &dialling("dhcp", ""), None).expect_err("the port rule");
+        let said = refused.to_string();
+        assert!(said.contains("none untagged"), "{said}");
+        assert!(
+            said.contains("networks.port"),
+            "at the line that says it: {said}"
+        );
+    }
+
+    #[test]
+    fn a_session_s_devices_are_named_by_one_rule() {
+        // Written twice, because the settings crate depends on nothing (§5):
+        // the profiles name the devices, and the claims ask for them.
+        use atomos_config::schema::networks::{pppoe_port, pppoe_vlan};
+        for name in ["external", "x", "a_very_long_net", "exactly_ten"] {
+            assert_eq!(pppoe_port(name), atomos_settings::port_of(name), "{name}");
+            assert_eq!(pppoe_vlan(name), atomos_settings::vlan_of(name), "{name}");
         }
     }
 
@@ -630,7 +719,8 @@ mod tests {
         assert_eq!(
             declared[1].address,
             Address::Pppoe {
-                username: "isp".to_owned()
+                username: "isp".to_owned(),
+                authentication: None,
             }
         );
         assert!(declared[1].public, "the way out");

@@ -32,6 +32,14 @@
 //! - **Only the public network routes by default.** Every other one says
 //!   `never-default`, so that a DHCP server on a network somebody else runs
 //!   cannot become this machine's way out.
+//!
+//! **A `PPPoE` network** (Q-112, Q-121) is a session over a port, and the
+//! device with the network's name is the session's: the one with the public
+//! address, which every rule names. What it runs over gets a name derived from
+//! it -- the socket `external_port`, and over a VLAN the VLAN device
+//! `external_vlan` -- and a profile with no address at all, so that it is up
+//! for the session and nothing else. A socket that carries only `PPPoE`
+//! networks, each tagged, is named after the first of them.
 
 use std::fmt::Write as _;
 
@@ -65,7 +73,58 @@ pub enum Address {
     Pppoe {
         /// The account.
         username: String,
+        /// The one way it proves who it is, or none to negotiate.
+        authentication: Option<Authentication>,
     },
+}
+
+/// How a `PPPoE` session proves who it is, in the configuration's words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Authentication {
+    /// The password in the clear.
+    Pap,
+    /// A challenge and a hash of it.
+    Chap,
+    /// Microsoft's second version of the same idea.
+    MsChapV2,
+}
+
+impl Authentication {
+    /// Every one, in the order the configuration lists them.
+    pub const ALL: [Self; 3] = [Self::Pap, Self::Chap, Self::MsChapV2];
+
+    /// The word the configuration writes.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Pap => "pap",
+            Self::Chap => "chap",
+            Self::MsChapV2 => "ms_chap_v2",
+        }
+    }
+}
+
+/// The name of the port a `PPPoE` network's session runs over: the network's
+/// name and `_port`, the name shortened rather than the suffix so that the
+/// whole fits the kernel's fifteen characters and still says what it is.
+#[must_use]
+pub fn port_of(network: &str) -> String {
+    derived(network, "_port")
+}
+
+/// The name of the VLAN device a tagged `PPPoE` network's session runs over.
+#[must_use]
+pub fn vlan_of(network: &str) -> String {
+    derived(network, "_vlan")
+}
+
+fn derived(network: &str, suffix: &str) -> String {
+    let room = 15 - suffix.len();
+    let cut = network
+        .char_indices()
+        .nth(room)
+        .map_or(network, |(at, _)| &network[..at]);
+    format!("{cut}{suffix}")
 }
 
 /// One file of a profile, and where in the image it goes.
@@ -103,12 +162,9 @@ pub enum Unbound {
     /// A wireless network bound to a bond.
     #[error("{0} is a wireless network, which no bond of sockets carries: bind it to its card")]
     BondedWireless(String),
-    /// A PPPoE network, whose two devices are not named yet (Q-112).
-    #[error(
-        "{0} is a PPPoE network, whose profile is not built yet: which of its two devices has the \
-         network's name is Q-112"
-    )]
-    Pppoe(String),
+    /// A PPPoE network on a wireless card, which carries no session.
+    #[error("{0} is a PPPoE network, which runs over a socket or a bond, not a wireless card")]
+    WirelessPppoe(String),
 }
 
 /// Where the keyfiles go.
@@ -140,8 +196,9 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             .iter()
             .find(|wiring| wiring.name == network.name)
             .ok_or_else(|| Unbound::NotBound(network.name.clone()))?;
-        if matches!(network.address, Address::Pppoe { .. }) {
-            return Err(Unbound::Pppoe(network.name.clone()));
+        let session = matches!(network.address, Address::Pppoe { .. });
+        if session && network.wlan.is_some() {
+            return Err(Unbound::WirelessPppoe(network.name.clone()));
         }
         let kind = if wiring.tagged {
             if network.wlan.is_some() {
@@ -151,30 +208,110 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 .vlan
                 .ok_or_else(|| Unbound::TaggedWithoutId(network.name.clone()))?;
             // The settings check has made sure the socket has an untagged
-            // network, whose name the socket answers to.
-            let parent = settings.port_is_called(&wiring.port).unwrap_or_default();
-            Kind::Vlan { id, parent }
+            // network, whose name the socket answers to -- or carries only
+            // PPPoE sessions, and is named after the first.
+            let parent = device_of(declared, settings, &wiring.port);
+            if session {
+                let device = vlan_of(&network.name);
+                files.push(quiet(
+                    &settings.hostname,
+                    &device,
+                    &format!("[vlan]\nid={id}\nparent={parent}\nflags=1\n"),
+                ));
+                Kind::Pppoe { over: device }
+            } else {
+                Kind::Vlan { id, parent }
+            }
         } else if let Some(bond) = settings.bond(&wiring.port) {
             if network.wlan.is_some() {
                 return Err(Unbound::BondedWireless(network.name.clone()));
             }
+            let device = device_of(declared, settings, &wiring.port);
             files.extend(
                 bond.ports
                     .iter()
-                    .map(|port| bonded(&settings.hostname, &network.name, bond, port)),
+                    .map(|port| bonded(&settings.hostname, &device, bond, port)),
             );
-            Kind::Bond(bond)
+            if session {
+                files.push(quiet(&settings.hostname, &device, &bonding(bond)));
+                Kind::Pppoe { over: device }
+            } else {
+                Kind::Bond(bond)
+            }
         } else {
-            files.push(link(&network.name, &wiring.port));
-            match &network.wlan {
-                Some(ssid) => Kind::Wireless { ssid },
-                None => Kind::Ethernet,
+            let device = device_of(declared, settings, &wiring.port);
+            files.push(link(&device, &wiring.port));
+            if session {
+                files.push(quiet(&settings.hostname, &device, ""));
+                Kind::Pppoe { over: device }
+            } else {
+                match &network.wlan {
+                    Some(ssid) => Kind::Wireless { ssid },
+                    None => Kind::Ethernet,
+                }
             }
         };
         files.push(keyfile(&settings.hostname, network, &kind));
     }
+
+    // A socket that carries only PPPoE sessions, each tagged (Q-121): named
+    // after the first, and up, for the VLAN devices on it, with no address of
+    // its own.
+    let mut quiet_ports: Vec<&str> = Vec::new();
+    for wiring in &settings.networks {
+        if wiring.tagged
+            && settings.port_is_called(&wiring.port).is_none()
+            && !quiet_ports.contains(&wiring.port.as_str())
+        {
+            quiet_ports.push(&wiring.port);
+        }
+    }
+    for port in quiet_ports {
+        let device = device_of(declared, settings, port);
+        if let Some(bond) = settings.bond(port) {
+            files.extend(
+                bond.ports
+                    .iter()
+                    .map(|socket| bonded(&settings.hostname, &device, bond, socket)),
+            );
+            files.push(quiet(&settings.hostname, &device, &bonding(bond)));
+        } else {
+            files.push(link(&device, port));
+            files.push(quiet(&settings.hostname, &device, ""));
+        }
+    }
     files.sort_by(|one, other| one.path.cmp(&other.path));
     Ok(files)
+}
+
+/// The device a port is on this machine: the socket or bond, named after the
+/// network that arrives on it untagged -- `_port` after it, when that network
+/// is a PPPoE session, whose own name is the session's -- or, on a port that
+/// carries only PPPoE sessions, after the first of them the image declares.
+fn device_of(declared: &[Declared], settings: &Settings, port: &str) -> String {
+    let on_it = |network: &&Declared| {
+        settings
+            .networks
+            .iter()
+            .any(|wiring| wiring.port == port && wiring.name == network.name)
+    };
+    match settings.port_is_called(port) {
+        Some(native) => {
+            let session = declared.iter().any(|network| {
+                network.name == native && matches!(network.address, Address::Pppoe { .. })
+            });
+            if session {
+                port_of(native)
+            } else {
+                native.to_owned()
+            }
+        }
+        None => declared
+            .iter()
+            .find(on_it)
+            .map(|first| port_of(&first.name))
+            .unwrap_or_default(),
+    }
 }
 
 /// What a network's device is.
@@ -182,11 +319,13 @@ enum Kind<'a> {
     /// The socket itself, renamed.
     Ethernet,
     /// A VLAN device on the socket's untagged network.
-    Vlan { id: u16, parent: &'a str },
+    Vlan { id: u16, parent: String },
     /// A wireless card, renamed.
     Wireless { ssid: &'a str },
     /// A bond of sockets, of the network's name.
     Bond(&'a Bond),
+    /// A PPPoE session, over a device of its own.
+    Pppoe { over: String },
 }
 
 /// How often a bond checks that each of its sockets has a link, in
@@ -195,8 +334,8 @@ const LINK_CHECKED_EVERY: u32 = 100;
 
 /// The keyfile that makes one socket a port of a bond: found by its hardware
 /// address, under the bond's device -- which has the name of the network on
-/// it -- and with no address of its own, which NetworkManager does not give a
-/// port.
+/// it, or its port's -- and with no address of its own, which NetworkManager
+/// does not give a port.
 fn bonded(machine: &str, network: &str, bond: &Bond, port: &str) -> File {
     let id = format!("{network}-port-{}", port.replace([':', '.'], ""));
     // Found by its hardware address, or by the slot it is in, which udev
@@ -227,6 +366,61 @@ fn bonded(machine: &str, network: &str, bond: &Bond, port: &str) -> File {
     }
 }
 
+/// How a bond's sockets share the traffic, as its keyfile says it.
+fn bonding(bond: &Bond) -> String {
+    let mut section = format!(
+        "[bond]\nmode={}\nmiimon={LINK_CHECKED_EVERY}\n",
+        bond.mode.kernel()
+    );
+    // LACP's own messages every second rather than every thirty: a bond whose
+    // partner answers late -- a switch that boots after it -- carries traffic
+    // within seconds rather than half a minute, and one whose partner is gone
+    // stops sending to it after three seconds rather than ninety.
+    if bond.mode == Mode::Lacp {
+        section.push_str("lacp_rate=fast\n");
+    }
+    section
+}
+
+/// The keyfile of a device a PPPoE session runs over -- its socket, its bond,
+/// its VLAN device: up, and with no address of either family, so that it
+/// carries the session's frames and nothing that could be spoken to.
+fn quiet(machine: &str, device: &str, section: &str) -> File {
+    let kind = if section.starts_with("[vlan]") {
+        "vlan"
+    } else if section.starts_with("[bond]") {
+        "bond"
+    } else {
+        "ethernet"
+    };
+    File {
+        path: format!("{KEYFILES}/{device}.nmconnection"),
+        mode: 0o600,
+        contents: format!(
+            "# Written by atomos for {machine}: what a PPPoE session runs over, and\n\
+             # nothing else -- no address of its own.\n\
+             [connection]\n\
+             id={device}\n\
+             uuid={}\n\
+             type={kind}\n\
+             interface-name={device}\n\
+             {}\
+             \n\
+             [ipv4]\n\
+             method=disabled\n\
+             \n\
+             [ipv6]\n\
+             method=disabled\n",
+            uuid(&format!("atomos:{machine}:device:{device}")),
+            if section.is_empty() {
+                String::new()
+            } else {
+                format!("\n{section}")
+            },
+        ),
+    }
+}
+
 /// The `.link` file that gives a socket its network's name.
 fn link(name: &str, port: &str) -> File {
     let (which, matched) = if crate::check::pci_path(port) {
@@ -249,6 +443,32 @@ fn link(name: &str, port: &str) -> File {
     }
 }
 
+/// A chosen way of proving who it is, in the negative: every other way is
+/// refused -- the two older Microsoft and EAP ones included, which the
+/// configuration does not offer. Nothing chosen refuses nothing, which is what
+/// negotiating is.
+fn refusals(chosen: Option<Authentication>) -> String {
+    let Some(chosen) = chosen else {
+        return String::new();
+    };
+    // Only what is refused: the rest is NetworkManager's default, which it
+    // would not write back.
+    let mut section = "\n[ppp]\nrefuse-eap=true\n".to_owned();
+    for (method, key) in [
+        (Authentication::Pap, "refuse-pap"),
+        (Authentication::Chap, "refuse-chap"),
+    ] {
+        if method != chosen {
+            let _ = writeln!(section, "{key}=true");
+        }
+    }
+    section.push_str("refuse-mschap=true\n");
+    if chosen != Authentication::MsChapV2 {
+        section.push_str("refuse-mschapv2=true\n");
+    }
+    section
+}
+
 /// The keyfile of one network.
 fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
     let name = &network.name;
@@ -265,23 +485,26 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             Kind::Vlan { .. } => "vlan",
             Kind::Wireless { .. } => "wifi",
             Kind::Bond(_) => "bond",
+            Kind::Pppoe { .. } => "pppoe",
         }
     );
     match kind {
         Kind::Ethernet => {}
         Kind::Bond(bond) => {
-            let _ = write!(
-                contents,
-                "\n[bond]\nmode={}\nmiimon={LINK_CHECKED_EVERY}\n",
-                bond.mode.kernel()
-            );
-            // LACP's own messages every second rather than every thirty: a
-            // bond whose partner answers late -- a switch that boots after
-            // it -- carries traffic within seconds rather than half a
-            // minute, and one whose partner is gone stops sending to it after
-            // three seconds rather than ninety.
-            if bond.mode == Mode::Lacp {
-                contents.push_str("lacp_rate=fast\n");
+            let _ = write!(contents, "\n{}", bonding(bond));
+        }
+        Kind::Pppoe { over } => {
+            if let Address::Pppoe {
+                username,
+                authentication,
+            } = &network.address
+            {
+                // The password is an agent's (Q-115), never the profile's.
+                let _ = write!(
+                    contents,
+                    "\n[pppoe]\nparent={over}\nusername={username}\npassword-flags=1\n"
+                );
+                contents.push_str(&refusals(*authentication));
             }
         }
         Kind::Vlan { id, parent } => {

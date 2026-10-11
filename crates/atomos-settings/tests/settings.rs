@@ -8,7 +8,9 @@
 //! not take — and the round trip, because this file is written by a program and
 //! then read by a person at the worst possible moment.
 
-use atomos_settings::{Bond, Error, Key, Mode, Pool, Settings, Unlocking, Wiring};
+use atomos_settings::{
+    Address, Bond, Declared, Error, Key, Mode, Pool, Settings, Unlocking, Wiring,
+};
 
 /// A machine with one uplink on a bond of two sockets, one internal network,
 /// and a guest network tagged on the same socket as the internal one.
@@ -360,19 +362,43 @@ fn two_networks_untagged_on_one_socket_are_refused() {
     );
 }
 
+/// A network the image declares, of a name and as a session or not.
+fn declared(name: &str, session: bool) -> Declared {
+    Declared {
+        name: name.to_owned(),
+        address: if session {
+            Address::Pppoe {
+                username: "isp-user".to_owned(),
+                authentication: None,
+            }
+        } else {
+            Address::Dhcp
+        },
+        vlan: Some(7),
+        public: true,
+        wlan: None,
+    }
+}
+
 #[test]
-fn a_socket_with_only_tagged_networks_is_refused() {
+fn a_socket_with_only_tagged_networks_is_refused_unless_they_are_sessions() {
     // The port rule is required rather than conventional: without an untagged
-    // network the socket has no name, and a VLAN device has nothing to sit on.
+    // network the socket has no name, and a VLAN device has nothing to sit on
+    // -- unless every network on it is a PPPoE session, which names it
+    // (Q-121). Which networks are sessions is the image's to say, so the file
+    // alone reads, and the check with the image is what refuses.
     let source =
         bare("networks:\n  - name: guests\n    port: a4:bb:6d:00:1f:01\n    tagged: true\n");
-    let Err(error) = Settings::read(&source) else {
+    let read = Settings::read(&source).expect("what the file alone cannot tell");
+    let Err(error) = read.check_with(&[declared("guests", false)]) else {
         panic!("a socket with no network of its own is not wired");
     };
     assert!(
         error.to_string().contains("exactly one untagged"),
         "{error}"
     );
+    read.check_with(&[declared("guests", true)])
+        .expect("a socket only a PPPoE session uses");
 }
 
 #[test]
@@ -688,10 +714,14 @@ fn a_bond_nothing_is_on_is_refused() {
 
 #[test]
 fn the_port_rule_holds_for_a_bond_as_for_a_socket() {
-    let tagged_only = refused(&bare(
+    let tagged_only = Settings::read(&bare(
         "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
          networks:\n  - name: guests\n    port: uplink\n    tagged: true\n",
-    ));
+    ))
+    .expect("what the file alone cannot tell")
+    .check_with(&[declared("guests", false)])
+    .expect_err("the port rule")
+    .to_string();
     assert!(
         tagged_only.contains("the socket uplink carries 1 tagged"),
         "{tagged_only}"

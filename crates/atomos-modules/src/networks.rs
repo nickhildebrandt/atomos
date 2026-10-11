@@ -17,7 +17,7 @@
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_config::schema::{Role, at};
+use atomos_config::schema::{Network, Role, at};
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::dnsmasq::{self, Reservation, Served, Upstream};
@@ -73,6 +73,43 @@ fn bind(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     Ok(())
 }
 
+/// The step that installs the backend.
+///
+/// Who writes `/etc/resolv.conf` follows from the roles and from nothing else
+/// (Q-053): a machine that provides a network runs the resolver and asks
+/// itself, one that only joins takes what DHCP named. And `pppd` comes with it
+/// where a network dials PPPoE (Q-112). Both are in the step because they
+/// decide what it writes.
+fn backend(config: &Config) -> Step {
+    let dials = config.networks.iter().any(Network::dials);
+    let extra: &[&str] = if dials { networkmanager::DIALLING } else { &[] };
+    apt::installing(
+        Step::new(
+            ID,
+            if dials {
+                "Install NetworkManager to manage the interfaces, and pppd to dial"
+            } else {
+                "Install NetworkManager to manage the interfaces"
+            },
+        ),
+        networkmanager::PACKAGES.iter().chain(extra).copied(),
+    )
+    .declared(
+        "networks",
+        config.networks.first().map(|network| at(&network.name)),
+    )
+    .with("backend", networkmanager::ID)
+    .with("dials", if dials { "pppoe" } else { "nothing" })
+    .with(
+        "resolution",
+        if serves_a_network(config) {
+            "this machine"
+        } else {
+            "whoever answers"
+        },
+    )
+}
+
 /// Whether this machine serves a network of its own.
 fn serves_a_network(config: &Config) -> bool {
     config
@@ -113,29 +150,7 @@ impl Module for Networks {
         // rather than one per network, since a second network does not install
         // it again.
         if !config.networks.is_empty() {
-            // Who writes `/etc/resolv.conf` follows from the roles and from
-            // nothing else (Q-053): a machine that provides a network runs the
-            // resolver and asks itself, one that only joins takes what DHCP
-            // named. It is in the step because it decides what the step writes.
-            steps.push(
-                apt::installing(
-                    Step::new(ID, "Install NetworkManager to manage the interfaces"),
-                    networkmanager::PACKAGES.iter().copied(),
-                )
-                .declared(
-                    "networks",
-                    config.networks.first().map(|network| at(&network.name)),
-                )
-                .with("backend", networkmanager::ID)
-                .with(
-                    "resolution",
-                    if serves_a_network(config) {
-                        "this machine"
-                    } else {
-                        "whoever answers"
-                    },
-                ),
-            );
+            steps.push(backend(config));
         }
 
         // Where this machine asks is one fact about the machine, so it is one
@@ -248,7 +263,12 @@ impl Module for Networks {
                 Some("whoever answers") => networkmanager::Resolution::WhoeverAnswers,
                 _ => return Err(missing("resolution")),
             };
-            networkmanager::own_the_interfaces(build, resolution)?;
+            let dials = match step.inputs.get("dials").map(String::as_str) {
+                Some("pppoe") => true,
+                Some("nothing") => false,
+                _ => return Err(missing("dialling")),
+            };
+            networkmanager::own_the_interfaces(build, resolution, dials)?;
 
             // And the other half of the same decision. A machine that runs the
             // resolver asks it on the loopback, which means dnsmasq has to be

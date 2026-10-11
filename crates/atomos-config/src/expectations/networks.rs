@@ -12,6 +12,7 @@
 //! the check that the vault reference stayed a reference all the way through.
 
 use super::{Check, Expectation, Level, Origin};
+use crate::schema::networks::{pppoe_port, pppoe_vlan};
 use crate::schema::{Authentication, Config, Network, Role};
 
 /// Everything the network block claims.
@@ -48,7 +49,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(bonded(config, network));
         out.extend(public(network));
         out.extend(wlan(network));
-        out.extend(pppoe(network));
+        out.extend(pppoe(config, network));
     }
     out
 }
@@ -137,18 +138,26 @@ fn up(network: &Network) -> Vec<Expectation> {
 /// socket: untagged, the device of its name is the socket -- the one with that
 /// hardware address, or in that PCI slot -- and tagged, it is a VLAN device of
 /// the kernel's with the network's id. A bond's claims are the bond's.
+///
+/// A PPPoE session's claims are about what it runs over, which is the socket
+/// or the VLAN device: the device of its name is the session's (Q-112).
 fn on_its_port(network: &Network) -> Vec<Expectation> {
     let (Some(port), Some(tagged)) = (&network.port, &network.tagged) else {
         return Vec::new();
     };
-    let name = &network.name.value;
+    let own = &network.name.value;
+    let name = &match (network.dials(), tagged.value) {
+        (false, _) => own.clone(),
+        (true, false) => pppoe_port(own),
+        (true, true) => pppoe_vlan(own),
+    };
     if tagged.value {
         // With its id, which the schema requires of a tagged network.
         return network
             .vlan
             .iter()
             .map(|vlan| Expectation {
-                id: format!("networks:tagged/{name}"),
+                id: format!("networks:tagged/{own}"),
                 level: Level::Three,
                 origin: Origin::declared("networks.tagged", tagged.defined.line()),
                 // The kernel's own table of VLAN devices, a line each: the
@@ -181,7 +190,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
         return Vec::new();
     };
     vec![Expectation {
-        id: format!("networks:on_port/{name}"),
+        id: format!("networks:on_port/{own}"),
         level: Level::Three,
         origin,
         check,
@@ -263,13 +272,14 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
 
 /// What a `PPPoE` session logs in with, and what the machine must not be
 /// holding while it does.
-fn pppoe(network: &Network) -> Vec<Expectation> {
+fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
     let Some(pppoe) = &network.pppoe else {
         return Vec::new();
     };
     let name = &network.name.value;
+    let mut out = session(config, network);
 
-    vec![
+    out.extend([
         Expectation {
             id: format!("networks:pppoe_user/{name}"),
             level: Level::Two,
@@ -315,7 +325,68 @@ fn pppoe(network: &Network) -> Vec<Expectation> {
                 needle: refusals(pppoe.authentication.as_ref().map(|m| m.value)),
             },
         },
-    ]
+    ]);
+    out
+}
+
+/// The session up, with the public address on the device of the network's
+/// name -- and, where it is known what the session runs over, that device up
+/// with no address of either family: the provider's line carries the session
+/// and nothing anybody could speak to (Q-112, Q-121).
+fn session(config: &Config, network: &Network) -> Vec<Expectation> {
+    let name = &network.name.value;
+    let origin = Origin::declared("networks.address", network.address.defined.line());
+    let mut out = vec![Expectation {
+        id: format!("networks:pppoe_session/{name}"),
+        level: Level::Three,
+        origin: origin.clone(),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "ip -o link show dev '{name}' | grep -q 'link/ppp' && \
+                     ip -4 -o address show dev '{name}' scope global | grep -q ' inet '"
+                ),
+            ],
+        },
+    }];
+    // Tagged or not, as the binding says: in the configuration, or in the
+    // settings it was built with. Unbound, nothing runs the session yet.
+    let tagged = network
+        .tagged
+        .as_ref()
+        .map(|tagged| tagged.value)
+        .or_else(|| {
+            let machine = config.machine.as_ref()?;
+            machine
+                .bound
+                .contains(name)
+                .then(|| machine.tagged.contains(name))
+        });
+    if let Some(tagged) = tagged {
+        let over = if tagged {
+            pppoe_vlan(name)
+        } else {
+            pppoe_port(name)
+        };
+        out.push(Expectation {
+            id: format!("networks:pppoe_runs_over/{name}"),
+            level: Level::Three,
+            origin,
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "ip -o link show dev '{over}' | grep -q LOWER_UP && \
+                         ! ip -o address show dev '{over}' | grep -q inet"
+                    ),
+                ],
+            },
+        });
+    }
+    out
 }
 
 /// What a chosen method means in the negative: everything else is refused.
@@ -349,20 +420,20 @@ fn vlan(config: &Config, network: &Network) -> Vec<Expectation> {
     {
         return Vec::new();
     }
+    // A PPPoE session's VLAN is its VLAN device's, a profile of its own
+    // (Q-121).
+    let profile = if network.dials() {
+        pppoe_vlan(&network.name.value)
+    } else {
+        network.name.value.clone()
+    };
     vec![Expectation {
         id: format!("networks:vlan/{}", network.name.value),
         level: Level::Two,
         origin: Origin::declared("networks.vlan", vlan.defined.line()),
         // With the field's name in front, so that 10 cannot pass on 110.
         check: Check::CommandOutputContains {
-            argv: nmcli(&[
-                "-t",
-                "-f",
-                "vlan.id",
-                "connection",
-                "show",
-                &network.name.value,
-            ]),
+            argv: nmcli(&["-t", "-f", "vlan.id", "connection", "show", &profile]),
             needle: format!("vlan.id:{}\n", vlan.value),
         },
     }]

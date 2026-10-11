@@ -313,6 +313,31 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     );
 }
 
+/// The router, its way out a PPPoE session.
+fn dialling_router() -> String {
+    ROUTER.replace(
+        "  - name: external\n    role: consumer\n    address: dhcp\n",
+        "  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+         username: isp\n      password: vault:isp\n",
+    )
+}
+
+#[test]
+fn what_is_forwarded_out_over_a_session_is_told_what_fits_its_line() {
+    // Q-112: the provider's line carries eight bytes of the session's own,
+    // so a forwarded connection's first segment says so -- on the session's
+    // device, which is the network's name, and nowhere else.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(&dialling_router(), &sandbox));
+    assert!(
+        baseline.contains("oifname \"external\" tcp flags syn tcp option maxseg size set rt mtu"),
+        "{baseline}"
+    );
+    assert!(!baseline.contains("external_port"), "{baseline}");
+    let sandbox = Recording::default();
+    assert!(!rules(&build(ROUTER, &sandbox)).contains("maxseg"));
+}
+
 #[test]
 fn a_route_permits_one_direction_between_two_named_networks() {
     let sandbox = Recording::default();
@@ -890,6 +915,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         ),
         ("a machine that serves a network", serving),
         ("a router, with groups, limits and translation", ROUTER),
+        ("a router whose way out is a PPPoE session", &dialling_router()),
         (
             "a router whose limits are in bytes",
             &ROUTER

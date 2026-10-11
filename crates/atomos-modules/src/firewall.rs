@@ -864,6 +864,28 @@ fn named_limits(config: &Config) -> String {
 fn forwarding(config: &Config) -> String {
     let mut out = String::new();
 
+    // A connection forwarded out over a PPPoE session is told how large a
+    // segment fits the line, as it starts: the session carries eight bytes of
+    // its own in every frame, so a full Ethernet segment does not fit, and a
+    // path that drops the message saying so stalls the connection instead
+    // (Q-112: what the provider's line needs, done without being asked).
+    let mut clamped: Vec<&str> = Vec::new();
+    for route in &config.firewall.routes {
+        let to = route.to.value.as_str();
+        let dials = config
+            .networks
+            .iter()
+            .any(|network| network.name.value == to && network.dials());
+        if dials && !clamped.contains(&to) {
+            clamped.push(to);
+            let _ = writeln!(
+                out,
+                "\n\t\t# Out over the PPPoE session {to}: segments that fit its line.\n\
+                 \t\toifname \"{to}\" tcp flags syn tcp option maxseg size set rt mtu"
+            );
+        }
+    }
+
     for route in &config.firewall.routes {
         let (from, to) = (&route.from.value, &route.to.value);
         let _ = writeln!(out, "\n\t\t# {from} to {to}, and only what this says.");

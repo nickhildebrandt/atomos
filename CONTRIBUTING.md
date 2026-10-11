@@ -1207,7 +1207,10 @@ physical port carries exactly one untagged network — that is required, not
 optional — and further networks may be tagged onto the same port. That is what
 lets a multi-port machine put the uplink on one socket and trunk the internal
 networks onto another, and it is a rule the installer enforces when it assigns
-ports rather than one the configuration can express.
+ports rather than one the configuration can express. **One exception, the
+provider's line** (Q-121): a socket that carries only PPPoE sessions, each
+tagged — VLAN 7 on the modem's port — is named after the first of them and
+carries no address of its own.
 
 ## §11d atomos's own services always work
 
