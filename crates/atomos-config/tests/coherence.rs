@@ -2868,3 +2868,34 @@ fn a_device_a_session_runs_over_is_named_apart_from_every_network() {
     atomos_config::parse("gw.yaml", &source.replace("lab_vlan", "lab_guests"))
         .expect("named apart");
 }
+
+#[test]
+fn a_reserved_address_is_one_machine_s_in_every_group_it_is_in() {
+    // A machine in two groups is one reservation; two machines on one
+    // address, or one machine on two, are a contradiction dnsmasq would not
+    // start with.
+    let groups = |first: (&str, &str), second: (&str, &str)| {
+        format!(
+            "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 20\n    \
+             address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             firewall:\n  groups:\n    - name: admins\n      network: private\n      clients:\n\
+             \x20       - ip: {}\n          mac: \"{}\"\n    - name: backup\n      network: \
+             private\n      clients:\n        - ip: {}\n          mac: \"{}\"\n",
+            first.0, first.1, second.0, second.1
+        )
+    };
+    let laptop = ("192.168.10.5", "aa:bb:cc:dd:ee:ff");
+    accepts(&groups(laptop, laptop));
+    let c = expect_contradiction(&groups(laptop, ("192.168.10.5", "aa:bb:cc:dd:ee:00")));
+    assert!(
+        c.problem.contains("reserved for two machines"),
+        "{}",
+        c.problem
+    );
+    let c = expect_contradiction(&groups(laptop, ("192.168.10.6", "aa:bb:cc:dd:ee:ff")));
+    assert!(
+        c.problem.contains("reserved two addresses"),
+        "{}",
+        c.problem
+    );
+}

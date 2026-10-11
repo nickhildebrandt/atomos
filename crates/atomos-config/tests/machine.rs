@@ -51,6 +51,20 @@ fn the_settings_name_the_machine_when_the_configuration_does_not() {
     .expect("parses");
     config.bind(machine("hall2")).expect("bound");
     assert_eq!(config.hostname_or_default(), "hall2");
+    // And what is claimed of the running machine is the name it was given,
+    // not the build's.
+    let claims = atomos_config::expectations::derive(&config);
+    let file = claims
+        .iter()
+        .find(|claim| claim.id == "system:hostname/file")
+        .expect("a hostname claim");
+    assert_eq!(
+        file.check,
+        atomos_config::expectations::Check::FileEquals {
+            path: "/etc/hostname".to_owned(),
+            content: "hall2".to_owned(),
+        }
+    );
 }
 
 #[test]

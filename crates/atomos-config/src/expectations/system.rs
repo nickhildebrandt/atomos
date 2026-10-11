@@ -51,17 +51,14 @@ fn root_cannot_be_logged_into() -> Expectation {
     }
 }
 
-/// The hostname defaults to the build name, so there is always one to check.
+/// The hostname defaults to the build name, so there is always one to check
+/// -- and on a machine its settings name, it is theirs: what the hostname
+/// module writes is what is claimed (`Config::hostname_or_default`).
 fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
-    let (value, origin) = match &system.hostname {
-        Some(h) => (
-            h.value.clone(),
-            Origin::declared("system.hostname", h.defined.line()),
-        ),
-        None => (
-            config.name.value.clone(),
-            Origin::defaulted("system.hostname"),
-        ),
+    let value = config.hostname_or_default().to_owned();
+    let origin = match &system.hostname {
+        Some(h) => Origin::declared("system.hostname", h.defined.line()),
+        None => Origin::defaulted("system.hostname"),
     };
     vec![
         Expectation {

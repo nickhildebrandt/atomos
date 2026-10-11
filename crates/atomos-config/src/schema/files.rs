@@ -270,7 +270,12 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
         },
     ),
     (
-        &["/etc/modprobe.d", "/usr/lib/modprobe.d", "/lib/modprobe.d"],
+        &[
+            "/etc/modprobe.d",
+            "/usr/lib/modprobe.d",
+            "/lib/modprobe.d",
+            "/usr/local/lib/modprobe.d",
+        ],
         HardeningPlace {
             place: "a modprobe.d directory",
             read_by: "modprobe reads every file there, so one can load what the blocklist \
@@ -279,17 +284,42 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
         },
     ),
     (
+        // Every directory systemd's own search path names, the ones that
+        // outrank `/etc/systemd/system` included: `system.control` is read
+        // before it, and `system.attached` holds portable services.
         &[
             "/etc/systemd/system",
+            "/etc/systemd/system.control",
+            "/etc/systemd/system.attached",
+            "/usr/local/lib/systemd/system",
             "/usr/lib/systemd/system",
             "/lib/systemd/system",
             "/etc/systemd/user",
+            "/etc/xdg/systemd/user",
+            "/usr/local/lib/systemd/user",
             "/usr/lib/systemd/user",
         ],
         HardeningPlace {
             place: "a directory systemd reads units from",
             read_by: "systemd starts what it finds there, so a unit is a service without the \
                       baseline and a drop-in can lift the baseline from one that had it",
+            instead: Some("services"),
+        },
+    ),
+    (
+        &[
+            "/etc/systemd/system-generators",
+            "/usr/local/lib/systemd/system-generators",
+            "/usr/lib/systemd/system-generators",
+            "/lib/systemd/system-generators",
+            "/etc/systemd/user-generators",
+            "/usr/local/lib/systemd/user-generators",
+            "/usr/lib/systemd/user-generators",
+        ],
+        HardeningPlace {
+            place: "a directory systemd runs generators from",
+            read_by: "systemd runs every program there at boot, as root and before any unit, \
+                      and what it writes is a unit without the baseline",
             instead: Some("services"),
         },
     ),

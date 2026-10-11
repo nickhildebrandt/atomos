@@ -34,6 +34,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     a_group_names_somebody(path, config)?;
     groups_sit_on_a_declared_network(path, config)?;
     clients_sit_inside_their_network(path, config)?;
+    a_reserved_address_is_one_machine_s(path, config)?;
     a_client_nobody_reserved_is_outside_the_pool(path, config)?;
     routes_name_declared_networks(path, config)?;
     routes_have_two_ends(path, config)?;
@@ -171,6 +172,64 @@ fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), C
                 "a rule about an address that cannot appear on that network is a rule that \
                  never matches, and it looks like it does",
             ));
+        }
+    }
+    Ok(())
+}
+
+/// A client bound to its hardware is a reservation dnsmasq hands it: one
+/// address for one machine on a network. The same client in two groups is the
+/// same reservation, written once; an address with two hardware addresses, or
+/// a machine with two addresses, is two answers to one question -- and
+/// dnsmasq refuses to start on it.
+fn a_reserved_address_is_one_machine_s(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let mut by_address: BTreeMap<(&str, &str), (&str, Location)> = BTreeMap::new();
+    let mut by_hardware: BTreeMap<(&str, &str), (&str, Location)> = BTreeMap::new();
+    for group in &config.firewall.groups {
+        let network = group.network.value.as_str();
+        for client in &group.clients {
+            let Some(mac) = &client.mac else {
+                continue;
+            };
+            // One spelling of each, which the schema holds them to.
+            let (ip, hardware) = (client.ip.value.as_str(), mac.value.as_str());
+            let here = location(&client.ip);
+            let clash = match (
+                by_address.get(&(network, ip)),
+                by_hardware.get(&(network, hardware)),
+            ) {
+                (Some((other, there)), _) if *other != hardware => Some((
+                    format!(
+                        "{ip} is reserved for two machines, {other} and {}",
+                        mac.value
+                    ),
+                    *there,
+                )),
+                (_, Some((other, there))) if *other != ip => Some((
+                    format!(
+                        "the machine {} is reserved two addresses, {other} and {ip}",
+                        mac.value
+                    ),
+                    *there,
+                )),
+                _ => None,
+            };
+            if let Some((problem, there)) = clash {
+                return Err(pair(
+                    path,
+                    problem,
+                    (
+                        here,
+                        "firewall.groups.clients.ip",
+                        "reserved here".to_owned(),
+                    ),
+                    Some((there, "firewall.groups.clients.ip", "and here".to_owned())),
+                    "a reservation is one address for one machine: give each machine its own \
+                     address, and the same machine the same one in every group it is in",
+                ));
+            }
+            by_address.insert((network, ip), (hardware, here));
+            by_hardware.insert((network, hardware), (ip, here));
         }
     }
     Ok(())

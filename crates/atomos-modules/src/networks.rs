@@ -376,6 +376,8 @@ impl Module for Networks {
 /// From the firewall's groups, because that is where a client's address is
 /// written: this module does not invent a second place to say it (§11c).
 fn reservations(config: &Config, network: &str) -> Vec<String> {
+    // Once each: a machine in two groups is one reservation, which dnsmasq
+    // would refuse to start on twice.
     config
         .firewall
         .groups
@@ -386,5 +388,7 @@ fn reservations(config: &Config, network: &str) -> Vec<String> {
             let mac = client.mac.as_ref()?;
             Some(format!("{}={}", mac.value, client.ip.value))
         })
+        .collect::<std::collections::BTreeSet<String>>()
+        .into_iter()
         .collect()
 }

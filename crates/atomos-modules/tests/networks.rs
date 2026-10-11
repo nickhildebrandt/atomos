@@ -363,6 +363,11 @@ firewall:
         - ip: 192.168.10.50
           mac: \"aa:bb:cc:dd:ee:ff\"
         - ip: 192.168.10.51
+    - name: office
+      network: private
+      clients:
+        - ip: 192.168.10.50
+          mac: \"aa:bb:cc:dd:ee:ff\"
 ",
     );
 
@@ -370,6 +375,11 @@ firewall:
     assert!(
         served.contains("dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50"),
         "{served}"
+    );
+    assert_eq!(
+        served.matches("dhcp-host=").count(),
+        1,
+        "the printer in two groups is one reservation, which dnsmasq takes once:\n{served}"
     );
     assert!(
         !served.contains("192.168.10.51"),

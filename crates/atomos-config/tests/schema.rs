@@ -895,6 +895,17 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
             Some("`services`"),
         ),
         ("/usr/lib/systemd/user/door.service", Some("`services`")),
+        // Outranking /etc/systemd/system, beside it, or running before it.
+        (
+            "/etc/systemd/system.control/web.service.d/override.conf",
+            Some("`services`"),
+        ),
+        (
+            "/usr/local/lib/systemd/system/door.service",
+            Some("`services`"),
+        ),
+        ("/etc/systemd/system-generators/door", Some("`services`")),
+        ("/usr/local/lib/modprobe.d/allow.conf", Some("`drivers`")),
         ("/etc/systemd/journald.conf.d/keep.conf", None),
         ("/usr/lib/systemd/logind.conf.d/x.conf", None),
     ] {
@@ -920,6 +931,7 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         "/etc/ssh/ssh_config.d/mine.conf",
         "/etc/sysctl.d.old/x",
         "/etc/systemd/network/10-lan.network",
+        "/etc/systemd/system-preset.txt",
         "/etc/motd",
     ] {
         parse(
