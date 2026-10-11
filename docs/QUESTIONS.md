@@ -289,3 +289,34 @@ a new image's vault holds a name the runtime half has.
 lasting state is and nowhere else; a wrapper that a rebuild from the same vault
 leaves alone, which is every upgrade there is today; and the keys made by the
 program that has always made them, kept by the one that keeps secrets.
+
+## Q-129 — How much memory rendering a configuration may take
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-12 |
+| **Area** | `atomos-template` (the bound `LARGEST`, 16 MiB), [decision 0021](decisions/0021-a-value-is-one-value.md) |
+| **Status** | open — measured while paying for the work inside values (measurement 0032); bounded, and nothing a configuration needs comes near |
+
+What a configuration renders to is held to 16 MiB, and so are the values it
+prints. Time and memory follow from that bound, and memory follows by a large
+factor: a configuration of a hundred bytes that prints one list holding two
+million small values renders to 14.7 MB of YAML in 3.7 s and takes 3.2 GB of
+memory on the way — about 200 bytes for every byte it writes, most of it the
+YAML parser's account of every scalar when the result is held to what was
+meant (0021). A list of four million is past 16 MiB and refused at once, in
+0.2 s. So the worst a configuration can make a build use is some 3 GB, which
+a small build machine does not have.
+
+a. **16 MiB stays for text, and a configuration prints at most a hundred
+   thousand values** — the engine's own bound on a list, now on all the values
+   one configuration prints: a few hundred megabytes at worst, and the message
+   names the count.
+b. **4 MiB for what a configuration renders to**, a quarter of everything:
+   some 800 MB at worst, and one bound rather than two.
+c. **As it is**: 3 GB at worst, for a configuration nobody writes by
+   accident.
+
+**My recommendation: a** — the count is what costs, not the bytes; a hundred
+thousand values is far past any configuration, and text where it is long —
+a certificate, a script — keeps the room it has.
