@@ -982,7 +982,7 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
         configuration.to_str().expect("a path that is text"),
         &format!(
             "hostname: kiosk01\nnetworks:\n  - name: office\n    port: \
-             {NETWORK_CARD}\n    tagged: false\nvault:\n  unlock: tpm\n"
+             {NETWORK_CARD}\n    tagged: false\n"
         ),
     );
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
@@ -1178,7 +1178,7 @@ fn settings_binding(
             "  - name: {network}\n    port: {port}\n    tagged: {tagged}\n"
         );
     }
-    settings.push_str("vault:\n  unlock: tpm\n");
+    settings.push_str("");
     settings
 }
 

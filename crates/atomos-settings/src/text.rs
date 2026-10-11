@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-use crate::{Bond, Key, Mode, Pool, Refused, Settings, Unlocking, Wiring, check::Error};
+use crate::{Bond, Mode, Pool, Refused, Settings, Wiring, check::Error};
 
 /// A line and a column in the file.
 pub(crate) type Position = (u64, u64);
@@ -25,7 +25,7 @@ pub(crate) type Position = (u64, u64);
 #[derive(Debug, Default)]
 pub(crate) struct Places {
     pub(crate) hostname: Option<Position>,
-    pub(crate) unlock: Option<Position>,
+    pub(crate) vault: Option<Position>,
     pub(crate) bonds: BTreeMap<String, Position>,
     pub(crate) modes: BTreeMap<String, Position>,
     pub(crate) networks: BTreeMap<String, Position>,
@@ -43,7 +43,7 @@ fn at<T>(spanned: &Spanned<T>) -> Position {
 ///
 /// Separate from [`Settings`] rather than derived on it, because what is
 /// convenient to parse and what is convenient to use are different shapes:
-/// `vault.unlock` is a word here and a type there.
+/// a bond's mode is a word here and a type there.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
@@ -58,8 +58,10 @@ struct File {
     /// The disks, pool by pool.
     #[serde(default)]
     storage: Vec<Made>,
-    /// How the vault opens.
-    vault: Vault,
+    /// How the vault opened, before the configuration said it (Q-123): read
+    /// only to say where it went.
+    #[serde(default)]
+    vault: Option<Spanned<serde::de::IgnoredAny>>,
     /// The storage layout this machine was installed against.
     #[serde(default)]
     layout: Option<Spanned<String>>,
@@ -92,13 +94,6 @@ struct Made {
     disks: Vec<Spanned<String>>,
     #[serde(default)]
     adopt: bool,
-}
-
-/// How the vault opens.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Vault {
-    unlock: Spanned<String>,
 }
 
 /// What the parser said, for the person who wrote the file.
@@ -177,20 +172,18 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
     })?;
 
     let places = places_of(&file);
-    let by = match file.vault.unlock.value.as_str() {
-        "passphrase" => Key::Passphrase,
-        "tpm" => Key::Tpm,
-        other => {
-            return Err(Refused::at(
-                Error::Unusable {
-                    field: "vault.unlock",
-                    value: other.to_owned(),
-                    expected: "passphrase, or tpm",
-                },
-                &places,
-            ));
-        }
-    };
+    // The image says how its vault opens now, and two places would be two
+    // answers: a file from before says so, rather than "unknown field".
+    if file.vault.is_some() {
+        return Err(Refused::at(
+            Error::Moved {
+                field: "vault",
+                now: "how the vault opens is the configuration's own, its `vault.unlock` \
+                      (Q-123): take the block out of this file",
+            },
+            &places,
+        ));
+    }
 
     let bonds = bonds(file.bonds, &places)?;
 
@@ -215,7 +208,6 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
                 adopt: made.adopt,
             })
             .collect(),
-        vault: Unlocking { by },
         layout: file.layout.map(|layout| layout.value),
     };
     Ok((settings, places))
@@ -225,7 +217,7 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
 fn places_of(file: &File) -> Places {
     let mut places = Places {
         hostname: Some(at(&file.hostname)),
-        unlock: Some(at(&file.vault.unlock)),
+        vault: file.vault.as_ref().map(at),
         layout: file.layout.as_ref().map(at),
         ..Places::default()
     };
@@ -381,15 +373,6 @@ pub(crate) fn write(settings: &Settings) -> String {
             let _ = writeln!(out, "    adopt: {}", pool.adopt);
         }
     }
-
-    let _ = writeln!(
-        out,
-        "\n# How the vault is opened here. The choice was made when the image \
-         was built.\n\
-         vault:\n\
-         \x20 unlock: {}",
-        settings.vault.by.word()
-    );
 
     if let Some(layout) = &settings.layout {
         let _ = writeln!(

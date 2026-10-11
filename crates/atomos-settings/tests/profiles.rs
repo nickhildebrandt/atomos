@@ -59,8 +59,7 @@ fn settings(hostname: &str) -> Settings {
     Settings::read(&format!(
         "hostname: {hostname}\nnetworks:\n  - name: private\n    port: \
          a4:bb:6d:00:1f:02\n    tagged: false\n  - name: guests\n    port: a4:bb:6d:00:1f:02\n    \
-         tagged: true\n  - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\nvault:\n  \
-         unlock: tpm\n"
+         tagged: true\n  - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\n"
     ))
     .expect("settings")
 }
@@ -72,7 +71,7 @@ fn bonded(hostname: &str) -> Settings {
         "hostname: {hostname}\nbonds:\n  - name: trunk\n    ports: \
          [a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03]\nnetworks:\n  - name: private\n    port: \
          trunk\n    tagged: false\n  - name: guests\n    port: trunk\n    tagged: true\n  \
-         - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\nvault:\n  unlock: tpm\n"
+         - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\n"
     ))
     .expect("settings")
 }
@@ -84,7 +83,7 @@ fn slotted(hostname: &str) -> Settings {
         "hostname: {hostname}\nbonds:\n  - name: trunk\n    ports: \
          [pci-0000:03:00.0, pci-0000:03:00.1]\nnetworks:\n  - name: private\n    port: \
          trunk\n    tagged: false\n  - name: guests\n    port: trunk\n    tagged: true\n  \
-         - name: office\n    port: pci-0000:04:00.0\n    tagged: false\nvault:\n  unlock: tpm\n"
+         - name: office\n    port: pci-0000:04:00.0\n    tagged: false\n"
     ))
     .expect("settings")
 }
@@ -124,7 +123,7 @@ fn dialled(how: &str) -> Settings {
         "hostname: gw01\n{bonds}networks:\n  - name: private\n    port: \
          a4:bb:6d:00:1f:02\n    tagged: false\n  - name: guests\n    port: \
          a4:bb:6d:00:1f:02\n    tagged: true\n  - name: external\n    port: {port}\n    \
-         tagged: {tagged}\nvault:\n  unlock: tpm\n"
+         tagged: {tagged}\n"
     ))
     .expect("settings")
 }

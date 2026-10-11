@@ -82,6 +82,12 @@ ssh:
     - name: nick
       keys: declared
 
+# How the vault the PPPoE password is in opens at boot: sealed to this
+# machine's TPM by the installer, so the gateway comes back up after a power
+# cut with nobody at its console. There is no default (Q-123).
+vault:
+  unlock: tpm
+
 # What it runs besides being a gateway. The hardening is the same for every
 # service and so is not written here; what is written is what differs.
 services:

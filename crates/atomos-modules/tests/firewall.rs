@@ -363,10 +363,13 @@ fn a_limit_s_name_fits_what_nftables_takes() {
 
 /// The router, its way out a PPPoE session.
 fn dialling_router() -> String {
-    ROUTER.replace(
-        "  - name: external\n    role: consumer\n    address: dhcp\n",
-        "  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
-         username: isp\n      password: vault:isp\n",
+    format!(
+        "{}vault:\n  unlock: passphrase\n",
+        ROUTER.replace(
+            "  - name: external\n    role: consumer\n    address: dhcp\n",
+            "  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+             username: isp\n      password: vault:isp\n",
+        )
     )
 }
 

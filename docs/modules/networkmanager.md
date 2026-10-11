@@ -225,6 +225,9 @@ firewall:
   routes:
     - from: private
       to: external
+
+vault:
+  unlock: tpm
 ```
 
 ## See also

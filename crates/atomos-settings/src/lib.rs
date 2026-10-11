@@ -27,8 +27,9 @@
 //!
 //! ## What is in it, and what can never be
 //!
-//! The name, the wiring, the disks, how the vault is opened, and the checksum of
-//! the storage layout it was installed against. **No secret, ever** — and that
+//! The name, the wiring, the disks, and the checksum of the storage layout it
+//! was installed against. How the vault opens is not here: the image says it
+//! (Q-123). **No secret, ever** — and that
 //! is structural rather than a rule to keep: there is no field here that could
 //! hold one. A passphrase, a key, a `PPPoE` password: all of them are the vault's
 //! (master prompt section 20, `Q-047`).
@@ -56,9 +57,6 @@
 //!   - pool: data
 //!     disks: [S3Z8NB0KA12345, S3Z8NB0KA67890]
 //!     adopt: false
-//!
-//! vault:
-//!   unlock: passphrase
 //!
 //! layout: 0e5c1d2b9a7f4e63
 //! ```
@@ -89,9 +87,9 @@ impl Refused {
     pub(crate) fn at(error: Error, places: &text::Places) -> Self {
         let position = match &error {
             Error::Unreadable { at, .. } => *at,
+            Error::Moved { .. } => places.vault,
             Error::Unusable { field, value, .. } => match *field {
                 "hostname" => places.hostname,
-                "vault.unlock" => places.unlock,
                 "layout" => places.layout,
                 "bonds.name" => places.bonds.get(value).copied(),
                 "bonds.mode" => places.modes.get(value).copied(),
@@ -142,8 +140,6 @@ pub struct Settings {
     pub networks: Vec<Wiring>,
     /// Which disks each pool is made of.
     pub storage: Vec<Pool>,
-    /// How the vault is opened on this machine.
-    pub vault: Unlocking,
     /// The checksum of the storage layout this machine was installed against,
     /// or none before there is any storage.
     ///
@@ -270,37 +266,6 @@ pub struct Pool {
     /// not make and leave every byte in it alone, which is a different set of
     /// refusals from "make a pool here".
     pub adopt: bool,
-}
-
-/// How the vault is opened on this machine.
-///
-/// The choice is made when the image is built; what is bound here is which of
-/// the two this machine uses. Neither carries anything secret: a passphrase is
-/// typed and a sealed key is the TPM's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Unlocking {
-    /// Which way.
-    pub by: Key,
-}
-
-/// The two ways a vault is opened (master prompt section 20, `Q-014`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Key {
-    /// Somebody types it on the console.
-    Passphrase,
-    /// The TPM releases it, sealed to the boot measurements.
-    Tpm,
-}
-
-impl Key {
-    /// The word this is written as.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Passphrase => "passphrase",
-            Self::Tpm => "tpm",
-        }
-    }
 }
 
 impl Settings {

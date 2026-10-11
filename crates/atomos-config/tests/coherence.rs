@@ -210,6 +210,8 @@ fn networks_that_do_not_overlap_are_accepted() {
               password: vault:pppoe_isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "});
 }
 
@@ -410,6 +412,8 @@ fn a_coherent_file_is_accepted() {
               keys: declared
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "});
 }
 
@@ -1059,6 +1063,8 @@ const LAN_AND_UPLINK: &str = indoc! {"
           password: vault:pppoe_isp
     dns:
       upstream: [9.9.9.9, 149.112.112.112]
+    vault:
+      unlock: passphrase
 "};
 
 #[test]
@@ -1258,6 +1264,8 @@ fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
               passphrase: vault:office_wifi
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "}));
     assert!(c.remedy.contains("does not run one"), "{}", c.remedy);
 }
@@ -1273,6 +1281,8 @@ fn joining_a_wireless_network_is_accepted() {
             wlan:
               ssid: OfficeNet
               passphrase: vault:office_wifi
+        vault:
+          unlock: passphrase
     "}));
 }
 
@@ -1289,6 +1299,8 @@ fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
             wlan:
               ssid: OfficeNet
               passphrase: vault:office_wifi
+        vault:
+          unlock: passphrase
     "};
 
     // With other hardware named, that line is pointed at as the one to add to.
@@ -1738,6 +1750,8 @@ fn a_full_router_configuration_is_accepted() {
               ports: [tcp/631]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "});
 }
 
@@ -2270,6 +2284,8 @@ fn saying_who_is_logging_in_without_dialling_is_refused_too() {
             pppoe:
               username: ISP-user
               password: vault:pppoe_isp
+        vault:
+          unlock: passphrase
     "});
     assert_eq!(c.primary.field, "networks.pppoe.username");
     assert_eq!(c.related[0].field, "networks.address");
@@ -2289,6 +2305,8 @@ fn a_pppoe_connection_with_its_credentials_is_accepted() {
               username: ISP-user-12345
               password: vault:pppoe_isp
               authentication: ms_chap_v2
+        vault:
+          unlock: passphrase
     "});
 }
 
@@ -2952,7 +2970,7 @@ fn a_device_a_session_runs_over_is_named_apart_from_every_network() {
     let source = "name: gw\nnetworks:\n  - name: lab\n    role: consumer\n    address: \
                   pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
                   public: true\n    vlan: 7\n  - name: lab_vlan\n    role: consumer\n    \
-                  address: dhcp\n";
+                  address: dhcp\nvault:\n  unlock: passphrase\n";
     let error = atomos_config::parse("gw.yaml", source).expect_err("one name, two devices");
     let said = error.to_string();
     assert!(
@@ -3003,4 +3021,73 @@ fn accounts_that_join_each_other_s_groups_are_refused() {
     let c = expect_contradiction(source);
     assert!(c.problem.contains("leads back to its own"), "{}", c.problem);
     accepts(&source.replace("    groups: [app]\n", ""));
+}
+
+// --- the vault (Q-123) ---------------------------------------------------
+
+/// A machine whose uplink is a PPPoE session, its password in the vault,
+/// with `rest` added at the end of the file.
+fn dialled(rest: &str) -> String {
+    format!(
+        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
+         pppoe:\n      username: isp\n      password: vault:pppoe_isp\n{rest}"
+    )
+}
+
+#[test]
+fn a_referenced_secret_needs_the_way_its_vault_opens_and_there_is_no_default() {
+    let c = expect_contradiction(&dialled(""));
+    assert_eq!(c.primary.field, "networks.pppoe.password");
+    assert_eq!(c.primary.location.line, 8);
+    for way in ["`passphrase`", "`tpm`", "`hypervisor`", "no default"] {
+        assert!(c.remedy.contains(way), "{way}: {}", c.remedy);
+    }
+    accepts(&dialled("vault:\n  unlock: passphrase\n"));
+    accepts(&dialled("vault:\n  unlock: tpm\n"));
+}
+
+#[test]
+fn a_vault_nothing_reads_is_refused() {
+    let c = expect_contradiction("name: gw\nvault:\n  unlock: passphrase\n");
+    assert_eq!(c.primary.field, "vault.unlock");
+    assert!(
+        c.problem.contains("nothing references a secret"),
+        "{}",
+        c.problem
+    );
+}
+
+#[test]
+fn a_tpm_is_an_installations_and_a_hypervisor_a_virtual_machines() {
+    // The installer seals to a TPM, and only a virtual machine has a
+    // hypervisor to hand it a credential: each refused elsewhere, by target.
+    for (target, unlock, refused) in [
+        ("vm", "tpm", true),
+        ("network_boot", "tpm", true),
+        ("installation", "tpm", false),
+        ("installation", "hypervisor", true),
+        ("network_boot", "hypervisor", true),
+        ("vm", "hypervisor", false),
+        ("network_boot", "passphrase", false),
+        ("vm", "passphrase", false),
+    ] {
+        let source = dialled(&format!("target: {target}\nvault:\n  unlock: {unlock}\n"));
+        if !refused {
+            accepts(&source);
+            continue;
+        }
+        let c = expect_contradiction(&source);
+        assert_eq!(c.primary.field, "vault.unlock", "{target}/{unlock}");
+        assert!(
+            c.problem.contains(target),
+            "{target}/{unlock}: {}",
+            c.problem
+        );
+        assert_eq!(c.related[0].field, "target");
+        assert!(c.remedy.contains("`passphrase`"), "{}", c.remedy);
+    }
+    // And with the target left to its default, which the refusal says.
+    let c = expect_contradiction(&dialled("vault:\n  unlock: hypervisor\n"));
+    assert!(c.problem.contains("(the default"), "{}", c.problem);
+    assert_eq!(c.related.len(), 0, "{:?}", c.related);
 }

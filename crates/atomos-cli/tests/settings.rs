@@ -40,7 +40,7 @@ const GATEWAY: &str = "hostname: gw01\nnetworks:\n  \
      - name: private\n    port: a4:bb:6d:00:1f:02\n    tagged: false\n  \
      - name: guests\n    port: a4:bb:6d:00:1f:02\n    tagged: true\n\
      storage:\n  - pool: data\n    disks: [SERIAL1, SERIAL2]\n\
-     vault:\n  unlock: tpm\nlayout: 0e5c1d2b\n";
+     layout: 0e5c1d2b\n";
 
 #[test]
 fn it_says_what_the_file_means_rather_than_what_it_says() {
@@ -51,7 +51,6 @@ fn it_says_what_the_file_means_rather_than_what_it_says() {
     assert!(ok, "{said}");
 
     assert!(said.contains("\u{2502} Hostname  gw01"), "{said}");
-    assert!(said.contains("the TPM"), "{said}");
     // The one line that is worth the whole command: a tagged network says which
     // socket's name it sits on, which is what a VLAN's parent is.
     assert!(said.contains("tagged, on top of private"), "{said}");
@@ -66,30 +65,26 @@ fn it_says_what_the_file_means_rather_than_what_it_says() {
 #[test]
 fn a_machine_with_nothing_bound_yet_says_so_in_words() {
     let at = workspace("bare");
-    let (ok, said) = check(&written(
-        &at,
-        "hostname: box\nvault:\n  unlock: passphrase\n",
-    ));
+    let (ok, said) = check(&written(&at, "hostname: box\n"));
     assert!(ok, "{said}");
     assert!(said.contains("none bound yet"), "{said}");
     assert!(said.contains("no pool bound yet"), "{said}");
     assert!(said.contains("none recorded"), "{said}");
-    assert!(said.contains("a passphrase on the console"), "{said}");
 }
 
 #[test]
 fn a_file_that_would_leave_a_machine_unable_to_come_up_is_refused() {
     let at = workspace("refused");
     for (contents, expected) in [
-        ("hostname: GW\nvault:\n  unlock: tpm\n", "hostname"),
+        ("hostname: GW\n", "hostname"),
         (
-            "hostname: gw\nvault:\n  unlock: tpm\nnetworks:\n  \
+            "hostname: gw\nnetworks:\n  \
              - name: a\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n  \
              - name: b\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
             "both untagged",
         ),
         (
-            "hostname: gw\nvault:\n  unlock: tpm\nstorage:\n  \
+            "hostname: gw\nstorage:\n  \
              - pool: one\n    disks: [S1]\n  - pool: two\n    disks: [S1]\n",
             "one pool",
         ),
@@ -152,7 +147,7 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
         );
         let settings = atomos_settings::Settings::read(&format!(
             "hostname: box\nnetworks:\n  - name: {name:?}\n    port: \
-             a4:bb:6d:00:1f:01\n    tagged: false\nvault:\n  unlock: tpm\n"
+             a4:bb:6d:00:1f:01\n    tagged: false\n"
         ));
         assert_eq!(
             refuses_the_name(&image, "networks.name"),
@@ -169,7 +164,7 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
         );
         let settings = atomos_settings::Settings::read(&format!(
             "hostname: box\nstorage:\n  - pool: {name:?}\n    disks: [S1]\n\
-             vault:\n  unlock: tpm\n"
+             "
         ));
         assert_eq!(
             refuses_the_name(&image, "storage.pools.name"),

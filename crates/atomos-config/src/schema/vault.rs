@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! How the vault opens (Q-123).
+//!
+//! Whoever builds the image decides it, and the image says it (Q-014): a
+//! passphrase somebody types at every boot, a key the installer sealed to this
+//! machine's TPM, or -- for a virtual machine alone -- the passphrase the
+//! hypervisor hands it as a credential. No default: which one is a decision
+//! about who can open this machine's secrets, so a configuration that
+//! references one says it, and the check step names the three until it does.
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+/// The `vault` block.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Vault {
+    /// How it opens.
+    pub unlock: Spanned<Unlock>,
+}
+
+/// The ways a vault opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unlock {
+    /// Typed at the console, at every boot.
+    Passphrase,
+    /// Released by the TPM, which the installer sealed it to, bound to the
+    /// boot's measurements. An installation's alone: nothing seals one for a
+    /// machine no installer prepares.
+    Tpm,
+    /// The passphrase, handed over by the hypervisor as the credential
+    /// `atomos.vault` (Q-120). A virtual machine's alone, and never a fallback
+    /// after another way failed.
+    Hypervisor,
+}
+
+impl Unlock {
+    /// The word for it, as the configuration writes it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Passphrase => "passphrase",
+            Self::Tpm => "tpm",
+            Self::Hypervisor => "hypervisor",
+        }
+    }
+
+    /// What it means for the machine, as a summary says it: who or what opens
+    /// it, and what it costs.
+    #[must_use]
+    pub fn described(self) -> &'static str {
+        match self {
+            Self::Passphrase => "opened with its passphrase, typed at the console at every boot",
+            Self::Tpm => {
+                "opened by the TPM, sealed by the installer to this machine's boot measurements"
+            }
+            Self::Hypervisor => {
+                "opened by the hypervisor, from its credential atomos.vault, which holds the \
+                 passphrase -- whoever controls the hypervisor can open it; deriving the key \
+                 takes about 1 GiB of memory for about a second at every boot, so a virtual \
+                 machine of less than about 1.5 GiB cannot open it"
+            }
+        }
+    }
+}

@@ -1025,7 +1025,8 @@ fn the_three_ways_of_having_an_address_are_accepted() {
         // and a reference to the password -- one without the other is refused.
         (
             "pppoe",
-            "    pppoe:\n      username: ISP-user\n      password: vault:pppoe_isp\n",
+            "    pppoe:\n      username: ISP-user\n      password: vault:pppoe_isp\n\
+             vault:\n  unlock: passphrase\n",
         ),
         ("10.0.0.2/8", ""),
     ] {
@@ -1422,7 +1423,10 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
     );
     assert!(rendered.contains("atomos vault set"), "{rendered}");
 
-    let lenient = source.replace("hunter2", "vault:office_wifi");
+    let lenient = format!(
+        "{}vault:\n  unlock: passphrase\n",
+        source.replace("hunter2", "vault:office_wifi")
+    );
     let config = parse("t.yaml", &lenient).expect("a reference is fine");
     let passphrase = &config.networks[0]
         .wlan
@@ -1488,7 +1492,7 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
     }
     for good in ["vault:wifi-psk", "vault:wifi_psk2"] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {good:?}\ndrivers: [wifi]\n"
+            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {good:?}\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n"
         ));
         parse("t.yaml", &source).unwrap_or_else(|error| panic!("{good}: {error}"));
     }
@@ -1505,6 +1509,8 @@ fn a_vault_reference_keeps_its_entry_name() {
               ssid: OfficeNet
               passphrase: vault:office_wifi
         drivers: [wifi]
+        vault:
+          unlock: passphrase
     "});
     let config = parse("t.yaml", &source).expect("should parse");
     let wlan = config.networks[0].wlan.as_ref().expect("wlan");
@@ -2065,7 +2071,8 @@ fn a_pppoe_account_name_is_one_that_survives_a_line_of_a_file() {
     for good in ["ISP-user-12345", "name@provider.example", "0123456789"] {
         let source = with_preamble(&format!(
             "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
-             pppoe:\n      username: {good:?}\n      password: vault:isp\n"
+             pppoe:\n      username: {good:?}\n      password: vault:isp\n\
+             vault:\n  unlock: passphrase\n"
         ));
         parse("t.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
     }
@@ -2102,7 +2109,7 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
          pppoe:\n      username: ISP-user\n      password: vault:pppoe_isp\n  \
          - name: office\n    role: consumer\n    address: dhcp\n    \
          wlan:\n      ssid: Office 5GHz\n      passphrase: vault:office_wifi\n\
-         drivers: [wifi]\n",
+         drivers: [wifi]\nvault:\n  unlock: passphrase\n",
     );
     let config = parse("t.yaml", &source).expect("it parses");
 
@@ -2837,4 +2844,15 @@ fn a_bond_is_named_once_and_bundles_sockets() {
     )
     .expect_err("an unknown mode");
     assert!(matches!(error, ConfigError::Parse { .. }), "{error}");
+}
+
+#[test]
+fn a_vault_opens_one_of_three_ways_and_says_nothing_else() {
+    for bad in [
+        "vault:\n  unlock: hope\n",
+        "vault:\n  unlock: tpm\n  pcrs: [7]\n",
+    ] {
+        let err = parse("t.yaml", &with_preamble(bad)).expect_err("refused");
+        assert!(matches!(err, ConfigError::Parse { .. }), "{bad}: {err}");
+    }
 }

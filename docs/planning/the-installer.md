@@ -43,8 +43,9 @@ the image cannot know:
   `enp3s0` becomes `private` before anything else looks.
 - **Storage**: which disks make up which pool, by serial number, and which pool
   is the one being adopted rather than created.
-- **The vault's own unlocking**: a passphrase, or the TPM sealed to the boot
-  PCRs — chosen when the image was built, bound to the machine here.
+- **The vault's sealing**, where the image says it opens by the TPM: the
+  installer seals the key to this machine's boot PCRs. Which way the vault
+  opens is the image's, in its `vault.unlock` (Q-123), and not recorded here.
 
 NetworkManager's keyfiles then hang off the **logical** name — and how much of
 each keyfile the image can hold is [the network phase](the-network-phase.md).

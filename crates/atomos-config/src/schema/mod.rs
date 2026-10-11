@@ -24,6 +24,7 @@ pub mod storage;
 mod system;
 mod users;
 pub mod variables;
+pub mod vault;
 mod vault_ref;
 pub mod vm;
 
@@ -136,6 +137,11 @@ pub struct Config {
     /// Remote access. Absent means SSH is off.
     #[serde(default)]
     pub ssh: Option<Ssh>,
+
+    /// How the vault opens (Q-123). Required once anything references a
+    /// secret, and meaningless before that.
+    #[serde(default)]
+    pub vault: Option<Spanned<vault::Vault>>,
 
     /// Pools and the subvolumes mounted from them.
     #[serde(default)]

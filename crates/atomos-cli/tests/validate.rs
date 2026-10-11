@@ -265,7 +265,7 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
          address: pppoe\n    pppoe:\n      username: ISP-user\n      \
          password: vault:shared\n  - name: lte\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: LTE-user\n      \
-         password: vault:shared\n",
+         password: vault:shared\nvault:\n  unlock: passphrase\n",
     )
     .expect("a configuration");
     let out = atomos()
@@ -292,4 +292,44 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
             .nth(row("File"))
             .is_some_and(|line| line.contains(" gw.atomos.yaml "))
     );
+    // And how that vault opens, beside them (Q-123).
+    let vault = said.lines().nth(row("Vault")).unwrap_or_default();
+    assert!(vault.contains("typed at the console"), "{said}");
+}
+
+#[test]
+fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
+    // Q-120, Q-123: by name, and the memory, so that a very small virtual
+    // machine is not built unawares.
+    let at = std::env::temp_dir().join(format!("atomos-hypervisor-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    std::fs::write(
+        at.join("runner.atomos.yaml"),
+        "name: runner
+target: vm
+networks:
+  - name: wan
+    role: consumer
+    \
+         address: pppoe
+    pppoe:
+      username: isp
+      password: vault:isp
+\
+         vault:
+  unlock: hypervisor
+",
+    )
+    .expect("a configuration");
+    let out = atomos()
+        .args(["validate", "runner.atomos.yaml"])
+        .current_dir(&at)
+        .output()
+        .expect("it runs");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("opened by the hypervisor"), "{said}");
+    assert!(said.contains("1 GiB"), "{said}");
 }

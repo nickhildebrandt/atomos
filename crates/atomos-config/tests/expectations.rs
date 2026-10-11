@@ -324,6 +324,8 @@ const COHERENT: &str = indoc! {"
           keys: declared
     dns:
       upstream: [9.9.9.9, 149.112.112.112]
+    vault:
+      unlock: passphrase
 "};
 
 #[test]
@@ -795,6 +797,8 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
               password: vault:pppoe_isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "};
     let expectations = derive(&config(source));
     for network in ["private", "external"] {
@@ -960,6 +964,8 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
               password: vault:pppoe_isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "};
     let expectations = derive(&config(source));
     let up = |network: &str, address: &str| {
@@ -1151,6 +1157,8 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
               to: external
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "};
     let expectations = derive(&config(source));
 
@@ -1188,6 +1196,8 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
               password: vault:pppoe_isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "};
     let claim = derive(&config(source))
         .into_iter()
@@ -1313,6 +1323,8 @@ fn the_public_network_is_claimed_to_carry_the_default_route() {
             public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "}));
     assert!(
         expectations
@@ -1340,6 +1352,8 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
             wlan:
               ssid: 'Cafe:Gu\\est'
               passphrase: vault:office_wifi
+        vault:
+          unlock: passphrase
     "}));
     let ssid = check_of(&expectations, "networks:wlan/office");
     // Whole, and as `nmcli -g` prints it, a colon and a backslash escaped:
@@ -1422,6 +1436,8 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
               rate: 1000/second
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for expected in [
@@ -1637,6 +1653,8 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
               only: [printers]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     assert!(!ids.contains(&"firewall:group_rate/printers"));
@@ -1674,6 +1692,8 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
               to: private
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
 
@@ -1745,6 +1765,8 @@ fn dhcp_is_only_claimed_where_it_serves() {
               password: vault:pppoe_isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     assert!(ids.contains(&"services:dhcp/private"));
@@ -1788,6 +1810,8 @@ fn a_client_may_carry_its_own_limit() {
               rate: 10000/minute
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
     "}));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for expected in [
@@ -2328,6 +2352,8 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
             pppoe:
               username: ISP-user-12345
               password: vault:pppoe_isp
+        vault:
+          unlock: passphrase
     "}));
 
     let by_id = |id: &str| {
@@ -2353,6 +2379,8 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
             pppoe:
               username: 'user:1@isp'
               password: vault:pppoe_isp
+        vault:
+          unlock: passphrase
     "}));
     let coloned = check_of(&coloned, "networks:pppoe_user/wan");
     assert!(decides(&coloned, "nmcli", "user\\:1@isp"));
@@ -2384,7 +2412,7 @@ fn a_chosen_authentication_method_refuses_the_others() {
         let claims = derive(&config(&format!(
             "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
              address: pppoe\n    pppoe:\n      username: ISP-user\n      \
-             password: vault:isp\n      authentication: {chosen}\n"
+             password: vault:isp\n      authentication: {chosen}\nvault:\n  unlock: passphrase\n"
         )));
         let claim = claims
             .iter()

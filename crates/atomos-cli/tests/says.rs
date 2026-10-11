@@ -229,11 +229,7 @@ fn every_command_runs_to_its_end_without_a_person() {
     image[510..512].copy_from_slice(&[0x55, 0xaa]);
     image[512..520].copy_from_slice(b"EFI PART");
     std::fs::write(at.join("gw.img"), &image).expect("an image");
-    std::fs::write(
-        at.join("machine.yaml"),
-        "hostname: gw01\nvault:\n  unlock: passphrase\n",
-    )
-    .expect("settings");
+    std::fs::write(at.join("machine.yaml"), "hostname: gw01\n").expect("settings");
 
     let commands: &[&[&str]] = &[
         &["validate", "gw.atomos.yaml"],

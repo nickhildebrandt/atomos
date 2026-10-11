@@ -27,6 +27,7 @@ mod kiosk;
 mod mounts;
 mod network;
 mod state;
+mod vault;
 
 use crate::schema::{
     Artefact, Config, KeySource, Mounted, RESILIENT, Role, Target, at as location, networks,
@@ -84,6 +85,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     artefacts_are_asked_for_once(path, config)?;
     a_network_booted_system_has_no_installer(path, config)?;
     a_vm_is_sized_by_its_image(path, config)?;
+    vault::validate(path, config)?;
 
     // Last, because it is the one a file gets to only after everything else
     // about it holds: a configuration whose networks contradict each other has

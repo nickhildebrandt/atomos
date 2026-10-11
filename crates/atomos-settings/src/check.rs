@@ -28,6 +28,15 @@ pub enum Error {
         at: Option<(u64, u64)>,
     },
 
+    /// A field another file says now.
+    #[error("{field} is not this file's any more: {now}")]
+    Moved {
+        /// Which field.
+        field: &'static str,
+        /// Where it is said now, and what to do.
+        now: &'static str,
+    },
+
     /// A value nothing can be made of.
     #[error("{field} is {value:?}, and has to be {expected}")]
     Unusable {

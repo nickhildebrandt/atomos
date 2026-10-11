@@ -370,6 +370,9 @@ firewall:
       to: uplink
     - from: guest
       to: uplink
+
+vault:
+  unlock: tpm
 ```
 
 The plan for it has four `networks` steps: the backend with the resolver on

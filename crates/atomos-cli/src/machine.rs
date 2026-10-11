@@ -19,15 +19,14 @@ use atomos_config::Config;
 use atomos_config::error::{Anchor, ConfigError, Contradiction, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
 use atomos_config::schema::{Role, at};
-use atomos_settings::{Address, Bond, Declared, Key, Mode, Settings, Unlocking, Wiring};
+use atomos_settings::{Address, Bond, Declared, Mode, Settings, Wiring};
 
 /// The settings an image is built with: what the configuration binds itself,
 /// what the settings file binds, or both -- or nothing, when neither binds
 /// anything.
 ///
 /// Without a file, what the configuration binds makes settings of their own:
-/// the machine's name from the configuration, its wiring, and the one way a
-/// machine no installer prepared opens its vault, a passphrase.
+/// the machine's name from the configuration, and its wiring.
 ///
 /// # Errors
 ///
@@ -47,9 +46,6 @@ pub(crate) fn settings_for(
             bonds: Vec::new(),
             networks: Vec::new(),
             storage: Vec::new(),
-            vault: Unlocking {
-                by: Key::Passphrase,
-            },
             layout: None,
         })
     }) else {
@@ -404,13 +400,6 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
     let mut summary = atomos_output::Summary::new("Settings usable");
     summary.row(["File", &path.display().to_string()]);
     summary.row(["Hostname", settings.hostname.as_str()]);
-    summary.row([
-        "Vault",
-        match settings.vault.by {
-            atomos_settings::Key::Passphrase => "opened by a passphrase on the console",
-            atomos_settings::Key::Tpm => "opened by the TPM, sealed to the boot measurements",
-        },
-    ]);
     match &settings.layout {
         Some(layout) => summary.row(["Layout", layout.as_str()]),
         None => summary.row([
@@ -519,7 +508,12 @@ mod tests {
             &format!(
                 "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
                  {address}\n{pppoe}{rest}    public: true\n    vlan: 7\n    port: \
-                 a4:bb:6d:00:1f:09\n    tagged: true\n"
+                 a4:bb:6d:00:1f:09\n    tagged: true\n{}",
+                if pppoe.is_empty() {
+                    ""
+                } else {
+                    "vault:\n  unlock: passphrase\n"
+                }
             ),
         )
         .expect("parses")
@@ -548,7 +542,7 @@ mod tests {
         let config = joining("    vlan: 30\n");
         let file = Settings::read(
             "hostname: gw01\nnetworks:\n  - name: lan\n    port: a4:bb:6d:00:1f:01\n    \
-             tagged: true\nvault:\n  unlock: tpm\n",
+             tagged: true\n",
         )
         .expect("what the file alone cannot tell");
         let said = format!(
@@ -715,7 +709,7 @@ mod tests {
     fn settings(hostname: &str, network: &str) -> Settings {
         Settings::read(&format!(
             "hostname: {hostname}\nnetworks:\n  - name: {network}\n    port: \
-             52:54:00:12:34:56\n    tagged: false\nvault:\n  unlock: tpm\n"
+             52:54:00:12:34:56\n    tagged: false\n"
         ))
         .expect("settings")
     }
@@ -767,7 +761,7 @@ mod tests {
              address: pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
              public: true\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      \
              ssid: Office\n      passphrase: vault:wifi\ndrivers: [wifi]\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\n",
+             [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
         )
         .expect("parses");
         let declared = declared(&config);

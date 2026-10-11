@@ -229,7 +229,8 @@ fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
     use atomos_config::expectations::Check;
     let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
                   pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
-                  public: true\n    vlan: 7\n    port: a4:bb:6d:00:1f:09\n    tagged: true\n";
+                  public: true\n    vlan: 7\n    port: a4:bb:6d:00:1f:09\n    tagged: true\n\
+                  vault:\n  unlock: passphrase\n";
     let config = atomos_config::parse("gw.yaml", source).expect("parses");
     let claims = atomos_config::expectations::derive(&config);
     let claim = |id: &str| {
@@ -297,7 +298,7 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
     use atomos_config::expectations::Check;
     let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
                   pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
-                  public: true\n    vlan: 7\n";
+                  public: true\n    vlan: 7\nvault:\n  unlock: passphrase\n";
     let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
     let over = |config: &atomos_config::Config| {
         atomos_config::expectations::derive(config)

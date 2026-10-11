@@ -106,7 +106,7 @@ fn a_machine_that_dials_gets_pppd_and_what_it_opens_and_no_other_does() {
     };
     let dialling = format!(
         "{MACHINE}  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
-         username: isp\n      password: vault:isp\n    public: true\n"
+         username: isp\n      password: vault:isp\n    public: true\nvault:\n  unlock: passphrase\n"
     );
     let sandbox = Installing::default();
     let image = build(&dialling, &sandbox);

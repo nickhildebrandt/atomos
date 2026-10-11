@@ -61,6 +61,7 @@ accident — which is how ports get left open.
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
 | `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
+| `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, and refused without one ([how the vault opens](#how-the-vault-opens)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` for the origins it may go to besides its own, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, or `needs_root: true` — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
@@ -953,6 +954,36 @@ network this machine only joins, and this is the case where it usually is not.
 otherwise. `authentication: ms_chap_v2` — or `chap`, or `pap` — writes one
 method down and refuses the others, and writing one down is therefore a
 statement that somebody found out rather than a default nobody chose.
+
+### How the vault opens
+
+A `vault:` reference is a secret in the vault, and a vault nobody says how to
+open is one the machine cannot open. So a configuration that references one
+says how, and there is no default — which way is a decision about who can open
+this machine's secrets (Q-014, Q-123):
+
+```yaml
+vault:
+  unlock: tpm
+```
+
+| `unlock` | Who opens it | Where |
+| --- | --- | --- |
+| `passphrase` | Somebody typing it at the console, at every boot | Any target |
+| `tpm` | The TPM, which the installer sealed the key to — bound to the boot's measurements, so a changed boot does not open it | `target: installation` alone: nothing seals one for a machine no installer prepares |
+| `hypervisor` | The hypervisor, which hands the virtual machine its passphrase as the credential `atomos.vault` — QEMU's `-smbios type=11,value=io.systemd.credential:atomos.vault=…`, libvirt's and Proxmox's SMBIOS settings | `target: vm` alone, and never a fallback after another way failed (Q-120) |
+
+The credential holds the **passphrase**, never the master key: a second secret
+that opened the vault for good, and a command to print it, would be two more
+things to keep. The price is the key derivation at every boot — about a second
+and about 1 GiB of memory (decision 0001), memory-hard on purpose against trying
+passphrases, and free again a second later. The summary says which way, and for
+`hypervisor` says so by name with that memory, so that a virtual machine of less
+than about 1.5 GiB is not built unawares.
+
+A `vault` block with no secret referenced is refused like any field that does
+nothing. The machine's settings file no longer says how the vault opens: the
+image does, and two places would be two answers.
 
 ### Joining a wireless network
 

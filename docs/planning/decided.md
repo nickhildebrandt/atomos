@@ -100,6 +100,11 @@ The entries below were answered 2026-10-11.
 
 ## Q-123 — The vault block, and what a VM's credential holds
 
+**Built:** the configuration's half — the `vault` block, its checks, the summary
+row, the settings file's `vault.unlock` gone ([the schema](../schema/README.md#how-the-vault-opens)).
+**Left:** opening the vault at boot each of the three ways, which is the vault's
+runtime half (Q-115, Q-120).
+
 **Part 1 — way a.** A **`vault:` block in the configuration**:
 `vault: { unlock: passphrase | tpm | hypervisor }`. **Required as soon as the
 configuration references any `vault:` entry** — otherwise a build error naming

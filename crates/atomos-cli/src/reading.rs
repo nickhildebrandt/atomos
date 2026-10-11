@@ -182,6 +182,11 @@ impl Read {
                 ]);
             }
         }
+        // How the vault opens, said where the secrets are (Q-123) -- and by a
+        // hypervisor, by name, with the memory it costs (Q-120).
+        if let Some(vault) = &self.config.vault {
+            summary.row(["Vault", vault.value.unlock.value.described()]);
+        }
         if !self.variables.how.is_empty() {
             summary.section("Variables");
             for filled in &self.variables.how {

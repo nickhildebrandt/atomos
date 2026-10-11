@@ -20,7 +20,7 @@ fn workspace(name: &str) -> Workspace {
         at.join("gw.atomos.yaml"),
         "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: ISP-user\n      \
-         password: vault:pppoe_isp\n",
+         password: vault:pppoe_isp\nvault:\n  unlock: passphrase\n",
     )
     .expect("a configuration");
     at

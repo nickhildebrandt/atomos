@@ -36,9 +36,6 @@ storage:
     disks: [S3Z8NB0KA12345, S3Z8NB0KA67890]
     adopt: false
 
-vault:
-  unlock: tpm
-
 layout: 0e5c1d2b9a7f4e63
 ```
 
@@ -61,9 +58,10 @@ test.
 
 Not a rule to keep — a shape. There is no field here that could hold one. A
 passphrase, a key, a PPPoE password: all of them are the vault's (master prompt
-section 20, Q-047). What `vault.unlock` records is *which* of the two ways this
-machine is opened, which is not a secret and is the one thing the machine has to
-know before it can ask for one.
+section 20, Q-047). How the vault opens is not here either: the image says it,
+in the configuration's `vault.unlock` (Q-123), and two places would be two
+answers. A file from before that still has a `vault` block is refused with that
+sentence, at the block's line, rather than as an unknown field.
 
 ## No version, and a reader that keeps up
 
