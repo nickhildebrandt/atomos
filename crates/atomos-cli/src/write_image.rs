@@ -349,6 +349,7 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> 
         .ok()
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(512);
+    sectors_fit(device, block)?;
     let mut out = Out::open(device, true, block).with_context(|| {
         format!(
             "{} could not be opened for this program alone -- something holds it, a swap, a \
@@ -369,6 +370,23 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> 
         );
     }
     Ok((out, described(&sys, holds)))
+}
+
+/// Whether a device's sectors are the image's: a partition table is laid out
+/// in sectors, and the image's are 512 bytes. On a disk of 4096-byte sectors
+/// the firmware and the kernel look for the table at byte 4096, find nothing,
+/// and the disk that was written does not boot -- with every byte of it where
+/// it was meant to go.
+fn sectors_fit(device: &Path, block: u64) -> Result<()> {
+    if block == 512 {
+        return Ok(());
+    }
+    anyhow::bail!(
+        "{} has sectors of {block} bytes, and the image's partition table is laid out in sectors \
+         of 512: firmware would look for it at byte {block} and find none. Nothing has been \
+         written; a disk of 512-byte sectors -- most USB sticks and SATA disks -- takes it",
+        device.display()
+    )
 }
 
 /// A disk as a person recognises it: who made it, what it is called, how
@@ -666,7 +684,18 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{ALIGNED, Out, mounted, per_second, refused, write_image};
+    use super::{ALIGNED, Out, mounted, per_second, refused, sectors_fit, write_image};
+
+    #[test]
+    fn a_disk_of_other_sectors_than_the_image_s_is_refused_before_a_byte() {
+        let device = Path::new("/dev/sdx");
+        sectors_fit(device, 512).expect("the image's own");
+        let said = sectors_fit(device, 4096)
+            .expect_err("a 4Kn disk")
+            .to_string();
+        assert!(said.contains("sectors of 4096 bytes"), "{said}");
+        assert!(said.contains("Nothing has been written"), "{said}");
+    }
 
     /// The first kilobyte of a GPT disk.
     fn gpt() -> [u8; 1024] {
