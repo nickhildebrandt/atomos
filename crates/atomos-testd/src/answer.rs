@@ -204,9 +204,10 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
             shorten(ran.said.trim())
         )));
     }
-    let said = ran.said;
-
-    Some(match (kind, said.contains(needle)) {
+    // What it printed, and not what it complained of: an error that names
+    // the thing asked about -- `no such connection profile office` -- is no
+    // answer about it.
+    Some(match (kind, ran.printed.contains(needle)) {
         ("command-contains", true) | ("command-excludes", false) => Answer::Ok,
         ("command-contains", _) => Answer::Failed(format!(
             "nothing in the output of {} matched {needle:?}",
@@ -606,11 +607,12 @@ fn characters(keymap: &str) -> std::collections::BTreeMap<u16, u32> {
 /// the run without the summary a harness waits for.
 const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// What a command printed, out and err together.
+/// What a command printed, and what it complained of beside it.
 ///
-/// Both streams, because a program that answers on standard error has still
-/// answered — and a claim about what a machine says should not depend on which
-/// file descriptor it said it on.
+/// Kept apart, because a claim about its answer is asked of what it printed:
+/// an error names the thing it could not find -- `no such connection profile
+/// office` -- and a needle of `office` found there passed a claim about a
+/// profile that was not there. What it complained of is what a failure says.
 fn output_of(argv: &[&str]) -> Result<Ran, String> {
     output_within(argv, PATIENCE)
 }
@@ -620,6 +622,9 @@ fn output_of(argv: &[&str]) -> Result<Ran, String> {
 struct Ran {
     worked: bool,
     status: String,
+    /// What it printed: what a claim about its output is asked of.
+    printed: String,
+    /// That, and what it complained of: what a failure says.
     said: String,
 }
 
@@ -671,11 +676,13 @@ fn output_within(argv: &[&str], patience: std::time::Duration) -> Result<Ran, St
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
 
-    let mut said = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
+    let printed = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
+    let mut said = printed.clone();
     said.push_str(&String::from_utf8_lossy(&err.join().unwrap_or_default()));
     Ok(Ran {
         worked: status.success(),
         status: status.to_string(),
+        printed,
         said,
     })
 }
@@ -989,15 +996,32 @@ mod tests {
     }
 
     #[test]
-    fn a_command_answering_on_standard_error_has_still_answered() {
-        // Which file descriptor a program says something on is not something a
-        // claim should have to know.
+    fn what_a_command_complained_of_is_no_answer() {
+        // An error that names what was asked about -- a profile, an account --
+        // is not the answer about it: a needle found there passed a claim
+        // about something that was not there.
+        let Answer::Failed(why) = about(&claim(
+            "command-contains",
+            &[
+                "office",
+                "sh",
+                "-c",
+                "echo 'no such profile office' >&2; exit 10",
+            ],
+        )) else {
+            panic!("an error naming the needle is not an answer");
+        };
+        assert!(why.contains("matched"), "{why}");
         assert_eq!(
             about(&claim(
                 "command-contains",
-                &["said", "sh", "-c", "echo said >&2"]
+                &["system", "sh", "-c", "echo 'id: system-x: no such user' >&2"]
             )),
-            Answer::Ok
+            Answer::Failed(
+                "nothing in the output of sh -c echo 'id: system-x: no such user' >&2 matched \"system\""
+                    .to_owned()
+            ),
+            "even where the command itself ends well"
         );
     }
 
