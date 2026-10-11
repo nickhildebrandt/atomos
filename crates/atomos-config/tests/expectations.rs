@@ -2391,13 +2391,15 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
         Check::CommandOutputContains { needle, .. } if needle == "1"
     ));
 
-    // Nothing chosen refuses nothing, which is what negotiating is.
+    // Nothing chosen refuses nothing, which is what negotiating is: no
+    // `[ppp]` in the profile, NetworkManager's defaults, and `nmcli -g` with
+    // the profile's name to say and nothing else -- measured on a booted
+    // machine. A profile that is not there says nothing at all.
     let negotiated = by_id("networks:pppoe_authentication/wan");
     assert_eq!(negotiated.origin.line, None, "it came from a default");
-    assert!(matches!(
-        &negotiated.check,
-        Check::CommandOutputContains { needle, .. } if needle == "no:no:no"
-    ));
+    assert!(decides(&negotiated.check, "nmcli", "wan"));
+    assert!(!decides(&negotiated.check, "nmcli", ""));
+    assert!(!decides(&negotiated.check, "nmcli", "wan\nno\nyes\nyes"));
 }
 
 #[test]
@@ -2405,9 +2407,9 @@ fn a_chosen_authentication_method_refuses_the_others() {
     // Writing one down is a statement that somebody found out what the
     // provider insists on -- so what is claimed is that the rest are refused.
     for (chosen, expected) in [
-        ("pap", "no:yes:yes"),
-        ("chap", "yes:no:yes"),
-        ("ms_chap_v2", "yes:yes:no"),
+        ("pap", "wan\nno\nyes\nyes"),
+        ("chap", "wan\nyes\nno\nyes"),
+        ("ms_chap_v2", "wan\nyes\nyes\nno"),
     ] {
         let claims = derive(&config(&format!(
             "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
@@ -2424,9 +2426,13 @@ fn a_chosen_authentication_method_refuses_the_others() {
             "a declared method points at the line it was written on"
         );
         assert!(
-            matches!(&claim.check, Check::CommandOutputContains { needle, .. } if needle == expected),
+            decides(&claim.check, "nmcli", expected),
             "for {chosen}: {:?}",
             claim.check
+        );
+        assert!(
+            !decides(&claim.check, "nmcli", "wan"),
+            "for {chosen}: negotiating is not choosing"
         );
     }
 }

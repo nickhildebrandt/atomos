@@ -358,9 +358,9 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                 needle: "1".to_owned(),
             },
         },
-        // What was agreed about how to prove it. Absent means negotiate, which
-        // is three noes: nothing is refused and the stronger method wins
-        // because the other end offers it.
+        // What was agreed about how to prove it. Absent means negotiate:
+        // nothing is refused, and the stronger method wins because the other
+        // end offers it.
         Expectation {
             id: format!("networks:pppoe_authentication/{name}"),
             level: Level::Two,
@@ -370,16 +370,23 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                 }
                 None => Origin::defaulted("networks.pppoe.authentication"),
             },
-            check: Check::CommandOutputContains {
-                argv: nmcli(&[
-                    "-g",
-                    "ppp.refuse-pap,ppp.refuse-chap,ppp.refuse-mschapv2",
-                    "connection",
-                    "show",
-                    name,
-                ]),
-                needle: refusals(pppoe.authentication.as_ref().map(|m| m.value)),
-            },
+            // The profile's name and then its refusals, whole, as `nmcli -g`
+            // prints a profile's values: one a line. Negotiating writes no
+            // `[ppp]` at all, which leaves NetworkManager's own defaults --
+            // refusing nothing -- and the name alone: so that a profile that
+            // is not there does not pass for one that refuses nothing.
+            check: answers(
+                &format!(
+                    "nmcli -g connection.id,ppp.refuse-pap,ppp.refuse-chap,ppp.refuse-mschapv2 \
+                     connection show {}",
+                    quoted(name)
+                ),
+                &format!(
+                    "{}{}",
+                    as_nmcli_prints(name),
+                    refusals(pppoe.authentication.as_ref().map(|m| m.value))
+                ),
+            ),
         },
     ]);
     out
@@ -445,17 +452,16 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
     out
 }
 
-/// What a chosen method means in the negative: everything else is refused.
-///
-/// Nothing chosen refuses nothing, which is what negotiating is.
+/// What a chosen method means in the negative, as the lines `nmcli -g` adds
+/// after the profile's name: everything else is refused. Nothing chosen
+/// refuses nothing, which is what negotiating is, and adds no line.
 fn refusals(method: Option<Authentication>) -> String {
-    let refused = |this: Authentication| match method {
-        None => "no",
-        Some(chosen) if chosen == this => "no",
-        Some(_) => "yes",
+    let Some(chosen) = method else {
+        return String::new();
     };
+    let refused = |this: Authentication| if chosen == this { "no" } else { "yes" };
     format!(
-        "{}:{}:{}",
+        "\n{}\n{}\n{}",
         refused(Authentication::Pap),
         refused(Authentication::Chap),
         refused(Authentication::MsChapV2)

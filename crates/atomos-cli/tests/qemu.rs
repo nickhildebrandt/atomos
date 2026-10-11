@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use atomos_testkit::pppoe::Concentrator;
 use atomos_testkit::qemu::{Card, Firmware, MEMORY, Machine, NETWORK_CARD, plain, workspace};
 use atomos_testkit::served::Served;
 
@@ -1344,34 +1345,26 @@ fn the_same_configuration_built_twice_is_the_same_image() {
 const VAULTED_CONFIGURATION: &str = "tests/fixtures/vaulted.atomos.yaml";
 
 /// What it says about itself and cannot keep yet.
-const VAULTED_NOT_BUILT_YET: &[(&str, &str)] = &[
-    ("networks:pppoe_", "no PPPoE server answers here"),
-    (
-        "networks:secret_from_vault/",
-        "NetworkManager asks for a PPPoE password once a server answered the session's \
-         discovery, and no PPPoE server answers here",
-    ),
-    (
-        "networks:public/",
-        "the way out is the PPPoE session, which no server answers here",
-    ),
-    (
-        "dns:",
-        "the resolvers come with the PPPoE session, which no server answers here",
-    ),
-    (
-        "first_boot:runs_once",
-        "whether the first boot is remembered is derived and printed, and nothing runs the \
+const VAULTED_NOT_BUILT_YET: &[(&str, &str)] = &[(
+    "first_boot:runs_once",
+    "whether the first boot is remembered is derived and printed, and nothing runs the \
          first boot yet",
-    ),
-];
+)];
 
-/// Its one card, in the slot its configuration names.
+/// Its one card, in the slot its configuration names: on QEMU's own network
+/// where nothing is to answer it, as for a machine that halts before its
+/// network comes up.
 const VAULTED_CARD: Card<'static> = Card {
     mac: "52:54:00:00:03:01",
     netdev: "user,ipv6=off",
     slot: Some(0x10),
 };
+
+/// The provider its PPPoE session dials: the account the fixture names, and
+/// the password the test puts in its vault -- the only ones it lets in.
+fn its_provider(at: &Path) -> Concentrator {
+    Concentrator::start(at, "atomos", "the ISP's password")
+}
 
 /// The vault's passphrase in this test.
 const PASSPHRASE: &str = "a passphrase for an acceptance test";
@@ -1429,12 +1422,16 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let file = at.join("vaulted.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
+    let provider = its_provider(&at);
     let mut machine = Machine::boot_disk_credited(
         &Firmware::find(),
         &file,
         &at,
         2048,
-        &[VAULTED_CARD],
+        &[Card {
+            netdev: provider.netdev(),
+            ..VAULTED_CARD
+        }],
         &[("atomos.vault", PASSPHRASE)],
     );
     let said = plain(&machine.until(
@@ -1446,10 +1443,13 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "vault:held_open/hypervisor",
         "vault:opened_by/hypervisor",
         "vault:not_opened_halts/hypervisor",
-        // NetworkManager took the agent that gives the PPPoE password
-        // (decision 0032). That it asks for the password, and is given it,
-        // waits on a PPPoE server the harness does not have.
+        // NetworkManager took the agent, asked it for the PPPoE password once
+        // the provider answered, and was given it (decision 0032) -- and the
+        // session is up, which the provider lets happen with that password
+        // alone.
         "vault:known_to_networkmanager",
+        "networks:secret_from_vault/external",
+        "networks:pppoe_session/external",
     ] {
         assert!(
             reported(&said)
@@ -1471,6 +1471,11 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     assert!(
         !said.contains("the ISP's password"),
         "the secret itself reached the console"
+    );
+    let seen = provider.seen();
+    assert!(
+        seen.iter().any(|step| step == "PAP accepted"),
+        "the provider let nobody in: {seen:?}"
     );
     machine
         .power_off(Duration::from_secs(120))
@@ -1525,7 +1530,13 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         &configuration,
         std::fs::read_to_string(VAULTED_CONFIGURATION)
             .expect("the fixture")
-            .replace("unlock: hypervisor", "unlock: passphrase"),
+            .replace("unlock: hypervisor", "unlock: passphrase")
+            // PAP, chosen, where the other machine negotiates: the provider
+            // takes either, and each profile says what it was told.
+            .replace(
+                "      password: vault:isp\n",
+                "      password: vault:isp\n      authentication: pap\n",
+            ),
     )
     .expect("a writable configuration");
     let named = configuration.as_os_str();
@@ -1541,8 +1552,18 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let file = at.join("asking.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
-    let machine =
-        Machine::boot_disk_credited(&Firmware::find(), &file, &at, 2048, &[VAULTED_CARD], &[]);
+    let provider = its_provider(&at);
+    let machine = Machine::boot_disk_credited(
+        &Firmware::find(),
+        &file,
+        &at,
+        2048,
+        &[Card {
+            netdev: provider.netdev(),
+            ..VAULTED_CARD
+        }],
+        &[],
+    );
     let question = "the passphrase of this machine's vault";
     // Typed once the console's password agent reads: it lets go of what was
     // typed before it began, as a person would see by waiting for it.

@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod pppoe;
 pub mod qemu;
 pub mod screen;
 pub mod served;

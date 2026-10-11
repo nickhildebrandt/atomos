@@ -63,10 +63,10 @@ it, and with the harness typing at the prompt on the serial line.
 
 ### 2. NetworkManager asks, and the agent answers
 
-**Built** ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)).
-NetworkManager takes the agent at boot (`vault:known_to_networkmanager`, on a
-booted machine both ways); that it asks for a secret and is given it is proven
-against a NetworkManager of a test's own on a bus of its own.
+**Built** ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)),
+and proven on a booted machine both ways against a provider in the harness:
+NetworkManager asks the agent for the PPPoE password, is given it, and the
+session comes up with it.
 
 - `zbus` and its executor enter as the narrow exception Q-120 names
   (CONTRIBUTING §15.8): in the secret agent alone, for the D-Bus traffic with
@@ -74,11 +74,8 @@ against a NetworkManager of a test's own on a bus of its own.
 - The profiles' maker writes which profile's which secret is which vault
   entry; the agent answers NetworkManager's `GetSecrets` for those and nothing
   else, and only to NetworkManager.
-- **Left:** a PPPoE server in the harness, which is when NetworkManager asks
-  for the password on a booted machine: the network coming up with the
-  password the vault gave, and `networks:pppoe_` and
-  `networks:secret_from_vault` leaving the list of claims expected not to
-  hold.
+- The harness is the provider: a PPPoE concentrator of its own on the card's
+  datagram socket, which lets in that account with that password alone.
 
 ### 3. A TPM seals it, with the installer
 
@@ -101,6 +98,5 @@ what gives a machine a place to keep them.
 
 ## What is blocked on what
 
-Pieces 1 and 2 are built; what is left of 2 needs a PPPoE server in the
-harness. Piece 3 needs the installer; piece 4 needs `atomos-dyndns`; piece 5
-needs the storage block.
+Pieces 1 and 2 are built. Piece 3 needs the installer; piece 4 needs
+`atomos-dyndns`; piece 5 needs the storage block.

@@ -153,7 +153,7 @@ level is the one the code assigns:
 | `networks:pppoe_user/<network>` | L2 | The account name `nmcli` shows is the declared one, compared whole, a colon escaped as `nmcli -g` escapes it |
 | `networks:pppoe_secret_not_in_image/<network>` | L2 | `pppoe.password-flags` is `1`: an agent holds the secret, the profile does not |
 | `networks:secret_from_vault/<network>` | L3 | Where the vault opens at boot: the agent's journal says `NetworkManager was given the secret of <network>, <setting>.<key>` — `pppoe.password` or `802-11-wireless-security.psk` — which it says each time it answers, by network and setting and never with the secret |
-| `networks:pppoe_authentication/<network>` | L2 | The refused methods are the ones not chosen — `no:no:no` when nothing was chosen |
+| `networks:pppoe_authentication/<network>` | L2 | The profile refuses the methods not chosen — `no`, `yes`, `yes` for PAP, as `nmcli -g` prints them, a line each after the profile's name, compared whole — and nothing at all when nothing was chosen: no `[ppp]`, NetworkManager's defaults, the name alone |
 | `networks:pppoe_session/<network>` | L3 | The device of the network's name is a `ppp` link with a global IPv4 address: the session is up |
 | `networks:pppoe_runs_over/<network>` | L3 | Where the binding is known: the socket (`<network>_port`) or the VLAN device (`<network>_vlan`) the session runs over is up, and has no address at all |
 

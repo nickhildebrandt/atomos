@@ -103,9 +103,20 @@ NetworkManager on it: the agent registers once NetworkManager is there and
 again when it comes back, answers the PPPoE password and the WLAN passphrase,
 refuses a setting or profile the table does not name and an entry that is not
 text, refuses saving and deleting, and refuses a stranger — which, with the
-check taken out, gets the password. On a booted machine, both vault QEMU
-tests require `vault:known_to_networkmanager`: NetworkManager took the agent
-at boot, by the passphrase and by the hypervisor's credential, and the
-password never reached the console. That NetworkManager asks for the password
-and is given it there — `networks:secret_from_vault/external` — waits for a
-PPPoE server in the harness, which is also what the session itself needs.
+check taken out, gets the password. On a booted machine, the harness is the
+provider: `atomos-testkit`'s concentrator answers the card QEMU hands it
+through a datagram socket — PPPoE discovery, LCP, PAP, IPCP — and lets in the
+fixture's account with the password the test put in the vault, and nothing
+else. Both vault QEMU tests, by the hypervisor's credential and by the
+passphrase, require every claim the image makes but the first boot's:
+NetworkManager took the agent, asked it for the password once the provider
+answered, was given it, and the session came up with it — the public route
+through it and the name servers it handed out with it — and the password never
+reached the console. One machine negotiates its authentication and the other
+chooses PAP.
+
+That proof found a claim that had never held: `networks:pppoe_authentication`
+expected `no:no:no`, where `nmcli -g` prints one value a line, and nothing at
+all for a profile that negotiates — it writes no `[ppp]`, and NetworkManager
+holds none. It asks for the profile's name and then exactly its refusals now,
+as measured on both machines.
