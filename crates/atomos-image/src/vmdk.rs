@@ -101,14 +101,15 @@ pub fn write(disk: &Disk<'_>, name: &str, id: u32, out: &mut impl Write) -> Resu
     pad(&mut out, OVERHEAD * SECTOR)?;
 
     // Every grain that holds anything, compressed a batch at a time on every
-    // core and written in order; where each landed goes into its table.
+    // core and written in order; where each landed is kept for its table.
+    // Only those: a table entry for every grain of the disk would be four
+    // bytes per 64 KiB of it, used or not -- 64 GiB of memory for the largest
+    // disk a configuration may declare.
     let grains = disk.chunks_with_something_in_them(GRAIN);
-    let tables = (disk.sectors.div_ceil(GRAIN_SECTORS)).div_ceil(PER_TABLE);
-    let mut entries = vec![0u32; usize::try_from(tables * PER_TABLE).unwrap_or(0)];
+    let mut landed: Vec<(u64, u32)> = Vec::with_capacity(grains.len());
     for batch in grains.chunks(BATCH) {
         for (grain, compressed) in batch.iter().zip(compressed(disk, batch)?) {
-            let sector = sector_of(out.written, bytes)?;
-            entries[usize::try_from(*grain).unwrap_or(0)] = sector;
+            landed.push((*grain, sector_of(out.written, bytes)?));
             out.write_all(&(grain * GRAIN_SECTORS).to_le_bytes())?;
             out.write_all(
                 &u32::try_from(compressed.len())
@@ -122,26 +123,29 @@ pub fn write(disk: &Disk<'_>, name: &str, id: u32, out: &mut impl Write) -> Resu
     }
 
     // The grain tables that point at anything, then the directory that points
-    // at them; a table nothing is in is a directory entry of nought.
+    // at them; a table nothing is in is a directory entry of nought. The
+    // grains came in order, so each table's are one run of them.
     let table_sectors = PER_TABLE * 4 / SECTOR;
-    let mut directory = vec![0u32; usize::try_from(tables).unwrap_or(0)];
-    for (index, table) in entries
-        .chunks(usize::try_from(PER_TABLE).unwrap_or(1))
-        .enumerate()
-    {
-        if table.iter().all(|entry| *entry == 0) {
-            continue;
+    let mut written: Vec<(u64, u32)> = Vec::new();
+    for run in landed.chunk_by(|one, other| one.0 / PER_TABLE == other.0 / PER_TABLE) {
+        let mut table = vec![0u8; usize::try_from(PER_TABLE * 4).unwrap_or(0)];
+        for (grain, sector) in run {
+            let at = usize::try_from(grain % PER_TABLE * 4).unwrap_or(0);
+            table[at..at + 4].copy_from_slice(&sector.to_le_bytes());
         }
         out.write_all(&marker(table_sectors, TABLE))?;
-        directory[index] = sector_of(out.written, bytes)?;
-        for entry in table {
-            out.write_all(&entry.to_le_bytes())?;
-        }
+        written.push((run[0].0 / PER_TABLE, sector_of(out.written, bytes)?));
+        out.write_all(&table)?;
     }
+    let tables = disk.sectors.div_ceil(GRAIN_SECTORS).div_ceil(PER_TABLE);
     let directory_sectors = (tables * 4).div_ceil(SECTOR);
     out.write_all(&marker(directory_sectors, DIRECTORY))?;
     let directory_at = out.written / SECTOR;
-    for entry in &directory {
+    let mut next = written.iter().peekable();
+    for index in 0..tables {
+        let entry = next
+            .next_if(|(table, _)| *table == index)
+            .map_or(0, |(_, sector)| *sector);
         out.write_all(&entry.to_le_bytes())?;
     }
     let until = out.written.next_multiple_of(SECTOR);

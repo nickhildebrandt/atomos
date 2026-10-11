@@ -44,7 +44,10 @@ The format VMware calls `streamOptimized`: a header, the disk's own description
 as text, every grain of 64 KiB that holds anything — compressed with deflate,
 behind a marker saying where it goes — and at the end the grain tables and the
 directory of them, written once everything they point at has been. One pass,
-front to back. The header is little-endian, unlike qcow2's and VHD's; a grain
+front to back. Only the tables something is in are written, and only what is in
+them is held while writing: a table for every grain would be four bytes per
+64 KiB of the disk, 64 GiB of memory for the petabyte a configuration may
+declare. The header is little-endian, unlike qcow2's and VHD's; a grain
 is compressed at deflate's fastest level, on every core, because most of a disk
 is the UKI, which is compressed already.
 

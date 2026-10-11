@@ -202,6 +202,62 @@ fn a_vmdk_holds_every_grain_with_anything_in_it_and_tables_that_find_them() {
     assert!(again == file, "two writes of one disk differ");
 }
 
+/// A terabyte with something at each end, as a partition table has: the
+/// largest sort of disk a virtual machine is given, nearly all of it nothing.
+const LARGE: u64 = 2 << 30;
+
+fn large_vmdk() -> Vec<u8> {
+    let (front, _, back) = pieces();
+    let extents = [
+        Extent {
+            at: 0,
+            bytes: &front,
+        },
+        Extent {
+            at: LARGE * 512 - back.len() as u64,
+            bytes: &back,
+        },
+    ];
+    let mut file = Vec::new();
+    vmdk::write(
+        &Disk {
+            sectors: LARGE,
+            extents: &extents,
+        },
+        "large.vmdk",
+        1,
+        &mut file,
+    )
+    .expect("a disk");
+    file
+}
+
+#[test]
+fn a_large_vmdk_has_grain_tables_only_where_something_is() {
+    // Two tables of the thirty-two thousand a terabyte has, and nought in the
+    // directory for every one between: what the file holds, and what writing
+    // it holds in memory, is the grains with something in them.
+    let file = large_vmdk();
+    let u32_at = |at: usize| u32::from_le_bytes(file[at..at + 4].try_into().expect("four"));
+    let footer = file.len() - 1024;
+    let directory = usize::try_from(
+        u64::from_le_bytes(file[footer + 56..footer + 64].try_into().expect("eight")) * 512,
+    )
+    .expect("it fits");
+    let tables = usize::try_from(LARGE.div_ceil(128).div_ceil(512)).expect("fits");
+    let pointing: Vec<usize> = (0..tables)
+        .filter(|index| u32_at(directory + index * 4) != 0)
+        .collect();
+    assert_eq!(pointing, [0, tables - 1]);
+    // The last grain of the last table, and the first of the first.
+    let last = u32_at(directory + (tables - 1) * 4) as usize * 512;
+    assert_ne!(u32_at(last + 511 * 4), 0);
+    assert_eq!(u32_at(last), 0);
+    let first = u32_at(directory) as usize * 512;
+    assert_ne!(u32_at(first), 0);
+    assert!(file.len() < 1 << 20, "{} bytes", file.len());
+}
+
 #[test]
 fn a_disk_that_cannot_be_described_is_refused_by_every_format() {
     let bytes = vec![1u8; 1024];
@@ -311,4 +367,25 @@ fn qemu_img_reads_every_format_as_the_disk_that_was_written() {
     for (_, at) in files {
         let _ = std::fs::remove_file(at);
     }
+
+    // A terabyte of nothing between two ends, as a hypervisor reads it:
+    // consistent, and with data where the ends are and nowhere else.
+    let large = std::env::temp_dir().join(format!("atomos-large-{}.vmdk", std::process::id()));
+    std::fs::write(&large, large_vmdk()).expect("written");
+    let path = large.to_str().expect("a path");
+    let (checked, said) = qemu_img(&["check", "-f", "vmdk", path]);
+    let (mapped, map) = qemu_img(&["map", "--output=json", "-f", "vmdk", path]);
+    let _ = std::fs::remove_file(&large);
+    assert!(checked && said.contains("No errors"), "{said}");
+    assert!(mapped, "{map}");
+    let data: Vec<&str> = map
+        .lines()
+        .filter(|line| line.contains("\"data\": true"))
+        .collect();
+    assert_eq!(data.len(), 2, "{map}");
+    assert!(data[0].contains("\"start\": 0,"), "{map}");
+    assert!(
+        data[1].contains(&format!("\"start\": {},", LARGE * 512 - 65_536)),
+        "{map}"
+    );
 }
