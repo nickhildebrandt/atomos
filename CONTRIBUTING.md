@@ -1880,6 +1880,11 @@ nothing else speaks HTTP without the same treatment — no async type crosses th
 crate boundary, and every wait is bounded on purpose. Most of a build's traffic
 is apt's, inside the sandbox, where apt decides.
 
+On a running machine the vault's agent speaks D-Bus with NetworkManager
+through `zbus` and its executor, the one other place async runs (§15.8, Q-120).
+Its blocking API keeps the agent's own code synchronous: what is async runs
+inside the library, and nothing async crosses into the agent.
+
 The build runs **linearly** to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
 
@@ -1901,7 +1906,9 @@ shell-out to the `unshare` *command* that the design originally specified is
 gone with the rest.
 
 **Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
-runtime dependency outside `atomos-oci`, and on a public `async fn` inside it.
+runtime dependency outside `atomos-oci`, and on a public `async fn` inside it;
+on `zbus` or its executor in any crate but `atomos-agent`, and on zbus asked
+for tokio there.
 
 ## §14a Every target is optimised for where it runs
 
@@ -1992,7 +1999,7 @@ from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **seven** granted exceptions, and all seven are named here:
+There are exactly **eight** granted exceptions, and all eight are named here:
 
 1. **The syscall module in `atomos-init` may use `unsafe`** (§3).
 2. **The live installer system logs in automatically without a password** and
@@ -2080,6 +2087,20 @@ There are exactly **seven** granted exceptions, and all seven are named here:
    the alternative is an operator who cannot express something real and
    therefore
    writes a wrapper script we never see.
+
+8. **The vault's agent may speak D-Bus through `zbus` and its executor** —
+   in `atomos-agent` alone, for its traffic with NetworkManager alone (Q-120).
+
+   NetworkManager asks for a secret its profile leaves to an agent over
+   D-Bus, and only there; `zbus` is that protocol written once, in Rust,
+   static with musl. Its blocking API keeps the agent's own code synchronous:
+   what is async runs inside the library, on an executor of its own and never
+   tokio, and nothing async crosses into the agent. The narrowness is the
+   point — this is the process that holds the vault's keys as root, and its
+   audit surface stays as small as it can be.
+
+   It does not widen: one crate, one peer, and the `contract` stage refuses
+   `zbus` in any other crate.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

@@ -50,8 +50,55 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(public(config, network));
         out.extend(wlan(network));
         out.extend(pppoe(config, network));
+        out.extend(secret_from_vault(config, network));
     }
     out
+}
+
+/// That NetworkManager was given the network's secret by the vault's agent
+/// (decision 0032), as the agent says each time it gives one -- by network
+/// and setting, never with the secret. Only where the vault opens at boot: a
+/// vault nothing opens gives nothing.
+fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> {
+    let opens = config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
+    if !opens {
+        return None;
+    }
+    let (field, line, setting) = match (&network.pppoe, &network.wlan) {
+        (Some(pppoe), _) => (
+            "networks.pppoe.password",
+            pppoe.password.defined.line(),
+            "pppoe.password",
+        ),
+        (_, Some(wlan)) => (
+            "networks.wlan.passphrase",
+            wlan.passphrase.defined.line(),
+            "802-11-wireless-security.psk",
+        ),
+        _ => return None,
+    };
+    let name = &network.name.value;
+    Some(Expectation {
+        id: format!("networks:secret_from_vault/{name}"),
+        level: Level::Three,
+        origin: Origin::declared(field, line),
+        check: Check::CommandOutputContains {
+            argv: [
+                "journalctl",
+                "--unit=atomos-agent.service",
+                "--output=cat",
+                "--no-pager",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            // The line ends where the setting does: `external` is not
+            // `external2`, which the comma after the name already says.
+            needle: format!("NetworkManager was given the secret of {name}, {setting}\n"),
+        },
+    })
 }
 
 fn connection(network: &Network) -> Vec<Expectation> {

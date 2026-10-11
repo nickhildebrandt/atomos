@@ -7,10 +7,9 @@ agent speaks to NetworkManager and how a virtual machine opens unattended
 (Q-120), and what the configuration says about it (Q-123, whose configuration
 half is built). The vault's file and cryptography are built too
 ([decision 0012](../decisions/0012-the-vault-format.md), [0019](../decisions/0019-the-vault-sealed-whole.md)).
-Nothing that runs on the machine is: `atomos-agent` is a stub, no image carries
-a vault, and the two network secrets a configuration routes through the vault
-reach nothing (`networks:*_secret_not_in_image` hold, and nothing answers
-NetworkManager when it asks).
+When this was written nothing that runs on the machine was: `atomos-agent` was
+a stub, no image carried a vault, and the two network secrets a configuration
+routes through the vault reached nothing. Pieces 1 and 2 are built.
 
 This page cuts the rest into pieces that can each be built, tested on a booted
 machine and committed on their own. It decides nothing that is the owner's to
@@ -64,16 +63,22 @@ it, and with the harness typing at the prompt on the serial line.
 
 ### 2. NetworkManager asks, and the agent answers
 
-- `zbus` and its executor enter as the narrow exception Q-120 names: in the
-  secret agent alone, for the D-Bus traffic with NetworkManager alone. §14's
-  rule, its enforcement in `ci/run-all.sh` and a decision for the dependency
-  change with it.
-- The build writes which profile's which secret is which vault entry; the
-  agent answers NetworkManager's `GetSecrets` for those and nothing else, and
-  only to NetworkManager.
-- **Proven on a booted machine** by the PPPoE network the harness already
-  describes coming up with its password from the vault: the PPPoE boot proof,
-  and `networks:pppoe_` leaves the list of claims expected not to hold.
+**Built** ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)).
+NetworkManager takes the agent at boot (`vault:known_to_networkmanager`, on a
+booted machine both ways); that it asks for a secret and is given it is proven
+against a NetworkManager of a test's own on a bus of its own.
+
+- `zbus` and its executor enter as the narrow exception Q-120 names
+  (CONTRIBUTING §15.8): in the secret agent alone, for the D-Bus traffic with
+  NetworkManager alone, held there by `ci/run-all.sh`.
+- The profiles' maker writes which profile's which secret is which vault
+  entry; the agent answers NetworkManager's `GetSecrets` for those and nothing
+  else, and only to NetworkManager.
+- **Left:** a PPPoE server in the harness, which is when NetworkManager asks
+  for the password on a booted machine: the network coming up with the
+  password the vault gave, and `networks:pppoe_` and
+  `networks:secret_from_vault` leaving the list of claims expected not to
+  hold.
 
 ### 3. A TPM seals it, with the installer
 
@@ -96,5 +101,6 @@ what gives a machine a place to keep them.
 
 ## What is blocked on what
 
-Pieces 1 and 2 need nothing that is not built. Piece 3 needs the installer;
-piece 4 needs `atomos-dyndns`; piece 5 needs the storage block.
+Pieces 1 and 2 are built; what is left of 2 needs a PPPoE server in the
+harness. Piece 3 needs the installer; piece 4 needs `atomos-dyndns`; piece 5
+needs the storage block.

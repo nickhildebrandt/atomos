@@ -419,7 +419,23 @@ check_no_async() {
         fail "atomos-oci exposes a public async fn (§14: it must look synchronous from outside)"
         action "keep the runtime inside; expose blocking functions"
     fi
-    note "the tree outside atomos-oci is synchronous"
+
+    # §15.8: zbus and its executor, in the vault's agent alone (Q-120), and
+    # through its blocking API there -- the agent's own code declares nothing
+    # async, which the check above holds it to like every other crate.
+    local dbus_crate="crates/atomos-agent"
+    while IFS= read -r manifest; do
+        local crate_dir; crate_dir="$(dirname "$(rel "$manifest")")"
+        if [ "$crate_dir" = "$dbus_crate" ]; then
+            if grep -E '^[[:space:]]*zbus[[:space:]]*=' "$manifest" | grep -q tokio; then
+                fail "$(rel "$manifest") asks zbus for tokio (§15.8: zbus's own executor, never tokio)"
+            fi
+            continue
+        fi
+        grep -qE '^[[:space:]]*(zbus|zvariant|async-io|async-executor)[[:space:]]*(=|\.)' "$manifest" || continue
+        fail "$(rel "$manifest") pulls in zbus or its executor (§15.8 grants them to atomos-agent alone)"
+    done < <(crate_manifests)
+    note "the tree outside atomos-oci is synchronous, and D-Bus is the agent's alone"
 }
 
 check_allow_comments() {

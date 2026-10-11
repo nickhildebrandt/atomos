@@ -11,8 +11,9 @@
 //! open is never worked around: a wrong passphrase is asked again, and
 //! anything else stops the machine with the reason on its console (§6a).
 //!
-//! What it answers once the vault is open -- NetworkManager's secrets, and a
-//! service's own entry through its socket -- comes piece by piece
+//! Once it is open, it answers NetworkManager for the secrets its profiles
+//! leave to an agent (decision 0032) -- the library beside this program. A
+//! service's own entry through its socket comes later
 //! ([the vault at boot](../../../docs/planning/the-vault-at-boot.md)).
 //!
 //! This is the thirteenth crate, and it exists because the responsibility is
@@ -27,9 +28,13 @@ mod ask;
 mod credential;
 mod notify;
 
+use std::convert::Infallible;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 
+use atomos_agent::networkmanager;
+use atomos_agent::secrets::{self, TABLE};
 use atomos_vault::Vault;
 
 /// Where the image carries the vault: the file beside the configuration, as
@@ -61,26 +66,34 @@ enum Failure {
     /// The vault refused.
     #[error("the vault does not open: {0}")]
     Vault(#[from] atomos_vault::Error),
+    /// The table of NetworkManager's secrets cannot be read.
+    #[error("the table at {TABLE} cannot be read: {0}")]
+    Table(#[source] std::io::Error),
+    /// Nor read as one.
+    #[error(transparent)]
+    Malformed(#[from] secrets::Malformed),
+    /// It names an entry the vault does not hold, which the build checked.
+    #[error("the table at {TABLE} names {0}, which the vault does not hold")]
+    NotHeld(String),
 }
 
 fn main() -> ExitCode {
-    match open(std::env::args().nth(1).as_deref()) {
-        Ok(vault) => hold(&vault),
-        Err(failure) => {
-            // To the console as well as the journal, as the unit sets it up:
-            // this is the reason the machine stops.
-            eprintln!("atomos-agent: {failure}");
-            ExitCode::FAILURE
-        }
-    }
+    let notify_socket = std::env::var("NOTIFY_SOCKET").ok();
+    let held = open(std::env::args().nth(1).as_deref(), notify_socket.as_deref())
+        .and_then(|(vault, status)| hold(vault, &status, notify_socket.as_deref()));
+    let Err(failure) = held;
+    // To the console as well as the journal, as the unit sets it up: this is
+    // the reason the machine stops.
+    eprintln!("atomos-agent: {failure}");
+    ExitCode::FAILURE
 }
 
-/// Opens the vault the way `way` names.
-fn open(way: Option<&str>) -> Result<Vault, Failure> {
-    let notify_socket = std::env::var("NOTIFY_SOCKET").ok();
+/// Opens the vault the way `way` names, and says so: the vault, and what the
+/// agent's status says now.
+fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, String), Failure> {
     let status = |status: &str| {
         // A status nobody reads is no reason to stop.
-        let _ = notify::notify(notify_socket.as_deref(), &format!("STATUS={status}"));
+        let _ = notify::notify(notify_socket, &format!("STATUS={status}"));
     };
     let written = std::fs::read_to_string(VAULT).map_err(Failure::Unreadable)?;
     let vault = match way {
@@ -115,17 +128,43 @@ fn open(way: Option<&str>) -> Result<Vault, Failure> {
     let entries = Vault::names(&written)
         .map(|names| names.len())
         .unwrap_or_default();
-    let _ = notify::notify(
-        notify_socket.as_deref(),
-        &format!("READY=1\nSTATUS=The vault is open, {entries} entries"),
-    );
-    Ok(vault)
+    let open = format!("The vault is open, {entries} entries");
+    let _ = notify::notify(notify_socket, &format!("READY=1\nSTATUS={open}"));
+    Ok((vault, open))
 }
 
-/// Holds the open vault -- `main`'s, which lives as long as this does --
-/// until systemd stops the agent.
-fn hold(_open: &Vault) -> ExitCode {
+/// Holds the open vault until systemd stops the agent, answering
+/// NetworkManager for the secrets the table beside its profiles names -- or,
+/// where there is no table, nobody.
+fn hold(vault: Vault, open: &str, notify_socket: Option<&str>) -> Result<Infallible, Failure> {
+    let table = match std::fs::read_to_string(TABLE) {
+        Ok(text) => secrets::read(&text)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
+        Err(error) => return Err(Failure::Table(error)),
+    };
+    if let Some(missing) = table
+        .values()
+        .find(|secret| vault.get(&secret.entry).is_err())
+    {
+        return Err(Failure::NotHeld(missing.entry.clone()));
+    }
+    if table.is_empty() {
+        loop {
+            std::thread::park();
+        }
+    }
+    let vault = Arc::new(vault);
+    let known = || {
+        let _ = notify::notify(
+            notify_socket,
+            &format!("STATUS={open}; NetworkManager asks it for its networks' secrets"),
+        );
+    };
     loop {
-        std::thread::park();
+        // The system bus is there from early on and stays; if it goes, it
+        // is asked for again, and NetworkManager with it.
+        let Err(error) = networkmanager::answer(None, Arc::clone(&vault), table.clone(), &known);
+        eprintln!("atomos-agent: the system bus: {error}; asked again in a second");
+        std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }

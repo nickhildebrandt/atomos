@@ -19,7 +19,7 @@ use atomos_config::Config;
 use atomos_config::error::{Anchor, ConfigError, Contradiction, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
 use atomos_config::schema::{Role, at};
-use atomos_settings::{Address, Bond, Declared, Mode, Settings, Wiring};
+use atomos_settings::{Address, Bond, Declared, Mode, Settings, Wiring, Wlan};
 
 /// The settings an image is built with: what the configuration binds itself,
 /// what the settings file binds, or both -- or nothing, when neither binds
@@ -374,13 +374,21 @@ fn declared(config: &Config) -> Vec<Declared> {
                         .as_ref()
                         .and_then(|pppoe| pppoe.authentication.as_ref())
                         .map(|method| authentication(method.value)),
+                    entry: network
+                        .pppoe
+                        .as_ref()
+                        .map(|pppoe| pppoe.password.value.entry().to_owned())
+                        .unwrap_or_default(),
                 },
                 address => Address::Manual(address.to_owned()),
             },
             vlan: network.vlan.as_ref().map(|vlan| vlan.value),
             // A network this machine runs is never its way out.
             public: network.role.value == Role::Consumer && network.marked_public().is_some(),
-            wlan: network.wlan.as_ref().map(|wlan| wlan.ssid.value.clone()),
+            wlan: network.wlan.as_ref().map(|wlan| Wlan {
+                ssid: wlan.ssid.value.clone(),
+                entry: wlan.passphrase.value.entry().to_owned(),
+            }),
         })
         .collect()
 }
@@ -464,7 +472,7 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
 
 #[cfg(test)]
 mod tests {
-    use atomos_settings::{Address, Mode, Settings};
+    use atomos_settings::{Address, Mode, Settings, Wlan};
 
     use super::{bind, declared, every_network_is_bound, settings_for};
 
@@ -566,6 +574,7 @@ mod tests {
                 Address::Pppoe {
                     username: "isp".to_owned(),
                     authentication: Some(way),
+                    entry: "isp".to_owned(),
                 },
                 "{}",
                 way.word()
@@ -775,11 +784,18 @@ mod tests {
             Address::Pppoe {
                 username: "isp".to_owned(),
                 authentication: None,
+                entry: "isp".to_owned(),
             }
         );
         assert!(declared[1].public, "the way out");
         assert_eq!(declared[2].address, Address::Dhcp);
-        assert_eq!(declared[2].wlan.as_deref(), Some("Office"));
+        assert_eq!(
+            declared[2].wlan,
+            Some(Wlan {
+                ssid: "Office".to_owned(),
+                entry: "wifi".to_owned(),
+            })
+        );
         assert!(!declared[2].public);
     }
 }

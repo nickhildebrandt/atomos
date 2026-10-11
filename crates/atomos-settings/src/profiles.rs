@@ -11,22 +11,22 @@
 //! pure, so that the installer runs it on the machine and the build runs it for
 //! a machine whose wiring it is given -- and the tests run it with neither.
 //!
-//! What comes out is two kinds of file. A `.link` file per socket, which
-//! `systemd-udevd` reads at every boot to give the socket with that hardware
-//! address, or in that PCI slot, the name of the network that arrives on it
-//! untagged; and a
-//! NetworkManager keyfile per network, hanging off that name. A **bond**
-//! (Q-116) is the same port by other means: the network that arrives on it
-//! untagged is the bond's device, of that name, and each of its sockets is a
-//! keyfile of its own that makes it a port of the bond, found by its hardware
-//! address or its slot and given no address of its own. Four decisions in every keyfile,
-//! none of them syntax:
+//! What comes out is two kinds of file, and a table. A `.link` file per socket,
+//! which `systemd-udevd` reads at every boot to give the socket with that
+//! hardware address, or in that PCI slot, the name of the network that arrives
+//! on it untagged; and a NetworkManager keyfile per network, hanging off that
+//! name. A **bond** (Q-116) is the same port by other means: the network that
+//! arrives on it untagged is the bond's device, of that name, and each of its
+//! sockets is a keyfile of its own that makes it a port of the bond, found by
+//! its hardware address or its slot and given no address of its own. Four
+//! decisions in every keyfile, none of them syntax:
 //!
 //! - **The uuid is derived**, from the machine's name and the network's: a
 //!   keyfile without one is rewritten by NetworkManager with one it invents,
 //!   which on a RAM overlay is a new identity at every boot (§13).
-//! - **No secret is in it.** A wireless passphrase is held by an agent --
-//!   `psk-flags=1` -- which the runtime vault is (Q-038).
+//! - **No secret is in it.** A PPPoE password and a wireless passphrase are
+//!   an agent's -- `password-flags=1`, `psk-flags=1` -- the vault's, which
+//!   answers NetworkManager with them (decision 0032).
 //! - **IPv6 is disabled** in every profile, not only by the kernel's switches:
 //!   a half-disabled stack is one where something still listens.
 //! - **Only the public network routes by default.** Every other one says
@@ -40,6 +40,11 @@
 //! `external_vlan` -- and a profile with no address at all, so that it is up
 //! for the session and nothing else. A socket that carries only `PPPoE`
 //! networks, each tagged, is named after the first of them.
+//!
+//! **Beside the profiles, a table** of which vault entry each secret they
+//! leave to an agent is (decision 0032): the profile's uuid, the setting and
+//! key NetworkManager asks by, and the entry's name -- which the vault's agent
+//! reads to know what it may answer, and to whom.
 
 use std::fmt::Write as _;
 
@@ -58,8 +63,18 @@ pub struct Declared {
     pub vlan: Option<u16>,
     /// Whether the machine's default route leaves through it.
     pub public: bool,
-    /// The wireless network it is, by its SSID, when it is one.
-    pub wlan: Option<String>,
+    /// The wireless network it is, when it is one.
+    pub wlan: Option<Wlan>,
+}
+
+/// A wireless network, as the image declares it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wlan {
+    /// Its SSID.
+    pub ssid: String,
+    /// The vault entry its passphrase is: the profile leaves the passphrase
+    /// to the vault's agent, which answers with that entry.
+    pub entry: String,
 }
 
 /// How a network is addressed.
@@ -75,6 +90,9 @@ pub enum Address {
         username: String,
         /// The one way it proves who it is, or none to negotiate.
         authentication: Option<Authentication>,
+        /// The vault entry its password is: the profile leaves the password
+        /// to the vault's agent, which answers with that entry.
+        entry: String,
     },
 }
 
@@ -170,6 +188,10 @@ pub enum Unbound {
 /// Where the keyfiles go.
 const KEYFILES: &str = "etc/NetworkManager/system-connections";
 
+/// Where the table of which secret is which vault entry goes: where the
+/// vault's agent reads it (`atomos-agent`'s `secrets::TABLE`).
+const SECRETS: &str = "etc/atomos/secrets";
+
 /// Where the `.link` files go: read by `systemd-udevd` at every boot, before
 /// anything looks for a network by name.
 const LINKS: &str = "etc/systemd/network";
@@ -246,13 +268,14 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 Kind::Pppoe { over: device }
             } else {
                 match &network.wlan {
-                    Some(ssid) => Kind::Wireless { ssid },
+                    Some(wlan) => Kind::Wireless { ssid: &wlan.ssid },
                     None => Kind::Ethernet,
                 }
             }
         };
         files.push(keyfile(&settings.hostname, network, &kind));
     }
+    files.extend(secrets(&settings.hostname, declared));
 
     // A socket that carries only PPPoE sessions, each tagged (Q-121): named
     // after the first, and up, for the VLAN devices on it, with no address of
@@ -479,7 +502,7 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
          uuid={}\n\
          type={}\n\
          interface-name={name}\n",
-        uuid(&format!("atomos:{machine}:network:{name}")),
+        network_uuid(machine, name),
         match kind {
             Kind::Ethernet => "ethernet",
             Kind::Vlan { .. } => "vlan",
@@ -497,6 +520,7 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             if let Address::Pppoe {
                 username,
                 authentication,
+                ..
             } = &network.address
             {
                 // The password is an agent's (Q-115), never the profile's.
@@ -537,6 +561,43 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
         mode: 0o600,
         contents,
     }
+}
+
+/// Which of the profiles' secrets are which vault entries, for the vault's
+/// agent to answer NetworkManager with (decision 0032): a line for each, the
+/// profile's uuid, the network, the setting and key NetworkManager asks by,
+/// and the entry, apart by tabs. Names, never a secret -- and root's alone all
+/// the same, as the profiles are. Nothing where no profile leaves a secret to
+/// an agent.
+fn secrets(machine: &str, declared: &[Declared]) -> Option<File> {
+    let lines: String = declared
+        .iter()
+        .filter_map(|network| {
+            let (setting, key, entry) = match (&network.address, &network.wlan) {
+                (Address::Pppoe { entry, .. }, _) => ("pppoe", "password", entry),
+                (_, Some(wlan)) => ("802-11-wireless-security", "psk", &wlan.entry),
+                _ => return None,
+            };
+            Some(format!(
+                "{}\t{}\t{setting}\t{key}\t{entry}\n",
+                network_uuid(machine, &network.name),
+                network.name
+            ))
+        })
+        .collect();
+    (!lines.is_empty()).then(|| File {
+        path: SECRETS.to_owned(),
+        mode: 0o600,
+        contents: format!(
+            "# Written by atomos for {machine}: which vault entry each secret its\n\
+             # profiles leave to an agent is.\n{lines}"
+        ),
+    })
+}
+
+/// The uuid of a network's profile.
+fn network_uuid(machine: &str, network: &str) -> String {
+    uuid(&format!("atomos:{machine}:network:{network}"))
 }
 
 /// An SSID as NetworkManager's keyfile writer puts it: printable ASCII as text

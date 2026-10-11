@@ -4,8 +4,11 @@
 //! declares, bound by what the settings say, and nothing else.
 
 use atomos_settings::{
-    Address, Authentication, Declared, Settings, Unbound, port_of, profiles, vlan_of,
+    Address, Authentication, Declared, File, Settings, Unbound, Wlan, port_of, profiles, vlan_of,
 };
+
+/// Where the profiles go.
+const KEYFILES: &str = "etc/NetworkManager/system-connections";
 
 /// A gateway's three networks: one it runs on a socket of its own, a guest
 /// network tagged on the same socket, and a wireless one it joins and routes
@@ -31,15 +34,24 @@ fn declared() -> Vec<Declared> {
             address: Address::Dhcp,
             vlan: None,
             public: true,
-            wlan: Some("Office 5GHz".to_owned()),
+            wlan: Some(wlan("Office 5GHz")),
         },
     ]
+}
+
+/// A wireless network broadcast as `ssid`, its passphrase the vault's
+/// `office-wlan`.
+fn wlan(ssid: &str) -> Wlan {
+    Wlan {
+        ssid: ssid.to_owned(),
+        entry: "office-wlan".to_owned(),
+    }
 }
 
 /// The same gateway, the wireless network it joins broadcast as `ssid`.
 fn joining(ssid: &str) -> Vec<Declared> {
     let mut networks = declared();
-    networks[2].wlan = Some(ssid.to_owned());
+    networks[2].wlan = Some(wlan(ssid));
     networks
 }
 
@@ -98,6 +110,7 @@ fn uplink(authentication: Option<Authentication>) -> Vec<Declared> {
         address: Address::Pppoe {
             username: "isp-user@provider".to_owned(),
             authentication,
+            entry: "isp".to_owned(),
         },
         vlan: Some(7),
         public: true,
@@ -150,10 +163,12 @@ fn every_socket_gets_its_name_and_every_network_its_profile() {
             "etc/NetworkManager/system-connections/guests.nmconnection",
             "etc/NetworkManager/system-connections/office.nmconnection",
             "etc/NetworkManager/system-connections/private.nmconnection",
+            "etc/atomos/secrets",
             "etc/systemd/network/10-atomos-office.link",
             "etc/systemd/network/10-atomos-private.link",
         ],
-        "a link per socket, by its untagged network, and a profile per network"
+        "a link per socket, by its untagged network, a profile per network, and which vault \
+         entry each secret the profiles leave to an agent is"
     );
 
     let link = &file(&files, "etc/systemd/network/10-atomos-private.link").contents;
@@ -271,7 +286,7 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
     );
 
     let mut wireless = declared();
-    wireless[1].wlan = Some("Guests".to_owned());
+    wireless[1].wlan = Some(wlan("Guests"));
     assert_eq!(
         profiles(&wireless, &settings("gw01")),
         Err(Unbound::TaggedWireless("guests".to_owned()))
@@ -281,6 +296,7 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
     pppoe[2].address = Address::Pppoe {
         username: "isp-user".to_owned(),
         authentication: None,
+        entry: "isp".to_owned(),
     };
     assert_eq!(
         profiles(&pppoe, &settings("gw01")),
@@ -293,7 +309,6 @@ fn a_pppoe_session_has_the_network_s_name_and_what_it_runs_over_a_name_of_its_ow
     // Q-112: the session's device is the network's -- the one with the
     // public address, which every rule names -- and its socket is its port,
     // up and with no address of its own.
-    const KEYFILES: &str = "etc/NetworkManager/system-connections";
     let files = profiles(&uplink(None), &dialled("untagged")).expect("bound");
     assert!(
         file(&files, "etc/systemd/network/10-atomos-external_port.link")
@@ -327,7 +342,6 @@ fn a_pppoe_session_has_the_network_s_name_and_what_it_runs_over_a_name_of_its_ow
 #[test]
 fn a_socket_only_pppoe_uses_is_named_after_it_with_the_vlan_device_between() {
     // Q-121: VLAN 7 on the modem's socket, which carries nothing else.
-    const KEYFILES: &str = "etc/NetworkManager/system-connections";
     let settings = dialled("tagged");
     settings
         .check_with(&uplink(None))
@@ -371,7 +385,6 @@ fn a_socket_only_pppoe_uses_is_named_after_it_with_the_vlan_device_between() {
 
 #[test]
 fn a_pppoe_session_over_a_bond_runs_over_the_bond() {
-    const KEYFILES: &str = "etc/NetworkManager/system-connections";
     let settings = dialled("bonded");
     settings.check_with(&uplink(None)).expect("usable");
     let files = profiles(&uplink(None), &settings).expect("bound");
@@ -421,6 +434,56 @@ fn a_chosen_way_of_proving_it_refuses_every_other() {
 }
 
 #[test]
+fn which_vault_entry_each_secret_is_lies_beside_the_profiles_and_no_secret_does() {
+    // A wireless passphrase and a PPPoE password, each of which the profile
+    // leaves to an agent: the table says which profile, by its uuid, which
+    // setting and key, and which entry -- names only, and root's alone.
+    let table = |files: &[File]| {
+        let table = file(files, "etc/atomos/secrets");
+        assert_eq!(table.mode, 0o600);
+        table
+            .contents
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let uuid_of = |files: &[File], network: &str| {
+        file(files, &format!("{KEYFILES}/{network}.nmconnection"))
+            .contents
+            .lines()
+            .find_map(|line| line.strip_prefix("uuid="))
+            .unwrap_or_else(|| panic!("{network}'s profile has no uuid"))
+            .to_owned()
+    };
+    let files = profiles(&declared(), &settings("gw01")).expect("bound");
+    assert_eq!(
+        table(&files),
+        [format!(
+            "{}\toffice\t802-11-wireless-security\tpsk\toffice-wlan",
+            uuid_of(&files, "office")
+        )]
+    );
+    let files = profiles(&uplink(None), &dialled("untagged")).expect("bound");
+    assert_eq!(
+        table(&files),
+        [format!(
+            "{}\texternal\tpppoe\tpassword\tisp",
+            uuid_of(&files, "external")
+        )]
+    );
+
+    // A machine whose profiles leave nothing to an agent has no table.
+    let mut plain = declared();
+    plain[2].wlan = None;
+    let files = profiles(&plain, &settings("gw01")).expect("bound");
+    assert!(
+        files.iter().all(|file| file.path != "etc/atomos/secrets"),
+        "a table with nothing in it"
+    );
+}
+
+#[test]
 fn a_derived_name_keeps_its_suffix_and_the_kernel_s_fifteen_characters() {
     assert_eq!(port_of("external"), "external_port");
     assert_eq!(vlan_of("external"), "external_vlan");
@@ -440,6 +503,7 @@ fn a_bond_is_the_port_of_the_network_on_it_and_its_sockets_are_its_ports() {
             "etc/NetworkManager/system-connections/private-port-a4bb6d001f02.nmconnection",
             "etc/NetworkManager/system-connections/private-port-a4bb6d001f03.nmconnection",
             "etc/NetworkManager/system-connections/private.nmconnection",
+            "etc/atomos/secrets",
             "etc/systemd/network/10-atomos-office.link",
         ],
         "no socket of the bond is renamed: the bond's device has the network's name"
@@ -535,7 +599,7 @@ fn every_mode_is_the_kernel_s_and_a_wireless_network_is_on_no_bond() {
         );
     }
     let mut wireless = declared();
-    wireless[0].wlan = Some("Private".to_owned());
+    wireless[0].wlan = Some(wlan("Private"));
     assert_eq!(
         profiles(&wireless, &bonded("gw01")),
         Err(Unbound::BondedWireless("private".to_owned()))

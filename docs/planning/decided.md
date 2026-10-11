@@ -46,6 +46,15 @@ The entries below were answered 2026-10-10.
 
 ## Q-115 — The vault at boot
 
+**Built:** the early unit and `atomos-agent` holding the open vault (points 2
+and 3, by the passphrase and by a VM's hypervisor credential — [decision
+0031](../decisions/0031-the-vault-opened-at-boot.md)), and NetworkManager's two
+secrets through the agent ([decision
+0032](../decisions/0032-networkmanager-asks-the-agent.md)). **Left:** the
+installer's seal and opening by it (point 1, with the installer), and the
+table of services and their entries with the socket (point 4, with its first
+customer).
+
 All four points as recommended. In what order they can be built:
 [the vault at boot](the-vault-at-boot.md).
 
@@ -67,33 +76,6 @@ All four points as recommended. In what order they can be built:
    **kernel** which unit is on the other end of the socket (the peer's cgroup),
    **never what it says it is**. NetworkManager's two secrets go through a secret
    agent of atomos's that asks the same way.
-
----
-
-The entries below were answered 2026-10-10, in the round after.
-
-## Q-120 — zbus for the secret agent, and a hypervisor credential for a VM
-
-**Part 1 — D-Bus through `zbus` (way 1a).** The secret agent speaks D-Bus
-through `zbus`: pure Rust, the ecosystem's standard, static with musl without
-trouble. D-Bus is the right way, and further systems can be connected through
-it later.
-
-async comes in as a **named §14 exception**, and **narrowly**: "`zbus` and its
-executor, in the secret agent alone, for the D-Bus traffic with NetworkManager
-alone" — not "async allowed", just as §14 keeps the exception for `atomos-oci`
-named and narrow. The reason for the narrowness: this is the process that holds
-the vault's master keys in memory as root, and its audit surface stays as small
-as it can be.
-
-**Part 2 — a VM opens its vault unattended (way 2a).** A virtual machine may
-open its vault from a **hypervisor credential** — systemd takes credentials from
-the hypervisor (SMBIOS type 11; QEMU, libvirt, Proxmox) — **for `target: vm`
-only**, and said by name in its summary. **Never** as a fallback after a failed
-TPM seal; Q-115 stands untouched. Why: a runner VM is exactly the machine
-nobody types at and no installer seals, the hypervisor is the one thing a VM
-trusts anyway — and it is the only way the acceptance test can open a vault
-without a person.
 
 ---
 

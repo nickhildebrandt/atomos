@@ -372,6 +372,7 @@ fn declared(name: &str, session: bool) -> Declared {
             Address::Pppoe {
                 username: "isp-user".to_owned(),
                 authentication: None,
+                entry: "isp".to_owned(),
             }
         } else {
             Address::Dhcp

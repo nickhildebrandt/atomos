@@ -1345,9 +1345,11 @@ const VAULTED_CONFIGURATION: &str = "tests/fixtures/vaulted.atomos.yaml";
 
 /// What it says about itself and cannot keep yet.
 const VAULTED_NOT_BUILT_YET: &[(&str, &str)] = &[
+    ("networks:pppoe_", "no PPPoE server answers here"),
     (
-        "networks:pppoe_",
-        "no PPPoE server answers here, and nothing hands NetworkManager the password yet",
+        "networks:secret_from_vault/",
+        "NetworkManager asks for a PPPoE password once a server answered the session's \
+         discovery, and no PPPoE server answers here",
     ),
     (
         "networks:public/",
@@ -1444,6 +1446,10 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "vault:held_open/hypervisor",
         "vault:opened_by/hypervisor",
         "vault:not_opened_halts/hypervisor",
+        // NetworkManager took the agent that gives the PPPoE password
+        // (decision 0032). That it asks for the password, and is given it,
+        // waits on a PPPoE server the harness does not have.
+        "vault:known_to_networkmanager",
     ] {
         assert!(
             reported(&said)
@@ -1462,6 +1468,10 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "something failed to start: {failures:?}"
     );
     every_claim_it_makes_about_itself(&said, VAULTED_NOT_BUILT_YET, 20);
+    assert!(
+        !said.contains("the ISP's password"),
+        "the secret itself reached the console"
+    );
     machine
         .power_off(Duration::from_secs(120))
         .unwrap_or_else(|why| panic!("{why}"));

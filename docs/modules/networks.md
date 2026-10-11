@@ -53,9 +53,9 @@ field the profiles carry: read when the image is built for one machine with
 | `networks.subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below `domain`. Only on a `provider`, only with a `domain`, unique | Yes |
 | `networks.dhcp.range` | `first-last`, two IPv4 addresses | none | no | The addresses handed out. Only on a `provider`; inside the network; not containing this machine's own address, the network's own or its broadcast address | Yes |
 | `networks.wlan.ssid` | string, 1–32 bytes, no control characters | — | with `wlan` | The wireless network to join, as it is broadcast. Only on a `consumer`: being the access point is refused | Bound |
-| `networks.wlan.passphrase` | `vault:<entry>` | — | with `wlan` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it | Bound, without the secret |
+| `networks.wlan.passphrase` | `vault:<entry>` | — | with `wlan` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the vault's agent gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)) | Bound: the entry's name, for the agent, never the secret |
 | `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Not yet |
-| `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself | Not yet |
+| `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself: the vault's agent gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)) | Bound: the entry's name, for the agent, never the secret |
 | `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused | Not yet |
 | `domain` | fully qualified name | none | no | The one name this instance answers to. A subdomain sits under it | Yes, with `subdomain` |
 | `dns.upstream` | list of IPv4 addresses | — | with a `provider` | Where the resolver forwards what it cannot answer, in the order asked. At least two, all different, none of `127.x`, `0.x` or `224.0.0.0` upwards. Required when the machine provides a network, refused when it does not | Yes |
@@ -152,6 +152,7 @@ level is the one the code assigns:
 | `networks:wlan_secret_not_in_image/<network>` | L1 | No keyfile under `/etc/NetworkManager/system-connections` has a `psk=` line: the passphrase did not become a literal on the way into the image. Every keyfile, not one by a name the installer may write differently |
 | `networks:pppoe_user/<network>` | L2 | The account name `nmcli` shows is the declared one, compared whole, a colon escaped as `nmcli -g` escapes it |
 | `networks:pppoe_secret_not_in_image/<network>` | L2 | `pppoe.password-flags` is `1`: an agent holds the secret, the profile does not |
+| `networks:secret_from_vault/<network>` | L3 | Where the vault opens at boot: the agent's journal says `NetworkManager was given the secret of <network>, <setting>.<key>` — `pppoe.password` or `802-11-wireless-security.psk` — which it says each time it answers, by network and setting and never with the secret |
 | `networks:pppoe_authentication/<network>` | L2 | The refused methods are the ones not chosen — `no:no:no` when nothing was chosen |
 | `networks:pppoe_session/<network>` | L3 | The device of the network's name is a `ppp` link with a global IPv4 address: the session is up |
 | `networks:pppoe_runs_over/<network>` | L3 | Where the binding is known: the socket (`<network>_port`) or the VLAN device (`<network>_vlan`) the session runs over is up, and has no address at all |
@@ -198,8 +199,9 @@ An image built without `--settings` carries no profile: nothing gives a device
 the network's name, the `consumer` networks get no address, and dnsmasq fails to
 start with `unknown interface <name>` — the installer, which would bind them, is
 not built. Built with `--settings`, every network comes up; a PPPoE session
-waits for its password, which the vault's runtime half delivers and which is
-not built ([Q-123](../QUESTIONS.md)).
+and a wireless network are given their secrets by the vault's agent, where the
+vault opens at boot ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)),
+which a table beside the profiles points at the vault's entries.
 
 **A PPPoE session's device has the network's name; what it runs over does not**
 (Q-112, Q-121). The `ppp` device with the public address is `external` — the

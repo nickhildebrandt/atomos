@@ -69,7 +69,9 @@ mod profiles;
 mod text;
 
 pub use check::{Error, Named};
-pub use profiles::{Address, Authentication, Declared, File, Unbound, port_of, profiles, vlan_of};
+pub use profiles::{
+    Address, Authentication, Declared, File, Unbound, Wlan, port_of, profiles, vlan_of,
+};
 
 /// A settings file refused, and where in it.
 #[derive(Debug, thiserror::Error)]

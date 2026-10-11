@@ -96,10 +96,11 @@ undone for the other two:
 - **The WLAN passphrase.** `wlan.passphrase` is a `vault:` reference, and the
   NetworkManager keyfile is written without it. Something has to answer
   NetworkManager's request for a secret, which means a secret agent that reads
-  one entry (Q-038, hole 3).
+  one entry (Q-038, hole 3) — built: the vault's agent answers it ([decision
+  0032](../decisions/0032-networkmanager-asks-the-agent.md)).
 - **The PPPoE password.** The same, through the same agent: the profile carries
   `password-flags=1`, which is NetworkManager's word for "an agent owns this",
-  and the derived expectation already asserts it.
+  and the derived expectations assert both that and that the agent gave it.
 - **Every on-target service that has a secret.** Each reaches the vault for its
   own entry and no other (Q-019), which is what the socket is for.
 

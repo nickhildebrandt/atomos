@@ -50,6 +50,16 @@ wildcards = "deny"
 # `contract` stage of ci/run-all.sh enforces it against the source directly.
 deny = []
 
+# One second version, and only at build time. `zbus` (Q-120, decision 0032)
+# brings two procedural macros still written against syn 2 beside the
+# workspace's syn 3: enumflags2's derive, which has no release on syn 3, and
+# tracing's attributes, which zbus switches on. A procedural macro runs inside
+# the compiler and is in no binary, so the two behaviours this rule keeps out
+# of one binary cannot meet in one. Anything else in two versions still fails.
+skip = [
+    { crate = "syn@2", reason = "procedural macros zbus brings, compiled for the compiler and in no binary (decision 0032)" },
+]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"

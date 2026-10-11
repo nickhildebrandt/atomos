@@ -13,6 +13,10 @@ atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
 # never printed by accident, wiped when it goes (decision 0012).
 secrecy = "0.10.3"
 thiserror = "2.0.21"
+# NetworkManager asks for a profile's secret over D-Bus (decision 0032): the
+# §15 exception Q-120 grants, in this crate alone. The blocking API keeps this
+# crate's own code synchronous; the executor is zbus's own, never tokio.
+zbus = { version = "5.19.0", default-features = false, features = ["blocking-api", "async-io"] }
 # The buffers a passphrase passes through on its way in, wiped as well.
 zeroize = "1.9.0"
 
